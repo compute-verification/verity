@@ -225,9 +225,9 @@ inductive Ask : Inputs where
   | reply : Ask "prover" Unit
 
 -- The shared suffix consumes both named wires exactly once.
-def body : Protocol (Port Ask "prover" "verifier") (Fin 3) Unit :=
-  let reply : Protocol (Port Ask "prover" "verifier") Output Unit :=
-    .letOp (.action (n := 2) (.reply 1 .reply fun _ xs =>
+def body : Protocol (Send Ask "prover" "verifier") (Fin 3) Unit :=
+  let reply : Protocol (Send Ask "prover" "verifier") Output Unit :=
+    .letOp (.action (n := 2) (.prover 1 .reply fun _ xs =>
       some [xs 0 == [true] && xs 1 == [false]]))
       #v[Output.useful, Output.response].get (.ret Sum.inr)
   reply.comp choosePair

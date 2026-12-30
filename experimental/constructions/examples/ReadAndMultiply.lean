@@ -207,9 +207,9 @@ variable (S : Scheme)
 
 -- This is the graph for any number of passes. A reply sees the earlier messages.
 theorem order (p v : Party) (passes : List (List Event)) :
-    let send (r : Reply) (n : Nat) : Port Ask p v Reply n :=
-      .reply r (.plan p) (encodedReply S passes)
-    let challenge (w n : Nat) : Port Ask p v Reply n := .challenge (.coin v w, w)
+    let send (r : Reply) (n : Nat) : Send Ask p v Reply n :=
+      .prover r (.plan p) (encodedReply S passes)
+    let challenge (w n : Nat) : Send Ask p v Reply n := .verifier (.coin v w, w)
     let turns := fun event => match event with
       | Event.write _ => [send .commitment, challenge S.widths.key]
       | .rekey _ => [challenge S.widths.key]

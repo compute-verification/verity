@@ -46,13 +46,13 @@ def ticketAndOpening {k : Nat}
     (p v : Party) (witness : I p X) (salt sample : I v Message × Nat)
     (form : X → Message → Option Message)
     (opening : X → Message → Message → Option Message) :
-    Dataflow (Placed Party (Instruction (Port I p v PoUWReply) WireFn)) (Fin (k+1)) (Fin 5) :=
-  let issue (q : I v Message × Nat) : Port I p v PoUWReply (k/2+1) :=
-    .challenge q
-  let ticket : Port I p v PoUWReply 1 :=
-    .reply .ticket witness fun x args => form x (args 0)
-  let reveal : Port I p v PoUWReply 2 :=
-    .reply .opening witness fun x args => opening x (args 0) (args 1)
+    Dataflow (Placed Party (Instruction (Send I p v PoUWReply) WireFn)) (Fin (k+1)) (Fin 5) :=
+  let issue (q : I v Message × Nat) : Send I p v PoUWReply (k/2+1) :=
+    .verifier q
+  let ticket : Send I p v PoUWReply 1 :=
+    .prover .ticket witness fun x args => form x (args 0)
+  let reveal : Send I p v PoUWReply 2 :=
+    .prover .opening witness fun x args => opening x (args 0) (args 1)
   .letOp (issue salt).placed (Fin.cases 0 fun i => ⟨i.val + 1, by omega⟩) <|
   .letOp ticket.placed.withInput (fun _ => .inr ()) <|
   .letOp (issue sample).placed.withInput

@@ -107,7 +107,7 @@ private theorem blocked {body : Body I X a.publicSize a.privateSize}
   | cons slot ss ih =>
     cases slot with
     | challenge slot active =>
-      simp only [routeSlots,Slot.action,Bind.bind,Except.bind,pure,Except.pure] at built
+      simp only [routeSlots,Slot.action,Local.issue,Bind.bind,Except.bind,pure,Except.pure] at built
       split at built <;> try contradiction
       rename_i rest eq
       cases built
@@ -240,7 +240,7 @@ private theorem deliveries {body : Body I X a.publicSize a.privateSize}
       exact send ne hist ok (feed.reply (r :: rs) 0 (by omega) req)
         (feed.blindAt (r :: rs) 0 (by omega) r rfl)
     | challenge slot active =>
-      simp only [routeSlots,Slot.action,Bind.bind,Except.bind,pure,Except.pure] at built
+      simp only [routeSlots,Slot.action,Local.issue,Bind.bind,Except.bind,pure,Except.pure] at built
       split at built <;> try contradiction
       rename_i rest eq
       cases built
@@ -304,7 +304,7 @@ private theorem route_counts {body : Body I X s w}
       cases built
       obtain ⟨len,turns⟩ := ih eq
       unfold verifierTurns at turns
-      simp [Dataflow.actions_action,len,verifierTurns,turns,Local.ofFn,ne,depth,skips,
+      simp [Dataflow.actions_action,len,verifierTurns,turns,Local.ofFn,Local.issue,ne,depth,skips,
         Slot.challenge?] at * <;> omega
 
 /-- Exact reserved action counts. These count operation nodes, including

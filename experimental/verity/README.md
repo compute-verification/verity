@@ -94,7 +94,7 @@ A graph names the arguments of each operation at `letOp` and chooses its outputs
 | In `Protocol A X Y` | What a call to `A` does |
 | --- | --- |
 | `Local I` | Run a function at its assigned party. The function can request an input of type `I party α` and use the answer of type `α` with its earlier wires. |
-| `Port I p v R` | Exchange a message. Party `p` computes a reply labeled by `R` or party `v` forwards a challenge of the specified width. |
+| `Send I p v R` | Exchange a message. Party `p` computes a reply labeled by `R` or party `v` forwards a challenge of the specified width. |
 
 The operation determines [placement](protocols/Composition.lean). [`Protocol.lower_turns`](../security/Proofs/Protocols/Replies.lean) proves that choosing a reply encoding preserves the order, input count and owner of every operation. A rejected encoding can still stop a run early.
 
@@ -196,7 +196,9 @@ For a new base argument, show that its decoder identifies the [selected child an
 
 ### What can vary?
 
-Recursion needs to know which messages to replay and how many bits each can occupy. In `Protocol (Port I p v R) X Y`, the reply label defaults to a bit width. A challenge forwards the input supplied to `v` after its dependencies arrive. Both parties can recompute pure expressions on the public wires.
+Write `.prover label request f` or `.verifier (request,width)` for the sender. A send and its scheduled slot share one representation. Branches and argument wires determine when the send runs and what it reads. The scheduler derives the activation condition and how to read those arguments from the public prefix.
+
+[`Normal p v g`](../security/Properties/Recursion.lean) is a proposition about the executable graph. On a normal graph, [the sender identifies every challenge](../security/Proofs/Protocols/Recursion.lean) once the final verdict is excluded. In `Protocol (Send I p v R) X Y`, the reply label defaults to a bit width. A challenge forwards the input supplied to `v` after its dependencies arrive. Both parties can recompute pure expressions on the public wires.
 
 [PublicCoins](../security/Definitions/Protocols/Recursion.lean) concerns the distribution of runs. [The same graph](../evidence/Proofs/Examples/Recursion.lean) forwards a uniform bit or a constant bit depending on its input supply. Only the uniform experiment satisfies the condition with an empty history.
 
@@ -205,7 +207,7 @@ Recursion needs to know which messages to replay and how many bits each can occu
 Use `g.expand (implement rule)` to replace each operation by a graph with the same ports. The graph returns a wire to its caller. Its transcript records what the parties exchange.
 
 ```lean
-def rule : ∀ {k}, Op k → Protocol (Port Input "P" "V") (Fin k) Unit
+def rule : ∀ {k}, Op k → Protocol (Send Input "P" "V") (Fin k) Unit
   | _, .echo => Protocol.challenged (.challenge,1) .send 1 echo
 
 def inner := load ≫ (node ≫ node).expand (implement rule) ≫ done

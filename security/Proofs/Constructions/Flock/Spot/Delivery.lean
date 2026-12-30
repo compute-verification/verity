@@ -82,7 +82,7 @@ private theorem entry (slot : Slot I p v) (j : Nat) (h : Log) (xs : Option (List
     Entry a p h (.turn i op.party xs (answer a i op xs)) slot.challenge? := by
   refine ⟨xs, ?_⟩
   cases slot <;> cases xs <;>
-    simp [Slot.action, Slot.challenge?, Kind.party, Kind.value, answer, Local.respond, PrivateInput.respond,
+    simp [Slot.action, Local.issue, Slot.challenge?, Kind.party, Kind.value, answer, Local.respond, PrivateInput.respond,
       prover, other]
   rfl
 

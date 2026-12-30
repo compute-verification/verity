@@ -79,55 +79,66 @@ def test (v : Party) (f : List Message → Bool) : Local I n :=
 
 end Local
 
-/-- Two-party communication for transcript replay. A challenge forwards a
-    supplied message after checking its width. Its distribution is a property
-    of the supply and the preceding transcript. A reply uses a local input
-    and earlier wires. The label selects the reply format. -/
-inductive Port (I : Inputs) (p v : Party) (R : Type := Nat) : Nat → Type 1 where
-  | reply {α : Type} {n : Nat} (label : R) (request : I p α)
-      (f : α → (Fin n → Message) → Option Message) : Port I p v R n
-  | challenge {n : Nat} (slot : I v Message × Nat) : Port I p v R n
+/-- One sender per message. In the graph, a function sees its arguments.
+    After scheduling it reads the transcript prefix and has an activation
+    condition. Neither representation places a distribution on inputs. -/
+inductive Normalized.Slot (I : Inputs) (p v : Party) (R : Type := Nat)
+    (Args : Type := List Message) (Guard : Type := List Message → Bool) where
+  | reply {α : Type} (label : R) (request : I p α) (active : Guard)
+      (f : α → Args → Option Message)
+  | challenge (slot : I v Message × Nat) (active : Guard)
 
-namespace Port
+/-- Branches in the graph already determine when a send runs. -/
+abbrev Send (I : Inputs) (p v : Party) (R : Type := Nat) (n : Nat) :=
+  Normalized.Slot I p v R (Fin n → Message) Unit
+
+namespace Send
 variable {p v : Party} {R : Type}
 
-def party : Port I p v R n → Party
+def prover (label : R) (req : I p X)
+    (f : X → (Fin n → Message) → Option Message) : Send I p v R n :=
+  .reply label req () f
+
+def verifier (slot : I v Message × Nat) : Send I p v R n :=
+  .challenge slot ()
+
+def party : Send I p v R n → Party
   | .reply .. => p
   | .challenge .. => v
 
 /-- Interpret a reply label at the output of its producer. -/
 def lower (finish : R → Option Message → Option Message) :
-    Port I p v R n → Local I n
-  | .reply r req f => .ofFn p (.ask req) fun x args => finish r (f x args)
-  | .challenge slot => .issue v slot
+    Send I p v R n → Local I n
+  | .reply r req _ f => .ofFn p (.ask req) fun x args => finish r (f x args)
+  | .challenge slot _ => .issue v slot
 
-def native : Port I p v R n → Local I n := lower fun _ => id
+def native : Send I p v R n → Local I n := lower fun _ => id
 
 def layout {J : Inputs} (includeReq : ∀ {q α}, I q α → J q α)
-    (width : R → Nat) : Port I p v R n → Port J p v Nat n
-  | .reply label req f => .reply (width label) (includeReq req) f
-  | .challenge (req,w) => .challenge (includeReq req,w)
+    (width : R → Nat) : Send I p v R n → Send J p v Nat n
+  | .reply label req _ f => .prover (width label) (includeReq req) f
+  | .challenge (req,w) _ => .verifier (includeReq req,w)
 
-end Port
+end Send
 
 variable {p v : Party} {s : Nat} {J : Type}
 namespace Protocol
 variable {R : Type} {k : Nat}
 
 /-- Execute the graph with the declared exact reply widths. -/
-def direct {Y : Type} (g : Protocol (Port I p v) X Y) : Protocol (Local I) X Y :=
-  g.mapActions (Port.lower fun w m => m.bind (Message.sized w))
+def direct {Y : Type} (g : Protocol (Send I p v) X Y) : Protocol (Local I) X Y :=
+  g.mapActions (Send.lower fun w m => m.bind (Message.sized w))
 
 /-- Run a conversation and check its result in the original wire format. -/
-def live (g : Protocol (Port I p v R) (Fin n) (Fin k)) (check : List Message → Bool) :
+def live (g : Protocol (Send I p v R) (Fin n) (Fin k)) (check : List Message → Bool) :
     Protocol (Local I) (Fin n) Unit :=
-  Dataflow.comp (.atom (.action (.test v check))) (g.mapActions Port.native)
+  Dataflow.comp (.atom (.action (.test v check))) (g.mapActions Send.native)
 
 /-- The same check on the same wires, for replay with a fixed layout. -/
-def fixed (g : Protocol (Port I p v R) (Fin n) (Fin k)) (check : List Message → Bool)
-    (width : R → Nat) : Protocol (Port I p v) (Fin n) Unit :=
+def fixed (g : Protocol (Send I p v R) (Fin n) (Fin k)) (check : List Message → Bool)
+    (width : R → Nat) : Protocol (Send I p v) (Fin n) Unit :=
   Dataflow.comp (.atom (.compute (WireFn.single fun xs => [check (List.ofFn xs)])))
-    (g.mapActions (Port.layout (fun q => q) width))
+    (g.mapActions (Send.layout (fun q => q) width))
 
 end Protocol
 
@@ -140,13 +151,13 @@ end Protocol
     replies if they need to be bound before the challenge. -/
 def Protocol.challenged (challenge : I v Message × Nat) (send : I p Unit)
     (width : Nat) (f : Message → (Fin n → Message) → Message × Message) :
-    Protocol (Port I p v) (Fin n) Unit :=
-  .letOp (.action (.challenge challenge)) id <|
+    Protocol (Send I p v) (Fin n) Unit :=
+  .letOp (.action (.verifier challenge)) id <|
   .letOp (.compute (K := Bool) (n := n+1) (fun args =>
     let pair := f (args 0) (fun i => args i.succ)
     .pure fun response => if response then pair.2 else pair.1))
     (Fin.cases (.inr ()) Sum.inl) <|
-  .letOp (.action (n := 1) (.reply width send fun _ args =>
+  .letOp (.action (n := 1) (.prover width send fun _ args =>
     some (if (args 0).length = width then args 0 else List.replicate width false))) (fun _ => .inr true) <|
   .letOp (.compute (n := 2) (WireFn.single fun args => if args 0 == args 1 then [true] else []))
     #v[Sum.inl (.inr true),.inr ()].get <|

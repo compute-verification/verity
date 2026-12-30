@@ -103,7 +103,7 @@ $$
 
 Each $m_i$ contains the prover messages sent after exactly $i$ challenges. A group can be empty. The verifier returns the bit $b$.
 
-Call the two-party protocol supplied to recursion **normal** if it has these five properties. They apply after any transformations used to prepare it. The individual constructions can have different forms.
+For recursion, check five conditions on the prepared protocol and its execution. Only the structural conditions belong to the graph predicate `Normal`.
 
 1. **Public challenge schedule.** The public parameters fix the ordered list of bit lengths $(\ell_1,\ldots,\ell_n)$ for every private input. The list says how many challenges to expect and how long each is. The schedule specifies neither clock times nor how the prover computes its replies. An abort can prevent a challenge from being reached.
 2. **Public coins.** Every intermediate verifier message consists entirely of fresh uniform bits. Let $H_i$ record everything available to the prover just before release, including earlier challenges, messages already fixed and information from other protocols. For every reached history $h$ of positive probability and every $\ell_i$-bit string $r$, the honest verifier satisfies
@@ -115,6 +115,10 @@ Call the two-party protocol supplied to recursion **normal** if it has these fiv
 3. **Causal order.** The prover has fixed $m_0,\ldots,m_{i-1}$ before it learns $r_i$. When a commitment stands in for a message, the verifier must receive it first and the proof must establish [binding](Definitions/Protocols/Commitment.lean) for the interpretation used later.
 4. **Deterministic verdict.** One public procedure computes $b$ from the fixed parameters and preceding messages. Any external report it relies on must be authenticated.
 5. **Bounded verification.** Public parameters bound the encoded transcript length and the work needed to compute the verdict. A construction must specify how it handles oversized and malformed messages within its budget.
+
+[`Normal p v g`](Properties/Recursion.lean) states the structural part on the executable graph. The parties are distinct. Each send after the first waits for its predecessor. A verifier send forwards a fixed-width input, and the graph ends in a deterministic verifier check. [`normalize_normal`](Proofs/Protocols/Recursion.lean) proves this for the compiler output. [`graphOf_normal`](../evidence/Reference/Flock/Rounds.lean) proves it directly for Flock, where a challenge waits for just the preceding message. [`Normal.verifier`](Proofs/Protocols/Recursion.lean) identifies challenges by sender after excluding the final operation of the graph. A run that aborts can end with a challenge.
+
+The full security conditions above also depend on the experiment and cost model. In particular, forwarding an input says nothing about its distribution. [The examples](../evidence/Proofs/Examples/Recursion.lean) separate a constant input supplied to a valid graph from a verifier calculation sent in place of a challenge.
 
 ### Families of inner protocols
 
@@ -171,7 +175,7 @@ The stopping point records whether the public statement is available and, if it 
 
 #### How to run the test
 
-Take the [normalized slots](../verity/protocols/proof/Normalize.lean) of `Protocol (Port I p v) X Y`. Both arms of a choice and every copy of a bounded scan reserve slots. The public inputs, layout, prover implementation and distribution of private tapes are fixed. Only the secret varies.
+Take the [normalized slots](../verity/protocols/proof/Normalize.lean) of `Protocol (Send I p v) X Y`. Both arms of a choice and every copy of a bounded scan reserve slots. The public inputs, layout, prover implementation and distribution of private tapes are fixed. Only the secret varies.
 
 1. Write down a script giving an arbitrary bit string or refusal at each challenge position. Include malformed strings. Draw a private tape for the inner prover.
 2. Walk the slots in order. Append the scripted answer at each challenge, even an inactive one. At a reply, evaluate the source predicate on the prefix. Append the correctly sized reply if active and zeros of that width otherwise.

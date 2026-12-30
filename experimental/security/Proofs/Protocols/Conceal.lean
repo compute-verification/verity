@@ -21,7 +21,7 @@ theorem check_graph {a : Normalized I p v n} {blinding : Nat → I p Message}
 /-- Exactly the relation the outer proof must establish. Reconstruct the
     transcript from the public statement and private openings. Replay
     then consumes precisely the active messages of the original graph. -/
-theorem relation_iff (g : Protocol (Port I p v) (Fin n) Unit) (c : Commit) (s w : List Message)
+theorem relation_iff (g : Protocol (Send I p v) (Fin n) Unit) (c : Commit) (s w : List Message)
     {blinding : Nat → I p Message} {b : Protocol.Concealed I p v n}
     (built : (Normalize.schedule g).conceal blinding c = .ok b) :
     let a := Normalize.schedule g
@@ -48,7 +48,7 @@ open Verity
     with one online padded strategy on the actual challenge tape. The
     latter strategy only sees its past, even on inactive slots. Binding
     alone need not supply an efficient strategy of this kind. -/
-theorem sound_conceal {source : Protocol (Port I p v) (Fin n) Unit}
+theorem sound_conceal {source : Protocol (Send I p v) (Fin n) Unit}
     {blinding : Nat → I p Message} {a : Protocol.Concealed I p v n}
     (built : (Normalize.schedule source).conceal blinding commit = .ok a)
     (inputs : Fin n → Message) (samples : Nat → List Message)

@@ -1,6 +1,7 @@
 module
 
 public import constructions.Flock.Rounds
+public import security.Properties.Recursion
 public import evidence.Proofs.Reference.Bridge
 
 /-! Flock's interaction numbered, for the proofs. The graph of Rounds is
@@ -59,6 +60,38 @@ end Rounds
 
 namespace Verity.Flock.Argument
 open Rounds
+
+private theorem normalTurns (check : List Rounds.Message → Bool) (ts : List Turn)
+    {S : Type} (i : Nat) (w : Fin (0+i) → S) (prev : Option S)
+    (pred : ∀ x, prev = some x → ∃ j : Fin (0+i), j.val+1 = 0+i ∧ w j = x) :
+    NormalFrom "prover" "verifier" prev
+      (turnsWired [] 0 (fun _ h => nomatch h) check i w ts) := by
+  induction ts generalizing i S with
+  | nil => simp only [turnsWired,readWired]; exact .verdict _ _
+  | cons t ts ih =>
+    rw [turnsWired]
+    unfold readWired
+    refine .send ?_ ?_ ?_
+    · intro x hx
+      obtain ⟨j,last,rfl⟩ := pred x hx
+      have mem : j.val ∈ t.reads [] 0 i := by
+        cases t with
+        | reply => simp [Turn.reads, List.mem_range'] <;> omega
+        | coins => simp only [Turn.reads, ← last, before, List.mem_singleton]
+      obtain ⟨k,hk⟩ := List.mem_iff_get.mp mem
+      refine ⟨k, congrArg w (Fin.ext ?_)⟩
+      simpa [Vector.get, List.get_eq_getElem] using hk
+    · cases t with
+      | reply => exact .inl rfl
+      | coins bits => exact .inr ⟨.coins (0+i), bits, rfl⟩
+    · apply ih
+      intro x hx
+      cases hx
+      exact ⟨Fin.last (0+i),rfl,by simp [wired]⟩
+
+theorem graphOf_normal (ts : List Turn) (check : List Rounds.Message → Bool) :
+    Normal "prover" "verifier" (graphOf ts check) :=
+  ⟨by decide,normalTurns check ts 0 id none (by intros; contradiction)⟩
 
 /-- The graph with each wire named once is the chain of `step`s, renamed. -/
 theorem turnsWired_eq (check : List Rounds.Message → Bool) (seen : List Nat) (start : Nat)

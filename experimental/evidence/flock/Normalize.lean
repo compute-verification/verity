@@ -46,7 +46,7 @@ def load (path : System.FilePath) : IO (Setting × Array (Option Message) × Byt
 
 end Playback
 
-private abbrev Graph (X Y : Type) := Protocol (Port Ask "prover" "verifier") X Y
+private abbrev Graph (X Y : Type) := Protocol (Send Ask "prover" "verifier") X Y
 
 -- This test sets a public ceiling of 12 KiB for an intermediate reply.
 -- Use the same delimiter as the bounded replies in other interactions.
@@ -72,11 +72,11 @@ private def verify (profile : Plain.Profile) (schedule : Schedule) (statement : 
 private def flock (profile : Plain.Profile) (schedule : Schedule) : Graph (Fin 1) (Fin 1) :=
   let turns := schedule.turns.toArray
   let body := fun i : Fin turns.size =>
-    let op : Port Ask "prover" "verifier" Nat 1 := match turns[i] with
+    let op : Send Ask "prover" "verifier" Nat 1 := match turns[i] with
       | .reply =>
-        if i.val+2 < turns.size then .reply (limit+1) (.reply (4+i)) fun x _ => some (Protocol.pad limit x)
-        else .reply (8*schedule.bound) (.reply (4+i)) fun x _ => some x
-      | .coins w => .challenge (.coins (4+i),w)
+        if i.val+2 < turns.size then .prover (limit+1) (.reply (4+i)) fun x _ => some (Protocol.pad limit x)
+        else .prover (8*schedule.bound) (.reply (4+i)) fun x _ => some x
+      | .coins w => .verifier (.coins (4+i),w)
     -- Keep the preceding message as the carry and each turn as an output.
     (Dataflow.letOp (.action op) (fun _ => Sum.inl ())
       (.ret fun _ => .inr ()) : Graph (Unit ⊕ Empty) (Unit ⊕ Unit))
@@ -114,7 +114,7 @@ private def exampleGraph (s : Setting) (root : Message)
       512 (fun x _ _ => some x) (fun d => if d == root then some ⟨partition.children, design⟩ else none)
       (SPOT.Table.lookup (List.finRange 16)) toBytes encode 1
       (fun _ => flock s.profile s.schedule) (some 8)
-  .step (n := 0) (.reply 512 (.reply 0) fun x _ => some x) #v[] proof
+  .step (n := 0) (.prover 512 (.reply 0) fun x _ => some x) #v[] proof
 
 -- These two public challenges reproduce the fixture's sample. The first
 -- omits instances 22 and 23. The second indexes the remaining children.

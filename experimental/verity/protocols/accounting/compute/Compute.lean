@@ -91,8 +91,8 @@ def computeWithSpot {I : Inputs} {p v : Party} {X Pos R Block : Type} [Decidable
     (witness : I p X) (first second : I v Message × Nat)
     (width : Nat) (commit : X → Pos → List Block → Option Message)
     (encode : Message → Message → Pos → Block → Nat → Option Message)
-    (capacity : Nat) (argument : Fin capacity → Protocol (Port I p v) (Fin 1) (Fin 1)) :
-    Except String (Protocol (Port I p v) (Fin 1) Unit × Protocol (Local I) (Fin 1) Unit) := do
+    (capacity : Nat) (argument : Fin capacity → Protocol (Send I p v) (Fin 1) (Fin 1)) :
+    Except String (Protocol (Send I p v) (Fin 1) Unit × Protocol (Local I) (Fin 1) Unit) := do
   unless s.first.length == 2^first.2 && s.second.length == 2^second.2 do
     throw "SPOT challenge widths disagree with the sampling design"
   unless s.fits capacity do throw "SPOT sample exceeds proof capacity"
