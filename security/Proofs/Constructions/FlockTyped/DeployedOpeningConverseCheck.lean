@@ -50,6 +50,19 @@ def lastT : Carried F128 F128 × List ℕ :=
         (msgsFrom p (msgAt m (levelsAt m - 1)) 4) (widesFrom rs (startAt m k (levelsAt m - 1)) 4),
       levels := (typedAt pack word m cap p rs k T (levelsAt m - 1)).1.levels ++
         [widesFrom rs (startAt m k (levelsAt m - 1)) 4] }
+
+/-- **The typed check's last level** after the state s of the levels below it. -/
+def lastOf (s : Carried F128 F128) : Carried F128 F128 × List ℕ :=
+  query pack (fun x : F128 => x.lo.toNat) (levelsAt m - 1) (levelAt m (levelsAt m - 1))
+    (widesFrom rs (startAt m k (levelsAt m - 1)) 4) ((openingsOf m word p).getD (levelsAt m - 1) ⟨[], [], []⟩)
+    (queryCoinsAt rs (startAt m k (levelsAt m - 1) + 4)) none
+    { s with
+      claim := lanes s.claim (msgsFrom p (msgAt m (levelsAt m - 1)) 4) (widesFrom rs (startAt m k (levelsAt m - 1)) 4),
+      levels := s.levels ++ [widesFrom rs (startAt m k (levelsAt m - 1)) 4] }
+
+theorem lastT_eq :
+    lastT pack word m cap p rs k T = lastOf pack word m p rs k (typedAt pack word m cap p rs k T (levelsAt m - 1)).1 :=
+  rfl
 end
 
 /-- **The typed check on the deployed proof**: its equation is the last level's, at the weight of the levels' coins,

@@ -22,6 +22,12 @@ structure FormIs {k : ℕ} (x : Lin) (a : Affine F128 k) : Prop where
 def RowsAre {k : ℕ} (cons : Array (String × Lin)) (rows : List (Equation (Affine F128 k))) : Prop :=
   List.Forall₂ (fun c e => FormIs c.2 (e.1 + e.2)) cons.toList rows
 
+theorem RowsAre.append {k : ℕ} {c d : Array (String × Lin)} {l m : List (Equation (Affine F128 k))} (a : RowsAre c l)
+    (b : RowsAre d m) : RowsAre (c ++ d) (l ++ m) := by
+  unfold RowsAre
+  rw [Array.toList_append]
+  exact List.rel_append a b
+
 /-! ## The operations -/
 section forms
 variable {k : ℕ} {x y : Lin} {a b : Affine F128 k}

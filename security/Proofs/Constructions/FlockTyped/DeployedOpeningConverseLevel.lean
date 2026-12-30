@@ -82,13 +82,13 @@ include hpw in
 /-- **The last level ends the deployed state at the typed one**: on the values the deployed run read (its lane rounds'
 messages and coins, the queries' rows, coins and batch), its sum is the typed claim and its samples and queries the
 typed ones. -/
-theorem last_step (m : ℕ) (cap : Array ByteArray) (p : LigeritoProof) (C : Array (Array F128)) (k : ℕ) (T : F128)
+theorem last_step (m : ℕ) (p : LigeritoProof) (C : Array (Array F128)) (k : ℕ) (s₀ : Carried F128 F128)
     (sum : F256) (q0 : Poly)
-    (htr : Tracks (typedAt pack word m cap p (roundsOf C) k T (levelsAt m - 1)).1.claim sum q0)
+    (htr : Tracks s₀.claim sum q0)
     (oods0 : Array OodCtx)
-    (hoods0 : oods0 = ((typedAt pack word m cap p (roundsOf C) k T (levelsAt m - 1)).1.samples.map oodCtx).toArray)
+    (hoods0 : oods0 = (s₀.samples.map oodCtx).toArray)
     (conss0 : Array ConsCtx)
-    (hconss0 : conss0 = ((typedAt pack word m cap p (roundsOf C) k T (levelsAt m - 1)).1.cons.map consCtx).toArray)
+    (hconss0 : conss0 = (s₀.cons.map consCtx).toArray)
     (ms : List (Said F128)) (hms : ms = msgsFrom p (msgAt m (levelsAt m - 1)) 4)
     (ws : List (Wide F128)) (hws : ws = widesFrom (roundsOf C) (startAt m k (levelsAt m - 1)) 4)
     (bq : F128) (hbq : (C[startAt m k (levelsAt m - 1) + 4 + 2]!).getD 0 0 = bq)
@@ -102,9 +102,9 @@ theorem last_step (m : ℕ) (cap : Array ByteArray) (p : LigeritoProof) (C : Arr
     (cols : ℕ) (hcols : cols = (levelAt m (levelsAt m - 1)).cols) (st' : LState)
     (hs : st'.s = (laneFold ms ws (sum, q0)).1 + (FlockSoundness.Refine.consE rows q alpha fold).smul bq)
     (hoods : st'.oods = oods0) (hconss : st'.conss = conss0.push ⟨cols, pos, alpha, bq, levelsAt m - 1⟩) :
-    st'.s = wide (lastT pack word m cap p (roundsOf C) k T).1.claim.1 ∧
-      st'.oods = ((lastT pack word m cap p (roundsOf C) k T).1.samples.map oodCtx).toArray ∧
-      st'.conss = ((lastT pack word m cap p (roundsOf C) k T).1.cons.map consCtx).toArray := by
+    st'.s = wide (lastOf pack word m p (roundsOf C) k s₀).1.claim.1 ∧
+      st'.oods = ((lastOf pack word m p (roundsOf C) k s₀).1.samples.map oodCtx).toArray ∧
+      st'.conss = ((lastOf pack word m p (roundsOf C) k s₀).1.cons.map consCtx).toArray := by
   have hl : ms.length = ws.length := by rw [hms, hws]; simp [msgsFrom, widesFrom]
   have hE : FlockSoundness.Refine.consE rows q alpha fold =
       wide (enforced pack ws alpha.toList ((openingsOf m word p).getD (levelsAt m - 1) ⟨[], [], []⟩).rows) := by
@@ -116,12 +116,12 @@ theorem last_step (m : ℕ) (cap : Array ByteArray) (p : LigeritoProof) (C : Arr
   · rw [hs, hE]
     unfold laneFold
     rw [t.1]
-    simp only [lastT, query, wide_add, wide_smul, wide_lift, queryCoinsAt, oneAt, coinsAt_roundsOf]
+    simp only [lastOf, query, wide_add, wide_smul, wide_lift, queryCoinsAt, oneAt, coinsAt_roundsOf]
   · rw [hconss]
     have hp : pos = (positions (fun x : F128 => x.lo.toNat) (levelAt m (levelsAt m - 1))
         (coinsAt (roundsOf C) (startAt m k (levelsAt m - 1) + 4)).toList).toArray := by
       rw [← hpos]
-    simp [lastT, query, consCtx, queryCoinsAt, coinsAt_roundsOf, oneAt, hp]
+    simp [lastOf, query, consCtx, queryCoinsAt, coinsAt_roundsOf, oneAt, hp]
 
 end step
 
