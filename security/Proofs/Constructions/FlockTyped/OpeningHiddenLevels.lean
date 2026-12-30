@@ -64,4 +64,48 @@ theorem hidden_level0_tracks (sch : List Level) (tape : List Bool) (bl : Blinds 
   simp only [join, Prod.mk.injEq]
   exact ⟨by simp only [smul_ofE]; ring, rfl⟩
 
+/-! ## The blinded front -/
+
+omit [DecidableEq Digest] [Inhabited Digest] in
+theorem hiddenSchedule_sizes (m : ℕ) :
+    (hiddenSchedule m).map (fun lv => 2 ^ lv.d * saltBits) = (schedule m).map fun lv => 2 ^ lv.d * saltBits := by
+  unfold hiddenSchedule
+  cases schedule m with
+  | nil => rfl
+  | cons lv rest => rfl
+
+omit [DecidableEq Digest] [Inhabited Digest] in
+/-- **The blinded front**: level 0's lane rounds fold the front at every lane coin, and the hand-over blinds the folded
+    word and splits it; the weight is folded and split as Flock's. -/
+theorem hiddenRounds_front (lv : Level) (bl : Blinds F) (rep : ℕ) (f : Front F) (g : ℕ → F) (coins : List (Wide F))
+    (ρ : Wide F × Wide F) (hw : f.word = Wide.ofE ∘ g) (hc : coins.length = lv.lanes) (hne : coins ≠ []) :
+    let r := (hiddenRounds lv bl rep f coins ρ).1
+    r.word = Wide.ofE ∘ splitOf (blindedWord lv bl rep g coins ρ) ∧ r.size = 2 * (f.size / 2 ^ lv.lanes) ∧
+      r.weight = roundsW true coins f.weight := by
+  intro r
+  have hsplit : coins = coins.dropLast ++ [coins.getLastD 0] := by
+    rw [List.getLastD_eq_getLast?, List.getLast?_eq_getLast hne, Option.getD_some, List.dropLast_append_getLast]
+  have hh : ((f.rounds false coins.dropLast).1.halve (coins.getLastD 0)) = halveAll coins f := by
+    rw [(rounds_halves coins.dropLast f).1]
+    conv_rhs => rw [hsplit]
+    simp [halveAll, List.foldl_append]
+  have hfold : ∀ n (h : coins.length = n) (v : ℕ → Wide F),
+      foldLow n (fun i => coins.getD i.val 0) v = foldList coins v := by
+    intro n h v; subst h; exact (foldList_eq coins v).symm
+  have hweight : ∀ (rs : List (Wide F)) (f : Front F), (halveAll rs f).weight = foldList rs f.weight := by
+    intro rs
+    induction rs with
+    | nil => intro f; rfl
+    | cons r rs ih => intro f; exact ih (f.halve r)
+  refine ⟨?_, ?_, ?_⟩
+  · funext i
+    simp only [r, hiddenRounds, hh, Front.split, Function.comp, halveAll_word, hw]
+    congr 2
+    funext cc
+    simp only [blindedWord, hfold _ hc]
+  · simp only [r, hiddenRounds, hh, Front.split, halveAll_size, hc]
+  · simp only [r, hiddenRounds, hh, Front.split]
+    rw [roundsW_true _ hne, ← hweight]
+    rfl
+
 end Constructions.FlockTyped
