@@ -18,7 +18,7 @@ def beta (p : Packing F) (s : Fin 128 → F) (r : Fin 7 → F) : F :=
   ∑ u : Fin 128, (∑ v, p.coordinate u (s v) * p.basis v) * eqAt r u.val
 
 theorem total_eq (p : Packing F) (S : Constraints) (m : RingSwitchResponse F S) (c : RingSwitchCoins F S) :
-    switchTotal p p.coordinate S m c = ∑ k, beta p (m.slices k) (c.points k) * c.batch k := by
+    switchTotal p S m c = ∑ k, beta p (m.slices k) (c.points k) * c.batch k := by
   simp only [switchTotal, finRange_foldl, sent_zero, zero_add, beta]
 
 /-! ## The seven coins -/
@@ -115,8 +115,8 @@ theorem hits_linear (elements : List F) (nodup : elements.Nodup) (n : ℕ) (a : 
     honest ones and they batch to the honest total (`hits_linear`, a = β − β*). -/
 theorem ringSwitch_cover [CharP F 2] (p : Packing F) (facts : PackingFacts p) (S : Constraints) (z : Table S)
     (cs : Fin S.claims → Claim F F S) (m : RingSwitchResponse F S) (c : RingSwitchCoins F S)
-    (wrong : ∃ k, ¬ (cs k).Holds z) (holds : Hold (checkRingSwitch p p.coordinate S cs m c).2)
-    (out : (checkRingSwitch p p.coordinate S cs m c).1.Holds p.pack z) :
+    (wrong : ∃ k, ¬ (cs k).Holds z) (holds : Hold (checkRingSwitch p S cs m c).2)
+    (out : (checkRingSwitch p S cs m c).1.Holds p.pack z) :
     let honest := (ringSwitch p S z cs c).2.slices
     (∃ k, m.slices k ≠ honest k ∧ beta p (m.slices k) (c.points k) = beta p (honest k) (c.points k)) ∨
       ((∃ k, beta p (m.slices k) (c.points k) ≠ beta p (honest k) (c.points k)) ∧
@@ -134,7 +134,7 @@ theorem ringSwitch_cover [CharP F 2] (p : Packing F) (facts : PackingFacts p) (S
   have truth := ringSwitch_holds p facts S z cs c
   simp only [Batched.Holds, checkRingSwitch, ringSwitch] at out truth
   have same := out.symm.trans truth
-  rw [total_eq, total_eq] at same
+  rw [total_eq, total_eq, sent_zero, zero_add] at same
   have e : ∑ k, (beta p (m.slices k) (c.points k) - beta p (honest k) (c.points k)) * c.batch k =
       (∑ k, beta p (m.slices k) (c.points k) * c.batch k) - ∑ k, beta p (honest k) (c.points k) * c.batch k := by
     simp only [sub_mul, Finset.sum_sub_distrib]

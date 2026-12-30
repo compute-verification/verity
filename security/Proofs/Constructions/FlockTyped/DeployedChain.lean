@@ -44,7 +44,7 @@ theorem phases_ringSwitch (S : Constraints) (hm : 14 ≤ S.m) (c : CircuitFold) 
     let r := checkZerocheck skip pinned S (zerocheckResponse S p.zerocheck) (zerocheckCoins S t.rounds t.k)
     let q := checkLincheck lagrange S r.1 (lincheckResponse S p.lincheck)
       (lincheckCoins S t.rounds (t.k + 3 + (S.m - 6)))
-    let b := checkRingSwitch packing packing.coordinate S (gather q.1 (r.1.cClaim lagrange) links)
+    let b := checkRingSwitch packing S (gather q.1 (r.1.cClaim lagrange) links)
       (ringSwitchResponse S p.ringSwitches) (ringSwitchCoins S t₂.rounds t₂.k)
     r.2.Holds ∧ Hold q.2 ∧ Hold b.2 ∧ T = b.1.total ∧
       sws = (Array.range S.claims).map fun k =>

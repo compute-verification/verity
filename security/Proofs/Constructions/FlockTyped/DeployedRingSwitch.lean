@@ -181,7 +181,7 @@ theorem ringSwitch_accepts (S : Constraints) (hm : 7 ≤ S.m) (claims : Array _r
     (same : ∀ k : Fin S.claims, IsClaim S claims[k.val]! (cs k)) (rs : Array (Array F128))
     (t t' : _root_.Flock.Transcript) (T : F128) (sws : Array Switched) (wf : RoundsWF t.rounds)
     (h : _root_.Flock.ringSwitch S.m claims rs t = .ok ((T, sws), t')) :
-    let r := checkRingSwitch packing packing.coordinate S cs (ringSwitchResponse S rs) (ringSwitchCoins S t.rounds t.k)
+    let r := checkRingSwitch packing S cs (ringSwitchResponse S rs) (ringSwitchCoins S t.rounds t.k)
     Hold r.2 ∧ T = r.1.total ∧
       sws = (Array.range S.claims).map fun k =>
         ({ gamma := (t.rounds[t.k + S.claims]!).coins[k]!, rpp := (t.rounds[t.k + k]!).coins,
@@ -221,7 +221,7 @@ theorem ringSwitch_accepts_iff (S : Constraints) (hm : 7 ≤ S.m) (claims : Arra
     (slices : ∀ k < claims.size, rs[k]!.size = 128) (t : _root_.Flock.Transcript) (wf : RoundsWF t.rounds)
     (answered : RsRounds t rs claims.size (fun k => (t.rounds[t.k + k]!).coins) (t.rounds[t.k + claims.size]!).coins) :
     (∃ out t', _root_.Flock.ringSwitch S.m claims rs t = .ok (out, t')) ↔
-      Hold (checkRingSwitch packing packing.coordinate S cs (ringSwitchResponse S rs) (ringSwitchCoins S t.rounds t.k)).2 := by
+      Hold (checkRingSwitch packing S cs (ringSwitchResponse S rs) (ringSwitchCoins S t.rounds t.k)).2 := by
   have pos : 0 < claims.size := by rw [size]; unfold Constraints.claims; omega
   constructor
   · rintro ⟨⟨T, sws⟩, t', h⟩
@@ -275,7 +275,7 @@ theorem basis_eq_typed (S : Constraints) (claims : Array _root_.Flock.Claim) (cs
         ({ gamma := (rounds[k₀ + S.claims]!).coins[k]!, rpp := (rounds[k₀ + k]!).coins,
            z := claims[k]!.x.extract 1 claims[k]!.x.size } : Switched)) q e)[y]! =
       Model.bHat execArith (S.m - 7) (fun w => if h : w < 2 ^ (S.m - 7) then
-        read ((checkRingSwitch packing packing.coordinate S cs (ringSwitchResponse S (#[] : Array (Array F128)))
+        read ((checkRingSwitch packing S cs (ringSwitchResponse S (#[] : Array (Array F128)))
           (ringSwitchCoins S rounds k₀)).1.basis ⟨w, h⟩) else 0)
         (q.toList.map gOf ++ Model.bitsK e y) := by
   unfold _root_.Flock.basis
@@ -284,7 +284,7 @@ theorem basis_eq_typed (S : Constraints) (claims : Array _root_.Flock.Claim) (cs
   unfold Model.bHat
   simp only [Array.size_map, Array.size_range]
   have rhs : ∀ w ∈ Finset.range (2 ^ (S.m - 7)), execArith.embed (if h : w < 2 ^ (S.m - 7) then
-      read ((checkRingSwitch packing packing.coordinate S cs (ringSwitchResponse S (#[] : Array (Array F128)))
+      read ((checkRingSwitch packing S cs (ringSwitchResponse S (#[] : Array (Array F128)))
         (ringSwitchCoins S rounds k₀)).1.basis ⟨w, h⟩) else 0) * Model.eqList (q.toList.map gOf ++ Model.bitsK e y) w =
       ∑ k ∈ Finset.range S.claims, execArith.embed (fOf (rounds[k₀ + S.claims]!).coins[k]!) *
         (Model.eqList (q.toList.map gOf ++ Model.bitsK e y) w * execArith.embed (Model.phi execArith
