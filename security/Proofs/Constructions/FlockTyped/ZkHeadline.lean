@@ -76,10 +76,28 @@ def RankAt : Prop := ∀ (M : Hm96Leaf leaf saltBits) s (c : MaskedSessionCoins 
   Covered D commit constraints slot s → c.Fit → maskRanked packing pinned (constraints s) (slot s) [c.first, c.second] →
   (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s) (slot s) c M).Rank
 
-/-- **Link 7: the codes' paddings reach the opened positions** (`Table.PadOnto`, `Table.PadsOnto`): level 0's padding
-    at the rows both repetitions open, and each repetition's pads-code padding at the columns it shows. -/
-def PaddingAt : Prop := ∀ (M : Hm96Leaf leaf saltBits) s (c : MaskedSessionCoins F (constraints s)),
-  Covered D commit constraints slot s → c.Fit →
+omit [CharP F 2] [Extension F] [DecidableEq F] [Fintype F] in
+/-- **The codes separate the positions they open**, a check on the parameters, at every covered size: the pads code's
+    points are distinct and nonzero, and level 0's domain points are distinct, its first `cols` normalisers nonzero
+    and its padding factor `padding + Ŵ_cols` nonzero at every row. Without it the paddings need not reach the opened
+    positions: at a constant `point` a repetition's pads-code rows are all one row. -/
+def CodesSeparate : Prop :=
+  (∀ S : Constraints, 25 ≤ S.m → S.m ≤ 35 →
+    ∀ i < 2 ^ innerDepth (padCount S), ∀ j < 2 ^ innerDepth (padCount S), point i = point j → i = j) ∧
+  (∀ S : Constraints, 25 ≤ S.m → S.m ≤ 35 → ∀ j < 2 ^ innerDepth (padCount S), point j ≠ 0) ∧
+  ∀ m, 25 ≤ m → m ≤ 35 →
+    (∀ p < 2 ^ (hiddenLevel0 m).d, ∀ p' < 2 ^ (hiddenLevel0 m).d, ω p = ω p' → p = p') ∧
+    (∀ i < (hiddenLevel0 m).cols, (svTable ω ((hiddenLevel0 m).cols + 1)).getD i 0 ≠ 0) ∧
+    ∀ p < 2 ^ (hiddenLevel0 m).d,
+      padding + (whats ω (svTable ω ((hiddenLevel0 m).cols + 1)) p ((hiddenLevel0 m).cols + 1)).getD
+        (hiddenLevel0 m).cols 0 ≠ 0
+
+/-- **Link 7: the codes' paddings reach the opened positions** (`Table.PadOnto`, `Table.PadsOnto`): where the codes
+    separate their positions, level 0's padding at the rows both repetitions open, and each repetition's pads-code
+    padding at the columns it shows, at a covered statement and coins of the deployed lengths. Proved as `padding_at`
+    (`ZkPadding.lean`). -/
+def PaddingAt : Prop := CodesSeparate ω padding point → ∀ (M : Hm96Leaf leaf saltBits) s
+  (c : MaskedSessionCoins F (constraints s)), Covered D commit constraints slot s → c.Fit →
   (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s) (slot s) c
     M).PadOnto ∧
   (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s) (slot s) c

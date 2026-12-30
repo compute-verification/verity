@@ -1,10 +1,12 @@
 import Proofs.Constructions.FlockTyped.ZkInner
 import Proofs.Constructions.FlockTyped.ZkSimSplit
 import Proofs.Constructions.FlockTyped.Completeness
+import Proofs.Constructions.FlockTyped.ZkPadding
 
 /-! **Masked Flock is honest-verifier zero knowledge** on the ordinary functions (`masked_flock_zk`), from the
 zero-knowledge core's one table at `tableAt`, with the leaf hash's hiding (`LeafHides`, δ a leaf) the only idealized
-primitive; the links it does not yet prove are its hypotheses (`RankAt`, `PaddingAt`). -/
+primitive, where the codes separate their positions (`CodesSeparate`, a check on the parameters); the link it does
+not yet prove is its hypothesis (`RankAt`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Common Game
@@ -47,12 +49,11 @@ include facts fixed pf in
     statement and coins of the deployed lengths, for every opening whose encoded table satisfies the constraints and
     every event, the masked session's answer over the prover's window and the simulator's over its own, given the
     coins and no opening, have probabilities within 2·N·δ of each other, N the leaves nobody opens (level 0's other rows
-    and both repetitions' unshown pads columns), where the leaf hash hides up to δ a leaf (`LeafHides`). Where the
-    prover stops at the coins, both stop. -/
+    and both repetitions' unshown pads columns), where the leaf hash hides up to δ a leaf (`LeafHides`) and the codes
+    separate their positions (`CodesSeparate`). Where the prover stops at the coins, both stop. -/
 theorem masked_flock_zk {δ : ℝ≥0∞} (hide : LeafHides leaf saltBits δ)
     (rank : RankAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D commit constraints slot)
-    (pads : PaddingAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D commit constraints
-      slot)
+    (codes : CodesSeparate ω padding point)
     (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (c : MaskedSessionCoins F (constraints s))
     (cov : Covered D commit constraints slot s) (hz : Satisfies (constraints s) (encode s a)) (hc : c.Fit)
     (Ev : Option (MaskedSessionResponse Digest F (constraints s)) → Prop) :
@@ -116,9 +117,11 @@ theorem masked_flock_zk {δ : ℝ≥0∞} (hide : LeafHides leaf saltBits δ)
       fin_cases r
       · exact pair_bijective _ ind₁
       · exact pair_bijective _ ind₂
+    have pads := padding_at lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D commit
+      constraints slot codes M s c cov hc
     have key := FlockSoundness.ZK.Table.table_shvzk_hm96 _
       (hm96At lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s) (slot s) c M) hM
-      (rank M s c cov hc ranked) (pads M s c cov hc).1 hW (pads M s c cov hc).2 hβ (encode s a)
+      (rank M s c cov hc ranked) pads.1 hW pads.2 hβ (encode s a)
       (sReg_eq lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s) (slot s) c M
         (encode s a) cov.1 cov.2.2.1 hz)
       (inner_at lagrange skip pinned facts fixed packing pf ω padding node leaf tauLeaf saltBits point low D commit
