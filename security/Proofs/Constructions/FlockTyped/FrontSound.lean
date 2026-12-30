@@ -1,5 +1,6 @@
 import Proofs.Constructions.FlockTyped.FrontCount
 import Proofs.Constructions.FlockTyped.ConversationLaw
+import Proofs.Constructions.FlockTyped.SessionCausal
 
 /-! The front's soundness at any prover's run of the conversation (`front_sound`, the skeleton's `FrontSound`): each of
 repetition w's front messages, read from its move, is a function of the coins drawn before it (`frontOf`, `Causal` by
@@ -15,11 +16,6 @@ open Verity Verity.Security Rounds Rounds.Execution Common
 section order
 variable {E : Type} (coin : Codec E) (numberBits : Nat)
 local notation "num" => Format.number coin numberBits
-
-theorem length_frontDraws (S : Constraints) (rc : RepetitionCoins E S) :
-    (frontDraws coin numberBits rc).length = drawCount (frontTurns S numberBits) := by
-  simp only [frontTurns, drawCount_append, drawCount_rounds, frontDraws, List.length_append, List.length_ofFn]
-  simp [drawCount, Move.isDraw, List.countP_cons]
 
 theorem fin2 (w : Fin 2) : w = 0 ∨ w = 1 := by fin_cases w <;> simp
 
@@ -89,7 +85,7 @@ theorem front_coinsBefore (S : Constraints) (w : Fin 2) (X Y : List Move)
       coinsBefore coin numberBits c' (repetitionMove S numberBits w + X.length + 1) := by
   obtain ⟨-, -, draws⟩ := session_move numberBits S w X Y shape
   have le : drawCount X ≤ drawCount (frontTurns S numberBits) := by rw [shape, drawCount_append]; omega
-  have lenF := fun rc => length_frontDraws coin numberBits S rc
+  have lenF := fun rc => length_frontDraws coin numberBits S rc numberBits
   unfold coinsBefore
   rw [draws, sessionDraws_eq, sessionDraws_eq, pts]
   rcases fin2 w with rfl | rfl
@@ -390,7 +386,7 @@ section bridge
 variable {E Digest : Type} [Field E]
   (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
   {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op) (commit : Commitment Blind width)
-  (constraints : CircuitStatement D commit → Constraints) (s : CircuitStatement D commit) (σ : Strategy)
+  (constraints : DecidedStatement D commit → Constraints) (s : DecidedStatement D commit) (σ : Strategy)
 local notation "num" => Format.number coin numberBits
 local notation "ts" => sessionTurns (constraints s) numberBits
 local notation "run" c => chainMessages (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)

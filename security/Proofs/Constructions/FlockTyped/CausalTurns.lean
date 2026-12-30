@@ -1,4 +1,5 @@
 import Proofs.Constructions.FlockTyped.DrawsBack
+import Proofs.Constructions.FlockTyped.TurnsLaw
 
 /-! `Causal` piece by piece: two runs' draws and messages agree at the moves (`Agrees`) where each message is the same
 once the draws before it are; agreement of the moves' pieces gives the whole's (`agrees_append`), a move at a time
@@ -115,8 +116,6 @@ theorem Reads.inj {X : Type} {r : Draws X} {m m' : Message} {x x' : X} (a : Read
   exact (Prod.mk.inj (Option.some.inj h)).1.symm
 
 theorem sendCount_append (a b : List Move) : sendCount (a ++ b) = sendCount a + sendCount b := List.countP_append ..
-
-theorem rounds_succ (n bits : Nat) : rounds (n + 1) bits = .send :: .draw bits :: rounds n bits := rfl
 
 theorem sendCount_rounds (n bits : Nat) : sendCount (rounds n bits) = n := by
   induction n with
