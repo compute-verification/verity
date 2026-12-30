@@ -311,12 +311,6 @@ def verdictAt (s : DecidedStatement D commit) (σ : Strategy) (c : SessionCoins 
     (decideSession coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf
       saltBits low s) σ (sessionDraws coin numberBits c)
 
-/-- What the extractor reads of a run: the verdict, and the response. -/
-def transcript (s : DecidedStatement D commit) (σ : Strategy) (c : SessionCoins E (constraints s)) :
-    Option Message × Option (SessionResponse Digest E E (constraints s)) :=
-  (verdictAt coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf saltBits
-    low s σ c, response coin numberBits digest digestBits D commit constraints s σ c)
-
 /-! ## The honest prover -/
 
 /-- Coins of the schedule's lengths, every one zero: what the honest prover reads where a coin is not drawn yet. -/
