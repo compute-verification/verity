@@ -185,8 +185,9 @@ sent number (`row_holds`, `through_holds`). `InnerLaw.lean`, the inner argument'
 the typed rows accepts exactly where the typed one does (`triple_deployed`, `inner_run_iff`, `inner_iff`);
 `DeployedInnerFrames.lean`, it runs on every record that fits a coin array and the bytes it frames (`inner_answered`,
 `innerCoins_agree`, `inner_runs`). `DeployedMaskedFront*.lean`, the deployed masked front in three spans
-(`replay_split`): its lincheck span leaves the typed check's forms (`lincheckSpan_run`, `lincheckSpan_runs`), and its ring
-switch span runs exactly where the link claims' equations hold (`switchSpan_run`, `switchSpan_runs`).
+(`replay_split`): its zerocheck and lincheck spans leave the typed checks' forms (`zcSpan_run`, `zcSpan_runs`,
+`lincheckSpan_run`, `lincheckSpan_runs`), and its ring switch span runs exactly where the
+link claims' equations hold (`switchSpan_run`, `switchSpan_runs`).
 `DeployedHiddenLevel.lean`, masked Flock's opening read from the deployed one (`hiddenResponse`, `hiddenCoins`,
 `hiddenOpenings`). `MaskedFrontLaw.lean`, the masked front's law (`maskedFront_correct`).
 `Verify.lean`, the typed check as a verifier of the deployed bytes (`verifyBytes`); `VerifyRounds.lean`, the coin counts
