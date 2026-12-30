@@ -231,14 +231,14 @@ theorem lanesSum [CharP E 2] [IsDomain (Wide E)] (rad L : Nat → Nat) (elements
     fun gs pw near => size l hl word gs pw near
   let M : (Fin n → Wide E) → Nat → Said E := fun r j =>
     if j = 0 then car.claim.2 else if j < n then
-      laneMsg coin numberBits D commit constraints s σ w c₀ l p (List.ofFn r) (j - 1) else (0, 0)
+      laneMsg coin numberBits digest digestBits D commit constraints s σ w c₀ l p (List.ofFn r) (j - 1) else (0, 0)
   have causal : ∀ k r r', (∀ j : Fin n, j.val < k → r j = r' j) → M r k = M r' k := by
     intro k r r' agree
     simp only [M]
     split_ifs with h0 hk
     · rfl
-    · refine laneMsg_causal coin numberBits D commit constraints s σ w c₀ l p hl (k - 1) (by omega) fit₀ _ _
-        (fitR r) (fitR r') (by simp; omega) (by simp; omega) (List.ext_getElem (by simp) fun j h₁ h₂ => ?_)
+    · refine laneMsg_causal coin numberBits digest digestBits D commit constraints s σ w c₀ l p hl (k - 1) (by omega) fit₀ _ _
+        (fitR r) (fitR r') (List.ext_getElem (by simp) fun j h₁ h₂ => ?_)
       simp only [List.length_take, List.length_ofFn] at h₁
       simp only [List.getElem_take, List.getElem_ofFn]
       exact agree ⟨j, by omega⟩ (by simp only; omega)
@@ -301,7 +301,7 @@ theorem lanesSum [CharP E 2] [IsDomain (Wide E)] (rad L : Nat → Nat) (elements
       split_ifs with h0
       · rfl
       · rw [laneMsg_response coin numberBits digest digestBits D commit constraints s σ w c₀ l p hl (j - 1) (by omega)
-          fit₀ (List.ofFn r) (fitR r) (by simp; omega) c ag m hm]
+          fit₀ (List.ofFn r) (fitR r) c ag m hm]
   · rw [List.map_const', List.sum_replicate, smul_eq_mul]
     exact Nat.mul_le_mul_right _ hG
 

@@ -1,4 +1,4 @@
-import constructions.FlockTyped.Phase
+import constructions.FlockTyped.OpeningPhase
 import constructions.FlockTyped.Session
 
 /-! **Flock's conversation**, one graph of Core's (`converse`) at a statement: the turns in the deployed order, each
@@ -17,12 +17,6 @@ variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec D
 section formats
 variable {E Digest : Type}
 
-def Format.number (coin : Codec E) (numberBits : Nat) : Format E := .fixed coin numberBits
-
-def Format.wide (f : Format E) : Format (Wide E) := (f.pair f).map (fun p => ⟨p.1, p.2⟩) fun w => (w.c0, w.c1)
-
-def Format.said (f : Format E) : Format (Said E) := f.wide.pair f.wide
-
 /-- A level's answers to its queries: the rows, the salts and the paths, each a list of lists. -/
 def Format.queried (d : Format Digest) : Format (Queried Digest) :=
   ((Format.list (Format.list Format.word)).pair ((Format.list (Format.list Format.bit)).pair (Format.list (Format.list d)))).map
@@ -34,9 +28,6 @@ local notation "num" => Format.number coin numberBits
 local notation "dig" => Format.fixed digest digestBits
 
 /-! ## The turns, in the deployed order -/
-
-/-- Level l's lanes, the schedule's at m. -/
-def lanesAt (m l : Nat) : Nat := (levelAt m l).lanes
 
 /-- A level's lanes: the first lane's coins; then, for each further lane, the message after the lane before and that
 lane's coins. The message after the last lane opens the level's close. -/
@@ -58,13 +49,6 @@ batch's coin. -/
 def lastTurns (m bits : Nat) : List Move :=
   let q := (levelAt m (levelsAt m - 1)).queries
   [.send, .draw (q * bits), .draw ((Nat.log2 (q - 1) + 1) * bits), .draw bits]
-
-/-- The opening: its point; level 0's value and its batching coin; level 0's first message; each level's lanes and
-close. -/
-def openingTurns (m bits : Nat) : List Move :=
-  [.draw ((m - 7) * bits), .send, .draw bits, .send] ++
-    ((List.range (levelsAt m - 1)).flatMap fun l => laneTurns m l bits ++ foldTurns m l bits) ++
-    laneTurns m (levelsAt m - 1) bits ++ lastTurns m bits
 
 /-- **The zerocheck**: its outer coins; its rows; z; its rounds; a and b. -/
 def zerocheckPhase {E : Type} (coin : Codec E) (bits : Nat) (S : Constraints) :
@@ -106,6 +90,8 @@ def Codec.nothing : Codec Unit := ⟨fun _ => [], fun _ => some ()⟩
 
 def frontTurns (S : Constraints) (bits : Nat) : List Move := (frontPhase .nothing bits S).turns
 
+def openingTurns (m bits : Nat) : List Move := (openingPhase .nothing bits .nothing 0 m).turns
+
 /-- A repetition: its first three phases, then the opening. -/
 def repetitionTurns (S : Constraints) (bits : Nat) : List Move := frontTurns S bits ++ openingTurns S.m bits
 
@@ -140,10 +126,7 @@ def foldMessages (m l : Nat) (f : Fold Digest E) : List Message :=
     f.samples.map ((num).pair (num).said).write ++ [(num).said.write f.batch]
 
 def openingMessages (m : Nat) (o : OpeningResponse Digest E) : List Message :=
-  [(num).write o.value, (num).said.write o.first] ++
-    (o.folds.zipIdx.flatMap fun (f, l) => foldMessages coin numberBits digest digestBits m l f) ++
-    (o.last.take (lanesAt m (levelsAt m - 1) - 1)).map (num).said.write ++
-    [((Format.list (num).said).pair (Format.list num)).write (o.last.drop (lanesAt m (levelsAt m - 1) - 1), o.word)]
+  (openingPhase coin numberBits digest digestBits m).messages o
 
 /-- The messages of a repetition's first three phases. -/
 def frontMessages (S : Constraints) (z : ZerocheckResponse E S) (l : LincheckResponse E S) (rs : RingSwitchResponse E S) :
@@ -167,13 +150,7 @@ def readFold (m l : Nat) : Replies (Fold Digest E) := do
   let batch ← Replies.next (num).said
   pure ⟨head ++ tail, cap, [s₀, s₁], batch⟩
 
-def readOpening (m : Nat) : Replies (OpeningResponse Digest E) := do
-  let value ← Replies.next num
-  let first ← Replies.next (num).said
-  let folds ← (List.range (levelsAt m - 1)).mapM (readFold coin numberBits digest digestBits m)
-  let head ← listM (Replies.next (num).said) (lanesAt m (levelsAt m - 1) - 1)
-  let (tail, word) ← Replies.next ((Format.list (num).said).pair (Format.list num))
-  pure ⟨value, first, folds, head ++ tail, word⟩
+def readOpening (m : Nat) : Replies (OpeningResponse Digest E) := (openingPhase coin numberBits digest digestBits m).reply
 
 /-- The messages of a repetition's first three phases, read back. -/
 def readFront (S : Constraints) : Replies (ZerocheckResponse E S × LincheckResponse E S × RingSwitchResponse E S) :=
@@ -210,17 +187,14 @@ def tailDraws (samples : List (List E × E)) (q : QueryCoins E) : List Message :
 def foldDraws (f : FoldCoins E) : List Message :=
   f.rounds.map (num).wide.write ++ tailDraws coin numberBits f.samples f.query
 
-def openingDraws (c : OpeningCoins E) : List Message :=
-  [(Format.count num c.point.length).write c.point, (num).write c.batch] ++
-    c.folds.flatMap (foldDraws coin numberBits) ++
-    c.rounds.map (num).wide.write ++ queryDraws coin numberBits c.query
+def openingDraws (m : Nat) (c : OpeningCoins E) : List Message := (openingPhase coin numberBits .nothing 0 m).draws c
 
 /-- The draws of a repetition's first three phases. -/
 def frontDraws {S : Constraints} (c : RepetitionCoins E S) : List Message :=
   (frontPhase coin numberBits S).draws (c.zerocheck, c.lincheck, c.ringSwitch)
 
 def repetitionDraws {S : Constraints} (c : RepetitionCoins E S) : List Message :=
-  frontDraws coin numberBits c ++ openingDraws coin numberBits c.opening
+  frontDraws coin numberBits c ++ openingDraws coin numberBits S.m c.opening
 
 /-- **The coins, one message a draw.** -/
 def sessionDraws {S : Constraints} (c : SessionCoins E S) : List Message :=
@@ -249,13 +223,7 @@ def readFoldCoins (m l : Nat) : Draws (FoldCoins E) := do
   let (samples, query) ← readTail coin numberBits (levelAt m l) (levelAt m (l + 1)).cols
   pure ⟨rounds, samples, query⟩
 
-def readOpeningCoins (m : Nat) : Draws (OpeningCoins E) := do
-  let point ← Draws.next (Format.count num (m - 7))
-  let batch ← Draws.next num
-  let folds ← (List.range (levelsAt m - 1)).mapM (readFoldCoins coin numberBits m)
-  let rounds ← listM (Draws.next (num).wide) (lanesAt m (levelsAt m - 1))
-  let query ← readQuery coin numberBits (levelAt m (levelsAt m - 1))
-  pure ⟨point, batch, folds, rounds, query⟩
+def readOpeningCoins (m : Nat) : Draws (OpeningCoins E) := (openingPhase coin numberBits .nothing 0 m).coins
 
 /-- The coins of a repetition's first three phases. -/
 def readFrontCoins (S : Constraints) : Draws (ZerocheckCoins E S × LincheckCoins E S × RingSwitchCoins E S) :=
@@ -367,7 +335,7 @@ def FrontCausal : Prop := ∀ (S : Constraints) (z : Table S) (links : Fin (2 * 
 of the schedule's lengths. -/
 def OpeningCausal [Inhabited Digest] : Prop := ∀ (S : Constraints) (w : Witness S) (b : Batched E E S),
   (∀ e, (coin.encode e).length = numberBits) → (∀ e, coin.decode (coin.encode e) = some e) →
-  Causal (openingTurns S.m numberBits) (fun c => c.Fit S) (openingDraws coin numberBits) fun c =>
+  Causal (openingTurns S.m numberBits) (fun c => c.Fit S) (openingDraws coin numberBits S.m) fun c =>
     openingMessages coin numberBits digest digestBits S.m
       (opening ω node leaf low saltBits packing.pack packing.bit S w b c).2
 

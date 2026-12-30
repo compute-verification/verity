@@ -168,6 +168,11 @@ theorem send_shape : ∀ (ts : List Move) (k : Nat), k < sendCount ts →
     · rw [sendAt, List.take_succ_cons, sendCount_draw, s]
     · rw [sendAt, List.take_succ_cons, drawCount_draw, d, drawsBeforeSend, Nat.add_comm]
 
+theorem sendAt_append (X Y : List Move) : sendAt (X ++ .send :: Y) (sendCount X) = X.length := by
+  induction X with
+  | nil => rfl
+  | cons t X ih => cases t <;> simp [sendCount_send, sendCount_draw, sendAt, ih]
+
 /-! ## A phase's messages agree, proved once for every phase -/
 
 namespace Phase
@@ -183,7 +188,7 @@ namespace Phase
   | .via p _ r₀ _ c₀ .., c, c', r, r' => p.Follows (c₀ c) (c₀ c') (r₀ r) (r₀ r')
 
 /-- **The phase's messages agree** where they follow the coins. -/
-theorem agrees {R C : Type} (p : Phase R C) (b : p.Backs) {c c' : C} (f : p.Fits c) (f' : p.Fits c') {r r' : R}
+theorem agrees {R C : Type} {sends : Prop} (p : Phase R C) (b : p.Backs sends) {c c' : C} (f : p.Fits c) (f' : p.Fits c') {r r' : R}
     (s : p.Shaped r) (s' : p.Shaped r') (h : p.Follows c c' r r') : Agrees p.turns (p.draws c) (p.draws c') (p.messages r) (p.messages r') := by
   induction p with
   | send => exact agrees_send (congrArg _ h) (agrees_nil _ _ _)
@@ -226,11 +231,43 @@ theorem agrees {R C : Type} (p : Phase R C) (b : p.Backs) {c c' : C} (f : p.Fits
       | _ :: _, _ :: _, _ :: _, [], _, _, _, s' => simp [Shaped] at s'
   | via _ _ _ _ _ _ _ h' => exact h' b f.1 f'.1 s.1 s'.1 h
 
+/-- **Of two responses that follow the same coins, one is the other.** -/
+theorem follows_self {R C : Type} (p : Phase R C) {c : C} (f : p.Fits c) {r r' : R} (s : p.Shaped r) (s' : p.Shaped r')
+    (h : p.Follows c c r r') : r = r' := by
+  induction p with
+  | send => exact h
+  | draw => rfl
+  | append p q hp hq => exact Prod.ext (hp f.1 s.1 s'.1 h.1) (hq f.2 s.2 s'.2 (h.2 rfl))
+  | each n p hp => exact funext fun i => hp (f i) (s i) (s' i) (h i rfl)
+  | list xs p hp =>
+    refine List.ext_getElem (s.1.trans s'.1.symm) fun i lt lt' => ?_
+    have hx : i < xs.length := s.1 ▸ lt
+    have hc : i < c.length := f.1 ▸ hx
+    have mem : ∀ {X : Type} (ys : List X) (hy : i < ys.length), (xs[i], ys[i]) ∈ xs.zip ys := fun ys hy =>
+      List.mem_iff_getElem.mpr ⟨i, by simp [hx, hy], by simp⟩
+    exact hp _ (f.2 _ (mem c hc)) (s.2 _ (mem r lt)) (s'.2 _ (mem r' lt')) (h i rfl _ _ _ _ _
+      (List.getElem?_eq_getElem hx) (List.getElem?_eq_getElem hc) (List.getElem?_eq_getElem hc)
+      (List.getElem?_eq_getElem lt) (List.getElem?_eq_getElem lt'))
+  | via p r₁ _ _ _ _ _ hp => exact s.2.symm.trans ((congrArg r₁ (hp f.1 s.1 s'.1 h)).trans s'.2)
+
 /-- A list filled value by value, `n x` messages at x. -/
 def fillList {X R : Type} (f : X → R → (Nat → Option Message) → R) (n : X → Nat) :
     List X → List R → (Nat → Option Message) → List R
   | x :: xs, d :: ds, get => f x d get :: fillList f n xs ds fun k => get (n x + k)
   | _, _, _ => []
+
+/-- Its value at x, after the messages of those before it. -/
+theorem fillList_get {X R : Type} (f : X → R → (Nat → Option Message) → R) (n : X → Nat) {x : X} {d : R} :
+    ∀ (xs : List X) (ds : List R) (get : Nat → Option Message) (l : Nat), xs[l]? = some x → ds[l]? = some d →
+      (fillList f n xs ds get)[l]? = some (f x d fun k => get (((xs.take l).map n).sum + k))
+  | _ :: _, _ :: _, get, 0, hx, hd => by
+    obtain rfl := Option.some.inj hx
+    obtain rfl := Option.some.inj hd
+    simp [fillList]
+  | _ :: xs, _ :: ds, get, l + 1, hx, hd => by
+    simpa [fillList, Nat.add_assoc] using fillList_get f n xs ds _ l hx hd
+  | [], _, _, _, hx, _ => by simp at hx
+  | _ :: _, [], _, _, _, hd => by simp at hd
 
 /-- The response whose message k is read from `get k`, d's where that does not read. -/
 def fill {R C : Type} : Phase R C → R → (Nat → Option Message) → R
@@ -308,6 +345,27 @@ theorem fill_reads {R C : Type} (p : Phase R C) : ∀ {ms rest : List Message} {
     obtain ⟨_, _, e, h⟩ := bind_reads h
     obtain ⟨rfl, rfl⟩ := pure_reads h
     exact congrArg r (hp _ get s.1 e g)
+
+/-- A filled response is of the phase's shape, where the one it is filled from is. -/
+theorem fill_shaped {R C : Type} (p : Phase R C) : ∀ (d : R) (get : Nat → Option Message), p.Shaped d →
+    p.Shaped (p.fill d get) := by
+  induction p with
+  | send | draw => exact fun _ _ _ => trivial
+  | append p q hp hq => exact fun d _ s => ⟨hp d.1 _ s.1, hq d.2 _ s.2⟩
+  | each n p hp => exact fun d _ s i => hp (d i) _ (s i)
+  | list xs p hp =>
+    induction xs with
+    | nil => exact fun _ _ _ => ⟨rfl, by simp⟩
+    | cons x xs ih =>
+      intro d get s
+      cases d with
+      | nil => simp [Shaped] at s
+      | cons d ds =>
+        simp only [Shaped, List.zip_cons_cons, List.forall_mem_cons, List.length_cons, Nat.add_right_cancel_iff] at s
+        have t := ih ds (fun k => get (sendCount (p x).turns + k)) ⟨s.1, s.2.2⟩
+        exact ⟨congrArg (· + 1) t.1, List.forall_mem_cons.mpr ⟨hp x d get s.2.1, t.2⟩⟩
+  | via p r r' _ _ rr _ hp =>
+    exact fun d _ s => ⟨by rw [fill, rr]; exact hp _ _ s.1, by rw [fill, rr]⟩
 
 /-- **A response filled from messages that follow the coins follows them**: where message k is the same whenever the
 draws before it are. -/

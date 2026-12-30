@@ -10,64 +10,6 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Rounds Rounds.Execution Common
 
-/-! ## The honest opening has the schedule's shape -/
-
-section shape
-variable {E Digest : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [Inhabited Digest]
-  (ω : Nat → E) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (low : E → Nat)
-  (saltBits : Nat) (pack : Word → E) (unpack : E → Word)
-
-/-- The levels' folds: one a level, each with as many lane messages as its lane coins, and two samples. -/
-theorem levelStep_shape (sch : List Level) (tape : List Bool) : ∀ (xs : List (Nat × FoldCoins E)) f cm
-    (acc : List (Fold Digest E)) os, (∀ k (h : k < xs.length), xs[k].2.samples.length = 2) →
-    ∃ fs : List (Fold Digest E),
-      (xs.foldl (levelStep ω node leaf low saltBits unpack sch tape) (f, cm, acc, os)).2.2.1 = acc ++ fs ∧
-      fs.length = xs.length ∧
-      ∀ k (h : k < fs.length) (h' : k < xs.length), fs[k].rounds.length = xs[k].2.rounds.length ∧ fs[k].samples.length = 2
-  | [], _, _, acc, _, _ => ⟨[], by simp, rfl, fun k h => by simp at h⟩
-  | (l, ⟨rs, ss, q⟩) :: xs, f, cm, acc, os, two => by
-    have t₀ : ss.length = 2 := by have := two 0 (by simp); rw [List.getElem_cons_zero] at this; exact this
-    match ss, t₀ with
-    | [(z₀, β₀), (z₁, β₁)], _ =>
-    simp only [List.foldl_cons, levelStep]
-    obtain ⟨fs, e, len, each⟩ := levelStep_shape sch tape xs _ _ _ _
-      (fun k h => by have := two (k + 1) (by simp; omega); rw [List.getElem_cons_succ] at this; exact this)
-    refine ⟨(foldLevel ω node leaf low saltBits unpack sch l tape cm f ⟨rs, [(z₀, β₀), (z₁, β₁)], q⟩).2.1 :: fs,
-      by rw [e]; simp, by simp [len], fun k h h' => ?_⟩
-    cases k with
-    | zero => simp [foldLevel_two, Front.length_rounds]
-    | succ k => simpa using each k (by simp at h; omega) (by simp at h'; omega)
-
-/-- **The honest opening has the schedule's shape**, at coins of the schedule's lengths. -/
-theorem opening_shaped (S : Constraints) (w : Witness S) (b : Batched E E S) (c : OpeningCoins E) (fit : c.Fit S) :
-    ((opening ω node leaf low saltBits pack unpack S w b c).2).Shaped S.m := by
-  obtain ⟨nf, fits⟩ := foldFits_of_fit S c fit
-  have R3 := levelsAt_ge S.m
-  have lanesLast : lanesAt S.m (levelsAt S.m - 1) = 4 := by
-    simp only [lanesAt, levelAt]; split <;> omega
-  have fr : c.rounds.length = 4 := fit.2.2.2.1
-  rw [opening_view]
-  simp only [levelsFrom_eq, length_schedule]
-  obtain ⟨fs, e, len, each⟩ := levelStep_shape ω node leaf low saltBits unpack (schedule S.m) w.tape
-    ((List.range (levelsAt S.m - 1)).zip c.folds) (firstFront S (packed pack w) b c).1
-    (commitLevel ω node leaf unpack ((schedule S.m).getD 0 noLevel) (packed pack w)
-      (saltsAt saltBits (schedule S.m) w.tape 0)).1 [] [] (fun k h => by
-        simp only [List.length_zip, List.length_range] at h
-        simpa using (fits k (by omega)).2.1)
-  rw [List.nil_append] at e
-  refine ⟨by rw [e, len]; simp [nf], fun l h => ?_, by simp [Front.length_rounds, fr, lanesLast]⟩
-  simp only [e] at h ⊢
-  have h' : l < ((List.range (levelsAt S.m - 1)).zip c.folds).length := by rw [← len]; exact h
-  obtain ⟨r, two⟩ := each l h h'
-  refine ⟨?_, two⟩
-  rw [r]
-  simp only [List.length_zip, List.length_range] at h'
-  have := (fits l (by omega)).1
-  simp only [Nat.zero_add] at this
-  simp [List.getElem_zip, this]
-
-end shape
-
 /-! ## The honest run -/
 
 section run
@@ -92,11 +34,11 @@ theorem length_sessionMessages (long : ∀ e, (coin.encode e).length = numberBit
   have r₁ : (repetitionMessages coin numberBits digest digestBits (constraints s) (sessionOf s a tape c).first).length =
       sendCount (repetitionTurns (constraints s) numberBits) :=
     length_repetitionMessages coin numberBits digest digestBits lagrange skip pinned packing ω node leaf saltBits low
-      _ _ _ _ fit.1 long back
+      _ _ _ _ fit.1
   have r₂ : (repetitionMessages coin numberBits digest digestBits (constraints s) (sessionOf s a tape c).second).length =
       sendCount (repetitionTurns (constraints s) numberBits) :=
     length_repetitionMessages coin numberBits digest digestBits lagrange skip pinned packing ω node leaf saltBits low
-      _ _ _ _ fit.2 long back
+      _ _ _ _ fit.2
   simp only [sessionMessages, sessionTurns, List.length_append, sendCount_append, List.length_cons, List.length_nil, r₁,
     r₂]
   simp [sendCount_send, sendCount_draw, show sendCount [] = 0 from rfl]

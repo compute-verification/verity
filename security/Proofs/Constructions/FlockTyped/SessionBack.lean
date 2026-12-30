@@ -14,18 +14,7 @@ variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec D
 local notation "num" => Format.number coin numberBits
 local notation "dig" => Format.fixed digest digestBits
 
-/-- An opening's response has the schedule's shape at m: a fold a level below the last, each with at least its
-lanes' messages but one and two samples, and the last level with at least its lanes' but one. -/
-def OpeningResponse.Shaped (m : Nat) (o : OpeningResponse Digest E) : Prop :=
-  o.folds.length = levelsAt m - 1 ∧
-    (∀ l (h : l < o.folds.length), lanesAt m l - 1 ≤ o.folds[l].rounds.length ∧ o.folds[l].samples.length = 2) ∧
-    lanesAt m (levelsAt m - 1) - 1 ≤ o.last.length
-
 include long back
-
-omit [Add E] [Mul E] [OfNat E 0] in
-theorem reads_said (s : Said E) : Reads (Draws.next (num).said) ((num).said.write s) s :=
-  reads_pair (reads_wide coin numberBits long back s.1) (reads_wide coin numberBits long back s.2)
 
 include longDigest backDigest in
 omit [Add E] [Mul E] [OfNat E 0] in
@@ -55,51 +44,6 @@ theorem replied_fold (m l : Nat) (f : Fold Digest E) (hr : lanesAt m l - 1 ≤ f
   rw [show ∀ x ms, x :: ms = [x] ++ ms from fun _ _ => rfl, sample s₁]
   simp only [Option.bind_some]
   rw [show (num).said.write batch :: rest = [(num).said.write batch] ++ rest from rfl, bt]
-  simp [List.take_append_drop]
-
-omit long back [Add E] [Mul E] [OfNat E 0] in
-theorem openingMessages_eq (m : Nat) (o : OpeningResponse Digest E) :
-    openingMessages coin numberBits digest digestBits m o =
-      [(num).write o.value, (num).said.write o.first] ++
-        ((o.folds.zipIdx 0).flatMap fun p => foldMessages coin numberBits digest digestBits m p.2 p.1) ++
-        (o.last.take (lanesAt m (levelsAt m - 1) - 1)).map (num).said.write ++
-        [((Format.list (num).said).pair (Format.list num)).write (o.last.drop (lanesAt m (levelsAt m - 1) - 1), o.word)] :=
-  rfl
-
-include longDigest backDigest in
-omit [Add E] [Mul E] [OfNat E 0] in
-theorem replied_opening (m : Nat) (o : OpeningResponse Digest E) (shape : o.Shaped m) :
-    Replied (readOpening coin numberBits digest digestBits m) (openingMessages coin numberBits digest digestBits m o) o := by
-  obtain ⟨value, first, folds, last, word⟩ := o
-  obtain ⟨nf, each, hl⟩ := shape
-  dsimp only at nf each hl
-  intro rest
-  have rs := reads_said coin numberBits long back
-  have rn := reads_number coin numberBits long back
-  have vl := replied_next (rn value)
-  have fi := replied_next (rs first)
-  have fo := replied_mapM_idx (readFold coin numberBits digest digestBits m)
-    (fun l f => foldMessages coin numberBits digest digestBits m l f) folds 0 (fun i h => by
-      rw [Nat.zero_add]
-      exact replied_fold coin numberBits digest digestBits long back longDigest backDigest m i folds[i] (each i h).1
-        (each i h).2)
-  rw [nf, ← List.range_eq_range'] at fo
-  have head := replied_listM _ _ (fun x => replied_next (rs x)) (last.take (lanesAt m (levelsAt m - 1) - 1))
-  rw [List.length_take, Nat.min_eq_left hl] at head
-  have close := replied_next (reads_pair (reads_list _ rs (last.drop (lanesAt m (levelsAt m - 1) - 1)))
-    (reads_list _ rn word))
-  simp only [Replied, Reads] at vl fi fo head close
-  rw [openingMessages_eq]
-  simp only [readOpening, List.append_assoc, List.cons_append, List.nil_append, StateT.run_bind]
-  rw [show ∀ x ms, x :: ms = [x] ++ ms from fun _ _ => rfl, vl]
-  simp only [Option.bind_eq_bind, Option.bind_some]
-  rw [show ∀ x ms, x :: ms = [x] ++ ms from fun _ _ => rfl, fi]
-  simp only [Option.bind_some]
-  rw [fo]
-  simp only [Option.bind_some]
-  rw [head]
-  simp only [Option.bind_some]
-  rw [show ∀ x ms, x :: ms = [x] ++ ms from fun _ _ => rfl, close]
   simp [List.take_append_drop]
 
 include longDigest backDigest in

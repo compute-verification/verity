@@ -215,30 +215,17 @@ theorem splits_slot (elements : List E) (S : Constraints) (base : OpeningCoins E
 
 /-! ## The schedule's lengths -/
 
-omit [Field E] in
-theorem fit_parts (S : Constraints) (c : OpeningCoins E) : c.Fit S ↔ c.point.length = S.m - 7 ∧
-    c.folds.length = levelsAt S.m - 1 ∧ (∀ i (h : i < c.folds.length), FoldFits S.m (0 + i) c.folds[i]) ∧
-    c.rounds.length = 4 ∧ c.query.queries.length = (levelAt S.m (levelsAt S.m - 1)).queries ∧
-    c.query.alpha.length = Nat.log2 ((levelAt S.m (levelsAt S.m - 1)).queries - 1) + 1 := by
-  refine ⟨fun fit => ?_, fun ⟨fp, nf, fits, fr, fq, fa⟩ => fit_of_foldFits S c fp nf fits fr fq fa⟩
-  obtain ⟨nf, fits⟩ := foldFits_of_fit S c fit
-  obtain ⟨fp, -, -, fr, fq, fa⟩ := fit
-  rw [length_schedule, schedule_getD S.m _ (by have := levelsAt_ge S.m; omega)] at fq fa
-  exact ⟨fp, nf, fits, fr, fq, fa⟩
-
 theorem fit_setFold (S : Constraints) (l : Nat) (f : FoldCoins E → FoldCoins E) (oc : OpeningCoins E) (fit : oc.Fit S)
     (keep : ∀ fc, l < levelsAt S.m - 1 → FoldFits S.m l fc → FoldFits S.m l (f fc)) : (setFold l f oc).Fit S := by
-  obtain ⟨a, b, c, d, e, g⟩ := (fit_parts S oc).mp fit
-  refine (fit_parts S _).mpr ⟨a, by simpa [setFold] using b, fun i hi => ?_, d, e, g⟩
+  obtain ⟨a, ⟨b, c⟩, d, e, g⟩ := (OpeningCoins.fit_iff S oc).mp fit
+  refine (OpeningCoins.fit_iff S _).mpr ⟨a, ⟨by simpa [setFold] using b, fun i hi => ?_⟩, d, e, g⟩
   simp only [setFold, List.length_set] at hi
   simp only [setFold]
   by_cases hil : l = i
   · subst hil
     rw [List.getElem_set_self]
-    have := c l hi
-    simp only [Nat.zero_add] at this ⊢
     simp only [foldCoinsAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
-    exact keep _ (by omega) this
+    exact keep _ (by omega) (c l hi)
   · rw [List.getElem_set_ne hil]
     exact c i hi
 
@@ -254,11 +241,11 @@ theorem levelOf_eq (m l : Nat) (hl : l < levelsAt m) : levelOf m l = levelAt m l
 theorem fit_set (elements : List E) (S : Constraints) (k : OpeningSlot) (oc : OpeningCoins E) (fit : oc.Fit S)
     (q : k.Q E S) (hq : q ∈ k.drawn elements S) : (k.set S oc q).Fit S := by
   have R3 := levelsAt_ge S.m
-  obtain ⟨a, b, c, d, e, g⟩ := (fit_parts S oc).mp fit
+  obtain ⟨a, ⟨b, c⟩, d, e, g⟩ := (OpeningCoins.fit_iff S oc).mp fit
   cases k with
   | point =>
     obtain ⟨z, -, rfl⟩ := List.mem_map.mp hq
-    exact (fit_parts S _).mpr ⟨by simp [OpeningSlot.set], b, c, d, e, g⟩
+    exact (OpeningCoins.fit_iff S _).mpr ⟨by simp [OpeningSlot.set], ⟨b, c⟩, d, e, g⟩
   | batch => exact fit
   | lanes l =>
     refine fit_setFold S l _ oc fit fun fc hl ⟨_, f2, f3, f4, f5⟩ => ⟨?_, f2, f3, f4, f5⟩
@@ -294,13 +281,12 @@ theorem fit_set (elements : List E) (S : Constraints) (k : OpeningSlot) (oc : Op
   | lastRounds =>
     have := ((mem_seqs _).mp hq).1
     rw [lastIndex, length_schedule, levelOf_eq S.m _ (by omega)] at this
-    refine (fit_parts S _).mpr ⟨a, b, c, ?_, e, g⟩
-    simp only [OpeningSlot.set, this, levelAt]
-    simp only [show levelsAt S.m - 1 ≠ 0 by omega, ↓reduceIte]
+    refine (OpeningCoins.fit_iff S _).mpr ⟨a, ⟨b, c⟩, ?_, e, g⟩
+    exact this
   | lastQuery =>
     have e' : levelOf S.m (lastIndex S.m) = levelAt S.m (levelsAt S.m - 1) := by
       rw [lastIndex, length_schedule, levelOf_eq S.m _ (by omega)]
-    refine (fit_parts S _).mpr ⟨a, b, c, d, ?_, ?_⟩
+    refine (OpeningCoins.fit_iff S _).mpr ⟨a, ⟨b, c⟩, d, ?_, ?_⟩
     · show (toQueryCoins (slotCount S (lastIndex S.m)) (alphaCount S (lastIndex S.m)) q).queries.length = _
       unfold toQueryCoins
       rw [List.length_ofFn, slotCount_eq, e']

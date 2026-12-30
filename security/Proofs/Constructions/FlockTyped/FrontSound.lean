@@ -32,78 +32,47 @@ theorem put_rep {S : Constraints} (c : SessionCoins E S) (w : Fin 2) (rc : Repet
     (c.put w rc).rep w = rc := by
   fin_cases w <;> rfl
 
-theorem sessionDraws_eq {S : Constraints} (c : SessionCoins E S) : sessionDraws coin numberBits c =
-    (Format.vector (Format.vector num (24 + S.blocksLog)) 2).write c.points :: (frontDraws coin numberBits c.first ++
-      (openingDraws coin numberBits c.first.opening ++ (frontDraws coin numberBits c.second ++
-        openingDraws coin numberBits c.second.opening))) := by
-  simp [sessionDraws, repetitionDraws]
-
-/-- Repetition w's front among the session's turns: after the cap, the link points and the repetitions before. -/
-theorem session_front (S : Constraints) (w : Fin 2) : ∃ P Q : List Move,
-    sessionTurns S numberBits = P ++ (frontTurns S numberBits ++ Q) ∧ P.length = repetitionMove S numberBits w ∧
-      sendsIn P P.length = 1 + w.val * sendsIn (repetitionTurns S numberBits) (repetitionTurns S numberBits).length ∧
+/-- Repetition w among the session's turns: after the cap, the link points and the repetitions before. -/
+theorem session_rep (S : Constraints) (w : Fin 2) : ∃ P Q : List Move,
+    sessionTurns S numberBits = P ++ (repetitionTurns S numberBits ++ Q) ∧ P.length = repetitionMove S numberBits w ∧
+      sendCount P = 1 + w.val * sendCount (repetitionTurns S numberBits) ∧
       drawCount P = 1 + w.val * drawCount (repetitionTurns S numberBits) := by
   fin_cases w
-  · refine ⟨[.send, .draw (2 * (24 + S.blocksLog) * numberBits)],
-      openingTurns S.m numberBits ++ repetitionTurns S numberBits ++ [.send, .send], ?_, ?_, ?_, ?_⟩
-    · simp [sessionTurns, repetitionTurns]
-    · simp [repetitionMove]
-    · simp [sendsIn, Move.isDraw]
-    · simp [drawCount, Move.isDraw]
-  · refine ⟨[.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++ repetitionTurns S numberBits,
-      openingTurns S.m numberBits ++ [.send, .send], ?_, ?_, ?_, ?_⟩
-    · simp [sessionTurns, repetitionTurns]
-    · simp [repetitionMove]; omega
-    · simp [sendsIn, Move.isDraw]; omega
-    · simp [drawCount, Move.isDraw, List.countP_cons]; omega
+  · refine ⟨[.send, .draw (2 * (24 + S.blocksLog) * numberBits)], repetitionTurns S numberBits ++ [.send, .send],
+      by simp [sessionTurns], by simp [repetitionMove], by simp [sendCount, Move.isDraw], by simp [drawCount, Move.isDraw]⟩
+  · refine ⟨[.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++ repetitionTurns S numberBits, [.send, .send],
+      by simp [sessionTurns], by simp [repetitionMove]; omega, ?_, ?_⟩
+    · rw [sendCount_append]; simp [sendCount, Move.isDraw]
+    · rw [drawCount_append]; simp [drawCount, Move.isDraw]
 
-/-- **A front move of the session**: where the front is X then a message of the prover's, repetition w's move after X
-    is the prover's, its message after the cap, the repetitions before and X's, its draws theirs. -/
-theorem session_move (S : Constraints) (w : Fin 2) (X Y : List Move) (shape : frontTurns S numberBits = X ++ .send :: Y) :
-    let ts := sessionTurns S numberBits
-    ts[repetitionMove S numberBits w + X.length]? = some .send ∧
-      sendsIn ts (repetitionMove S numberBits w + X.length) =
-        1 + w.val * sendsIn (repetitionTurns S numberBits) (repetitionTurns S numberBits).length + sendsIn X X.length ∧
-      drawsIn ts (repetitionMove S numberBits w + X.length + 1) =
-        1 + w.val * drawCount (repetitionTurns S numberBits) + drawCount X := by
-  obtain ⟨P, Q, eq, len, sends, draws⟩ := session_front numberBits S w
-  have whole : sessionTurns S numberBits = (P ++ X) ++ .send :: (Y ++ Q) := by rw [eq, shape]; simp
-  obtain ⟨a, b, c⟩ := send_after (P ++ X) (Y ++ Q)
-  have hT : repetitionMove S numberBits w + X.length = (P ++ X).length := by simp [len]
-  refine ⟨by rw [hT, whole]; exact a, ?_, ?_⟩
-  · rw [hT, whole, b, ← sends]; simp only [sendsIn, List.take_length, List.countP_append]
-  · rw [hT, whole, c, ← draws, drawCount_append]
-
-/-- **The coins before a front move** are the link points, the repetitions' before and the front's before the move:
-    two coins that agree on those agree before it. Of the draws: at w = 1 the first repetition's opening coins have the
-    schedule's lengths. -/
-theorem front_coinsBefore (S : Constraints) (w : Fin 2) (X Y : List Move)
-    (shape : frontTurns S numberBits = X ++ .send :: Y) (c c' : SessionCoins E S) (pts : c.points = c'.points)
-    (first : w = 1 → c.first = c'.first) (fit : w = 1 → c.first.opening.Fit S)
-    (same : (frontDraws coin numberBits (c.rep w)).take (drawCount X) =
-      (frontDraws coin numberBits (c'.rep w)).take (drawCount X)) :
-    coinsBefore coin numberBits c (repetitionMove S numberBits w + X.length + 1) =
-      coinsBefore coin numberBits c' (repetitionMove S numberBits w + X.length + 1) := by
-  obtain ⟨-, -, draws⟩ := session_move numberBits S w X Y shape
-  have le : drawCount X ≤ drawCount (frontTurns S numberBits) := by rw [shape, drawCount_append]; omega
-  have lenF := fun rc => length_frontDraws coin numberBits S rc numberBits
+/-- **The coins before a move of repetition w** are the link points, the repetitions' before and its own before the
+    move: two coins that agree on those agree before it. Of the draws: at w = 1 the first repetition's opening coins
+    have the schedule's lengths, and each repetition w's draws reach the move. -/
+theorem rep_coinsBefore (S : Constraints) (w : Fin 2) (X Y : List Move) (shape : repetitionTurns S numberBits = X ++ Y)
+    (c c' : SessionCoins E S) (pts : c.points = c'.points) (first : w = 1 → c.first = c'.first)
+    (fit : w = 1 → c.first.opening.Fit S) (len : drawCount X ≤ (repetitionDraws coin numberBits (c.rep w)).length)
+    (len' : drawCount X ≤ (repetitionDraws coin numberBits (c'.rep w)).length)
+    (same : (repetitionDraws coin numberBits (c.rep w)).take (drawCount X) =
+      (repetitionDraws coin numberBits (c'.rep w)).take (drawCount X)) :
+    coinsBefore coin numberBits c (repetitionMove S numberBits w + X.length) =
+      coinsBefore coin numberBits c' (repetitionMove S numberBits w + X.length) := by
+  obtain ⟨P, Q, eq, lenP, -, draws⟩ := session_rep numberBits S w
+  have whole : sessionTurns S numberBits = (P ++ X) ++ (Y ++ Q) := by rw [eq, shape]; simp
   unfold coinsBefore
-  rw [draws, sessionDraws_eq, sessionDraws_eq, pts]
+  rw [← lenP, ← List.length_append, whole, drawsIn_prefix, drawCount_append, draws]
+  simp only [sessionDraws, pts, List.append_assoc]
   rcases fin2 w with rfl | rfl
-  · have same : (frontDraws coin numberBits c.first).take (drawCount X) =
-        (frontDraws coin numberBits c'.first).take (drawCount X) := by simpa [SessionCoins.rep] using same
-    rw [show 1 + (0 : Fin 2).val * drawCount (repetitionTurns S numberBits) + drawCount X = drawCount X + 1 by simp; omega,
-      List.take_succ_cons, List.take_succ_cons, List.take_append_of_le_length (by rw [lenF]; exact le),
-      List.take_append_of_le_length (by rw [lenF]; exact le), same]
-  · have same : (frontDraws coin numberBits c.second).take (drawCount X) =
-        (frontDraws coin numberBits c'.second).take (drawCount X) := by simpa [SessionCoins.rep] using same
-    rw [← first rfl, drawCount_repetition coin numberBits S numberBits c.first (fit rfl), repetitionDraws,
-      show 1 + (1 : Fin 2).val * (frontDraws coin numberBits c.first ++ openingDraws coin numberBits c.first.opening).length +
-        drawCount X = ((frontDraws coin numberBits c.first).length + ((openingDraws coin numberBits c.first.opening).length +
-          drawCount X)) + 1 by simp; omega,
-      List.take_succ_cons, List.take_succ_cons, List.take_length_add_append, List.take_length_add_append,
-      List.take_length_add_append, List.take_length_add_append, List.take_append_of_le_length (by rw [lenF]; exact le),
-      List.take_append_of_le_length (by rw [lenF]; exact le), same]
+  · change drawCount X ≤ (repetitionDraws coin numberBits c.first).length at len
+    change drawCount X ≤ (repetitionDraws coin numberBits c'.first).length at len'
+    change (repetitionDraws coin numberBits c.first).take _ = (repetitionDraws coin numberBits c'.first).take _ at same
+    simp only [Fin.val_zero, Nat.zero_mul, List.singleton_append, Nat.add_comm 1, List.take_succ_cons]
+    rw [List.take_append_of_le_length len, List.take_append_of_le_length len', same]
+  · rw [← first rfl, drawCount_repetition coin numberBits S c.first (fit rfl)]
+    simp only [Fin.val_one, Nat.one_mul, List.singleton_append]
+    rw [show 1 + (repetitionDraws coin numberBits c.first).length + drawCount X =
+      (repetitionDraws coin numberBits c.first).length + drawCount X + 1 by omega, List.take_succ_cons,
+      List.take_succ_cons, List.take_length_add_append, List.take_length_add_append]
+    exact congrArg _ (congrArg _ same)
 
 end order
 
@@ -113,86 +82,37 @@ section parse
 variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
 local notation "num" => Format.number coin numberBits
 
-theorem takes_readOpening (m : Nat) :
-    ∃ N, Takes (readOpening coin numberBits digest digestBits m : Replies (OpeningResponse Digest E)) N := by
-  obtain ⟨F, hF⟩ := takes_mapM (readFold coin numberBits digest digestBits m) (fun l => by
-    apply Exists.intro
-    unfold readFold
-    repeat takes_step) (List.range (levelsAt m - 1))
-  apply Exists.intro
-  unfold readOpening
-  repeat (first | exact hF | takes_step)
-
 theorem takes_readRepetition (S : Constraints) :
-    ∃ N, Takes (readRepetition coin numberBits digest digestBits S : Replies (RepetitionResponse Digest E E S)) N := by
-  obtain ⟨K, hK⟩ := takes_readOpening coin numberBits digest digestBits (Digest := Digest) S.m
-  apply Exists.intro
-  unfold readRepetition
-  apply takes_bind (frontPhase coin numberBits S).takes
-  · intro x
-    rcases x with ⟨_, _, _⟩
-    exact takes_bind hK fun _ => takes_pure _
-
-theorem readRepetition_front (S : Constraints) (ms rest : List Message) (r : RepetitionResponse Digest E E S)
-    (h : readRepetition coin numberBits digest digestBits S ms = some (r, rest)) :
-    ∃ rest', readFront coin numberBits S ms = some ((r.zerocheck, r.lincheck, r.ringSwitch), rest') := by
-  unfold readRepetition at h
-  obtain ⟨⟨z, l, rs⟩, ms', e₁, h₁⟩ := bind_reads h
-  dsimp only at h₁
-  obtain ⟨op, ms'', e₂, h₂⟩ := bind_reads h₁
-  obtain ⟨rfl, -⟩ := pure_reads h₂
-  exact ⟨ms', e₁⟩
+    Takes (readRepetition coin numberBits digest digestBits S : Replies (RepetitionResponse Digest E E S))
+      (sendCount (repetitionTurns S numberBits)) := by
+  rw [repetitionTurns, sendCount_append]
+  exact takes_bind (frontPhase coin numberBits S).takes fun _ =>
+    takes_bind (b := 0) (openingPhase coin numberBits digest digestBits S.m).takes fun _ => takes_pure _
 
 /-- **Where repetition w is read**: past the cap and the repetitions before, each of their messages one. -/
 theorem readSession_rep (S : Constraints) (sends : List Message) (m : SessionResponse Digest E E S)
-    (h : (readSession coin numberBits digest digestBits S).all sends = some m)
-    (len : sends.length = sendsIn (sessionTurns S numberBits) (sessionTurns S numberBits).length) (w : Fin 2) :
+    (h : (readSession coin numberBits digest digestBits S).all sends = some m) (w : Fin 2) :
     ∃ rest, readRepetition coin numberBits digest digestBits S
-      (sends.drop (1 + w.val * sendsIn (repetitionTurns S numberBits) (repetitionTurns S numberBits).length)) =
-        some (m.rep w, rest) := by
+      (sends.drop (1 + w.val * sendCount (repetitionTurns S numberBits))) = some (m.rep w, rest) := by
   unfold Replies.all at h
-  obtain ⟨⟨m', rest⟩, e⟩ : ∃ p, readSession coin numberBits digest digestBits S sends = some p := by
-    cases e : readSession coin numberBits digest digestBits S sends with
-    | none => rw [e] at h; simp at h
-    | some p => exact ⟨p, rfl⟩
-  rw [e] at h
-  obtain rfl : rest = [] := by cases rest <;> simp_all
-  obtain rfl : m' = m := by simpa using h
-  unfold readSession at e
-  obtain ⟨root, s₁, e₁, h₁⟩ := bind_reads e
-  obtain ⟨first, s₂, e₂, h₂⟩ := bind_reads h₁
-  obtain ⟨second, s₃, e₃, h₃⟩ := bind_reads h₂
-  obtain ⟨o₁, s₄, e₄, h₄⟩ := bind_reads h₃
-  obtain ⟨o₂, s₅, e₅, h₅⟩ := bind_reads h₄
-  obtain ⟨hm, rfl⟩ := pure_reads h₅
-  subst hm
-  obtain ⟨N, hN⟩ := takes_readRepetition coin numberBits digest digestBits (Digest := Digest) (E := E) S
-  obtain ⟨rfl, -⟩ := next_drop (p := 0) (by simpa using e₁)
-  obtain ⟨l₂, rfl⟩ := hN _ _ _ e₂
-  obtain ⟨l₃, rfl⟩ := hN _ _ _ e₃
-  obtain ⟨m₄, h₄', -⟩ := next_reads e₄
-  obtain ⟨m₅, rfl, -⟩ := next_reads e₅
-  have count : sendsIn (sessionTurns S numberBits) (sessionTurns S numberBits).length =
-      1 + 2 * sendsIn (repetitionTurns S numberBits) (repetitionTurns S numberBits).length + 2 := by
-    simp only [sendsIn, List.take_length, sessionTurns, List.countP_append]
-    simp [Move.isDraw]; omega
-  have l₄ := congrArg List.length h₄'
-  simp only [List.length_drop, List.length_cons, List.length_nil] at l₂ l₃ l₄
-  have hNR : N = sendsIn (repetitionTurns S numberBits) (repetitionTurns S numberBits).length := by omega
-  subst hNR
-  rcases fin2 w with rfl | rfl
-  · exact ⟨_, by simpa [SessionResponse.rep] using e₂⟩
-  · exact ⟨_, by simpa [SessionResponse.rep, List.drop_drop, Nat.add_comm] using e₃⟩
-
-/-- **Where repetition w's front is read**: past the cap and the repetitions before, each of their messages one. -/
-theorem readSession_front (S : Constraints) (sends : List Message) (m : SessionResponse Digest E E S)
-    (h : (readSession coin numberBits digest digestBits S).all sends = some m)
-    (len : sends.length = sendsIn (sessionTurns S numberBits) (sessionTurns S numberBits).length) (w : Fin 2) :
-    ∃ rest, readFront coin numberBits S
-      (sends.drop (1 + w.val * sendsIn (repetitionTurns S numberBits) (repetitionTurns S numberBits).length)) =
-        some (((m.rep w).zerocheck, (m.rep w).lincheck, (m.rep w).ringSwitch), rest) := by
-  obtain ⟨rest, e⟩ := readSession_rep coin numberBits digest digestBits S sends m h len w
-  exact readRepetition_front coin numberBits digest digestBits S _ _ _ e
+  cases e : readSession coin numberBits digest digestBits S sends with
+  | none => rw [e] at h; simp at h
+  | some p =>
+    obtain ⟨m', rest⟩ := p
+    rw [e] at h
+    obtain rfl : m' = m := by cases rest <;> simp_all
+    unfold readSession at e
+    obtain ⟨root, s₁, e₁, h₁⟩ := bind_reads e
+    obtain ⟨first, s₂, e₂, h₂⟩ := bind_reads h₁
+    obtain ⟨second, s₃, e₃, h₃⟩ := bind_reads h₂
+    obtain ⟨o₁, s₄, -, h₄⟩ := bind_reads h₃
+    obtain ⟨o₂, s₅, -, h₅⟩ := bind_reads h₄
+    obtain ⟨rfl, -⟩ := pure_reads h₅
+    obtain ⟨rfl, -⟩ := next_drop (p := 0) (by simpa using e₁)
+    obtain ⟨-, rfl⟩ := takes_readRepetition coin numberBits digest digestBits S _ _ _ e₂
+    rcases fin2 w with rfl | rfl
+    · exact ⟨_, by simpa [SessionResponse.rep] using e₂⟩
+    · exact ⟨_, by simpa [SessionResponse.rep, List.drop_drop, Nat.add_comm] using e₃⟩
 
 end parse
 
@@ -215,42 +135,77 @@ local notation "num" => Format.number coin numberBits
 local notation "ts" => sessionTurns (constraints s) numberBits
 local notation "run" c => chainMessages (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)
 
-
-variable (w : Fin 2) (c₀ : SessionCoins E (constraints s))
+section sent
+variable {R C : Type} (q : Phase R C) (d : R) (w : Fin 2)
 
 omit [Field E] in
-/-- **The order at the front's message k**: two coins agreeing before repetition w, and on the front's draws before
-    message k, give the same message there. Of the draws: at w = 1 the first repetition's opening coins have the
-    schedule's lengths. -/
-theorem front_order (k : Nat) (lt : k < sendCount (frontTurns (constraints s) numberBits))
-    (c c' : SessionCoins E (constraints s)) (pts : c.points = c'.points) (first : w = 1 → c.first = c'.first)
-    (fit : w = 1 → c.first.opening.Fit (constraints s))
-    (same : (frontDraws coin numberBits (c.rep w)).take (drawsBeforeSend (frontTurns (constraints s) numberBits) k) =
-      (frontDraws coin numberBits (c'.rep w)).take (drawsBeforeSend (frontTurns (constraints s) numberBits) k)) :
-    ((run c)[repetitionMove (constraints s) numberBits w + sendAt (frontTurns (constraints s) numberBits) k]?).join =
-      ((run c')[repetitionMove (constraints s) numberBits w +
-        sendAt (frontTurns (constraints s) numberBits) k]?).join := by
-  obtain ⟨shape, -, d, l⟩ := send_shape _ k lt
-  have before :=
-    front_coinsBefore coin numberBits (constraints s) w _ _ shape c c' pts first fit (by rw [d]; exact same)
-  rw [List.length_take_of_le l.le] at before
-  have := part_of_coinsBefore coin numberBits (constraints s) σ
-    (fun l => some
-      (l[repetitionMove (constraints s) numberBits w + sendAt (frontTurns (constraints s) numberBits) k]?).join)
-    c c' _ before
-  simpa only [List.getElem?_take_of_lt (Nat.lt_succ_self _), Option.some.injEq] using this
+/-- **The messages of the phase q that starts repetition w, of any prover σ** at the coins c: each read from its move,
+    d's where it does not read. -/
+def sentAt (c : SessionCoins E (constraints s)) : R :=
+  q.fill d fun k => ((run c)[repetitionMove (constraints s) numberBits w + sendAt q.turns k]?).join
 
-/-- σ's messages at c₀ with repetition w's coins the front draw t's. -/
-def frontRun (t : FrontDraw E (constraints s)) : List (Option Message) :=
-  run (c₀.put w (frontCoins (zeroOpeningCoins (constraints s).m) t))
+variable (Y : List Move) (shape : repetitionTurns (constraints s) numberBits = q.turns ++ Y)
+include shape
+
+omit [Field E] in
+/-- **They follow the coins**: at two coins agreeing before repetition w. Of the draws: at w = 1 the first repetition's
+    opening coins have the schedule's lengths. -/
+theorem sentAt_follows (c c' : SessionCoins E (constraints s)) (pts : c.points = c'.points)
+    (first : w = 1 → c.first = c'.first) (fit : w = 1 → c.first.opening.Fit (constraints s)) (x x' : C) (fx : q.Fits x)
+    (fx' : q.Fits x') (ds ds' : List Message) (ex : repetitionDraws coin numberBits (c.rep w) = q.draws x ++ ds)
+    (ex' : repetitionDraws coin numberBits (c'.rep w) = q.draws x' ++ ds') :
+    q.Follows x x' (sentAt coin numberBits D commit constraints s σ q d w c)
+      (sentAt coin numberBits D commit constraints s σ q d w c') :=
+  q.fill_follows _ _ _ fx fx' fun k lt same => by
+    obtain ⟨e, -, dr, l⟩ := send_shape _ k lt
+    have le := (drawsBeforeSend_le q.turns k)
+    have count : drawCount (q.turns.take (sendAt q.turns k) ++ [.send]) = drawsBeforeSend q.turns k := by
+      rw [drawCount_append, dr]; simp [drawCount, Move.isDraw]
+    have before := rep_coinsBefore coin numberBits (constraints s) w (q.turns.take (sendAt q.turns k) ++ [.send])
+      (q.turns.drop (sendAt q.turns k + 1) ++ Y) (by rw [shape]; conv_lhs => rw [e]
+                                                     simp) c c' pts first fit
+      (by rw [count, ex, List.length_append, q.length_draws _ fx]; omega)
+      (by rw [count, ex', List.length_append, q.length_draws _ fx']; omega)
+      (by rw [count, ex, ex', List.take_append_of_le_length (by rw [q.length_draws _ fx]; exact le),
+        List.take_append_of_le_length (by rw [q.length_draws _ fx']; exact le), same])
+    rw [List.length_append, List.length_take_of_le l.le, List.length_singleton, ← Nat.add_assoc] at before
+    have := part_of_coinsBefore coin numberBits (constraints s) σ
+      (fun l => some (l[repetitionMove (constraints s) numberBits w + sendAt q.turns k]?).join) c c' _ before
+    simpa only [List.getElem?_take_of_lt (Nat.lt_succ_self _), Option.some.injEq] using this
+
+omit [Field E] in
+/-- **Where the run reads, they are the response's.** -/
+theorem sentAt_reads (sd : q.Shaped d) (c : SessionCoins E (constraints s))
+    (m : SessionResponse Digest E E (constraints s))
+    (hm : response coin numberBits digest digestBits D commit constraints s σ c = some m) (x : R)
+    (read : ∀ ms rest, readRepetition coin numberBits digest digestBits (constraints s) ms = some (m.rep w, rest) →
+      ∃ rest', q.reply ms = some (x, rest')) :
+    sentAt coin numberBits D commit constraints s σ q d w c = x := by
+  obtain ⟨sends, hall, len, hs⟩ := response_reads coin numberBits digest digestBits D commit constraints s σ c m hm
+  obtain ⟨rest, e⟩ := readSession_rep coin numberBits digest digestBits _ sends m hall w
+  obtain ⟨rest', e⟩ := read _ _ e
+  refine q.fill_reads _ _ sd e fun k lt => ?_
+  obtain ⟨e, sc, -, l⟩ := send_shape _ k lt
+  obtain ⟨P, Q, eq, lenP, sends', -⟩ := session_rep numberBits (constraints s) w
+  have whole : sessionTurns (constraints s) numberBits = (P ++ q.turns.take (sendAt q.turns k)) ++
+      .send :: (q.turns.drop (sendAt q.turns k + 1) ++ Y ++ Q) := by
+    rw [eq, shape]; conv_lhs => rw [e]
+    simp
+  obtain ⟨a, b, -⟩ := send_after (P ++ q.turns.take (sendAt q.turns k)) (q.turns.drop (sendAt q.turns k + 1) ++ Y ++ Q)
+  rw [← whole, List.length_append, lenP, List.length_take_of_le l.le] at a b
+  rw [hs _ a, b, sendsIn, List.take_of_length_le (by simp [lenP, List.length_take_of_le l.le]), List.getElem?_drop]
+  exact congrArg (sends[·]?) ((sendCount_append ..).trans (by rw [sends', sc]))
+
+end sent
+
+variable (w : Fin 2) (c₀ : SessionCoins E (constraints s))
 
 /-- **The front's messages of any prover σ** at repetition w, the other coins c₀'s, at the front draw t: each read
     from its move, zero where it does not read. -/
 def frontAt (t : FrontDraw E (constraints s)) :
     ZerocheckResponse E (constraints s) × LincheckResponse E (constraints s) × RingSwitchResponse E (constraints s) :=
-  (frontPhase coin numberBits (constraints s)).fill (⟨0, 0, 0, 0, 0⟩, ⟨0, 0⟩, ⟨0⟩) fun k =>
-    ((frontRun coin numberBits D commit constraints s σ w c₀ t)[repetitionMove (constraints s) numberBits w +
-      sendAt (frontTurns (constraints s) numberBits) k]?).join
+  sentAt coin numberBits D commit constraints s σ (frontPhase coin numberBits (constraints s))
+    (⟨0, 0, 0, 0, 0⟩, ⟨0, 0⟩, ⟨0⟩) w (c₀.put w (frontCoins (zeroOpeningCoins (constraints s).m) t))
 
 /-- **Any prover's front follows the coins**: each message a function of the front's coins before it. Of the draws: at
     w = 1 the first repetition's opening coins have the schedule's lengths. -/
@@ -261,9 +216,10 @@ theorem frontAt_follows (fit : w = 1 → c₀.first.opening.Fit (constraints s))
         ⟨t'.2.2.2.2.2.2.1, t'.2.2.2.2.2.2.2⟩)
       (frontAt coin numberBits D commit constraints s σ w c₀ t)
       (frontAt coin numberBits D commit constraints s σ w c₀ t') :=
-  Phase.fill_follows _ _ _ _ (front_fits ..) (front_fits ..) fun k lt same => front_order coin numberBits D commit constraints s σ w k lt _ _
-    (by rw [put_points, put_points]) (fun h => by rw [put_first _ _ _ h, put_first _ _ _ h])
-    (fun h => by rw [put_first _ _ _ h]; exact fit h) (by rw [put_rep, put_rep]; exact same)
+  sentAt_follows coin numberBits D commit constraints s σ (frontPhase coin numberBits _) _ w _ rfl _ _
+    (by rw [put_points, put_points])
+    (fun h => by rw [put_first _ _ _ h, put_first _ _ _ h]) (fun h => by rw [put_first _ _ _ h]; exact fit h) _ _
+    (front_fits ..) (front_fits ..) _ _ (by rw [put_rep]; rfl) (by rw [put_rep]; rfl)
 
 /-- **The front's messages of any prover σ**, each a function of the coins before it: `frontAt` with the coins after
     it 0. -/
@@ -308,21 +264,20 @@ theorem front_response (fit : w = 1 → c₀.first.opening.Fit (constraints s)) 
     (op : OpeningResponse Digest E) :
     let f := (frontOf coin numberBits D commit constraints s σ w c₀).response op t
     (m.rep w).zerocheck = f.zerocheck ∧ (m.rep w).lincheck = f.lincheck ∧ (m.rep w).ringSwitch = f.ringSwitch := by
-  obtain ⟨sends, hall, len, hs⟩ := response_reads coin numberBits digest digestBits D commit constraints s σ c' m hm
-  obtain ⟨rest, hf⟩ := readSession_front coin numberBits digest digestBits _ sends m hall len w
   have read : frontAt coin numberBits D commit constraints s σ w c₀ t =
-      ((m.rep w).zerocheck, (m.rep w).lincheck, (m.rep w).ringSwitch) :=
-    Phase.fill_reads _ _ _ (front_shaped ..) hf fun k lt => by
-      change k < sendCount (frontTurns (constraints s) numberBits) at lt
-      obtain ⟨shape, sc, -, l⟩ := send_shape _ k lt
-      have hX := List.length_take_of_le l.le
-      have sk : sendsIn _ _ = k := (congrArg (List.countP _) (List.take_length (l := List.take _ _))).trans sc
-      obtain ⟨slot, hj, -⟩ := session_move numberBits (constraints s) w _ _ shape
-      rw [hX] at slot hj sk
-      unfold frontRun
-      rw [front_order coin numberBits D commit constraints s σ w k lt _ c' (by rw [put_points, pts])
-        (fun h => by rw [put_first _ _ _ h, first h]) (fun h => by rw [put_first _ _ _ h]; exact fit h)
-        (by rw [put_rep, rep]; rfl), hs _ slot, hj, sk, List.getElem?_drop]
+      ((m.rep w).zerocheck, (m.rep w).lincheck, (m.rep w).ringSwitch) := by
+    refine Eq.trans ?_ (sentAt_reads coin numberBits digest digestBits D commit constraints s σ
+      (frontPhase coin numberBits (constraints s)) (⟨0, 0, 0, 0, 0⟩, ⟨0, 0⟩, ⟨0⟩) w (openingTurns _ numberBits) rfl
+      (front_shaped ..) c' m hm ((m.rep w).zerocheck, (m.rep w).lincheck, (m.rep w).ringSwitch) fun ms rest e => ?_)
+    · exact Phase.follows_self _ (front_fits ..) (front_shaped ..) (front_shaped ..)
+        (sentAt_follows coin numberBits D commit constraints s σ (frontPhase coin numberBits (constraints s)) _ w _ rfl
+          _ _ (by rw [put_points, pts]) (fun h => by rw [put_first _ _ _ h, first h])
+          (fun h => by rw [put_first _ _ _ h]; exact fit h) _ _ (front_fits ..) (front_fits ..) _ _
+          (by rw [put_rep]; rfl) (by rw [rep]; rfl))
+    · obtain ⟨⟨z, l, rs⟩, ms', e₁, h₁⟩ := bind_reads e
+      obtain ⟨op, ms'', -, h₂⟩ := bind_reads h₁
+      obtain ⟨h, -⟩ := pure_reads h₂
+      exact ⟨ms', by rw [← h]; exact e₁⟩
   have F := frontAt_follows coin numberBits D commit constraints s σ w c₀ fit
   have z := F (t.1, 0, 0, 0, 0, 0, 0, 0) t
   have zr := F (t.1, t.2.1, t.2.2.1, 0, 0, 0, 0, 0) t

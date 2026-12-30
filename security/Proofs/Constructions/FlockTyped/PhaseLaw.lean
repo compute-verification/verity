@@ -246,18 +246,18 @@ theorem mixes (p : Phase R C) : Mixes p.draws p.Fits := by
     exact mixes_of h _ _ (fun x f => ⟨c' x, f.1, rfl⟩) fun x f =>
       ⟨c x, ⟨by rwa [same], by rw [same]⟩, by simp only [draws, same]⟩
 
-/-- Its formats read back what they write, and each draw's writes its turn's bits. -/
-def Backs {R C : Type} : Phase R C → Prop
-  | .send f => ∀ r, Reads (Draws.next f) (f.write r) r
+/-- Its draws' formats read back what they write, each its turn's bits; and its messages' too, where `sends`. -/
+def Backs (sends : Prop) {R C : Type} : Phase R C → Prop
+  | .send f => sends → ∀ r, Reads (Draws.next f) (f.write r) r
   | .draw bits f => ∀ c, Reads (Draws.next f) (f.write c) c ∧ (f.write c).length = bits
-  | .append p q => p.Backs ∧ q.Backs
-  | .each _ p | .via p .. => p.Backs
-  | .list xs p => ∀ x ∈ xs, (p x).Backs
+  | .append p q => p.Backs sends ∧ q.Backs sends
+  | .each _ p | .via p .. => p.Backs sends
+  | .list xs p => ∀ x ∈ xs, (p x).Backs sends
 
 /-- **The response read back from its messages**, in front of anything. -/
-theorem replied (p : Phase R C) (b : p.Backs) (r : R) (s : p.Shaped r) : Replied p.reply (p.messages r) r := by
+theorem replied (p : Phase R C) (b : p.Backs True) (r : R) (s : p.Shaped r) : Replied p.reply (p.messages r) r := by
   induction p with
-  | send => exact replied_next (b r)
+  | send => exact replied_next (b trivial r)
   | draw => exact reads_pure _
   | append p q hp hq => exact reads_pairM (hp b.1 _ s.1) (hq b.2 _ s.2)
   | each n p h => exact reads_vectorM (h b) n r s
@@ -265,7 +265,7 @@ theorem replied (p : Phase R C) (b : p.Backs) (r : R) (s : p.Shaped r) : Replied
   | via p _ _ _ _ _ _ h => exact reads_via (h b _ s.1) s.2
 
 /-- **The coins read back from their draws**, in front of anything. -/
-theorem drawn (p : Phase R C) (b : p.Backs) (c : C) (f : p.Fits c) : Reads p.coins (p.draws c).flatten c := by
+theorem drawn {sends : Prop} (p : Phase R C) (b : p.Backs sends) (c : C) (f : p.Fits c) : Reads p.coins (p.draws c).flatten c := by
   induction p with
   | send => exact reads_pure _
   | draw => simpa [coins, draws] using (b c).1
@@ -279,7 +279,7 @@ theorem drawn (p : Phase R C) (b : p.Backs) (c : C) (f : p.Fits c) : Reads p.coi
   | via p _ _ _ _ _ _ h => exact reads_via (h b _ f.1) f.2
 
 /-- Each draw is of its turn's width. -/
-theorem widths (p : Phase R C) (b : p.Backs) (c : C) (f : p.Fits c) : (p.draws c).map List.length = drawWidths p.turns := by
+theorem widths {sends : Prop} (p : Phase R C) (b : p.Backs sends) (c : C) (f : p.Fits c) : (p.draws c).map List.length = drawWidths p.turns := by
   induction p with
   | send => rfl
   | draw => simp [draws, turns, onto, drawWidths, (b c).2]

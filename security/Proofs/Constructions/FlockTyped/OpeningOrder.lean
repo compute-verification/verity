@@ -21,24 +21,6 @@ theorem coinsBefore_mono {S : Constraints} (c : SessionCoins E S) {t t' : Nat} (
     rw [List.take_add, List.countP_append]; omega
   simp only [coinsBefore, List.take_take, Nat.min_eq_left this]
 
-/-- Repetition w's opening among the session's turns: after the cap, the link points, the repetitions before and w's
-    front. -/
-theorem session_opening (S : Constraints) (w : Fin 2) : ∃ P R : List Move,
-    sessionTurns S numberBits = P ++ (frontTurns S numberBits ++ (openingTurns S.m numberBits ++ R)) ∧
-      P.length = repetitionMove S numberBits w ∧ drawCount P = 1 + w.val * drawCount (repetitionTurns S numberBits) ∧
-      sendsIn P P.length = 1 + w.val * sendsIn (repetitionTurns S numberBits) (repetitionTurns S numberBits).length := by
-  fin_cases w
-  · refine ⟨[.send, .draw (2 * (24 + S.blocksLog) * numberBits)], repetitionTurns S numberBits ++ [.send, .send], ?_, ?_, ?_, ?_⟩
-    · simp [sessionTurns, repetitionTurns]
-    · simp [repetitionMove]
-    · simp [drawCount, Move.isDraw]
-    · simp [sendsIn, Move.isDraw]
-  · refine ⟨[.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++ repetitionTurns S numberBits, [.send, .send], ?_, ?_, ?_, ?_⟩
-    · simp [sessionTurns, repetitionTurns]
-    · simp [repetitionMove]; omega
-    · simp [drawCount, Move.isDraw, List.countP_cons]; omega
-    · simp [sendsIn, Move.isDraw]; omega
-
 /-- **The coins before a move of the opening** are the link points, the repetitions' before, repetition w's front coins
     and its opening's draws before the move: two coins that agree on those agree before it. Of the draws: repetition w's
     opening coins, and at w = 1 the first repetition's, have the schedule's lengths. -/
@@ -46,47 +28,19 @@ theorem opening_coinsBefore (S : Constraints) (w : Fin 2) (X Y : List Move)
     (shape : openingTurns S.m numberBits = X ++ Y) (c c' : SessionCoins E S) (pts : c.points = c'.points)
     (first : w = 1 → c.first = c'.first) (fit : w = 1 → c.first.opening.Fit S) (fitW : (c.rep w).opening.Fit S)
     (fitW' : (c'.rep w).opening.Fit S) (front : frontDraws coin numberBits (c.rep w) = frontDraws coin numberBits (c'.rep w))
-    (same : (openingDraws coin numberBits (c.rep w).opening).take (drawCount X) =
-      (openingDraws coin numberBits (c'.rep w).opening).take (drawCount X)) :
+    (same : (openingDraws coin numberBits S.m (c.rep w).opening).take (drawCount X) =
+      (openingDraws coin numberBits S.m (c'.rep w).opening).take (drawCount X)) :
     coinsBefore coin numberBits c (repetitionMove S numberBits w + (frontTurns S numberBits).length + X.length) =
       coinsBefore coin numberBits c' (repetitionMove S numberBits w + (frontTurns S numberBits).length + X.length) := by
-  obtain ⟨P, R, eq, len, draws, -⟩ := session_opening numberBits S w
-  have whole : sessionTurns S numberBits = (P ++ frontTurns S numberBits ++ X) ++ (Y ++ R) := by rw [eq, shape]; simp
-  have count : drawsIn (sessionTurns S numberBits) (repetitionMove S numberBits w + (frontTurns S numberBits).length +
-      X.length) = 1 + w.val * drawCount (repetitionTurns S numberBits) + drawCount (frontTurns S numberBits) +
-        drawCount X := by
-    rw [whole, ← len, show P.length + (frontTurns S numberBits).length + X.length = (P ++ frontTurns S numberBits ++ X).length
-      by simp only [List.length_append], drawsIn_prefix, drawCount_append, drawCount_append, draws]
-  have le : ∀ oc : OpeningCoins E, oc.Fit S → drawCount X ≤ (openingDraws coin numberBits oc).length := fun oc h => by
-    rw [length_openingDraws coin numberBits S oc h, ← drawCount_opening S.m numberBits, shape, drawCount_append]; omega
-  have lenF := fun rc => length_frontDraws coin numberBits S rc numberBits
-  unfold coinsBefore
-  rw [count, sessionDraws_eq, sessionDraws_eq, pts]
-  rcases fin2 w with rfl | rfl
-  · have front : frontDraws coin numberBits c.first = frontDraws coin numberBits c'.first := by
-      simpa [SessionCoins.rep] using front
-    have same : (openingDraws coin numberBits c.first.opening).take (drawCount X) =
-        (openingDraws coin numberBits c'.first.opening).take (drawCount X) := by simpa [SessionCoins.rep] using same
-    have l₁ := le _ (by simpa [SessionCoins.rep] using fitW)
-    have l₂ := le _ (by simpa [SessionCoins.rep] using fitW')
-    rw [show 1 + (0 : Fin 2).val * drawCount (repetitionTurns S numberBits) + drawCount (frontTurns S numberBits) +
-        drawCount X = ((frontDraws coin numberBits c.first).length + drawCount X) + 1 by rw [lenF]; simp; omega,
-      List.take_succ_cons, List.take_succ_cons, List.take_length_add_append, front, List.take_length_add_append,
-      List.take_append_of_le_length (by simpa using l₁), List.take_append_of_le_length (by simpa using l₂), same]
-  · have front : frontDraws coin numberBits c.second = frontDraws coin numberBits c'.second := by
-      simpa [SessionCoins.rep] using front
-    have same : (openingDraws coin numberBits c.second.opening).take (drawCount X) =
-        (openingDraws coin numberBits c'.second.opening).take (drawCount X) := by simpa [SessionCoins.rep] using same
-    have l₁ := le _ (by simpa [SessionCoins.rep] using fitW)
-    have l₂ := le _ (by simpa [SessionCoins.rep] using fitW')
-    rw [← first rfl, drawCount_repetition coin numberBits S numberBits c.first (fit rfl), repetitionDraws,
-      show 1 + (1 : Fin 2).val * (frontDraws coin numberBits c.first ++ openingDraws coin numberBits c.first.opening).length +
-        drawCount (frontTurns S numberBits) + drawCount X = ((frontDraws coin numberBits c.first).length +
-          ((openingDraws coin numberBits c.first.opening).length + ((frontDraws coin numberBits c.second).length +
-            drawCount X))) + 1 by simp only [List.length_append, lenF]; omega,
-      List.take_succ_cons, List.take_succ_cons, List.take_length_add_append, List.take_length_add_append,
-      List.take_length_add_append, List.take_length_add_append, List.take_length_add_append, front,
-      List.take_length_add_append, same]
+  have le : ∀ rc : RepetitionCoins E S, rc.opening.Fit S →
+      drawCount (frontTurns S numberBits ++ X) ≤ (repetitionDraws coin numberBits rc).length := fun rc h => by
+    rw [← drawCount_repetition coin numberBits S rc h, repetitionTurns, shape, ← List.append_assoc]
+    exact (drawCount_append _ Y).symm ▸ Nat.le_add_right _ _
+  have h := rep_coinsBefore coin numberBits S w (frontTurns S numberBits ++ X) Y (by rw [repetitionTurns, shape]; simp) c c'
+    pts first fit (le _ fitW) (le _ fitW') (by
+      simp only [repetitionDraws, drawCount_append, ← length_frontDraws coin numberBits S (c.rep w) numberBits]
+      rw [List.take_length_add_append, front, List.take_length_add_append, same])
+  rwa [List.length_append, ← Nat.add_assoc] at h
 
 /-- **The order at a move of the opening**: at two coins that agree as `opening_coinsBefore` asks, before the move, any
     prover's message there is the same. -/
@@ -95,8 +49,8 @@ theorem opening_order (S : Constraints) (σ : Strategy) (w : Fin 2) {X : Type} (
     (pts : c.points = c'.points) (first : w = 1 → c.first = c'.first) (fit : w = 1 → c.first.opening.Fit S)
     (fitW : (c.rep w).opening.Fit S) (fitW' : (c'.rep w).opening.Fit S)
     (front : frontDraws coin numberBits (c.rep w) = frontDraws coin numberBits (c'.rep w))
-    (same : (openingDraws coin numberBits (c.rep w).opening).take (drawCount Xs) =
-      (openingDraws coin numberBits (c'.rep w).opening).take (drawCount Xs)) :
+    (same : (openingDraws coin numberBits S.m (c.rep w).opening).take (drawCount Xs) =
+      (openingDraws coin numberBits S.m (c'.rep w).opening).take (drawCount Xs)) :
     let T := repetitionMove S numberBits w + (frontTurns S numberBits).length + Xs.length
     readAt f dflt T (chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c)) =
       readAt f dflt T (chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c')) := by
@@ -117,30 +71,49 @@ def lanesBefore (m bits l : Nat) : List Move :=
 def lanesMove (S : Constraints) (bits w l : Nat) : Nat :=
   repetitionMove S bits w + (frontTurns S bits).length + (lanesBefore S.m bits l).length
 
+/-- The opening's turns, level by level. -/
+theorem openingTurns_eq (m bits : Nat) : openingTurns m bits = [.draw ((m - 7) * bits), .send, .draw bits, .send] ++
+    (((List.range (levelsAt m - 1)).flatMap fun l => laneTurns m l bits ++ foldTurns m l bits) ++
+      (laneTurns m (levelsAt m - 1) bits ++ lastTurns m bits)) :=
+  rfl
+
+/-- The opening's moves before level l's close: the lanes' before, and its lanes. -/
+def closeBefore (bits m l : Nat) : List Move := lanesBefore m bits l ++ laneTurns m l bits
+
+theorem shape_close (bits m l : Nat) (hl : l < levelsAt m - 1) :
+    ∃ Y, openingTurns m bits = closeBefore bits m l ++ (foldTurns m l bits ++ Y) := by
+  obtain ⟨k, hk⟩ : ∃ k, levelsAt m - 1 = l + (k + 1) := ⟨levelsAt m - 1 - l - 1, by omega⟩
+  refine ⟨((List.range k).map (l + 1 + ·)).flatMap (fun l => laneTurns m l bits ++ foldTurns m l bits) ++
+    (laneTurns m (l + 1 + k) bits ++ lastTurns m bits), ?_⟩
+  rw [openingTurns_eq, hk, show l + (k + 1) = l + 1 + k by omega, List.range_add, List.range_succ]
+  simp only [closeBefore, lanesBefore, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil,
+    List.append_assoc]
+
 theorem shape_lanes (m bits l : Nat) (hl : l ≤ levelsAt m - 1) :
     ∃ Y, openingTurns m bits = lanesBefore m bits l ++ (laneTurns m l bits ++ Y) := by
-  obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le hl
-  cases k with
-  | zero =>
-    refine ⟨lastTurns m bits, ?_⟩
-    rw [openingTurns, hk]
-    simp [lanesBefore]
-  | succ k =>
-    refine ⟨foldTurns m l bits ++ ((List.range k).map (l + 1 + ·)).flatMap
-      (fun l' => laneTurns m l' bits ++ foldTurns m l' bits) ++ (laneTurns m (l + 1 + k) bits ++ lastTurns m bits), ?_⟩
-    rw [openingTurns, hk, show l + (k + 1) = l + 1 + k by omega, List.range_add, List.range_succ, List.flatMap_append]
-    simp [lanesBefore, Nat.add_assoc]
+  rcases Nat.lt_or_eq_of_le hl with lt | rfl
+  · obtain ⟨Y, h⟩ := shape_close bits m l lt
+    exact ⟨foldTurns m l bits ++ Y, by rw [h, closeBefore, List.append_assoc]⟩
+  · exact ⟨lastTurns m bits, by rw [openingTurns_eq]; simp only [lanesBefore, List.append_assoc]⟩
 
-theorem drawCount_lanesBefore (m bits l : Nat) :
-    drawCount (lanesBefore m bits l) = 2 + ((List.range l).map fun l' => lanesAt m l' + 7).sum := by
-  have lane : ∀ l, drawCount (laneTurns m l bits) = lanesAt m l := fun l => by
-    simp only [laneTurns]
-    rw [show (Move.draw (2 * bits) :: rounds (lanesAt m l - 1) (2 * bits)) =
-      [Move.draw (2 * bits)] ++ rounds (lanesAt m l - 1) (2 * bits) from rfl, drawCount_append, drawCount_rounds]
-    have := lanesAt_pos m l
-    simp [drawCount, Move.isDraw, List.countP_cons]; omega
-  simp only [lanesBefore, drawCount_append, drawCount_flatMap, lane]
-  simp [drawCount, foldTurns, closeTurns, Move.isDraw, List.countP_cons]
+/-- The opening's draws before level l's lanes, of the coins p: its point, batch and levels below l. -/
+def headDraws (oc : OpeningCoins E) (l : Nat) : List Message :=
+  [(Format.count (Format.number coin numberBits) oc.point.length).write oc.point,
+    (Format.number coin numberBits).write oc.batch] ++ (oc.folds.take l).flatMap (foldDraws coin numberBits)
+
+/-- As many as their moves', of coins of the schedule's lengths. -/
+theorem length_headDraws (S : Constraints) (l : Nat) (hl : l ≤ levelsAt S.m - 1) (oc : OpeningCoins E) (fit : oc.Fit S) :
+    (headDraws coin numberBits oc l).length = drawCount (lanesBefore S.m numberBits l) := by
+  obtain ⟨-, ⟨nf, fits⟩, -⟩ := (OpeningCoins.fit_iff S oc).mp fit
+  have len : (oc.folds.take l).length = l := by simp [nf, hl]
+  have each : ∀ i (h : i < (oc.folds.take l).length), FoldFits S.m i (oc.folds.take l)[i] := fun i h => by
+    rw [List.getElem_take]; exact fits i _
+  have h := Phase.length_draws (.list (List.range l) (foldPhase coin numberBits .nothing 0 S.m)) (oc.folds.take l)
+    ⟨by simpa using len, (forall_zip_range (fun l f => Phase.Fits (foldPhase coin numberBits .nothing 0 S.m l) f) _ _
+      len).mpr fun i h => (foldPhase_fits ..).mpr (each i h)⟩
+  rw [foldsPhase_draws coin numberBits .nothing 0 S.m l _ len each, Phase.turns_list] at h
+  rw [headDraws, List.length_append, h, lanesBefore, drawCount_append]
+  rfl
 
 /-- **The coins before level l's lanes**: two coins that agree on the link points, the repetitions' before, and on
     repetition w's front coins, its opening's point and batch and its levels below l, agree before its level-l lanes. Of
@@ -156,25 +129,13 @@ theorem lanes_coinsBefore (S : Constraints) (w : Fin 2) (l : Nat) (hl : l ≤ la
   have hl' : l ≤ levelsAt S.m - 1 := by simpa [lastIndex, length_schedule] using hl
   obtain ⟨Y, shape⟩ := shape_lanes S.m numberBits l hl'
   refine opening_coinsBefore coin numberBits S w _ _ shape c c' pts first fit fitW fitW' (by simp only [frontDraws, hz, hlc, hr]) ?_
-  have head : ∀ oc : OpeningCoins E, oc.Fit S → openingDraws coin numberBits oc = ([(Format.count (Format.number coin numberBits)
-      oc.point.length).write oc.point, (Format.number coin numberBits).write oc.batch] ++
-        (oc.folds.take l).flatMap (foldDraws coin numberBits)) ++ ((oc.folds.drop l).flatMap (foldDraws coin numberBits) ++
-          (oc.rounds.map (Format.number coin numberBits).wide.write ++ queryDraws coin numberBits oc.query)) ∧
-        drawCount (lanesBefore S.m numberBits l) = ([(Format.count (Format.number coin numberBits)
-          oc.point.length).write oc.point, (Format.number coin numberBits).write oc.batch] ++
-            (oc.folds.take l).flatMap (foldDraws coin numberBits)).length := fun oc h => by
-    refine ⟨?_, ?_⟩
-    · rw [openingDraws]
-      conv_lhs => rw [← List.take_append_drop l oc.folds]
-      simp only [List.flatMap_append, List.append_assoc, List.cons_append, List.nil_append]
-    have folds := congrArg (List.take l) (folds_lengths S oc h)
-    simp only [← List.map_take, List.take_range, Nat.min_eq_left hl'] at folds
-    rw [drawCount_lanesBefore, List.length_append, length_foldsDraws, folds]
-    simp
-  obtain ⟨e₁, d₁⟩ := head _ fitW
-  obtain ⟨e₂, -⟩ := head _ fitW'
-  rw [e₁, e₂, d₁, List.take_left, point, batch, folds]
-  simp
+  have head : ∀ oc : OpeningCoins E, oc.Fit S → (openingDraws coin numberBits S.m oc).take
+      (drawCount (lanesBefore S.m numberBits l)) = headDraws coin numberBits oc l := fun oc h => by
+    rw [openingDraws_eq coin numberBits S oc h, ← length_headDraws coin numberBits S l hl' oc h]
+    conv_lhs => rw [← List.take_append_drop l oc.folds]
+    rw [List.flatMap_append, List.append_assoc, ← List.append_assoc]
+    exact List.take_left
+  rw [head _ fitW, head _ fitW', headDraws, headDraws, point, batch, folds]
 
 /-- **Level l's word is fixed by the coins before its lanes**: above level 0, the coins its word reads (those before its
     cap) agree at two coins that agree before its lanes. -/
@@ -191,6 +152,182 @@ theorem word_coinsBefore (S : Constraints) (w : Fin 2) (l : Nat) (hl : 1 ≤ l) 
   rw [Nat.add_sub_cancel, coinsBefore_mono coin numberBits c le, coinsBefore_mono coin numberBits c' le, same]
 
 end order
+
+/-! ## What a response that follows the coins fixes, level by level -/
+
+theorem foldFits_at {E : Type} [OfNat E 0] {S : Constraints} {c : OpeningCoins E} (fit : c.Fit S) {l : Nat} (hl : l < levelsAt S.m - 1) : FoldFits S.m l (foldCoinsAt c l) := by
+  obtain ⟨-, ⟨nf, fits⟩, -⟩ := (OpeningCoins.fit_iff S c).mp fit
+  have lt : l < c.folds.length := by omega
+  rw [foldCoinsAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem lt]
+  exact fits l lt
+
+section follows
+variable {E Digest : Type} [Field E] (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
+  {S : Constraints} {c c' : OpeningCoins E} {r r' : OpeningResponse Digest E}
+
+theorem foldShaped_at (s : r.Shaped S.m) {l : Nat} (hl : l < levelsAt S.m - 1) :
+    lanesAt S.m l - 1 ≤ (foldMessagesAt r l).rounds.length ∧ (foldMessagesAt r l).samples.length = 2 := by
+  have lt : l < r.folds.length := by rw [s.1]; exact hl
+  rw [foldMessagesAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem lt]
+  exact s.right.left l lt
+
+variable (h : (openingPhase coin numberBits digest digestBits S.m).Follows c c' r r') (fit : c.Fit S) (fit' : c'.Fit S)
+  (point : c.point = c'.point)
+include h fit fit' point
+
+omit [Field E] in
+/-- The opening's messages, piece by piece: level 0's value once the point is the same; its first message and the levels
+    below the last once the batching coin is; the last level's once those levels' coins are. -/
+theorem opening_cut : r.value = r'.value ∧ (c.batch = c'.batch → r.first = r'.first ∧
+    (Phase.list (List.range (levelsAt S.m - 1)) (foldPhase coin numberBits digest digestBits S.m)).Follows c.folds c'.folds
+      r.folds r'.folds ∧ (c.folds = c'.folds → (∀ k < lanesAt S.m (levelsAt S.m - 1) - 1,
+        c.rounds.take (k + 1) = c'.rounds.take (k + 1) → r.last.getD k r.first = r'.last.getD k r.first) ∧
+      (c.rounds = c'.rounds → (r.last.drop (lanesAt S.m (levelsAt S.m - 1) - 1), r.word) =
+        (r'.last.drop (lanesAt S.m (levelsAt S.m - 1) - 1), r'.word)))) := by
+  obtain ⟨fp, -, fr, -⟩ := (OpeningCoins.fit_iff S _).mp fit
+  obtain ⟨fp', -, fr', -⟩ := (OpeningCoins.fit_iff S _).mp fit'
+  obtain ⟨pt, batch, folds, rounds, q⟩ := c
+  obtain ⟨pt', batch', folds', rounds', q'⟩ := c'
+  dsimp only at fp fr fp' fr' point ⊢
+  subst point
+  rw [← Nat.sub_add_cancel (lanesAt_pos S.m (levelsAt S.m - 1))] at fr fr'
+  obtain ⟨a, x, rfl⟩ := exists_cons_ofFn fr
+  obtain ⟨a', x', rfl⟩ := exists_cons_ofFn fr'
+  obtain ⟨pt, rfl⟩ := exists_ofFn fp
+  simp only [openingPhase, lanesPhase, Phase.rounds, Phase.Follows, true_and, and_true, implies_true, forall_const,
+    getD_ofFn, getD_cons, List.getD_cons_zero] at h
+  refine ⟨h.1, fun e => ?_⟩
+  obtain ⟨first, levels, last⟩ := h.2 e
+  refine ⟨first, levels, fun e => ⟨fun k hk same => ?_, fun e' => ?_⟩⟩
+  · simp only [List.take_succ_cons, List.cons.injEq, before_take] at same
+    have := (last e).1 same.1 ⟨k, hk⟩ same.2
+    rwa [← first] at this
+  · obtain ⟨rfl, x⟩ := List.cons.inj e'
+    exact (last e).2 (by rw [List.ofFn_injective x])
+
+variable (batch : c.batch = c'.batch) (s : r.Shaped S.m) (s' : r'.Shaped S.m) {l : Nat}
+  (folds : c.folds.take l = c'.folds.take l)
+include batch s s' folds
+
+/-- **Level l below the last follows its coins**, once those before it are the same. -/
+theorem level_follows (hl : l < levelsAt S.m - 1) : (foldPhase coin numberBits digest digestBits S.m l).Follows
+    (foldCoinsAt c l) (foldCoinsAt c' l) (foldMessagesAt r l) (foldMessagesAt r' l) := by
+  have get : ∀ {X : Type} (ys : List X) (d : X), ys.length = levelsAt S.m - 1 → ys[l]? = some (ys.getD l d) := fun ys d e => by
+    have lt : l < ys.length := by omega
+    simp [List.getD_eq_getElem?_getD, lt]
+  exact ((opening_cut coin numberBits digest digestBits h fit fit' point).2 batch).2.1 l folds l _ _ _ _ (by simp [hl])
+    (get _ _ ((OpeningCoins.fit_iff S _).mp fit).2.1.1) (get _ _ ((OpeningCoins.fit_iff S _).mp fit').2.1.1)
+    (get _ _ s.1) (get _ _ s'.1)
+
+/-- **The opening's head**: its value, first message and levels below l. -/
+theorem head_follows (hl : l ≤ levelsAt S.m - 1) :
+    r.value = r'.value ∧ r.first = r'.first ∧ r.folds.take l = r'.folds.take l := by
+  obtain ⟨v, rest⟩ := opening_cut coin numberBits digest digestBits h fit fit' point
+  refine ⟨v, (rest batch).1, List.ext_getElem (by simp [s.1, s'.1]) fun j lt lt' => ?_⟩
+  simp only [List.length_take] at lt lt'
+  have hj : j < levelsAt S.m - 1 := by omega
+  have same : c.folds.take j = c'.folds.take j := by
+    have := congrArg (List.take j) folds
+    rwa [List.take_take, List.take_take, Nat.min_eq_left (by omega)] at this
+  have at_ : foldCoinsAt c j = foldCoinsAt c' j := by
+    have := congrArg (·[j]?) folds
+    simp only [List.getElem?_take_of_lt (show j < l by omega)] at this
+    simp only [foldCoinsAt, List.getD_eq_getElem?_getD, this]
+  have lv := level_follows coin numberBits digest digestBits h fit fit' point batch s s' same hj
+  rw [at_] at lv
+  have := (foldPhase coin numberBits digest digestBits S.m j).follows_self ((foldPhase_fits ..).mpr (foldFits_at fit' hj))
+    ((foldPhase_shaped ..).mpr (foldShaped_at s hj)) ((foldPhase_shaped ..).mpr (foldShaped_at s' hj)) lv
+  simpa [foldMessagesAt, List.getD_eq_getElem?_getD, show j < r.folds.length by omega,
+    show j < r'.folds.length by omega] using this
+
+end follows
+
+section follows
+variable {E Digest : Type} [Field E] (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
+
+omit [Field E] in
+theorem getD_lt {X : Type} {l : List X} {k : Nat} (h : k < l.length) (d d' : X) : l.getD k d = l.getD k d' := by
+  simp [List.getD_eq_getElem?_getD, h]
+
+omit [Field E] in
+/-- **A level's messages, piece by piece**: lane message k once the first k + 1 lane coins are the same; all of them
+    once the lane coins are; the samples once the sample coins are too. -/
+theorem fold_cut {m l : Nat} {f f' : FoldCoins E} {x x' : Fold Digest E}
+    (h : (foldPhase coin numberBits digest digestBits m l).Follows f f' x x') (fit : FoldFits m l f)
+    (fit' : FoldFits m l f') (s : lanesAt m l - 1 ≤ x.rounds.length ∧ x.samples.length = 2)
+    (s' : lanesAt m l - 1 ≤ x'.rounds.length ∧ x'.samples.length = 2) :
+    (∀ k < lanesAt m l - 1, ∀ d, f.rounds.take (k + 1) = f'.rounds.take (k + 1) → x.rounds.getD k d = x'.rounds.getD k d) ∧
+      (f.rounds = f'.rounds → x.rounds = x'.rounds ∧ (f.samples = f'.samples → x.samples = x'.samples)) := by
+  obtain ⟨rs, ss, qs, al, β⟩ := f
+  obtain ⟨rs', ss', qs', al', β'⟩ := f'
+  obtain ⟨fr, fs, fz, -⟩ := fit
+  obtain ⟨fr', fs', -⟩ := fit'
+  dsimp only at fr fs fz fr' fs' ⊢
+  rw [← Nat.sub_add_cancel (lanesAt_pos m l)] at fr fr'
+  obtain ⟨a, r, rfl⟩ := exists_cons_ofFn fr
+  obtain ⟨a', r', rfl⟩ := exists_cons_ofFn fr'
+  simp only [foldPhase, lanesPhase, Phase.rounds, Phase.Follows, true_and, implies_true, forall_const, getD_cons,
+    List.getD_cons_zero] at h
+  obtain ⟨lane, h⟩ := h
+  have lanes : ∀ k < lanesAt m l - 1, ∀ d, (a :: List.ofFn r).take (k + 1) = (a' :: List.ofFn r').take (k + 1) →
+      x.rounds.getD k d = x'.rounds.getD k d := fun k hk d same => by
+    simp only [List.take_succ_cons, List.cons.injEq, before_take] at same
+    rw [getD_lt (by omega) d x.batch, getD_lt (by omega) d x'.batch]
+    exact (lane same.1 ⟨k, hk⟩ same.2).1
+  refine ⟨lanes, fun e => ?_⟩
+  obtain ⟨rfl, e'⟩ := List.cons.inj e
+  obtain rfl := List.ofFn_injective e'
+  obtain ⟨close, h⟩ := h rfl
+  refine ⟨?_, fun e => ?_⟩
+  · rw [← (ofFn_getD_append x.rounds _ x.batch).mpr s.1, ← (ofFn_getD_append x'.rounds _ x.batch).mpr s'.1,
+      (Prod.mk.inj close).1]
+    exact congrArg (· ++ _) (congrArg List.ofFn (funext fun k => lanes k k.isLt _ rfl))
+  · subst e
+    obtain ⟨⟨z₀, β₀⟩, ⟨z₁, β₁⟩, rfl⟩ := List.length_eq_two.mp fs
+    obtain ⟨y₀, y₁, e⟩ := List.length_eq_two.mp s.2
+    obtain ⟨y₀', y₁', e'⟩ := List.length_eq_two.mp s'.2
+    obtain ⟨p₀, rfl⟩ := exists_ofFn (fz (z₀, β₀) (by simp))
+    obtain ⟨p₁, rfl⟩ := exists_ofFn (fz (z₁, β₁) (by simp))
+    have h0 : y₀ = y₀' := by simpa [samplePhase, Phase.Follows, e, e'] using h.1 0 rfl
+    have h1 : y₁ = y₁' := by simpa [samplePhase, Phase.Follows, e, e'] using h.1 1 rfl
+    rw [e, e', h0, h1]
+
+/-- **The whole opening**, once its coins but the last level's queries' are the same. -/
+theorem opening_follows_eq {S : Constraints} {c c' : OpeningCoins E} {r r' : OpeningResponse Digest E}
+    (h : (openingPhase coin numberBits digest digestBits S.m).Follows c c' r r') (fit : c.Fit S) (fit' : c'.Fit S)
+    (point : c.point = c'.point) (batch : c.batch = c'.batch) (s : r.Shaped S.m) (s' : r'.Shaped S.m)
+    (folds : c.folds = c'.folds) (rounds : c.rounds = c'.rounds) : r = r' := by
+  obtain ⟨v, f, fo⟩ := head_follows coin numberBits digest digestBits h fit fit' point batch s s' (l := levelsAt S.m - 1)
+    (by rw [folds]) (Nat.le_refl _)
+  rw [List.take_of_length_le s.1.le, List.take_of_length_le s'.1.le] at fo
+  obtain ⟨lanes, close⟩ := ((opening_cut coin numberBits digest digestBits h fit fit' point).2 batch).2.2 folds
+  obtain ⟨last, word⟩ := Prod.mk.inj (close rounds)
+  have : r.last = r'.last := by
+    rw [← (ofFn_getD_append r.last _ r.first).mpr s.2.2, ← (ofFn_getD_append r'.last _ r.first).mpr s'.2.2, last]
+    exact congrArg (· ++ _) (congrArg List.ofFn (funext fun k => lanes k k.isLt (by rw [rounds])))
+  cases r; cases r'; simp_all
+
+/-- Level l's lane message k, once level l's lane coins to it and the coins before the level are the same. -/
+theorem lane_follows {S : Constraints} {c c' : OpeningCoins E} {r r' : OpeningResponse Digest E}
+    (h : (openingPhase coin numberBits digest digestBits S.m).Follows c c' r r') (fit : c.Fit S) (fit' : c'.Fit S)
+    (point : c.point = c'.point) (batch : c.batch = c'.batch) (s : r.Shaped S.m) (s' : r'.Shaped S.m) {l : Nat}
+    (folds : c.folds.take l = c'.folds.take l) (hl : l ≤ lastIndex S.m) (k : Nat) (hk : k < lanesAt S.m l - 1) (d : Said E)
+    (same : (laneCoins S c l).take (k + 1) = (laneCoins S c' l).take (k + 1)) :
+    (laneMessages S r l).getD k d = (laneMessages S r' l).getD k d := by
+  simp only [lastIndex, length_schedule] at hl
+  simp only [laneCoins, laneMessages, lastIndex, length_schedule] at same ⊢
+  split_ifs at same ⊢ with lt
+  · exact (fold_cut coin numberBits digest digestBits (level_follows coin numberBits digest digestBits h fit fit' point
+      batch s s' folds lt) (foldFits_at fit lt) (foldFits_at fit' lt) (foldShaped_at s lt) (foldShaped_at s' lt)).1 k hk d
+        same
+  · obtain rfl : l = levelsAt S.m - 1 := by omega
+    have nf := ((OpeningCoins.fit_iff S _).mp fit).2.1.1
+    have nf' := ((OpeningCoins.fit_iff S _).mp fit').2.1.1
+    rw [List.take_of_length_le nf.le, List.take_of_length_le nf'.le] at folds
+    have := (((opening_cut coin numberBits digest digestBits h fit fit' point).2 batch).2.2 folds).1 k hk same
+    rwa [getD_lt (by have := s.2.2; omega) d r.first, getD_lt (by have := s'.2.2; omega) d r.first]
+
+end follows
 
 /-! ## The front and the weight before a level's lanes -/
 
@@ -261,6 +398,94 @@ theorem front_fixed (w : Fin 2) (c c' : SessionCoins E (constraints s)) (pts : c
     (frontDrawOf (c.rep w)) (c'.rep w).opening c' pts.symm (fun h => (first h).symm)
     (by rw [← t', frontCoins_of]) m' hm' op
   exact ⟨a₁.trans b₁.symm, a₂.trans b₂.symm, a₃.trans b₃.symm⟩
+
+/-- A response of the opening's shape, every number zero. -/
+def zeroOpening (m : Nat) : OpeningResponse Digest E :=
+  ⟨0, (0, 0), (List.range (levelsAt m - 1)).map fun l => ⟨List.replicate (lanesAt m l - 1) (0, 0), [],
+    List.replicate 2 (0, (0, 0)), (0, 0)⟩, List.replicate (lanesAt m (levelsAt m - 1) - 1) (0, 0), []⟩
+
+omit [Field E] in
+theorem repetitionPhase_turns (S : Constraints) : ((frontPhase coin numberBits S).append
+    (openingPhase coin numberBits digest digestBits S.m)).turns = repetitionTurns S numberBits :=
+  Phase.turns_append _ _
+
+/-- **The opening's messages of any prover σ** at repetition w and the coins c: each read from its move, zero where it
+    does not read. -/
+def openingAt (w : Fin 2) (c : SessionCoins E (constraints s)) : OpeningResponse Digest E :=
+  (sentAt coin numberBits D commit constraints s σ ((frontPhase coin numberBits (constraints s)).append
+    (openingPhase coin numberBits digest digestBits (constraints s).m))
+    ((⟨0, 0, 0, 0, 0⟩, ⟨0, 0⟩, ⟨0⟩), zeroOpening (constraints s).m) w c).2
+
+theorem zeroOpening_shaped (m : Nat) : (zeroOpening m : OpeningResponse Digest E).Shaped m :=
+  ⟨by simp [zeroOpening], fun l h => by simp [zeroOpening], by simp [zeroOpening]⟩
+
+theorem openingAt_shaped (w : Fin 2) (c : SessionCoins E (constraints s)) :
+    (openingAt coin numberBits digest digestBits D commit constraints s σ w c).Shaped (constraints s).m :=
+  (openingPhase_shaped coin numberBits digest digestBits _ _).mp (Phase.fill_shaped ((frontPhase coin numberBits
+    (constraints s)).append (openingPhase coin numberBits digest digestBits (constraints s).m)) _ _
+      ⟨front_shaped .., (openingPhase_shaped ..).mpr (zeroOpening_shaped _)⟩).2
+
+/-- **Any prover's opening follows the coins**: at two coins that agree on the link points, the repetitions' before
+    and repetition w's front coins. Of the draws: repetition w's opening coins, and at w = 1 the first repetition's, have
+    the schedule's lengths. -/
+theorem openingAt_follows (w : Fin 2) (c c' : SessionCoins E (constraints s)) (pts : c.points = c'.points)
+    (first : w = 1 → c.first = c'.first) (fit : w = 1 → c.first.opening.Fit (constraints s))
+    (fitW : (c.rep w).opening.Fit (constraints s)) (fitW' : (c'.rep w).opening.Fit (constraints s))
+    (hz : (c.rep w).zerocheck = (c'.rep w).zerocheck) (hl : (c.rep w).lincheck = (c'.rep w).lincheck)
+    (hr : (c.rep w).ringSwitch = (c'.rep w).ringSwitch) :
+    (openingPhase coin numberBits digest digestBits (constraints s).m).Follows (c.rep w).opening (c'.rep w).opening
+      (openingAt coin numberBits digest digestBits D commit constraints s σ w c)
+      (openingAt coin numberBits digest digestBits D commit constraints s σ w c') :=
+  (sentAt_follows coin numberBits D commit constraints s σ ((frontPhase coin numberBits (constraints s)).append
+    (openingPhase coin numberBits digest digestBits (constraints s).m)) _ w []
+    (by rw [repetitionPhase_turns, List.append_nil]) c c' pts first fit
+    (((c.rep w).zerocheck, (c.rep w).lincheck, (c.rep w).ringSwitch), (c.rep w).opening)
+    (((c'.rep w).zerocheck, (c'.rep w).lincheck, (c'.rep w).ringSwitch), (c'.rep w).opening)
+    ⟨front_fits .., (openingPhase_fits ..).mpr fitW⟩ ⟨front_fits .., (openingPhase_fits ..).mpr fitW'⟩ [] []
+    (List.append_nil _).symm (List.append_nil _).symm).2 (by simp only [hz, hl, hr])
+
+omit [Field E] in
+/-- A repetition's reader is its front's, then its opening's. -/
+theorem repetition_reads (S : Constraints) (r : RepetitionResponse Digest E E S) (ms rest : List Message)
+    (e : readRepetition coin numberBits digest digestBits S ms = some (r, rest)) :
+    ∃ rest', ((frontPhase coin numberBits S).append (openingPhase coin numberBits digest digestBits S.m)).reply ms =
+      some (((r.zerocheck, r.lincheck, r.ringSwitch), r.opening), rest') := by
+  unfold readRepetition at e
+  obtain ⟨⟨z, l, rs⟩, ms', e₁, h₁⟩ := bind_reads e
+  obtain ⟨op, ms'', e₂, h₂⟩ := bind_reads h₁
+  obtain ⟨rfl, -⟩ := pure_reads h₂
+  refine ⟨ms'', ?_⟩
+  simp only [readFront, readOpening] at e₁ e₂
+  simp [Phase.reply, bind, StateT.bind, pure, StateT.pure, e₁, e₂]
+
+/-- **Where the run reads, it is the response's.** -/
+theorem openingAt_reads (w : Fin 2) (c : SessionCoins E (constraints s)) (m : SessionResponse Digest E E (constraints s))
+    (hm : response coin numberBits digest digestBits D commit constraints s σ c = some m) :
+    openingAt coin numberBits digest digestBits D commit constraints s σ w c = (m.rep w).opening := by
+  have := sentAt_reads coin numberBits digest digestBits D commit constraints s σ
+    ((frontPhase coin numberBits (constraints s)).append (openingPhase coin numberBits digest digestBits (constraints s).m))
+    ((⟨0, 0, 0, 0, 0⟩, ⟨0, 0⟩, ⟨0⟩), zeroOpening (constraints s).m) w []
+    (by rw [repetitionPhase_turns, List.append_nil])
+    ⟨front_shaped .., (openingPhase_shaped ..).mpr (zeroOpening_shaped _)⟩ c m hm
+    (((m.rep w).zerocheck, (m.rep w).lincheck, (m.rep w).ringSwitch), (m.rep w).opening)
+    (repetition_reads coin numberBits digest digestBits _ _)
+  rw [openingAt, this]
+
+/-- **Any prover's responses follow the coins**, where they read, and have the schedule's shape. -/
+theorem responses_follow (w : Fin 2) (c c' : SessionCoins E (constraints s)) (pts : c.points = c'.points)
+    (first : w = 1 → c.first = c'.first) (fit : w = 1 → c.first.opening.Fit (constraints s))
+    (fitW : (c.rep w).opening.Fit (constraints s)) (fitW' : (c'.rep w).opening.Fit (constraints s))
+    (hz : (c.rep w).zerocheck = (c'.rep w).zerocheck) (hl : (c.rep w).lincheck = (c'.rep w).lincheck)
+    (hr : (c.rep w).ringSwitch = (c'.rep w).ringSwitch) (m m' : SessionResponse Digest E E (constraints s))
+    (hm : response coin numberBits digest digestBits D commit constraints s σ c = some m)
+    (hm' : response coin numberBits digest digestBits D commit constraints s σ c' = some m') :
+    (openingPhase coin numberBits digest digestBits (constraints s).m).Follows (c.rep w).opening (c'.rep w).opening
+        (m.rep w).opening (m'.rep w).opening ∧
+      (m.rep w).opening.Shaped (constraints s).m ∧ (m'.rep w).opening.Shaped (constraints s).m := by
+  rw [← openingAt_reads coin numberBits digest digestBits D commit constraints s σ w c m hm,
+    ← openingAt_reads coin numberBits digest digestBits D commit constraints s σ w c' m' hm']
+  exact ⟨openingAt_follows coin numberBits digest digestBits D commit constraints s σ w c c' pts first fit fitW fitW' hz
+    hl hr, openingAt_shaped .., openingAt_shaped ..⟩
 
 /-- **The weight before level l's lanes is fixed by the coins before them**, for any prover: at two coins that agree
     on the link points, the repetitions' before, and on repetition w's front coins, its opening's point and batch and

@@ -74,7 +74,7 @@ theorem send_after (X Y : List Move) :
 theorem run_law : RunLaw coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf
     saltBits low := by
   intro s σ c codecs fit
-  exact accepted_iff _ _ _ _ σ c _ (draws_back coin numberBits (constraints s) numberBits c fit)
+  exact accepted_iff _ _ _ _ σ c _ (draws_back coin numberBits (constraints s) c fit)
     (readSessionCoins_back coin numberBits codecs.long codecs.back (constraints s) c fit)
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] [DecidableEq Digest] in
@@ -118,7 +118,7 @@ theorem session_order : SessionOrder (E := E) coin numberBits := by
       simp; omega
     rw [len, shape]
     refine prefix_order _ _ σ _ _ ?_
-    rw [drawCount_append, drawCount_repetition coin numberBits S numberBits c.first fc.1]
+    rw [drawCount_append, drawCount_repetition coin numberBits S c.first fc.1]
     simp only [drawCount, Move.isDraw, List.countP_cons, List.countP_nil, sessionDraws, ← hp, ← hf]
     rw [Nat.add_comm]
     simp [List.take_succ_cons]

@@ -35,7 +35,7 @@ section back
 variable (long : ∀ e, (coin.encode e).length = numberBits) (back : ∀ e, coin.decode (coin.encode e) = some e)
 include long back
 
-theorem front_backs (S : Constraints) : (frontPhase coin numberBits S).Backs := by
+theorem front_backs (S : Constraints) : (frontPhase coin numberBits S).Backs True := by
   have n := reads_number coin numberBits long back
   simp [phase, n, fun k => reads_next_vector _ n k, reads_pair, length_number coin numberBits long,
     length_vector coin numberBits long]

@@ -1,10 +1,9 @@
-import constructions.FlockTyped.OpeningPhase
-import Proofs.Constructions.FlockTyped.OpeningLevelsAgree
-import Proofs.Constructions.FlockTyped.SessionBack
+import Proofs.Constructions.FlockTyped.FrontOrder
+import Proofs.Constructions.FlockTyped.OpeningResidual
 
-/-! **The opening's phase is the opening as written**: its turns are `openingTurns`; its readers are `readOpening` and
-`readOpeningCoins`; its messages and draws are `openingMessages` and `openingDraws` on responses and coins of the
-schedule's lengths, which are the ones it reads back (`openingPhase_shaped`, `openingPhase_fits`). -/
+/-! **The opening's laws**, `Phase`'s at `openingPhase`: the responses and coins it reads back are those of the
+schedule's lengths (`openingPhase_shaped`, `openingPhase_fits`), its messages and draws are as many as its turns say and
+read back (`replied_opening`, `reads_opening`), and the draws of two coins mix (`mixes_opening`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
@@ -12,14 +11,7 @@ open Verity Rounds
 /-! ## Lists read by index -/
 
 section lists
-variable {X Y : Type}
-
-theorem ofFn_getD_take (l : List X) (k : Nat) (x : X) (h : k ≤ l.length) :
-    (List.ofFn fun i : Fin k => l.getD i.val x) = l.take k := by
-  apply List.ext_getElem (by simp [h])
-  intro i h₁ h₂
-  have : i < l.length := by simp at h₁; omega
-  simp [List.getD_eq_getElem?_getD, this]
+variable {X : Type}
 
 theorem ofFn_getD_append (l : List X) (k : Nat) (x : X) :
     (List.ofFn fun i : Fin k => l.getD i.val x) ++ l.drop k = l ↔ k ≤ l.length := by
@@ -27,13 +19,18 @@ theorem ofFn_getD_append (l : List X) (k : Nat) (x : X) :
   · intro h
     have := congrArg List.length h
     simp at this; omega
-  · intro h; rw [ofFn_getD_take l k x h, List.take_append_drop]
+  · intro h
+    conv_rhs => rw [← List.take_append_drop k l]
+    congr 1
+    refine List.ext_getElem (by simp [h]) fun i h₁ h₂ => ?_
+    have : i < l.length := by simp at h₁; omega
+    simp [List.getD_eq_getElem?_getD, this]
 
 theorem ofFn_getD_eq (l : List X) (k : Nat) (x : X) :
     (List.ofFn fun i : Fin k => l.getD i.val x) = l ↔ l.length = k := by
   constructor
   · intro h; simpa using (congrArg List.length h).symm
-  · rintro rfl; rw [ofFn_getD_take l _ x (Nat.le_refl _), List.take_length]
+  · rintro rfl; simp
 
 theorem cons_getD_eq (l : List X) (k : Nat) (x : X) :
     (l.getD 0 x :: List.ofFn fun i : Fin k => l.getD (i.val + 1) x) = l ↔ l.length = k + 1 := by
@@ -41,20 +38,15 @@ theorem cons_getD_eq (l : List X) (k : Nat) (x : X) :
   | nil => simp
   | cons y l => simpa using ofFn_getD_eq l k x
 
-theorem ofFn_prepend {n : Nat} (x : X) (v : Fin n → X) : List.ofFn (prepend x v) = x :: List.ofFn v := by
-  rw [List.ofFn_succ]; rfl
+theorem exists_ofFn {l : List X} {k : Nat} (h : l.length = k) : ∃ v : Fin k → X, l = List.ofFn v := by
+  subst h; exact ⟨l.get, (List.ofFn_get l).symm⟩
 
-theorem listM_eq {B : Type} (r : StateT (List B) Option X) : ∀ n, listM r n = (do pure (List.ofFn (← vectorM r n)))
-  | 0 => by simp [listM, vectorM]
-  | n + 1 => by simp only [listM, vectorM, listM_eq r n, bind_assoc, pure_bind, ofFn_prepend]
+theorem exists_cons_ofFn {l : List X} {k : Nat} (h : l.length = k + 1) : ∃ x, ∃ v : Fin k → X, l = x :: List.ofFn v := by
+  obtain ⟨v, rfl⟩ := exists_ofFn h; exact ⟨_, _, List.ofFn_succ⟩
 
-/-- A zip with a list's indices, by the range it runs over. -/
-theorem flatMap_zip_range' (g : Nat → X → List Y) : ∀ (l : List X) (k : Nat),
-    ((List.range' k l.length).zip l).flatMap (fun y => g y.1 y.2) = (l.zipIdx k).flatMap fun p => g p.2 p.1
-  | [], _ => rfl
-  | x :: l, k => by
-    simp only [List.length_cons, List.range'_succ, List.zip_cons_cons, List.flatMap_cons, List.zipIdx_cons,
-      flatMap_zip_range' g l (k + 1)]
+/-- The coins before round i are a list's first i. -/
+theorem before_take {n : Nat} (r : Fin n → X) (i : Nat) : (List.ofFn r).take i = before r i := by
+  rw [before, List.map_take, ← List.ofFn_eq_map]
 
 /-- What holds of a range zipped with a list holds at each index. -/
 theorem forall_zip_range (P : Nat → X → Prop) (l : List X) (n : Nat) (e : l.length = n) :
@@ -70,92 +62,29 @@ theorem forall_zip_range (P : Nat → X → Prop) (l : List X) (n : Nat) (e : l.
 
 end lists
 
+/-! ## The schedule's lengths -/
+
+theorem length_schedule (m : Nat) : (schedule m).length = levelsAt m := by simp [schedule]
+
+theorem levelsAt_ge (m : Nat) : 3 ≤ levelsAt m := by unfold levelsAt; repeat (first | omega | split)
+
+theorem lanesAt_pos (m l : Nat) : 1 ≤ lanesAt m l := by
+  simp only [lanesAt, levelAt, firstLanes]
+  repeat (first | omega | split)
+
+theorem lanesAt_last (m : Nat) : lanesAt m (levelsAt m - 1) = 4 := by
+  have := levelsAt_ge m
+  simp only [lanesAt, levelAt]; split <;> omega
+
 section
-variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat) (z : E)
+variable {E Digest : Type}
 
-local notation "num" => Format.number coin numberBits
-local notation "dig" => Format.fixed digest digestBits
-
-/-! ## Turns -/
-
-theorem numbersPhase_turns (k : Nat) : (numbersPhase coin numberBits z k).turns = [.draw (k * numberBits)] := rfl
-
-theorem lanesPhase_turns (m l : Nat) :
-    (lanesPhase coin numberBits z (lanesAt m l)).turns = laneTurns m l numberBits := by
-  simp [phase, lanesPhase, laneTurns]
-
-theorem foldPhase_turns (m l : Nat) : (foldPhase coin numberBits digest digestBits z m l).turns =
-    laneTurns m l numberBits ++ foldTurns m l numberBits := rfl
-
-/-- **The opening's turns.** -/
-theorem openingPhase_turns (m : Nat) :
-    (openingPhase coin numberBits digest digestBits z m).turns = openingTurns m numberBits := by
-  have f := foldPhase_turns coin numberBits digest digestBits z m
-  simp only [Phase.turns] at f
-  simp [phase, openingPhase, lanesPhase, numbersPhase, openingTurns, laneTurns, lastTurns, f]
-
-/-! ## Messages -/
-
-theorem foldPhase_messages (m l : Nat) (f : Fold Digest E) (hr : lanesAt m l - 1 ≤ f.rounds.length)
-    (hs : f.samples.length = 2) :
-    (foldPhase coin numberBits digest digestBits z m l).messages f =
-      foldMessages coin numberBits digest digestBits m l f := by
-  obtain ⟨rounds, cap, samples, batch⟩ := f
-  match samples, hs with
-  | [s₀, s₁], _ =>
-    simp [phase, foldPhase, lanesPhase, samplePhase, numbersPhase, foldMessages,
-      ← ofFn_getD_take rounds _ (⟨z, z⟩, ⟨z, z⟩) hr, List.map_ofFn, Function.comp_def]
-
-/-- **The opening's messages**, of a response of the schedule's shape. -/
-theorem openingPhase_messages (m : Nat) (o : OpeningResponse Digest E) (shape : o.Shaped m) :
-    (openingPhase coin numberBits digest digestBits z m).messages o =
-      openingMessages coin numberBits digest digestBits m o := by
-  obtain ⟨value, first, folds, last, word⟩ := o
-  obtain ⟨nf, each, hl⟩ := shape
-  dsimp only at nf each hl
-  have fo : ((List.range (levelsAt m - 1)).zip folds).flatMap
-      (fun y => (foldPhase coin numberBits digest digestBits z m y.1).messages y.2) =
-        folds.zipIdx.flatMap fun (f, l) => foldMessages coin numberBits digest digestBits m l f := by
-    rw [← flatMap_zip_range' (foldMessages coin numberBits digest digestBits m) folds 0, nf, ← List.range_eq_range']
-    refine List.flatMap_congr fun y my => ?_
-    have := (forall_zip_range (fun l f => lanesAt m l - 1 ≤ f.rounds.length ∧ f.samples.length = 2) folds _ nf).mpr
-      each y my
-    exact foldPhase_messages coin numberBits digest digestBits z m _ _ this.1 this.2
-  simp [phase, openingPhase, lanesPhase, numbersPhase, openingMessages, fo,
-    ← ofFn_getD_take last _ (⟨z, z⟩, ⟨z, z⟩) hl, List.map_ofFn, Function.comp_def]
-
-/-! ## Draws -/
-
-theorem writeVector_eq {X : Type} (f : Format X) : ∀ (n : Nat) (v : Fin n → X),
-    Format.writeVector f n v = ((List.ofFn v).map f.write).flatten
-  | 0, _ => rfl
-  | n + 1, v => by simp [Format.writeVector, writeVector_eq f n, List.ofFn_succ]
-
-theorem numbersPhase_draws (k : Nat) (c : List E) (h : c.length = k) :
-    (numbersPhase coin numberBits z k).draws c = [(Format.count num c.length).write c] := by
-  change [Format.writeVector num k _] = _
-  rw [writeVector_eq, (ofFn_getD_eq c k z).mpr h]
-  rfl
-
-theorem lanesPhase_draws (k : Nat) (c : List (Wide E)) (h : c.length = k - 1 + 1) :
-    (lanesPhase coin numberBits z k).draws c = c.map (num).wide.write := by
-  conv_rhs => rw [← (cons_getD_eq c (k - 1) ⟨z, z⟩).mpr h]
-  simp [phase, lanesPhase, List.map_ofFn, Function.comp_def]
-
-theorem foldPhase_draws (m l : Nat) (f : FoldCoins E) (fit : FoldFits m l f) :
-    (foldPhase coin numberBits digest digestBits z m l).draws f = foldDraws coin numberBits f := by
-  obtain ⟨rounds, samples, query⟩ := f
-  obtain ⟨hr, hs, hz, hq, ha⟩ := fit
-  dsimp only at hr hs hz hq ha
-  have pos := lanesAt_pos m l
-  have r := lanesPhase_draws coin numberBits z (lanesAt m l) rounds (by omega)
-  match samples, hs with
-  | [(z₀, β₀), (z₁, β₁)], _ =>
-    have s₀ := numbersPhase_draws coin numberBits z _ z₀ (hz (z₀, β₀) (by simp))
-    have s₁ := numbersPhase_draws coin numberBits z _ z₁ (hz (z₁, β₁) (by simp))
-    have q := numbersPhase_draws coin numberBits z _ _ hq
-    have a := numbersPhase_draws coin numberBits z _ _ ha
-    simp [Phase.draws, foldPhase, samplePhase, foldDraws, tailDraws, queryDraws, r, s₀, s₁, q, a]
+/-- Level l's coins have the schedule's lengths. -/
+def FoldFits (m l : Nat) (fc : FoldCoins E) : Prop :=
+  fc.rounds.length = lanesAt m l ∧ fc.samples.length = 2 ∧
+    (∀ zb ∈ fc.samples, zb.1.length = (levelAt m (l + 1)).cols + 4) ∧
+    fc.query.queries.length = (levelAt m l).queries ∧
+    fc.query.alpha.length = Nat.log2 ((levelAt m l).queries - 1) + 1
 
 /-- The opening's coins have the schedule's lengths, level by level. -/
 theorem OpeningCoins.fit_iff (S : Constraints) (c : OpeningCoins E) : c.Fit S ↔
@@ -164,140 +93,173 @@ theorem OpeningCoins.fit_iff (S : Constraints) (c : OpeningCoins E) : c.Fit S �
       c.query.queries.length = (levelAt S.m (levelsAt S.m - 1)).queries ∧
       c.query.alpha.length = Nat.log2 ((levelAt S.m (levelsAt S.m - 1)).queries - 1) + 1 := by
   have R3 := levelsAt_ge S.m
-  have lanesLast : lanesAt S.m (levelsAt S.m - 1) = 4 := by
-    simp only [lanesAt, levelAt]; split <;> omega
-  simp only [OpeningCoins.Fit, OpeningCoins.FitAt, length_schedule, schedule_getD S.m _ (show levelsAt S.m - 1 < _ by omega),
-    lanesLast, FoldFits, List.get_eq_getElem, and_assoc]
+  simp only [OpeningCoins.Fit, OpeningCoins.FitAt, length_schedule,
+    schedule_getD S.m _ (show levelsAt S.m - 1 < _ by omega), lanesAt_last, FoldFits, List.get_eq_getElem, and_assoc]
   refine and_congr_right fun _ => and_congr_right fun n => and_congr_left fun _ => forall₂_congr fun l h => ?_
   rw [schedule_getD S.m l (by omega), schedule_getD S.m (l + 1) (by omega)]
   rfl
 
-/-- **The opening's draws**, of coins of the schedule's lengths. -/
-theorem openingPhase_draws (S : Constraints) (c : OpeningCoins E) (fit : c.Fit S) :
-    (openingPhase coin numberBits digest digestBits z S.m).draws c = openingDraws coin numberBits c := by
-  obtain ⟨fp, ⟨nf, each⟩, fr, fq, fa⟩ := (c.fit_iff S).mp fit
-  have pos := lanesAt_pos S.m (levelsAt S.m - 1)
-  have fo : ((List.range (levelsAt S.m - 1)).zip c.folds).flatMap
-      (fun y => (foldPhase coin numberBits digest digestBits z S.m y.1).draws y.2) =
-        c.folds.flatMap (foldDraws coin numberBits) := by
-    rw [List.flatMap_congr fun y my => foldPhase_draws coin numberBits digest digestBits z S.m _ _
-      ((forall_zip_range (fun l f => FoldFits S.m l f) c.folds _ nf).mpr each y my)]
-    conv_rhs => rw [← List.map_snd_zip (l₁ := List.range (levelsAt S.m - 1)) (l₂ := c.folds) (by simp [nf])]
-    rw [List.flatMap_map]
-  simp [Phase.draws, openingPhase, openingDraws, queryDraws, fo, numbersPhase_draws coin numberBits z _ _ fp,
-    lanesPhase_draws coin numberBits z (lanesAt S.m (levelsAt S.m - 1)) c.rounds (by omega),
-    numbersPhase_draws coin numberBits z _ _ fq, numbersPhase_draws coin numberBits z _ _ fa]
+/-- An opening's response has the schedule's shape at m: a fold a level below the last, each with at least its
+lanes' messages but one and two samples, and the last level with at least its lanes' but one. -/
+def OpeningResponse.Shaped (m : Nat) (o : OpeningResponse Digest E) : Prop :=
+  o.folds.length = levelsAt m - 1 ∧
+    (∀ l (h : l < o.folds.length), lanesAt m l - 1 ≤ o.folds[l].rounds.length ∧ o.folds[l].samples.length = 2) ∧
+    lanesAt m (levelsAt m - 1) - 1 ≤ o.last.length
 
-/-! ## The readers -/
+variable (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
+local notation "num" => Format.number coin numberBits
+local notation "dig" => Format.fixed digest digestBits
 
-theorem readCount_eq {X : Type} (f : Format X) : ∀ (n : Nat) (m : Message),
-    Format.readCount f n m = (Format.readVector f n m).map fun p => (List.ofFn p.1, p.2)
-  | 0, _ => by simp [Format.readCount, Format.readVector]
-  | n + 1, m => by
-    simp only [Format.readCount, Format.readVector]
-    cases f.read m with
-    | none => rfl
-    | some p =>
-      simp only [Option.bind_some, readCount_eq f n, Option.map_map, Function.comp_def, ofFn_prepend]
+attribute [phase] openingPhase foldPhase samplePhase lanesPhase
 
-theorem numbersPhase_coins (k : Nat) : (numbersPhase coin numberBits z k).coins = Draws.next (Format.count num k) := by
-  funext m
-  simp only [numbersPhase, Phase.coins, Draws.next, Format.count, Format.vector, readCount_eq]
-  simp only [bind, StateT.bind, pure, StateT.pure]
-  cases Format.readVector num k m <;> rfl
-
-theorem lanesPhase_coins (k : Nat) :
-    (lanesPhase coin numberBits z k).coins = listM (Draws.next (num).wide) (k - 1 + 1) := by
-  simp [lanesPhase, Phase.coins, Phase.rounds, listM, listM_eq]
-
-theorem lanesPhase_reply (k : Nat) :
-    (lanesPhase coin numberBits z k).reply = vectorM (Replies.next (num).said) (k - 1) := by
-  simp [lanesPhase, Phase.reply, Phase.rounds]
-
-theorem foldPhase_reply (m l : Nat) :
-    (foldPhase coin numberBits digest digestBits z m l).reply = readFold coin numberBits digest digestBits m l := by
-  simp [foldPhase, samplePhase, numbersPhase, Phase.reply, readFold, listM_eq, vectorM, lanesPhase_reply]
-  rfl
-
-/-- **The opening's reader.** -/
-theorem openingPhase_reply (m : Nat) :
-    (openingPhase coin numberBits digest digestBits z m).reply = readOpening coin numberBits digest digestBits m := by
-  simp [openingPhase, numbersPhase, Phase.reply, readOpening, listM_eq, lanesPhase_reply, foldPhase_reply]
-
-theorem foldPhase_coins (m l : Nat) :
-    (foldPhase coin numberBits digest digestBits z m l).coins = readFoldCoins coin numberBits m l := by
-  have k := Nat.sub_add_cancel (lanesAt_pos m l)
-  simp [foldPhase, samplePhase, Phase.coins, readFoldCoins, readTail, readQuery, vectorM, lanesPhase_coins,
-    numbersPhase_coins, k]
-  rfl
-
-/-- **The opening's coins, read.** -/
-theorem openingPhase_coins (m : Nat) :
-    (openingPhase coin numberBits digest digestBits z m).coins = readOpeningCoins coin numberBits m := by
-  have k := Nat.sub_add_cancel (lanesAt_pos m (levelsAt m - 1))
-  simp [openingPhase, Phase.coins, readOpeningCoins, readQuery, lanesPhase_coins, numbersPhase_coins, foldPhase_coins, k]
-
-/-! ## The responses and the coins read back -/
-
-theorem foldPhase_shaped (m l : Nat) (f : Fold Digest E) : (foldPhase coin numberBits digest digestBits z m l).Shaped f ↔
+theorem foldPhase_shaped (m l : Nat) (f : Fold Digest E) : (foldPhase coin numberBits digest digestBits m l).Shaped f ↔
     lanesAt m l - 1 ≤ f.rounds.length ∧ f.samples.length = 2 := by
   obtain ⟨rounds, cap, samples, batch⟩ := f
-  simp only [phase, foldPhase, lanesPhase, samplePhase, numbersPhase, Fold.mk.injEq, ofFn_getD_append, ofFn_getD_eq]
-  simp
+  simp only [phase, Fold.mk.injEq, ofFn_getD_append, ofFn_getD_eq, implies_true, true_and, and_true]
 
 /-- **The responses the opening reads back** are those of the schedule's shape. -/
 theorem openingPhase_shaped (m : Nat) (o : OpeningResponse Digest E) :
-    (openingPhase coin numberBits digest digestBits z m).Shaped o ↔ o.Shaped m := by
+    (openingPhase coin numberBits digest digestBits m).Shaped o ↔ o.Shaped m := by
   obtain ⟨value, first, folds, last, word⟩ := o
-  simp only [phase, openingPhase, lanesPhase, numbersPhase, OpeningResponse.mk.injEq, ofFn_getD_append,
-    foldPhase_shaped, OpeningResponse.Shaped, List.length_range]
-  have each := and_congr_right (forall_zip_range
-    (fun l (f : Fold Digest E) => lanesAt m l - 1 ≤ f.rounds.length ∧ f.samples.length = 2) folds (levelsAt m - 1))
-  simp only [true_and, and_true, implies_true, each, and_assoc]
-
-theorem numbersPhase_fits (k : Nat) (c : List E) : (numbersPhase coin numberBits z k).Fits c ↔ c.length = k := by
-  simp only [numbersPhase, Phase.Fits, ofFn_getD_eq, true_and]
-
-theorem lanesPhase_fits (k : Nat) (c : List (Wide E)) :
-    (lanesPhase coin numberBits z k).Fits c ↔ c.length = k - 1 + 1 := by
-  simp only [phase, lanesPhase, cons_getD_eq, true_and, implies_true]
+  simp only [openingPhase, lanesPhase, Phase.rounds, Phase.Shaped, OpeningResponse.mk.injEq, ofFn_getD_append,
+    foldPhase_shaped, OpeningResponse.Shaped, List.length_range, implies_true, true_and, and_true, and_assoc]
+  rw [← and_assoc, ← and_assoc, and_congr_right (forall_zip_range
+    (fun l (f : Fold Digest E) => lanesAt m l - 1 ≤ f.rounds.length ∧ f.samples.length = 2) folds (levelsAt m - 1))]
 
 theorem foldPhase_fits (m l : Nat) (f : FoldCoins E) :
-    (foldPhase coin numberBits digest digestBits z m l).Fits f ↔ FoldFits m l f := by
-  obtain ⟨rounds, samples, query⟩ := f
-  simp only [foldPhase, Phase.Fits, samplePhase, lanesPhase_fits, numbersPhase_fits, FoldCoins.mk.injEq, ofFn_getD_eq,
-    FoldFits, Nat.sub_add_cancel (lanesAt_pos m l)]
-  simp only [true_and, and_true]
+    (foldPhase coin numberBits digest digestBits m l).Fits f ↔ FoldFits m l f := by
+  obtain ⟨rounds, samples, queries, alpha, batch⟩ := f
+  simp only [phase, FoldCoins.mk.injEq, QueryCoins.mk.injEq, Prod.ext_iff, ofFn_getD_eq, cons_getD_eq,
+    FoldFits, Nat.sub_add_cancel (lanesAt_pos m l), implies_true, true_and, and_true]
   constructor
-  · rintro ⟨⟨hr, hz, hq, ha⟩, hs⟩
+  · rintro ⟨hz, hr, hs, hq, ha⟩
     refine ⟨hr, hs, fun s m => ?_, hq, ha⟩
     obtain ⟨i, lt, rfl⟩ := List.mem_iff_getElem.mp m
     simpa [List.getD_eq_getElem?_getD, lt] using hz ⟨i, by omega⟩
   · rintro ⟨hr, hs, hz, hq, ha⟩
-    refine ⟨⟨hr, fun i => ?_, hq, ha⟩, hs⟩
+    refine ⟨fun i => ?_, hr, hs, hq, ha⟩
     have lt : i.val < samples.length := by omega
     simpa [List.getD_eq_getElem?_getD, lt] using hz _ (List.getElem_mem lt)
 
 /-- **The coins the opening reads back** are those of the schedule's lengths. -/
 theorem openingPhase_fits (S : Constraints) (c : OpeningCoins E) :
-    (openingPhase coin numberBits digest digestBits z S.m).Fits c ↔ c.Fit S := by
+    (openingPhase coin numberBits digest digestBits S.m).Fits c ↔ c.Fit S := by
+  obtain ⟨point, batch, folds, rounds, queries, alpha, β⟩ := c
   rw [OpeningCoins.fit_iff]
-  simp only [openingPhase, Phase.Fits, lanesPhase_fits, numbersPhase_fits, foldPhase_fits,
-    Nat.sub_add_cancel (lanesAt_pos S.m _), List.length_range]
-  simp only [true_and, and_true, and_congr_right (forall_zip_range (fun l f => FoldFits S.m l f) c.folds _)]
+  simp only [openingPhase, lanesPhase, Phase.rounds, Phase.Fits, OpeningCoins.mk.injEq, QueryCoins.mk.injEq, ofFn_getD_eq,
+    cons_getD_eq, foldPhase_fits, Nat.sub_add_cancel (lanesAt_pos S.m _), List.length_range, implies_true, true_and,
+    and_true]
+  rw [and_congr_right (forall_zip_range (fun l f => FoldFits S.m l f) folds _)]
+  tauto
+
+/-! ## The laws -/
+
+theorem length_openingMessages (m : Nat) (o : OpeningResponse Digest E) (shape : o.Shaped m) :
+    (openingMessages coin numberBits digest digestBits m o).length = sendCount (openingTurns m numberBits) :=
+  Phase.length_messages (openingPhase coin numberBits digest digestBits m) o ((openingPhase_shaped ..).mpr shape)
+
+theorem length_openingDraws (S : Constraints) (c : OpeningCoins E) (fit : c.Fit S) :
+    (openingDraws coin numberBits S.m c).length = drawCount (openingTurns S.m numberBits) :=
+  Phase.length_draws (openingPhase coin numberBits .nothing 0 S.m) c ((openingPhase_fits ..).mpr fit)
+
+/-- **The draws of the opening's coins mix.** -/
+theorem mixes_opening (S : Constraints) : Mixes (openingDraws coin numberBits S.m) (OpeningCoins.Fit (E := E) S) := by
+  have h := (openingPhase coin numberBits .nothing 0 S.m).mixes
+  rwa [show Phase.Fits _ = OpeningCoins.Fit (E := E) S from funext fun c => propext (openingPhase_fits ..)] at h
+
+/-! ## The draws, one after another -/
+
+theorem writeVector_eq (f : Format E) : ∀ (n : Nat) (v : Fin n → E),
+    (Format.vector f n).write v = (Format.count f n).write (List.ofFn v)
+  | 0, _ => rfl
+  | n + 1, v => by
+    rw [List.ofFn_succ]
+    exact congrArg (f.write (v 0) ++ ·) (writeVector_eq f n fun i => v i.succ)
+
+theorem lanesPhase_draws (c : Wide E) {k : Nat} (cs : Fin (k - 1) → Wide E) :
+    (lanesPhase coin numberBits k).draws (c, cs) = (c :: List.ofFn cs).map (num).wide.write := by
+  simp [lanesPhase, Phase.rounds, Phase.draws, Phase.flatten_ofFn_single, List.map_ofFn, Function.comp_def]
+
+theorem foldPhase_draws (m l : Nat) (f : FoldCoins E) (fit : FoldFits m l f) :
+    (foldPhase coin numberBits digest digestBits m l).draws f = foldDraws coin numberBits f := by
+  obtain ⟨rs, ss, ⟨qs, al, qb⟩⟩ := f
+  obtain ⟨fr, fs, fz, fq, fa⟩ := fit
+  dsimp only at fr fs fz fq fa
+  rw [← Nat.sub_add_cancel (lanesAt_pos m l)] at fr
+  match ss, fs with
+  | [(z₀, β₀), (z₁, β₁)], _ =>
+  obtain ⟨r, rs, rfl⟩ := exists_cons_ofFn fr
+  obtain ⟨z₀, rfl⟩ := exists_ofFn (fz (z₀, β₀) (by simp))
+  obtain ⟨z₁, rfl⟩ := exists_ofFn (fz (z₁, β₁) (by simp))
+  obtain ⟨qs, rfl⟩ := exists_ofFn fq
+  obtain ⟨al, rfl⟩ := exists_ofFn fa
+  simp only [foldPhase, samplePhase, Phase.draws, lanesPhase_draws, getD_ofFn, getD_cons, List.getD_cons_zero]
+  simp [foldDraws, tailDraws, queryDraws, writeVector_eq, Format.count]
+
+/-- The first n levels' draws are each its own. -/
+theorem foldsPhase_draws (m n : Nat) (fs : List (FoldCoins E)) (len : fs.length = n)
+    (fits : ∀ l (h : l < fs.length), FoldFits m l fs[l]) :
+    (Phase.list (List.range n) (foldPhase coin numberBits digest digestBits m)).draws fs =
+      fs.flatMap (foldDraws coin numberBits) := by
+  rw [Phase.draws, List.flatMap_congr fun y my => foldPhase_draws coin numberBits digest digestBits m _ _
+    ((forall_zip_range (fun l f => FoldFits m l f) fs _ len).mpr fits y my)]
+  conv_rhs => rw [← List.map_snd_zip (l₁ := List.range n) (l₂ := fs) (by simp [len])]
+  rw [List.flatMap_map]
+
+/-- **The opening's draws**, one after another, of coins of the schedule's lengths. -/
+theorem openingDraws_eq (S : Constraints) (c : OpeningCoins E) (fit : c.Fit S) : openingDraws coin numberBits S.m c =
+    [(Format.count num c.point.length).write c.point, (num).write c.batch] ++
+      (c.folds.flatMap (foldDraws coin numberBits) ++
+        (c.rounds.map (num).wide.write ++ queryDraws coin numberBits c.query)) := by
+  obtain ⟨point, batch, folds, rounds, ⟨qs, al, β⟩⟩ := c
+  obtain ⟨fp, ⟨nf, fits⟩, fr, fq, fa⟩ := (OpeningCoins.fit_iff S _).mp fit
+  dsimp only at fp nf fits fr fq fa
+  rw [← Nat.sub_add_cancel (lanesAt_pos S.m (levelsAt S.m - 1))] at fr
+  obtain ⟨r, rs, rfl⟩ := exists_cons_ofFn fr
+  obtain ⟨point, rfl⟩ := exists_ofFn fp
+  obtain ⟨qs, rfl⟩ := exists_ofFn fq
+  obtain ⟨al, rfl⟩ := exists_ofFn fa
+  have fo := foldsPhase_draws coin numberBits .nothing 0 S.m _ folds nf fits
+  simp only [Phase.draws] at fo
+  simp only [openingDraws, openingPhase, Phase.draws, lanesPhase_draws, getD_ofFn, getD_cons, List.getD_cons_zero, fo]
+  simp [queryDraws, writeVector_eq, Format.count]
+
+section back
+variable (long : ∀ e, (coin.encode e).length = numberBits) (back : ∀ e, coin.decode (coin.encode e) = some e)
+include long back
+
+theorem reads_said (s : Said E) : Reads (Draws.next (num).said) ((num).said.write s) s :=
+  reads_pair (reads_wide coin numberBits long back s.1) (reads_wide coin numberBits long back s.2)
 
 /-- **The opening's formats read back what they write.** -/
-theorem openingPhase_backs (long : ∀ e, (coin.encode e).length = numberBits)
-    (back : ∀ e, coin.decode (coin.encode e) = some e) (longDigest : ∀ d, (digest.encode d).length = digestBits)
-    (backDigest : ∀ d, digest.decode (digest.encode d) = some d) (m : Nat) :
-    (openingPhase coin numberBits digest digestBits z m).Backs := by
+theorem openingPhase_backs (sends : Prop) (dback : sends → ∀ d, Reads (Draws.next dig) ((dig).write d) d) (m : Nat) :
+    (openingPhase coin numberBits digest digestBits m).Backs sends := by
   have n := reads_number coin numberBits long back
-  have d : ∀ d, Reads (Draws.next dig) ((dig).write d) d := reads_number digest digestBits longDigest backDigest
   have w := reads_wide coin numberBits long back
   have s := reads_said coin numberBits long back
-  simp [phase, openingPhase, foldPhase, lanesPhase, samplePhase, numbersPhase, n, w, s, reads_next_vector _ n, reads_pair,
-    reads_list _ n, reads_list _ d, reads_list _ s, length_number coin numberBits long, length_vector coin numberBits long,
-    length_wide coin numberBits long]
+  have l : sends → ∀ ds, Reads (Draws.next (Format.list dig)) ((Format.list dig).write ds) ds :=
+    fun h => reads_list _ (dback h)
+  simp +contextual [phase, n, w, s, l, reads_next_vector _ n, reads_pair, reads_list _ n, reads_list _ s,
+    length_number coin numberBits long, length_vector coin numberBits long, length_wide coin numberBits long]
+
+theorem replied_opening (longDigest : ∀ d, (digest.encode d).length = digestBits)
+    (backDigest : ∀ d, digest.decode (digest.encode d) = some d) (m : Nat) (o : OpeningResponse Digest E)
+    (shape : o.Shaped m) :
+    Replied (readOpening coin numberBits digest digestBits m) (openingMessages coin numberBits digest digestBits m o) o :=
+  Phase.replied _ (openingPhase_backs coin numberBits digest digestBits long back True
+    (fun _ => reads_number digest digestBits longDigest backDigest) m) _ ((openingPhase_shaped ..).mpr shape)
+
+theorem reads_opening (S : Constraints) (c : OpeningCoins E) (fit : c.Fit S) :
+    Reads (readOpeningCoins coin numberBits S.m) (openingDraws coin numberBits S.m c).flatten c :=
+  Phase.drawn _ (openingPhase_backs coin numberBits .nothing 0 long back False nofun S.m) _
+    ((openingPhase_fits ..).mpr fit)
+
+theorem openingDraws_widths (S : Constraints) (c : OpeningCoins E) (fit : c.Fit S) :
+    (openingDraws coin numberBits S.m c).map List.length = drawWidths (openingTurns S.m numberBits) :=
+  Phase.widths _ (openingPhase_backs coin numberBits .nothing 0 long back False nofun S.m) _
+    ((openingPhase_fits ..).mpr fit)
+
+end back
 
 end
 

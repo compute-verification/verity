@@ -1,5 +1,4 @@
-import Proofs.Constructions.FlockTyped.FrontOrder
-import Proofs.Constructions.FlockTyped.OpeningResidual
+import Proofs.Constructions.FlockTyped.OpeningPhaseLaw
 
 /-! The coins read back from what is drawn: each reader of `Conversation.lean` reads the values its writer writes, in
 front of anything (`Reads`), so `readSessionCoins` reads every coin of the schedule's lengths back from its draws
@@ -50,12 +49,6 @@ theorem reads_query (lv : Level) (q : QueryCoins E) (fq : q.queries.length = lv.
     reads_number' coin numberBits long back, Option.bind_eq_bind, Option.bind_some, StateT.run_pure]
   rfl
 
-omit long back in
-theorem length_schedule (m : Nat) : (schedule m).length = levelsAt m := by simp [schedule]
-
-omit long back in
-theorem levelsAt_ge (m : Nat) : 3 ≤ levelsAt m := by unfold levelsAt; repeat (first | omega | split)
-
 theorem reads_tail (lv : Level) (zcols : Nat) (samples : List (List E × E)) (q : QueryCoins E)
     (fs : samples.length = 2) (fz : ∀ zb ∈ samples, zb.1.length = zcols + 4) (fq : q.queries.length = lv.queries)
     (fa : q.alpha.length = Nat.log2 (lv.queries - 1) + 1) :
@@ -94,35 +87,6 @@ theorem flatten_flatMap' {F : Type} (l : List F) (g : F → List Message) :
   | nil => rfl
   | cons x l ih => simp [List.flatMap_cons, List.flatten_append, ih]
 
-theorem reads_opening (S : Constraints) (c : OpeningCoins E) (fit : c.Fit S) :
-    Reads (readOpeningCoins coin numberBits S.m) (openingDraws coin numberBits c).flatten c := fun rest => by
-  obtain ⟨fp, ff, each, fr, fq⟩ := fit
-  rw [length_schedule] at ff
-  have R3 := levelsAt_ge S.m
-  have last : (schedule S.m).getD ((schedule S.m).length - 1) noLevel = levelAt S.m (levelsAt S.m - 1) := by
-    rw [length_schedule]; exact schedule_getD S.m _ (by omega)
-  rw [last] at fq
-  have lanesLast : lanesAt S.m (levelsAt S.m - 1) = 4 := by
-    simp only [lanesAt, levelAt]; split <;> omega
-  have folds := reads_mapM (readFoldCoins coin numberBits S.m) (fun f => (foldDraws coin numberBits f).flatten) c.folds 0
-    (fun i h => by
-      obtain ⟨g₁, g₂, g₃, g₄, g₅⟩ := each i h
-      have lt : i < levelsAt S.m := by omega
-      have lt' : i + 1 < levelsAt S.m := by omega
-      rw [schedule_getD S.m i lt] at g₁ g₄ g₅
-      rw [schedule_getD S.m (i + 1) lt'] at g₃
-      simpa using reads_fold coin numberBits long back S.m i c.folds[i] g₁ g₂ g₃ g₄ g₅)
-  rw [ff, ← List.range_eq_range'] at folds
-  have rr := reads_listM _ _ (reads_wide coin numberBits long back) c.rounds
-  rw [fr, ← lanesLast] at rr
-  have qq := reads_query coin numberBits long back _ c.query fq.1 fq.2
-  simp only [Reads] at folds rr qq
-  simp only [readOpeningCoins, openingDraws, List.flatten_append, List.flatten_cons, List.flatten_nil,
-    List.append_nil, flatten_flatMap', List.append_assoc, StateT.run_bind,
-    reads_count coin numberBits long back _ _ fp, reads_number' coin numberBits long back, folds, rr, qq,
-    Option.bind_eq_bind, Option.bind_some, StateT.run_pure]
-  rfl
-
 theorem reads_repetition (S : Constraints) (c : RepetitionCoins E S) (fit : c.opening.Fit S) :
     Reads (readRepetitionCoins coin numberBits S) (repetitionDraws coin numberBits c).flatten c := fun rest => by
   have fr := reads_front coin numberBits long back S c
@@ -158,26 +122,11 @@ end formats
 theorem drawsIn_length (ts : List Move) : drawsIn ts ts.length = drawCount ts := by
   simp only [drawsIn, drawCount, List.take_length]
 
-theorem lanesAt_pos (m l : Nat) : 1 ≤ lanesAt m l := by
-  simp only [lanesAt, levelAt, firstLanes]
-  repeat (first | omega | split)
-
 theorem drawCount_flatMap {X : Type} (xs : List X) (g : X → List Move) :
     drawCount (xs.flatMap g) = (xs.map fun x => drawCount (g x)).sum := by
   induction xs with
   | nil => rfl
   | cons x xs ih => simp [List.flatMap_cons, drawCount_append, ih]
-
-theorem drawCount_opening (m bits : Nat) : drawCount (openingTurns m bits) =
-    2 + ((List.range (levelsAt m - 1)).map fun l => lanesAt m l + 7).sum + lanesAt m (levelsAt m - 1) + 3 := by
-  have lane : ∀ l, drawCount (laneTurns m l bits) = lanesAt m l := fun l => by
-    simp only [laneTurns]
-    rw [show (Move.draw (2 * bits) :: rounds (lanesAt m l - 1) (2 * bits)) =
-      [Move.draw (2 * bits)] ++ rounds (lanesAt m l - 1) (2 * bits) from rfl, drawCount_append, drawCount_rounds]
-    have := lanesAt_pos m l
-    simp [drawCount, Move.isDraw, List.countP_cons]; omega
-  simp only [openingTurns, drawCount_append, drawCount_flatMap, lane]
-  simp [drawCount, foldTurns, closeTurns, lastTurns, Move.isDraw, List.countP_cons]
 
 variable {E : Type} (coin : Codec E) (numberBits : Nat)
 
@@ -200,48 +149,18 @@ theorem length_foldsDraws (fs : List (FoldCoins E)) : (fs.flatMap (foldDraws coi
     simp only [foldDraws, List.length_append, List.length_map, length_tailDraws]
     omega
 
-/-- The draws of the levels below the last, level by level, of coins of the schedule's lengths. -/
-theorem folds_lengths (S : Constraints) (c : OpeningCoins E) (fit : c.Fit S) :
-    c.folds.map (fun f => f.rounds.length + 2 * f.samples.length + 3) =
-      (List.range (levelsAt S.m - 1)).map fun l => lanesAt S.m l + 7 := by
-  obtain ⟨-, ff, each, -, -⟩ := fit
-  rw [length_schedule] at ff
-  apply List.ext_getElem (by simp [ff])
-  intro i h₁ h₂
-  simp only [List.length_map] at h₁
-  obtain ⟨g₁, g₂, -⟩ := each i h₁
-  rw [schedule_getD S.m i (by omega)] at g₁
-  simp only [List.getElem_map, List.getElem_range]
-  simp only [List.get_eq_getElem] at g₁ g₂
-  rw [g₁, g₂]
-  rfl
+theorem drawCount_repetition (S : Constraints) (r : RepetitionCoins E S) (fit : r.opening.Fit S) :
+    drawCount (repetitionTurns S numberBits) = (repetitionDraws coin numberBits r).length := by
+  simp only [repetitionTurns, drawCount_append, repetitionDraws, List.length_append,
+    length_frontDraws coin numberBits S r numberBits, length_openingDraws coin numberBits S r.opening fit]
 
-theorem length_openingDraws (S : Constraints) (c : OpeningCoins E) (fit : c.Fit S) :
-    (openingDraws coin numberBits c).length =
-      2 + ((List.range (levelsAt S.m - 1)).map fun l => lanesAt S.m l + 7).sum + lanesAt S.m (levelsAt S.m - 1) + 3 := by
-  have folds := folds_lengths S c fit
-  obtain ⟨-, -, -, fr, -⟩ := fit
-  have R3 := levelsAt_ge S.m
-  have lanesLast : lanesAt S.m (levelsAt S.m - 1) = 4 := by
-    simp only [lanesAt, levelAt]; split <;> omega
-  have len := length_foldsDraws coin numberBits
-  simp only [openingDraws, List.length_append, List.length_cons, List.length_nil, len, folds, List.length_map, fr,
-    queryDraws, lanesLast]
-
-theorem drawCount_repetition (S : Constraints) (bits : Nat) (r : RepetitionCoins E S) (fit : r.opening.Fit S) :
-    drawCount (repetitionTurns S bits) = (repetitionDraws coin numberBits r).length := by
-  simp only [repetitionTurns, drawCount_append, drawCount_opening, repetitionDraws, List.length_append,
-    length_frontDraws coin numberBits S r bits, length_openingDraws coin numberBits S r.opening fit]
-
-theorem draws_back (S : Constraints) (bits : Nat) (c : SessionCoins E S) (fit : c.Fit) :
-    drawsIn (sessionTurns S bits) (sessionTurns S bits).length = (sessionDraws coin numberBits c).length := by
+theorem draws_back (S : Constraints) (c : SessionCoins E S) (fit : c.Fit) :
+    drawsIn (sessionTurns S numberBits) (sessionTurns S numberBits).length = (sessionDraws coin numberBits c).length := by
   rw [drawsIn_length]
-  have e₁ := drawCount_repetition coin numberBits S bits c.first fit.1
-  have e₂ := drawCount_repetition coin numberBits S bits c.second fit.2
-  simp only [drawCount] at e₁ e₂
-  simp only [sessionTurns, drawCount_append, sessionDraws, List.length_append]
+  have e₁ := drawCount_repetition coin numberBits S _ fit.1
+  have e₂ := drawCount_repetition coin numberBits S _ fit.2
+  simp only [sessionTurns, drawCount_append, sessionDraws, List.length_append, ← e₁, ← e₂]
   simp [drawCount, Move.isDraw, List.countP_cons]
-  omega
 
 /-- The draws among a prefix of the moves are its own. -/
 theorem drawsIn_prefix (a b : List Move) : drawsIn (a ++ b) a.length = drawCount a := by

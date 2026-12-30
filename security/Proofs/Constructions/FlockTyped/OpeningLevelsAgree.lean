@@ -123,13 +123,6 @@ theorem drawCount_laneTurns (m l bits : Nat) : drawCount (laneTurns m l bits) = 
 theorem sendCount_laneTurns (m l bits : Nat) : sendCount (laneTurns m l bits) = lanesAt m l - 1 := by
   rw [laneTurns, sendCount_draw, sendCount_rounds]
 
-/-- Level l's coins have the schedule's lengths. -/
-def FoldFits (m l : Nat) (fc : FoldCoins E) : Prop :=
-  fc.rounds.length = lanesAt m l ∧ fc.samples.length = 2 ∧
-    (∀ zb ∈ fc.samples, zb.1.length = (levelAt m (l + 1)).cols + 4) ∧
-    fc.query.queries.length = (levelAt m l).queries ∧
-    fc.query.alpha.length = Nat.log2 ((levelAt m l).queries - 1) + 1
-
 variable (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
   (long : ∀ e, (coin.encode e).length = numberBits) (back : ∀ e, coin.decode (coin.encode e) = some e)
 

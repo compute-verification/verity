@@ -79,25 +79,11 @@ theorem foldsDraws_widths (m : Nat) : ∀ (n : Nat) (fcs : List (FoldCoins E)) (
   | 0, _ :: _, _, len, _ => by simp at len
   | _ + 1, [], _, len, _ => by simp at len
 
-theorem openingDraws_widths (S : Constraints) (c : OpeningCoins E) (fit : c.Fit S) :
-    (openingDraws coin numberBits c).map List.length = drawWidths (openingTurns S.m numberBits) := by
-  obtain ⟨nf, fits⟩ := foldFits_of_fit S c fit
-  have R3 := levelsAt_ge S.m
-  have lanesLast : lanesAt S.m (levelsAt S.m - 1) = 4 := by
-    simp only [lanesAt, levelAt]; split <;> omega
-  obtain ⟨fp, -, -, fr, fq, fa⟩ := fit
-  rw [length_schedule, schedule_getD S.m _ (by omega)] at fq fa
-  have F := foldsDraws_widths coin numberBits long S.m (levelsAt S.m - 1) c.folds 0 nf fits
-  rw [← List.range_eq_range'] at F
-  simp only [openingDraws, openingTurns, List.map_append, drawWidths_append, F, drawWidths_laneTurns,
-    map_length_const _ _ (length_wide coin numberBits long), fr, lanesLast, queryDraws_widths coin numberBits long, fq, fa]
-  simp [drawWidths, lastTurns, length_countWrite coin numberBits long, length_number coin numberBits long, fp]
-
 theorem repetitionDraws_widths (back : ∀ e, coin.decode (coin.encode e) = some e)
     (S : Constraints) (c : RepetitionCoins E S) (fit : c.opening.Fit S) :
     (repetitionDraws coin numberBits c).map List.length = drawWidths (repetitionTurns S numberBits) := by
   rw [repetitionDraws, repetitionTurns, List.map_append, drawWidths_append, frontDraws_widths coin numberBits long back,
-    openingDraws_widths coin numberBits long S _ fit]
+    openingDraws_widths coin numberBits long back S _ fit]
 
 /-- **Every draw has its move's width**, for coins of the schedule's lengths. -/
 theorem sessionDraws_widths (back : ∀ e, coin.decode (coin.encode e) = some e)
@@ -180,37 +166,6 @@ theorem mixes_fold (m l : Nat) : Mixes (foldDraws coin numberBits) (FoldFits (E 
     (fun fc h => ⟨(fc.rounds, fc.samples, fc.query), ⟨h.1, ⟨h.2.1, h.2.2.1⟩, h.2.2.2⟩, rfl⟩)
     (fun p h => ⟨⟨p.1, p.2.1, p.2.2⟩, ⟨h.1, h.2.1.1, h.2.1.2, h.2.2⟩, rfl⟩)
 
-theorem fit_of_foldFits (S : Constraints) (c : OpeningCoins E) (fp : c.point.length = S.m - 7)
-    (nf : c.folds.length = levelsAt S.m - 1) (fits : ∀ i (h : i < c.folds.length), FoldFits S.m (0 + i) c.folds[i])
-    (fr : c.rounds.length = 4) (fq : c.query.queries.length = (levelAt S.m (levelsAt S.m - 1)).queries)
-    (fa : c.query.alpha.length = Nat.log2 ((levelAt S.m (levelsAt S.m - 1)).queries - 1) + 1) : c.Fit S := by
-  refine ⟨fp, by rw [length_schedule]; exact nf, fun i h => ?_, fr, ?_⟩
-  · obtain ⟨g₁, g₂, g₃, g₄, g₅⟩ := fits i h
-    simp only [Nat.zero_add] at g₃ g₄ g₅
-    rw [schedule_getD S.m i (by omega), schedule_getD S.m (i + 1) (by omega)]
-    simp only [List.get_eq_getElem]
-    exact ⟨by simpa [lanesAt] using g₁, g₂, g₃, g₄, g₅⟩
-  · rw [length_schedule, schedule_getD S.m _ (by have := levelsAt_ge S.m; omega)]
-    exact ⟨fq, fa⟩
-
-theorem mixes_opening (S : Constraints) : Mixes (openingDraws coin numberBits) (OpeningCoins.Fit (E := E) S) :=
-  mixes_of (mixes_prod (mixes_single (fun xs : List E => (Format.count num xs.length).write xs)
-      fun xs => xs.length = S.m - 7)
-    (mixes_prod (mixes_single (num).write fun _ => True)
-      (mixes_prod (mixes_flatMap (foldDraws coin numberBits) (FoldFits S.m) (mixes_fold coin numberBits S.m)
-          (levelsAt S.m - 1) 0)
-        (mixes_prod (mixes_map (num).wide.write 4)
-          (mixes_query coin numberBits (levelAt S.m (levelsAt S.m - 1)).queries
-            (Nat.log2 ((levelAt S.m (levelsAt S.m - 1)).queries - 1) + 1)))))) _ _
-    (fun c fit => by
-      obtain ⟨nf, fits⟩ := foldFits_of_fit S c fit
-      obtain ⟨fp, -, -, fr, fq, fa⟩ := fit
-      rw [length_schedule, schedule_getD S.m _ (by have := levelsAt_ge S.m; omega)] at fq fa
-      exact ⟨(c.point, c.batch, c.folds, c.rounds, c.query), ⟨fp, trivial, ⟨nf, fits⟩, fr, fq, fa⟩,
-        by simp [openingDraws]⟩)
-    (fun p h => ⟨⟨p.1, p.2.1, p.2.2.1, p.2.2.2.1, p.2.2.2.2⟩,
-      fit_of_foldFits S _ h.1 h.2.2.1.1 h.2.2.1.2 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2, by simp [openingDraws]⟩)
-
 theorem mixes_repetition (S : Constraints) :
     Mixes (repetitionDraws coin numberBits) fun c : RepetitionCoins E S => c.opening.Fit S :=
   mixes_of (mixes_prod (frontPhase coin numberBits S).mixes (mixes_opening coin numberBits S)) _ _
@@ -234,11 +189,8 @@ section complete
 variable {E : Type} [OfNat E 0] (coin : Codec E) (numberBits : Nat)
 
 theorem zeroOpeningCoins_fit (S : Constraints) : (zeroOpeningCoins (E := E) S.m).Fit S := by
-  have R3 := levelsAt_ge S.m
-  have lanesLast : lanesAt S.m (levelsAt S.m - 1) = 4 := by
-    simp only [lanesAt, levelAt]; split <;> omega
-  refine fit_of_foldFits S _ (by simp [zeroOpeningCoins]) (by simp [zeroOpeningCoins]) (fun i h => ?_)
-    (by simp [zeroOpeningCoins, lanesLast]) (by simp [zeroOpeningCoins]) (by simp [zeroOpeningCoins])
+  refine (OpeningCoins.fit_iff S _).mpr ⟨by simp [zeroOpeningCoins], ⟨by simp [zeroOpeningCoins], fun i h => ?_⟩,
+    by simp [zeroOpeningCoins, lanesAt_last], by simp [zeroOpeningCoins], by simp [zeroOpeningCoins]⟩
   simp only [zeroOpeningCoins, List.length_map, List.length_range] at h
   simp [zeroOpeningCoins, FoldFits]
 

@@ -191,7 +191,6 @@ import Proofs.Constructions.FlockTyped.OpeningRows
 import Proofs.Constructions.FlockTyped.OpeningOrder
 import Proofs.Constructions.FlockTyped.OpeningFoldsMiss
 import Proofs.Constructions.FlockTyped.OpeningLanesCount
-import Proofs.Constructions.FlockTyped.OpeningReads
 import Proofs.Constructions.FlockTyped.OpeningLanesRun
 import Proofs.Constructions.FlockTyped.OpeningCarried
 import Proofs.Constructions.FlockTyped.OpeningLanesSum
@@ -260,7 +259,7 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
   `flock` accepts it (`run_law`), its messages in the order of the draws (`order_law`, `session_order`).
 * `FormatLaw`, `PhaseLaw`, `FrontOrder`: every phase's messages and draws counted and read back (`Phase.replied`,
   `Phase.drawn`), where its formats read back what they write: the front's do (`front_backs`).
-* `OpeningPhaseLaw`: the opening's phase is the opening as written (`openingPhase_turns`, `openingPhase_reply`).
+* `OpeningPhaseLaw`: the opening's phase, at the schedule's lengths (`replied_opening`, `reads_opening`, `mixes_opening`).
 * `CausalTurns`, `OpeningLevelsAgree`, `OpeningCausal`, `FrontCausal`, `SessionCausal`: each honest message reads only the
   coins before it (`front_causal`, `opening_causal`, `session_causal`); any prover's response, filled from its moves'
   messages (`send_shape`), likewise (`Phase.fill_follows`, `Phase.fill_reads`).
@@ -316,15 +315,14 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
   level, at fixed coins before them (`queries_block`, `hits_far`, `next_claim`, `queries_prefix`, `hits_strata_miss`,
   `hits_fiber`).
 * `OpeningRows`: an accepted opening's rows are its words at the queries' positions (`rows_words`).
-* `OpeningOrder`: the coins before a move of the opening fix any prover's message there, level l's word and the
-  weight before its lanes (`opening_coinsBefore`, `opening_order`, `lanes_coinsBefore`, `word_coinsBefore`,
-  `weight_fixed`).
+* `OpeningOrder`: any prover's opening follows the coins (`openingAt_follows`, `responses_follow`), level by level
+  (`level_follows`, `fold_cut`); the coins before a level's lanes fix its word and the weight there
+  (`lanes_coinsBefore`, `word_coinsBefore`, `weight_fixed`).
 * `OpeningFoldsMiss`: `FoldsMiss` at any prover's run, from the lane coins' count (`foldsMiss`).
 * `OpeningLanesCount`: a claim off a front's sum put on the halved front's by the lane rounds, counted (`lanes_count`).
-* `OpeningReads`, `OpeningLanesRun`, `OpeningCarried`: where the opening's messages are read, any prover's lane
-  messages as functions of the lane coins before them, and the check's state before a level's lanes fixed by the coins
-  before them, and each fold's round messages, where the bit holds, its level's lanes (`readOpening_head`,
-  `readOpening_lanes`, `laneMsg_causal`, `laneMsg_response`, `head_fixed`, `rows_pinned`, `carriedAt_congr`,
+* `OpeningLanesRun`, `OpeningCarried`: any prover's lane messages as functions of the lane coins before them, the
+  check's state before a level's lanes fixed by the coins before them, and each fold's round messages, where the bit
+  holds, its level's lanes (`laneMsg_causal`, `laneMsg_response`, `head_fixed`, `rows_pinned`, `carriedAt_congr`,
   `checkOpening_sends`).
 * `OpeningLanesSum`: the check's lane messages number its lane coins (`lanes_sent`), and `LanesSum` at any prover's run
   (`lanesSum`).
