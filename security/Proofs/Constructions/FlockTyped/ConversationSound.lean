@@ -20,7 +20,8 @@ variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec D
 
 /-- **Flock's knowledge soundness on its conversation, for any prover**, from the layer below. Hypotheses by kind. Of
     the statement: `decodes`. Of the list decoder: `complete` within `radius`, `few` at most `list` tables. Of the
-    extractor's cost: `cheap`. Of the draws: `frontSound` and `openingSound` at the run of every prover σ of the
+    extractor's cost: `cheap`. Of the draws: `fit`, the repetitions' opening coins of the
+    schedule's lengths; `frontSound` and `openingSound` at the run of every prover σ of the
     conversation, `linkSound`. No order hypothesis: the conversation's order law is what the two leaves rest on. -/
 theorem conversation_knowledge_sound (s : CircuitStatement D commit)
     (decodeList : (s : CircuitStatement D commit) → (Nat → List Word) → List (Table (constraints s)))
@@ -34,6 +35,7 @@ theorem conversation_knowledge_sound (s : CircuitStatement D commit)
     (few : ∀ w, (decodeList s w).length ≤ list)
     (cheap : efficient fun _ => extractor lagrange skip pinned packing ω node leaf saltBits low (constraints s)
       (decodeList s) (decode s))
+    (fit : ∀ rc ∈ coins, rc.opening.Fit (constraints s))
     (frontSound : ∀ σ, FrontSound lagrange skip pinned packing (constraints s)
       (response coin numberBits digest digestBits D commit constraints s σ) coins
       (e.zerocheck + e.lincheck + e.ringSwitch))
@@ -47,6 +49,6 @@ theorem conversation_knowledge_sound (s : CircuitStatement D commit)
   knowledge_sound lagrange skip pinned packing ω node leaf saltBits low D eval commit constraints decode s
     (response coin numberBits digest digestBits D commit constraints s)
     (fun w l c => coinsBefore coin numberBits c (closeMove (constraints s) numberBits w (l - 1))) decodeList radius list
-    points coins seeds efficient e decodes complete few cheap frontSound linkSound openingSound
+    points coins seeds efficient e decodes complete few cheap fit frontSound linkSound openingSound
 
 end Constructions.FlockTyped

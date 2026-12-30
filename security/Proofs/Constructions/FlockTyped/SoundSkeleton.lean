@@ -49,8 +49,9 @@ def Reached {S : Constraints} (run : Run (E := E) (Digest := Digest) S) (w : Fin
     (P : SessionCoins E S → SessionResponse Digest E E S → Prop) : Prop :=
   ∃ c', Agree w c c' ∧ ∃ m, run c' = some m ∧ P c' m
 
-/-- **(a) FrontSound**, per repetition, a count. For a run, repetition w, the other coins c₀ and a fixed table z into
-    which a claim at c₀'s link points is false, the coins of repetition w on which the run is reached with the
+/-- **(a) FrontSound**, per repetition, a count. For a run, repetition w, the other coins c₀ (at w = 1, its first
+    repetition's opening coins of the schedule's lengths, else the draws shift against the turns) and a fixed table z
+    into which a claim at c₀'s link points is false, the coins of repetition w on which the run is reached with the
     front's checks holding and its batched claim out true of z number at most `bound`. The headline takes it at
     every prover's run of the conversation, whose order law (`order_law`, `slotAt`) makes each message a function of
     the coins before it. Rests on the covers `zerocheck_cover` (ZerocheckEvents.lean:168), `lincheck_cover`
@@ -63,7 +64,7 @@ def Reached {S : Constraints} (run : Run (E := E) (Digest := Digest) S) (w : Fin
     rerun. -/
 def FrontSound [DecidableEq Digest] (S : Constraints) (run : Run (E := E) (Digest := Digest) S)
     (coins : List (RepetitionCoins E S)) (bound : Nat) : Prop :=
-  ∀ (w : Fin 2) (c₀ : SessionCoins E S) (z : Table S), FalseIn S z (link S c₀.points) →
+  ∀ (w : Fin 2) (c₀ : SessionCoins E S) (z : Table S), (w = 1 → c₀.first.opening.Fit S) → FalseIn S z (link S c₀.points) →
     hits coins (fun rc => Reached run w (c₀.put w rc) fun c m =>
       FrontHolds lagrange skip pinned packing S z (link S c₀.points) (m.rep w) (c.rep w)) ≤ bound
 
@@ -150,16 +151,16 @@ open Classical in
 /-- **Two rounds of coins**: an event of the first coins, the same at every second coins, at most a; then an event of
     both, at most b over the second coins at each first. Both together: at most a·b of the pairs. -/
 theorem hits_product {X Y : Type} (xs : List X) (ys : List Y) (A B : X → Y → Prop) (a b : Nat)
-    (same : ∀ x y y', A x y ↔ A x y') (hA : ∀ y, hits xs (fun x => A x y) ≤ a) (hB : ∀ x, hits ys (B x) ≤ b) :
+    (same : ∀ x y y', A x y ↔ A x y') (hA : ∀ y, hits xs (fun x => A x y) ≤ a) (hB : ∀ x ∈ xs, hits ys (B x) ≤ b) :
     hits (Transfer.pairs xs ys) (fun w => A w.1 w.2 ∧ B w.1 w.2) ≤ a * b := by
   unfold Transfer.pairs
   rw [hits.rows]
   rcases ys with _ | ⟨y₀, ys⟩
   · simp [hits]
   · have each : ∀ x ∈ xs, hits (y₀ :: ys) (fun y => A x y ∧ B x y) ≤ if A x y₀ then b else 0 := by
-      intro x _
+      intro x hx
       by_cases h : A x y₀
-      · simp only [h, ite_true]; exact (hits.mono _ fun y hy => hy.2).trans (hB x)
+      · simp only [h, ite_true]; exact (hits.mono _ fun y hy => hy.2).trans (hB x hx)
       · simp only [h, ite_false]; rw [hits.zero _ fun y _ hy => h ((same x y₀ y).mpr hy.1)]
     refine (sum_le xs each).trans ?_
     rw [sum_two (fun x => A x y₀) _ b 0 xs (fun x _ h => by simp [h]) (fun x _ h => by simp [h])]
@@ -305,8 +306,8 @@ theorem agree_refl {S : Constraints} (w : Fin 2) (c : SessionCoins E S) : Agree 
 
 /-- **Flock's knowledge soundness, from the layer below**, on the run of any prover (`run P`) and the words' coins
     `before`. Hypotheses by kind. Of the statement: `decodes`. Of the list decoder: `complete` within `radius`, `few`
-    at most `list` tables. Of the extractor's cost: `cheap`. Of the draws: `frontSound`, `openingSound` at every
-    prover's run, `linkSound`. No cryptographic assumption: collisions are the broken and unbound counts. -/
+    at most `list` tables. Of the extractor's cost: `cheap`. Of the draws: `fit`, the
+    repetitions' opening coins of the schedule's lengths; `frontSound`, `openingSound` at every prover's run, `linkSound`. No cryptographic assumption: collisions are the broken and unbound counts. -/
 theorem knowledge_sound [DecidableEq E] [DecidableEq Digest] (s : DecidedStatement D commit) {Prover X : Type}
     (run : Prover → Run (E := E) (Digest := Digest) (constraints s))
     (before : Fin 2 → Nat → SessionCoins E (constraints s) → X)
@@ -321,6 +322,7 @@ theorem knowledge_sound [DecidableEq E] [DecidableEq Digest] (s : DecidedStateme
     (few : ∀ w, (decodeList s w).length ≤ list)
     (cheap : efficient fun _ => extractor lagrange skip pinned packing ω node leaf saltBits low (constraints s)
       (decodeList s) (decode s))
+    (fit : ∀ rc ∈ coins, rc.opening.Fit (constraints s))
     (frontSound : ∀ P, FrontSound lagrange skip pinned packing (constraints s) (run P) coins
       (e.zerocheck + e.lincheck + e.ringSwitch))
     (linkSound : LinkSound (constraints s) points e.link)
@@ -380,9 +382,9 @@ theorem knowledge_sound [DecidableEq E] [DecidableEq Digest] (s : DecidedStateme
   suffices hR : hits (seededDraws points coins seeds) rest ≤
       e.bound points.length coins.length seeds.length list by omega
   -- One repetition's bad coins, at fixed other coins.
-  have one : ∀ k (w : Fin 2) (c₀ : SessionCoins E (constraints s)),
+  have one : ∀ k (w : Fin 2) (c₀ : SessionCoins E (constraints s)), (w = 1 → c₀.first.opening.Fit (constraints s)) →
       hits coins (fun rc => Reached (run P) w (c₀.put w rc) (bad k w c₀.points)) ≤ eRep := by
-    intro k w c₀
+    intro k w c₀ fit₀
     refine (hits.mono _ (b := fun rc =>
       Reached (run P) w (c₀.put w rc) (fun c m => OpenBad lagrange skip pinned packing ω node leaf saltBits low (constraints s) m.root
         (decodeList s (w₀ k)) (w₀ k) (fun l => words w l (before w l c)) (link (constraints s) c₀.points) (m.rep w) (c.rep w)) ∨
@@ -397,7 +399,7 @@ theorem knowledge_sound [DecidableEq E] [DecidableEq Digest] (s : DecidedStateme
     refine Nat.add_le_add ?_ (openingSound P (decodeList s) complete w c₀ (w₀ k) (words w))
     refine (hits.union coins (L k) _ (fun _ => e.zerocheck + e.lincheck + e.ringSwitch) fun z _ => ?_).trans ?_
     · by_cases fi : FalseIn (constraints s) z (link (constraints s) c₀.points)
-      · exact (hits.mono _ fun c h => h.1).trans (frontSound P w c₀ z fi)
+      · exact (hits.mono _ fun c h => h.1).trans (frontSound P w c₀ z fit₀ fi)
       · exact (hits.zero _ fun c _ h => fi h.2).le.trans (Nat.zero_le _)
     · rw [sum_const]; exact Nat.mul_le_mul_right _ (few _)
   -- The rest, seed by seed.
@@ -427,7 +429,7 @@ theorem knowledge_sound [DecidableEq E] [DecidableEq Digest] (s : DecidedStateme
       exact hits_product coins coins
         (fun r₁ r₂ => Reached (run P) 0 ⟨p, r₁, r₂⟩ (bad k 0 p)) (fun r₁ r₂ => Reached (run P) 1 ⟨p, r₁, r₂⟩ (bad k 1 p))
         eRep eRep (fun r₁ r₂ r₂' => by simp [Reached, Agree])
-        (fun r₂ => one k 0 ⟨p, r₂, r₂⟩) (fun r₁ => one k 1 ⟨p, r₁, r₁⟩)
+        (fun r₂ => one k 0 ⟨p, r₂, r₂⟩ fun h => absurd h (by decide)) (fun r₁ h₁ => one k 1 ⟨p, r₁, r₁⟩ fun _ => fit r₁ h₁)
   refine (sum_le seeds perSeed).trans (Nat.le_of_eq ?_)
   rw [sum_const]
   simp only [Errors.bound, eRep]
