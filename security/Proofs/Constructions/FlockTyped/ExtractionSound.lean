@@ -1,5 +1,6 @@
 import Proofs.Constructions.FlockTyped.SoundBounds
 import Proofs.Constructions.FlockTyped.Counts.Reruns
+import Proofs.Constructions.FlockTyped.OpeningAsk
 
 /-! **(e) Extraction**, for any prover: a lost draw is one where the fresh run opens a level-0 position that none of the
 reruns opens, and every opened position is below 2^d₀, so `fresh_alone_any` bounds the lost draws by a share
@@ -10,32 +11,6 @@ open Verity Verity.Security Common
 open Constructions.Common (seqs)
 
 /-! ## Every opened position is below 2^d of the largest level -/
-
-theorem strataOf_le (d : Nat) : ∀ fuel rem c, c ∈ strataOf d fuel rem → c ≤ d
-  | 0, _, _, h => by simp [strataOf] at h
-  | fuel + 1, rem, c, h => by
-    unfold strataOf at h
-    split_ifs at h with z
-    · simp at h
-    · rcases List.mem_cons.mp h with rfl | h
-      · exact Nat.min_le_right _ _
-      · exact strataOf_le d fuel _ c h
-
-theorem positions_lt {E : Type} (low : E → Nat) (lv : Level) (coins : List E) :
-    ∀ x ∈ positions low lv coins, x < 2 ^ lv.d := by
-  intro x hx
-  simp only [positions, List.mem_map] at hx
-  obtain ⟨⟨⟨c, s⟩, coin⟩, mem, rfl⟩ := hx
-  have slot := (List.of_mem_zip mem).1
-  simp only [List.mem_flatMap, List.mem_map, List.mem_range] at slot
-  obtain ⟨c', hc, s', hs, eq⟩ := slot
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj eq
-  have cd : c' ≤ lv.d := strataOf_le lv.d _ _ c' hc
-  have split : 2 ^ lv.d = 2 ^ c' * 2 ^ (lv.d - c') := by rw [← Nat.pow_add]; congr 1; omega
-  apply Nat.or_lt_two_pow
-  · rw [Nat.shiftLeft_eq, split]
-    exact Nat.mul_lt_mul_of_pos_right hs (Nat.two_pow_pos _)
-  · exact Nat.lt_of_lt_of_le (Nat.mod_lt _ (Nat.two_pow_pos _)) (Nat.pow_le_pow_right (by omega) (by omega))
 
 theorem foldl_third {σ α β γ : Type} (f : σ × β × List γ → α → σ × β × List γ) (P : γ → Prop)
     (step : ∀ acc a, (∀ g ∈ acc.2.2, P g) → ∀ g ∈ (f acc a).2.2, P g) :
