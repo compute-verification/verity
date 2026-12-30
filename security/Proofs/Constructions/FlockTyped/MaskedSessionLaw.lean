@@ -174,8 +174,13 @@ theorem maskedSession_some (s : DecidedStatement D commit) (a : Opening D (Blind
   split at sent
   · cases sent
   next hst =>
-  simp only [Bool.not_eq_true, maskedStops, MaskedSessionCoins.stops, maskedResponse, Bool.or_eq_false_iff] at hst
-  obtain ⟨⟨⟨-, s₁⟩, s₂⟩, f₁, f₂⟩ := hst
+  dsimp only at sent
+  split at sent
+  · cases sent
+  next rows =>
+  simp only [Bool.not_eq_true, MaskedSessionCoins.stops, maskedResponse, Bool.or_eq_false_iff] at hst rows
+  obtain ⟨⟨-, s₁⟩, s₂⟩ := hst
+  obtain ⟨f₁, f₂⟩ := rows
   exact ⟨_, _, _, _, maskedRepetition_of_stops _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ s₁ f₁,
     maskedRepetition_of_stops _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ s₂ f₂, (Option.some.inj sent).symm⟩
 
@@ -232,10 +237,7 @@ theorem masked_session_answers :
     · cases h
     · next ok => simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at ok; exact ok.2
   unfold maskedSession
-  rw [show maskedStops (Digest := Digest) D commit constraints encode slot lagrange skip pinned packing ω padding node leaf
-      tauLeaf saltBits point low s a tape c = false by
-    simp only [maskedStops, maskedResponse, hst, g run₁, g run₂, Bool.or_false]]
-  rfl
+  simp only [maskedResponse, hst, g run₁, g run₂, Bool.or_false, Bool.false_eq_true, ite_false, Option.isSome_some]
 
 include facts fixed pf in
 /-- **The masked session is sent exactly where the coins do not stop it**, under `MaskedSessionAnswers`' hypotheses:
@@ -252,9 +254,7 @@ theorem maskedSession_isSome_iff (s : DecidedStatement D commit) (a : Opening D 
   unfold maskedSession at h
   split at h
   · cases h
-  next free =>
-    simp only [maskedStops, Bool.or_eq_true, not_or, Bool.not_eq_true] at free
-    exact free.1
+  next free => simpa using free
 
 end session
 

@@ -101,22 +101,15 @@ def maskedResponse [Inhabited Digest] (s : DecidedStatement D commit) (a : Openi
   let a₂ := run 1 c.second
   (⟨committed.2, a₁.1.2, a₂.1.2, (a₁.1.1, a₂.1.1)⟩, a₁.2 || a₂.2)
 
-/-- **Where the masked prover stops**: at the coins alone (`MaskedSessionCoins.stops`), or where an inner row fails on
-    its pads, which an honest prover's never does. -/
-def maskedStops [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
-    (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s)) : Bool :=
-  c.stops packing pinned (slot s) ||
-    (maskedResponse (Digest := Digest) D commit constraints encode slot lagrange skip pinned packing ω padding node leaf
-      tauLeaf saltBits point low s a tape c).2
-
-/-- **The masked session**: its answer, or none where it stops. -/
+/-- **The masked session**: its answer, or none where the masked prover stops: at the coins alone
+    (`MaskedSessionCoins.stops`), or where an inner row fails on its pads, which an honest prover's never does. -/
 def maskedSession [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
     (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s)) :
     Option (MaskedSessionResponse Digest E (constraints s)) :=
-  if maskedStops (Digest := Digest) D commit constraints encode slot lagrange skip pinned packing ω padding node leaf
-      tauLeaf saltBits point low s a tape c then none
-  else some (maskedResponse D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf
-    saltBits point low s a tape c).1
+  if c.stops packing pinned (slot s) then none else
+    let answer := maskedResponse D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf
+      saltBits point low s a tape c
+    if answer.2 then none else some answer.1
 
 /-- **Masked Flock** accepts when every equation both repetitions check in the clear holds, and every path and
     commitment opens. -/
