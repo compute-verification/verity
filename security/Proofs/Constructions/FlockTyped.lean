@@ -9,6 +9,11 @@ import Proofs.Constructions.FlockTyped.Clear
 import Proofs.Constructions.FlockTyped.LincheckPhase
 import Proofs.Constructions.FlockTyped.SkipSound
 import Proofs.Constructions.FlockTyped.ZerocheckPhase
+import Proofs.Constructions.FlockTyped.DeployedOrder
+import Proofs.Constructions.FlockTyped.DeployedField
+import Proofs.Constructions.FlockTyped.DeployedZerocheck
+import Proofs.Constructions.FlockTyped.DeployedLincheck
+import Proofs.Constructions.FlockTyped.Deployed
 
 /-!
 # Flock's two sumchecks: their laws and ties
@@ -24,4 +29,12 @@ any prover over the draws of its coins (`loop_sound`, `lincheckLoop_sound`, `zer
 and `zerocheckRound` to the dataflow program's rounds for any way of holding a number.
 `SkipSound.lean`, soundness of the zerocheck's skip round for any prover (`hits_roots`, `skip_apart`).
 `ZerocheckPhase.lean`, the zerocheck phase's law, the top's `ZerocheckCorrect` (`zerocheck_phase_correct`).
+`DeployedOrder.lean`, the zerocheck's points in the order of its coins, its law, and an honest run the reversed points
+reject (`zerocheck_low_correct`, `no_relabelling`, `top_order_rejects`).
+`DeployedField.lean`, the zerocheck's law at the deployed field, skip domain and fixed coordinates
+(`zerocheck_deployed_correct`).
+`DeployedZerocheck.lean`, the deployed zerocheck accepts what the reordered check accepts (`zerocheck_accepts_iff`).
+`DeployedLincheck.lean`, the deployed lincheck accepts what the typed check accepts (`lincheck_accepts_iff`).
+`Deployed.lean`, the verdict: both phases of a deployed run, the counterexample, and the claims handed to the opening
+(`phases_run`, `top_order_rejected`, `claim_holds_iff`).
 -/
