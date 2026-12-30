@@ -9,7 +9,7 @@ test -d "$fixture/session" || { echo 'Missing plain-tree fixture' >&2; exit 1; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 . evidence/native.sh
-for m in verity/{Dataflow,Projection,circuits/Partition,protocols/{Message,Encoding,Dataflow,Composition,proof/{Normalize,Recursion,Sampling,SPOT}},runtime/Runtime} \
+for m in verity/{Wires,Program,Instruction,Projection,circuits/Partition,protocols/{Message,Encoding,Dataflow,Composition,proof/{Normalize,Recursion,Sampling,SPOT}},runtime/Runtime} \
   evidence/Examples/Rounds/{Disclosure,Parties} evidence/Constructions/{Subset,Flock/Frames} \
   constructions/Flock/Inlined evidence/Constructions/Flock/Plain constructions/Flock/{Rounds,Session}; do compile "$m"; done
 (cd evidence/flock && compile Fixture && compile Normalize)

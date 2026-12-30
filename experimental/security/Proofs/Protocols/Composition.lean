@@ -8,6 +8,83 @@ public import security.Proofs.Protocols.Execution
 
 @[expose] public section
 set_option autoImplicit false
+namespace Rounds.Interleave
+open Verity Verity.Dataflow Verity.Dataflow.Program
+variable {D : Inputs} {I J O A B S X Y : Type}
+local notation "P" => Protocol (Local D)
+variable {V : Type} {m : Type → Type} [Monad m] [LawfulMonad m]
+    (perform : ∀ {n}, Local D n → (Fin n → V) → m V)
+    (compute : ∀ {n K}, WireFn n K → (Fin n → V) → m (Thunk (K → V)))
+    (select : ∀ {K : Type}, (Unit → List (Σ n, Local D n)) → V →
+      (Unit → m (K → V)) → (Unit → m (K → V)) → m (K → V))
+local notation "runP" => foldActions perform compute select
+
+omit [LawfulMonad m] in
+private theorem foldActions_iterate (n : Nat) (p : P (S ⊕ X) (S ⊕ Y)) (x : Batch S n X → V) :
+    runP (.scan n p) x = iterateM (n := n) (fun _ => runP p) x := rfl
+
+omit [LawfulMonad m] in
+private theorem peel (n : Nat) (step : P (S ⊕ X) (S ⊕ Y))
+    (x : Batch S (n+1) X → V) :
+    runP (.scan (n+1) step) x =
+      runP (.let step (Sum.map id (fun b => (0,b))) (restOfScan step)) x := by
+  rw [foldActions_scan]
+  simp only [unroll_succ, foldActions_let, foldActions_ret, restOfScan]
+  simp only [foldActions_unroll, foldActions_iterate]
+
+private theorem assoc {A B C D : Type} (f : C → D) (g : B → C) (k : A → B) :
+    (f ∘ g) ∘ k = f ∘ (g ∘ k) := rfl
+
+private theorem continueWith (t : P (J ⊕ A) B) (a : I → J)
+    (r : P (I ⊕ B) O) (x : J → V) (y : A → V) :
+    runP (after r a t) (Sum.elim x y) =
+      (runP t (Sum.elim x y) >>= fun w =>
+        runP r (Sum.elim (x ∘ a) w)) := by
+  rw [after, foldActions_let]
+  simp only [Function.comp_id, foldActions_rewire, Sum.elim_comp_map]
+  rfl
+
+theorem run_front (p : P I O) (a : I → J) (x : J → V) :
+    runP (front p a).program x = runP p (x ∘ a) := by
+  induction p with
+  | ret => rfl
+  | annotate t => nomatch t
+  | prim | branch => simp only [front, Front.program, foldActions_let, foldActions_ret, Sum.elim_comp_inr, bind_pure]
+  | «let» p b r ip ir =>
+    have h := ip (a ∘ b)
+    rw [front, foldActions_let]
+    split
+    · rename_i out h1
+      rw [h1, Front.program, foldActions_ret] at h
+      rw [assoc, ← h, pure_bind, ir, Sum.comp_elim]
+    · rename_i _ _ q c t h1
+      rw [h1, Front.program, foldActions_let] at h
+      rw [assoc, ← h, bind_assoc, Front.program, foldActions_let]
+      simp only [continueWith]
+  | scan n p ih =>
+    cases n with
+    | zero =>
+      simp only [front, Front.program, foldActions_ret, foldActions_iterate, iterateM]
+      congr 1
+      funext i
+      cases i with
+      | inl => rfl
+      | inr z => exact Fin.elim0 z.1
+    | succ n =>
+      have h := ih (a ∘ Sum.map id (fun b => (0,b)))
+      rw [front]
+      split
+      case isFalse => simp only [Front.program, foldActions_let, foldActions_ret, Sum.elim_comp_inr, bind_pure]
+      unfold beginScan
+      split
+      · simp only [Front.program, foldActions_let, foldActions_ret, Sum.elim_comp_inr, bind_pure]
+      · rename_i _ _ q c t h1
+        rw [h1, Front.program, foldActions_let] at h
+        rw [peel, Front.program, foldActions_let, foldActions_let, assoc, ← h, bind_assoc]
+        simp only [continueWith]
+
+end Rounds.Interleave
+
 namespace Rounds.Execution
 open Verity
 variable {I : Inputs} {X : Type}
@@ -29,15 +106,6 @@ def Projects (g : Answers I) (env : X → Option Message) (scope : Log) :
 namespace Projects
 variable {g : Answers I} {env : X → Option Message} {ids : Log}
     {gs : List (Protocol (Local I) X Unit)} {rs : List ChildRun}
-
-theorem unroll (h : Projects g env ids (gs.map Dataflow.unrollLoops) rs) :
-    Projects g env ids gs rs := by
-  induction gs generalizing rs with
-  | nil => exact h
-  | cons p ps ih =>
-    cases rs with
-    | nil => contradiction
-    | cons r rs => exact ⟨h.1,Played.unroll.mp h.2.1,ih h.2.2⟩
 
 private theorem others {K : Type} {values : K → Option Message}
     (h : Projects g (Sum.elim env values) ids (gs.map (fun q => q.rewire Sum.inl)) rs) :
@@ -71,21 +139,34 @@ private theorem rotate {K : Type} {head : Log} {values : K → Option Message} {
       have next := Played.rewire.mp h.2.1
       exact ⟨r,s :: others,rfl,sub,atR,h.1.trans (List.sublist_append_right ..),next,rest⟩
 
+private theorem widen {h : Log} (ok : Projects g env ids gs rs) :
+    Projects g env (h ++ ids) gs rs := by
+  induction gs generalizing rs with
+  | nil => cases rs <;> exact ok
+  | cons p ps ih =>
+    cases rs with
+    | nil => contradiction
+    | cons r rs => exact ⟨ok.1.trans (List.sublist_append_right ..),ok.2.1,ih ok.2.2⟩
+
+private theorem inspect (p : Protocol (Local I) X Unit) (y : Unit → Option Message) :
+    Played g p env ids y ↔ Played g (Interleave.front p id).program env ids y := by
+  simp only [Played,replay,interactFlow,Interleave.run_front,Function.comp_id]
+
 /-- An interleaving consumes disjoint subsequences of the log.
     Its results are a permutation of the children's designated results. -/
-theorem weave {v : Party} {count fuel : Nat} {owner : X → Option Party} {done : List X}
+theorem weave {count fuel : Nat} {done : List X}
     {batch : Protocol (Local I) X (Fin count)} {outs : Fin count → Option Message}
-    (ok : weaveChecks v count owner gs done fuel = .ok batch)
+    (ok : Interleave.weave count gs done fuel = .ok batch)
     (placed : Played g batch env ids outs) :
     ∃ rs, Projects g env ids gs rs ∧
       (rs.flatMap ChildRun.log).Perm ids ∧
       (done.map env ++ rs.map ChildRun.result).Perm (List.ofFn outs) := by
-  induction fuel generalizing X ids batch env owner gs done with
+  induction fuel generalizing X ids batch env gs done with
   | zero => contradiction
   | succ fuel ih =>
     cases gs with
     | nil =>
-      simp only [weaveChecks] at ok
+      simp only [Interleave.weave] at ok
       split at ok <;> try contradiction
       rename_i len
       cases ok
@@ -98,60 +179,62 @@ theorem weave {v : Party} {count fuel : Nat} {owner : X → Option Party} {done 
       rw [eq,List.map_reverse]
       exact (List.reverse_perm _).symm
     | cons q qs =>
-      cases q with
-      | ret refs =>
-        simp only [weaveChecks] at ok
-        split at ok <;> try contradiction
-        obtain ⟨rs,rest,disjoint,perm⟩ := ih ok placed
-        refine ⟨⟨[],env (refs ())⟩ :: rs,⟨List.nil_sublist _,Played.ret.mpr ⟨?_,rfl⟩,rest⟩,disjoint,?_⟩
-        · rfl
-        · exact List.perm_middle.trans perm
-      | loop => contradiction
-      | cond b t e rest =>
-        simp only [weaveChecks,Bind.bind,Except.bind] at ok
+      cases qs with
+      | nil =>
+        simp only [Interleave.weave,Bind.bind,Except.bind] at ok
         split at ok <;> try contradiction
         rename_i next built
         cases ok
-        obtain ⟨l,u,z,rfl,read,sub⟩ := Played.cond.mp placed
+        obtain ⟨l,u,z,rfl,read,sub⟩ := Played.binding.mp placed
         obtain ⟨rs,all,disjoint,perm⟩ := ih built sub
-        obtain ⟨r,others,rfl,subset,located,siblings⟩ := rotate (head := l) all
-        refine ⟨⟨l ++ r.log,r.result⟩ :: others,
-          ⟨List.Sublist.append (.refl _) subset,Played.cond.mpr ⟨l,_,z,rfl,read,located⟩,siblings⟩,?_,?_⟩
-        · simp only [List.flatMap_append,List.flatMap_cons,List.flatMap_nil,List.append_nil,List.append_assoc] at disjoint ⊢
-          exact List.Perm.append_left _ (List.perm_append_comm.trans disjoint)
-        · simp only [List.map_map,List.map_append,List.map_cons,List.map_nil] at perm ⊢
-          exact (List.Perm.append_left _ List.perm_append_comm).trans perm
-      | letOp instr args rest =>
-        cases instr with
-        | compute f =>
-          simp only [weaveChecks,Bind.bind,Except.bind] at ok
+        cases rs with
+        | cons => contradiction
+        | nil =>
+          have empty : u = [] := List.Perm.eq_nil disjoint.symm
+          subst u
+          rw [List.append_nil]
+          refine ⟨[⟨l,z ()⟩],⟨.refl _,read,trivial⟩,?_,?_⟩
+          · simp
+          · simp only [List.map_map,List.map_cons,List.map_nil,List.append_nil,Sum.elim_comp_inl] at perm ⊢
+            exact List.perm_middle.trans (by rw [List.append_nil]; exact perm)
+      | cons other tail =>
+        simp only [Interleave.weave] at ok
+        cases h : Interleave.front q id with
+        | done refs =>
+          rw [h] at ok
+          obtain ⟨rs,rest,disjoint,perm⟩ := ih ok placed
+          refine ⟨⟨[],env (refs ())⟩ :: rs,⟨List.nil_sublist _,?_,rest⟩,disjoint,List.perm_middle.trans perm⟩
+          rw [inspect,h,Interleave.Front.program]
+          exact Played.ret.mpr ⟨rfl,rfl⟩
+        | next op args rest =>
+          rw [h] at ok
+          simp only [Bind.bind,Except.bind] at ok
           split at ok <;> try contradiction
           rename_i next built
           cases ok
-          obtain ⟨rs,all,disjoint,perm⟩ := ih built (Played.localWork.mp placed)
-          cases rs with
-          | nil => contradiction
-          | cons r rs =>
-            refine ⟨r :: rs,⟨all.1,Played.localWork.mpr all.2.1,?_⟩,disjoint,?_⟩
-            · exact others all.2.2
-            · simp only [List.map_map] at perm
-              exact perm
-        | action op =>
-          simp only [weaveChecks,Bind.bind,Except.bind] at ok
-          split at ok <;> try contradiction
-          rename_i next built
-          cases ok
-          obtain ⟨i,u,rfl,sub⟩ := Played.step.mp placed
-          let xs := (List.ofFn (env ∘ args)).mapM id
-          let event := Delivery.turn i op.party xs (answer g i op xs)
+          obtain ⟨l,u,z,rfl,read,sub⟩ := Played.binding.mp placed
           obtain ⟨rs,all,disjoint,perm⟩ := ih built sub
-          obtain ⟨r,others,rfl,subset,located,siblings⟩ := rotate (head := [event]) all
-          refine ⟨⟨[event] ++ r.log,r.result⟩ :: others,
-            ⟨List.Sublist.append (.refl _) subset,Played.step.mpr ⟨i,_,rfl,located⟩,siblings⟩,?_,?_⟩
-          · simp only [List.flatMap_append,List.flatMap_cons,List.flatMap_nil,List.append_nil,List.append_assoc] at disjoint ⊢
-            exact List.Perm.append_left _ (List.perm_append_comm.trans disjoint)
-          · simp only [List.map_map,List.map_append,List.map_cons,List.map_nil] at perm ⊢
-            exact (List.Perm.append_left _ List.perm_append_comm).trans perm
+          split at all
+          · obtain ⟨r,others,rfl,subset,located,siblings⟩ := rotate (gs := other :: tail) (head := l) all
+            refine ⟨⟨l ++ r.log,r.result⟩ :: others,
+              ⟨List.Sublist.append (.refl _) subset,?_,siblings⟩,?_,?_⟩
+            · rw [inspect,h,Interleave.Front.program]
+              exact Played.binding.mpr ⟨l,_,z,rfl,read,located⟩
+            · simp only [List.flatMap_append,List.flatMap_cons,List.flatMap_nil,List.append_nil,List.append_assoc] at disjoint ⊢
+              exact List.Perm.append_left _ (List.perm_append_comm.trans disjoint)
+            · simp only [List.map_map,List.map_append,List.map_cons,List.map_nil] at perm ⊢
+              exact (List.Perm.append_left _ List.perm_append_comm).trans perm
+          · cases rs with
+            | nil => contradiction
+            | cons r rs =>
+              refine ⟨⟨l ++ r.log,r.result⟩ :: rs,
+                ⟨List.Sublist.append (.refl _) all.1,?_,widen (others (gs := other :: tail) all.2.2)⟩,?_,?_⟩
+              · rw [inspect,h,Interleave.Front.program]
+                exact Played.binding.mpr ⟨l,_,z,rfl,read,all.2.1⟩
+              · simp only [List.flatMap_cons,List.append_assoc]
+                exact List.Perm.append_left l disjoint
+              · simp only [List.map_map] at perm
+                exact perm
 end Projects
 
 theorem Projects.length {g : Answers I} {env : X → Option Message} {ids : Log}
@@ -216,8 +299,8 @@ theorem accepted {g : Protocol (Local I) (Fin 0) Unit} {v : Party} {decl : Proto
         simp only [answer,Local.all,Option.bind_eq_bind,Option.bind_some,beq_eq_false_iff_ne.mpr diff] at yes
         exact read_true read yes
     unfold parallelChecks at made
-    obtain ⟨rs,all,disjoint,perm⟩ := Projects.weave made body
-    have projected := all.unroll
+    split at made <;> try contradiction
+    obtain ⟨rs,projected,disjoint,perm⟩ := Projects.weave made body
     have agree : ∀ r ∈ rs, r.result = some [true] := fun r hr =>
       every _ (perm.mem_iff.mp (List.mem_map_of_mem hr))
     cases rs with

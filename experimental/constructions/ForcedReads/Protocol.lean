@@ -9,7 +9,7 @@ public import verity.protocols.Composition
 
     The prover chooses the interleaving. Core's graphs are static, so the sequence of events is a declared
     parameter here, and only the index a read names is the prover's message. Core can express a
-    prover-chosen kind per slot up to a declared capacity (`Dataflow.cond` on a bit the prover sends); what
+    prover-chosen kind per slot up to a declared capacity (`Dataflow.Program.cond` on a bit the prover sends); what
     it lacks is a loop whose length a party decides during the run. That graph is not built here. -/
 
 @[expose] public section

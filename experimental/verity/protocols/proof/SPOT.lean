@@ -44,7 +44,7 @@ def checkStatements {Op : Nat → Type u} {k : Nat} (select : (Fin k → Message
     (capacity : Nat) (argument : Fin capacity → Protocol Op (Fin 1) (Fin 1)) :
     Protocol Op (Fin k) Unit :=
   let batch := Protocol.mapActive capacity id select argument [true]
-  Verity.Dataflow.comp (.atom (.compute (WireFn.single fun results =>
+  Verity.Dataflow.Program.comp (.prim (.compute (WireFn.single fun results =>
     [decide (0 < capacity) && (List.ofFn results).all (· == [true])]))) batch
 
 /-- The two decoders interpret the public challenges. Only the declaration

@@ -304,7 +304,7 @@ private theorem route_counts {body : Body I X s w}
       cases built
       obtain ⟨len,turns⟩ := ih eq
       unfold verifierTurns at turns
-      simp [Dataflow.actions_action,len,verifierTurns,turns,Local.ofFn,Local.issue,ne,depth,skips,
+      simp [Dataflow.Program.actions_action,len,verifierTurns,turns,Local.ofFn,Local.issue,ne,depth,skips,
         Slot.challenge?] at * <;> omega
 
 /-- Exact reserved action counts. These count operation nodes, including
@@ -469,7 +469,7 @@ theorem statement_eq {b : Normalized I p v n} {outer : Protocol.Outer I} {g : Pr
     (outer a.publicSize a.privateSize a.check) pre.1 pre.2
   have log : ((Execution.play answers g (some ∘ inputs)).run []).2 = pre.2 ++ suffix := by
     rw [pipe]
-    simp only [Execution.play,interactFlow,Dataflow.foldActions_comp]
+    simp only [Execution.play,interactFlow,Dataflow.Program.foldActions_comp]
     exact eq
   have main := delivered (compiled concealed).2 (Execution.played answers a.body (some ∘ inputs)) suffix
   rw [initial_read] at main

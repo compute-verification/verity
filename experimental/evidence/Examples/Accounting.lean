@@ -119,6 +119,9 @@ theorem Checks.network (ok : Checks t m d)
   rw [funext every,eq]
   exact reassemble d
 
+-- The remaining proofs reduce the complete interleaved four-party fixture.
+set_option maxRecDepth 4096
+
 def offset (m : History) (j : Nat) :=
   (((Program.numberedTurns direct "P" m).take j).flatMap Program.Turn.outgoing).length
 

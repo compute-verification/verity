@@ -35,7 +35,7 @@ private def inner (S : Scheme) (passes : List (List Event)) (openingWords : Nat)
 end Reads
 
 namespace Matmul
-open PearlPlus Verity.Dataflow
+open PearlPlus Verity.Dataflow Verity.Dataflow.Program
 
 private def layout (S : Scheme) (ticketBits openingBits : Nat)
     (g : Protocol (Send Ask "prover" "verifier" PoUWReply) (Fin 1) (Fin 5)) :
@@ -46,7 +46,7 @@ private def layout (S : Scheme) (ticketBits openingBits : Nat)
 
 private def inner (S : Scheme) (challengeBits sampleBits ticketBits openingBits : Nat) :=
   PearlPlus.program S "prover" "verifier" challengeBits sampleBits
-    |> expand Placed.body
+    |> filterMapAnnotations (T := Empty) (fun _ => none)
     |> layout S ticketBits openingBits
 
 end Matmul
@@ -56,9 +56,9 @@ end Matmul
 -- This deliberately reveals the entire witness.
 private def reveal {I : Inputs} (p v : Party) : Protocol.Outer I := fun s w check =>
   let send : Protocol (Local I) (Fin (s+1)) Unit :=
-    .atom (.action (.ofFn p .none fun _ xs => some (xs (Fin.last s))))
+    .prim (.action (.ofFn p .none fun _ xs => some (xs (Fin.last s))))
   let fields := (send.map w).rewire fun (i,j) => Fin.addCases Sum.inl (fun _ => Sum.inr i) j
-  let verify : Protocol (Local I) (Fin (s+w)) Unit := .atom (.action (.test v fun xs => check (xs.take s) (xs.drop s)))
+  let verify : Protocol (Local I) (Fin (s+w)) Unit := .prim (.action (.test v fun xs => check (xs.take s) (xs.drop s)))
   (verify.rewire (Fin.addCases (Sum.inl ∘ Sum.inl) (fun j => .inr (j,())))).comp fields.withInput
 
 -- Only the recursive test needs blinding inputs. With the identity
@@ -129,7 +129,7 @@ private def give (plan : Witness) : Provider Ask Id := fun {_ _} req => match re
 end Reads
 
 namespace Matmul
-open PearlPlus Verity.Dataflow
+open PearlPlus Verity.Dataflow Verity.Dataflow.Program
 
 -- Add a local input to the ticket. Both replies now read two wires, yet
 -- still use different widths. No new message or challenge is introduced.
@@ -140,7 +140,7 @@ private def extraInput {n : Nat} (op : Send Ask "prover" "verifier" PoUWReply n)
     .letOp (.compute (n := 0) (K := Unit) fun _ => .pure fun _ => []) Fin.elim0 <|
     .letOp (.action (n := n+1) (.prover .ticket req fun x xs => f x (xs ∘ Fin.succ)))
       (Fin.cases (.inr ()) Sum.inl) (.ret Sum.inr)
-  | other => .atom (.action other)
+  | other => .prim (.action other)
 
 open Recursion.Evidence
 
@@ -158,8 +158,6 @@ example (S : Scheme) (challengeBits sampleBits ticketBits openingBits : Nat)
   obtain ⟨ms,raw,yes⟩ := ok
   have eq : ms = [c,x,r,y] := Option.some.inj (raw.symm.trans read)
   subst ms
-  dsimp only [replay,inner,PearlPlus.program,ticketAndOpening,layout,Protocol.fixed,expand,
-    Send.placed,Placed.withInput,atom,withInput,Internal.splice,rewire,comp,mapActions] at yes
   change ((true && ((c.length == challengeBits) && (((x.length == ticketBits) && (true || _)) &&
     ((r.length == sampleBits) && (((y.length == openingBits) && (true || _)) && true))))) &&
       (true && ([accepts S d c x r y] == [true]))) = true at yes
@@ -189,7 +187,7 @@ private def trial (i length : Nat) : Option Message := do
     | .work _ => some Toy.work
   if i == 2 then
     let g := PearlPlus.program Toy.scheme "prover" "verifier" 32 32
-      |> expand Placed.body
+      |> filterMapAnnotations (T := Empty) (fun _ => none)
       |> expand (implement extraInput)
     guard (g.actions.map (·.1) == [1,2,1,2])
     let live := Protocol.live g (test Toy.scheme)

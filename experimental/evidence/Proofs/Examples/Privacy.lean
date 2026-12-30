@@ -25,7 +25,7 @@ inductive Input : Inputs where
 private def graph : Protocol (Send Input "P" "V") (Fin 0) Unit :=
   .step (.prover 1 .secret fun x _ => some x) #v[] <|
   .step (.verifier (.challenge,1)) #v[0] <|
-  .cond (k := 1) 0
+  .cond (K := Fin 1) 0
     (.step (.prover 1 .secret fun x _ => some x) #v[] <|
       .step (.verifier (.challenge,1)) #v[2] (.ret fun _ => 2))
     (.ret fun _ => 0)
@@ -104,8 +104,8 @@ private theorem composed : a.recurse outer = .ok protocol := by rfl
 private theorem total (x : Bool) :
     Slots.Total (source x) (Normalize.schedule graph).slots 0 [] := by
   have localRule : Slots.TotalReplies (source x) graph := by
-    simp [Slots.TotalReplies,graph,Dataflow.step,Dataflow.actions_action,Dataflow.actions_cond,
-      Dataflow.actions_ret,Dataflow.actions_rewire,Slots.TotalReply,Send.prover,Send.verifier,source,Message.sized]
+    simp [Slots.TotalReplies,graph,Dataflow.Program.step,Dataflow.Program.actions_action,Dataflow.Program.actions_cond,
+      Dataflow.Program.actions_ret,Dataflow.Program.actions_rewire,Slots.TotalReply,Send.prover,Send.verifier,source,Message.sized]
     intro _ mem
     cases mem
   exact localRule.normalize Fin.elim0
@@ -441,7 +441,7 @@ def echo (c : Message) (args : Fin 1 → Message) : Message × Message :=
 def rule : ∀ {k}, Op k → Protocol (Send Input "P" "V") (Fin k) Unit
   | _, .echo => Protocol.challenged (.challenge,1) .send 1 echo
 
-def node : Dataflow (Instruction Op WireFn) (Fin 1) (Fin 1) :=
+def node : Dataflow.Program (Instruction Op WireFn) Empty (Fin 1) (Fin 1) :=
   .letOp (.action .echo) id (.ret fun _ => .inr ())
 
 def load : Protocol (Send Input "P" "V") (Fin 0) (Fin 1) :=
@@ -450,10 +450,10 @@ def load : Protocol (Send Input "P" "V") (Fin 0) (Fin 1) :=
 def done : Protocol (Send Input "P" "V") (Fin 1) Unit :=
   .letOp (.compute (WireFn.single fun _ => [true])) id (.ret Sum.inr)
 
-def inner := done.comp (((node.comp node).expand (Dataflow.implement rule)).comp load)
+def inner := done.comp (((node.comp node).expand (Dataflow.Program.implement rule)).comp load)
 
-theorem replay {X Y : Type} (g : Dataflow (Instruction Op WireFn) X Y) (args : X → Message) :
-    Normalize.replay (g.expand (Dataflow.implement rule)) args =
+theorem replay {X Y : Type} (g : Dataflow.Program (Instruction Op WireFn) Empty X Y) (args : X → Message) :
+    Normalize.replay (g.expand (Dataflow.Program.implement rule)) args =
       Normalize.replayWith (I := Input) (v := "V")
         (fun op => match op with
           | .echo => Normalize.challengedStep (.challenge,1) 1 echo) g args := by
@@ -464,11 +464,11 @@ theorem replay {X Y : Type} (g : Dataflow (Instruction Op WireFn) X Y) (args : X
 
 theorem total (x : Bool) : Slots.Total (source x) (Normalize.schedule inner).slots 0 [] := by
   have init : Slots.TotalReplies (source x) load := by
-    simp [Slots.TotalReplies,load,Dataflow.actions_action,Dataflow.actions_ret,Slots.TotalReply,
+    simp [Slots.TotalReplies,load,Dataflow.Program.actions_action,Dataflow.Program.actions_ret,Slots.TotalReply,
       Send.prover,source,Message.sized]
   have last : Slots.TotalReplies (source x) done := by
     exact .compute _ _ (.ret _)
-  have body : Slots.TotalReplies (source x) ((node.comp node).expand (Dataflow.implement rule)) := by
+  have body : Slots.TotalReplies (source x) ((node.comp node).expand (Dataflow.Program.implement rule)) := by
     apply Slots.TotalReplies.expand
     rintro ⟨k,op⟩ _
     cases op
@@ -484,6 +484,7 @@ private def hidden := ((Normalize.schedule inner).conceal .mask mask).toOption.g
   let w := [[true],[false],[true],[false],[false],[false]]
   hidden.check s w && !hidden.check (s.set 4 [true]) (w.set 4 [true])
 
+set_option maxHeartbeats 500000 in
 theorem private_echo (audit : Auditor) (x : Bool) :
     let ss := (Normalize.schedule inner).slots
     let rs := tapes randomness (Slots.depth ss)

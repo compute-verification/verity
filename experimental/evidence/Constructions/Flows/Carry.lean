@@ -9,6 +9,7 @@ public import evidence.Constructions.Flows.Flow
 @[expose] public section
 set_option autoImplicit false
 namespace Verity.Local
+open scoped Dataflow.Program
 variable {m : Type → Type} [Monad m] [LawfulMonad m] {σ τ : Type}
 
 /-- The step at each position below n, in order. -/
@@ -114,7 +115,7 @@ variable {K : Type} {ty : K → Type} {I J O : Type}
 def Flow.rounds [DecidableEq I] {n : Nat} (body : Fin n → Flow ty J S) (reads : J → S ⊕ I) (carry : S → I)
     (back : I → Option S) (rest : Flow ty I O) : Flow ty I O :=
   Flow.loop (S := S) (X := I) (Y := Empty)
-    (fun i => (Dataflow.ret (Sum.elim id Empty.elim)).comp ((body i).rewire reads))
+    (fun i => (body i).rewire reads ≫ .ret (Sum.elim id Empty.elim))
     (Sum.elim carry Prod.snd) (fun i => (back i).map Sum.inl) rest
 
 theorem Flow.eval_rounds [DecidableEq I] {n : Nat} (truth : Val ty → Option Bool) (wires : σ → S → Val ty)
@@ -132,8 +133,7 @@ theorem Flow.eval_rounds [DecidableEq I] {n : Nat} (truth : Val ty → Option Bo
     cases back i <;> rfl
   · intro i s
     have h := each i s
-    simp only [Flow.eval] at h ⊢
-    rw [Dataflow.foldActions_comp,Dataflow.foldActions_rewire]
+    rw [Flow.eval_seq,Flow.eval_rewire]
     have e : (Sum.elim (wires s) fun a => (x ∘ Sum.elim carry Prod.snd) (Sum.inr (i,a))) ∘ reads =
         Sum.elim (wires s) x ∘ reads := rfl
     rw [e,h]

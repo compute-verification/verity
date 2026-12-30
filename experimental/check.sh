@@ -8,15 +8,15 @@ export LEAN_PATH="$work"
 lean --version
 # The only shared inputs to the mathematical statements are data types, sampling designs
 # and circuit evaluation. No scheduler, executable verifier or proof file.
-basis=(verity/Dataflow verity/circuits/Partition verity/protocols/Message verity/protocols/proof/Sampling verity/circuits/{Description,Program,ProgramCode})
+basis=(verity/Wires verity/Program verity/Instruction verity/circuits/Partition verity/protocols/Message verity/protocols/proof/Sampling verity/circuits/{Description,Program,ProgramCode})
 definitions=(security/Definitions/{Goals,Finite,Composition,Computation,Causality,Correspondence,Complexity,LocalComplexity,InputComplexity,Task,Communication,Transfer}
   security/Definitions/Models/Hardware
   security/Definitions/Protocols/{Registration,Policy,SPOT,Recursion,Hashing,Leakage,Commitment,PoUW,PoUB,PoUS,Network})
 models=(security/Definitions/Models/{Inference,Training,Enwik8})
 reference=(evidence/Reference/{Round,Schedule,Recursion,Fixed})
-comparisons=(evidence/Proofs/Reference/{Schedule,Fixed,Challenges,Padding,Conceal,Matrix})
+comparisons=(evidence/Proofs/Reference/{Interact,Schedule,Fixed,Challenges,Padding,Conceal,Matrix})
 properties=(security/Properties/{Execution,Computation,Period,Policy,SPOT,Compute,Recursion,Schedule,Slots})
-claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Dataflow,Projection,Rendezvous,Program,Unroll,Control,Correspondence,Complexity,LocalComplexity,Finite,Task,Communication,InputComplexity,InputComplexity/Search,InputComplexity/Delivery,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
+claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Foundations,Dataflow,Projection,Rendezvous,Program,Unroll,Control,Correspondence,Complexity,LocalComplexity,Finite,Task,Communication,InputComplexity,InputComplexity/Search,InputComplexity/Delivery,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
   security/Proofs/Complexity/{Trace,Subtract}
   security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Replacement,Padding,Conceal,Privacy,Sampling,PoUW,PoUB,Memory,Network})
 transfer=(security/Proofs/Transfer/{Finite,Density,LocalTests,External,Imports,Whole,TwoBits}
@@ -65,9 +65,10 @@ examples=(security/Proofs/Examples/{Boolean,LocalComplexity,InputComplexity,Look
 measurements=(evidence/Examples/{Agreement,Matrix/Measured,Matrix/Sampling}
   evidence/Proofs/Accounting/{Bandwidth,Sketch,Window,Release,Traffic,Network,Consequences,Memory,Fixed,Enforced,Payload,Receiver}
   evidence/Examples/Accounting)
-studies=(evidence/Examples/{RoPE,Projection,Rotation}
+studies=(evidence/Foundations evidence/Constructions/Flows/{Flow,Carry,Talk,Runs,Loops,Frame}
+  evidence/Examples/{RoPE,Projection,Rotation}
   evidence/Proofs/Training/{Shared,Fresh,Bounds,Efficiency,Transfer,Receipt,Joint,Separation,Adaptive}
-  evidence/Proofs/Examples/{Declaration,Private,Recursion,Privacy,Hashing,Port,Controls,Separation,Realized,Cache,Price,Choice,Exclusion,WorkInputs})
+  evidence/Proofs/Examples/{Placement,Declaration,Private,Recursion,Privacy,Hashing,Port,Controls,Separation,Realized,Cache,Price,Choice,Exclusion,WorkInputs})
 # Adaptive recursion extends the protocol proofs and supplies two worked examples.
 claims+=(security/Proofs/Protocols/{Leakage,Scripts,Adaptive,Routing,Scope,Replies,Slots,Stopping,Transfer,Hashing,Completeness,Preservation,Online})
 examples+=(security/Proofs/Examples/{Leakage,Preservation})
@@ -106,7 +107,7 @@ case "${1:-}" in
     if [[ "${1:-}" != --accounting ]]; then
       modules+=("${workloads[@]}" "${training[@]}" "${examples[@]}" "${studies[@]}")
       files=(verity/**/*.lean security/**/*.lean evidence/Constructions/*.lean evidence/Constructions/Flock/Frames.lean
-        evidence/Reference/*.lean evidence/Examples/**/*.lean evidence/Proofs/**/*.lean)
+        evidence/Foundations.lean evidence/Constructions/Flows/*.lean evidence/Reference/*.lean evidence/Examples/**/*.lean evidence/Proofs/**/*.lean)
     fi
     if [[ $# == 0 ]]; then executable=("${implementation[@]}" "${reference[@]}" "${roundExamples[@]}"); fi
     ;;
@@ -128,7 +129,7 @@ relation=(security/Proofs/{Argument,Counting} security/Proofs/Protocols/{Circuit
 execution=(security/Properties/Argument security/Proofs/Protocols/{Indexed,Strategy})
 # The numbered loop is private to the proofs. The bridge reads a graph's
 # execution through it, and Flock's turns are its first instance.
-bridge=(evidence/Proofs/Reference/{Interact,Bridge,Handler,Helpers})
+bridge=(evidence/Proofs/Reference/{Bridge,Handler,Helpers})
 turns=(constructions/Flock/Rounds evidence/Reference/Flock/Rounds evidence/Reference/Flock/Play)
 sampled=(security/Proofs/Protocols/SPOT/{Extracted,Sound,Layout})
 instances=(evidence/Examples/{Circuit,SpotArgument,SpotHiding})

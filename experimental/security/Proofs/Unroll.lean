@@ -1,6 +1,6 @@
 module
 
-public import security.Proofs.Dataflow
+public import security.Proofs.Foundations
 public import verity.circuits.ProgramCode
 public import security.Proofs.Program
 
@@ -123,32 +123,31 @@ private theorem iterate_preserves {S X Y : Type} {t : Nat}
     intro _
     apply pure_preserves
 
-/-- Prove a property of the executor by checking the ports, primitive
-    gates and tests. Wiring and scans preserve it by composition. -/
-local instance instLawfulMonadBuild_security : LawfulMonad (Build Op) :=
-  LawfulMonad.mk' _ (by intros; rfl) (by intros; rfl) (by intros; rfl)
-
+/-- Ports, gates and tests are the only steps to check. -/
 theorem fold_preserves
     (step : ∀ {a} (op : Node Op a) src, Preserves R (perform eval op src))
-    (branch : ∀ {a} ops i (t f : Unit → Build Op (Fin a → Nat)),
-      Preserves R (t ()) → Preserves R (f ()) → Preserves R (choose ops i t f))
-    {I O : Type} (p : Dataflow (Instruction (Node Op) GatesOnly) I O)
-    (x : I → Nat) :
-    Preserves R (p.foldActions (perform eval) (fun h => h.elim) choose x) := by
+    (branch : ∀ {O : Type} i (t f : Unit → Build Op (O → Nat)),
+      Preserves R (t ()) → Preserves R (f ()) → Preserves R (recordBranch i t f))
+    {I O : Type} (p : Code Op I O) (x : I → Nat) :
+    Preserves R (p.runWith (evaluateNode eval) (fun _ => recordBranch) x) := by
   induction p with
-  | ret => rw [Verity.Dataflow.foldActions_ret]; apply pure_preserves
-  | letOp instr _ _ ih =>
+  | ret => exact pure_preserves _ _
+  | prim instr =>
     cases instr with
-    | action op =>
-      rw [Dataflow.foldActions_action]
-      exact bind_preserves R (step op _) fun _ => ih _
+    | action op => exact bind_preserves R (step op _) fun _ => pure_preserves R _
     | compute f => exact f.elim
-  | cond _ _ _ _ t f rest =>
-    rw [Verity.Dataflow.foldActions_cond]
-    exact bind_preserves R (branch _ _ _ _ (t x) (f x)) fun _ => rest _
-  | loop _ _ _ body rest =>
-    rw [Verity.Dataflow.foldActions_loop]
-    exact bind_preserves R (iterate_preserves R _ body _) fun _ => rest _
+  | «let» _ _ _ left right =>
+    rw [Dataflow.Program.runWith]
+    exact bind_preserves R (left _) fun _ => right _
+  | branch _ _ _ t f =>
+    rw [Dataflow.Program.runWith]
+    apply branch
+    · exact t x
+    · exact f x
+  | scan _ _ body =>
+    rw [Dataflow.Program.runWith]
+    exact iterate_preserves R _ (fun _ => body) _
+  | annotate tag => exact tag.elim
 
 end
 
@@ -187,12 +186,12 @@ private theorem perform_good {a} (op : Node Op a) (src : Fin a → Nat) :
       simp [History.sent]
     · exact ⟨h.refl,rfl,valid⟩
 
-private theorem choose_good {a} (ops : Unit → List (Σ n, Node Op n)) (i : Nat)
-    (t f : Unit → Build Op (Fin a → Nat))
+private theorem choose_good {a : Type} (i : Nat)
+    (t f : Unit → Build Op (a → Nat))
     (yes : Good eval (t ())) (no : Good eval (f ())) :
-    Good eval (choose ops i t f) := by
+    Good eval (recordBranch i t f) := by
   intro k hk h valid
-  unfold choose
+  unfold recordBranch
   split
   · rename_i ok
     let j := (⟨i,ok⟩ : Fin h.1)
@@ -367,12 +366,12 @@ private theorem reads_step {a} (op : Node Op a) (w : Fin a → Nat) :
       rw [hk _ _ r,assigned_inputs,assigned_inputs]; rfl
     · cases x <;> contradiction
 
-private theorem reads_branch {a} (ops : Unit → List (Σ n, Node Op n)) (i : Nat)
-    (t f : Unit → Build Op (Fin a → Nat))
+private theorem reads_branch {a : Type} (i : Nat)
+    (t f : Unit → Build Op (a → Nat))
     (yes : Preserves Reads (t ())) (no : Preserves Reads (f ())) :
-    Preserves Reads (choose ops i t f) := by
+    Preserves Reads (recordBranch i t f) := by
   intro k hk n h x u r
-  simp only [choose] at r
+  simp only [recordBranch] at r
   split at r
   · split at r
     · rw [yes k hk _ r]; rfl
