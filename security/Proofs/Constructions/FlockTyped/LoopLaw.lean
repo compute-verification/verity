@@ -1,5 +1,5 @@
 import Proofs.Constructions.FlockTyped.ZerocheckLaw
-import constructions.FlockTyped.Loop
+import constructions.FlockTyped.LoopBehaviour
 
 /-! The graph's honest run of each sumcheck ends at the claim of the folded tables, so the completeness laws apply to
 the graph. -/

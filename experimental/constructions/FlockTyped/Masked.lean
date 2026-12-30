@@ -1,4 +1,4 @@
-import constructions.FlockTyped.Loop
+import constructions.FlockTyped.LoopBehaviour
 
 /-! The loop behind pads. The verifier holds each number it received as an expression affine in the k pads; the prover
 sends each number of its honest reply with its pad added. -/

@@ -12,17 +12,6 @@ namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine
 open _root_.Flock (F128 Stmt Setup Round Switched Transcript)
 
-/-- The switched claims read the claims' points alone. -/
-theorem switched_points (S : Constraints) {cs cs' : Fin S.claims → Claim F128 F128 S}
-    (same : ∀ k, (cs k).point = (cs' k).point) (rs : Array Round) (k₀ : ℕ) :
-    switched S (claimsOf cs) rs k₀ = switched S (claimsOf cs') rs k₀ := by
-  unfold switched
-  refine Array.map_congr_left fun i hi => ?_
-  have hi : i < S.claims := by simpa using hi
-  have e : ∀ cs : Fin S.claims → Claim F128 F128 S, (claimsOf cs)[i]! = claimOf (cs ⟨i, hi⟩) := fun cs => by
-    rw [getElem!_pos (claimsOf cs) i (by simpa [claimsOf] using hi)]; simp [claimsOf]
-  simp only [e, claimOf, same]
-
 section statement
 variable (st : Stmt) (h : StmtWF st) (wf : RegionsWF st)
 
@@ -68,7 +57,8 @@ theorem front_run : FrontRun st h wf := by
     exact (zero_add _).symm
   · rw [sw, ← span_switched S rp.claims[0]! rp.claims[1]! extras p.ringSwitches]
     obtain ⟨-, same⟩ := spanClaims_are S _ _ _ _ _ extras lin.ab lin.c hx hlk p.ringSwitches
-    refine (switched_canonical S _ _ same rs _).trans (switched_points S (fun k => ?_) rs _)
+    refine (switched_canonical S _ _ same rs _).trans (switched_points S (fun k hk => ?_) rs _)
+    simp only [claimsOf, getElem!_pos, Array.size_ofFn, hk, Array.getElem_ofFn, claimOf]
     unfold spanTyped claimsAt
     simp only [gather]
     split_ifs <;> rfl

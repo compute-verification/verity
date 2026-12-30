@@ -1,6 +1,6 @@
 import Proofs.Constructions.FlockTyped.Counts.Vanishing
 import Proofs.Constructions.FlockTyped.ZerocheckLaw
-import constructions.FlockTyped.Loop
+import constructions.FlockTyped.LoopBehaviour
 
 /-! Soundness of the sumcheck loop for any prover, by Core's method: a false claim in and a true claim out means some
 round's event happened (coverage), each round's event is counted over the draws of the coins, and a union bound adds
