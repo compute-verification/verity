@@ -64,7 +64,7 @@ def Satisfies (S : Constraints) (z : Table S) : Prop :=
 class Sent (E A : Type) extends Add A, HAdd A E A, HMul A E A where
   zero : A
 
-instance {E : Type} [Add E] [Mul E] [OfNat E 0] : Sent E E := { add := (· + ·), hAdd := (· + ·), hMul := (· * ·), zero := 0 }
+instance instSentOfAddOfMulOfOfNatOfNatNat {E : Type} [Add E] [Mul E] [OfNat E 0] : Sent E E := { add := (· + ·), hAdd := (· + ·), hMul := (· * ·), zero := 0 }
 
 /-- Two numbers that must be equal, and that they all are. -/
 abbrev Equation (A : Type) := A × A
