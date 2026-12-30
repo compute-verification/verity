@@ -248,8 +248,8 @@ section Conclusions
 
 variable (coverage : Security.Coverage s.design s.first s.second harmful δ)
   (ported : Sampled.Ported s D assign ports) (witness : Ask "prover" Wit) (widths : ℕ → ℕ) (n : ℕ)
-  (prepared : (normalize (Rounds.spot witness first second wide stage design decode₁ decode₂ encode n
-      (fun _ => moves widths turns check) none)).graph = .ok g)
+  (prepared : normalize (Rounds.spot witness first second wide stage design decode₁ decode₂ encode n
+      (fun _ => moves widths turns check) none) = g)
   (fixed : design d = some s.sampler) (read₁ : ∀ a, decode₁ (msg₁ a) = some a)
   (read₂ : ∀ r, decode₂ (msg₂ r) = some r) (single : ∀ w, s.selected w = [child w])
   (reads : ∀ (a : A) (r : R) (q : Message),

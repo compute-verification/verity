@@ -30,7 +30,7 @@ block's entry (`laid`), left: `Requests`, `Total` and `knows`; error: 7 of 8 per
 theorem spot_flock_pair [Fintype Q] (witness : Ask "prover" Wit) (ss : List (Stage Ask "verifier" Wit))
     (three : ss.length = 3) (select : List Message → Option (List Message)) (widths : ℕ → ℕ) (turns : List Turn)
     (check : List Message → Bool) (n : ℕ) {g : Protocol Ask 1}
-    (prepared : (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).graph = .ok g)
+    (prepared : normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check) = g)
     (τ : Strategy) (d : Message) (msg : Bool → Message)
     (S : Statements F Constructions.Spot.Tree.blocks commit eval Bool)
     (laid : ∀ cs b, S.ports cs b = [Constructions.Spot.Tree.entry b])

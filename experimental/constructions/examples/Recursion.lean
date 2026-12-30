@@ -2,13 +2,15 @@ module
 
 public import security.Proofs.Protocols.Transfer
 public import constructions.PearlPlus.Instance
+public import constructions.Spot.Instance
 public import constructions.ForcedReads.Sound
 meta import security.Proofs.Protocols.Transfer
 meta import constructions.PearlPlus.Instance
+meta import constructions.Spot.Instance
 meta import constructions.ForcedReads.Sound
 
-/-! Two uses of each construction's message graph. Run the protocol
-directly, or choose widths and pass that same graph through recursion. -/
+/-! Run Pearl+, SPOT and forced reads directly, on a fixed schedule and
+through a transparent outer proof. The inner graph is the same in each case. -/
 
 @[expose] public section
 set_option backward.privateInPublic true
@@ -19,19 +21,12 @@ open Common Rounds
 
 open Rounds.Move (bounded pad unpad)
 
--- Keep masks separate from the construction's private inputs.
-private inductive Mask : Inputs where
-  | atReply (i : Nat) : Mask "prover" Message
-
-private abbrev Request (I : Inputs) : Inputs := fun q α => I q α ⊕ Mask q α
-
 namespace Reads
 open ForcedReads
 
 private def inner (S : Scheme) (passes : List (List Event)) (openingWords : Nat) :
-    Interaction (Request Ask) "prover" "verifier" (Fin 1) Unit :=
-  Interaction.fixed (ForcedReads.messages S passes "prover" "verifier") (test S passes)
-    (fun q => .inl q) fun
+    Interaction Ask "prover" "verifier" (Fin 1) Unit :=
+  Interaction.fixed (ForcedReads.messages S passes "prover" "verifier") (test S passes) fun
       | .commitment => S.widths.commitment
       | .index => S.widths.index
       | .digest => S.widths.digest
@@ -44,9 +39,8 @@ open PearlPlus Verity.Dataflow
 
 private def layout (S : Scheme) (ticketBits openingBits : Nat)
     (g : Interaction Ask "prover" "verifier" (Fin 1) (Fin 5) PoUWReply) :
-    Interaction (Request Ask) "prover" "verifier" (Fin 1) Unit :=
-  Interaction.fixed g (test S)
-    (fun q => .inl q) fun
+    Interaction Ask "prover" "verifier" (Fin 1) Unit :=
+  Interaction.fixed g (test S) fun
       | .ticket => ticketBits
       | .opening => openingBits
 
@@ -60,23 +54,49 @@ end Matmul
 -- Transparent outer argument for testing. Send each witness field
 -- through a prover turn and have the verifier run Core's actual check.
 -- This deliberately reveals the entire witness.
-private def reveal {I : Inputs} : Protocol.Outer I := fun s w check =>
+private def reveal {I : Inputs} (p v : Party) : Protocol.Outer I := fun s w check =>
   let send : Protocol I (s+1) :=
-    .atom (.action (.ofFn "prover" .none fun _ xs => some (xs (Fin.last s))))
+    .atom (.action (.ofFn p .none fun _ xs => some (xs (Fin.last s))))
   let fields := (send.map w).rewire fun (i,j) => Fin.addCases Sum.inl (fun _ => Sum.inr i) j
-  let verify : Protocol I (s+w) := .atom (.action (.test "verifier" fun xs => check (xs.take s) (xs.drop s)))
+  let verify : Protocol I (s+w) := .atom (.action (.test v fun xs => check (xs.take s) (xs.drop s)))
   (verify.rewire (Fin.addCases (Sum.inl ∘ Sum.inl) (fun j => .inr (j,())))).comp fields.withInput
 
--- The identity commitment is a test fixture. The verifier sees the
--- entire message, and the mask is unused.
-private def recursive {I : Inputs} (source : Interaction (Request I) "prover" "verifier" (Fin 1) Unit)
-    (give : Provider I Id) (d : Message) : Option Message := do
-  let .ok a := (normalize source).conceal (fun i => .inr (.atReply i)) (fun _ m _ => m) | none
-  let .ok g := a.recurse reveal | none
+-- Only the recursive test needs blinding inputs. With the identity
+-- commitment the verifier sees each reply and the randomness is unused.
+private inductive Mask : Inputs where
+  | atReply {p : Party} (i : Nat) : Mask p Message
+
+private abbrev Request (I : Inputs) : Inputs := fun q α => I q α ⊕ Mask q α
+
+private def agrees {I : Inputs} {p v : Party} (source : Interaction I p v (Fin 1) Unit)
+    (give : Provider I Id) (d : Message) (expected : Option Message) : Bool := Id.run do
+  let inner : Interaction (Request I) p v (Fin 1) Unit :=
+    source.mapActions (Move.layout (fun q => .inl q) id)
+  let .ok proof := inner |> recurse (fun i => .inr (.atReply i)) (fun _ m _ => m) (reveal p v)
+    | return false
   let supply : Provider (Request I) Id := fun {_ _} req => match req with
     | .inl q => give q
     | .inr (.atReply _) => some []
-  (runFlow (m := Id) g (fun op => op) supply (fun _ _ => ()) (fun _ => some d)) ()
+  let run := fun {J : Inputs} (g : Protocol J 1) (inputs : Provider J Id) =>
+    (runFlow (m := Id) g id inputs (fun _ _ => ()) (fun _ => some d)) ()
+  return run (source.mapActions Move.action) give == expected &&
+    run (normalize source) give == expected && run proof supply == expected
+
+namespace Sampling
+open Spot.Toy
+
+-- The first stage commits to a selection. The second narrows it to
+-- two bits. A missing challenge must suppress the verdict on all paths.
+private def source := Spot.spot Ask.work [inner, closing] select 8 fun _ => base
+private def give (coin : Option Message) : Provider Ask Id := fun {_ _} req => match req with
+  | .work => some ()
+  | .coin => coin
+
+#guard agrees source (give (some [false])) honest (some [true])
+#guard agrees source (give (some [false])) (false :: honest.tail) (some [false])
+#guard agrees source (give none) honest none
+
+end Sampling
 
 namespace Reads
 open ForcedReads
@@ -89,7 +109,7 @@ private def source := inner Toy.scheme passes (openingWords := 3)
 private def run (P : Execution.Strategy) : Option (Bool × Bool) := do
   let native ← passVerdict Toy.scheme passes P Toy.coin
   let ms ← (passTranscript Toy.scheme passes P Toy.coin).mapM id
-  let replay := normalize source
+  let replay := Normalize.schedule source
   return (native == [true], replay.decide ([] :: ms))
 
 private def honestProver := honestPasses Toy.scheme passes Toy.plan
@@ -103,8 +123,8 @@ private def give (plan : Witness) : Provider Ask Id := fun {_ _} req => match re
 
 -- Check the full route with a constant challenge tape. An unwritten
 -- block makes the prover abort, which must survive recursion.
-#guard recursive source (give Toy.plan) [] == some [true]
-#guard recursive source (give {Toy.plan with index := fun _ => 9}) [] == none
+#guard agrees source (give Toy.plan) [] (some [true])
+#guard agrees source (give {Toy.plan with index := fun _ => 9}) [] none
 
 end Reads
 
@@ -129,7 +149,7 @@ open Recursion.Evidence
 -- messages from the log recovers the original check for any prover.
 example (S : Scheme) (challengeBits sampleBits ticketBits openingBits : Nat)
     (d c x r y : Message) (h : Log) :
-    let replay := inner S challengeBits sampleBits ticketBits openingBits |> normalize
+    let replay := inner S challengeBits sampleBits ticketBits openingBits |> Normalize.schedule
     Accepted replay (fun _ => d) h →
     Recursion.Evidence.messages .raw replay.slots h = some [c,x,r,y] →
     c.length = challengeBits ∧ x.length = ticketBits ∧ r.length = sampleBits ∧
@@ -155,9 +175,9 @@ private def trial (i length : Nat) : Option Message := do
   let openingBits := 5184
   let source := inner Toy.scheme (challengeBits := 32) (sampleBits := 32) ticketBits openingBits
   guard (result == [true] && rows.length == length)
-  guard ((normalize source).decide [Toy.d,Toy.c1,ticket,sample,rows] == (length == openingBits))
+  guard ((Normalize.schedule source).decide [Toy.d,Toy.c1,ticket,sample,rows] == (length == openingBits))
   let framed := source |> interact bounded
-  let replay := normalize framed
+  let replay := Normalize.schedule framed
   let prefixMessages := [Toy.d, Toy.c1, pad ticketBits ticket, sample]
   guard (replay.decide (prefixMessages ++ [pad openingBits rows]))
   guard (!replay.decide (prefixMessages ++ [List.replicate (openingBits + 1) false]))
@@ -173,10 +193,11 @@ private def trial (i length : Nat) : Option Message := do
     let live := Interaction.live g (test Toy.scheme)
     let out := runFlow (m := Id) live (fun op => op) give (fun _ _ => ()) (fun _ => some Toy.d)
     guard (out () == some result)
-    guard (recursive (layout Toy.scheme ticketBits openingBits g) give Toy.d == some result)
+    guard (agrees (layout Toy.scheme ticketBits openingBits g) give Toy.d (some result))
     let tooSmall := g |> layout Toy.scheme ticketBits (openingBits := 4800) |> interact bounded
-    guard ((recursive tooSmall give Toy.d).isNone)
-  recursive framed give Toy.d
+    guard (agrees tooSmall give Toy.d none)
+  guard (agrees framed give Toy.d (some result))
+  return result
 
 #guard trial 0 (length := 4800) == some [true]
 #guard trial 2 (length := 5184) == some [true]
@@ -205,7 +226,7 @@ example {I : Inputs} {p v : Party} {α : Type} (req : I p α)
     let send := bounded (v := v) (.reply n req f)
     let check : Interaction I p v Unit Unit :=
       .letOp (.action (n := 1) (.compute fun args => [args 0 == y])) (fun _ => ()) (.ret Sum.inr)
-    (normalize (check.comp send)).decide [x] = true ↔ x.length = n+1 ∧ unpad x = some y := by
+    (Normalize.schedule (check.comp send)).decide [x] = true ↔ x.length = n+1 ∧ unpad x = some y := by
   intro send check
   let flag : Message := if (unpad x).isSome then [true] else []
   change ((true && ((x.length == n+1 && true) && true)) &&

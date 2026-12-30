@@ -273,7 +273,7 @@ private theorem good_total {ss : Layout I p v} (h : Good supply ss) (k : Nat) (x
     for every normalized two-party interaction. -/
 theorem TotalReplies.normalize {g : Interaction I p v (Fin n) Unit}
     (h : TotalReplies supply g) (inputs : Fin n → Message) :
-    Total supply (Rounds.normalize g).slots 0 (List.ofFn inputs) := by
+    Total supply (Rounds.Normalize.schedule g).slots 0 (List.ofFn inputs) := by
   apply good_total
   have ok := keep g h (fun i xs => xs[i.val]?.getD []) (fun _ => true) {next := n}
     (by simp [Good])

@@ -100,7 +100,7 @@ A dependency releases a message even when the function ignores its contents. In 
 For a two-party exchange, name the messages consumed by the check and write the check once. [Pearl+](../constructions/PearlPlus/Protocol.lean) labels the prover's replies `ticket` and `opening`. [Forced reads](../constructions/ForcedReads/Protocol.lean) labels each commitment, index, digest and opening. Pearl+ [projects its placed graph](../constructions/PearlPlus/Exchange.lean) for direct execution. Erasing placement with `expand Placed.body` gives the operations used by the deployed check and recursion.
 
 - `Interaction.live messages test` checks the replies in their native format.
-- `Interaction.fixed messages test includeRequest width` uses a public width per reply label. The additional arguments say where to get the private inputs and how many bits each slot holds.
+- `Interaction.fixed messages test width` assigns each reply label a public bit width. The graph keeps its original inputs.
 
 The graph fixes the dependencies in both cases. Every verifier challenge checks its specified width. For a fixed interaction, `mapActions Move.action` enforces the exact reply widths during live execution. [Normalization](#recursion) reserves the whole schedule. If the widths are public upper bounds, first apply `interact Move.bounded` to encode the length and check the delimiter. The [paired examples](../constructions/examples/Recursion.lean) test both interpretations. The memory and network attesters keep their own inputs.
 
@@ -219,7 +219,15 @@ The first commitment precedes both challenges. If the operand came from a reques
 * **Direct execution** uses `Move.map` for independent statements and `Move.scan` for steps that depend on a carry. Both take a public capacity. A map prepares an ordered list from earlier messages and runs one body per item. A scan computes its active count once before the first iteration. Only active iterations request answers. An inactive iteration keeps the carry and supplies the specified neutral output.
 * **[Normalization](protocols/proof/Normalize.lean)** reserves every possible reply and challenge. The prover fills an inactive reply with zeros up to its declared width without requesting a private input. The verifier checks the padding and issues every scheduled challenge on a complete run. Before each message arrives, `Normalized.project` uses the preceding messages to decide whether to keep it. The final decision checks both the padding and the active computation.
 
-To compose a fixed schedule, take `(normalize proof).graph` and run the whole period with `runFlow`. Local computations stay in the graph. For example, when sixteen prover replies use the same list of statements, the graph prepares the list once. The verifier reconstructs it independently from the received messages. Each active reply still requests its own private input. Each challenge still requests fresh bits.
+Choose how to run the [same inner graph](../constructions/examples/Recursion.lean).
+
+```lean
+let direct := inner.mapActions Move.action
+let fixed  := inner |> normalize
+let proof  := inner |> recurse blinding commit outer
+```
+
+`direct` follows the selected branch. `fixed` is a `Protocol` that runs every scheduled slot and checks the full transcript. `proof` is an `Except String (Protocol I n)`. Compilation rejects equal prover and verifier identities or an outer argument that fails the scope check. Run any resulting graph with `runFlow` or compose it into a period.
 
 Core runs `Protocol` directly. Some Flock proofs still refer to messages by number. For these proofs the [reference model](../evidence/Reference/Round.lean) represents a fixed sequence of turns as a `RoundList`. The [numbering function](../evidence/Reference/Schedule.lean) handles a subset of protocols. The [comparison theorem](../evidence/Proofs/Reference/Bridge.lean) identifies the runs when numbering succeeds.
 
@@ -247,17 +255,11 @@ The [normal protocol conditions](../security/README.md#normal-protocols) apply t
 
 Choose a single public graph and bounds for all supported private inputs. The [graph transformations](protocols/proof/Recursion.lean) take a two-party argument with one verdict. Its branches must be reproducible from earlier messages. A private choice can enter through a prover reply. Independent attesters stay outside the argument.
 
-```python
-fixed = normalize(inner)
-hidden = fixed.conceal(blinding, commit)
-proof = hidden.recurse(outer)
-whole = period(verifier, declaration, policy, proof, accounting)
-runFlow(whole, ...)
-```
+Both transforms use [`Normalize.schedule`](protocols/proof/Normalize.lean). It derives the ordered slots and final test from the graph. `normalize` wires each slot to the preceding messages. `recurse` needs the distinction between replies and challenges to decide which messages to commit. It uses those same slots before their roles are erased by compilation to party actions.
 
-Use `fixed.graph` in place of `proof` to test the padded argument on its own. Normalization reserves a position for each possible message and expands bounded loops. The standalone graph shares local expressions across replies. Concealment [compiles the normalized slots](protocols/proof/Recursion.lean) directly. A prover action reads the unsealed prefix and evaluates its slot on that prefix. [`prepareSlots_eq`](protocols/proof/Normalize.lean) justifies using lazy local bindings for the current prefix. Different replies can recompute local work. Account for prefix reads, rebuilding bindings and recomputation when estimating cost.
+Each reply reads the unsealed prefix. [`prepareSlots_eq`](protocols/proof/Normalize.lean) justifies sharing lazy local computations within that prefix. Different replies can recompute work. Include prefix reads and recomputation in any cost estimate.
 
-`conceal` replaces each prover reply the inner verifier would read with a commitment. Before releasing the next challenge the verifier waits for all preceding commitments. For reply number $i$, the prover privately requests blinding randomness $r_i$ and computes $d_i = \mathrm{commit}(i,m_i,r_i)$. Inactive replies also get fresh randomness. The construction supplies the commitment function and must justify its randomness, hiding and binding.
+Inside `recurse`, `conceal` replaces each prover reply the inner verifier would read with a commitment. Before releasing the next challenge the verifier waits for all preceding commitments. For reply number $i$, the prover privately requests blinding randomness $r_i$ and computes $d_i = \mathrm{commit}(i,m_i,r_i)$. Inactive replies also get fresh randomness. The construction supplies the commitment function and must justify its randomness, hiding and binding.
 
 The resulting graph exposes two groups of outputs and a check for the outer argument.
 

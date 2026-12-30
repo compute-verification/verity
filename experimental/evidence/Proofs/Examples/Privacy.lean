@@ -35,7 +35,7 @@ private def graph : Interaction Input "P" "V" (Fin 0) Unit :=
 private def mask : Commit := fun _ m r => List.zipWith Bool.xor m r
 
 private def a : Protocol.Concealed Input "P" "V" 0 :=
-  ((normalize graph).conceal .mask mask).toOption.get (by rfl)
+  ((Normalize.schedule graph).conceal .mask mask).toOption.get (by rfl)
 
 private def outer : Protocol.Outer Input := fun s w check =>
   .letOp (.action (n := s+w) ⟨"P",.none,fun _ xs => some [check (xs.take s) (xs.drop s)]⟩)
@@ -94,15 +94,15 @@ private def layout : Slots.Layout Input "P" "V" :=
    .reply 1 .secret active (fun x _ => some x),
    .challenge (.challenge,1) active]
 
-private theorem layout_eq : (normalize graph).slots = layout := by rfl
+private theorem layout_eq : (Normalize.schedule graph).slots = layout := by rfl
 
 private def tree (audit : Auditor) := Slots.schedule audit layout 0 (Slots.initial [])
 
-private theorem concealed : (normalize graph).conceal .mask mask = .ok a := by rfl
+private theorem concealed : (Normalize.schedule graph).conceal .mask mask = .ok a := by rfl
 private theorem composed : a.recurse outer = .ok protocol := by rfl
 
 private theorem total (x : Bool) :
-    Slots.Total (source x) (normalize graph).slots 0 [] := by
+    Slots.Total (source x) (Normalize.schedule graph).slots 0 [] := by
   have localRule : Slots.TotalReplies (source x) graph := by
     intro op mem
     simp [graph,Dataflow.step,Dataflow.actions_action,Dataflow.actions_cond,Dataflow.actions_ret,Dataflow.actions_rewire] at mem
@@ -110,7 +110,7 @@ private theorem total (x : Bool) :
   exact localRule.normalize Fin.elim0
 
 private theorem routed (audit : Auditor) (x : Bool) :
-    Slots.Routed a mask randomness audit (source x) (normalize graph).slots 0
+    Slots.Routed a mask randomness audit (source x) (Normalize.schedule graph).slots 0
       (Slots.initial []) [] [] (actual audit x) :=
   Slots.routed concealed audit Fin.elim0 (Slots.feeds put (source x) _)
 
@@ -196,12 +196,12 @@ private theorem report (audit : Auditor) (f : Supply Input) (st : Prefix a) :
   cases pub.mapM id <;> cases priv.mapM id <;> rfl
 
 private theorem restore_ok (x u v : Bool) (m n : Message) :
-    (normalize graph).openTranscript mask [[x ^^ u],m,[x ^^ v],n] [[x],[u],[x],[v]] =
+    (Normalize.schedule graph).openTranscript mask [[x ^^ u],m,[x ^^ v],n] [[x],[u],[x],[v]] =
       some [[x],m,[x],n] := by
   cases x <;> cases u <;> cases v <;> with_unfolding_all rfl
 
 private theorem verdict (x : Bool) (m n : Message) :
-    (normalize graph).decide [[x],m,[x],n] = ((m.length == 1) && (n.length == 1)) := by
+    (Normalize.schedule graph).decide [[x],m,[x],n] = ((m.length == 1) && (n.length == 1)) := by
   cases m with
   | nil => cases x <;> with_unfolding_all rfl
   | cons b bs =>
@@ -226,7 +226,7 @@ private def honest (x : Bool) (xs : List Message) :=
   ∃ b c : Bool, xs = [[x],[b],[x],[c]]
 
 private theorem generated (x : Bool) (xs : List Message)
-    (good : Slots.Generated (source x) (normalize graph).slots 0 [] xs) : honest x xs := by
+    (good : Slots.Generated (source x) (Normalize.schedule graph).slots 0 [] xs) : honest x xs := by
   rw [layout_eq,layout] at good
   match xs with
   | [] | [_] | [_,_] | [_,_,_] => simp [Slots.Generated] at good
@@ -244,17 +244,17 @@ private theorem generated (x : Bool) (xs : List Message)
 
 -- The active transcript really does contain one or two challenges.
 theorem challenge_count (x : Bool) (xs : List Message) (h : honest x xs) :
-    ((normalize graph).project xs).countP (fun e => e.1.isSome) =
+    ((Normalize.schedule graph).project xs).countP (fun e => e.1.isSome) =
       if x then 2 else 1 := by
   obtain ⟨b,c,rfl⟩ := h
   cases x <;> with_unfolding_all rfl
 
 private theorem perfect (x : Bool) (xs : List Message) (h : honest x xs) :
     (Normalize.replay graph Fin.elim0).run
-      ((normalize graph).project xs) = some ((fun _ => [true]),[]) := by
+      ((Normalize.schedule graph).project xs) = some ((fun _ => [true]),[]) := by
   obtain ⟨b,c,rfl⟩ := h
   have ok := (verdict x [b] [c]).trans (show _ = true from rfl)
-  have accepted := (Normalize.replay_iff graph _ ((normalize graph).canonical_of_decide _ ok)).mp ok
+  have accepted := (Normalize.replay_iff graph _ ((Normalize.schedule graph).canonical_of_decide _ ok)).mp ok
   have empty (f : Fin 0 → Message) : f = Fin.elim0 := by funext i; exact Fin.elim0 i
   rwa [empty (fun i => [[x],[b],[x],[c]][i.val]?.getD [])] at accepted
 
@@ -267,7 +267,7 @@ def simulate (audit : Auditor) :=
     [()].map (resume valid 1 reject accept audit h)
 
 private def joint (x : Bool) (r : Tape) (_ : Unit) :=
-  Slots.combined (normalize graph).slots (give x r) (source x)
+  Slots.combined (Normalize.schedule graph).slots (give x r) (source x)
 
 /-- Both challenges may be malformed or refused, and each can depend on
     everything delivered so far. The simulator never gets the private bit. -/
@@ -320,9 +320,9 @@ private def batchLayout : Slots.Layout Input "P" "V" :=
      if (xs[0]?.getD []).length == 1 then some x else none)]
 
 theorem same_batch (x : Bool) (cs : Nat → Option Message) :
-    Slots.stopAt (source x) cs (normalize batch).slots 0 0 [] =
+    Slots.stopAt (source x) cs (Normalize.schedule batch).slots 0 0 [] =
       if (cs 0).any (fun m => m.length == 1) then none else some 0 := by
-  rw [show (normalize batch).slots = batchLayout from rfl,batchLayout,Slots.stopAt]
+  rw [show (Normalize.schedule batch).slots = batchLayout from rfl,batchLayout,Slots.stopAt]
   cases h : cs 0 with
   | none => rfl
   | some m =>
@@ -330,7 +330,7 @@ theorem same_batch (x : Bool) (cs : Nat → Option Message) :
       simp [Slots.stopAt,Slots.answer,Slots.skips,Normalized.Slot.challenge?,source,ok,Move.sized]
 
 private def hiddenBatch : Protocol.Concealed Input "P" "V" 0 :=
-  ((normalize batch).conceal .mask mask).toOption.get (by rfl)
+  ((Normalize.schedule batch).conceal .mask mask).toOption.get (by rfl)
 
 /-- Even without total replies, both secrets have the same actual prefix
     law for every adaptive auditor. The final failure is visible. -/
@@ -341,7 +341,7 @@ theorem partial_batch (audit : Auditor) :
   apply (scripts_iff "V" hiddenBatch.body Fin.elim0 (prefixView hiddenBatch) Prod.fst
     (fun _ => rfl) (tapes randomness 2) give (fun _ => True)).mpr _ audit
   intro cs
-  have built : (normalize batch).conceal .mask mask = .ok hiddenBatch := rfl
+  have built : (Normalize.schedule batch).conceal .mask mask = .ok hiddenBatch := rfl
   have eq := Slots.stopping_iff built Fin.elim0 [()] randomness (by decide) (fun _ : Bool => True)
     (fun x _ => source x) (fun x _ => give x) (fun x _ _ _ => Slots.feeds put (source x) _)
     (by
@@ -367,7 +367,7 @@ private def withheld (x : Bool) : Supply Input := fun i {_ _} q =>
 private def missing (x : Bool) := Slots.prefixSupply (withheld x) blind
 
 theorem missing_stop (x : Bool) :
-    Slots.stopAt (withheld x) (fun _ => some [true]) (normalize graph).slots 0 0 [] =
+    Slots.stopAt (withheld x) (fun _ => some [true]) (Normalize.schedule graph).slots 0 0 [] =
       if x then some 1 else none := by
   cases x <;> rfl
 
@@ -461,7 +461,7 @@ theorem replay {X Y : Type} (g : Dataflow (Instruction Op WireFn) X Y) (args : X
   cases op
   exact Normalize.replay_challenged_eq _ _ _ _ _
 
-theorem total (x : Bool) : Slots.Total (source x) (normalize inner).slots 0 [] := by
+theorem total (x : Bool) : Slots.Total (source x) (Normalize.schedule inner).slots 0 [] := by
   have init : Slots.TotalReplies (source x) load := by
     simp [Slots.TotalReplies,load,Dataflow.actions_action,Dataflow.actions_ret,Slots.TotalMove,source,Move.sized]
   have last : Slots.TotalReplies (source x) done := by
@@ -473,7 +473,7 @@ theorem total (x : Bool) : Slots.Total (source x) (normalize inner).slots 0 [] :
     exact Slots.TotalReplies.challenged _ _ _ _ (fun _ => rfl)
   exact ((init.comp body).comp last).normalize Fin.elim0
 
-private def hidden := ((normalize inner).conceal .mask mask).toOption.get (by rfl)
+private def hidden := ((Normalize.schedule inner).conceal .mask mask).toOption.get (by rfl)
 
 -- With zero masks the first commitment fixes the operand. Changing
 -- both the response and its commitment still fails the inner check.
@@ -483,13 +483,13 @@ private def hidden := ((normalize inner).conceal .mask mask).toOption.get (by rf
   hidden.check s w && !hidden.check (s.set 4 [true]) (w.set 4 [true])
 
 theorem private_echo (audit : Auditor) (x : Bool) :
-    let ss := (normalize inner).slots
+    let ss := (Normalize.schedule inner).slots
     let rs := tapes randomness (Slots.depth ss)
     Close (fun _ => True) 0
       (rs.map fun r => prefixView hidden
         (run "V" hidden.body audit (give x r) (start Fin.elim0)))
       (rs.map (sample mask (Slots.schedule audit ss 0 (Slots.initial [])))) := by
-  have built : (normalize inner).conceal .mask mask = .ok hidden := rfl
+  have built : (Normalize.schedule inner).conceal .mask mask = .ok hidden := rfl
   refine Slots.private_conceal (randomness := randomness) (δ := 0) built audit Fin.elim0 put (total x)
     (Slots.statistical _ _ _ ?_)
   intro w hw
@@ -567,7 +567,7 @@ namespace Opaque
 private def inner : Interaction Input "P" "V" (Fin 0) Unit :=
   .letOp (.action (n := 0) (.reply 1 .secret fun x _ => some x)) Fin.elim0 (.ret Sum.inr)
 
-private def hidden := ((normalize inner).conceal .mask mask).toOption.get (by rfl)
+private def hidden := ((Normalize.schedule inner).conceal .mask mask).toOption.get (by rfl)
 
 private def silent : Protocol.Outer Input := fun s _ _ =>
   .letOp (.action (n := s) ⟨"P",.none,fun _ _ => none⟩) Sum.inl <|
@@ -583,8 +583,8 @@ theorem same_view (audit : Auditor) (x : Bool) (r : Message) :
   cases x <;> with_unfolding_all rfl
 
 theorem different_stop (cs : Nat → Option Message) :
-    Slots.stopAt (provider true) cs (normalize inner).slots 0 0 [] = none ∧
-    Slots.stopAt (provider false) cs (normalize inner).slots 0 0 [] = some 0 :=
+    Slots.stopAt (provider true) cs (Normalize.schedule inner).slots 0 0 [] = none ∧
+    Slots.stopAt (provider false) cs (Normalize.schedule inner).slots 0 0 [] = some 0 :=
   ⟨rfl,rfl⟩
 
 end Opaque

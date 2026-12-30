@@ -167,7 +167,7 @@ private def prepare (g : RoundList Data) {s} (h : VerifierRounds g "V" s) :=
   conceal "P" "V" g h (fun _ => .bit) commit
 
 private def reveal (g : RoundList Data) {s} (h : VerifierRounds g "V" s) :=
-  (prepare g h).bind fun a => recurse a (disclose "P" "V")
+  (prepare g h).bind fun a => recurseList a (disclose "P" "V")
 
 #guard
   (reveal guess issued).toOption.any fun g =>
@@ -178,8 +178,8 @@ private def reveal (g : RoundList Data) {s} (h : VerifierRounds g "V" s) :=
 
 -- The verifier can neither read the raw openings directly nor drop the statement.
 #guard (prepare guess issued).toOption.any fun a =>
-  !(recurse a (fun _ s raw _ => [verdict "V" (s ++ raw) fun _ => true])).toOption.isSome &&
-  !(recurse a (fun _ _ _ _ => [verdict "V" [] fun _ => true])).toOption.isSome
+  !(recurseList a (fun _ s raw _ => [verdict "V" (s ++ raw) fun _ => true])).toOption.isSome &&
+  !(recurseList a (fun _ _ _ _ => [verdict "V" [] fun _ => true])).toOption.isSome
 
 -- The verdict is the first reader of both replies. Recursion must
 -- nevertheless receive both commitments before issuing the first bit.
@@ -225,7 +225,7 @@ private theorem innerIssued : VerifierRounds inner "V" [(.bit,1)] :=
 
 private def nested (swap : Bool) : Except String (RoundList Data) := do
   let a ← prepare inner innerIssued
-  recurse a fun next statement raw check =>
+  recurseList a fun next statement raw check =>
     [challenge "V" statement (.bit,1),
      ⟨"P",raw ++ [next],.none,fun _ xs => some xs.flatten,false⟩,
      verdict "V" (statement ++ [next,next+1]) fun xs =>

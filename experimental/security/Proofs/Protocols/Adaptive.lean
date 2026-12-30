@@ -63,14 +63,14 @@ variable {I : Inputs} {p v : Party} {n : Nat}
 
 /-- A canonical opening of the delivered statement plus perfect source
     completeness suffices. The verifier may choose every challenge. -/
-theorem ready_of_replay (built : (normalize source).conceal key commit = .ok a)
+theorem ready_of_replay (built : (Normalize.schedule source).conceal key commit = .ok a)
     {state : Prefix a} {s w xs : List Message}
     (pub : (prefixView a state).2 = some s)
     (priv : (List.ofFn (state.1 ∘ Sum.inr)).mapM id = some w)
-    (opened : (normalize source).openTranscript commit s w = some xs)
-    (canonical : (normalize source).canonical xs = true)
+    (opened : (Normalize.schedule source).openTranscript commit s w = some xs)
+    (canonical : (Normalize.schedule source).canonical xs = true)
     (accepted : (Normalize.replay source (fun i => xs[i.val]?.getD [])).run
-      ((normalize source).project xs) = some ((fun _ => [true]),[])) :
+      ((Normalize.schedule source).project xs) = some ((fun _ => [true]),[])) :
     ready a state :=
   ⟨s,w,pub,priv,(relation_iff source commit s w built).mpr ⟨xs,opened,canonical,accepted⟩⟩
 
@@ -108,7 +108,7 @@ theorem resume_close {A T : Type} {ts : List T} {tests : (View → Bool) → Pro
     hypothesis. ZK is needed only for well-formed, true statements and
     must preserve the auditor's prior state. -/
 theorem private_adaptive {A X T : Type} {outer : Protocol.Outer I} {g : Protocol I n}
-    (concealed : (normalize source).conceal key commit = .ok a)
+    (concealed : (Normalize.schedule source).conceal key commit = .ok a)
     (built : a.recurse outer = .ok g)
     (auditor : A → Auditor) (supported : X → Prop) (inputs : Fin n → Message)
     (randomness : List Message) (d : Nat) (ts : List T)
@@ -122,7 +122,7 @@ theorem private_adaptive {A X T : Type} {outer : Protocol.Outer I} {g : Protocol
     (hides : ∀ i, Hiding commit randomness δ single early d (tree i))
     (perfect : ∀ x, supported x → ∀ xs, honest x xs →
       (Normalize.replay source (fun i => xs[i.val]?.getD [])).run
-        ((normalize source).project xs) = some ((fun _ => [true]),[])) :
+        ((Normalize.schedule source).project xs) = some ((fun _ => [true]),[])) :
     let rs := tapes randomness d
     let before := fun i x r => run v a.body (auditor i) (first x r) (start inputs)
     let after := fun i x r t => (run v (outer a.publicSize a.privateSize a.check)
@@ -137,8 +137,8 @@ theorem private_adaptive {A X T : Type} {outer : Protocol.Outer I} {g : Protocol
     (∀ i x, supported x → ∀ r ∈ rs, ∀ s, (prefixView a (before i x r)).2 = some s →
       valid s = true → ∃ w xs,
         (List.ofFn ((before i x r).1 ∘ Sum.inr)).mapM id = some w ∧
-        (normalize source).openTranscript commit s w = some xs ∧
-        (normalize source).canonical xs = true ∧ honest x xs) →
+        (Normalize.schedule source).openTranscript commit s w = some xs ∧
+        (Normalize.schedule source).canonical xs = true ∧ honest x xs) →
     (∀ i x, supported x → ∀ r ∈ rs, ∀ s, (prefixView a (before i x r)).2 = some s →
       valid s = true → ready a (before i x r) →
       Close tests ε (ts.map (after i x r)) (ts.map (zkSim i (before i x r).2.2 s))) →

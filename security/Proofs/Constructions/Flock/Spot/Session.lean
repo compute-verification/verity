@@ -90,34 +90,17 @@ theorem stageKinds_some : ∀ ss : List (Stage I v X), (stageKinds ss).countP Op
   | ⟨_, none⟩ :: rest => by simp [stageKinds, stageKinds_some rest]
   | ⟨_, some _⟩ :: rest => by simp [stageKinds, stageKinds_some rest]
 
-theorem kinds_stages (witness : I p X) : ∀ (ss : List (Stage I v X)) (i : Nat) (latest : Fin i),
-    kinds (Constructions.Spot.stages witness ss i latest) = stageKinds ss
-  | [], _, _ => rfl
-  | ⟨c, none⟩ :: rest, i, latest => by
-    show kinds (Dataflow.step (.challenge c) #v[latest] (Constructions.Spot.stages witness rest (i + 1) (Fin.last i))) = _
-    unfold Dataflow.step
-    rw [kinds_challenge, kinds_rewire, kinds_stages witness rest]
-    rfl
-  | ⟨c, some r⟩ :: rest, i, latest => by
-    show kinds (Dataflow.step (.challenge c) #v[latest] <|
-      Dataflow.step (.reply r.width witness fun x xs => r.message x (List.ofFn xs)) (Constructions.Spot.wires (i + 1)) <|
-        Constructions.Spot.stages witness rest (i + 1 + 1) (Fin.last (i + 1))) = _
-    unfold Dataflow.step
-    rw [kinds_challenge, kinds_rewire, kinds_reply, kinds_rewire, kinds_stages witness rest]
-    rfl
-
 /-- **The turns of SPOT over Flock's session**: the stages' turns, then Flock's turns once for each of the `n`
 copies of the argument. -/
 theorem kinds_spot_stages (witness : Ask "prover" Wit) (ss : List (Stage Ask "verifier" Wit))
     (select : List Message → Option (List Message)) (widths : Nat → Nat) (turns : List Turn)
     (check : List Message → Bool) (n : Nat) :
-    kinds (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check) =
+    (Normalize.schedule (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).slots.map
+        Normalized.Slot.challenge? =
       stageKinds ss ++ (List.replicate n (kindsOf 0 turns)).flatten := by
+  have views := congrArg (List.map Prod.fst) (views_spot witness ss select widths turns check n)
   rw [← flatMap_const]
-  simp only [Constructions.Spot.spot, checkStatements, Move.map, Move.enabled, Dataflow.scan, Dataflow.atom,
-    kinds_comp, kinds_rewire, kinds_compute, kinds_cond, kinds_loop, kinds_ret,
-    kinds_local, moves, List.append_nil, kinds_stages]
-  rw [kinds_movesWired widths check turns 0]
+  simpa [List.map_flatMap, Function.comp_def, view] using views
 
 /-- The deliveries before a turn that is delivered `xs` are as many as the replies among the turns before it. -/
 theorem slots_count (xs : List Message) : ∀ (turns : List Turn) (start : Nat),
@@ -229,15 +212,15 @@ one, its padded transcript is the head's challenges and `headReply`, then each c
 theorem session_run (witness : Ask "prover" Wit) (ss : List (Stage Ask "verifier" Wit))
     (select : List Message → Option (List Message)) (widths : Nat → Nat) (turns : List Turn)
     (check : List Message → Bool) (n : Nat) {g : Protocol Ask 1}
-    (prepared : (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).graph = .ok g)
+    (prepared : normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check) = g)
     (τ : Strategy) (d : Message) (heads : List Message) (full : heads.length = ss.length)
     (coin : Nat → Nat → Option Message)
     (yes : ((play (τ.answers "prover" (tapeOf heads (coinTurns turns) coin) g fun _ => some d) g
       fun _ => some d).run []).1 () = some [true]) :
     ∃ xs : List Message,
-      (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).canonical (d :: xs) =
+      (Normalize.schedule (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).canonical (d :: xs) =
         true ∧
-      (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).decide (d :: xs) =
+      (Normalize.schedule (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).decide (d :: xs) =
         true ∧
       xs.take (stageKinds ss).length =
         headMessages (stageKinds ss) (fun k => heads[k]?.getD []) (headReply g d τ heads) ∧

@@ -207,7 +207,7 @@ open Classical in
 theorem leaves (witness : Ask "prover" Wit) (ss : List (Stage Ask "verifier" Wit))
     (select : List Message → Option (List Message)) (widths : ℕ → ℕ) (turns : List Turn)
     (check : List Message → Bool) (n : ℕ) {g : Protocol Ask 1}
-    (prepared : (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).graph = .ok g)
+    (prepared : normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check) = g)
     (τ : Strategy) (d : Message) (msg : C → Message) {dz : Design C B} {coins : List (List C)}
     (full : coins.length = ss.length) (S : Statements F K commit eval C)
     (requests : Requests dz S coins select d (fun cs => headMessages (stageKinds ss)
@@ -285,7 +285,7 @@ theorem spot_flock [Fintype Q] (coverage : Constructions.Spot.Coverage dz K.kid 
     (refined : Refined dz K coins.length) (witness : Ask "prover" Wit) (ss : List (Stage Ask "verifier" Wit))
     (select : List Message → Option (List Message)) (widths : ℕ → ℕ) (turns : List Turn)
     (check : List Message → Bool) (n : ℕ) {g : Protocol Ask 1}
-    (prepared : (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).graph = .ok g)
+    (prepared : normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check) = g)
     (τ : Strategy) (d : Message) (msg : C → Message) (full : coins.length = ss.length)
     (S : Statements F K commit eval C) (total : S.Total dz coins)
     (requests : Requests dz S coins select d (fun cs => headMessages (stageKinds ss)

@@ -160,7 +160,7 @@ private def answer : Provider Data (Except String) :=
 theorem independent_abort :
     ((runFlow independent Move.action answer (fun _ _ => pure ()) Fin.elim0).map
       (fun out => out ())) = .ok (some [true]) ∧
-    (let g := (normalize independent).graph.toOption.get (by rfl)
+    (let g := normalize independent
      (runFlow g id answer (fun _ _ => pure ()) Fin.elim0).map (fun out => out ())) = .ok none :=
   by with_unfolding_all exact ⟨rfl,rfl⟩
 
@@ -174,7 +174,7 @@ private def src : Interaction Data "P" "V" (Fin 1) Unit :=
     (.letOp (.action (n := 0) (.challenge (.bit,1))) Fin.elim0 (.ret fun _ => .inr ()))
     (.letOp (.action (n := 0) (.challenge (.bit,1))) Fin.elim0 (.ret fun _ => .inr ()))
     (.ret fun _ => .inr 0)
-private def a := normalize src
+private def a := Normalize.schedule src
 
 -- A malformed selector disables the live branch. Both padded
 -- challenges still run and the verifier explicitly rejects.
@@ -182,9 +182,8 @@ theorem malformed_selector :
     let give : Provider Data Id := fun {_ _} req => match req with
       | .bit => some [true]
     let live := runFlow src Move.action give (fun _ _ => pure ()) (fun _ => some [])
-    let padded := a.graph.toOption.map fun g =>
-      (runFlow g id give (fun _ _ => pure ()) (fun _ => some [])).run ()
-    live.run () = none ∧ padded = some (some [false]) := by
+    let padded := runFlow a.graph id give (fun _ _ => pure ()) (fun _ => some [])
+    live.run () = none ∧ padded.run () = some [false] := by
   with_unfolding_all exact ⟨rfl,rfl⟩
 
 private abbrev W := Bool × Bool
@@ -232,7 +231,7 @@ theorem uniform (b : Bool) : PublicCoins runs 1 (a.selected 1 0 (msgs b) side)
 -- On the false arm the first challenge is padding. A prover can
 -- still see it and abort when it is zero. Always substituting zero
 -- for unused challenges would lose every accepting transcript.
-private def withReply := normalize (Verity.Dataflow.comp (.letOp (.action (n := 0) (.reply 1 .bit fun x _ => some x)) Fin.elim0 (.ret fun _ => .inr ())) src.withInput)
+private def withReply := Normalize.schedule (Verity.Dataflow.comp (.letOp (.action (n := 0) (.reply 1 .bit fun x _ => some x)) Fin.elim0 (.ret fun _ => .inr ())) src.withInput)
 
 private def respond (xs : List Message) : Option Message :=
   if xs[1]? == some [true] then some [true] else none

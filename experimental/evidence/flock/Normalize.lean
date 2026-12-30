@@ -1,4 +1,4 @@
-import evidence.Constructions.Flock.Session
+import constructions.Flock.Session
 import evidence.Constructions.Subset
 import Fixture
 import verity.protocols.proof.SPOT
@@ -132,7 +132,7 @@ def main (args : List String) : IO Unit := do
   let root := ofBytes (_root_.Flock.Sha512.hash pub)
   let n := answers.size
   let graph := exampleGraph setting root rows
-  let fixed := normalize graph
+  let fixed := Normalize.schedule graph
   let rounds := fixed.slots.length + 1
   let sent := #[some root,some [true,true,false,true],some (childRoot rows (design.stageOne 11)),some (second sample)] ++ answers
   let challengeWidths := fixed.challenges.map Prod.snd
@@ -142,7 +142,7 @@ def main (args : List String) : IO Unit := do
   let out ← IO.ofExcept (runFlow graph Move.action (Playback.provider sent) (fun _ _ => pure ()) Fin.elim0)
   Playback.need (out () == some [true]) "direct Flock verdict"
   IO.eprintln s!"Direct SPOT over Flock passed, {n} Flock messages"
-  let .ok scheduled := fixed.graph | throw (IO.userError "normalized graph")
+  let scheduled := fixed.graph
   let checked ← IO.ofExcept (runFlow scheduled (fun op => op) (Playback.provider sent)
     (fun _ _ => throw "unresolved branch") Fin.elim0)
   Playback.need (checked () == some [true]) "normalized graph verdict"
@@ -162,7 +162,7 @@ def main (args : List String) : IO Unit := do
     (fun request => IO.ofExcept (Playback.provider provided request)) Fin.elim0
   Playback.need (separate () == result ()) "separate recursive parties"
   IO.eprintln "Separate prover and verifier agreed with transparent recursion"
-  let .ok transcript := fixed.transcript | throw (IO.userError "normalized transcript")
+  let transcript := fixed.transcript
   let messages ← IO.ofExcept (runFlow transcript id (Playback.provider sent)
     (fun _ _ => throw "unresolved branch") Fin.elim0)
   let h := Array.ofFn messages

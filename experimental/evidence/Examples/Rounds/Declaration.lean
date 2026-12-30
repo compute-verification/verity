@@ -126,13 +126,11 @@ private def argument : Graph (Fin 0) Unit :=
       [policy (xs 0) && xs 1 == [true] && xs 2 == [true]]))
     (fun i => match i.val with | 0 => .inl 0 | 1 => .inl 1 | _ => .inr 0) (.ret Sum.inr)
 
-private def fixed := normalize argument
-def padded : RoundList Input := fixed.protocol
+def padded : RoundList Input := (Normalize.schedule argument).protocol
 
 -- Transparent openings exercise the recursion interface only.
-private def wrapped : Except String (Rounds.Protocol Input 0) := do
-  let a ← fixed.conceal .blind (fun _ m _ => m)
-  a.recurse (discloseGraph "P" "V")
+private def wrapped : Except String (Rounds.Protocol Input 0) :=
+  argument |> recurse Input.blind (fun _ m _ => m) (discloseGraph "P" "V")
 
 private def paired := finish start fun xs =>
   xs.head?.any (fun d => d.length == 12 && Compute.sufficient (design true d) target) &&

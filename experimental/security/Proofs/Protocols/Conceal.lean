@@ -23,8 +23,8 @@ theorem check_graph {a : Normalized I p v n} {blinding : Nat → I p Message}
     then consumes precisely the active messages of the original graph. -/
 theorem relation_iff (g : Interaction I p v (Fin n) Unit) (c : Commit) (s w : List Message)
     {blinding : Nat → I p Message} {b : Protocol.Concealed I p v n}
-    (built : (normalize g).conceal blinding c = .ok b) :
-    let a := normalize g
+    (built : (Normalize.schedule g).conceal blinding c = .ok b) :
+    let a := Normalize.schedule g
     b.check s w = true ↔
       ∃ xs, a.openTranscript c s w = some xs ∧ a.canonical xs = true ∧
         (Normalize.replay g (fun i => xs[i.val]?.getD [])).run (a.project xs) =
@@ -50,14 +50,14 @@ open Verity
     alone need not supply an efficient strategy of this kind. -/
 theorem sound_conceal {source : Interaction I p v (Fin n) Unit}
     {blinding : Nat → I p Message} {a : Protocol.Concealed I p v n}
-    (built : (normalize source).conceal blinding commit = .ok a)
+    (built : (Normalize.schedule source).conceal blinding commit = .ok a)
     (inputs : Fin n → Message) (samples : Nat → List Message)
     (available : ∀ w, samples w ≠ [])
     (reply : List Message → Option Message)
     (accept : Normalized.Tape → Prop) (statement : Normalized.Tape → List Message)
     (extract : Normalized.Tape → Option (List Message))
     (outerError onlineError innerError : Nat) :
-    let b := normalize source
+    let b := Normalize.schedule source
     let ts := Normalized.tapes samples b.slots
     let args := List.ofFn inputs
     let checked := fun rs w => extract rs = some w ∧ a.check (statement rs) w = true

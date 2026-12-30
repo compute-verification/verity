@@ -53,7 +53,7 @@ def schedule (g : Interaction I p v (Fin n) Unit) (send : Round I â†’ Resume R â
     (done : Resume R) : Resume R :=
   g.foldActions (move send) prepare (fun _ => branch) (fun i xs => xs[i.val]?.getD [])
     (fun _ => true) n fun _ count =>
-      send (verdict v (List.range count) (normalize g).decide) done
+      send (verdict v (List.range count) (Normalize.schedule g).decide) done
 
 end Fixed
 

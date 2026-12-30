@@ -66,102 +66,6 @@ def restore {S : Type 1} (isChallenge : S → Bool) (seen : Nat → Bool) (commi
 
 end Recursion
 
-namespace Normalized
-private abbrev Body (I : Inputs) (X R : Type) := Dataflow (Instruction (Action I) WireFn) X R
-
--- The continuation receives the enlarged scope, the result wires and
--- the transcript. Local bindings never occupy a transcript position.
-private abbrev Next (I : Inputs) (X B R : Type) :=
-  ∀ {Z : Type}, (X → Z) → (B → Z) → List Z → Except String (Body I Z R)
-
-private def localWork {K : Type} (f : WireFn n K) : WireFn (n+1) K := fun xs =>
-  if xs 0 == [true] then f (xs ∘ Fin.succ)
-  else .pure fun _ => []
-
-private def padded {α : Type} (width : Nat) (req : I p α)
-    (f : α → (Fin n → Message) → Option Message) (prior : Nat) :
-    Action I ((n+1)+prior) :=
-  .ofFn p (.whenActive req fun xs => xs.head? == some [true]) fun x xs =>
-    match x with
-    | none => some (List.replicate width false)
-    | some a => (f a fun j => xs (Fin.castAdd prior j.succ)).bind (Move.sized width)
-
--- Emit each copy directly into the growing scope. Repeatedly rewiring an
--- already expanded scan makes large fixed schedules expensive to construct.
-private abbrev Emit (I : Inputs) (A B R : Type) :=
-  ∀ {X : Type}, (A → X) → X → List X → Next I X B R → Except String (Body I X R)
-
-private def copies {S A B R : Type} : {m : Nat} →
-    (Fin m → Emit I (S ⊕ A) (S ⊕ B) R) → Emit I (Dataflow.Batch S m A) (Dataflow.Batch S m B) R
-  | 0, _, _, input, _, past, done =>
-    done id (Sum.elim (input ∘ Sum.inl) fun z => Fin.elim0 z.1) past
-  | _+1, body, _, input, active, past, done =>
-    body 0 (input ∘ Sum.map id (fun a => (0,a))) active past fun left first h =>
-      copies (fun i => body i.succ)
-        (Sum.elim (first ∘ Sum.inl) fun (i,a) => left (input (.inr (i.succ,a))))
-        (left active) h fun right tail h' =>
-          done (right ∘ left) (Sum.elim (tail ∘ Sum.inl) fun (i,b) =>
-            match i with
-            | ⟨0,_⟩ => right (first (.inr b))
-            | ⟨j+1,hj⟩ => tail (.inr (⟨j,Nat.lt_of_succ_lt_succ hj⟩,b))) h'
-
-private def compile {A B X R : Type} (g : Interaction I p v A B) (env : A → X)
-    (active : X) (history : List X) (done : Next I X B R) : Except String (Body I X R) := do
-  match g with
-  | .ret refs => done id (env ∘ refs) history
-  | .letOp (.action op) args rest =>
-    let extend := Sum.elim (Sum.inl ∘ env) (fun _ : Unit => Sum.inr ())
-    let resume := fun h => compile rest extend (.inl active) h
-      (fun lift => done (lift ∘ Sum.inl))
-    let inputs := Fin.cases active (env ∘ args)
-    let past := history.map (Sum.inl (β := Unit))
-    match op with
-    | .compute f =>
-      return .letOp (.compute (localWork (Normalize.single f))) inputs (← resume past)
-    | .reply w req f =>
-      return .letOp (.action (padded w req f history.length)) (Fin.addCases inputs history.get)
-        (← resume (past ++ [.inr ()]))
-    | .challenge slot =>
-      return .letOp (.action ⟨v,.ask slot.1,fun bits _ => Move.sized slot.2 bits⟩) history.get
-        (← resume (past ++ [.inr ()]))
-  | .letOp (.compute f) args rest =>
-    let next ← compile rest (Sum.map env id) (.inl active) (history.map Sum.inl)
-      (fun lift => done (lift ∘ Sum.inl))
-    return .letOp (.compute (localWork f)) (Fin.cases active (env ∘ args)) next
-  | @Dataflow.cond _ _ _ k b yes no rest =>
-    let flags : WireFn 2 Bool := fun xs => .pure fun bit => [xs 0 == [true] && xs 1 == [bit]]
-    let select : WireFn ((k+k)+1) (Fin k) := fun xs =>
-      .pure fun i => if xs 0 == [true] then xs (Fin.castAdd k i).succ else xs (Fin.natAdd k i).succ
-    let next ← compile yes (Sum.inl ∘ env) (.inr true) (history.map Sum.inl) fun left t taken =>
-      compile no (left ∘ Sum.inl ∘ env) (left (.inr false)) taken fun right f both => do
-        let lift := right ∘ left ∘ Sum.inl
-        let suffix ← compile rest (Sum.map (lift ∘ env) id) (.inl (lift active))
-          (both.map Sum.inl) (fun r => done (r ∘ Sum.inl ∘ lift))
-        return .letOp (.compute select) (Fin.cases (lift (env b)) (Fin.addCases (right ∘ t) f)) suffix
-    return .letOp (.compute flags) #v[active,env b].get next
-  | .loop body args rest =>
-    copies (fun i => compile (body i)) (env ∘ args) active history fun lift refs h =>
-      compile rest (Sum.elim (lift ∘ env) refs) (lift active) h (fun f => done (f ∘ lift))
-
-/-- Return the messages for the final check. The original statement
-    is wired separately. Local expressions are not transcript entries. -/
-def transcript (a : Normalized I p v n) :
-    Except String (Dataflow (Instruction (Action I) WireFn) (Fin n) (Fin a.slots.length)) := do
-  let body ← compile a.source Sum.inl (.inr ()) ((List.finRange n).map Sum.inl)
-    fun _ _ messages =>
-      if h : a.slots.length = (messages.drop n).length then
-        .ok (.ret ((messages.drop n).get ∘ Fin.cast h))
-      else .error "inconsistent normalized transcript width"
-  return .letOp (.compute (n := 0) (fun _ => .pure fun _ => [true])) Fin.elim0 body
-
-/-- Both arms reserve messages. The verifier checks the full transcript,
-    including padding. -/
-def graph (a : Normalized I p v n) : Except String (Protocol I n) := do
-  return Verity.Dataflow.comp (.letOp (.action (n := n + a.slots.length) (.test v a.decide))
-    (Fin.addCases Sum.inl Sum.inr) (.ret Sum.inr)) (← a.transcript).withInput
-
-end Normalized
-
 namespace Protocol
 
 /-- Only these outputs can become inputs of the outer argument. -/
@@ -205,18 +109,14 @@ def routeSlots (blinding : Nat → I p Message) (commit : Recursion.Commit) (s w
         .ok (.ret (Sum.elim (a.statement.get ∘ Fin.cast hs) (a.witness.get ∘ Fin.cast hw)))
       else .error "inconsistent opening count"
     else .error "inconsistent statement width"
-  | .challenge slot _ :: ss, k, _, a => do
+  | slot@(.challenge ..) :: ss, k, _, a => do
     let next ← routeSlots blinding commit s w ss k a.challenge
-    return .letOp (.action ⟨v,.ask slot.1,fun bits _ => Move.sized slot.2 bits⟩) a.pending.get next
-  | .reply width req active f :: ss, k, _, a => do
+    return .letOp (.action slot.action) a.pending.get next
+  | slot@(.reply ..) :: ss, k, _, a => do
     let next ← routeSlots blinding commit s w ss (k+1) a.reply
-    let send : Action I a.history.length := ⟨p,.whenActive req active,fun x xs =>
-      match x with
-      | none => some (List.replicate width false)
-      | some y => (f y xs).bind (Move.sized width)⟩
     let sample : Action I 1 := ⟨p,.ask (blinding k),fun x _ => some x⟩
     let bindReply : Action I 2 := .ofFn p .none fun _ xs => some (commit k (xs 0) (xs 1))
-    return .letOp (.action send) a.history.get <|
+    return .letOp (.action slot.action) a.history.get <|
       .letOp (.action sample) (fun _ => .inr ()) <|
         .letOp (.action bindReply) #v[Sum.inl (.inr ()), .inr ()].get next
 
@@ -301,4 +201,12 @@ def Concealed.recurse (a : Concealed I p v n) (outer : Outer I) : Except String 
   return proof.comp a.body
 
 end Protocol
+
+/-- Compile the inner graph with commitments and a scoped outer argument.
+    Conceal before lowering the slots to ordinary party actions. -/
+def recurse (blinding : Nat → I p Message) (commit : Recursion.Commit) (outer : Protocol.Outer I)
+    (source : Interaction I p v (Fin n) Unit) : Except String (Protocol I n) := do
+  let hidden ← (Normalize.schedule source).conceal blinding commit
+  hidden.recurse outer
+
 end Rounds

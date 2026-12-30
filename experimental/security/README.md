@@ -196,7 +196,7 @@ For a deterministic prover, compare the two results directly. With random tapes,
 
 #### From full zero knowledge back to the source
 
-[**`private_stopping_iff`**](Proofs/Protocols/Stopping.lean) proves the equivalence for Core’s actual `normalize → conceal → recurse` execution. Work backwards through these lemmas. Each row removes one part of the experiment.
+[**`private_stopping_iff`**](Proofs/Protocols/Stopping.lean) proves the equivalence for the graph returned by `inner |> recurse blinding commit outer`. Work backwards through these lemmas. Each row removes one part of the experiment.
 
 | Step | What remains to prove | Why the reduction works |
 |---|---|---|
@@ -223,14 +223,16 @@ This explains why a condition on uncompiled source syntax alone cannot character
 
 #### How the local proofs compose
 
+The table follows the intermediate values inside `recurse`. Both `normalize inner` and `recurse blinding commit outer inner` derive the same schedule. [`Normalize.graph_iff`](Proofs/Protocols/Normalize.lean) applies to the fixed graph. [`transfer_recurse`](Proofs/Protocols/Transfer.lean) applies to the recursive graph and charges the errors for obtaining a checked opening and relating it to the original replies.
+
 Start with the [two-node example](../evidence/Proofs/Examples/Privacy.lean) and the [interaction rule](../verity/README.md#from-a-computation-to-an-interaction). Follow one of two independent arguments through the same program.
 
 | Program | Availability and privacy | Acceptance |
 |---|---|---|
 | One operation | [`TotalMove`](Properties/Slots.lean) checks the provider and width on every input. A challenged computation needs a live send request. | [`replay_challenged_eq`](Proofs/Protocols/Normalize.lean) reads the expected challenge and response, checks both widths and verifies the response. |
 | `interact rule g` | [`TotalReplies.interact`](Proofs/Protocols/Interaction.lean) lifts local availability to the graph. | [`replay_interact`](Proofs/Protocols/Normalize.lean) lifts an operation’s verifier semantics to the graph, including the unused transcript suffix. |
-| `normalize inner` | [`TotalReplies.normalize`](Proofs/Protocols/Interaction.lean) implies totality on reached histories. [`total_stop`](Proofs/Protocols/Stopping.lean) makes stopping public. | [`replay_iff`](Proofs/Protocols/Normalize.lean) identifies a canonical accepting transcript with accepting replay of its active projection. |
-| `fixed.conceal blinding commit` | [`private_conceal`](Proofs/Protocols/Slots.lean) simulates the prefix for each adaptive auditor. It needs no acceptance premise. | [`ready_conceal`](Proofs/Protocols/Slots.lean) uses perfect source replay to obtain a true statement on a well-formed delivery. It needs no hiding premise. |
+| `fixed := Normalize.schedule inner` | [`TotalReplies.normalize`](Proofs/Protocols/Interaction.lean) implies totality on reached histories. [`total_stop`](Proofs/Protocols/Stopping.lean) makes stopping public. | [`replay_iff`](Proofs/Protocols/Normalize.lean) identifies a canonical accepting transcript with accepting replay of its active projection. |
+| `hidden ← fixed.conceal blinding commit` | [`private_conceal`](Proofs/Protocols/Slots.lean) simulates the prefix for each adaptive auditor. It needs no acceptance premise. | [`ready_conceal`](Proofs/Protocols/Slots.lean) uses perfect source replay to obtain a true statement on a well-formed delivery. It needs no hiding premise. |
 | `hidden.recurse outer` | [`resume_close`](Proofs/Protocols/Adaptive.lean) handles the three continuations. [`private_recurse`](Proofs/Protocols/Privacy.lean) composes their simulation with prefix privacy. | [`perfect_iff`](Proofs/Protocols/Completeness.lean) characterizes honest success. [`ready_generated`](Proofs/Protocols/Completeness.lean) handles individual honest draws. Soundness has its own assumptions below. |
 
 **How local is totality?** The easiest rule checks a reply on arbitrary wires. It composes through `comp`, `withInput`, both arms, maps and scans. This can overstate the work. A decoder may fail on values its predecessor never emits. [`Total.append_iff`](Proofs/Protocols/Interaction.lean) gives the exact weaker obligation for two consecutive slot lists. Prove the first part total, then prove the suffix total only on histories the first part can produce.

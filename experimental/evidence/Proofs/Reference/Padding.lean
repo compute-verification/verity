@@ -198,7 +198,7 @@ private theorem reference (slots : List (Slot I p v)) (h : History) :
     reaching an independent decision. -/
 theorem reference_iff (g : Interaction I p v (Fin n) Unit)
     (input : List Message) (len : input.length = n) :
-    let a := normalize g
+    let a := Normalize.schedule g
     let h := (input.map some).toArray
     let send := fun i (r : Round I) ms => r.respond (provide i) ms
     let before := (a.protocol.dropLast.foldlM (RoundList.step send) h).run

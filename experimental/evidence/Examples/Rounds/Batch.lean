@@ -81,7 +81,7 @@ private def withReport (arg : Protocol Input 1) : Except String (Protocol Input 
   period "V" (Protocol.source "P" .start id) (· == [true]) arg
     [network "A" "V" .report id some (· == ·)]
 
-private def fixed := normalize graph
+private def fixed := Normalize.schedule graph
 private abbrev Log := List (Nat × Nat)
 private abbrev Test := StateT (Log × Log) (Except String)
 
@@ -110,10 +110,9 @@ private def run (size : Nat) (changed : Option (Nat × Nat)) : Except String Uni
     if parties.contains "A" then throw "attester learned a sampling decision" : Test Unit)
   let (answer,inputs) ← (runFlow live (fun op => op) provide deliver Fin.elim0).run ([],[])
   unless answer () == out () && inputs == (direct,coins) do throw "live period disagreed"
-  let inner := normalize proof
-  let .ok prepared := inner.graph | throw "fixed argument"
-  let .ok hidden := inner.conceal .blind (fun i m _ => (i == 0) :: m) | throw "graph concealment"
-  let .ok outer := hidden.recurse (discloseGraph "P" "V") | throw "graph recursion"
+  let prepared := normalize proof
+  let .ok outer := proof |> recurse Input.blind (fun i m _ => (i == 0) :: m) (discloseGraph "P" "V")
+    | throw "graph recursion"
   let (hist, (replies,issued)) ← (runFixed graph provide Fin.elim0).run ([],[])
   let reference ← (fixed.protocol.run provide).run ([],[])
   unless reference == (hist,replies,issued) do throw "incremental history or request changed"
@@ -124,7 +123,7 @@ private def run (size : Nat) (changed : Option (Nat × Nat)) : Except String Uni
       (fun _ _ => throw "unresolved branch") Fin.elim0).run ([],[])
     unless [actual ()] == ys && requests == (replies,issued) do throw "fixed period disagreed"
   let .ok a := conceal "P" "V" fixed.protocol (fixed.verifierRounds (by decide)) .blind (fun _ m _ => m) | throw "concealment"
-  let .ok wrapped := recurse a (disclose "P" "V") | throw "recursion"
+  let .ok wrapped := recurseList a (disclose "P" "V") | throw "recursion"
   let (recursive,log) ← (wrapped.results provide).run ([],[])
   unless recursive == ys && log == (replies,issued) do throw "recursive batch disagreed"
   let used := match size with
@@ -162,7 +161,7 @@ private def weighted (weights : List Nat) (expected : Nat) : Except String Unit 
   if (build expected 2 0 Fin.elim0).toOption.isSome ||
       (build expected 2 1 (fun _ => argument 0)).toOption.isSome then
     throw "accepted a schedule too short for a possible sample"
-  let .ok scheduled := (normalize proof).graph | throw "weighted proof"
+  let scheduled := normalize proof
   let .ok fixed := period (I := Input) "V" (Protocol.source "P" .start id) (· == [true]) scheduled [work]
     | throw "weighted period"
   let mut accepted := 0
@@ -253,9 +252,8 @@ private def openings : Except String Unit := do
 
 -- The same actor code handles dynamic choices, padding and an outer map.
 private def projected : IO Unit := do
-  let a := normalize proof
-  let .ok hidden := a.conceal .blind (fun _ m _ => m) | throw (IO.userError "conceal")
-  let .ok outer := hidden.recurse (discloseGraph "P" "V") | throw (IO.userError "recurse")
+  let .ok outer := proof |> recurse Input.blind (fun _ m _ => m) (discloseGraph "P" "V")
+    | throw (IO.userError "graph recursion")
   for child in [proof.mapActions Move.action,outer] do
     let .ok g := withReport child | throw (IO.userError "period")
     for size in [:4] do

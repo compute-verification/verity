@@ -118,7 +118,7 @@ def Concealed.scoped {p v : Party} {n : Nat} (a : Concealed I p v n) (r : Round 
 /-- Give the outer proof the public relation, its inputs and the prover's
     openings. Require one final verifier verdict on this exact statement.
     The proof system still has to establish soundness and zero knowledge. -/
-def recurse {p v : Party} {n : Nat} (a : Concealed I p v n)
+def recurseList {p v : Party} {n : Nat} (a : Concealed I p v n)
     (argument : Outer I) :
     Except String (RoundList I) := do
   let next := n + a.rounds.length

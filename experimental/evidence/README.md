@@ -44,7 +44,7 @@ The [two-stage SPOT example](Examples/Rounds/Declaration.lean) reserves rounds f
 
 The reference function `inner d` selects a list with two or four challenges. The padded list always requests 2, 3, 2 and 3 bits. [`padded_iff`](Proofs/Examples/Declaration.lean) compares the actual round loop on both lists for every declaration, arbitrary intermediate replies (including missing ones) and all challenges of those widths. The padded verdict is one exactly when the selected member returns one and any inactive reply is present and equal to seven zero bits.
 
-The executable also sends the normalized graph through `conceal` and `recurse` with a transparent proof. It compares the three versions on changed outputs for every challenge pair in each row below. The test covers routing and replay. The [separate privacy example](#private-declarations) uses an ideal checker.
+The executable also compiles the same source graph with `recurse` and a transparent outer proof. It compares the three versions on changed outputs for every challenge pair in each row below. The test covers routing and replay. The [separate privacy example](#private-declarations) uses an ideal checker.
 
 **Uniform sampling.** Each repetition selects a chain uniformly, fixes its intermediate values, then selects one of its real gates uniformly. An incorrect chain of length $n$ has a change somewhere. At least $8/n$ of the 32 challenge pairs detect that change. Two incorrect chains are hardest to detect when they are the longest two.
 

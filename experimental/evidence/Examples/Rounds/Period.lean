@@ -87,7 +87,6 @@ example : ¬VerifierRounds ((lower registration).toOption.get (by rfl)) "V" [(.s
 def wrapped : Except String (Protocol Input 1) := do
   let check := fun xs => [onStatement readCommitments checkFrames (List.ofFn xs)]
   let inner := Verity.Dataflow.comp (.atom (.action (.compute check))) proofBody
-  let hidden ← (normalize inner).conceal .blind (fun i m _ => (i == 0) :: m)
-  hidden.recurse (discloseGraph "P" "V")
+  inner |> recurse Input.blind (fun i m _ => (i == 0) :: m) (discloseGraph "P" "V")
 
 end Rounds.Examples.Matrix

@@ -29,7 +29,7 @@ def node (width : Nat) (expected : Challenge → Message) : Interaction Input "P
     ([true],match c with | [s,t,u] => expected (s,t,u) | _ => [])
 
 def hidden (width : Nat) (expected : Challenge → Message) (commit : Commit) :=
-  ((normalize (node width expected)).conceal .mask commit).toOption.get (by rfl)
+  ((Normalize.schedule (node width expected)).conceal .mask commit).toOption.get (by rfl)
 
 def answers (x : Challenge) (r : Nat → Option Message) : Execution.Answers Input :=
   ⟨"P",fun _ {_ _} req => match req with
@@ -41,15 +41,15 @@ variable {width : Nat} {expected : Challenge → Message} {commit : Commit}
 
 private theorem layout :
     ∃ (a b : List Message → Bool) (f : Unit → List Message → Option Message),
-    (normalize (node width expected)).slots = [.challenge (.challenge,3) a,
+    (Normalize.schedule (node width expected)).slots = [.challenge (.challenge,3) a,
       .reply width .send b f] := by
   exact ⟨_,_,_,rfl⟩
 
 private theorem checked {m : Message}
-    (ok : (normalize (node width expected)).decide [issue x,m] = true) :
+    (ok : (Normalize.schedule (node width expected)).decide [issue x,m] = true) :
     m = expected x := by
-  have valid := Normalize.erase _ _ ((normalize (node width expected)).canonical_of_decide _ ok) ok
-  have eq : (normalize (node width expected)).project [issue x,m] =
+  have valid := Normalize.erase _ _ ((Normalize.schedule (node width expected)).canonical_of_decide _ ok) ok
+  have eq : (Normalize.schedule (node width expected)).project [issue x,m] =
       [(some (.challenge,3),issue x),(none,m)] := by rfl
   rw [eq,node,Normalize.replay_challenged] at valid
   change (if (issue x).length = 3 ∧ m.length = width ∧ m = expected x then
@@ -68,7 +68,7 @@ private theorem committed {d : Message}
   obtain ⟨s,w,pub,check⟩ := ok
   rw [input] at pub
   cases pub
-  have built : (normalize (node width expected)).conceal .mask commit =
+  have built : (Normalize.schedule (node width expected)).conceal .mask commit =
       .ok (hidden width expected commit) := by rfl
   rw [check_graph built,Option.any_eq_true] at check
   obtain ⟨xs,opened,valid⟩ := check
@@ -81,7 +81,7 @@ private theorem committed {d : Message}
     exact ⟨z,by rw [← checked (x := x) (expected := expected) valid]; exact eq⟩
 
 private theorem compiled (a : Protocol.Concealed Input "P" "V" 0)
-    (built : (normalize (node width expected)).conceal .mask commit = .ok a) :
+    (built : (Normalize.schedule (node width expected)).conceal .mask commit = .ok a) :
     statement a (answers x r) Fin.elim0 =
       (List.mapM id [some (issue x), (r 0).bind fun _ => (r 1).bind fun _ => r 2]) := by
   obtain ⟨u,v,f,slots⟩ := layout (width := width) (expected := expected)
@@ -96,7 +96,7 @@ private theorem compiled (a : Protocol.Concealed Input "P" "V" 0)
     raw reply, mask or commitment prevents a complete statement. -/
 theorem port (ok : Opened (hidden width expected commit) (answers x r) Fin.elim0) :
     ∃ d, r 2 = some d ∧ ∃ b, commit 0 (expected x) b = d := by
-  have built : (normalize (node width expected)).conceal .mask commit =
+  have built : (Normalize.schedule (node width expected)).conceal .mask commit =
       .ok (hidden width expected commit) := by rfl
   obtain ⟨s,w,pub,_⟩ := id ok
   have eq := compiled (x := x) (r := r) _ built
@@ -351,7 +351,7 @@ theorem wrong_wire :
     let result := execution zero zero [true] [false]
     decision "P" "V" result.1 result.2 = some true ∧
     Opened (hidden 1 (digest zero) reveal) (answers zero (send [true] [false])) Fin.elim0 ∧
-    ¬ Accepted (normalize (node 1 (digest zero))) Fin.elim0 result.2 := by
+    ¬ Accepted (Normalize.schedule (node 1 (digest zero))) Fin.elim0 result.2 := by
   intro result
   refine ⟨?_,⟨[issue zero,[false]],[[false],[]],?_,?_⟩,?_⟩
   · rfl

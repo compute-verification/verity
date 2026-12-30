@@ -361,7 +361,7 @@ theorem exact_bound : accepted testArg = 3 := by
   classical
   apply Nat.le_antisymm (upper testArg checked)
   let tape := fun w : (Message × Message) × Unit => [[],w.1.1,[],w.1.2]
-  let a := normalize (proof testArg)
+  let a := Normalize.schedule (proof testArg)
   let passes := fun w => a.decide (tape w)
   have lower : 3 = hits runs (fun w => passes w = true) := by
     rw [hits.count runs passes (fun _ => Iff.rfl)]
@@ -383,13 +383,13 @@ theorem exact_bound : accepted testArg = 3 := by
     number of positive verdicts. The alignment premise is explicit. -/
 theorem period_upper {g : Protocol Input 0} {decl : Protocol Input 0} {policy : Message → Bool}
     {child : Protocol Input 1} {accounts : List (Protocol Input 1)} {n : Nat}
-    (ready : (normalize (proof testArg)).graph = .ok child)
+    (ready : normalize (proof testArg) = child)
     (built : (period "V" decl policy child accounts)= .ok g)
     {H : Type} (prefixes : List H) (prover : Program Op n)
     (input : H × ((Message × Message) × Unit) → RunInputs Input n)
     (aligned : ∀ h ∈ prefixes, ∀ w ∈ runs, ∀ x log,
       Selected (input (h,w)) "P" "V" g decl policy child accounts x log →
-      consistent (· = ([],messages w)) (projected (normalize (proof testArg)) log)) :
+      consistent (· = ([],messages w)) (projected (Normalize.schedule (proof testArg)) log)) :
     hits (prefixes.flatMap fun h => runs.map (Prod.mk h))
       (fun z => (observe eval g "P" "V" prover (input z)).verdict = some true) ≤
       prefixes.length * 3 := by

@@ -282,7 +282,7 @@ theorem total_stop {other : Supply I} {ys : List Message}
     test remaining is on the inner protocol, before any commitments. -/
 theorem private_stopping_on_iff {T : Type} {source : Interaction I p v (Fin n) Unit}
     {key : Nat → I p Message} {outer : Protocol.Outer I} {g : Protocol I n}
-    (concealed : (normalize source).conceal key commit = .ok a) (built : a.recurse outer = .ok g)
+    (concealed : (Normalize.schedule source).conceal key commit = .ok a) (built : a.recurse outer = .ok g)
     (inputs : Fin n → Message) (rs : List R) (randomness : List Message) (ts : List T)
     (masks : randomness ≠ []) (outerRandomness : ts ≠ []) (supported : X → Prop)
     (provider : X → R → Supply I)
@@ -292,7 +292,7 @@ theorem private_stopping_on_iff {T : Type} {source : Interaction I p v (Fin n) U
     (resume : (Nat → Option Message) → PrefixView → List View)
     (dummy : (Nat → Option Message) → Nat → Nat → Message)
     (read : (Nat → Option Message) → View → Option Nat) :
-    let ss := (normalize source).slots
+    let ss := (Normalize.schedule source).slots
     let first := fun x r => prefixSupply (provider x r) blind
     let joint := fun x (rt : R × Tape) t => combined ss (first x rt.1 rt.2) (late x rt t)
     let draws := rs.flatMap fun r => (tapes randomness (depth ss)).map fun t => (r,t)
@@ -335,7 +335,7 @@ theorem private_stopping_on_iff {T : Type} {source : Interaction I p v (Fin n) U
     test remaining is on the inner protocol, before any commitments. -/
 theorem private_stopping_iff {T : Type} {source : Interaction I p v (Fin n) Unit}
     {key : Nat → I p Message} {outer : Protocol.Outer I} {g : Protocol I n}
-    (concealed : (normalize source).conceal key commit = .ok a) (built : a.recurse outer = .ok g)
+    (concealed : (Normalize.schedule source).conceal key commit = .ok a) (built : a.recurse outer = .ok g)
     (inputs : Fin n → Message) (rs : List R) (randomness : List Message) (ts : List T)
     (masks : randomness ≠ []) (outerRandomness : ts ≠ []) (supported : X → Prop)
     (provider : X → R → Supply I)
@@ -344,7 +344,7 @@ theorem private_stopping_iff {T : Type} {source : Interaction I p v (Fin n) Unit
     (efficient : List View → Prop) (reference : X) (ok : supported reference)
     (resume : (Nat → Option Message) → PrefixView → List View)
     (read : (Nat → Option Message) → View → Option Nat) :
-    let ss := (normalize source).slots
+    let ss := (Normalize.schedule source).slots
     let first := fun x r => prefixSupply (provider x r) blind
     let joint := fun x (rt : R × Tape) t => combined ss (first x rt.1 rt.2) (late x rt t)
     let draws := rs.flatMap fun r => (tapes randomness (depth ss)).map fun t => (r,t)

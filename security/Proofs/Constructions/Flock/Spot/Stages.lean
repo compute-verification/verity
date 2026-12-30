@@ -175,7 +175,7 @@ variable {Wit : Type} (witness : Ask "prover" Wit) (ss : List (Stage Ask "verifi
 /-- **The slots of the normalized SPOT over Flock's session**, as `project` reads them: the stages', always active, then
 each copy's, active by `leafActive`. -/
 theorem views_spot :
-    (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).slots.map view =
+    (Normalize.schedule (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).slots.map view =
       ((stageKinds ss).map fun c => (c, fun _ => true)) ++ (List.finRange n).flatMap fun i =>
         (kindsOf 0 turns).map fun c => (c, leafActive (stageKinds ss).length select n i) := by
   obtain ⟨wires, head, val⟩ := reserves_stages (p := "prover") none witness (fun _ => true) ss 1 0
@@ -196,7 +196,7 @@ theorem views_spot :
 
 /-- The length of a canonical padded transcript: the declaration, the head's messages, and every copy's. -/
 theorem length_spot {d : Message} {xs : List Message}
-    (canonical : (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).canonical
+    (canonical : (Normalize.schedule (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).canonical
       (d :: xs) = true) :
     xs.length = (stageKinds ss).length + n * turns.length := by
   have len := length_of_canonical _ (views_spot witness ss select widths turns check n) canonical
@@ -207,9 +207,9 @@ theorem length_spot {d : Message} {xs : List Message}
 /-- **What the normalized SPOT over Flock's session projects**, for any stages, `select` and capacity: of a canonical
 padded transcript `d :: xs`, the head's messages with their turns, then each requested copy's entries. -/
 theorem project_spot {d : Message} {xs : List Message}
-    (canonical : (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).canonical
+    (canonical : (Normalize.schedule (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).canonical
       (d :: xs) = true) :
-    ∃ tail, (normalize (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).project (d :: xs) =
+    ∃ tail, (Normalize.schedule (Constructions.Spot.spot witness ss select n fun _ => moves widths turns check)).project (d :: xs) =
         (stageKinds ss).zip (xs.take (stageKinds ss).length) ++ tail ∧
       ∀ qs, select (d :: xs.take (stageKinds ss).length) = some qs → qs.length ≤ n →
         tail = leafEntries turns (d :: xs) (1 + (stageKinds ss).length) qs.length := by

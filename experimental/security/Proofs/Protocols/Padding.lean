@@ -225,7 +225,7 @@ private theorem fix_tape (slots : List (Slot I p v)) (input : List Message)
 theorem simulate_padded (g : Interaction I p v (Fin n) Unit) (input : List Message)
     (len : input.length = n) (available : ∀ width, samples width ≠ [])
     (failure : Normalize.Transcript I v → Prop) :
-    let a := normalize g
+    let a := Normalize.schedule g
     let ts := tapes samples a.slots
     ∃ ds ∈ ts,
       hits ts (fun rs => ∃ xs,

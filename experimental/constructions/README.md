@@ -105,7 +105,8 @@ It removes placement with `expand Placed.body` and assigns widths by reply role.
 where either party stopped, with the graph used in deployed refinement.
 [Forced reads](ForcedReads/Protocol.lean) still uses `Interaction.live` for direct execution.
 
-[Run both graphs under recursion](examples/Recursion.lean). The read example opens one
+[Compare direct, fixed and recursive execution](examples/Recursion.lean) for Pearl+, SPOT and forced reads.
+The read example opens one
 triple per pass. In Pearl+, two samples under the same ticket give valid openings of
 4,800 and 5,184 bits. An exact width of 5,184 rejects the shorter one.
 
@@ -115,8 +116,9 @@ Decode inside the interaction so later turns and the verifier receive the origin
 A missing delimiter fails and oversize replies abort. The bounds are public fixture
 parameters. Choosing them after seeing a private reply could reveal its length.
 
-The test runs `normalize`, `conceal` and `recurse` with a transparent commitment and an
-outer verifier that reads every opening. For the exact-width Pearl+ graph, the example
+The same graph feeds `normalize` and `recurse`. The recursive test supplies a transparent
+commitment and an outer verifier that reads every opening. The SPOT tests cover
+acceptance, rejection and a missing challenge. For the exact-width Pearl+ graph, the example
 derives the native check from Core's `Accepted` and the four messages in the same log.
 The bounded runs are executable tests. [Recursion's security conditions](../security/RECURSION.md)
 still apply, including alignment for a claim about actual replies. The test provides no privacy.

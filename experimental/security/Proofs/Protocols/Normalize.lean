@@ -424,9 +424,9 @@ private theorem source (xs : List Message) (start : Nat)
     source replay agree in both directions. Even a malformed active
     selector is rejected by both. The first n messages are public inputs. -/
 theorem replay_iff (g : Interaction I p v (Fin n) Unit) (xs : List Message)
-    (canonical : (normalize g).canonical xs = true) :
-    (normalize g).decide xs = true ↔
-    (replay g (fun i => xs[i.val]?.getD [])).run ((normalize g).project xs) =
+    (canonical : (Normalize.schedule g).canonical xs = true) :
+    (Normalize.schedule g).decide xs = true ↔
+    (replay g (fun i => xs[i.val]?.getD [])).run ((Normalize.schedule g).project xs) =
       some ((fun _ => [true]),[]) := by
   let input := fun (i : Fin n) (ms : List Message) => ms[i.val]?.getD []
   have fixed : Stable xs n (atInput input) := by
@@ -436,15 +436,15 @@ theorem replay_iff (g : Interaction I p v (Fin n) Unit) (xs : List Message)
   obtain ⟨_,_,_,h⟩ := source xs n g input n fixed (fun _ => true) {next := n}
     rfl (Nat.le_refl _) (fun _ _ => rfl)
   obtain ⟨_,ys,valid,eqV,sub,ok⟩ := h (Bool.and_eq_true_iff.mp canonical).2
-  change (normalize g).project xs = ys at sub
+  change (Normalize.schedule g).project xs = ys at sub
   simp only [ite_true] at ok
   have eq := ok []
   rw [List.append_nil] at eq
   let build := g.foldActions (m := Build I p v) (perform none) (compute none) (fun _ => choose) input (fun _ => true) {next := n}
-  unfold normalize
+  unfold Normalize.schedule
   simp only [perform_eq,compute_eq]
-  change (((normalize g).canonical xs && (build.2.valid xs && (build.1 () xs == [true]))) = true ↔
-    (replay g (atInput input xs)).run ((normalize g).project xs) = _)
+  change (((Normalize.schedule g).canonical xs && (build.2.valid xs && (build.1 () xs == [true]))) = true ↔
+    (replay g (atInput input xs)).run ((Normalize.schedule g).project xs) = _)
   rw [canonical,Bool.true_and,sub,eq]
   change build.2.valid xs = valid at eqV
   rw [eqV]
@@ -452,9 +452,9 @@ theorem replay_iff (g : Interaction I p v (Fin n) Unit) (xs : List Message)
   exact ⟨fun h _ => h, fun h => h ()⟩
 
 theorem erase (g : Interaction I p v (Fin n) Unit) (xs : List Message)
-    (canonical : (normalize g).canonical xs = true)
-    (accepted : (normalize g).decide xs = true) :
-    (replay g (fun i => xs[i.val]?.getD [])).run ((normalize g).project xs) =
+    (canonical : (Normalize.schedule g).canonical xs = true)
+    (accepted : (Normalize.schedule g).decide xs = true) :
+    (replay g (fun i => xs[i.val]?.getD [])).run ((Normalize.schedule g).project xs) =
       some ((fun _ => [true]),[]) :=
   (replay_iff g xs canonical).mp accepted
 
@@ -471,15 +471,14 @@ def projected (a : Normalized I p v 1) (log : Log) : Option (Message × Transcri
     followed by the scheduled messages. Missing inputs suppress the verdict. -/
 theorem finalCheck {a : Normalized I p v n} {proof : Protocol I n} {answers : Execution.Answers I}
     {log : Log} {x : Fin n → Option Message} {out : Unit → Option Message}
-    (prepared : a.graph = .ok proof) (diff : v ≠ answers.prover)
+    (prepared : a.graph = proof) (diff : v ≠ answers.prover)
     (played : Execution.Played answers proof x log out) :
     ∃ (i : Nat) (values : Fin a.slots.length → Option Message),
       let args := (List.ofFn x ++ List.ofFn values).mapM id
       log.getLast? = some (.turn i v args (out ())) ∧
       out () = args.map fun xs => [a.decide xs] := by
-  simp only [Normalized.graph,Bind.bind,Except.bind,pure,Except.pure] at prepared
-  split at prepared <;> try contradiction
-  cases prepared
+  subst proof
+  unfold Normalized.graph at played
   obtain ⟨pre,last,vals,rfl,_,join⟩ := played.comp_withInput
   obtain ⟨i,_,rfl,done⟩ := Execution.Played.step.mp join
   obtain ⟨result,rfl⟩ := Execution.Played.ret.mp done
@@ -507,28 +506,28 @@ theorem finalCheck {a : Normalized I p v n} {proof : Protocol I n} {answers : Ex
 /-- On an actual run, a positive graph verdict is equivalent to a complete,
     canonical transcript whose active projection the source argument accepts. -/
 theorem graph_iff (g : Interaction I p v (Fin n) Unit)
-    {proof : Protocol I n} {answers : Execution.Answers I} {log : Log}
+    {answers : Execution.Answers I} {log : Log}
     {x : Fin n → Option Message} {out : Unit → Option Message}
-    (prepared : (normalize g).graph = .ok proof) (diff : v ≠ answers.prover)
-    (played : Execution.Played answers proof x log out) :
+    (diff : v ≠ answers.prover)
+    (played : Execution.Played answers (normalize g) x log out) :
     out () = some [true] ↔
       ∃ i xs, log.getLast? = some (.turn i v (some xs) (out ())) ∧
-        (normalize g).canonical xs = true ∧
-        (replay g (fun j => xs[j.val]?.getD [])).run ((normalize g).project xs) =
+        (Normalize.schedule g).canonical xs = true ∧
+        (replay g (fun j => xs[j.val]?.getD [])).run ((Normalize.schedule g).project xs) =
           some ((fun _ => [true]),[]) := by
-  obtain ⟨i,vs,last,eq⟩ := finalCheck prepared diff played
+  obtain ⟨i,vs,last,eq⟩ := finalCheck (a := Normalize.schedule g) rfl diff played
   constructor
   · intro yes
     obtain ⟨xs,seen,ok⟩ := Option.map_eq_some_iff.mp (eq.symm.trans yes)
     have good := (List.cons.inj ok).1
-    have canonical := (normalize g).canonical_of_decide _ good
+    have canonical := (Normalize.schedule g).canonical_of_decide _ good
     exact ⟨i,xs,by rw [last,seen],canonical,erase g _ canonical good⟩
   · rintro ⟨j,xs,hit,canonical,ok⟩
     have seen := (Delivery.turn.inj (Option.some.inj (last.symm.trans hit))).2.2.1
     rw [eq,seen,Option.map_some,(replay_iff g xs canonical).mpr ok]
 
 theorem checked {a : Normalized I p v 1} {proof : Protocol I 1} {answers : Execution.Answers I}
-    {log : Log} {d : Message} (prepared : a.graph = .ok proof)
+    {log : Log} {d : Message} (prepared : a.graph = proof)
     (diff : v ≠ answers.prover)
     (played : Execution.Played answers proof (fun _ => some d) log (fun _ => some [true])) :
     ∃ xs, projected a log = some (d,a.project (d :: xs)) ∧ a.decide (d :: xs) = true := by
@@ -545,7 +544,7 @@ theorem checked {a : Normalized I p v 1} {proof : Protocol I 1} {answers : Execu
 variable {g : Protocol I 0} {decl : Protocol I 0} {policy : Message → Bool}
     {proof : Protocol I 1} {accounts : List (Protocol I 1)}
     (src : Interaction I p v (Fin 1) Unit)
-    (prepared : (normalize src).graph = .ok proof)
+    (prepared : normalize src = proof)
     (built : period v decl policy proof accounts = .ok g)
     {Op : Nat → Type} (eval : ∀ {k}, Op k → Bits k → Bool) (P : Program Op n)
 
@@ -561,7 +560,7 @@ include prepared built in
 theorem period_replay (t : RunInputs I n)
     (yes : (observe eval g p v P t).verdict = some true) :
     ∃ log d ts, Selected t p v g decl policy proof accounts d log ∧ policy d = true ∧
-      projected (normalize src) log = some (d,ts) ∧
+      projected (Normalize.schedule src) log = some (d,ts) ∧
       (replay src (fun _ => d)).run ts = some ((fun _ => [true]),[]) := by
   obtain ⟨diff,pos⟩ := positive eval P t yes
   obtain ⟨d,rs,ok,checkedRun,all⟩ := Execution.accepted built (a := t.answers p) diff
@@ -574,8 +573,8 @@ theorem period_replay (t : RunInputs I n)
   | first :: ⟨log,result⟩ :: rest =>
     have eq : result = some [true] := all ⟨log,result⟩ (by simp)
     subst result
-    obtain ⟨xs,found,approved⟩ := checked prepared (answers := t.answers p) diff children.2.2.2.1
-    have done := erase src _ ((normalize src).canonical_of_decide _ approved) approved
+    obtain ⟨xs,found,approved⟩ := checked (a := Normalize.schedule src) prepared (answers := t.answers p) diff children.2.2.2.1
+    have done := erase src _ ((Normalize.schedule src).canonical_of_decide _ approved) approved
     refine ⟨log,d,_,⟨first,rest,checkedRun⟩,ok,found,?_⟩
     simpa [show (fun i : Fin 1 => (d :: xs)[i.val]?.getD []) = fun _ => d by
       funext i; rw [Subsingleton.elim i 0]; rfl] using done
@@ -590,7 +589,7 @@ theorem period_bound
     (d : H → Message) (bad : H → Prop) (messages : H → W → Transcript I v)
     (aligned : ∀ h ∈ prefixes, ∀ w ∈ fresh, ∀ x log,
       Selected (input (h,w)) p v g decl policy proof accounts x log →
-      consistent (· = (d h,messages h w)) (projected (normalize src) log))
+      consistent (· = (d h,messages h w)) (projected (Normalize.schedule src) log))
     {limit : Nat} (bound : ∀ h ∈ prefixes, bad h → policy (d h) = true →
       hits fresh (fun w => (replay src (fun _ => d h)).run (messages h w) =
         some (fun _ => [true],[])) ≤ limit) :

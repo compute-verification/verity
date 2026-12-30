@@ -142,11 +142,11 @@ variable {source : Interaction I p v (Fin n) Unit} {key : Nat → I p Message}
 /-- Ordinary soundness of the outer proof gives existence. Simultaneous
     decodability of its openings turns existence into online replies. -/
 theorem selected_of_opened
-    (concealed : (normalize source).conceal key commit = .ok a)
+    (concealed : (Normalize.schedule source).conceal key commit = .ok a)
     (built : a.recurse outer = .ok g)
     (correct : ∀ history j x r, decode history j (commit j x r) = some x)
     (ok : Opened a answers inputs) :
-    Selected (normalize source) commit decode inputs (statement a answers inputs) := by
+    Selected (Normalize.schedule source) commit decode inputs (statement a answers inputs) := by
   obtain ⟨ds,ws,ms,read,rest,valid⟩ := ok.transcript concealed built
   refine ⟨ds,ws,ms,?_,rest,valid,agrees_of_decoder correct rest⟩
   rw [Slots.statement_eq concealed built]
@@ -157,7 +157,7 @@ theorem selected_of_opened
     replaying the commitment strategy in the admissibility predicate. -/
 def wins (source : Interaction I p v (Fin n) Unit) (inputs : Fin n → Message)
     (prover : Strategy × Tape) (challenges : Tape) :=
-  let b := normalize source
+  let b := Normalize.schedule source
   ∃ xs, fill prover.1 b.slots (List.ofFn inputs) challenges prover.2 = some xs ∧
     (Normalize.replay source inputs).run (b.project xs) = some ((fun _ => [true]),[])
 
@@ -168,7 +168,7 @@ theorem compare (source : Interaction I p v (Fin n) Unit) (inputs : Fin n → Me
     (samples : Nat → List Message) (available : ∀ w, samples w ≠ [])
     (send : Strategy) (decode : Decoder) (commit : Commit)
     (passes : Tape → Prop) (δ : Nat) :
-    let b := normalize source
+    let b := Normalize.schedule source
     let ts := tapes samples b.slots
     let reply := reduce send decode b.slots (List.ofFn inputs)
     Transfers ts δ passes (fun rs => Selected b commit decode inputs
@@ -199,7 +199,7 @@ theorem preserves (source : Interaction I p v (Fin n) Unit) (inputs : Fin n → 
     (samples : Nat → List Message) (available : ∀ w, samples w ≠ [])
     (legal : Strategy × Tape → Prop) (passes : Q → Tape → Prop) (commit : Commit)
     (δ : Nat) :
-    let b := normalize source
+    let b := Normalize.schedule source
     let ts := tapes samples b.slots
     (∀ q, ∃ send decode,
       (∀ aux ∈ ts, legal (reduce send decode b.slots (List.ofFn inputs),aux)) ∧
@@ -218,13 +218,13 @@ theorem preserves (source : Interaction I p v (Fin n) Unit) (inputs : Fin n → 
     Fix all other tapes. The causal sender must match the real statement
     on the issued challenges whenever the outer guarantee applies. -/
 theorem preserves_of_decoder
-    (concealed : (normalize source).conceal key commit = .ok a)
+    (concealed : (Normalize.schedule source).conceal key commit = .ok a)
     (built : a.recurse outer = .ok g) (inputs : Fin n → Message)
     (samples : Nat → List Message) (available : ∀ w, samples w ≠ [])
     (legal : Strategy × Tape → Prop) (passes : Q → Tape → Prop) (δ : Nat)
     (play : Q → Tape → Execution.Answers I) (send : Q → Strategy)
     (correct : ∀ history j x r, decode history j (commit j x r) = some x) :
-    let b := normalize source
+    let b := Normalize.schedule source
     let ts := tapes samples b.slots
     (∀ q aux, aux ∈ ts → legal (reduce (send q) decode b.slots (List.ofFn inputs),aux)) →
     (∀ q rs, rs ∈ ts → passes q rs → Opened a (play q rs) inputs →
@@ -244,12 +244,12 @@ theorem preserves_of_decoder
     Use the actual routed verifier decision, including its final action.
     No knowledge extractor is assumed for either protocol. -/
 theorem preserves_of_binding
-    (concealed : (normalize source).conceal key commit = .ok a)
+    (concealed : (Normalize.schedule source).conceal key commit = .ok a)
     (built : a.recurse outer = .ok g) (inputs : Fin n → Message)
     (samples : Nat → List Message) (available : ∀ w, samples w ≠ [])
     (binding : ∀ j, Commitment.Binding (fun d x => ∃ r, commit j x r = d))
     (play : Q → Tape → Execution.Answers I) (send : Q → Strategy) (δ : Nat) :
-    let b := normalize source
+    let b := Normalize.schedule source
     let ts := tapes samples b.slots
     let passes := fun q rs =>
       let result := (Execution.play (play q rs) g (some ∘ inputs)).run []

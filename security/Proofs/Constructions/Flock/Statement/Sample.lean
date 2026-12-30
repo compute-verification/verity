@@ -1,5 +1,9 @@
 module
 
+import all Lean.Data.Json.Basic
+import all Lean.Data.Json.FromToJson.Basic
+import all Init.Data.Ord.String
+import all Init.Data.String.Defs
 public import Proofs.Constructions.Flock.Statement.Loops
 public import constructions.Flock.Statement
 public import Proofs.Flock.Claims.Complete.Json.Stmt

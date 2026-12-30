@@ -67,8 +67,8 @@ variable (witness : Ask "prover" Wit) (first second : Ask "verifier" Message × 
   (msg₁ : Fin (R.table.population / 2) → Message) (msg₂ : Fin 2 → Message)
   (read₁ : ∀ a, decode₁ (msg₁ a) = some a) (read₂ : ∀ k, decode₂ (msg₂ k) = some k)
   {g : Protocol Ask 1}
-  (prepared : (normalize (Rounds.spot witness first second wide stage design decode₁ decode₂ encode n
-    (fun _ => moves widths turns check) none)).graph = .ok g)
+  (prepared : normalize (Rounds.spot witness first second wide stage design decode₁ decode₂ encode n
+    (fun _ => moves widths turns check) none) = g)
   (reads : ∀ (a : Fin (R.table.population / 2)) (k : Fin 2) (q : Message),
     encode d (headReply g d τ [msg₁ a, msg₂ k] 0) a a k.val = some q →
     Reads Verity.Flock.Plain.ops

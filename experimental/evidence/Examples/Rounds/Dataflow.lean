@@ -235,8 +235,8 @@ def body : Interaction Ask "prover" "verifier" (Fin 3) Unit :=
 def give : Provider Ask Id := fun {_ _} q => match q with | .reply => some ()
 
 def check (b x y : Bool) : Bool := Id.run do
-  let a := normalize body
-  let .ok g := a.graph | return false
+  let a := Normalize.schedule body
+  let g := a.graph
   let input := #v[[b],[x],[y]]
   let expected := some [if b then x && !y else y && !x]
   let direct := runFlow (m := Id) body Move.action give (fun _ _ => ()) (some ∘ input.get)

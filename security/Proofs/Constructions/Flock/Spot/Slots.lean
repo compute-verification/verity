@@ -1,6 +1,8 @@
 module
 
-public import Proofs.Constructions.Flock.Spot.Shape
+public import Proofs.Constructions.Flock.Spot.Delivery
+public import Proofs.Constructions.Flock.Spot.Interaction
+public import verity.protocols.proof.SPOT
 public import verity.protocols.proof.Normalize
 
 /-!
@@ -286,7 +288,7 @@ theorem projectViews_idle (xs : List Message) : ∀ (vs : List (View I v)) (star
 /-- The slots of the normalized source, as `project` reads them. -/
 theorem slots_view {n : Nat} (g : Interaction I p v (Fin n) Unit) {out : Unit → Wire} {ev : List (View I v)}
     (h : Reserves (fold none g fun i xs => xs[i.val]?.getD []) (fun _ => true) n out ev) :
-    (normalize g).slots.map view = ev := by
+    (Normalize.schedule g).slots.map view = ev := by
   obtain ⟨-, slots, -⟩ := h {next := n} rfl
   show List.map view (List.reverse _) = _
   rw [List.map_reverse, slots]

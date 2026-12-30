@@ -119,10 +119,10 @@ def live (g : Interaction I p v (Fin n) (Fin k) R) (check : List Message → Boo
   Dataflow.comp (.atom (.action (.test v check))) (g.mapActions Move.native)
 
 /-- The same check on the same wires, for replay with a fixed layout. -/
-def fixed {J : Inputs} (g : Interaction I p v (Fin n) (Fin k) R) (check : List Message → Bool)
-    (includeReq : ∀ {q α}, I q α → J q α) (width : R → Nat) : Interaction J p v (Fin n) Unit :=
+def fixed (g : Interaction I p v (Fin n) (Fin k) R) (check : List Message → Bool)
+    (width : R → Nat) : Interaction I p v (Fin n) Unit :=
   Dataflow.comp (.atom (.action (.compute fun xs => [check (List.ofFn xs)])))
-    (g.mapActions (Move.layout includeReq width))
+    (g.mapActions (Move.layout (fun q => q) width))
 
 end Interaction
 

@@ -107,7 +107,7 @@ private theorem blocked {body : Body I X a.publicSize a.privateSize}
   | cons slot ss ih =>
     cases slot with
     | challenge slot active =>
-      simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built
+      simp only [routeSlots,Slot.action,Bind.bind,Except.bind,pure,Except.pure] at built
       split at built <;> try contradiction
       rename_i rest eq
       cases built
@@ -122,7 +122,7 @@ private theorem blocked {body : Body I X a.publicSize a.privateSize}
       simp only [observe,beq_self_eq_true,ite_true]
       exact next rfl rfl rfl
     | reply width req active f =>
-      simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built
+      simp only [routeSlots,Slot.action,Bind.bind,Except.bind,pure,Except.pure] at built
       split at built <;> try contradiction
       rename_i rest eq
       cases built
@@ -198,7 +198,7 @@ private theorem deliveries {body : Body I X a.publicSize a.privateSize}
   | cons slot ss ih =>
     cases slot with
     | reply width req active f =>
-      simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built
+      simp only [routeSlots,Slot.action,Bind.bind,Except.bind,pure,Except.pure] at built
       split at built <;> try contradiction
       rename_i rest eq
       cases built
@@ -240,7 +240,7 @@ private theorem deliveries {body : Body I X a.publicSize a.privateSize}
       exact send ne hist ok (feed.reply (r :: rs) 0 (by omega) req)
         (feed.blindAt (r :: rs) 0 (by omega) r rfl)
     | challenge slot active =>
-      simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built
+      simp only [routeSlots,Slot.action,Bind.bind,Except.bind,pure,Except.pure] at built
       split at built <;> try contradiction
       rename_i rest eq
       cases built
@@ -297,7 +297,7 @@ private theorem route_counts {body : Body I X s w}
     exact ⟨rfl,rfl⟩
   | cons slot ss ih =>
     cases slot <;>
-      simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built <;>
+      simp only [routeSlots,Slot.action,Bind.bind,Except.bind,pure,Except.pure] at built <;>
       split at built <;> try contradiction
     all_goals
       rename_i eq
@@ -335,7 +335,7 @@ private theorem budget {body : Body I X s w}
     exact .ret
   | cons slot ss ih =>
     cases slot <;>
-      simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built <;>
+      simp only [routeSlots,Slot.action,Bind.bind,Except.bind,pure,Except.pure] at built <;>
       split at built <;> try contradiction
     · rename_i eq
       cases built
@@ -436,7 +436,7 @@ private theorem delivered {body : Body I X s w} {answers : Execution.Answers I}
     simp [messages,concatenate]
   | cons slot ss ih =>
     cases slot <;>
-      simp only [routeSlots,Bind.bind,Except.bind,pure,Except.pure] at built <;>
+      simp only [routeSlots,Slot.action,Bind.bind,Except.bind,pure,Except.pure] at built <;>
       split at built <;> try contradiction
     · rename_i eq
       cases built

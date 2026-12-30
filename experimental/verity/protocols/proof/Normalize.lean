@@ -57,7 +57,6 @@ def Normalized.canonicalSlots (n : Nat) (slots : List (Normalized.Slot I p v)) (
 
 /-- Public statement inputs occupy the first n positions. -/
 structure Normalized (I : Inputs) (p v : Party) (n : Nat) where
-  source : Interaction I p v (Fin n) Unit
   slots : List (Normalized.Slot I p v)
   decide : List Message → Bool
   canonical_of_decide : ∀ xs, decide xs → Normalized.canonicalSlots n slots xs
@@ -216,17 +215,55 @@ end Normalize
 open Normalize in
 /-- Reserve slots in source order. Both arms start with the same earlier
     wires. Only the selected outputs enter the shared continuation. -/
-def normalize (graph : Interaction I p v (Fin n) Unit) : Normalized I p v n :=
+def Normalize.schedule (graph : Interaction I p v (Fin n) Unit) : Normalized I p v n :=
   let build := fun input =>
     graph.foldActions (m := Build I p v) (perform input) (compute input) (fun _ => choose)
       (fun i xs => xs[i.val]?.getD []) (fun _ => true) {next := n}
   let layout := prepareSlots (build none).2.slots.reverse (fun xs => (build (some xs)).2.slots.reverse)
     (by intro xs; simp only [build,perform_eq,compute_eq])
-  ⟨graph,layout, (fun xs =>
+  ⟨layout, (fun xs =>
     let (out,a) := build (some xs)
     Normalized.canonicalSlots n a.slots.reverse xs && (a.valid xs && out () xs == [true])), by
       intro xs h
       simp only [build,perform_eq,compute_eq,Bool.and_eq_true] at h
       exact h.1⟩
+
+namespace Normalized
+/-- A scheduled reply is computed on the prefix. Inactive replies need no
+    private input. Challenges are issued even on the inactive arm. -/
+def Slot.action : Slot I p v → Action I n
+  | .challenge slot _ => ⟨v,.ask slot.1,fun bits _ => Move.sized slot.2 bits⟩
+  | .reply width req active f =>
+    ⟨p,.whenActive req active,fun x xs =>
+      match x with
+      | none => some (List.replicate width false)
+      | some y => (f y xs).bind (Move.sized width)⟩
+
+/-- Wire each slot to the preceding messages. The first n wires are the
+    statement. Only the remaining k wires form the transcript. -/
+def emit (n k : Nat) : (ss : List (Slot I p v)) → {X : Type} → (past : List X) →
+    past.length + ss.length = n + k →
+    Dataflow (Instruction (Action I) WireFn) X (Fin k)
+  | [], _, past, size =>
+    .ret ((past.drop n).get ∘ Fin.cast (by simp; simp at size; omega))
+  | slot :: ss, _, past, size =>
+    .letOp (.action slot.action) past.get
+      (emit n k ss (past.map Sum.inl ++ [.inr ()]) (by simp; simp at size; omega))
+
+def transcript (a : Normalized I p v n) :
+    Dataflow (Instruction (Action I) WireFn) (Fin n) (Fin a.slots.length) :=
+  emit n a.slots.length a.slots (List.finRange n) (by simp)
+
+/-- Both arms reserve messages. The verifier checks the full transcript,
+    including padding. -/
+def graph (a : Normalized I p v n) : Protocol I n :=
+  Verity.Dataflow.comp (.letOp (.action (n := n + a.slots.length) (.test v a.decide))
+    (Fin.addCases Sum.inl Sum.inr) (.ret Sum.inr)) a.transcript.withInput
+
+end Normalized
+
+/-- Compile the inner graph to a fixed schedule with a verifier verdict. -/
+def normalize (source : Interaction I p v (Fin n) Unit) : Protocol I n :=
+  (Normalize.schedule source).graph
 
 end Rounds

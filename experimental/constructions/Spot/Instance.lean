@@ -44,7 +44,7 @@ def select : List Message → Option (List Message)
 
 /-- The verifier's verdict on the public messages of a run of the stages. -/
 def decided (ss : List (Stage Ask "V" Unit)) (messages : List Message) : Bool :=
-  (normalize (spot Ask.work ss select 8 fun _ => base)).decide messages
+  (Normalize.schedule (spot Ask.work ss select 8 fun _ => base)).decide messages
 
 def honest : Message := List.replicate 8 true
 /-- Bit 2 is incorrect. -/

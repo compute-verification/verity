@@ -1,7 +1,6 @@
 module
 
 public import Proofs.Constructions.Flock.Play
-public import Proofs.Constructions.Flock.Spot.Shape
 public import Proofs.Constructions.Flock.Spot.Run
 
 /-!

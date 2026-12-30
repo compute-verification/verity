@@ -98,13 +98,13 @@ private theorem fold (g : Interaction I p v X Y) (x : X → Wire) :
 /-- Incremental specialization leaves the entire sequence of rounds
     unchanged for every consumer, even when it supplies incomplete prefixes. -/
 theorem schedule_eq (g : Interaction I p v (Fin n) Unit) (done : Resume R) :
-    schedule g send done = (normalize g).protocol.foldr send done := by
+    schedule g send done = (Normalize.schedule g).protocol.foldr send done := by
   let finish := fun (_ : Unit → Wire) (count : Nat) =>
-    send (verdict v (List.range count) (normalize g).decide) done
+    send (verdict v (List.range count) (Normalize.schedule g).decide) done
   have eq := fold send n g (fun i xs => xs[i.val]?.getD []) (fun _ => true) {next := n} rfl finish
   refine eq.2.trans ?_
   simp only [finish,eq.1,flush,Normalized.protocol,List.foldr_append,List.foldr_map,
-    List.foldr_cons,List.foldr_nil,List.length_reverse,normalize,prepareSlots,Dataflow.foldActions]
+    List.foldr_cons,List.foldr_nil,List.length_reverse,Normalize.schedule,prepareSlots,Dataflow.foldActions]
 
 end Rounds.Fixed
 
@@ -115,10 +115,10 @@ variable {I : Inputs} {p v : Party} {n : Nat} {m : Type → Type} [Monad m]
 theorem interactFixed_eq (g : Interaction I p v (Fin n) Unit) (input : Fin n → Message)
     (reply : Nat → Round I → List Message → m (Option Message)) :
     interactFixed g input reply =
-      (normalize g).protocol.foldlM (RoundList.step reply) (Array.ofFn (some ∘ input)) := by
+      (Normalize.schedule g).protocol.foldlM (RoundList.step reply) (Array.ofFn (some ∘ input)) := by
   simp only [interactFixed]
   rw [Fixed.schedule_eq]
-  generalize (normalize g).protocol = rs
+  generalize (Normalize.schedule g).protocol = rs
   generalize Array.ofFn (some ∘ input) = h
   induction rs generalizing h with
   | nil => rfl
@@ -150,6 +150,6 @@ theorem Normalized.valid (a : Normalized I p v n) : a.protocol.valid n := by
 /-- For a closed interaction, this is the ordinary public runtime API. -/
 theorem runFixed_eq [MonadExceptOf String m] [LawfulMonad m]
     (g : Interaction I p v (Fin 0) Unit) (provide : Provider I m) :
-    runFixed g provide Fin.elim0 = (normalize g).protocol.run provide := by
+    runFixed g provide Fin.elim0 = (Normalize.schedule g).protocol.run provide := by
   simp [runFixed,interactFixed_eq,RoundList.run,RoundList.interact,Normalized.valid]
 end Rounds
