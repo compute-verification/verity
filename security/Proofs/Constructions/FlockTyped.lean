@@ -81,6 +81,9 @@ import Proofs.Constructions.FlockTyped.InnerLaw
 import Proofs.Constructions.FlockTyped.MaskedFrontLaw
 import Proofs.Constructions.FlockTyped.MaskedRepetitionLaw
 import Proofs.Constructions.FlockTyped.MaskedSessionLaw
+import Proofs.Constructions.FlockTyped.DeployedMaskedFrontForms
+import Proofs.Constructions.FlockTyped.DeployedMaskedFrontRows
+import Proofs.Constructions.FlockTyped.DeployedMaskedFront
 
 /-!
 # Flock's two sumchecks: their laws and ties
