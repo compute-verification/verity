@@ -66,10 +66,9 @@ import Proofs.Constructions.FlockTyped.DeployedSessionSound
 /-!
 # Flock's two sumchecks: their laws and ties
 
-The functions and the graph are `experimental/constructions/FlockTyped.lean`'s. `Algebra/` holds the lemmas every
-phase reads: folds as sums (`Lists.lean`), the library's sums (`Sums.lean`) and the equality weights
-(`EqualityWeights.lean`); `Counts/` the draws of coins (`Draws.lean`) and how many of them a nonzero form vanishes at
-(`Vanishing.lean`). `TableRoundsLaw.lean`, the laws of a sumcheck's rounds on two tables from its one step (`Moves`,
+The functions and the graph are `experimental/constructions/FlockTyped.lean`'s. Every phase reads folds as sums
+(`Algebra/Lists.lean`), the library's sums (`Algebra/Sums.lean`), the equality weights (`Algebra/EqualityWeights.lean`),
+the draws of coins (`Counts/Draws.lean`) and how many of them a nonzero form vanishes at (`Counts/Vanishing.lean`). `TableRoundsLaw.lean`, the laws of a sumcheck's rounds on two tables from its one step (`Moves`,
 `rounds_flip`), which both sumchecks instantiate (`lincheck_moves`, `zerocheck_moves`). At a field of characteristic 2:
 `LincheckLaw.lean` and `ZerocheckLaw.lean`, completeness of each computation (`lincheck_correct`, `zerocheck_rounds`,
 `zerocheck_correct`); `LoopLaw.lean`, the graph's honest run ends at the computation's claim (`tableLoop_honest`, `lincheckLoop_honest`,
