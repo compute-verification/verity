@@ -155,6 +155,7 @@ import Proofs.Constructions.FlockTyped.MaskedBack
 import Proofs.Constructions.FlockTyped.MaskedCoins
 import Proofs.Constructions.FlockTyped.MaskedCausal
 import Proofs.Constructions.FlockTyped.MaskedStops
+import Proofs.Constructions.FlockTyped.DeployedCodecs
 import Proofs.Constructions.FlockTyped.DeployedMaskedFront
 import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
 import Proofs.Constructions.FlockTyped.Counts.Apart
@@ -280,4 +281,5 @@ of files, what it proves, and its headline theorems.
 * `CompletenessAt`: both at the deployed field (`completeness_at_pow`, `masked_completeness_at_pow`).
 * `StatementCompleteness`: at a circuit statement (`statement_complete`, `masked_statement_complete`).
 * `ConversationCompleteness`: of the conversation's run (`conversation_complete`, `conversation_statement_complete`).
+* `DeployedCodecs`: at the deployed codecs (`deployed_codecs`, `conversation_statement_complete_deployed`).
 -/
