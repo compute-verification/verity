@@ -1,6 +1,8 @@
 module
 
 public import constructions.Common.MerkleLookup
+public import verity.protocols.Exact
+public import verity.runtime.Circuit
 
 /-! A single tree suffices for any subsequent choice of address. -/
 @[expose] public section
@@ -174,15 +176,22 @@ theorem check_iff (equal : Program Op (D.sum D) (axis 1))
 
 variable {A : Type} (encode : A → D.Pos → V)
 
-/-- Run the fixed circuit on a variable-length answer. Reject malformed
-frames before packing. The default digest only fills unused indices. -/
+/-- Reuse one verifier for any number of answers. Check the address
+before converting it to bits, and require both lists to fit exactly. -/
+def checkListWith {c k : Nat}
+    (check : Program Op ((Cap D c).sum ((axis (c+k)).sum (Proof R D k))) (axis 1)) (i : Nat)
+    (cap : List A) (row : R.Pos → V) (path : List A) : Bool :=
+  i >>> k < 2^c &&
+    match Verity.decodeExact (count 1 c) cap, Verity.decodeExact k path with
+    | some roots, some siblings =>
+      test (check.run eval test (Sum.elim (fun (j,t) => encode (roots j) t)
+        (Sum.elim (address flag (c+k) i) (Sum.elim row (fun (j,t) => encode (siblings j) t)))) 0)
+    | _, _ => false
+
+/-- Specialize the list reader to the verifier for a particular tree. -/
 def checkList (equal : Program Op (D.sum D) (axis 1)) (c k i : Nat)
     (cap : List A) (row : R.Pos → V) (path : List A) : Bool :=
-  cap.length == 2^c && i >>> k < 2^c && path.length == k &&
-    let atIndex := fun (xs : List A) (j : Nat) => (xs[j]?).map encode |>.getD (fun _ => flag false)
-    test ((checkProgram leaf hash equal c k).run eval test
-      (Sum.elim (layer (count 1 c) (atIndex cap)) (Sum.elim (address flag (c+k) i)
-        (Sum.elim row (fun (j,t) => atIndex path j.val t)))) 0)
+  checkListWith eval test flag encode (checkProgram leaf hash equal c k) i cap row path
 
 include ok in
 /-- The list verifier and the circuit agree even on dishonest answers.
@@ -204,28 +213,34 @@ theorem checkList_iff [DecidableEq A] (equal : Program Op (D.sum D) (axis 1))
     | cons b p ih =>
       rw [List.map_cons,climb,climb]
       split <;> rw [parent,ih]
-  simp only [checkList,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq,opensAt]
-  by_cases size : cap.length = 2^c
-  · by_cases hi : i >>> k < 2^c
-    · by_cases len : path.length = k
-      · subst k
-        have bound : i >>> path.length < cap.length := size.symm ▸ hi
-        have parts : List.ofFn (fun j : Fin path.length =>
-            (path[j.val]?).map encode |>.getD (fun _ => flag false)) = path.map encode := by
-          apply List.ext_getElem
-          · simp
-          intro j hj _
-          simp only [List.length_ofFn] at hj
-          simp
-        simp only [size,hi,true_and,and_self]
-        erw [check_iff eval test flag ok leaf hash equal exactEq c path.length i hi
-          (fun j => (cap[j]?).map encode |>.getD (fun _ => flag false)) row
-          (fun j => (path[j.val]?).map encode |>.getD (fun _ => flag false)),
-          digest,parts,climb_map,List.getElem?_eq_getElem bound]
-        simp only [Option.map_some,Option.getD_some,Option.some.injEq]
+  unfold checkList checkListWith opensAt
+  cases hc : Verity.decodeExact (count 1 c) cap with
+  | none =>
+    have wrong := Verity.decodeExact_eq_none_iff.mp hc
+    simp [count_eq] at wrong
+    simp [wrong]
+  | some roots =>
+    rw [Verity.decodeExact_eq_some_iff] at hc
+    subst cap
+    cases hp : Verity.decodeExact k path with
+    | none => simp [Verity.decodeExact_eq_none_iff.mp hp]
+    | some siblings =>
+      rw [Verity.decodeExact_eq_some_iff] at hp
+      subst path
+      have size : count 1 c = 2^c := by simp [count_eq]
+      by_cases hi : i >>> k < 2^c
+      · have bound : i >>> k < count 1 c := by omega
+        let atRoot := fun j => if h : j < count 1 c then encode (roots ⟨j,h⟩) else encode x
+        have inputs : (fun (j,t) => encode (roots j) t) = layer (count 1 c) atRoot := by
+          funext ⟨j,t⟩
+          simp [layer,atRoot]
+        simp only [hi,decide_true,Bool.true_and,inputs,List.length_ofFn,beq_self_eq_true,
+          beq_iff_eq,List.getElem?_ofFn,bound,dite_eq_left,Option.some.injEq]
+        erw [check_iff eval test flag ok leaf hash equal exactEq c k i hi atRoot row (encode ∘ siblings),
+          digest,← List.map_ofFn,climb_map]
+        simp only [atRoot,hi,dite_eq_left,size,true_and]
         exact ⟨fun h => (faithful _ _ h).symm, fun h => congrArg encode h.symm⟩
-      · simp [len]
-    · simp [hi,List.getElem?_eq_none (show cap.length ≤ i >>> k by omega)]
-  · simp [size]
+      · have outside : ¬ i >>> k < count 1 c := by omega
+        simp [hi,outside]
 
 end Constructions.Common.Merkle

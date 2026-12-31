@@ -360,8 +360,11 @@ equality. [`Word64.equal_eq`](Common/Word64.lean) proves that property for
 digests of any number of words.
 
 [`checkList_iff`](Common/MerkleCorrect.lean) extends this comparison to
-variable-length inputs. It checks the cap length, address and path length
-before packing the circuit input. [`pathsAt_program`](FlockTyped/Authentication.lean)
+variable-length inputs. [`decodeExact`](../verity/protocols/Exact.lean)
+converts the cap and sibling lists to fixed ports. `checkListWith` can
+reuse a single deserialized circuit for many replies. The [Flock hash
+example](../evidence/Constructions/FlockTyped/Hash.lean) checks the byte
+widths before packing each row, salt and digest. [`pathsAt_program`](FlockTyped/Authentication.lean)
 then gives exactly Flock's batch decision, including empty batches, repeated
 addresses and malformed replies. It requires a faithful digest encoding,
 correct node hashing and equality, and correct leaf hashing on rows and
@@ -766,6 +769,7 @@ From `experimental/`, run `bash evidence/flock/lincheck.sh` with one option.
 | `--full` | Encode a [seven-gate statement](FlockTyped/Example/Toy.lean) with two ports, compare direct IOP reads, compiled replay and the fused prover on 2²² bits using the deployed schedule. |
 | `--columns` | Serialize, reload, unroll and execute the [Horner circuit](FlockTyped/Polynomial.lean) on empty, constant and padded rows. Check both pad columns together at zero, one and three points, including an out-of-order repeat. Check the masked polynomial and detect a changed opening at a repeated point. |
 | `--inner` | Run the compiled inner verifier at m = 25 with synthetic hashes and natural numbers. Check all 169 equations and four malformed lengths. |
+| `--pad-paths` | Check four pad openings from the m = 25 layout against a reloaded HM96 and SHA-512 circuit. Include a repeated address and reject changed salts, malformed widths and an out-of-range address. |
 | `--masked` | Run the typed masked table prover, compile the commitments and verify both repetitions on the seven-gate example at 2²² bits. This size is below the completeness theorem's range. |
 | `--masked-large` | Run the same masked example at 2²⁵ bits with 1,536-bit salts. |
 

@@ -3,7 +3,7 @@ module
 public import Proofs.Constructions.FlockTyped.RowHash
 public import constructions.FlockTyped.Compile
 public import constructions.Common.Hm96
-public import constructions.Common.MerkleQueries
+public import constructions.Common.MerkleCorrect
 public import verity.circuits.Serialization
 public import verity.circuits.Traversal
 public import verity.runtime.Circuit
@@ -73,6 +73,16 @@ def unpack {n : Nat} (x : Fin n → UInt64) : ByteArray :=
 def bit (x : ByteArray) (i : Nat) : Bool :=
   (x.get! (i/8)).toNat.testBit (i%8)
 
+/-- Check the received bytes before converting them to SHA-512 words.
+The circuit is loaded once per tree, independent of the answers. -/
+def verifyPath {c k n : Nat}
+    (check : Code ((Merkle.Cap Sha512.Digest c).sum
+      ((axis (c+k)).sum (Merkle.Proof (Record n) Sha512.Digest k))) (axis 1))
+    (i : Nat) (cap : List ByteArray) (row salt : ByteArray) (path : List ByteArray) : Bool :=
+  row.size == 8*n && salt.size == 192 && cap.all (·.size == 64) && path.all (·.size == 64) &&
+    Merkle.checkListWith eval (· != 0) (fun b => if b then 1 else 0) (big (n := 8))
+      check i cap (Sum.elim (big row) (big salt)) path
+
 /-- Only the prover keeps the rows and tree. The verifier gets the cap
 before it supplies any addresses to the second program. -/
 def commit (lv : Level) (table : IOP.Codeword) (salts : List (List Bool)) :
@@ -102,16 +112,27 @@ def commit (lv : Level) (table : IOP.Codeword) (salts : List (List Bool)) :
       unless p < height do throw (.userError "invalid address")
       let addr := fun i : Fin (c+k) => if p.testBit i.val then (1 : UInt64) else 0
       let proof ← traced send (Sum.elim source (Sum.elim (fun i => state (.inl i)) addr))
-      let input := Sum.elim actual (Sum.elim addr proof)
-      let verdict ← if j = 0 then traced check input else Program.runGates eval (· != 0) check input
-      unless verdict 0 == 1 do throw (.userError "opening rejected")
-      let bad := fun i => actual i ^^^ 1
-      let reject ← Program.runGates eval (· != 0) check (Sum.elim bad (Sum.elim addr proof))
-      unless reject 0 == 0 do throw (.userError "altered cap accepted")
+      if j = 0 then
+        let verdict ← traced check (Sum.elim actual (Sum.elim addr proof))
+        unless verdict 0 == 1 do throw (.userError "traced opening rejected")
       let data := unpack (n := n) fun i => proof (.inl (.inl i))
       let salt := unpack (n := 24) fun i => proof (.inl (.inr i))
       let row : IOP.Row := (List.range (2^lv.lanes)).map fun i j => bit data (128*i+j.val)
       let path := List.ofFn (n := k) fun i => unpack (n := 8) fun t => proof (.inr (i,t))
+      let verify := verifyPath check p
+      unless verify cap.toList data salt path do throw (.userError "received opening rejected")
+      if verify (cap.toList.map fun d => d.set! 0 (d.get! 0 ^^^ 1)) data salt path then
+        throw (.userError "altered cap accepted")
+      if j = 0 then
+        let extra := ByteArray.empty.push 0
+        if verify cap.toList (data ++ extra) salt path ||
+            verify cap.toList data (salt ++ extra) path ||
+            verify (cap.toList.map (· ++ extra)) data salt path ||
+            verify (cap.toList.drop 1) data salt path ||
+            verify cap.toList data salt (extra :: path) ||
+            (k > 0 && verify cap.toList data salt (path.drop 1)) ||
+            verifyPath check height cap.toList data salt path then
+          throw (.userError "malformed opening accepted")
       out := ⟨row :: out.rows, (List.range 1536).map (bit salt) :: out.salts, path :: out.paths⟩
     IO.println s!"{height} leaves, {cap.size} cap digests, {is.length} openings checked."
     return ⟨out.rows.reverse,out.salts.reverse,out.paths.reverse⟩)

@@ -13,6 +13,7 @@ public import verity.circuits.Codec
 public import verity.circuits.Composition
 public import verity.circuits.ProgramCode
 public import verity.protocols.Encoding
+public import verity.protocols.Exact
 public import verity.protocols.Verity
 public import verity.protocols.accounting.Attestation
 public import verity.protocols.accounting.compute.Compute

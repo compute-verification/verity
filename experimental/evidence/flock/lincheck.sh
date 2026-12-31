@@ -2,12 +2,12 @@
 # Incremental F128 checks. --plain continues through both openings and verifier replay.
 set -euo pipefail
 case "$*" in
-  ""|--proofs-only|--extended|--front|--opening|--queries|--hash|--plain|--full|--channel|--inner|--columns|--masked|--masked-large) ;;
-  *) echo "Usage: $0 [--proofs-only|--extended|--front|--opening|--queries|--hash|--plain|--full|--channel|--inner|--columns|--masked|--masked-large]" >&2; exit 2 ;;
+  ""|--proofs-only|--extended|--front|--opening|--queries|--hash|--plain|--full|--channel|--inner|--columns|--pad-paths|--masked|--masked-large) ;;
+  *) echo "Usage: $0 [--proofs-only|--extended|--front|--opening|--queries|--hash|--plain|--full|--channel|--inner|--columns|--pad-paths|--masked|--masked-large]" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/../.."
 masked=false
-if [[ "${1:-}" == --masked* ]]; then masked=true; fi
+if [[ "${1:-}" == --masked* || "${1:-}" == --pad-paths ]]; then masked=true; fi
 base=$(realpath ../verity/circuits/base)
 proofs=(Proofs/Constructions/MerkleExchange Proofs/Constructions/Sha512 Proofs/Constructions/Hm96 Proofs/Constructions/FlockTyped/{TurnsLaw,HonestRun,Reruns,Network,LincheckProgram,FrontProjection,ZeroDelivery,SwitchDelivery,FieldDelivery,OpeningDelivery,Replay})
 work=$(mktemp -d)
@@ -41,6 +41,9 @@ if [[ "${1:-}" == --columns ]]; then
   exit 0
 fi
 if $masked; then
+  if [[ "$1" == --pad-paths ]]; then
+    lake build +constructions.Common.{Hm96,MerkleCorrect} +verity.runtime.Circuit
+  fi
   lake build +constructions.FlockTyped.{MaskedIOP,Polynomial,Example.Toy} +verity.circuits.Traversal
 else
   lake build +constructions.FlockTyped.{ZerocheckResult,RingSwitchChecked} \
@@ -82,6 +85,13 @@ export LEAN_PATH="$work:$PWD/.lake/build/lib/lean:$base/.lake/build/lib/lean:$co
 if $masked; then
   ./audit.sh constructions.Common.Oracle constructions.FlockTyped.{IOP,Compile,MaskedCompile,MaskedIOP,BatchProgram,Inner,InnerProgram,Polynomial} \
     Proofs.Constructions.FlockTyped.{MaskedParameters,Example.MaskedRun}
+  if [[ "$1" == --pad-paths ]]; then
+    compile evidence/Constructions/FlockTyped/Hash
+    compile evidence/Constructions/FlockTyped/PadPaths
+    link_run evidence.Constructions.FlockTyped.PadPaths
+    "$work/run"
+    exit 0
+  fi
   compile evidence/Constructions/FlockTyped/Masked
   link_run evidence.Constructions.FlockTyped.Masked
   "$work/run" "$@"

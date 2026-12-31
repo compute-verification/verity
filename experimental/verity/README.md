@@ -89,6 +89,39 @@ def exchange {B C R T : Type} (commit : D B C) (challenge : D C R)
 
 The response gets the initial input and the challenge. `Sum.inl b` selects an initial wire and `Sum.inr r` selects a challenge wire. Using one wire twice shares the value. Repeating a computation runs it twice. [The examples](../evidence/Examples/Rounds/Dataflow.lean) distinguish the two by counting requests.
 
+### From a complete message to fixed ports
+
+Once the protocol knows the expected count `n`, use
+[`Verity.decodeExact`](protocols/Exact.lean) on a complete list of values.
+The result is an optional function on the circuit's input indices.
+
+```lean
+decodeExact n xs = some f ↔ xs = List.ofFn f
+decodeExact n xs = none   ↔ xs.length ≠ n
+```
+
+Order and repetition are preserved, including at width zero. On success
+the function indexes one shared array. It needs no default value. Pair the
+decoder with `List.ofFn` in the other direction.
+
+The caller decides when a message is complete. An interrupted read might
+resume. A prefix reader can leave a suffix for the next field. Apply
+`decodeExact` only once those boundaries are known. A short or long
+complete field fails before the fixed circuit runs.
+
+| Concern | Owner |
+| --- | --- |
+| Exact element count | [Exact](protocols/Exact.lean) |
+| Packing bits into bytes and checking unused bits | [Encoding](protocols/Encoding.lean) |
+| Prefixes, message order and expected counts | The protocol |
+| Meaning of a fixed input and checks on its values | The consuming program |
+
+For example, the [shared Merkle verifier](../constructions/Common/MerkleCorrect.lean)
+checks that an address fits before converting it to bits. It decodes a cap
+of exactly `2^c` digests and a path of exactly `k` siblings. A concrete
+hash scheme must also check each digest's byte width. These host-side
+checks are outside the gate count of the fixed circuit.
+
 ### Implementing a backend
 
 Use `execute` for a circuit run, `unroll` for branch advice and `traverse` for a custom interpreter. The [internal interpreter](Instruction.lean) specializes `runWith` to numbered operands. Its branch handler can inspect both arms so the runtime can determine who receives a decision. The [composition laws](../security/Proofs/Dataflow.lean) cover both the graph structure and the order of effects.

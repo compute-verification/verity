@@ -52,7 +52,7 @@ workloads=("${models[@]}" security/Proofs/Models/Training)
 rounds=(verity/protocols/{Dataflow,Composition,Verity,proof/SPOT,proof/Normalize,proof/Recursion}
   verity/protocols/accounting/{Attestation,memory/PoUS,memory/PoUB} verity/runtime/Runtime)
 implementation=("${basis[@]}" verity/math/{Blocks,Sums} verity/{Layout,Named,circuits/Index,circuits/Wiring} verity/Projection verity/runtime/Endpoint verity/circuits/{Evaluation,Query,Growth,Composition,Repeat,Codec}
-  verity/protocols/Encoding verity/circuits/{Shape,Definitions,Structured,Notation,Combinators,Serialization,Traversal} verity/runtime/Circuit verity/protocols/policy/Inference "${rounds[@]}"
+  verity/protocols/{Encoding,Exact} verity/circuits/{Shape,Definitions,Structured,Notation,Combinators,Serialization,Traversal} verity/runtime/Circuit verity/protocols/policy/Inference "${rounds[@]}"
   verity/protocols/accounting/compute/{Nominations,Ticket,Compute})
 matrix=(evidence/Constructions/{Opening,Traffic,Flock/Frames,Rows,Link}
   evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run})
