@@ -30,9 +30,8 @@ theorem levelsOf_getElem (S : Constraints) (cap : List Digest) (b : Batched F F 
       some (levelOf S.m l, cp, positions low (levelOf S.m l) (levelQuery S c l).queries) := by
   have hsl : (schedule S.m).length = lastIndex S.m + 1 := by
     have := (schedule_shape S.m h1 h2).1; simp only [lastIndex, schedule, List.length_map, List.length_range]; omega
-  have atLevel := checkFrom_level ω low packing.pack (schedule S.m) S cap b.sums r.folds r.last r.word c o
-    (begin b.total r.value r.first c.point c.batch) l (by omega) hr hc
-  exact atLevel
+  rw [levelsOf, checkFrom_levels]
+  exact checked_level low (schedule S.m) cap r.folds c l (by omega) hr hc
 
 omit [CharP F 2] in
 /-- The check's bit holds only on messages of the schedule's many levels. -/

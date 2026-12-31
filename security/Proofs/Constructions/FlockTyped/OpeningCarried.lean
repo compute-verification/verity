@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Constructions.FlockTyped.OpeningLayout
 public import Proofs.Constructions.FlockTyped.OpeningSound
 
 /-! The check's state before level l reads the openings only through their rows (`carriedAt_congr`), and where the bit
@@ -49,16 +50,6 @@ theorem carriedAt_congr (S : Constraints) (b : Batched E E S) (r r' : OpeningRes
     exact Nat.lt_of_lt_of_le (List.mem_range.mp this) (Nat.min_le_left _ _)
   exact congrArg Prod.fst (level_rows packing low j _ f fc _ _ (rows j hj) st)
 
-theorem foldl_tails_eq {σ α β γ : Type} (f : σ × List β × List γ → α → σ × List β × List γ) (g : α → β) (h : α → γ)
-    (step : ∀ acc a, (f acc a).2.1 = acc.2.1 ++ [g a] ∧ (f acc a).2.2 = acc.2.2 ++ [h a]) :
-    ∀ (l : List α) (init : σ × List β × List γ),
-      (l.foldl f init).2.1 = init.2.1 ++ l.map g ∧ (l.foldl f init).2.2 = init.2.2 ++ l.map h
-  | [], _ => by simp
-  | a :: l, init => by
-    rw [List.foldl_cons, (foldl_tails_eq f g h step l _).1, (foldl_tails_eq f g h step l _).2, (step init a).1,
-      (step init a).2]
-    simp
-
 /-- Where a fold rule holds of a list's entries from index i on, it holds of each entry there. -/
 theorem all_zipIdx_drop {α : Type} (xs : List α) (P : α → Nat → Bool) (i : Nat)
     (h : ((xs.zipIdx.drop i).all fun (x, l) => P x l) = true) (l : Nat) (hi : i ≤ l) (hl : l < xs.length) :
@@ -91,26 +82,22 @@ theorem checkFrom_sends (sch : List Level) (S : Constraints) (cap : List Digest)
   simp only [Bool.and_eq_true] at h
   simpa [Fold.Sends] using all_zipIdx_drop folds (fun f l => f.Sends sch l) 1 h.2 l hl0 hl
 
+omit [Add E] [Mul E] [Inv E] [OfNat E 1] [Extension E] in
 /-- Every checked level has the scheduled shape, a cap and the positions of its queries. -/
-theorem checkFrom_level (sch : List Level) (S : Constraints) (cap : List Digest) (basis : BasisSums E)
-    (folds : List (Fold Digest E)) (last : List (Said E)) (word : List E) (c : OpeningCoins E) (o : Openings Digest)
-    (start : Carried E E) (j : Nat) (hj : j < sch.length) (rf : folds.length = sch.length - 1)
+theorem checked_level (sch : List Level) (cap : List Digest)
+    (folds : List (Fold Digest E)) (c : OpeningCoins E)
+    (j : Nat) (hj : j < sch.length) (rf : folds.length = sch.length - 1)
     (cf : c.folds.length = sch.length - 1) :
-    ∃ cp, (checkFrom ω pack low sch S cap basis folds last word c o start).2.2[j]? =
+    ∃ cp, (checkedLevels low sch cap folds c)[j]? =
       some (sch.getD j noLevel, cp, positions low (sch.getD j noLevel)
         (if j < sch.length - 1 then (foldCoinsAt c j).query else c.query).queries) := by
-  unfold checkFrom
-  dsimp only
-  rw [(foldl_tails_eq _ (fun x => x.2.1.cap) (fun x => positions low (sch.getD x.1 noLevel) x.2.2.query.queries)
-    (fun acc a => ⟨rfl, rfl⟩) _ _).1, (foldl_tails_eq _ (fun x => x.2.1.cap)
-      (fun x => positions low (sch.getD x.1 noLevel) x.2.2.query.queries) (fun acc a => ⟨rfl, rfl⟩) _ _).2]
+  unfold checkedLevels
   have lz : ((List.range (sch.length - 1)).zip (folds.zip c.folds)).length = sch.length - 1 := by simp [rf, cf]
   refine ⟨([cap] ++ ((List.range (sch.length - 1)).zip (folds.zip c.folds)).map fun x => x.2.1.cap)[j]'(by
     simp only [List.length_append, List.length_singleton, List.length_map, lz]; omega), ?_⟩
   rw [List.getElem?_zip_eq_some, List.getElem?_zip_eq_some]
   refine ⟨by simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : j < sch.length)],
     List.getElem?_eq_getElem _, ?_⟩
-  rw [List.nil_append]
   split
   · rename_i lt
     have hz : ((List.range (sch.length - 1)).zip (folds.zip c.folds))[j]? =
@@ -121,7 +108,6 @@ theorem checkFrom_level (sch : List Level) (S : Constraints) (cap : List Digest)
   · have eq : j = sch.length - 1 := by omega
     rw [List.getElem?_append_right (by simp [lz]; omega)]
     simp only [List.length_map, lz, eq, Nat.sub_self, List.getElem?_cons_zero]
-    rfl
 
 /-- The rows of an authenticated level are its extracted words in
 query order, including repeated positions. The width is supplied
@@ -170,7 +156,8 @@ theorem rows_pinned [DecidableEq Digest] (S : Constraints) (cap : List Digest) (
   rw [checkOpening_levels, Bool.and_eq_true, Bool.and_eq_true] at bit
   obtain ⟨⟨sh, op⟩, -⟩ := bit
   obtain ⟨rf, -, -, -⟩ := checkFrom_shapes ω low packing.pack _ _ _ _ _ _ _ _ _ _ sh
-  obtain ⟨cp, hl⟩ := checkFrom_level ω low packing.pack (schedule S.m) S cap b.sums r.folds r.last r.word c o _ j (by unfold lastIndex at hj; omega) rf cf
+  simp only [levelsOf, checkFrom_levels] at op rows
+  obtain ⟨cp, hl⟩ := checked_level low (schedule S.m) cap r.folds c j (by unfold lastIndex at hj; omega) rf cf
   unfold lastIndex at hj
   simp only [hj, ↓reduceIte] at hl
   exact (opened_rows node leaf saltBits (fun _ lv => 2 ^ lv.lanes) _ o w₀ ws op rows j _ cp _ hl).1

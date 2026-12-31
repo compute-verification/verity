@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Constructions.FlockTyped.OpeningLayout
 public import Proofs.Constructions.FlockTyped.UnboundCount
 public import Proofs.Constructions.FlockTyped.CapOrder
 public import Proofs.Constructions.FlockTyped.DeployedOpeningPaths
@@ -20,41 +21,6 @@ open Verity Verity.Security Rounds Rounds.Execution Common
 section entries
 variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] {A : Type} [Sent E A]
   (ω : Nat → E) (pack : Word → E) (low : E → Nat) {Digest : Type}
-
-/-- A fold whose every step appends one entry to each of its two lists appends their maps. -/
-theorem foldl_lists {α γ δ ε : Type} (F : α × List δ × List ε → γ → α × List δ × List ε) (g : γ → δ) (h : γ → ε)
-    (step : ∀ acc z, (F acc z).2 = (acc.2.1 ++ [g z], acc.2.2 ++ [h z])) :
-    ∀ (l : List γ) (acc : α × List δ × List ε),
-      (l.foldl F acc).2.1 = acc.2.1 ++ l.map g ∧ (l.foldl F acc).2.2 = acc.2.2 ++ l.map h
-  | [], acc => by simp
-  | z :: l, acc => by
-    obtain ⟨h₁, h₂⟩ := foldl_lists F g h step l (F acc z)
-    rw [List.foldl_cons, h₁, h₂, step]; simp
-
-/-- **The levels the opening's check reads**: the schedule's, under the cap given and then each fold's, at each level
-    below the last its fold coins' queries' positions and at the last the last queries'. -/
-theorem checkFrom_levels (sch : List Level) (S : Constraints) (cap : List Digest) (basis : BasisSums E)
-    (folds : List (Fold Digest A)) (last : List (Said A)) (word : List A) (c : OpeningCoins E) (o : Openings Digest)
-    (start : Carried E A) :
-    (checkFrom ω pack low sch S cap basis folds last word c o start).2.2 =
-      sch.zip ((cap :: ((List.range (sch.length - 1)).zip (folds.zip c.folds)).map fun z => z.2.1.cap).zip
-        ((((List.range (sch.length - 1)).zip (folds.zip c.folds)).map fun z =>
-          positions low (sch.getD z.1 noLevel) z.2.2.query.queries) ++
-          [positions low (sch.getD (sch.length - 1) noLevel) c.query.queries])) := by
-  unfold checkFrom
-  dsimp only
-  rw [(foldl_lists _ (fun z => z.2.1.cap) (fun z => positions low (sch.getD z.1 noLevel) z.2.2.query.queries) ?_ _ _).1,
-    (foldl_lists _ (fun z => z.2.1.cap) (fun z => positions low (sch.getD z.1 noLevel) z.2.2.query.queries) ?_ _ _).2]
-  · rfl
-  all_goals intro acc z; obtain ⟨st, caps, pos⟩ := acc; obtain ⟨l, f, fc⟩ := z; rfl
-
-/-- An entry is of the level its index names, with that level's parameters and cap, at one of its positions. -/
-theorem mem_entries_pos {levels : List (Level × List Digest × List Nat)} {o : Openings Digest} {e : Entry Digest}
-    (h : e ∈ entries levels o) : ∃ pos, levels[e.level]? = some (e.lv, e.cap, pos) ∧ e.pos ∈ pos := by
-  unfold entries at h
-  obtain ⟨⟨⟨lv, cap, pos⟩, l⟩, hz, he⟩ := List.mem_flatMap.mp h
-  obtain ⟨⟨p, row, salt, path⟩, hp, rfl⟩ := List.mem_map.mp he
-  exact ⟨pos, List.mem_zipIdx_iff_getElem?.mp hz, (List.of_mem_zip hp).1⟩
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] in
 /-- A level's positions are at most its queries. -/
@@ -79,17 +45,16 @@ theorem rep_entry {S : Constraints} {c : SessionCoins E S} {m : SessionResponse 
     {e : Entry Digest} (he : e ∈ repOf S (c, some m) w) :
     e.level < (schedule S.m).length ∧ e.lv = (schedule S.m).getD e.level noLevel ∧
       (e.level ≠ 0 → e.cap = ((m.rep w).opening.folds.getD (e.level - 1) ⟨[], [], [], (0, 0)⟩).cap) := by
-  obtain ⟨pos, hl, -⟩ := mem_entries_pos he
-  rw [levelsOf, checkFrom_levels] at hl
-  obtain ⟨hs, hc⟩ := List.getElem?_zip_eq_some.mp hl
-  obtain ⟨hcap, -⟩ := List.getElem?_zip_eq_some.mp hc
-  refine ⟨(List.getElem?_eq_some_iff.mp hs).1, by simp [List.getD_eq_getElem?_getD, hs], fun ne => ?_⟩
+  change e ∈ entries (levelsOf packing ω low S m.root
+    (front lagrange skip pinned packing S (fun i => (link S c.points i).lift) (m.rep w) (c.rep w)).1
+    (m.rep w).opening (c.rep w).opening (m.opened w)) (m.opened w) at he
+  rw [levelsOf, checkFrom_levels] at he
+  obtain ⟨lt, shape, eq⟩ := checked_entry low _ _ _ _ _ he
+  refine ⟨lt, shape, fun ne => ?_⟩
   obtain ⟨j, hj⟩ : ∃ j, e.level = j + 1 := ⟨e.level - 1, by omega⟩
-  rw [hj, List.getElem?_cons_succ, List.getElem?_map] at hcap
-  obtain ⟨z, hz, hzc⟩ := Option.map_eq_some_iff.mp hcap
-  obtain ⟨-, hf⟩ := List.getElem?_zip_eq_some.mp hz
-  obtain ⟨hf1, -⟩ := List.getElem?_zip_eq_some.mp hf
-  simp [hj, List.getD_eq_getElem?_getD, hf1, hzc]
+  rw [eq, hj]
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_cons_succ, List.getElem?_map, Nat.add_sub_cancel]
+  cases (m.rep w).opening.folds[j]? <;> rfl
 
 /-- **A transcript's positions at a level**: where its folds and its fold coins number the schedule's levels below the
     last, every entry of level l is at a position of one list of at most level l's queries, each below 2^d. -/
@@ -111,7 +76,7 @@ theorem rep_placed {S : Constraints} (c : SessionCoins E S) (m : SessionResponse
   | some x =>
     have hx := h
     simp only [levels, levelsOf] at hx
-    rw [checkFrom_levels] at hx
+    rw [checkFrom_levels, checkedLevels] at hx
     obtain ⟨hs, hc⟩ := List.getElem?_zip_eq_some.mp hx
     obtain ⟨-, hp⟩ := List.getElem?_zip_eq_some.mp hc
     have lt : l < (schedule S.m).length := (List.getElem?_eq_some_iff.mp hs).1

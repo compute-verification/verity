@@ -400,3 +400,12 @@ If both paths verify but the rows differ, `rowBreak` returns the actual
 leaf or node collision. Outside these events, `rowsOn_recovered` proves
 agreement for every entry. Applying the bound across levels requires
 fixing each cap before drawing its corresponding continuations.
+
+[The shared layout](../../../security/Proofs/Constructions/FlockTyped/OpeningLayout.lean)
+identifies the cap for every authenticated entry, even when lists have
+the wrong length. Level zero uses the session cap. Each later level uses
+the preceding fold's cap. [The masked verifier](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenRows.lean)
+therefore reads exactly the recovered rows, in query order, whenever
+its checks pass and no queried position is missing or gives a collision
+(`hidden_rows_recovered`). This statement is conditional on the supplied
+rerun pools. It does not assume that the prover used an honest encoding.
