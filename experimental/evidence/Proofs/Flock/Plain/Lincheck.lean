@@ -1,5 +1,9 @@
-import constructions.Flock.Plain.Lincheck
-import evidence.Proofs.Flock.Plain.Rounds
+module
+
+public import constructions.Flock.Plain.Lincheck
+public import evidence.Proofs.Flock.Plain.Rounds
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Constructions.Flock.Plain

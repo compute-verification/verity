@@ -1,5 +1,9 @@
-import constructions.Flock.Plain.Session
-import verity.runtime.Endpoint
+module
+
+public import constructions.Flock.Plain.Session
+public import verity.runtime.Endpoint
+
+@[expose] public section
 
 /- Small messages make it possible to exercise the actual projected peers
    at every stopping point. These operations only test session wiring. -/

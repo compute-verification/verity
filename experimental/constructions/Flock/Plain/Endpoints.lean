@@ -1,5 +1,9 @@
-import constructions.Flock.Plain.Lincheck
-import verity.runtime.Endpoint
+module
+
+public import constructions.Flock.Plain.Lincheck
+public import verity.runtime.Endpoint
+
+@[expose] public section
 
 set_option autoImplicit false
 namespace Constructions.Flock.Plain.Linear

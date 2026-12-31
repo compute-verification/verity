@@ -1,9 +1,13 @@
-import constructions.FlockTyped.TableRounds
+module
+
+public import constructions.FlockTyped.TableRounds
 /-! Flock's lincheck. A circuit table c and a witness table z, of 64·2^n entries each, have the claimed inner
 product Σ c·z. Each round halves both tables at a coin, and the prover sends two numbers that move the claim
 to the halves. After n rounds the claim is about 64 entries, and the prover sends the 64 entries of z.
 Coins and the circuit are in E; the verifier holds what the prover sends in A, which is E in the clear and an affine
 form in the pads when masked. No theorem here needs the field's laws. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 

@@ -1,6 +1,10 @@
-import verity.Layout
-import verity.Named
-import verity.Projection
+module
+
+public import verity.Layout
+public import verity.Named
+public import verity.Projection
+
+@[expose] public section
 
 /- A placed program uses ordinary functions on fixed-width bundles. The two
    views of its annotations have different consumers. -/
@@ -31,7 +35,7 @@ def eval (op : Op I O) (x : I → Bool) : O → Bool := (op x).get
 
 /-- Keep the result of a local computation shared across its output bits. -/
 @[noinline] def applyLocal {A B : Type} [Layout A] [Layout B] (f : A → B) :
-    Op (Wires A) (Wires B) := fun x => Thunk.pure (Layout.encode (f (Layout.decode x)))
+    Op (Wires A) (Wires B) := fun x => Thunk.pure (Layout.lift f x)
 
 def compute {A B : Type} [Layout A] [Layout B] (f : A → B) : Flow A B :=
   .prim (applyLocal f)

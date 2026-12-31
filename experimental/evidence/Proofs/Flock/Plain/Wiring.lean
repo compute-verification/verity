@@ -1,4 +1,8 @@
-import constructions.Flock.Plain.Program
+module
+
+public import constructions.Flock.Plain.Program
+
+@[expose] public section
 
 /- The first pass unfolds the program spine. The second reduces the named
    wiring to typed values. Use simp -index there because products hide

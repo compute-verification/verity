@@ -1,5 +1,9 @@
-import constructions.Flock.Plain.Rounds
-import evidence.Proofs.Flock.Plain.Wiring
+module
+
+public import constructions.Flock.Plain.Rounds
+public import evidence.Proofs.Flock.Plain.Wiring
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.Flock.Plain.Linear
 open Verity.Dataflow FlockTyped Layout Wiring

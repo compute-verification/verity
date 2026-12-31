@@ -1,8 +1,12 @@
-import constructions.FlockTyped.Values
+module
+
+public import constructions.FlockTyped.Values
 /-! The rounds of a sumcheck on two tables, which Flock's lincheck and zerocheck instantiate, with the sums both take.
 Round i has a public coordinate x i. With n rounds left after it, a round sends `message n` of the coordinates after its
 own and the two tables, and its coin halves both tables by `half n`; the verifier's claim moves by `move` at the round's
 coordinate. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 

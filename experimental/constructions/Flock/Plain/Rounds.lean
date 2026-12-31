@@ -1,5 +1,9 @@
-import constructions.Flock.Plain.Program
-import constructions.FlockTyped.Lincheck
+module
+
+public import constructions.Flock.Plain.Program
+public import constructions.FlockTyped.Lincheck
+
+@[expose] public section
 
 /- A table shrinks by a factor of two. Recursion is over the public
    dimension, so the type of each intermediate table has its actual size. -/

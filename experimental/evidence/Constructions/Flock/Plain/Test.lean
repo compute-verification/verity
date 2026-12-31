@@ -1,9 +1,13 @@
-import evidence.Constructions.Flock.Plain.SessionTest
-import evidence.Proofs.Flock.Plain.Delivery
-import constructions.Flock.Plain.Session
-import constructions.Flock.Plain.Endpoints
-import constructions.Flock.Field
-import security.Proofs.Rendezvous
+module
+
+public import evidence.Constructions.Flock.Plain.SessionTest
+public import evidence.Proofs.Flock.Plain.Delivery
+public import constructions.Flock.Plain.Session
+public import constructions.Flock.Plain.Endpoints
+public import constructions.Flock.Field
+public import security.Proofs.Rendezvous
+
+@[expose] public section
 
 /- Compare the graph to the actual FlockTyped table prover and independent
    verifier. The two nonzero weights are a small test fixture. -/

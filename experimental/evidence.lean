@@ -27,6 +27,9 @@ public import evidence.Proofs.Examples.Private
 public import evidence.Proofs.Examples.Realized
 public import evidence.Proofs.Examples.Recursion
 public import evidence.Proofs.Examples.WorkInputs
+public import evidence.Proofs.Flock.Plain.Delivery
+public import evidence.Proofs.Flock.Plain.Lincheck
+public import evidence.Proofs.Flock.Plain.Session
 public import evidence.Proofs.Reference.Challenges
 public import evidence.Proofs.Reference.Conceal
 public import evidence.Proofs.Reference.Fixed

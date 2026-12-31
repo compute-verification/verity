@@ -4,6 +4,9 @@
   "verity",
   "security",
   "constructions.Common",
+  "constructions.Flock.Plain.Endpoints",
+  "constructions.Flock.Plain.Session",
+  "constructions.FlockTyped.Lincheck",
   "constructions.ForcedReads",
   "constructions.ForcedReads.SynchronousCheck",
   "constructions.Network",
@@ -85,7 +88,7 @@
   },
   "evidence.Constructions.Flock.Addition": {
    "why": "The executable check projects and lowers two F128 additions and compares the result and interrupted delivery prefix.",
-   "digest": "0c38d948b9002a71d7812d11856f373fdc5a67f3d5f10ada96021ff8b1916195"
+   "digest": "b05eddaa8522d8056547e5cb96658a1c532001a694b56ac857b1be90aded6546"
   },
   "verity.Program": {
    "why": "The deriveOrders tactic builds order witnesses for closed programs with unit, product and typeclass instances. Lean checks the result.",

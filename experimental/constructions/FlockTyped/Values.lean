@@ -1,7 +1,11 @@
-import verity.protocols.Message
-import constructions.FlockTyped.Memo
+module
+
+public import verity.protocols.Message
+public import constructions.FlockTyped.Memo
 
 /-! Flock's constraints, the table, and the values Flock's phases pass to one another: claims, messages, coins. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity

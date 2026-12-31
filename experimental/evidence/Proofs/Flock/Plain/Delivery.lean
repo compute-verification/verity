@@ -1,5 +1,11 @@
-import constructions.Flock.Plain.Program
-import security.Proofs.Rendezvous
+module
+
+public import constructions.Flock.Plain.Program
+public import security.Proofs.Rendezvous
+
+@[expose] public section
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
 
 /- Evaluate each placed body once while reading the plan. In native code an
    eta-expanded Id computation can otherwise run again at each output bit. -/

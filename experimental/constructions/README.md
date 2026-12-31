@@ -181,6 +181,8 @@ The following table locates the computation and the resource claim in each libra
 
 Flock and masked Flock are the base arguments; their proofs are in `security/Proofs/Constructions/Flock/`
 and their verifier as one dataflow for both is `constructions/Flock/Verifier/`.
+The [plain Flock program](Flock/Plain/README.md) places both parties in one graph.
+Its session is parameterized and its lincheck phase is executable.
 
 ## The files
 

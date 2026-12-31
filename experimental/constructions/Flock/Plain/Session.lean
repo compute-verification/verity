@@ -1,4 +1,8 @@
-import constructions.Flock.Plain.Program
+module
+
+public import constructions.Flock.Plain.Program
+
+@[expose] public section
 
 /- The public statement and arithmetic parameters are fixed when the caller
    supplies the functions. No witness value or challenge is a parameter. -/

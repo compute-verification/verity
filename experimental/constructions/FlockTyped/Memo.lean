@@ -1,7 +1,11 @@
+module
+
 /-! Tables of the prover: a table is the function it tabulates, computed once at the indices it holds, so a table changes
 what a computation costs and never what it is. A table is built where it is passed as an argument or bound by a `let`
 and read through `fn`, `entry` or `cell`, which are never inlined: a `fun` around the read could rebuild the table on
 every call. -/
+
+@[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 

@@ -1,11 +1,10 @@
 module
 
-public import verity.Layout
-public import verity.Named
+public import constructions.Flock.Plain.Program
 public import security.Proofs.Dataflow
 public import security.Proofs.Projection
 meta import verity.runtime.Endpoint
-meta import verity.Layout
+meta import constructions.Flock.Plain.Program
 meta import constructions.Flock.Field
 meta import verity.circuits.Program
 public import constructions.Flock.Field
@@ -18,7 +17,6 @@ set_option autoImplicit false
 namespace Constructions.Flock.Addition
 open Verity.Dataflow Verity.Dataflow.Layout
 open _root_.Flock (F128)
-
 
 abbrev Basis := Verity.Instruction Verity.Program.BitOp Verity.GatesOnly
 
@@ -96,10 +94,8 @@ theorem same_endpoint {L I O : Type} (p : Program (LocalOp L Op) Empty I O) :
 
 open Verity
 open scoped Verity.Dataflow.Named
-inductive Party where
-  | prover | verifier
-  deriving DecidableEq
-open Party
+open Constructions.Flock.Plain (Party)
+open Constructions.Flock.Plain.Party
 local infixr:25 " ⟶ " => Typed Op Party
 
 def add : (F128 × F128) ⟶ F128 := .prim .add

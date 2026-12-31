@@ -1,4 +1,8 @@
-import constructions.Flock.Plain.Rounds
+module
+
+public import constructions.Flock.Plain.Rounds
+
+@[expose] public section
 
 /- Both parties carry their own evaluation of the preceding phase. Only
    the verifier supplies the challenges and checks the terminal row. -/
