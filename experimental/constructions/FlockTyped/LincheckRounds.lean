@@ -34,8 +34,8 @@ theorem step_eq (n : Nat) (c z : Nat → E) (claim : E) (r : Fin (n+1) → E) :
     run (rounds n) (input n (halveHigh (width n) (r 0) c) (halveHigh (width n) (r 0) z)
       (update claim (lincheckMessage (width n) c z) (r 0)) (fun i => r i.succ)) := by
   rw [rounds]
-  simp only [input, split, runLet, runRet, Inputs, width]
-  simp -index only [getAppend, getLeft, getRight, getId, Function.comp_id, assoc,
+  simp only [input, split, run, Program.run_let, Program.run_ret, Program.feed, Inputs, width]
+  simp -index only [← run.eq_def, getAppend, getLeft, getRight, getId, Function.comp_id, assoc,
     Sum.comp_elim, Sum.elim_comp_inl, Sum.elim_comp_inr, split_eq]
   erw [round_eq (width n) c z claim (r 0)]
   simp only [Sum.elim_comp_inl, Sum.elim_comp_inr]
@@ -47,7 +47,7 @@ theorem rounds_eq (n : Nat) (c z : Nat → E) (claim : E) (r : Fin n → E) :
   induction n generalizing c z claim with
   | zero =>
     rw [rounds]
-    simp only [input, runRet, Inputs, width]
+    simp only [input, run, Program.run_ret, Program.feed, Inputs, width]
     simp -index only [getAppend, getLeft, getRight, getId, Function.comp_id, assoc,
       Sum.comp_elim, Sum.elim_comp_inl, Sum.elim_comp_inr]
     rfl

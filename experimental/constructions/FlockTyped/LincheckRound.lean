@@ -41,8 +41,8 @@ theorem zeros {I : Shape} (x : I.Pos → E) : run (zero I) x = scalar 0 := by
 theorem message_eq :
     run (message h) (tables (h+h) c z) =
       pair (lincheckMessage h c z).1 (lincheckMessage h c z).2 := by
-  simp only [message, wires, runLet, runRet]
-  simp -index only [getAppend, getLeft, getRight, getId, Function.comp_id, assoc,
+  simp only [message, wires, run, Program.run_let, Program.run_ret, Program.feed]
+  simp -index only [← run.eq_def, getAppend, getLeft, getRight, getId, Function.comp_id, assoc,
     Sum.comp_elim, Sum.elim_comp_inl, Sum.elim_comp_inr, columns, zeros]
   funext j
   change run (.scan h accumulate) (backwards (S := Pair) (X := Column)
@@ -53,23 +53,24 @@ theorem message_eq :
 theorem foldBoth_eq (r : E) :
     run (foldBoth h) (Sum.elim (tables (h+h) c z) (scalar r)) =
       tables h (halveHigh h r c) (halveHigh h r z) := by
-  simp only [foldBoth, runLet, runRet]
-  simp -index only [getAppend, getLeft, getRight, getId, Function.comp_id, assoc,
+  simp only [foldBoth, run, Program.run_let, Program.run_ret, Program.feed]
+  simp -index only [← run.eq_def, getAppend, getLeft, getRight, getId, Function.comp_id, assoc,
     Sum.comp_elim, Sum.elim_comp_inl, Sum.elim_comp_inr]
   erw [columns h c z id]
   funext i
   cases i with
   | inl i | inr i =>
     simp -index only [Function.comp_apply, Wiring.get_ofFn, Sum.elim_inl, Sum.elim_inr, scan]
-    erw [Arithmetic.map foldColumn keep]
+    erw [Arithmetic.run.eq_def]
+    erw [Program.run_scan, Verity.Dataflow.Program.iterateM_fixed (run foldColumn) keep]
     exact foldColumn_eq r h c z i.val _
 
 theorem round_eq (claim r : E) :
     run (round h) (Sum.elim (tables (h+h) c z) (pair claim r)) =
       Sum.elim (tables h (halveHigh h r c) (halveHigh h r z))
         (scalar (update claim (lincheckMessage h c z) r)) := by
-  simp only [round, runLet, runAt, runRet]
-  simp -index only [pair, getAppend, getLeft, getRight, getId, Function.comp_id, assoc,
+  simp only [round, run, Program.run_let, Program.run_annotate, Program.run_ret, Program.feed]
+  simp -index only [← run.eq_def, pair, getAppend, getLeft, getRight, getId, Function.comp_id, assoc,
     Sum.comp_elim, Sum.elim_comp_inl, Sum.elim_comp_inr, message_eq]
   erw [advance_eq claim (lincheckMessage h c z).1 (lincheckMessage h c z).2 r]
   simp only [pair, Sum.elim_comp_inl, Sum.elim_comp_inr]

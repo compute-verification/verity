@@ -229,20 +229,40 @@ and their verifier as one dataflow for both is `constructions/Flock/Verifier/`.
 proofs in `security/Proofs/Constructions/FlockTyped/`; it stands beside `Flock` until SPOT reads it, and then
 takes its name.
 
-[Lincheck](FlockTyped/LincheckProgram.lean) uses Core's finite circuit language for its round loop.
-Each port carries one field element. The prover sends the two evaluations in order, then the verifier
-releases one challenge for both folds. [The phase law](FlockTyped/LincheckResult.lean) relates the
-result to the existing witness row and verifier equation, including differing initial evaluations.
-[The endpoint theorems](../../security/Proofs/Constructions/FlockTyped/LincheckProgram.lean)
-prove that projection succeeds at every depth, identify each delivery with its mathematical value,
-and give the exact prefix up to the first refused delivery. The endpoints start with the verifier's
-challenge vector. These results describe the prescribed peers with arbitrary inputs.
-Preparing the two tables and checking the final row are outside this loop. Field ports do not specify
-what happens if delivery stops inside the encoding of a field element.
+### Lincheck as a finite program
 
-Run `bash evidence/flock/lincheck.sh` from the experimental directory. This checks the local proofs,
-executes and unrolls deserialized F128 programs at depths zero through two, and connects the peers at
-depths zero and one. Use `--proofs-only` to skip F128 and replay. Add `--extended` to exercise refusal and resumption at every delivery at depth two.
+Read [the conversation](FlockTyped/LincheckSession.lean) first. Each party has the interpolation
+nodes and the common inverse denominator. For a public depth n the program delivers 3n + 67 field elements.
+
+1. The verifier sends α and β. The prover [adds the sparse matrix entries](FlockTyped/LincheckMatrix.lean)
+   and [folds the witness over blocks](FlockTyped/LincheckWitness.lean). Repeated entries count each time.
+2. In [each round](FlockTyped/LincheckProgram.lean) the prover sends the evaluations at one and infinity.
+   The verifier updates the claim and releases one challenge for both tables.
+3. The prover sends the 64 remaining witness entries. The verifier computes the equation with its
+   own coefficients and releases the last challenge. Each party computes its next claim with
+   [two scans](FlockTyped/LincheckSkip.lean) over the interpolation nodes.
+
+[The phase law](FlockTyped/LincheckChecked.lean) identifies both claims and the verifier's
+equation with the ordinary functions, even when the parties start with different evaluations.
+It uses multiplication by zero and one. The reference uses the same product formula for the
+weights. Agreement with the deployed inverse-based interpolation routine remains a separate claim.
+
+[The endpoint theorems](../../security/Proofs/Constructions/FlockTyped/LincheckProgram.lean)
+prove that projection succeeds for every constraint system and identify the chronological
+sequence with the mathematical messages. For the prescribed peers following this schedule,
+a refusal stops delivery just before the refused element. Field ports omit partial encodings.
+
+The verifier starts with the challenge vector. Tabulate the prover's row and block weights
+from the preceding point and the verifier's independent folded coefficients once before
+execution. These input computations and assembling the next point from the transcript
+remain outside the serialized program. The full Flock session still calls the ordinary functions.
+
+Run `bash evidence/flock/lincheck.sh` from the experimental directory. The default checks the
+proofs, executes and unrolls deserialized F128 round loops at depths zero through two and connects
+the peers at depths zero and one. Use `--proofs-only` during proof edits. Use `--extended`
+to connect the two-round peers and run a complete one-round phase, refusing and resuming
+each of its 70 deliveries. This test compares both readings and the equation with an
+independent product over all nodes except the selected one.
 
 ## The files
 

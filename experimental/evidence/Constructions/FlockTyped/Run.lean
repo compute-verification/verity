@@ -1,5 +1,5 @@
 import Base.Field
-import constructions.FlockTyped.LincheckResult
+import constructions.FlockTyped.LincheckChecked
 import verity.circuits.Serialization
 import verity.circuits.Traversal
 import verity.runtime.Endpoint
@@ -15,6 +15,24 @@ local instance : Zero F128 := ⟨F128.zero⟩
 
 def tokenOp {n} (g : Gate n) (x : Fin n → Bool ⊕ F128) : Bool ⊕ F128 :=
   .inr (eval g fun i => match x i with | .inr e => e | .inl _ => panic! "flag as scalar")
+
+-- Refuse every field delivery once and resume from the returned endpoints.
+def checkDeliveries {A : Nat → Type} (peers : ∀ l, Endpoint Nat F128 (A l))
+    (expected : List (Nat × F128)) : IO (A prover × A verifier) := do
+  let mut waiting := peers
+  for (sender,value) in expected do
+    let (refused,stopped) := Endpoint.executePrefix waiting [sender] (fun _ => false)
+    unless refused.isEmpty do throw (.userError "refused delivery crossed")
+    let some (e,next) := Endpoint.step? stopped sender | throw (.userError "failed to resume")
+    unless e.src == sender && e.dst == (if sender == prover then verifier else prover) && e.value == value do
+      throw (.userError "unexpected delivery")
+    waiting := next
+  let ([],some (a,b)) := Endpoint.connect prover verifier (waiting prover) (waiting verifier)
+    | throw (.userError "phase endpoints did not finish")
+  return (a,b)
+
+def roundMessages {n : Nat} (q : Fin n → F128 × F128) (r : Fin n → F128) :=
+  (List.finRange n).flatMap fun i => [(prover,(q i).1),(prover,(q i).2),(verifier,r i)]
 
 def check (n : Nat) (connect : Bool) : IO Unit := do
   let inputs := Inputs n
@@ -44,25 +62,67 @@ def check (n : Nat) (connect : Bool) : IO Unit := do
   let some net := p.project? some (source n) target | throw (.userError "placement failed")
   unless connect do return
   let peers := Dataflow.Projection.start net fieldOp (fun _ => false) x
-  -- Refuse each field delivery once, then continue from the returned
-  -- endpoints. A single pass visits every cut, including the empty one.
-  let mut waiting := peers
-  for i in List.finRange n do
-    for (sender,value) in [(prover,(messages i).1),(prover,(messages i).2),(verifier,r i)] do
-      let (refused,stopped) := Endpoint.executePrefix waiting [sender] (fun _ => false)
-      unless refused.isEmpty do throw (.userError "refused delivery crossed")
-      let some (e,next) := Endpoint.step? stopped sender | throw (.userError "failed to resume")
-      unless e.src == sender && e.dst == (if sender == prover then verifier else prover) && e.value == value do
-        throw (.userError "unexpected delivery")
-      waiting := next
-  let ([],some (a,b)) := Endpoint.connect prover verifier (waiting prover) (waiting verifier)
-    | throw (.userError "extra delivery or stuck endpoint")
+  let (a,b) ← checkDeliveries peers (roundMessages messages r)
   unless b ⟨.inr 0,rfl⟩ == y &&
       (List.ofFn (Tables 64).order.name).all (fun i => a ⟨.inl i,rfl⟩ == want (.inl i)) do
     throw (.userError "projected outputs differ")
   IO.println s!"rounds={n}, bytes={bytes.size}, gates and inputs={d.size}, delivery prefixes passed"
 
+-- A sparse 128-column, two-block instance. Column 3 occurs twice, and
+-- column 0 is both a matrix entry and the pin.
+def instanceS : Constraints :=
+  ⟨7,1,by decide,fun i => if i.val == 0 then [0,3,3] else [],
+    fun i => if i.val == 65 then [4,127] else [],0,[]⟩
+
+def nodes (i : Fin 64) := Flock.phi8 i.val
+
+-- Independent quadratic evaluation, including challenges at the nodes.
+def directWeights (scale x : F128) (i : Fin 64) :=
+  (List.finRange 64).foldl (fun t j => if i == j then t else t * (x + nodes j)) scale
+
+def checkPhase : IO Unit := do
+  let S := instanceS
+  let scale := ((List.finRange 64).foldl (fun t i => if i.val == 0 then t else t * nodes i) (1 : F128)).inv
+  let z : Table S := fun o c => (o.val + c.val) % 3 == 1
+  let pe : Evaluations F128 F128 S :=
+    ⟨⟨7,11⟩,fun i => ⟨13,i.val.toUInt64⟩,fun _ => 0,⟨21,0⟩,⟨9,10⟩,0⟩
+  let ve := {pe with a := ⟨19,3⟩, z := ⟨9,7⟩}
+  let ch : LincheckCoins F128 S := ⟨⟨3,1⟩,⟨11,0⟩,⟨27,13⟩,fun _ => ⟨23,5⟩⟩
+  let lagrange := directWeights scale
+  let (pc,msg) := lincheck lagrange S z pe ch
+  let (vc,[(lhs,rhs)]) := checkLincheck lagrange S ve msg ch
+    | throw (.userError "wrong equation count")
+  let want : Final.Pos → F128 :=
+    Sum.elim (Sum.elim (scalar pc.value) pc.skip)
+      (Sum.elim (Sum.elim (scalar vc.value) vc.skip) (pair lhs rhs))
+  let tables := tabulate nodes scale S pe ve ch (foldedRow lagrange S)
+  let x := inputsFor nodes scale S ve z ch tables
+  let bytes := (checked S).serialize
+  let some p := Program.deserialize (Op := Gate) (I := Start (Data S) Basis (S.kLog - 6)) (O := Final) bytes
+    | throw (.userError "phase did not deserialize")
+  let ports := List.ofFn Final.order.name
+  let some t := p.execute tokenOp ports (Sum.inr ∘ x)
+    | throw (.userError "phase execution failed")
+  let some ⟨d,_⟩ := p.unroll ports [] | throw (.userError "phase unrolling failed")
+  unless t.advice? == some [] && d.calls == t.circuit.calls &&
+      List.ofFn (t.trace ∘ t.circuit.output) == ports.map (Sum.inr ∘ want) do
+    throw (.userError "phase calls or results differ")
+  IO.println s!"phase bytes={bytes.size}, gates and inputs={d.size}, both readings and equation passed"
+  (← IO.getStdout).flush
+  let some net := p.project? some (sessionSource _) sessionTarget
+    | throw (.userError "phase did not project")
+  let peers := Dataflow.Projection.start net fieldOp (fun _ => false) x
+  let expected := [(verifier,ch.α),(verifier,ch.β)] ++
+    roundMessages msg.rounds ch.rounds ++
+    (List.ofFn fun i => (prover,msg.row i)) ++ [(verifier,ch.last)]
+  let (a,b) ← checkDeliveries peers expected
+  unless (List.ofFn Reading.order.name).all (fun i => a ⟨.inl i,rfl⟩ == want (.inl i)) &&
+      (List.ofFn (Reading.sum Pair).order.name).all (fun i => b ⟨.inr i,rfl⟩ == want (.inr i)) do
+    throw (.userError "phase peer outputs differ")
+  IO.println s!"phase delivered {expected.length} field elements, every refusal and resumption passed"
+
 end FlockTest
 
 def main (args : List String) : IO Unit := do
   for n in [0,1,2] do FlockTest.check n (n < 2 || args.contains "--extended")
+  if args.contains "--extended" then FlockTest.checkPhase
