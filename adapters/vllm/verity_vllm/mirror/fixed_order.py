@@ -90,6 +90,20 @@ def erf(x):
     return np.where(x < 0, -out, out)
 
 
+def log1p(x):
+    """log(1 + x), corrected for what 1 + x rounds away (Kahan)."""
+    u = F(1) + x
+    lost = u == 1
+    return np.where(lost, x, log(u) * x / np.where(lost, F(1), u - F(1)))
+
+
+def expm1(x):
+    """exp(x) - 1, corrected the same way."""
+    u = exp(x)
+    lost, gone = u == 1, u - F(1) == -1
+    return np.where(lost, x, np.where(gone, F(-1), (u - F(1)) * x / np.where(lost | gone, F(1), log(np.where(gone, F(1), u)))))
+
+
 def gelu(x, approximate="none"):
     if approximate == "tanh":
         inner = F(0.7978845608028654) * (x + F(0.044715) * (x * x * x))
@@ -149,6 +163,8 @@ ORDERED = {
     "cumsum.default": running,
     "native_layer_norm.default": lambda *a: (layer_norm(*a),) * 3,  # the last two are never read
     "rsqrt.default": lambda x: F(1) / np.sqrt(x),
+    "reciprocal.default": lambda x: F(1) / x, "log1p.default": log1p, "expm1.default": expm1,
+    "minimum.default": lambda x, y: np.where(y < x, y, x),
     "sigmoid.default": lambda x: F(1) / (F(1) + exp(-x)),
     "silu.default": lambda x: x * (F(1) / (F(1) + exp(-x))),
     "relu.default": lambda x: np.where(0 < x, x, F(0)),
@@ -169,7 +185,8 @@ EXACT = {f"{name}.{kind}" for kind, names in {
         # vLLM's attention operations call `update` and `forward` below. Attention itself is in order.
         "vllm.unified_kv_cache_update.default", "vllm.unified_attention_with_output.default",
         "vllm.unified_mla_kv_cache_update.default", "vllm.unified_mla_attention_with_output.default",
-        "verity.forced_matmul.default"}  # `accounting.py` states its order
+        "verity.forced_matmul.default",  # `accounting.py` states its order
+        "verity.round_fp8.default", "verity.outside.default"}  # and `sparse.py` these
 
 
 def ordered():
@@ -229,9 +246,10 @@ class InOrder(TorchDispatchMode):
 InOrderBase = InOrder
 
 
-def attend(q, keys, values, scale, cap=None, slopes=None):
+def attend(q, keys, values, scale, cap=None, slopes=None, mask=None):
     """One token's attention. `q` is heads × width. The cache is key heads × entries × width, newest entry first.
-    `cap` bounds the scores, and `slopes` lowers each head's score with an entry's age."""
+    `cap` bounds the scores, and `slopes` lowers each head's score with an entry's age.
+    `mask` is minus infinity for each entry a sparse attention leaves out."""
     heads, width = q.shape
     q = q.view(keys.shape[0], -1, width)
     scores = torch.bmm(q, keys.transpose(1, 2)) * scale
@@ -240,6 +258,8 @@ def attend(q, keys, values, scale, cap=None, slopes=None):
     if slopes is not None:
         age = torch.arange(keys.shape[1], dtype=torch.float32)
         scores = (scores - slopes.view(keys.shape[0], -1, 1) * age).to(scores.dtype)  # in float32, rounded once
+    if mask is not None:
+        scores = (scores + mask).to(scores.dtype)
     return torch.bmm(torch.softmax(scores, -1), values).reshape(heads, -1)
 
 
@@ -274,6 +294,18 @@ def experts(x, w13, w2, bias13, bias2, share, ids, act, isa, shared_already=Fals
     return out.to(kind)  # a float32 router's weights make the sum a float32: it is rounded once, to the model's type
 
 
+def by_sigmoid(logits, top_k, renormalize, bias, scale):
+    """Each token's experts by the sigmoid of its scores. vLLM's CPU code has none, so this is its GPU kernel `moeTopK`:
+    the bias counts for the choice only, and the weights are scaled by one number, their sum taken in the order chosen."""
+    scores = logits.float().sigmoid()
+    ids = torch.topk(scores if bias is None else scores + bias, top_k, dim=-1)[1]
+    share = scores.gather(1, ids)
+    if renormalize:
+        whole = share.sum(dim=-1, keepdim=True)
+        return share * (scale / torch.where(whole > 0, whole, 1.0)), ids.to(torch.int32)
+    return share * scale, ids.to(torch.int32)
+
+
 KEPT = None  # if a dictionary: by row of the pass, each attention layer's keys and values so far, the newest first
 ANSWERS = []  # what each accounting kernel answered besides its product, in call order
 NOISE = []  # each random sample's noise rows, one list for each call
@@ -281,6 +313,8 @@ NOISE = []  # each random sample's noise rows, one list for each call
 
 def install():
     """Call before vLLM builds its model."""
+    from . import sparse
+    sparse.install()
     from vllm import ir
     from vllm.model_executor.layers import layernorm, utils
     from vllm.model_executor.layers.rotary_embedding.base import RotaryEmbedding
@@ -397,6 +431,16 @@ def install():
     MinPLogitsProcessor.apply = min_p
     torch.cpu._is_amx_tile_supported = lambda: False  # vLLM's plain kernels, not Intel's matrix unit
     utils.dispatch_cpu_unquantized_gemm = linear
+    vllm_choice = cpu_moe.select_experts
+
+    def choose(hidden_states, router_logits, top_k, use_grouped_topk, renormalize, custom_routing_function=None,
+               scoring_func="softmax", routed_scaling_factor=1.0, e_score_correction_bias=None, **groups):
+        if scoring_func == "sigmoid" and not use_grouped_topk and custom_routing_function is None:
+            return by_sigmoid(router_logits, top_k, renormalize, e_score_correction_bias, routed_scaling_factor)
+        return vllm_choice(hidden_states, router_logits, top_k, use_grouped_topk, renormalize, scoring_func=scoring_func,
+                           custom_routing_function=custom_routing_function, routed_scaling_factor=routed_scaling_factor,
+                           e_score_correction_bias=e_score_correction_bias, **groups)
+    cpu_moe.select_experts = choose
     cpu_moe.cpu_fused_moe = experts
     cpu_moe.cpu_prepack_moe_weight = lambda weight, isa: weight
     cpu_moe.CPUUnquantizedExperts._supports_grouped_gemm = classmethod(lambda cls, config: (True, None))  # it needs multiples of 32

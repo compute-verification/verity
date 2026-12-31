@@ -6,12 +6,17 @@ in front. Weights, tables and other buffers become inputs of the graphs.
 """
 import contextlib, inspect, types
 import torch
-from . import fixed_order
+from . import fixed_order, sparse
 
 
 def attentions(model):
     from vllm.model_executor.layers.attention import Attention, MLAAttention
-    return [m for m in model.modules() if isinstance(m, (Attention, MLAAttention))]
+    found = {}
+    for m in model.modules():
+        if isinstance(m, (Attention, MLAAttention)) or sparse.is_indexer(m):
+            # The exporter hands out a new stand-in each time a shared module is reached. They share its attributes.
+            found.setdefault(id(vars(m)), m)
+    return list(found.values())
 
 
 def kind(model):
@@ -20,7 +25,9 @@ def kind(model):
 
 
 def entry(m):
-    """The shapes of the two things a layer caches for a token."""
+    """The shapes of what a layer caches for a token: two things, or an indexer's one."""
+    if sparse.is_indexer(m):
+        return (1, m.width),
     if hasattr(m, "kv_lora_rank"):
         return (1, m.kv_lora_rank), (1, m.qk_rope_head_dim)
     return ((m.num_kv_heads, m.head_size),) * 2
@@ -43,7 +50,8 @@ def attention(m, cache, keep, prompt=False):
 
         def read(query, *_):
             q = torch.cat(query, -1)[0]
-            return fixed_order.attend(q, torch.cat([latents, turns], -1), latents, m.impl.scale)[None], None
+            mask = sparse.CHOICE[id(m.impl.topk_indices_buffer)] if m.impl.is_sparse else None
+            return fixed_order.attend(q, torch.cat([latents, turns], -1), latents, m.impl.scale, mask=mask)[None], None
 
         def whole(q, kv_c, k_pe, kv_cache, meta, k_scale, output, output_scale=None):
             """vLLM's `forward_mha`, over the row's tokens so far, which are the entries in use."""
@@ -64,11 +72,13 @@ def attention(m, cache, keep, prompt=False):
             return m.forward_impl(q, latent, turned, cache[0], one, output=torch.empty(output_shape or (1, m.num_heads * m.v_head_dim), dtype=q.dtype))
         finally:
             vars(m.impl).pop("forward_mha", None), vars(m.impl).pop("forward_mqa", None)
+    if sparse.is_indexer(m):
+        return sparse.traced(m, with_old)
     return compressed if hasattr(m, "kv_lora_rank") else usual
 
 
 class OneToken(torch.nn.Module):
-    """(token, position, each layer's two caches) to (hidden state, each layer's two caches afterwards, what accounting
+    """(token, position, each layer's caches) to (hidden state, each layer's caches afterwards, what accounting
     kernels answered)."""
     def __init__(self, model, prompt=False):
         super().__init__()
@@ -131,12 +141,12 @@ def empty(model):
 
 def window(m, capacity):
     """How many entries, this token's included, a layer attends to."""
-    w = getattr(m.impl, "sliding_window", None)
+    w = getattr(getattr(m, "impl", None), "sliding_window", None)
     return capacity if w in (-1, None) or w >= capacity else w
 
 
 def two_routes(model):
-    return any(hasattr(m, "kv_lora_rank") for m in attentions(model))
+    return any(hasattr(m, "kv_lora_rank") and not m.impl.is_sparse for m in attentions(model))
 
 
 def replay(model, traces, tokens, capacity, prompt=0):
@@ -167,6 +177,6 @@ def export(model, capacity):
     with plain(model):
         hidden, *_ = OneToken(model)(*given)
         trace = lambda prompt: torch.export.export(OneToken(model, prompt), given, strict=False, dynamic_shapes=(
-            None, None, [[{1: dims[room]}] * 2 for room in rooms])).run_decompositions()
+            None, None, [[{1: dims[room]}] * len(entry(m)) for m, room in zip(layers, rooms)])).run_decompositions()
         scores = torch.export.export(Scores(model), (hidden,), strict=False).run_decompositions()
         return (trace(False), scores, *([trace(True)] if two_routes(model) else []))

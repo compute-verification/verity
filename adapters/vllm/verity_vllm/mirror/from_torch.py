@@ -100,7 +100,28 @@ def gelu_tanh(x, half, one, scale, cube):
     return mul(half, x, add(one, gate("ftanh", mul(scale, add(x, mul(cube, mul(x, x, x)))))))
 
 
+def same(x, y, no):
+    """Two numbers are equal if neither is less."""
+    return gate("and", gate("eq", gate("flt", x, y), no), gate("eq", gate("flt", y, x), no))
+
+
+def log1p(x, one, no):
+    u = add(one, x)
+    return gate("select", same(u, one, no), x, gate("fdiv", mul(gate("flog", u), x), gate("fsub", u, one)))
+
+
+def expm1(x, one, no):
+    u = gate("fexp", x)
+    less = gate("fsub", u, one)
+    full = gate("select", same(less, minus(one), no), minus(one), gate("fdiv", mul(less, x), gate("flog", u)))
+    return gate("select", same(u, one, no), x, full)
+
+
 FORMULAS = {
+    "reciprocal.default": ("div", lambda x, one: gate("fdiv", one, x), [1.0]),
+    "log1p.default": ("log", log1p, [1.0, False]),
+    "expm1.default": ("exp", expm1, [1.0, False]),
+    "minimum.default": ("clamp", lambda x, y: gate("select", gate("flt", y, x), y, x), []),
     "rsqrt.default": ("rsqrt", lambda x, one: gate("fdiv", one, gate("fsqrt", x)), [1.0]),
     "neg.default": ("neg", minus, []),
     "abs.default": ("abs", absolute, [0.0]),
@@ -126,7 +147,7 @@ FORMULAS = {
     "where.self": ("where", lambda test, x, y: gate("select", test, x, y), []),
     "gt.Scalar": ("compare", lambda x, y: gate("flt", y, x), []),
     # Flags. Neither is less.
-    "eq.Scalar": ("compare", lambda x, y, no: gate("and", gate("eq", gate("flt", x, y), no), gate("eq", gate("flt", y, x), no)), [False]),
+    "eq.Scalar": ("compare", same, [False]),
     "bitwise_not.default": ("compare", lambda x, no: gate("eq", x, no), [False]),
     "to.bool": ("compare", lambda x, zero, no: gate("eq", gate("and", gate("eq", gate("flt", x, zero), no),
                                                                   gate("eq", gate("flt", zero, x), no)), no), [0.0, False]),
@@ -671,8 +692,8 @@ class Translator:
             case "scatter.value":
                 return self.scatter(m, *a)
             # Constants.
-            case "full_like.default" | "scalar_tensor.default" | "empty.memory_format" | "empty_permuted.default" if floats:
-                x = a[1] if op == "full_like.default" else a[0] if op == "scalar_tensor.default" else 0  # nothing reads an empty one
+            case "full.default" | "full_like.default" | "scalar_tensor.default" | "empty.memory_format" | "empty_permuted.default" if floats:
+                x = a[1] if op.startswith("full") else a[0] if op == "scalar_tensor.default" else 0  # nothing reads an empty one
                 sizes = self.sizes(val)
                 return self.like(m, self.constant(bool(x) if val.dtype == torch.bool else float(x)).at.broadcast(sizes))
             case "arange.start_step" if floats:

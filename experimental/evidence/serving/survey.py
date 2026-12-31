@@ -70,7 +70,7 @@ def kind(arch):
     from vllm.transformers_utils.config import _CONFIG_REGISTRY as ours
     plain = lambda s: s.replace("_", "").lower()
     stem = plain(re.sub("(ForCausalLM|LMHeadModel|ForConditionalGeneration|Model)$", "", arch))
-    for k, v in names.items():
+    for k, v in sorted(names.items(), key=lambda x: not x[0].endswith("_text")):  # not one that also has images
         if arch == v or arch in v:
             return CONFIG_MAPPING[k]
     for table in (ours, CONFIG_MAPPING):
@@ -103,6 +103,19 @@ DEFAULTS = "the class's defaults"  # in `wanted`: start from them, though a publ
 LEVELS = ["not running", "served", "traced", "exact"]
 
 
+class Named(dict):
+    """A part of a configuration whose settings are read as attributes, as a list of blocks' are."""
+    def __getattr__(self, name):
+        try:
+            return self[name]
+        except KeyError:
+            raise AttributeError(name) from None
+
+    @staticmethod
+    def of(x):
+        return Named({k: Named.of(v) for k, v in x.items()}) if isinstance(x, dict) else [Named.of(v) for v in x] if isinstance(x, list) else x
+
+
 def published(arch):
     """A model's published configuration, from `configs/`, and its class. Only its sizes are shrunk."""
     from transformers import CONFIG_MAPPING, PretrainedConfig
@@ -115,7 +128,14 @@ def published(arch):
         # settings instead, so vLLM's model reads them as it would.
         from transformers import AutoConfig
         t = t or re.sub("(ForCausalLM|LMHeadModel|ForConditionalGeneration|Model)$", "", arch).lower()
-        cls = type(f"Published{arch}Config", (PretrainedConfig,), {"model_type": t})
+        early = {k: d[k] for k in ("max_position_embeddings",) if k in d}  # transformers reads it before it is set
+
+        def init(self, **settings):
+            PretrainedConfig.__init__(self, **settings)
+            for k, v in list(vars(self).items()):
+                if isinstance(v, list):
+                    setattr(self, k, Named.of(v))
+        cls = type(f"Published{arch}Config", (PretrainedConfig,), {"model_type": t, "__init__": init, **early})
         AutoConfig.register(t, cls, exist_ok=True)
     return cls, {k: v for k, v in d.items() if k not in ("auto_map", "quantization_config")}
 
