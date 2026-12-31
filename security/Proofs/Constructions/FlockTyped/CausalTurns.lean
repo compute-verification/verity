@@ -97,9 +97,6 @@ theorem agrees_send {ts : List Move} {m m' : Message} {d d' ms ms' : List Messag
 
 theorem agrees_nil (ts : List Move) (d d' : List Message) : Agrees ts d d' [] [] := fun _ _ => rfl
 
-/-- Agreement at the same draws and messages. -/
-theorem agrees_rfl (ts : List Move) (d d' ms : List Message) : Agrees ts d d' ms ms := fun _ _ => rfl
-
 theorem causal_of_agrees {C : Type} {ts : List Move} {fit : C → Prop} {draws messages : C → List Message}
     (h : ∀ c c', fit c → fit c' → Agrees ts (draws c) (draws c') (messages c) (messages c')) :
     Causal ts fit draws messages := fun c c' k f f' same => h c c' f f' k same

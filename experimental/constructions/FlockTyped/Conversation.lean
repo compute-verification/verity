@@ -92,12 +92,33 @@ def frontTurns (S : Constraints) (bits : Nat) : List Move := (frontPhase .nothin
 
 def openingTurns (m bits : Nat) : List Move := (openingPhase .nothing bits .nothing 0 m).turns
 
-/-- A repetition: its first three phases, then the opening. -/
-def repetitionTurns (S : Constraints) (bits : Nat) : List Move := frontTurns S bits ++ openingTurns S.m bits
+/-- **A repetition**: its first three phases, then the opening. -/
+def repetitionPhase {E Digest : Type} (coin : Codec E) (bits : Nat) (digest : Codec Digest) (digestBits : Nat)
+    (S : Constraints) : Phase (RepetitionResponse Digest E E S) (RepetitionCoins E S) :=
+  .via (.append (frontPhase coin bits S) (openingPhase coin bits digest digestBits S.m))
+    (fun ((z, l, rs), opening) => ⟨z, l, rs, opening⟩) (fun r => ((r.zerocheck, r.lincheck, r.ringSwitch), r.opening))
+    (fun ((z, l, rs), opening) => ⟨z, l, rs, opening⟩) (fun c => ((c.zerocheck, c.lincheck, c.ringSwitch), c.opening))
 
-/-- **The session's turns**: the cap, the link points, both repetitions, then both openings. -/
-def sessionTurns (S : Constraints) (bits : Nat) : List Move :=
-  [.send, .draw (2 * (24 + S.blocksLog) * bits)] ++ repetitionTurns S bits ++ repetitionTurns S bits ++ [.send, .send]
+/-- A session of the repetition p, plain or masked: the cap, the link points, p twice, then what each of the two owes. -/
+def twicePhase {E Digest R C O : Type} (coin : Codec E) (bits : Nat) (digest : Codec Digest) (digestBits : Nat)
+    (S : Constraints) (p : Phase R C) (owed : Format O) :=
+  Phase.append (.send (.list (.fixed digest digestBits))) <| .append (.draw (2 * (24 + S.blocksLog) * bits)
+    (.vector (.vector (.number coin bits) (24 + S.blocksLog)) 2)) <| .append p <| .append p <|
+    .append (.send owed) (.send owed)
+
+/-- **The session**: the cap, the link points, both repetitions, then both openings. -/
+def sessionPhase {E Digest : Type} (coin : Codec E) (bits : Nat) (digest : Codec Digest) (digestBits : Nat)
+    (S : Constraints) : Phase (SessionResponse Digest E E S) (SessionCoins E S) :=
+  .via (twicePhase coin bits digest digestBits S (repetitionPhase coin bits digest digestBits S)
+      (.list (.queried (.fixed digest digestBits))))
+    (fun (root, _, first, second, o₁, o₂) => ⟨root, first, second, (o₁, o₂)⟩)
+    (fun r => (r.root, (), r.first, r.second, r.openings.1, r.openings.2))
+    (fun (_, points, first, second, _) => ⟨points, first, second⟩) (fun c => ((), c.points, c.first, c.second, (), ()))
+
+def repetitionTurns (S : Constraints) (bits : Nat) : List Move := (repetitionPhase .nothing bits .nothing 0 S).turns
+
+/-- **The session's turns.** -/
+def sessionTurns (S : Constraints) (bits : Nat) : List Move := (sessionPhase .nothing bits .nothing 0 S).turns
 
 /-! ## Where a move is, and the coins before it -/
 
@@ -116,9 +137,6 @@ def closeMove (S : Constraints) (bits r l : Nat) : Nat :=
 
 /-! ## The messages: the response cut by turn, and read back -/
 
-section messages
-variable [Add E] [Mul E] [OfNat E 0]
-
 def openingMessages (m : Nat) (o : OpeningResponse Digest E) : List Message :=
   (openingPhase coin numberBits digest digestBits m).messages o
 
@@ -126,37 +144,16 @@ def openingMessages (m : Nat) (o : OpeningResponse Digest E) : List Message :=
 def frontMessages (S : Constraints) (z : ZerocheckResponse E S) (l : LincheckResponse E S) (rs : RingSwitchResponse E S) :
     List Message := (frontPhase coin numberBits S).messages (z, l, rs)
 
-def repetitionMessages (S : Constraints) (r : RepetitionResponse Digest E E S) : List Message :=
-  frontMessages coin numberBits S r.zerocheck r.lincheck r.ringSwitch ++
-    openingMessages coin numberBits digest digestBits S.m r.opening
-
 /-- **The response, one message a turn.** -/
 def sessionMessages (S : Constraints) (r : SessionResponse Digest E E S) : List Message :=
-  [(Format.list dig).write r.root] ++ repetitionMessages coin numberBits digest digestBits S r.first ++
-    repetitionMessages coin numberBits digest digestBits S r.second ++
-    [(Format.list (Format.queried dig)).write r.openings.1, (Format.list (Format.queried dig)).write r.openings.2]
+  (sessionPhase coin numberBits digest digestBits S).messages r
 
-def readOpening (m : Nat) : Replies (OpeningResponse Digest E) := (openingPhase coin numberBits digest digestBits m).reply
+def readRepetition (S : Constraints) : Replies (RepetitionResponse Digest E E S) :=
+  (repetitionPhase coin numberBits digest digestBits S).reply
 
-/-- The messages of a repetition's first three phases, read back. -/
-def readFront (S : Constraints) : Replies (ZerocheckResponse E S × LincheckResponse E S × RingSwitchResponse E S) :=
-  (frontPhase coin numberBits S).reply
-
-def readRepetition (S : Constraints) : Replies (RepetitionResponse Digest E E S) := do
-  let (z, l, rs) ← readFront coin numberBits S
-  let opening ← readOpening coin numberBits digest digestBits S.m
-  pure ⟨z, l, rs, opening⟩
-
-/-- **The response read back from the messages**, in the order `sessionMessages` writes them. -/
-def readSession (S : Constraints) : Replies (SessionResponse Digest E E S) := do
-  let root ← Replies.next (Format.list dig)
-  let first ← readRepetition coin numberBits digest digestBits S
-  let second ← readRepetition coin numberBits digest digestBits S
-  let o₁ ← Replies.next (Format.list (Format.queried dig))
-  let o₂ ← Replies.next (Format.list (Format.queried dig))
-  pure ⟨root, first, second, (o₁, o₂)⟩
-
-end messages
+/-- **The response read back from the messages.** -/
+def readSession (S : Constraints) : Replies (SessionResponse Digest E E S) :=
+  (sessionPhase coin numberBits digest digestBits S).reply
 
 /-! ## The draws: the coins in the order they are drawn, and read back -/
 
@@ -180,30 +177,14 @@ def frontDraws {S : Constraints} (c : RepetitionCoins E S) : List Message :=
   (frontPhase coin numberBits S).draws (c.zerocheck, c.lincheck, c.ringSwitch)
 
 def repetitionDraws {S : Constraints} (c : RepetitionCoins E S) : List Message :=
-  frontDraws coin numberBits c ++ openingDraws coin numberBits S.m c.opening
+  (repetitionPhase coin numberBits .nothing 0 S).draws c
 
 /-- **The coins, one message a draw.** -/
 def sessionDraws {S : Constraints} (c : SessionCoins E S) : List Message :=
-  [(Format.vector (Format.vector num (24 + S.blocksLog)) 2).write c.points] ++ repetitionDraws coin numberBits c.first ++
-    repetitionDraws coin numberBits c.second
+  (sessionPhase coin numberBits .nothing 0 S).draws c
 
-def readOpeningCoins (m : Nat) : Draws (OpeningCoins E) := (openingPhase coin numberBits .nothing 0 m).coins
-
-/-- The coins of a repetition's first three phases. -/
-def readFrontCoins (S : Constraints) : Draws (ZerocheckCoins E S × LincheckCoins E S × RingSwitchCoins E S) :=
-  (frontPhase coin numberBits S).coins
-
-def readRepetitionCoins (S : Constraints) : Draws (RepetitionCoins E S) := do
-  let (zc, lc, rc) ← readFrontCoins coin numberBits S
-  let opening ← readOpeningCoins coin numberBits S.m
-  pure ⟨zc, lc, rc, opening⟩
-
-/-- **The coins read back from everything drawn**, in the order `sessionDraws` writes them. -/
-def readSessionCoins (S : Constraints) : Draws (SessionCoins E S) := do
-  let points ← Draws.next (Format.vector (Format.vector num (24 + S.blocksLog)) 2)
-  let first ← readRepetitionCoins coin numberBits S
-  let second ← readRepetitionCoins coin numberBits S
-  pure ⟨points, first, second⟩
+/-- **The coins read back from everything drawn.** -/
+def readSessionCoins (S : Constraints) : Draws (SessionCoins E S) := (sessionPhase coin numberBits .nothing 0 S).coins
 
 /-- **The coins before move t**, as drawn: the draws among the first t moves. -/
 def coinsBefore {S : Constraints} (c : SessionCoins E S) (t : Nat) : List Message :=

@@ -87,7 +87,7 @@ theorem cap_fixed (w : Fin 2) (j : Nat) (hj : j < levelsAt (constraints s).m - 1
   obtain ⟨Ys, shape⟩ := shape_closeSend numberBits _ j hj
   obtain ⟨P, Q, eq, len, -⟩ := session_rep numberBits (constraints s) w
   have slot : (sessionTurns (constraints s) numberBits)[closeMove (constraints s) numberBits w j]? = some .send := by
-    rw [closeMove_eq, ← len, eq, repetitionTurns, shape]; simp [Nat.add_assoc]
+    rw [closeMove_eq, ← len, eq, repetitionTurns_eq, shape]; simp [Nat.add_assoc]
   set T := closeMove (constraints s) numberBits w j
   have send : drawsIn (sessionTurns (constraints s) numberBits) (T + 1) = drawsIn (sessionTurns (constraints s) numberBits) T := by
     unfold drawsIn

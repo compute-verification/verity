@@ -230,7 +230,7 @@ theorem maskedSession_agrees (long : ∀ e, (coin.encode e).length = numberBits)
     ((maskedSessionPhase_shaped ..).mpr (maskedResponse_shaped _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ s a tape c' fit')) ?_
   obtain ⟨points, first, second⟩ := c
   obtain ⟨points', first', second'⟩ := c'
-  simp only [maskedResponse, maskedSessionPhase, Phase.Follows, true_and, true_implies]
+  simp only [maskedResponse, maskedSessionPhase, twicePhase, Phase.Follows, true_and, true_implies]
   rintro rfl
   refine ⟨maskedRepetition_follows coin numberBits digest digestBits lagrange skip pinned packing ω node leaf tauLeaf
       saltBits

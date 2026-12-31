@@ -1,6 +1,5 @@
 import Proofs.Constructions.FlockTyped.HonestCoins
 import Proofs.Constructions.FlockTyped.SessionCausal
-import Proofs.Constructions.FlockTyped.SessionBack
 
 /-! **The honest run** (`honest_law`): the honest prover answers each turn with the session's message at the coins
 it completes from the draws so far, which is the session's message at the coins drawn (`session_causal`, at the mixed
@@ -29,18 +28,10 @@ local notation "sessionOf" => session (lagrange := lagrange) (skip := skip) (pin
 theorem length_sessionMessages (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
     (c : SessionCoins E (constraints s)) (fit : c.Fit) :
     (sessionMessages coin numberBits digest digestBits (constraints s) (sessionOf s a tape c)).length =
-      sendCount (sessionTurns (constraints s) numberBits) := by
-  have r₁ : (repetitionMessages coin numberBits digest digestBits (constraints s) (sessionOf s a tape c).first).length =
-      sendCount (repetitionTurns (constraints s) numberBits) :=
-    length_repetitionMessages coin numberBits digest digestBits lagrange skip pinned packing ω node leaf saltBits low
-      _ _ _ _ fit.1
-  have r₂ : (repetitionMessages coin numberBits digest digestBits (constraints s) (sessionOf s a tape c).second).length =
-      sendCount (repetitionTurns (constraints s) numberBits) :=
-    length_repetitionMessages coin numberBits digest digestBits lagrange skip pinned packing ω node leaf saltBits low
-      _ _ _ _ fit.2
-  simp only [sessionMessages, sessionTurns, List.length_append, sendCount_append, List.length_cons, List.length_nil, r₁,
-    r₂]
-  simp [sendCount_send, sendCount_draw, show sendCount [] = 0 from rfl]
+      sendCount (sessionTurns (constraints s) numberBits) :=
+  Phase.length_messages (sessionPhase coin numberBits digest digestBits (constraints s)) _
+    (session_shaped coin numberBits digest digestBits D commit constraints encode lagrange skip pinned packing ω node leaf
+      saltBits low s a tape c fit)
 
 /-- **The honest run's messages**: against coins of the schedule's lengths, the honest session's messages and the draws,
 woven in the moves' order; they split back. -/

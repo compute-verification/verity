@@ -2,8 +2,8 @@ import Proofs.Constructions.FlockTyped.FrontOrder
 import Proofs.Constructions.FlockTyped.OpeningResidual
 
 /-! **The opening's laws**, `Phase`'s at `openingPhase`: the responses and coins it reads back are those of the
-schedule's lengths (`openingPhase_shaped`, `openingPhase_fits`), its messages and draws are as many as its turns say and
-read back (`replied_opening`, `reads_opening`), and the draws of two coins mix (`mixes_opening`). -/
+schedule's lengths (`openingPhase_shaped`, `openingPhase_fits`), and its formats read back what they write
+(`openingPhase_backs`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
@@ -181,19 +181,6 @@ theorem openingPhase_fits (S : Constraints) (c : OpeningCoins E) :
 
 /-! ## The laws -/
 
-theorem length_openingMessages (m : Nat) (o : OpeningResponse Digest E) (shape : o.Shaped m) :
-    (openingMessages coin numberBits digest digestBits m o).length = sendCount (openingTurns m numberBits) :=
-  Phase.length_messages (openingPhase coin numberBits digest digestBits m) o ((openingPhase_shaped ..).mpr shape)
-
-theorem length_openingDraws (S : Constraints) (c : OpeningCoins E) (fit : c.Fit S) :
-    (openingDraws coin numberBits S.m c).length = drawCount (openingTurns S.m numberBits) :=
-  Phase.length_draws (openingPhase coin numberBits .nothing 0 S.m) c ((openingPhase_fits ..).mpr fit)
-
-/-- **The draws of the opening's coins mix.** -/
-theorem mixes_opening (S : Constraints) : Mixes (openingDraws coin numberBits S.m) (OpeningCoins.Fit (E := E) S) := by
-  have h := (openingPhase coin numberBits .nothing 0 S.m).mixes
-  rwa [show Phase.Fits _ = OpeningCoins.Fit (E := E) S from funext fun c => propext (openingPhase_fits ..)] at h
-
 /-! ## The draws, one after another -/
 
 theorem writeVector_eq (f : Format E) : ∀ (n : Nat) (v : Fin n → E),
@@ -260,23 +247,6 @@ theorem openingPhase_backs (sends : Prop) (dback : sends → ∀ d, Reads (Draws
     fun h => reads_list _ (dback h)
   simp +contextual [phase, n, w, s, l, reads_next_vector _ n, reads_pair, reads_list _ n, reads_list _ s,
     length_number coin numberBits long, length_vector coin numberBits long, length_wide coin numberBits long]
-
-theorem replied_opening (longDigest : ∀ d, (digest.encode d).length = digestBits)
-    (backDigest : ∀ d, digest.decode (digest.encode d) = some d) (m : Nat) (o : OpeningResponse Digest E)
-    (shape : o.Shaped m) :
-    Replied (readOpening coin numberBits digest digestBits m) (openingMessages coin numberBits digest digestBits m o) o :=
-  Phase.replied _ (openingPhase_backs coin numberBits digest digestBits long back True
-    (fun _ => reads_number digest digestBits longDigest backDigest) m) _ ((openingPhase_shaped ..).mpr shape)
-
-theorem reads_opening (S : Constraints) (c : OpeningCoins E) (fit : c.Fit S) :
-    Reads (readOpeningCoins coin numberBits S.m) (openingDraws coin numberBits S.m c).flatten c :=
-  Phase.drawn _ (openingPhase_backs coin numberBits .nothing 0 long back False nofun S.m) _
-    ((openingPhase_fits ..).mpr fit)
-
-theorem openingDraws_widths (S : Constraints) (c : OpeningCoins E) (fit : c.Fit S) :
-    (openingDraws coin numberBits S.m c).map List.length = drawWidths (openingTurns S.m numberBits) :=
-  Phase.widths _ (openingPhase_backs coin numberBits .nothing 0 long back False nofun S.m) _
-    ((openingPhase_fits ..).mpr fit)
 
 end back
 

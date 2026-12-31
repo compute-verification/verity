@@ -1,10 +1,8 @@
 import Proofs.Constructions.FlockTyped.HonestRun
 import Proofs.Constructions.FlockTyped.OpeningCausal
 
-/-! The coins the honest prover reads: every draw of coins of the schedule's lengths has its move's width
-(`sessionDraws_widths`); the draws of such coins up to any move, and the zero coins' after it, are the draws of such
-coins (`mixes_session`); so the coins the honest prover completes from the draws so far are such coins, drawn the same
-up to there (`completeCoins_mixed`). -/
+/-! The coins the honest prover reads: those it completes from the draws so far, with the zero coins' after them, are
+coins of the schedule's lengths, drawn the same up to there (`completeCoins_mixed`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
@@ -40,62 +38,6 @@ theorem complete_mixed {C : Type} {reader : Draws C} {draws : C → List Message
   rw [len, cut, ← List.flatten_append, ← e'', back c'' f'']
   rfl
 
-section widths
-variable {E : Type} (coin : Codec E) (numberBits : Nat) (long : ∀ e, (coin.encode e).length = numberBits)
-include long
-
-local notation "num" => Format.number coin numberBits
-
-theorem repetitionDraws_widths (back : ∀ e, coin.decode (coin.encode e) = some e)
-    (S : Constraints) (c : RepetitionCoins E S) (fit : c.opening.Fit S) :
-    (repetitionDraws coin numberBits c).map List.length = drawWidths (repetitionTurns S numberBits) := by
-  rw [repetitionDraws, repetitionTurns, List.map_append, drawWidths_append, frontDraws_widths coin numberBits long back,
-    openingDraws_widths coin numberBits long back S _ fit]
-
-/-- **Every draw has its move's width**, for coins of the schedule's lengths. -/
-theorem sessionDraws_widths (back : ∀ e, coin.decode (coin.encode e) = some e)
-    (S : Constraints) (c : SessionCoins E S) (fit : c.Fit) :
-    (sessionDraws coin numberBits c).map List.length = drawWidths (sessionTurns S numberBits) := by
-  have points : ((Format.vector (Format.vector num (24 + S.blocksLog)) 2).write c.points).length =
-      2 * (24 + S.blocksLog) * numberBits := by
-    rw [Nat.mul_assoc]
-    exact length_writeVector _ _ (length_vector coin numberBits long _) 2 c.points
-  rw [sessionDraws, sessionTurns, List.map_append, List.map_append, List.map_cons, List.map_nil, points,
-    repetitionDraws_widths coin numberBits long back S _ fit.1,
-    repetitionDraws_widths coin numberBits long back S _ fit.2]
-  simp [drawWidths_append, drawWidths]
-
-end widths
-
-/-! ## Mixed coins: the draws of one up to a move, the other's after it -/
-
-section mixes
-variable {X Y Z : Type}
-
-end mixes
-
-section coins
-variable {E : Type} (coin : Codec E) (numberBits : Nat)
-
-local notation "num" => Format.number coin numberBits
-
-theorem mixes_repetition (S : Constraints) :
-    Mixes (repetitionDraws coin numberBits) fun c : RepetitionCoins E S => c.opening.Fit S :=
-  mixes_of (mixes_prod (frontPhase coin numberBits S).mixes (mixes_opening coin numberBits S)) _ _
-    (fun c h => ⟨((c.zerocheck, c.lincheck, c.ringSwitch), c.opening), ⟨front_fits .., h⟩, rfl⟩)
-    (fun p h => ⟨⟨p.1.1, p.1.2.1, p.1.2.2, p.2⟩, h.2, rfl⟩)
-
-/-- **The coins mix**: for coins of the schedule's lengths, the draws of one up to any draw and the other's from it
-are the draws of coins of the schedule's lengths. -/
-theorem mixes_session (S : Constraints) : Mixes (sessionDraws coin numberBits) (SessionCoins.Fit (E := E) (S := S)) :=
-  mixes_of (mixes_prod (mixes_single (fun v : LinkPoints E S =>
-      (Format.vector (Format.vector num (24 + S.blocksLog)) 2).write v) fun _ => True)
-    (mixes_prod (mixes_repetition coin numberBits S) (mixes_repetition coin numberBits S))) _ _
-    (fun c h => ⟨(c.points, c.first, c.second), ⟨trivial, h⟩, by simp [sessionDraws]⟩)
-    (fun p h => ⟨⟨p.1, p.2.1, p.2.2⟩, h.2, by simp [sessionDraws]⟩)
-
-end coins
-
 /-! ## The coins the honest prover completes -/
 
 section complete
@@ -119,8 +61,8 @@ theorem completeCoins_mixed (S : Constraints) (c : SessionCoins E S) (fit : c.Fi
     ∃ c'' : SessionCoins E S, c''.Fit ∧
       sessionDraws coin numberBits c'' =
         (sessionDraws coin numberBits c).take j ++ (sessionDraws coin numberBits (zeroCoins S)).drop j ∧
-      completeCoins coin numberBits S ((sessionDraws coin numberBits c).take j).flatten = c'' := by
-  exact complete_mixed (mixes_session coin numberBits S) (sessionDraws_widths coin numberBits long back S)
+      completeCoins coin numberBits S ((sessionDraws coin numberBits c).take j).flatten = c'' :=
+  complete_mixed (mixes_session coin numberBits S) (sessionDraws_widths coin numberBits long back S)
     (readSessionCoins_back coin numberBits long back S) fit (zeroCoins_fit S) j
 
 end complete

@@ -316,6 +316,22 @@ theorem widths {sends : Prop} (p : Phase R C) (b : p.Backs sends) (c : C) (f : p
           h x (b x (by simp)) a f.2.1, ih (fun x m => b x (by simp [m])) c ⟨f.1, f.2.2⟩]
   | via _ _ _ _ _ _ _ h => exact h b _ f.1
 
+/-- What one phase, then another, reads: each its own, the second from what the first leaves. -/
+theorem reply_append {R' C' : Type} {p : Phase R C} {q : Phase R' C'} {ms rest : List Message} {x : R × R'}
+    (h : (append p q).reply ms = some (x, rest)) :
+    ∃ ms', p.reply ms = some (x.1, ms') ∧ q.reply ms' = some (x.2, rest) := by
+  obtain ⟨r, ms', e, h⟩ := bind_reads h
+  obtain ⟨r', ms'', e', h⟩ := bind_reads h
+  obtain ⟨rfl, rfl⟩ := pure_reads h
+  exact ⟨ms', e, e'⟩
+
+theorem reply_via {R' C' : Type} {p : Phase R C} {r : R → R'} {r' : R' → R} {c : C → C'} {c' : C' → C} {e e'}
+    {ms rest : List Message} {x : R'} (h : (via p r r' c c' e e').reply ms = some (x, rest)) :
+    p.reply ms = some (r' x, rest) := by
+  obtain ⟨y, ms', h', h⟩ := bind_reads h
+  obtain ⟨rfl, rfl⟩ := pure_reads h
+  rwa [e]
+
 attribute [phase] zerocheckPhase lincheckPhase ringSwitchPhase frontPhase rounds turns onto messages draws Backs
   Shaped Fits List.cons_append List.nil_append List.append_nil List.append_assoc
 

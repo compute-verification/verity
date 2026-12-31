@@ -18,18 +18,22 @@ theorem readSession_root (S : Constraints) {x : Message} {rs : List Message} {m 
   split at h
   · rename_i y heq
     cases h
-    unfold readSession at heq
-    simp only [bind, StateT.bind, Replies.next, pure, StateT.pure, Option.bind_eq_some_iff, Option.map_eq_some_iff] at heq
-    obtain ⟨_, ⟨r, hd, rfl⟩, _, _, _, _, _, _, _, _, fin⟩ := heq
-    obtain ⟨rfl, -⟩ := Prod.mk.inj (Option.some.inj fin)
-    exact hd
+    obtain ⟨_, e, -⟩ := Phase.reply_append (Phase.reply_via heq)
+    obtain ⟨_, e, d⟩ := next_reads e
+    cases e
+    exact d
   · cases h
 
 /-- Nothing reads as a response. -/
 theorem readSession_nil (S : Constraints) :
     (readSession coin numberBits digest digestBits S (E := E)).all [] = none := by
-  unfold Replies.all readSession
-  simp [bind, StateT.bind, Replies.next]
+  unfold Replies.all
+  split
+  · rename_i h
+    obtain ⟨_, e, -⟩ := Phase.reply_append (Phase.reply_via h)
+    obtain ⟨_, e, -⟩ := next_reads e
+    cases e
+  · rfl
 
 theorem split_send (ts : List Move) (x : Message) (ms : List Message) :
     (split (.send :: ts) (x :: ms)).1 = x :: (split ts ms).1 := rfl
@@ -57,7 +61,7 @@ theorem response_rooted (s : DecidedStatement D commit) (σ : Strategy) (c c' : 
   obtain ⟨x, hx, dx⟩ := response_first coin numberBits digest digestBits D commit constraints s σ c m h
   obtain ⟨x', hx', dx'⟩ := response_first coin numberBits digest digestBits D commit constraints s σ c' m' h'
   have same := order_law (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)
-    (sessionDraws coin numberBits c') 0 (by simp [sessionTurns, drawsIn, Move.isDraw])
+    (sessionDraws coin numberBits c') 0 (by simp [sessionTurns_eq, drawsIn, Move.isDraw])
   rw [hx, hx'] at same
   cases same
   exact Option.some.inj (dx.symm.trans dx')

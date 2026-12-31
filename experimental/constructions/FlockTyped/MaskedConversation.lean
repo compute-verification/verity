@@ -95,13 +95,8 @@ def maskedRepetitionPhase (S : Constraints) : Phase (MaskedResponse Digest E S) 
 
 /-- **The masked session**: the cap, the link points, both repetitions, then what both owe. -/
 def maskedSessionPhase (S : Constraints) : Phase (MaskedSessionResponse Digest E S) (MaskedSessionCoins E S) :=
-  let n := Format.number coin bits
-  let d := Format.fixed digest digestBits
-  .via (.append (.send (.list d)) <|
-      .append (.draw (2 * (24 + S.blocksLog) * bits) (.vector (.vector n (24 + S.blocksLog)) 2)) <|
-      .append (maskedRepetitionPhase coin bits digest digestBits S) <|
-      .append (maskedRepetitionPhase coin bits digest digestBits S) <|
-      .append (.send (.maskedOpenings n d)) <| .send (.maskedOpenings n d))
+  .via (twicePhase coin bits digest digestBits S (maskedRepetitionPhase coin bits digest digestBits S)
+      (.maskedOpenings (.number coin bits) (.fixed digest digestBits)))
     (fun (root, _, first, second, o₁, o₂) => ⟨root, first, second, (o₁, o₂)⟩)
     (fun r => (r.root, (), r.first, r.second, r.openings.1, r.openings.2))
     (fun (_, points, first, second, _) => ⟨points, first, second⟩) (fun c => ((), c.points, c.first, c.second, (), ()))

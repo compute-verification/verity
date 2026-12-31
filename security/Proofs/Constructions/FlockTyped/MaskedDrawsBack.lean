@@ -147,18 +147,22 @@ theorem hiddenOpeningPhase_shaped (m : Nat) (o : HiddenResponse Digest E E) :
     rw [split]
     tauto
 
+theorem maskedRepetitionPhase_fits (S : Constraints) (c : MaskedCoins E S) :
+    (maskedRepetitionPhase coin numberBits digest digestBits S).Fits c ↔ c.Fit := by
+  obtain ⟨_, _, _, _, _, _⟩ := c
+  simp only [maskedRepetitionPhase, innerPhase, Phase.Fits, hiddenOpeningPhase_fits, front_fits, ofFn_getD_eq,
+    InnerCoins.mk.injEq, true_and, and_true, MaskedCoins.Fit, MaskedCoins.opening]
+
 /-- **The coins the masked session reads back** are those of the deployed lengths. -/
 theorem maskedSessionPhase_fits (S : Constraints) (c : MaskedSessionCoins E S) :
     (maskedSessionPhase coin numberBits digest digestBits S).Fits c ↔ c.Fit := by
-  obtain ⟨_, ⟨_, _, _, _, _, _⟩, ⟨_, _, _, _, _, _⟩⟩ := c
-  simp only [maskedSessionPhase, maskedRepetitionPhase, innerPhase, Phase.Fits, hiddenOpeningPhase_fits, front_fits,
-    ofFn_getD_eq, InnerCoins.mk.injEq, true_and, and_true, MaskedSessionCoins.Fit, MaskedCoins.Fit, MaskedCoins.opening]
+  simp only [maskedSessionPhase, twicePhase, Phase.Fits, maskedRepetitionPhase_fits, true_and, and_true, MaskedSessionCoins.Fit]
 
 /-- **The responses the masked session reads back** are those whose openings have the masked schedule's shape. -/
 theorem maskedSessionPhase_shaped (S : Constraints) (r : MaskedSessionResponse Digest E S) :
     (maskedSessionPhase coin numberBits digest digestBits S).Shaped r ↔
       r.first.covered.opening.Shaped S.m ∧ r.second.covered.opening.Shaped S.m := by
-  simp only [maskedSessionPhase, maskedRepetitionPhase, innerPhase, Phase.Shaped, hiddenOpeningPhase_shaped,
+  simp only [maskedSessionPhase, twicePhase, maskedRepetitionPhase, innerPhase, Phase.Shaped, hiddenOpeningPhase_shaped,
       front_shaped, true_and,
     and_true]
 
@@ -174,20 +178,13 @@ theorem maskedSessionPhase_backs (sends : Prop) (dback : sends → ∀ d, Reads 
   have s := reads_said coin numberBits long back
   have l : sends → ∀ ds, Reads (Draws.next (Format.list dig)) ((Format.list dig).write ds) ds :=
     fun h => reads_list _ (dback h)
-  have o : sends → ∀ o, Reads (Draws.next (Format.maskedOpenings num dig)) ((Format.maskedOpenings num dig).write o) o
-      := fun h o =>
+  have c := fun (h : sends) rs e ws m ds => reads_pair (reads_list _ s rs) (reads_pair (w e)
+    (reads_pair (reads_list _ w ws) (reads_pair (s m) (l h ds))))
+  refine twicePhase_backs coin numberBits digest digestBits long back dback S _ ?_ _ fun h o =>
     reads_map _ _ rfl (reads_pair (reads_list _ (reads_queried digest digestBits (dback h)) _) (reads_pair (n _)
       (reads_pair (reads_list _ reads_bit _) (reads_pair (reads_list _ (fun p => reads_pair (n p.1) (n p.2)) _)
         (reads_pair (reads_list _ (reads_list _ reads_bit) _) (reads_list _ (reads_list _ (dback h)) _))))))
-  have p := reads_next_vector _ (reads_next_vector _ n (24 + S.blocksLog)) 2
-  have q : ∀ v, ((Format.vector (Format.vector num (24 + S.blocksLog)) 2).write v).length = 2 * (24 + S.blocksLog) *
-      numberBits :=
-    fun v => (length_writeVector _ _ (length_vector coin numberBits long _) 2 v).trans (Nat.mul_assoc ..).symm
-  have c := fun (h : sends) rs e ws m ds => reads_pair (reads_list _ s rs) (reads_pair (w e) (reads_pair (reads_list _
-      w ws)
-    (reads_pair (s m) (l h ds))))
-  simp +contextual [phase, n, w, s, l, o, p, q, c, dback, reads_next_vector _ n, reads_pair, reads_list _ n, reads_list
-      _ s,
+  simp +contextual [phase, n, w, s, l, c, dback, reads_next_vector _ n, reads_pair, reads_list _ n, reads_list _ s,
     length_number coin numberBits long, length_vector coin numberBits long, length_wide coin numberBits long]
 
 /-- **The masked coins read back from their draws.** -/
@@ -206,9 +203,8 @@ end back
 
 theorem maskedSessionTurns_eq (S : Constraints) (bits : Nat) : maskedSessionTurns S bits =
     ([.send, .draw (2 * (24 + S.blocksLog) * bits)] ++ maskedRepetitionTurns S bits) ++
-      (maskedRepetitionTurns S bits ++ [.send, .send]) := by
-  simp only [maskedSessionTurns, maskedSessionPhase, maskedRepetitionTurns, Phase.turns_via, Phase.turns_append,
-    Phase.turns_send, Phase.turns_draw, List.cons_append, List.nil_append]
+      (maskedRepetitionTurns S bits ++ [.send, .send]) :=
+  twicePhase_turns ..
 
 /-- **The masked coins mix.** -/
 theorem mixes_maskedSession (S : Constraints) :
