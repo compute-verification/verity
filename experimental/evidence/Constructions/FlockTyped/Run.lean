@@ -1,5 +1,5 @@
 import evidence.Constructions.FlockTyped.Hash
-import constructions.FlockTyped.Conversation
+import constructions.FlockTyped.FieldMessages
 import constructions.FlockTyped.OpeningProgram
 import constructions.FlockTyped.EncodingProgram
 import constructions.Common.MerkleExchange
@@ -73,8 +73,8 @@ def checkAdaptive : IO Unit := do
         throw (.userError "adaptive opening mismatch")
   IO.println "Four adaptive reads, 24 interruptions and resumptions passed."
 
-def roundMessages {n : Nat} (q : Fin n → F128 × F128) (r : Fin n → F128) :=
-  (List.finRange n).flatMap fun i => [(prover,(q i).1),(prover,(q i).2),(verifier,r i)]
+def sentFields {E : Type} (log : List (Endpoint.Delivery Nat E)) :=
+  log.map fun e => (e.src,e.value)
 
 def loadArithmetic {E : Type} [Zero E] [Add E] [Mul E] {I O : Shape}
     (src : Arithmetic.Circuit I O) (tags : List Nat) :
@@ -140,7 +140,7 @@ def check (n : Nat) (connect : Bool) : IO Unit := do
     let some net := p.project? some (source n) target | throw (.userError "placement failed")
     unless connect do return
     let peers := Program.endpoints net Arithmetic.eval (fun _ => false) x
-    let (a,b,_) ← checkDeliveries peers (roundMessages messages r)
+    let (a,b,_) ← checkDeliveries peers (sentFields (conversation _ r messages))
     unless b ⟨.inr 0,rfl⟩ == y &&
         (List.ofFn (Tables 64).order.name).all (fun i => a ⟨.inl i,rfl⟩ == want (.inl i)) do
       throw (.userError "projected outputs differ")
@@ -224,8 +224,7 @@ def checkLinear (S : Constraints) (z : Table S) (pe ve : Evaluations F128 F128 S
       (Sum.elim (Sum.elim (scalar vc.value) vc.skip) (pair lhs rhs))
   let tables := tabulate nodes scale S pe ve ch (foldedRow lagrange S)
   let x := inputsFor nodes scale S ve z ch tables
-  let expected := [(verifier,ch.α),(verifier,ch.β)] ++ roundMessages msg.rounds ch.rounds ++
-    (List.ofFn fun i => (prover,msg.row i)) ++ [(verifier,ch.last)]
+  let expected := sentFields (Linear.transcript (S.kLog-6) ch.rounds msg.rounds msg.row ch.α ch.β ch.last)
   let (y,log) ← duplex (checked S) x want ([prover,verifier] ++ calls (S.kLog-6) ++ [verifier,prover])
     (sessionSource _) sessionTarget expected
   let reply ← received (lincheckPhase · 128 S) log
@@ -258,9 +257,7 @@ def checkZero (S : Constraints) (z : Table S)
       (Sum.elim (pair pe.a pe.b) (scalar pe.c))))) (Sum.elim (pair v.a v.b) (pair v.claim ve.c))
   let tags := [prover,prover,verifier,prover,prover,prover,prover] ++
     (List.replicate n [prover,verifier,prover,prover]).flatten ++ [verifier,prover,prover]
-  let expected := (List.ofFn fun i => (verifier,ch.outer i)) ++
-    (List.ofFn fun i => (prover,m.rowAB i)) ++ (List.ofFn fun i => (prover,m.rowC i)) ++
-    [(verifier,ch.z)] ++ roundMessages m.rounds ch.ρ ++ [(prover,m.a),(prover,m.b)]
+  let expected := sentFields (Network.zeroLog S m ch)
   let (y,log) ← duplex (Zerocheck.session n) x want tags (Zerocheck.source n) (Zerocheck.target n) expected
   let reply ← received (zerocheckPhase · 128 S) log
   return (reply,Zerocheck.proverResult S y,Zerocheck.verifierResult pinned S ch y)
@@ -272,9 +269,7 @@ def checkSwitch (S : Constraints) (z : Table S) (pc vc : Fin S.claims → Claim 
   let want : (Switch.Output S.claims).Pos → F128 := Sum.elim (fun (i,j) =>
     Sum.elim (Sum.elim (m.slices i) (ch.points i))
       (Sum.elim (m.slices i) (scalar (switchEquation (vc i) (m.slices i)).1)) j) ch.batch
-  let expected := (List.finRange S.claims).flatMap (fun i =>
-    (List.ofFn fun v => (prover,m.slices i v)) ++ (List.ofFn fun j => (verifier,ch.points i j))) ++
-    (List.ofFn fun i => (verifier,ch.batch i))
+  let expected := sentFields (Network.switchLog S m ch)
   let d := 2^(S.m-7)
   let (y,log) ← duplex (Switch.exchange S.claims d) (Switch.inputs S z pc vc ch) want
     (calls S.claims ++ [prover]) (Switch.source _ _) (Switch.target _) expected

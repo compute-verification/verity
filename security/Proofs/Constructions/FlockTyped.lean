@@ -162,6 +162,7 @@ public import Proofs.Constructions.FlockTyped.FrontCausal
 public import Proofs.Constructions.FlockTyped.SessionCausal
 public import Proofs.Constructions.FlockTyped.HonestRun
 public import Proofs.Constructions.FlockTyped.Network
+public import Proofs.Constructions.FlockTyped.FieldDelivery
 public import Proofs.Constructions.FlockTyped.OpeningPhaseLaw
 public import Proofs.Constructions.FlockTyped.MaskedDrawsBack
 public import Proofs.Constructions.FlockTyped.MaskedConversationLaw
@@ -306,6 +307,7 @@ named counts not all proved. A line is a group of files, what it proves, and its
   `Records.grouped_run` discharges framing. `Records.replay` also covers a
   failed parse or missing reply. `Network.knowledgeSound` transfers the extractor
   when every run, including reruns, satisfies `Records`.
+* `FieldDelivery` (`Network.front_framed`) connects the three field phases to their delivery lists.
 * `HonestRun`, `HonestCoins`, `HonestLaw`: the honest prover's run is the honest session (`honest_law`); a
   run replayed from its messages is the run (`replay_run`).
 * `MaskedDrawsBack`, `MaskedConversationLaw`: the masked session's phase, at the deployed lengths, and the same for masked

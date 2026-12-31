@@ -158,21 +158,10 @@ end mixes
 namespace Phase
 variable {R C : Type}
 
-@[phase] theorem flatten_ofFn_single {X : Type*} {n : Nat} (f : Fin n → X) :
-    (List.ofFn fun i => [f i]).flatten = List.ofFn f := by
-  induction n with
-  | zero => rfl
-  | succ n ih => simp only [List.ofFn_succ, List.flatten_cons, ih, List.singleton_append]
+attribute [phase] flatten_ofFn_single
 
 @[phase] theorem flatten_rounds (n bits : Nat) :
     (List.replicate n [Move.send, .draw bits]).flatten = FlockTyped.rounds n bits := rfl
-
-theorem onto_eq (p : Phase R C) : ∀ ts, p.onto ts = p.turns ++ ts := by
-  induction p with
-  | send | draw => exact fun _ => rfl
-  | append p q hp hq => intro ts; simp only [turns, onto]; rw [hp, hp (q.onto []), hq, List.append_assoc]; rfl
-  | each | list => exact fun _ => by simp [turns, onto]
-  | via _ _ _ _ _ _ _ h => exact h
 
 theorem turns_send (f : Format R) : (send f).turns = [.send] := rfl
 
@@ -180,9 +169,6 @@ theorem turns_draw (bits : Nat) (f : Format C) : (draw bits f).turns = [.draw bi
 
 theorem turns_via {R' C' : Type} (p : Phase R C) (r : R → R') (r' : R' → R) (c : C → C') (c' : C' → C) (e e') :
     (via p r r' c c' e e').turns = p.turns := rfl
-
-theorem turns_append {R' C' : Type} (p : Phase R C) (q : Phase R' C') : (append p q).turns = p.turns ++ q.turns :=
-  p.onto_eq _
 
 theorem turns_each (n : Nat) (p : Phase R C) : (each n p).turns = (List.replicate n p.turns).flatten :=
   List.append_nil _

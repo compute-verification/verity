@@ -1,6 +1,7 @@
 module
 
 public import constructions.FlockTyped.LincheckChecked
+public import constructions.FlockTyped.FieldMessages
 public import security.Proofs.Rendezvous
 public import security.Proofs.Structured
 
@@ -47,9 +48,6 @@ private theorem issue {J : Type} [d : Numbering J] (v : J → E) (r : E) :
   rw [deliveries_sum,deliveries_self]
   rfl
 
-def exchange (q : E × E) (r : E) : List (Delivery Nat E) :=
-  [⟨prover,verifier,q.1⟩,⟨prover,verifier,q.2⟩,⟨verifier,prover,r⟩]
-
 private theorem routeRound (h : Nat) (c z : Nat → E) (a r : E) :
     route some eval (fun _ => false) (round h) owners (Sum.elim (tables (h+h) c z) (pair a r)) =
       some (owners, exchange (lincheckMessage h c z) r) := by
@@ -60,10 +58,6 @@ private theorem routeRound (h : Nat) (c z : Nat → E) (a r : E) :
   simp only [pair, Sum.elim_comp_inr]
   erw [issue (tables (h+h) c z) r]
   rfl
-
-/-- The prescribed conversation in chronological order, before any refusal. -/
-def conversation (r : Fin n → E) (q : Fin n → E × E) :=
-  (List.finRange n).flatMap fun i => exchange (q i) (r i)
 
 private theorem sameOwner {X Y : Type} (k : Nat) :
     Sum.elim (fun _ : X => k) (fun _ : Y => k) = fun _ => k := by
@@ -140,11 +134,6 @@ end
 section
 variable {P K : Shape} (prepare : Arithmetic.Circuit (Pair.sum P) (Tables (width n)))
     (skip : Arithmetic.Circuit (Scalar.sum K) Row)
-
-def transcript (r : Fin n → E) (q : Fin n → E × E) (row : Fin 64 → E) (α β last : E) :
-    List (Delivery Nat E) :=
-  [⟨verifier,prover,α⟩,⟨verifier,prover,β⟩] ++ conversation n r q ++
-    (List.finRange 64).map (fun i => ⟨prover,verifier,row i⟩) ++ [⟨verifier,prover,last⟩]
 
 private theorem constWire {X Y : Type} (v : Nat) (f : X → Y) :
     (fun _ => v) ∘ f = fun _ => v := rfl

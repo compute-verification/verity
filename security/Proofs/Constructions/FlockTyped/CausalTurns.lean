@@ -89,18 +89,6 @@ theorem Reads.inj {X : Type} {r : Draws X} {m m' : Message} {x x' : X} (a : Read
   rw [e, a' []] at h
   exact (Prod.mk.inj (Option.some.inj h)).1.symm
 
-theorem rounds_succ (n bits : Nat) : rounds (n + 1) bits = .send :: .draw bits :: rounds n bits := rfl
-
-theorem sendCount_rounds (n bits : Nat) : sendCount (rounds n bits) = n := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [rounds_succ, sendCount_send, sendCount_draw, ih]
-
-theorem drawCount_rounds (n bits : Nat) : drawCount (rounds n bits) = n := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [rounds_succ, drawCount_send, drawCount_draw, ih]
-
 /-- Round i of n rounds, with the rounds before it and after it. -/
 theorem rounds_split (bits : Nat) : ∀ (n i : Nat), i < n →
     rounds n bits = rounds i bits ++ .send :: .draw bits :: rounds (n - i - 1) bits

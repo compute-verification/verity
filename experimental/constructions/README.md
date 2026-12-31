@@ -462,8 +462,18 @@ the corresponding prefix of ports. The reader can reject malformed replies. If t
 cannot produce the next reply, the conversation also records it as missing.
 Blocking a ready send externally requires separate treatment.
 
-The projected Flock examples still need a proof of this framing across all
-field and digest deliveries, including the transitions between phases.
+[`front_framed`](../../security/Proofs/Constructions/FlockTyped/FieldDelivery.lean)
+proves that the [field deliveries](FlockTyped/FieldMessages.lean) of zerocheck,
+lincheck and ring switch give exactly the messages and challenges of
+`frontPhase`. It applies to every response and challenge at any positive
+fixed field width for which decoding inverts encoding. In particular, the last
+two zerocheck fields and the first two lincheck challenges meet at the right
+boundary. Reply lengths depend only on public constraints.
+
+The tests compare the projected programs with these lists. Lincheck also has
+a projection proof. Zerocheck and ring switch still need that proof, and the
+opening phase still needs framing across fields and digests. Applying the
+extractor requires the corresponding result for arbitrary prover endpoints.
 
 ### Plain Flock end to end
 

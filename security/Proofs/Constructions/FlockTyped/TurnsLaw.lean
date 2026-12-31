@@ -1,6 +1,6 @@
 module
 
-public import constructions.FlockTyped.Turns
+public import constructions.FlockTyped.Phase
 
 /-! A conversation's run against any prover, on Common's chain: its first t + 1 messages read only the draws among its
 first t + 1 moves (`order_law`); a prover's move carries its message after those before it
@@ -33,6 +33,18 @@ theorem drawCount_send (ts : List Move) : drawCount (.send :: ts) = drawCount ts
 
 theorem drawCount_draw (b : Nat) (ts : List Move) : drawCount (.draw b :: ts) = drawCount ts + 1 := by
   simp [drawCount, List.countP_cons, Move.isDraw]
+
+theorem rounds_succ (n bits : Nat) : rounds (n + 1) bits = .send :: .draw bits :: rounds n bits := rfl
+
+theorem sendCount_rounds (n bits : Nat) : sendCount (rounds n bits) = n := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [rounds_succ, sendCount_send, sendCount_draw, ih]
+
+theorem drawCount_rounds (n bits : Nat) : drawCount (rounds n bits) = n := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [rounds_succ, drawCount_send, drawCount_draw, ih]
 
 theorem drawsBeforeSend_append_ge : ∀ (a b : List Move) (j : Nat),
     drawsBeforeSend (a ++ b) (sendCount a + j) = drawCount a + drawsBeforeSend b j
@@ -182,6 +194,26 @@ theorem verdict_true (ts : List Move) (decide : Message → List Message → Boo
 
 end run
 
+namespace Phase
+variable {R C : Type}
+
+theorem flatten_ofFn_single {X : Type _} {n : Nat} (f : Fin n → X) :
+    (List.ofFn fun i => [f i]).flatten = List.ofFn f := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp only [List.ofFn_succ, List.flatten_cons, ih, List.singleton_append]
+
+theorem onto_eq (p : Phase R C) : ∀ ts, p.onto ts = p.turns ++ ts := by
+  induction p with
+  | send | draw => exact fun _ => rfl
+  | append p q hp hq => intro ts; simp only [turns, onto]; rw [hp, hp (q.onto []), hq, List.append_assoc]; rfl
+  | each | list => exact fun _ => by simp [turns, onto]
+  | via _ _ _ _ _ _ _ h => exact h
+
+theorem turns_append {R' C' : Type} (p : Phase R C) (q : Phase R' C') : (append p q).turns = p.turns ++ q.turns :=
+  p.onto_eq _
+
+end Phase
 end Constructions.FlockTyped
 
 namespace Constructions.FlockTyped

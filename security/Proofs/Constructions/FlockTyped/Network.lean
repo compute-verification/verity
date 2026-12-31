@@ -85,6 +85,41 @@ def packets (p v : L) (reply challenge : Message → List V)
     if e.src = prover then (reply e.value).map fun x => (⟨p,v,x⟩ : Delivery L V)
     else (challenge e.value).map fun x => ⟨v,p,x⟩
 
+theorem grouped_append (a b : List Move) (ms ds ns es : List Message)
+    (hm : ms.length = sendCount a) (hd : ds.length = drawCount a) :
+    grouped (a ++ b) (ms ++ ns) (ds ++ es) = grouped a ms ds ++ grouped b ns es := by
+  induction a generalizing ms ds with
+  | nil =>
+    simp [sendCount,drawCount] at hm hd
+    subst ms ds
+    rfl
+  | cons t a ih =>
+    cases t with
+    | send =>
+      rw [sendCount_send] at hm
+      rw [drawCount_send] at hd
+      cases ms with
+      | nil => simp at hm
+      | cons m ms =>
+        exact congrArg (List.cons (⟨prover,verifier,m⟩ : Delivery Party Message)) (ih ms ds (Nat.succ.inj hm) hd)
+    | draw bits =>
+      rw [sendCount_draw] at hm
+      rw [drawCount_draw] at hd
+      cases ds with
+      | nil => simp at hd
+      | cons d ds =>
+        exact congrArg (List.cons (⟨verifier,prover,d⟩ : Delivery Party Message)) (ih ms ds hm (Nat.succ.inj hd))
+
+/-- Prove the delivery order one phase at a time. Adjacent phases may
+end and start with sends by the same party. -/
+theorem packets_append (p v : L) (reply challenge : Message → List V)
+    (a b : List Move) (ms ds ns es : List Message)
+    (hm : ms.length = sendCount a) (hd : ds.length = drawCount a) :
+    packets p v reply challenge (a ++ b) (ms ++ ns) (ds ++ es) =
+      packets p v reply challenge a ms ds ++ packets p v reply challenge b ns es := by
+  unfold packets
+  rw [grouped_append _ _ _ _ _ _ hm hd,List.flatMap_append]
+
 private theorem packet_prefix [DecidableEq L] (p v : L) (ne : p ≠ v) (reply challenge : Message → List V)
     (a b : List Move) (ms ds : List Message)
     (hm : ms.length = sendCount (a ++ b)) (hd : ds.length = drawCount (a ++ b)) :
