@@ -83,8 +83,8 @@ variable {S : Constraints}
 /-- The form of the pad at slot s. -/
 def Slot.pad (s : Slot S) : Affine E (padCount S) := Affine.received (0 : E) s.index
 
-/-- **The triple's rows** at the sacrifice coin ε and the openings ρ, σ: ρ = ε·h_a + h_x; σ = h_b + h_y;
-    ρσ = ε·h_ab + w + σ·x + ρ·y. With x·y = w they hold exactly where h_ab = h_a·h_b. -/
+/-- The first two openings fix ρ = ε·h_a + x and σ = h_b + y. In characteristic two,
+    the final equation then tests ε·(h_ab − h_a·h_b) + (w − x·y) = 0. -/
 def tripleRows (ε ρ σ : E) : List (Equation (Affine E (padCount S))) :=
   let pad := fun s : Slot S => (s.pad : Affine E (padCount S))
   [(pad .a * ε + pad .x, .clear ρ), (pad .b + pad .y, .clear σ),

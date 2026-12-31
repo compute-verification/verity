@@ -100,8 +100,11 @@ public import Proofs.Constructions.FlockTyped.OpeningHiddenRest
 public import Proofs.Constructions.FlockTyped.OpeningHiddenHolds
 public import Proofs.Constructions.FlockTyped.PadsLaw
 public import Proofs.Constructions.FlockTyped.InnerLaw
+public import Proofs.Constructions.FlockTyped.InnerSound
 public import Proofs.Constructions.FlockTyped.MaskedFrontLaw
+public import Proofs.Constructions.FlockTyped.MaskedFrontSound
 public import Proofs.Constructions.FlockTyped.MaskedRepetitionLaw
+public import Proofs.Constructions.FlockTyped.MaskedRepetitionSound
 public import Proofs.Constructions.FlockTyped.MaskedSessionLaw
 public import Proofs.Constructions.FlockTyped.ZkTable
 public import Proofs.Constructions.FlockTyped.ZkSlicesAffine
@@ -300,6 +303,9 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `Hidden`: the mask slot's fill and the hidden rows (`fill_correct`, `fill_links`, `hiddenRow_unpadded`).
 * `OpeningHidden*`: the masked opening's law and its check behind the pads (`hidden_holds`, `masked_checkHidden`).
 * `InnerLaw`: the inner argument's law (`inner_correct`).
+* `InnerSound`: exact sacrifice equation and error bounds for sacrifice and batching at fixed pads.
+* `MaskedFrontSound`: recover the plain front checks from arbitrary masked messages at fixed pads.
+* `MaskedRepetitionSound`: conditional reduction to the plain front and the hidden opening at the same claim.
 * `MaskedFrontLaw`, `MaskedRepetitionLaw`, `MaskedSessionLaw`: the check accepts every honest masked session, and where
   the prover answers (`maskedFront_correct`, `masked_session_correct`, `masked_session_answers`).
 

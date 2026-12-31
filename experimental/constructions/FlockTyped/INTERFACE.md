@@ -177,3 +177,26 @@ bound, and the algebraic term 2⁻²⁰⁰ alone is not the knowledge error.
 Hiding of the deployed leaf is an assumption. The privacy result gives no
 simulator runtime bound and does not cover adaptive challenge selection,
 timing or transport metadata. Masked knowledge soundness remains open.
+
+### Reducing a masked repetition
+
+[The repetition proof](../../../security/Proofs/Constructions/FlockTyped/MaskedRepetitionSound.lean)
+starts with arbitrary messages that pass the masked verifier. Given pads
+that satisfy the product relation and every inner row, removing the masks
+recovers the plain front checks and the hidden opening at the same claim.
+The cap, challenges and authentication paths are unchanged.
+
+[The inner tests](../../../security/Proofs/Constructions/FlockTyped/InnerSound.lean)
+use independent uniform challenges from a set of size q.
+
+* Fix the pads before ε. The openings may depend on ε. Fix the rows before
+  drawing the batch coefficients. A false product or row can survive the
+  two tests with probability at most 2/q. This includes ε = 0.
+* Fix the batch, pad vectors h and μ, and sealed value τ before β.
+  If the batch fails at h, at most one β allows a passing dot product
+  with response prefix h + βμ.
+
+These counts assume the indicated values are fixed in time. Applying them
+to a dishonest prover still requires recovering consistent vectors from
+authenticated columns, bounding the sampling error and proving soundness
+of the hidden opening.

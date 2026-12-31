@@ -32,19 +32,6 @@ theorem padDot_deployed {x : _root_.Flock.Zk.Lin} {a : Affine F128 (padCount S)}
   rw [map_mul, ← h.coeff, toList_getD]
   rfl
 
-/-- What a part of a form that respects + and scaling is on the batched row. -/
-theorem batchRows_part {F : Type} [Field F] {k : ℕ} (part : Affine F k → F)
-    (add : ∀ a b, part (a + b) = part a + part b) (mul : ∀ a (g : F), part (a * g) = part a * g) :
-    ∀ (rows : List (Equation (Affine F k))) (γ : List F) (acc : Affine F k), γ.length = rows.length →
-    part ((rows.zip γ).foldl (fun acc (e, g) => acc + (e.1 + e.2) * g) acc) =
-      part acc + ∑ i : Fin rows.length, part (rows[i].1 + rows[i].2) * γ.getD i 0
-  | [], _, _, _ => by simp
-  | e :: rows, g :: γ, acc, h => by
-    rw [List.zip_cons_cons, List.foldl_cons, batchRows_part part add mul rows γ _ (by simpa using h), add, mul,
-      add_assoc]
-    exact congrArg _ (Fin.sum_univ_succ fun i : Fin (rows.length + 1) =>
-      part ((e :: rows)[i].1 + (e :: rows)[i].2) * (g :: γ).getD i 0).symm
-
 /-- **The deployed batched row is the typed one.** -/
 theorem batchRows_deployed {cons : Array (String × _root_.Flock.Zk.Lin)}
     {rs : List (Equation (Affine F128 (padCount S)))}

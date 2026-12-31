@@ -12,6 +12,19 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity
 
+/-- What a part of a form that respects + and scaling is on the batched row. -/
+theorem batchRows_part {F : Type} [Field F] {k : ℕ} (part : Affine F k → F)
+    (add : ∀ a b, part (a + b) = part a + part b) (mul : ∀ a (g : F), part (a * g) = part a * g) :
+    ∀ (rows : List (Equation (Affine F k))) (γ : List F) (acc : Affine F k), γ.length = rows.length →
+    part ((rows.zip γ).foldl (fun acc (e, g) => acc + (e.1 + e.2) * g) acc) =
+      part acc + ∑ i : Fin rows.length, part (rows[i].1 + rows[i].2) * γ.getD i 0
+  | [], _, _, _ => by simp
+  | e :: rows, g :: γ, acc, h => by
+    rw [List.zip_cons_cons, List.foldl_cons, batchRows_part part add mul rows γ _ (by simpa using h), add, mul,
+      add_assoc]
+    exact congrArg _ (Fin.sum_univ_succ fun i : Fin (rows.length + 1) =>
+      part ((e :: rows)[i].1 + (e :: rows)[i].2) * (g :: γ).getD i 0).symm
+
 variable {F : Type} [Field F] [CharP F 2] {k : ℕ}
 
 omit [Field F] [CharP F 2] in
@@ -61,16 +74,44 @@ theorem batchRows_zero (h : Fin k → F) : ∀ (rows : List (Equation (Affine F 
     rw [List.zip_cons_cons, List.foldl_cons, batchRows_zero h rows γ _ fun e m => hold e (by simp [m]),
       eval_add, eval_mul, eval_add, hold e (by simp), CharTwo.add_self_eq_zero, zero_mul, add_zero]
 
+/-- Exact condition on the three equations, including the zero challenge. -/
+theorem sacrifice_iff {S : Constraints} (h : Fin (padCount S) → F) (ε ρ σ : F) :
+    (∀ e ∈ tripleRows (S := S) ε ρ σ, e.1.eval h = e.2.eval h) ↔
+      h (Slot.a : Slot S).index * ε + h (Slot.x : Slot S).index = ρ ∧
+      h (Slot.b : Slot S).index + h (Slot.y : Slot S).index = σ ∧
+      (h (Slot.product : Slot S).index - h (Slot.a : Slot S).index * h (Slot.b : Slot S).index) * ε +
+        (h (Slot.w : Slot S).index - h (Slot.x : Slot S).index * h (Slot.y : Slot S).index) = 0 := by
+  simp only [tripleRows, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+    eval_add, eval_mul, eval_pad, eval_clear]
+  refine and_congr_right fun r => and_congr_right fun s => ?_
+  subst ρ σ
+  have two : (2 : F) = 0 := CharP.cast_eq_zero F 2
+  rw [← sub_eq_zero]
+  apply iff_of_eq; congr 1
+  linear_combination (h (Slot.x : Slot S).index * h (Slot.y : Slot S).index) * two
+
 /-- **The triple's rows hold** at pads with h_ab = h_a·h_b and w = x·y, at the honest openings ρ, σ. -/
 theorem triple_holds {S : Constraints} (h : Fin (padCount S) → F) (ε : F)
     (hab : h (Slot.product : Slot S).index = h (Slot.a : Slot S).index * h (Slot.b : Slot S).index)
     (hw : h (Slot.w : Slot S).index = h (Slot.x : Slot S).index * h (Slot.y : Slot S).index) :
     ∀ e ∈ tripleRows (S := S) ε (ε * h (Slot.a : Slot S).index + h (Slot.x : Slot S).index)
       (h (Slot.b : Slot S).index + h (Slot.y : Slot S).index), e.1.eval h = e.2.eval h := by
+  rw [sacrifice_iff]
+  simp [hab, hw, mul_comm]
+
+/-- For a response consistent with the two pad vectors, the dot product
+check is exactly an affine equation in β. Only the first k entries matter. -/
+theorem padDot_iff (l : Affine F k) (h μ : Fin k → F) (β τ : F) (y : List F)
+    (consistent : ∀ i : Fin k, y.getD i 0 = h i + β * μ i) :
+    padDot l.coeff y = l.const + β * τ ↔
+      (padDot l.coeff (List.ofFn μ) - τ) * β + l.eval h = 0 := by
+  simp only [padDot, foldr_finRange, consistent, eval_sum]
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, Fin.is_lt, dite_true, Option.getD_some, Fin.eta]
+  simp_rw [mul_add, mul_left_comm _ β, Finset.sum_add_distrib, ← Finset.mul_sum]
   have two : (2 : F) = 0 := CharP.cast_eq_zero F 2
-  simp only [tripleRows, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, eval_add, eval_mul,
-    eval_pad, eval_clear, hab, hw]
-  exact ⟨by ring, trivial, by linear_combination (h (Slot.x : Slot S).index * h (Slot.y : Slot S).index) * two⟩
+  rw [← sub_eq_zero]
+  apply iff_of_eq; congr 1
+  linear_combination -l.const * two
 
 section law
 variable [DecidableEq F] {S : Constraints} {Digest : Type} [DecidableEq Digest] [Inhabited Digest] (node : Digest → Digest → Digest)
@@ -101,7 +142,6 @@ theorem inner_correct (g : Fin (padCount S) → F) (p : Pads F (padCount S)) (cl
         coins o).1 ∧
       (checkInner (S := S) node leaf tauLeaf saltBits unpack point low (padsRoot node leaf unpack point p) rows r
         coins o).2 = true := by
-  have two : (2 : F) = 0 := CharP.cast_eq_zero F 2
   obtain ⟨hab, hw⟩ := closePads_closed (S := S) g
   rw [← closed] at hab hw
   set ρ := coins.sacrifice * p.h (Slot.a : Slot S).index + p.h (Slot.x : Slot S).index
@@ -112,8 +152,6 @@ theorem inner_correct (g : Fin (padCount S) → F) (p : Pads F (padCount S)) (cl
     · exact hold e m
     · exact triple_holds p.h coins.sacrifice hab hw e m
   have zero : l.eval p.h = 0 := (batchRows_zero p.h _ _ 0 all).trans (eval_zero p.h)
-  have hl : ∑ i, l.coeff i * p.h i = l.const := by
-    have := zero; rw [eval_sum] at this; linear_combination this - l.const * two
   have zm : ∀ {β : Type} (f : ℕ → β) (l : List ℕ), l.zip (l.map f) = l.map fun a => (a, f a) := fun f l => by
     simpa using List.zip_map' (f := id) (g := f) (l := l)
   have fails : innerFails p rows coins = false := by
@@ -128,10 +166,7 @@ theorem inner_correct (g : Fin (padCount S) → F) (p : Pads F (padCount S)) (cl
     intro e he
     rcases List.mem_cons.mp he with rfl | he
     · change padDot l.coeff _ = l.const + coins.β * padDot l.coeff (List.ofFn p.μ)
-      simp only [padDot, foldr_finRange, combined_getD]
-      simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, Fin.is_lt, dite_true, Option.getD_some, Fin.eta]
-      rw [← hl, Finset.mul_sum, ← Finset.sum_add_distrib]
-      exact Finset.sum_congr rfl fun i _ => by ring
+      rw [padDot_iff l p.h p.μ coins.β _ _ (combined_getD coins.β p), zero, sub_self, zero_mul, add_zero]
     · rw [zm, List.map_map] at he
       obtain ⟨j, _, rfl⟩ := List.mem_map.mp he
       exact codeAt_zipWith _ _ _ _ (by rw [withPadding_length, withPadding_length])
