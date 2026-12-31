@@ -265,11 +265,10 @@ theorem samples_ratio (e L L' q : Nat)
   exact Nat.mul_le_mul_left _ h
 
 /-- **samples**: level l's samples count against their draws. -/
-theorem samples_share (S : Constraints) (small : S.m ≤ 35) (l : Nat) :
-    samplesBound S.m (listAt S) (2 ^ 128) l * 2 ^ 111 ≤ (2 ^ 128) ^ (2 * (levelOf S.m (l + 1)).cols + 10) := by
+theorem samples_share (S : Constraints) (small : S.m ≤ 35) (l : Nat)
+    (L : Nat → Nat) (hL : L l ≤ 12800) (hL' : L (l + 1) ≤ 12800) :
+    samplesBound S.m L (2 ^ 128) l * 2 ^ 111 ≤ (2 ^ 128) ^ (2 * (levelOf S.m (l + 1)).cols + 10) := by
   have hc := levelOf_cols_le S.m (l + 1)
-  have hL := listAt_le S l
-  have hL' := listAt_le S (l + 1)
   unfold samplesBound
   generalize (levelOf S.m (l + 1)).cols = c at hc ⊢
   rw [show c + 4 = (c + 3) + 1 by omega, show 2 * c + 10 = 2 * ((c + 3) + 1) + 2 by omega]
@@ -277,7 +276,7 @@ theorem samples_share (S : Constraints) (small : S.m ≤ 35) (l : Nat) :
   rw [show c + 3 + 1 - 1 = c + 3 by omega]
   refine samples_ratio _ _ _ _ ?_
   have hq : (c + 3 + 1) * (c + 3 + 1) ≤ 39 * 39 := Nat.mul_le_mul (by omega) (by omega)
-  calc ((listAt S l + listAt S (l + 1)) * (2 * 2 ^ 128) + listAt S (l + 1) * listAt S (l + 1) *
+  calc ((L l + L (l + 1)) * (2 * 2 ^ 128) + L (l + 1) * L (l + 1) *
         ((c + 3 + 1) * (c + 3 + 1))) * 2 ^ 111
       ≤ ((12800 + 12800) * (2 * 2 ^ 128) + 12800 * 12800 * (39 * 39)) * 2 ^ 111 := by gcongr
     _ ≤ 2 ^ 128 * 2 ^ 128 := by norm_num
@@ -474,7 +473,7 @@ theorem errors_small (S : Constraints) (large : 22 ≤ S.m) (small : S.m ≤ 35)
     Numbers (errors S) (((2 ^ 128) ^ (24 + S.blocksLog)) ^ 2)
       (frontCount S (2 ^ 128) * ((openingSlots S).map (drawnCount S (2 ^ 128))).prod) K (listAt S 0) :=
   errors_small_of S small (front_share S large small regions) (batch_share S)
-    (fun l hl => lanes_share S large small l hl) (fun l _ => samples_share S small l)
+    (fun l hl => lanes_share S large small l hl) (fun l _ => samples_share S small l (listAt S) (listAt_le S _) (listAt_le S _))
     (fun l hl => queries_share_at S large small l hl.le _ (listAt_le S _))
     (queries_share_at S large small _ le_rfl 1 (by norm_num)) K
 

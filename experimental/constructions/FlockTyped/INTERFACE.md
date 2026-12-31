@@ -724,12 +724,16 @@ $$
 * $B$ bounds the remaining [invalid pad equations](../../../security/Proofs/Constructions/FlockTyped/PassingPads.lean).
   For $q=2^{128}$ field elements, the inner
   count gives $B/N \le (M+3)/q + (\lfloor 9M/16 \rfloor/M)^{168}$.
+  For $m \le 35$, [the resulting bound](../../../security/Proofs/Constructions/FlockTyped/PadError.lean)
+  is $B/N \le 2^{-114}$ for either repetition.
   [The code](../../../security/Proofs/Constructions/FlockTyped/PadParameters.lean)
   has rate at most $1/8$, so its unique decoding radius is at least $7/16$.
   [Grouping sessions](../../../security/Proofs/Constructions/FlockTyped/MaskedInnerDraws.lean)
   by all other draws preserves the count even for adaptive replies.
 * $A$ is the sum of the [blinded fold bound](../../../security/Proofs/Constructions/FlockTyped/MaskedSuffixCount.lean)
   and [initial padding, front and link bounds](../../../security/Proofs/Constructions/FlockTyped/MaskedCosts.lean).
+  For $25 \le m \le 35$, [the levels after level zero](../../../security/Proofs/Constructions/FlockTyped/MaskedSuffixError.lean)
+  contribute at most $2^{-98}$ to $A/N$. This leaves the first level and the initial checks to bound.
 * The first level has $2^{d_0}$ row positions. For the later levels,
   choose any positive number $n_i$ of comparison runs per cap $i$
   across both repetitions. Each comparison keeps the challenges through

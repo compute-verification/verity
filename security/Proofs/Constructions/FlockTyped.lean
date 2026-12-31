@@ -4,6 +4,7 @@ public import Proofs.Constructions.FlockTyped.Algebra.Lists
 public import Proofs.Constructions.FlockTyped.Algebra.Sums
 public import Proofs.Constructions.FlockTyped.Algebra.EqualityWeights
 public import Proofs.Constructions.FlockTyped.Counts.Draws
+public import Proofs.Constructions.FlockTyped.Counts.Shares
 public import Proofs.Constructions.FlockTyped.Counts.Rounds
 public import Proofs.Constructions.FlockTyped.Counts.Vanishing
 public import Proofs.Constructions.FlockTyped.Counts.Plane
@@ -367,6 +368,8 @@ public import Proofs.Constructions.FlockTyped.DeployedLevels
 public import Proofs.Constructions.FlockTyped.DeployedListSize
 public import Proofs.Constructions.FlockTyped.DeployedOpeningSound
 public import Proofs.Constructions.FlockTyped.DeployedErrors
+public import Proofs.Constructions.FlockTyped.PadError
+public import Proofs.Constructions.FlockTyped.MaskedSuffixError
 public import Proofs.Constructions.FlockTyped.DeployedKnowledgeSound
 public import Proofs.Constructions.FlockTyped.DeployedEndpoint
 public import Proofs.Constructions.FlockTyped.StatementOut
@@ -528,6 +531,7 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `OpeningHiddenRows`: authenticated rows in query order, including the extra words at level zero.
 * `OpeningLayout`: one list of checked caps and query positions for both modes (`checkedLevels`).
 * `OpeningRecovery`: lost positions and a collision finder for any verified row width (`rowsOn_recovered`).
+* `Counts.Shares` transfers fractional bounds between finite draw counts with rounding down (`scaled_count`).
 * `Counts.Comparison` fixes one set of reruns per prefix and counts conflicts on independent suffixes (`comparison_at_split`).
 * `OpeningFixedPool` chooses one comparison word for the continuations of each cap (`fixed_rows`).
 * `MaskedPool`: lost positions across both live repetitions (`hits_masked_lost`).
@@ -642,6 +646,8 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `DeployedOpeningSound`: both at the deployed parameters and a circuit statement, the checks on the parameters
   discharged, the radius and lists the model's (`levels_good`, `m_range`, `within_radAt`,
   `Deployed.opening_sound_deployed`, `Deployed.conversation_sound_exhaustive_deployed`).
+* `PadError` bounds the inner equations by 2^-114 per repetition (`sessionPadCost_le`).
+* `MaskedSuffixError` bounds the levels after level zero by 2^-98 (`masked_suffix_error`).
 * `DeployedErrors`: the deployed errors at most 2^-200 of the tuples, from each block's share
   (`Deployed.errors_small_of`, `Deployed.errors_small`).
 * `DeployedLevels`: the deployed levels good as the model's, the deployed radius within the model's and the lists
