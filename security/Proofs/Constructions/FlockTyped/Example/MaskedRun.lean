@@ -41,21 +41,15 @@ theorem maskedSession_block (least saltBits : Nat) (tape : MaskedTape F128 (cons
     (c : MaskedSessionCoins F128 (constraints toy statement least)) :
     (IOP.proveMasked low lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C (constraints toy statement least)
       (maskSlot toy statement) (readBlock _ (block toy statement opening)) tape c).map
-      (IOP.compileMasked hmNode hmLeaf hmTau saltBits innerPoint low packing tape.salts c) =
+      (IOP.compileMasked sizedNode sizedLeaf sizedTau saltBits innerPoint low packing tape.salts c) =
     maskedSession circuit toyCommitment (constraints toy · least) (encode toy · least) (maskSlot toy) lagrange skip
-      pinned packing omega _root_.Flock.Zk.PAD_C hmNode hmLeaf hmTau saltBits innerPoint low statement opening tape c := by
+      pinned packing omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau saltBits innerPoint low statement opening tape c := by
   rw [IOP.maskedSession_eq]
   rfl
 
-/-- The native prover stores digests as byte arrays. Only the 64-byte
-values decoded by the protocol can reach the verifier. -/
-def wireDigest : Codec ByteArray where
-  encode b := if h : b.size = 64 then digestCodec.encode ⟨b,h⟩ else []
-  decode m := (digestCodec.decode m).map Subtype.val
-
-/-- One run at 2^`least` bits, 25 or more, and `saltBits` a leaf: what `maskedFlock` decides of the honest masked
-    session, or none where the prover stops. The deployed leaf takes 1536: `#eval runMasked 25 1536`. -/
-def runMasked (least saltBits : Nat) (check : CheckPath ByteArray := opens hmNode hmLeaf saltBits) : IO (Option Bool) := do
+/-- Replay both masked repetitions at the deployed salt width. -/
+def runMasked (least : Nat) (check : CheckPath (ByteDigest 64) := nativePath) : IO (Option Bool) := do
+  let saltBits := 1536
   let S := constraints toy statement least
   IO.println s!"m = {S.m}, kLog = {S.kLog}, regions = {S.regions.length}"
   let c := maskedSessionCoins S
@@ -64,12 +58,12 @@ def runMasked (least saltBits : Nat) (check : CheckPath ByteArray := opens hmNod
   let tables ← timed "masked tables" fun _ => IOP.proveMasked low lagrange skip pinned packing omega
     _root_.Flock.Zk.PAD_C S (maskSlot toy statement) (readBlock S bits) tape c
   let sent ← timed "masked commitments" fun _ =>
-    tables.map (IOP.compileMasked hmNode hmLeaf hmTau saltBits innerPoint low packing tape.salts c)
+    tables.map (IOP.compileMasked sizedNode sizedLeaf sizedTau saltBits innerPoint low packing tape.salts c)
   let some response := sent | return none
-  let messages ← timed "encode replies" fun _ => maskedSessionMessages numberCodec 128 wireDigest 512 S response
+  let messages ← timed "encode replies" fun _ => maskedSessionMessages numberCodec 128 digestCodec 512 S response
   let draws := (maskedSessionDraws numberCodec 128 c).flatten
-  let verify := decideMaskedSession numberCodec 128 wireDigest 512 circuit toyCommitment (constraints toy · least)
-    lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C hmNode hmLeaf hmTau saltBits innerPoint low statement
+  let verify := decideMaskedSession numberCodec 128 digestCodec 512 circuit toyCommitment (constraints toy · least)
+    lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau saltBits innerPoint low statement
     check (tableParts packing S (foldedRow lagrange S))
   let first :: rest := messages | throw (.userError "no cap")
   if verify draws ((first ++ [false]) :: rest) || verify draws ([] :: rest) then

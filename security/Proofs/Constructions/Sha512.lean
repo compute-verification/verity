@@ -412,30 +412,42 @@ theorem hash_eq {n : Nat} (d : ByteArray) (len : d.size = 8*n) :
   have e := blocks_eq (padOnto d d.size) (blocks n) initial
   exact congrArg Flock.Sha512.digestOf e
 
-theorem pairWords (x y : ByteArray) (hx : x.size = 64) :
-    Program.feed (Wiring.reshape (Digest.sum Digest) Block (by decide))
-      (Sum.elim (fun i : Fin 8 => word x (8*i.val)) (fun i : Fin 8 => word y (8*i.val))) =
-        fun i : Fin 16 => word (x ++ y) (8*i.val) := by
-  let I := Digest.sum Digest
-  let w := Wiring.reshape I Block (by decide)
-  have atIndex (j : Fin 16) (u : I.Pos) (h : j.val = (I.order.index u).val) : w.get j = u := by
-    have e := congrArg I.order.name (Fin.ext ((Wiring.index_reshape I Block (by decide) j).trans h))
-    simpa only [I.order.name_index] using e
-  funext i
-  unfold Program.feed Function.comp
-  by_cases h : i.val < 8
-  · rw [atIndex i (.inl ⟨i.val,h⟩) rfl,Sum.elim_inl]
-    have get (b : Nat) (hb : b < 8) : (x ++ y).get! (8*i.val+b) = x.get! (8*i.val+b) :=
+/-- Read an arbitrary record of SHA words in serialization order. -/
+def record (I : Shape) (d : ByteArray) (i : I.Pos) := word d (8*(I.order.index i).val)
+
+theorem record_append (I J : Shape) (x y : ByteArray) (hx : x.size = 8*I.width) :
+    record (I.sum J) (x ++ y) = Sum.elim (record I x) (record J y) := by
+  funext t
+  cases t with
+  | inl j =>
+    let i := (I.order.index j).val
+    have bound : i < I.width := (I.order.index j).isLt
+    change word (x ++ y) (8*i) = word x (8*i)
+    have get (b : Nat) (hb : b < 8) : (x ++ y).get! (8*i+b) = x.get! (8*i+b) :=
       Flock.Sha512.get!_append_left _ _ _ (by omega)
     unfold word
     rw [get 0 (by decide),get 1 (by decide),get 2 (by decide),get 3 (by decide),
       get 4 (by decide),get 5 (by decide),get 6 (by decide),get 7 (by decide)]
-  · let j : Fin 8 := ⟨i.val - 8,by omega⟩
-    have hi : i.val = 8+j.val := by dsimp [j]; omega
-    rw [atIndex i (.inr j) hi,Sum.elim_inr]
-    have get (b : Nat) : (x ++ y).get! (8*i.val+b) = y.get! (8*j.val+b) := by
-      rw [show 8*i.val+b = x.size + (8*j.val+b) by omega,Flock.Sha512.get!_append_right]
+  | inr j =>
+    let i := (J.order.index j).val
+    change word (x ++ y) (8*(I.width+i)) = word y (8*i)
+    have get (b : Nat) : (x ++ y).get! (8*(I.width+i)+b) = y.get! (8*i+b) := by
+      rw [show 8*(I.width+i)+b = x.size + (8*i+b) by omega,Flock.Sha512.get!_append_right]
     simp only [word,get]
+
+theorem flatten_record (I : Shape) (n : Nat) (h : I.width = (Shape.axis n).width) (d : ByteArray) :
+    Program.feed (Wiring.reshape I (Shape.axis n) h) (record I d) = fun j : Fin n => word d (8*j.val) := by
+  funext j
+  simp only [Program.feed,Function.comp_apply,record,Wiring.index_reshape]
+  rfl
+
+theorem pairWords (x y : ByteArray) (hx : x.size = 64) :
+    Program.feed (Wiring.reshape (Digest.sum Digest) Block (by decide))
+      (Sum.elim (fun i : Fin 8 => word x (8*i.val)) (fun i : Fin 8 => word y (8*i.val))) =
+        fun i : Fin 16 => word (x ++ y) (8*i.val) := by
+  have h := flatten_record (Digest.sum Digest) 16 (by decide) (x ++ y)
+  rw [record_append Digest Digest x y hx] at h
+  exact h
 
 /-- Concatenating two digests is just wiring. No serialization of the
 intermediate digest bytes is needed between tree levels. -/

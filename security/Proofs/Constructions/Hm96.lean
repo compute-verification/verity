@@ -422,4 +422,24 @@ theorem mask_bit (key : Fin 32 → UInt64) (salt : Fin 24 → UInt64) (i : Nat) 
   rw [dite_eq_left (by omega)]
   exact h
 
+open Sha512
+
+theorem leaf_run (p : Params) (n : Nat) (row : Fin n → UInt64) (s : Fin 24 → UInt64) :
+    run (leaf p n) (Sum.elim row s) =
+    let x := run (hash p.k p.iv n) row
+    let b := run (each 8 Word64.xor) (Sum.elim x (run (mask p.key) s))
+    let t := Program.feed (Wiring.reshape (Block.sum Salt) (axis 40) (by decide)) (Sum.elim p.saltPrefix s)
+    let c := run (hash p.k p.iv 40) t
+    run (hash p.k p.iv 32) (Program.feed
+      (Wiring.reshape (Block.sum (Digest.sum Digest)) (axis 32) (by decide)) (Sum.elim p.leafPrefix (Sum.elim b c))) := by
+  unfold leaf
+  generalize hash p.k p.iv n = a
+  generalize hash p.k p.iv 40 = b
+  generalize hash p.k p.iv 32 = c
+  generalize mask p.key = m
+  unfold run
+  simp only [Program.run_let,Program.run_ret]
+  simp only [Program.inputs_pair,Program.inputs_left,Program.inputs_right,Program.inputs_id,Sum.elim_inl,Sum.elim_inr]
+  simp only [← run.eq_def,constants_eq]
+
 end Constructions.Common.Hm96

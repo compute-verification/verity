@@ -1,6 +1,7 @@
 module
 
 public import Flock.Merkle
+public import constructions.FlockTyped.Digests
 public import Proofs.Constructions.FlockTyped.WordPacking
 
 /-! The deployed salted Flock row hash and its binary node hash. -/
@@ -23,5 +24,15 @@ abbrev hmNode : ByteArray → ByteArray → ByteArray := MerkleScheme.hm96Sha512
 /-- `hm96-sha512/v1`'s leaf on the row's packed words and the salt's bytes. -/
 def hmLeaf (row : List Word) (salt : List Bool) : ByteArray :=
   MerkleScheme.hm96Sha512.leaf (row.map packing.pack).toArray (saltOf salt)
+
+theorem sha512_size (m : ByteArray) : (_root_.Flock.Sha512.hash m).size = 64 := by
+  unfold _root_.Flock.Sha512.hash
+  exact Array.size_ofFn
+
+/-- `hmNode`, its 64 bytes in its type. -/
+def sizedNode (a b : ByteDigest 64) : ByteDigest 64 := ⟨hmNode a.1 b.1, sha512_size _⟩
+
+/-- `hmLeaf`, its 64 bytes in its type. -/
+def sizedLeaf (row : List Word) (salt : List Bool) : ByteDigest 64 := ⟨hmLeaf row salt, sha512_size _⟩
 
 end Constructions.FlockTyped.Deployed

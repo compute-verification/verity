@@ -2,8 +2,8 @@
 # Incremental F128 checks. --plain continues through both openings and verifier replay.
 set -euo pipefail
 case "$*" in
-  ""|--proofs-only|--extended|--front|--opening|--queries|--hash|--plain|--full|--channel|--inner|--columns|--pad-paths|--masked|--masked-large) ;;
-  *) echo "Usage: $0 [--proofs-only|--extended|--front|--opening|--queries|--hash|--plain|--full|--channel|--inner|--columns|--pad-paths|--masked|--masked-large]" >&2; exit 2 ;;
+  ""|--proofs-only|--extended|--front|--opening|--queries|--hash|--plain|--full|--channel|--inner|--columns|--pad-paths|--masked|--masked-circuit|--masked-large) ;;
+  *) echo "Usage: $0 [--proofs-only|--extended|--front|--opening|--queries|--hash|--plain|--full|--channel|--inner|--columns|--pad-paths|--masked|--masked-circuit|--masked-large]" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/../.."
 masked=false
@@ -45,7 +45,7 @@ if $masked; then
   lake build +constructions.FlockTyped.{MaskedIOP,Polynomial,Example.Toy} +verity.circuits.Traversal
 else
   lake build +constructions.FlockTyped.{ZerocheckResult,RingSwitchChecked} \
-    +constructions.FlockTyped.{Compile,MaskedIOP,Polynomial,Authentication,Read,Conversation,FieldMessages,OpeningProgram,EncodingProgram,Example.Toy} +constructions.FlockTyped.LincheckChecked +verity.circuits.Traversal \
+    +constructions.FlockTyped.{Compile,MaskedIOP,Polynomial,Authentication,Read,Conversation,Digests,FieldMessages,OpeningProgram,EncodingProgram,Example.Toy} +constructions.FlockTyped.LincheckChecked +verity.circuits.Traversal \
     +constructions.Common.{Commit,MerkleExchange,Hm96} +verity.runtime.Circuit +security.Proofs.Structured +security.Proofs.Rendezvous
   (cd "$base" && lake build +Base.Hash | tail -1)
   export LEAN_PATH="$work:$PWD/.lake/build/lib/lean:$base/.lake/build/lib/lean"

@@ -771,16 +771,24 @@ From `experimental/`, run `bash evidence/flock/lincheck.sh` with one option.
 | `--inner` | Run the compiled inner verifier at m = 25 with synthetic hashes and natural numbers. Check all 169 equations and four malformed lengths. |
 | `--pad-paths` | Check four pad openings from the m = 25 layout against a reloaded HM96 and SHA-512 circuit. Include a repeated address and reject changed salts, malformed widths and an out-of-range address. |
 | `--masked` | Run the typed masked table prover, compile the commitments and verify both repetitions on the seven-gate example at 2²² bits. This size is below the completeness theorem's range. |
+| `--masked-circuit` | Use the same messages as `--masked` and interpret each reloaded Merkle path program. This is a slow diagnostic. |
 | `--masked-large` | Run the same masked example at 2²⁵ bits with 1,536-bit salts. |
 
 The masked examples use the deployed field and hash functions, a toy port commitment
 and deterministic test inputs. They encode the [session messages](FlockTyped/INTERFACE.md),
-reject two malformed first replies and decode the complete transcript. Both
-repetitions share the reloaded path programs. The phases run locally.
-[The decision theorem](../../security/Proofs/Constructions/FlockTyped/SessionTablesLaw.lean)
-assumes the packing laws and a path checker that agrees with the reference
-at the specified cap length. The example tests the concrete hashes and byte
-packing. A proof of those implementations remains open.
+reject two malformed first replies and decode the complete transcript. The phases run locally.
+
+[The decision theorems](../../security/Proofs/Constructions/FlockTyped/PathProgram.lean)
+cover all challenge bits and all lists of reply messages. `masked_decision`
+uses the circuit check for every Merkle path. `native_decision` uses the
+deployed hash implementation. Both agree with the mathematical verifier,
+including on decoding failure. [The leaf proof](../../security/Proofs/Constructions/FlockTyped/MerkleHash.lean)
+relates HM96's matrix calculation to the deployed lookup tables. No hash
+security assumption is required for functional agreement.
+
+These results concern the live message format. The native test harness,
+its cache of deserialized programs and deployed proof files have separate
+interfaces. The message reader and the scalar τ commitment still run in Lean.
 
 The [small example](../evidence/Constructions/FlockTyped/Run.lean) serializes,
 loads, executes, unrolls and projects the arithmetic. Each of 1,526 F128

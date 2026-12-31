@@ -50,10 +50,6 @@ theorem saltOf_bits (b : ByteArray) : saltOf (saltBits b) = b := by
 
 /-! ## The deployed scheme's hashes -/
 
-theorem sha512_size (m : ByteArray) : (_root_.Flock.Sha512.hash m).size = 64 := by
-  unfold _root_.Flock.Sha512.hash
-  exact Array.size_ofFn
-
 /-- **The typed hashes are the deployed scheme's**, on no hypothesis. -/
 theorem hm96_hashes : Hashes MerkleScheme.hm96Sha512 word hmLeaf where
   leaf_eq row salt := by

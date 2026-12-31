@@ -15,12 +15,6 @@ namespace Constructions.FlockTyped.Example
 open Verity Verity.Security Rounds Rounds.Execution Deployed
 open _root_.Flock (F128)
 
-/-- `hmNode`, its 64 bytes in its type. -/
-def sizedNode (a b : ByteDigest 64) : ByteDigest 64 := ⟨hmNode a.1 b.1, sha512_size _⟩
-
-/-- `hmLeaf`, its 64 bytes in its type. -/
-def sizedLeaf (row : List Word) (salt : List Bool) : ByteDigest 64 := ⟨hmLeaf row salt, sha512_size _⟩
-
 /-- The messages of the honest session at `run`'s coins, its table's blocks all the given bits. -/
 def honestSent (least saltBits : ℕ) (tape : List Bool) (bits : Array Bool) : List Message :=
   sessionMessages numberCodec 128 digestCodec 512 (constraints toy statement least)
