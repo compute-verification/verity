@@ -606,6 +606,14 @@ ports, the remaining implementation obligation is to prove the replay
 equality, for instance with `Records.replay` on each supported session.
 The whole-message theorem alone says nothing about partial deliveries.
 
+For [`Deployed.endpoint_bytes_knowledge_sound`](../../security/Proofs/Constructions/FlockTyped/BytesKnowledgeSound.lean),
+the files must pass the deployed verifier and decode to the challenges
+and response of the same whole-message exchange. This stronger check
+preserves the extractor, its dependence on the rerun seed and all four
+error terms. The field codec must round-trip at the stated width.
+The theorem does not construct files for an honest run or establish
+that a particular network transport records such an exchange.
+
 For a stream of bits, [`Records.bits`](../../security/Proofs/Constructions/FlockTyped/FieldDelivery.lean)
 uses one public list of reply lengths across all reruns. Consecutive replies
 may have different widths or be empty. The bits can encode fields, digests,

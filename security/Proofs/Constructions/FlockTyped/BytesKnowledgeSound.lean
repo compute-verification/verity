@@ -1,20 +1,20 @@
 module
 
 public import constructions.FlockTyped.Example.Toy
-public import Proofs.Constructions.FlockTyped.DeployedKnowledgeSound
+public import Proofs.Constructions.FlockTyped.DeployedEndpoint
 public import Proofs.Constructions.FlockTyped.StatementOut
 public import Proofs.Constructions.FlockTyped.VerifyEqual
 
 /-! **Knowledge soundness of the deployed bytes verifier at circuit statements** (`bytes_knowledge_sound`):
 `knowledge_sound_deployed` at the deployed hashes, a run accepted where `Flock.verify` accepts files that hold its coins
 and its response. The deployed statement is `stmtOut` of the circuit statement's constraints, which no circuit file sets
-up, and the provers are `conversation`'s: that every prover on the deployed wire is one of them is not proved. -/
+up. The prover can also be an arbitrary whole-message endpoint
+(`endpoint_bytes_knowledge_sound`). The files must describe this very run. -/
 
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open Verity Verity.Security Rounds Rounds.Execution Common
-open Constructions.Common (seqs)
 open _root_.Flock (F128 Setup)
 
 local notation "circuitOf" => Constructions.FlockTyped.constraints
@@ -54,10 +54,6 @@ theorem flock_of_bytes (constraints : DecidedStatement D commit → Constraints)
   simp only [Option.any_some, flock, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq]
   exact ⟨⟨paths, equal⟩, products⟩
 
-theorem hits_of_imp {Run : Type} (runs : List Run) {P Q : Run → Prop} (imp : ∀ r, P r → Q r) :
-    hits runs P ≤ hits runs Q := by
-  classical exact List.countP_mono_left fun r _ hr => decide_eq_true (imp r (of_decide_eq_true hr))
-
 /-- Knowledge soundness bounded by a count of draws holds of a verifier that accepts less. -/
 theorem knowledgeSound_of_imp {Coins Seed Verifier Prover Transcript Statement Witness : Type}
     {relation : Statement → Witness → Prop} {verifier : Coins → Verifier}
@@ -70,7 +66,7 @@ theorem knowledgeSound_of_imp {Coins Seed Verifier Prover Transcript Statement W
     KnowledgeSound relation verifier run fewer efficient fun P x event =>
       (hits (draws P x) event : ℝ) ≤ bound P x := by
   obtain ⟨E, cheap, sound⟩ := sound
-  exact ⟨E, cheap, fun P x => le_trans (Nat.cast_le.mpr (hits_of_imp _ fun _ => And.imp_left (imp x _))) (sound P x)⟩
+  exact ⟨E, cheap, fun P x => le_trans (Nat.cast_le.mpr (hits.mono _ fun _ => And.imp_left (imp x _))) (sound P x)⟩
 
 /-- **The deployed bytes verifier's knowledge soundness in shares at circuit statements**: `knowledge_sound_deployed`,
     its relation and its four terms, with a run accepted where `Flock.verify` accepts files that hold its coins and its
@@ -78,33 +74,50 @@ theorem knowledgeSound_of_imp {Coins Seed Verifier Prover Transcript Statement W
     (`stmtOut`). The provers are any of `conversation`; that a prover of the deployed wire is one is not proved. Any
     codec serves, as a run that does not read is not accepted. The extractor's running time is not bounded. Hypotheses
     by kind, all `knowledge_sound_deployed`'s. Of the parameters: `large`, `small` (`least`). Of the statement:
-    `narrow`, `ports`. Of the draws: `some`. -/
+    `narrow`, `ports`. Of the draws: `positive`. -/
 theorem bytes_knowledge_sound (C : CommitmentCircuit commit) (coin : Codec F128) (numberBits : Nat)
     (digest : Codec ByteArray) (digestBits : Nat) (s : DecidedStatement D commit) (least : Nat) (large : 22 ≤ least)
     (small : least ≤ 35) (narrow : blockLog C s ≤ 35) (ports : s.ports.length ≤ 2 ^ 10) (reruns : Nat)
-    (some : 0 < reruns) :
+    (positive : 0 < reruns) :
     let S := circuitOf C s least
     let points := draws (draws coinList (24 + S.blocksLog)) 2
     let coins := runCoins D commit (circuitOf C · least) s coinList
     let respond := response coin numberBits digest digestBits D commit (circuitOf C · least) s
-    let draws := seededDraws points coins (seqs (sessions points coins) reruns)
     KnowledgeSound (Statement := Unit) (Prover := Strategy)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
       (fun σ c _ => ((c, respond σ c) : RunTranscript (E := F128) (Digest := ByteArray) S))
-      (fun _ t => BytesAccept S t) (fun _ => True)
-      (fun σ _ event => (hits draws event : ℝ) ≤
-        (2 : ℝ) ^ (-200 : ℤ) * (points.length * coins.length ^ 2 * (seqs (sessions points coins) reruns).length) +
-        reruns * (sessions points coins).length ^ (reruns - 1) *
-          (hits (Transfer.pairs (sessions points coins) (sessions points coins))
-            (fun w => (collide lagrange skip pinned packing omega hmNode hmLeaf 1536 low S false (w.1, respond σ w.1)
-              (w.2, respond σ w.2)).isSome) : ℝ) +
-        (2 : ℝ) ^ ((schedule S.m).getD 0 noLevel).d / (Real.exp 1 * reruns) * draws.length +
-        (seqs (sessions points coins) reruns).length *
-          unboundBound lagrange skip pinned packing omega hmNode hmLeaf 1536 low S (respond σ)
-            (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1))) (sessions points coins)) := by
+      (fun _ t => BytesAccept S t) UsesSeed
+      (fun σ => withinBound lagrange skip pinned packing omega hmNode hmLeaf 1536 low S
+        (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1)))
+        points coins reruns (respond σ)) := by
   exact knowledgeSound_of_imp _ _ (fun _ t => flock_of_bytes (circuitOf C · least) s t)
     (knowledge_sound_deployed C coin numberBits digest digestBits hmNode hmLeaf 1536 s least large small narrow ports
-      reruns some)
+      reruns positive)
+
+/-- Any whole-message endpoint fixed before the challenges. The files
+must decode to exactly the challenges and response of that exchange.
+No encoder, timing model or extractor time bound is assumed here. -/
+theorem endpoint_bytes_knowledge_sound {A : Type} (C : CommitmentCircuit commit) (coin : Codec F128) (numberBits : Nat)
+    (digest : Codec ByteArray) (digestBits : Nat) (s : DecidedStatement D commit) (least : Nat) (large : 22 ≤ least)
+    (small : least ≤ 35) (narrow : blockLog C s ≤ 35) (ports : s.ports.length ≤ 2 ^ 10) (reruns : Nat)
+    (positive : 0 < reruns) (long : ∀ x, (coin.encode x).length = numberBits)
+    (back : ∀ x, coin.decode (coin.encode x) = some x) :
+    let S := circuitOf C s least
+    let points := draws (draws coinList (24 + S.blocksLog)) 2
+    let coins := runCoins D commit (circuitOf C · least) s coinList
+    let respond := fun p : Endpoint Party Message A => (sessionPhase coin numberBits digest digestBits S).exchange p
+    KnowledgeSound (Statement := Unit)
+      (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
+      (fun σ c _ => ((c, respond σ c) : RunTranscript (E := F128) (Digest := ByteArray) S))
+      (fun _ t => BytesAccept S t) UsesSeed
+      (fun σ => withinBound lagrange skip pinned packing omega hmNode hmLeaf 1536 low S
+        (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1)))
+        points coins reruns (respond σ)) := by
+  exact knowledgeSound_of_imp _ _ (fun _ t => flock_of_bytes (circuitOf C · least) s t)
+    ((Plain.knowledgeSound_iff (circuitOf C · least) lagrange skip pinned packing omega hmNode hmLeaf
+      1536 low s _ _ _ _ _).mp
+      (endpoint_knowledge_sound (A := A) C coin numberBits digest digestBits hmNode hmLeaf 1536 s least
+        large small narrow ports reruns positive long back))
 
 /-- The theorem's hypotheses hold of a statement: the seven-gate one, at 2^22 bits and one rerun. -/
 example : 22 ≤ 22 ∧ 22 ≤ 35 ∧ blockLog Example.toy Example.statement ≤ 35 ∧

@@ -446,7 +446,8 @@ named counts not all proved. A line is a group of files, what it proves, and its
   on the whole-message channel (`Deployed.endpoint_knowledge_sound`).
 * `StatementOut`, `BytesKnowledgeSound`: a circuit statement's constraints as a deployed statement that no circuit file
   sets up (`stmtOut`, `constraintsOf_stmtOut`), and the knowledge soundness in shares with the deployed bytes verifier
-  accepting (`Deployed.bytes_knowledge_sound`).
+  accepting (`Deployed.bytes_knowledge_sound`). An arbitrary whole-message endpoint inherits the same bound
+  when accepted files decode to its exchange (`Deployed.endpoint_bytes_knowledge_sound`).
 * `DeployedSkip`: the skip domain's polynomials from interpolation at its nodes, at the deployed skip domain
   (`skipPolynomials_of_nodes`, `Deployed.skipPolynomials` at `skipPoints`, `skipW`, `skipO`, `skipV`).
 
