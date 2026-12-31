@@ -192,20 +192,24 @@ variable {D : Type} [BooleanValue D] (interpret : ∀ {n}, Op n → (Fin n → D
 
 namespace Cached
 
-/-- A history beside an array of its values. History.value walks back
-    through every later gate, and the array reads any wire at once. -/
+/-- Inputs stay a function, since an interface may have billions of wires. -/
+private def look {w n : Nat} (inputs : Fin w → D) (values : Array D) (size : w + values.size = n) (i : Fin n) : D :=
+  if h : i.val < w then inputs ⟨i.val,h⟩ else values[i.val - w]
+
+/-- A history beside an array of the values made since it started.
+    History.value walks back through every later gate on each read. -/
 private structure Table (Op : Nat → Type) (D : Type) where
   now : Verity.Program.Snapshot Op D
+  width : Nat
+  inputs : Fin width → D
   values : Array D
-  size_eq : values.size = now.1
-  value_eq : ∀ i : Fin values.size, values[i] = now.2.value (i.cast size_eq)
+  size_eq : width + values.size = now.1
+  value_eq : ∀ i, look inputs values size_eq i = now.2.value i
 
-private def Table.read (c : Table Op D) (i : Fin c.now.1) : D := c.values[i.cast c.size_eq.symm]
+private def Table.read (c : Table Op D) (i : Fin c.now.1) : D := look c.inputs c.values c.size_eq i
 
 omit [GateCodec Op] [BooleanValue D] in
-private theorem Table.read_eq (c : Table Op D) : c.read = c.now.2.value := by
-  funext i
-  exact c.value_eq (i.cast c.size_eq.symm)
+private theorem Table.read_eq (c : Table Op D) : c.read = c.now.2.value := funext c.value_eq
 
 omit [BooleanValue D] in
 private theorem constant {n : Nat} {i j : Fin n} (e : i = j) (v : D) : v = Eq.rec (motive := fun _ _ => D) v e := by
@@ -214,20 +218,27 @@ private theorem constant {n : Nat} {i j : Fin n} (e : i = j) (v : D) : v = Eq.re
 
 private def Table.apply {a : Nat} (c : Table Op D) (g : Op a) (args : Fin a → Fin c.now.1) (v : D) : Table Op D where
   now := ⟨_,c.now.2.apply g args v⟩
+  width := c.width
+  inputs := c.inputs
   values := c.values.push v
-  size_eq := by simp [c.size_eq]
+  size_eq := by have := c.size_eq; simp only [Array.size_push]; omega
   value_eq i := by
     have h := c.size_eq
-    simp only [History.value,snoc,Fin.getElem_fin,Array.getElem_push,Fin.val_cast]
+    simp only [History.value,snoc,look,Array.getElem_push]
     by_cases hi : i.val < c.now.1
-    · rw [dite_eq_left (by omega), dite_eq_left hi]
-      exact c.value_eq ⟨i.val,by omega⟩
-    · rw [dite_eq_right (by omega), dite_eq_right hi]
+    · rw [dite_eq_left (c := i.val < c.now.1) hi, ← c.value_eq ⟨i.val,hi⟩]
+      simp only [look]
+      split
+      · rfl
+      · rw [dite_eq_left (by omega)]
+    · rw [dite_eq_right (by omega), dite_eq_right (by omega), dite_eq_right hi]
       exact constant _ v
 
 /-- The same values after an event that makes no wire. -/
 private def Table.keep (c : Table Op D) (h : History Op D c.now.1) (e : h.value = c.now.2.value) : Table Op D where
   now := ⟨_,h⟩
+  width := c.width
+  inputs := c.inputs
   values := c.values
   size_eq := c.size_eq
   value_eq i := by rw [e]; exact c.value_eq i
@@ -350,11 +361,10 @@ end Cached
 /-- Execute using the structured input coordinates. Repeated output
     positions reuse their wire. An empty list records calls alone. -/
 def execute (p : Program Op I O) (ports : List O.Pos) (x : I.Pos → D) : Option (Computation Op D) :=
-  let inputs := Array.ofFn (x ∘ I.order.name)
-  have size : inputs.size = I.width := Array.size_ofFn
+  let inputs := x ∘ I.order.name
   traverse (m := Cached.M Op D) (Cached.step interpret) Cached.note Cached.branch p ports Fin.val
     (fun _ c => some ⟨c.now.2.circuit,c.read⟩)
-    ⟨⟨_,.start fun i => (.constant,inputs[i.cast size.symm])⟩,inputs,size,fun _ => rfl⟩
+    ⟨⟨_,.start fun i => (.constant,inputs i)⟩,_,inputs,#[],rfl,fun i => by simp [Cached.look,History.value]⟩
 
 theorem execute_eq (p : Program Op I O) (ports : List O.Pos) (x : I.Pos → D) :
     p.execute interpret ports x = (p.close ports).execute interpret (x ∘ I.order.name) := by
@@ -364,7 +374,6 @@ theorem execute_eq (p : Program Op I O) (ports : List O.Pos) (x : I.Pos → D) :
   · intro _ c
     simp only [Cached.Table.read_eq]
     rfl
-  · simp only [Fin.getElem_fin,Array.getElem_ofFn,Fin.val_cast]
-    rfl
+  · rfl
 
 end Verity.Circuit.Program
