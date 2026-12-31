@@ -86,8 +86,8 @@
    "digest": "d34ef7711fdf401c8ce1e9decf4ea979f9490d541c9bf0b8b1ea843cc1d9b0ce"
   },
   "verity.Named": {
-   "why": "The scoped program macro elaborates named bundles into ordinary Program terms. Lean checks all generated wiring.",
-   "digest": "fe38e7f491ac92f5bdfe359c889c7b3660c36a84a4f522e8a08bd028611e59ac"
+   "why": "The scoped program macro recursively binds tuple leaves and resolves named bundles to projections and pairing. Lean checks the generated wiring.",
+   "digest": "bc1472b142bb7fe28c23a1b1830eb805aa608f4000e19546343366aafd5d7cc2"
   },
   "evidence.Constructions.Flock.Addition": {
    "why": "The executable check projects and lowers two F128 additions and compares the result and interrupted delivery prefix.",
