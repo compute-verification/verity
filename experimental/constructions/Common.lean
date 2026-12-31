@@ -19,7 +19,7 @@ its construction.
 
 - `mapResponse` in `Response.lean` applies `Prod.map id` to the response.
 - `Exchange.lean` runs typed functions on the shared `commitChallengeRespond` graph.
-- `Program.lean` proves one call at a time in a program with named bundles.
+- `Program.lean` gives evaluation rules for named calls and uniform maps in `Circuit.Program`.
 - `MatrixProgram.lean` lifts scalar operations and dot products to matrices.
 - `Matmul.lean` selects rows and columns and multiplies matrices using a supplied dot product.
   `matmul_tile` preserves the whole inner dimension and the order of accumulation.

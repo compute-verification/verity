@@ -36,18 +36,28 @@ An annotation wraps one region. **Name** it for a query or **place** it for proj
 
 ### Named wiring
 
-Import `verity.Named` and `verity.Layout`, then `open scoped Verity.Dataflow.Named`. Inside a definition with gate basis G and annotation type Tag, use `local infixr:25 " ⟶ " => Typed G Tag`. The arrow specializes the same program to the Boolean ports of its input and output types.
+Use the [finite circuit syntax](circuits/README.md#writing-a-circuit-program) to pass named
+bundles between local programs. In the [read](../constructions/ForcedReads/Respond.lean),
+the decoder and digest share the same encoding wires.
 
 ```lean
-def respond (decode : (Key × Enc) ⟶ Block) (hash : (Challenge × Enc) ⟶ Digest) :
-    (Key × Enc × Challenge) ⟶ (Block × Digest) :=
-  program (key, E, challenge) do
-    let B ← decode (key, E)
-    let d ← hash (challenge, E)
-    return (B, d)
+import verity.circuits.Structured
+
+open Verity.Circuit Shape
+open scoped Verity.Circuit.Program
+variable {Op : Nat → Type} [GateCodec Op] {K E S B D : Shape}
+
+def respond (decode : Program Op (sum K E) B) (hash : Program Op (sum S E) D) :
+    Program Op (sum K (sum E S)) (sum B D) :=
+  program (key, enc, challenge) do
+    let block ← decode (key, enc)
+    let digest ← hash (challenge, enc)
+    return (block, digest)
 ```
 
-The [read](../constructions/ForcedReads/Respond.lean) uses E twice. The [matrix product](../constructions/Common/MatrixProgram.lean) selects rows and columns for one dot product. Both proofs reduce to the laws of their component functions. A [layout](Layout.lean) fixes the order of the ports and proves that decoding recovers each encoded value.
+The [masked product](../constructions/PearlPlus/Masked.lean) uses the same syntax
+for matrices. [Read and multiply](../constructions/examples/ReadAndMultiply.lean)
+composes the two programs and checks both responses after serialization.
 
 ### Local replacement
 

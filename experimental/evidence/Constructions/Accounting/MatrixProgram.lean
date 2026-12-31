@@ -1,15 +1,19 @@
 module
 
-public import constructions.Common.MatrixProgram
+public import constructions.Common.Matmul
+public import verity.Layout
+public import security.Proofs.Dataflow
 public import evidence.Constructions.Accounting.Matmul
 import Proofs.Pouw.PearlC.TileCheck8Words
 meta import evidence.Constructions.Accounting.Matmul
-meta import constructions.Common.MatrixProgram
+meta import verity.Layout
+meta import security.Proofs.Dataflow
 
 @[expose] public section
 
-/- Two real arithmetic specifications. The common graph introduces no reduction
-   order of its own. Its leaf operation is one complete reference dot product. -/
+/- Numerical reference tests for signed and floating-point arithmetic. Here a
+   whole reference dot product acts on bit layouts. This fixture gives neither
+   a finite gate implementation nor a cost for the reduction. -/
 set_option autoImplicit false
 namespace Constructions.Matmul.Programs
 open Verity.Dataflow Verity.Dataflow.Layout
@@ -23,17 +27,29 @@ local infixr:25 " ⟶ " => Typed Dot String
 
 variable {A B C : Type} [Layout A] [Layout B] [Layout C]
 
+def referenceDot (f : (Fin k → A) → (Fin k → B) → C) : ((Fin k → A) × (Fin k → B)) ⟶ C :=
+  .annotate "dot" (.prim (lift (Function.uncurry f)))
+
 def product (f : (Fin k → A) → (Fin k → B) → C) :
     (Matrix A m k × Matrix B k n) ⟶ Matrix C m n :=
-  Program.matmul (k := k) (.annotate "dot" (.prim (lift (Function.uncurry f))))
+  (((referenceDot f).map n).map m).rewire fun (i,j,a) =>
+    match a with
+    | .inl (l,b) => .inl (i,l,b)
+    | .inr (l,b) => .inr (l,j,b)
 
 theorem product_correct (f : (Fin k → A) → (Fin k → B) → C)
     (x : Matrix A m k) (y : Matrix B k n) :
     (product f).run (m := Id) eval id (encode (x,y)) =
       encode (Constructions.Common.matmul f x y) := by
-  unfold product
-  apply Program.matmul_correct
-  exact fun a b => lift_encode (Function.uncurry f) (a,b)
+  funext ⟨i,j,b⟩
+  have eq : (referenceDot f).run (m := Id) eval id (encode (x i,fun l => y l j)) =
+      encode (f (x i) (fun l => y l j)) :=
+    lift_encode (Function.uncurry f) (x i,fun l => y l j)
+  rw [product, Program.run_rewire, Program.run_map, Program.run_map]
+  refine Eq.trans ?_ (congrFun eq b)
+  apply congrArg (fun z => (referenceDot f).run (m := Id) eval id z b)
+  funext a
+  cases a <;> rfl
 
 -- Signed input words. D1 wraps the accumulator after each term.
 def intDot (a b : Fin k → BitVec 8) : BitVec 32 :=

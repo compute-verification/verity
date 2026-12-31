@@ -1,6 +1,6 @@
 module
 
-public import constructions.ForcedReads.Respond
+public import constructions.ForcedReads.Codec
 public import constructions.Common.Break
 public import constructions.Common.Chain
 public import verity.protocols.Composition
@@ -42,27 +42,14 @@ structure Scheme where
   sample : Nat → Nat → List Nat
   widths : Widths
 
-/- Each local port carries a natural number. Message widths are checked at the
-   boundary. No truncation or choice of a Boolean implementation is needed here. -/
+/- The protocol specifies the required values for arbitrary codecs and hashes.
+   A concrete circuit must implement these equations for its chosen operations. -/
 namespace Scheme
-open Verity.Dataflow
-
-def binary (f : Nat → Nat → Nat) : Program (LocalFn Nat) Unit (Unit ⊕ Unit) Unit :=
-  .prim fun x _ => f (x (.inl ())) (x (.inr ()))
-
-def runWords {O : Type} (p : Program (LocalFn Nat) Unit (Unit ⊕ Unit ⊕ Unit) O)
-    (k E x : Nat) : O → Nat :=
-  p.run (m := Id) (fun op => op) (· != 0)
-    (Sum.elim (fun _ => k) (Sum.elim (fun _ => E) (fun _ => x)))
-
 variable (S : Scheme)
 
-def respond (k E s : Nat) : Nat × Nat :=
-  let y := runWords (ForcedReads.respond (binary S.codec.decode) (binary S.hash)) k E s
-  (y (.inl ()), y (.inr ()))
+def respond (k E s : Nat) : Nat × Nat := (S.codec.decode k E, S.hash s E)
 
-def rekey (k E k' : Nat) : Nat :=
-  runWords (ForcedReads.rekey (binary S.codec.decode) (binary S.codec.encode)) k E k' ()
+def rekey (k E k' : Nat) : Nat := S.codec.encode k' (S.codec.decode k E)
 
 theorem respond_eq (k E s : Nat) :
     S.respond k E s = (S.codec.decode k E, S.hash s E) := rfl

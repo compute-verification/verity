@@ -28,8 +28,9 @@ def respond (L : Matrix UInt16 m k) (R : Matrix UInt16 k n) (A : Matrix UInt16 m
   multiply L R A B |> mapResponse (scheme.digest ∘ words)
 
 theorem respond_correct (L : Matrix UInt16 m k) (R : Matrix UInt16 k n) (A : Matrix UInt16 m k) (B : Matrix UInt16 k n) :
-    (respond L R A B).1 = matmul dot A B :=
-  multiply_correct L R A B
+    (respond L R A B).1 = matmul dot A B := by
+  rw [respond, multiply_eq]
+  rfl
 
 -- The scheme hashes one tile at a time. Only its second output goes into the digest.
 theorem respond_tile {r s : Nat} (I : Fin r → Fin m) (J : Fin s → Fin n)
@@ -39,7 +40,8 @@ theorem respond_tile {r s : Nat} (I : Fin r → Fin m) (J : Fin s → Fin n)
     let R : Matrix UInt16 k n := columnNoise c rootB
     (scheme.decodedProduct removeNoise c (packTile I J A B rootB blindA blindB)).map (mapResponse scheme.digest) =
       some (Prod.map words id (respond (rows I L) (cols J R) (rows I A) (cols J B))) := by
-  rw [modular_words]
+  intro L R
+  rw [modular_words, respond, multiply_eq]
   rfl
 
 -- Bind both operands before releasing the challenge. Keep Y local and send a digest.
@@ -53,7 +55,9 @@ example {D : Type} (commit : Matrix UInt16 m k × Matrix UInt16 k n → D)
       some (matmul dot A B, (compute c (A,B)).2) := by
   intro compute c
   rw [Common.runExchange_result]
-  exact congrArg some (Prod.ext (multiply_correct ..) rfl)
+  dsimp only [compute, modular]
+  rw [multiply_eq]
+  rfl
 
 -- An arbitrary prover supplies lists. The check alone does not certify their dimensions.
 theorem accepted {challengeBits sampleBits : Nat}
