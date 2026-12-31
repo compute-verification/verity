@@ -15,26 +15,27 @@ open Verity Verity.Security Common
 section eliminate
 
 /-- Columns j, …, j + n − 1 of a row, over GF(2). -/
-def window (j n : ℕ) (r : List Bool) : Fin n → ZMod 2 := fun t => if r.getD (j + t.val) false then 1 else 0
+def bitWindow (j n : ℕ) (r : List Bool) : Fin n → ZMod 2 := fun t => if r.getD (j + t.val) false then 1 else 0
 
 theorem ite_xor (a b : Bool) :
     (if (a ^^ b) then (1 : ZMod 2) else 0) = (if a then 1 else 0) + (if b then 1 else 0) := by
   cases a <;> cases b <;> decide
 
-theorem window_xor {j n : ℕ} {p q : List Bool} (hp : j + n ≤ p.length) (hq : j + n ≤ q.length) :
-    window j n (List.zipWith xor p q) = window j n p + window j n q := by
+theorem bitWindow_xor {j n : ℕ} {p q : List Bool} (hp : j + n ≤ p.length) (hq : j + n ≤ q.length) :
+    bitWindow j n (List.zipWith xor p q) = bitWindow j n p + bitWindow j n q := by
   funext t
   have hp' : j + t.val < p.length := by omega
   have hq' : j + t.val < q.length := by omega
-  simp only [window, Pi.add_apply, List.getD_eq_getElem?_getD, List.getElem?_zipWith, List.getElem?_eq_getElem hp',
+  simp only [bitWindow, Pi.add_apply, List.getD_eq_getElem?_getD, List.getElem?_zipWith, List.getElem?_eq_getElem hp',
     List.getElem?_eq_getElem hq', Option.getD_some]
   exact ite_xor _ _
 
-theorem window_zero {j n : ℕ} (r : List Bool) : window j (n + 1) r 0 = if r.getD j false then 1 else 0 := by
-  simp [window]
+theorem bitWindow_zero {j n : ℕ} (r : List Bool) : bitWindow j (n + 1) r 0 = if r.getD j false then 1 else 0 := by
+  simp [bitWindow]
 
-theorem window_succ {j n : ℕ} (r : List Bool) (t : Fin n) : window j (n + 1) r t.succ = window (j + 1) n r t := by
-  simp only [window, Fin.val_succ, show j + (t.val + 1) = j + 1 + t.val by omega]
+theorem bitWindow_succ {j n : ℕ} (r : List Bool) (t : Fin n) :
+    bitWindow j (n + 1) r t.succ = bitWindow (j + 1) n r t := by
+  simp only [bitWindow, Fin.val_succ, show j + (t.val + 1) = j + 1 + t.val by omega]
 
 /-- A vector's last n coordinates. -/
 def tailHom (n : ℕ) : (Fin (n + 1) → ZMod 2) →+ (Fin n → ZMod 2) where
@@ -56,7 +57,7 @@ theorem zero_or_one (a : ZMod 2) : a = 0 ∨ a = 1 := by
 /-- **Elimination decides the span**: with every row at least j + n long, columns j, …, j + n − 1 are independent
     (`columnsIndependent`) exactly where the rows' windows on them generate GF(2)^n. -/
 theorem columnsIndependent_iff : ∀ (n j : ℕ) (rows : List (List Bool)), (∀ r ∈ rows, j + n ≤ r.length) →
-    (columnsIndependent j n rows = true ↔ AddSubgroup.closure {v | ∃ r ∈ rows, window j n r = v} = ⊤)
+    (columnsIndependent j n rows = true ↔ AddSubgroup.closure {v | ∃ r ∈ rows, bitWindow j n r = v} = ⊤)
   | 0, j, rows, _ => by
     simp only [columnsIndependent, true_iff]
     rw [eq_top_iff]
@@ -73,7 +74,7 @@ theorem columnsIndependent_iff : ∀ (n j : ℕ) (rows : List (List Bool)), (∀
     | nil =>
       simp only [Bool.false_eq_true, false_iff]
       intro top
-      have le : AddSubgroup.closure {v | ∃ r ∈ rows, window j (n + 1) r = v} ≤ ev.ker := by
+      have le : AddSubgroup.closure {v | ∃ r ∈ rows, bitWindow j (n + 1) r = v} ≤ ev.ker := by
         rw [AddSubgroup.closure_le]
         rintro _ ⟨r, hr, rfl⟩
         have off : r.getD j false = false := by
@@ -83,7 +84,7 @@ theorem columnsIndependent_iff : ∀ (n j : ℕ) (rows : List (List Bool)), (∀
             rw [hf] at this
             cases this
         exact AddMonoidHom.mem_ker.2 (by
-          simp only [ev, Pi.evalAddMonoidHom_apply, window_zero, off, Bool.false_eq_true, ↓reduceIte])
+          simp only [ev, Pi.evalAddMonoidHom_apply, bitWindow_zero, off, Bool.false_eq_true, ↓reduceIte])
       have := le (top ▸ AddSubgroup.mem_top (Pi.single 0 1))
       simp [ev] at this
     | cons p ps =>
@@ -103,31 +104,32 @@ theorem columnsIndependent_iff : ∀ (n j : ℕ) (rows : List (List Bool)), (∀
         · have := long r hr
           omega
       rw [columnsIndependent_iff n (j + 1) rest longR]
-      let W := window j (n + 1)
+      let W := bitWindow j (n + 1)
       let S0 := {v | ∃ r ∈ rest, W r = v}
       let G := {v | ∃ r ∈ rows, W r = v}
-      have Wp0 : W p 0 = 1 := by simp only [W, window_zero, hp.2, ↓reduceIte]
+      have Wp0 : W p 0 = 1 := by simp only [W, bitWindow_zero, hp.2, ↓reduceIte]
       have xorW : ∀ q ∈ ps, W (List.zipWith xor p q) = W p + W q := fun q hq =>
-        window_xor (long p hp.1) (long q (hps q hq).1)
+        bitWindow_xor (long p hp.1) (long q (hps q hq).1)
       have A : AddSubgroup.closure S0 ≤ ev.ker := by
         rw [AddSubgroup.closure_le]
         rintro _ ⟨r, hr, rfl⟩
         rcases (memR r).1 hr with ⟨q, hq, rfl⟩ | ⟨-, off⟩
         · refine AddMonoidHom.mem_ker.2 ?_
           rw [xorW q hq]
-          simp only [ev, map_add, Pi.evalAddMonoidHom_apply, W, window_zero, hp.2, (hps q hq).2, ↓reduceIte]
+          simp only [ev, map_add, Pi.evalAddMonoidHom_apply, W, bitWindow_zero, hp.2, (hps q hq).2, ↓reduceIte]
           decide
         · exact AddMonoidHom.mem_ker.2 (by
-            simp only [ev, Pi.evalAddMonoidHom_apply, W, window_zero, off, Bool.false_eq_true, ↓reduceIte])
-      have B : (AddSubgroup.closure S0).map (tailHom n) = AddSubgroup.closure {v | ∃ r ∈ rest, window (j + 1) n r = v} := by
+            simp only [ev, Pi.evalAddMonoidHom_apply, W, bitWindow_zero, off, Bool.false_eq_true, ↓reduceIte])
+      have B : (AddSubgroup.closure S0).map (tailHom n) =
+          AddSubgroup.closure {v | ∃ r ∈ rest, bitWindow (j + 1) n r = v} := by
         rw [AddMonoidHom.map_closure]
         congr 1
         ext v
         constructor
         · rintro ⟨_, ⟨r, hr, rfl⟩, rfl⟩
-          exact ⟨r, hr, funext fun t => (window_succ r t).symm⟩
+          exact ⟨r, hr, funext fun t => (bitWindow_succ r t).symm⟩
         · rintro ⟨r, hr, rfl⟩
-          exact ⟨W r, ⟨r, hr, rfl⟩, funext fun t => window_succ r t⟩
+          exact ⟨W r, ⟨r, hr, rfl⟩, funext fun t => bitWindow_succ r t⟩
       have C : AddSubgroup.closure S0 ≤ AddSubgroup.closure G := by
         rw [AddSubgroup.closure_le]
         rintro _ ⟨r, hr, rfl⟩
@@ -297,14 +299,14 @@ theorem maskRanked_iff [DecidableEq F] (pinned : Fin 7 → F) (S : Constraints) 
   constructor
   · rintro ⟨_, ⟨x, hx, rfl⟩, rfl⟩
     refine ⟨_, ⟨x, hx, rfl⟩, funext fun t => ?_⟩
-    simp only [bitsHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk, window, zero_add, maskWeights]
+    simp only [bitsHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk, bitWindow, zero_add, maskWeights]
     rw [getD_flatMap_ofFn, List.getElem?_eq_getElem
       ((Nat.div_lt_iff_lt_mul (by norm_num)).2 (lt_of_lt_of_eq t.isLt (Nat.mul_comm _ _))),
       Option.map_some, Option.getD_some]
     rfl
   · rintro ⟨_, ⟨x, hx, rfl⟩, rfl⟩
     refine ⟨_, ⟨x, hx, rfl⟩, funext fun t => ?_⟩
-    simp only [bitsHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk, window, zero_add, maskWeights]
+    simp only [bitsHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk, bitWindow, zero_add, maskWeights]
     rw [getD_flatMap_ofFn, List.getElem?_eq_getElem
       ((Nat.div_lt_iff_lt_mul (by norm_num)).2 (lt_of_lt_of_eq t.isLt (Nat.mul_comm _ _))),
       Option.map_some, Option.getD_some]

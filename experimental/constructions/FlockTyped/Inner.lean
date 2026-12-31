@@ -34,9 +34,9 @@ structure Pads (E : Type) (k : Nat) where
   (salts : Nat → List Bool)
   (tauSalt : List Bool)
 
-/-- The pads' salts have `saltBits` bits: τ's and every column's. -/
+/-- The pads' salts have `saltBits` bits: τ's and every committed column's, the columns below 2^`innerDepth k`. -/
 def Pads.Salted {E : Type} {k : Nat} (saltBits : Nat) (p : Pads E k) : Prop :=
-  p.tauSalt.length = saltBits ∧ ∀ j, (p.salts j).length = saltBits
+  p.tauSalt.length = saltBits ∧ ∀ j < 2 ^ innerDepth k, (p.salts j).length = saltBits
 
 /-- The inner argument's coins, in the order drawn: the sacrifice coin ε, one batching coin a row, β, and the column
     coins. -/

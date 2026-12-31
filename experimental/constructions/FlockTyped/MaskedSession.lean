@@ -139,18 +139,70 @@ def MaskedSessionAnswers [Inhabited Digest] : Prop := ∀ s a (tape : MaskedTape
 /-- Session coins of the deployed lengths in both repetitions. -/
 def MaskedSessionCoins.Fit {S : Constraints} (c : MaskedSessionCoins E S) : Prop := c.first.Fit ∧ c.second.Fit
 
-/-- **Simulation**, a statement that nothing yet proves: given the statement and the coins, one simulator gives what
-    the masked session sends, or its stop, whatever the opening. -/
+/-- The coins zero knowledge is stated at: those of the deployed lengths. At others the prover sends lane messages past
+    level 0's lanes in the clear. -/
+abbrev FitCoins (S : Constraints) := {c : MaskedSessionCoins E S // c.Fit}
+
+/-! ## The prover's window on its tape -/
+
+/-- The salt bits the masked session reads: level 0's, then each repetition's of the levels above. -/
+def maskedTapeLength (saltBits m : Nat) : Nat :=
+  let sizes := (schedule m).map fun lv => 2 ^ lv.d * saltBits
+  sizes.headD 0 + 2 * (sizes.sum - sizes.headD 0)
+
+/-- One repetition's pads as the prover reads them: the pads and the mask with their paddings, each pads-code column's
+    salt and τ's, of `saltBits` bits each. -/
+structure PadsWindow (E : Type) (k saltBits : Nat) where
+  (h : Fin k → E)
+  (hPad : Fin innerPadding → E)
+  (μ : Fin k → E)
+  (μPad : Fin innerPadding → E)
+  (salts : Fin (2 ^ innerDepth k) → Fin saltBits → Bool)
+  (tauSalt : Fin saltBits → Bool)
+
+/-- **The part of the tape the masked prover reads**, a finite type: the salts, the slot's bits, level 0's extra
+    lanes and paddings, and both repetitions' pads. -/
+structure Window (E : Type) (S : Constraints) (sl : MaskSlot) (saltBits : Nat) where
+  (salts : Fin (maskedTapeLength saltBits S.m) → Bool)
+  (slot : Fin (2 ^ S.blocksLog * 2 ^ sl.log) → Bool)
+  (extra : Fin extraLanes → Fin (2 ^ (hiddenLevel0 S.m).cols) → E)
+  (pad : Fin (2 ^ (hiddenLevel0 S.m).lanes + extraLanes) → Fin (hiddenLevel0 S.m).tPad → E)
+  (pads : Fin 2 → PadsWindow E (padCount S) saltBits)
+
+/-- A function on `Fin n` as one on Nat, `d` past n. -/
+def extendFin {α : Type} {n : Nat} (d : α) (f : Fin n → α) (i : Nat) : α := if h : i < n then f ⟨i, h⟩ else d
+
+/-- A repetition's pads from its window. -/
+def PadsWindow.pads {k saltBits : Nat} (p : PadsWindow E k saltBits) : Pads E k :=
+  ⟨p.h, p.hPad, p.μ, p.μPad, extendFin [] fun j => List.ofFn (p.salts j), List.ofFn p.tauSalt⟩
+
+/-- **The tape a window gives**: every part read where the window holds it, zero or empty past it. -/
+def window {S : Constraints} {sl : MaskSlot} {saltBits : Nat} (t : Window E S sl saltBits) : MaskedTape E S :=
+  ⟨List.ofFn t.salts, extendFin false t.slot,
+    ⟨fun e c => extendFin 0 (fun e => extendFin 0 (t.extra e) c) e, fun l i => extendFin 0 (fun l => extendFin 0 (t.pad l) i) l⟩,
+    fun r => (t.pads r).pads⟩
+
+omit [Add E] [Mul E] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
+/-- A window's pads hold their salts. -/
+theorem window_pads_salted {S : Constraints} {sl : MaskSlot} {saltBits : Nat} (t : Window E S sl saltBits) (r : Fin 2) :
+    ((window t).pads r).Salted saltBits :=
+  ⟨List.length_ofFn, fun j hj => by simp [window, PadsWindow.pads, extendFin, hj]⟩
+
+/-- **Simulation**: given the statement and coins of the deployed lengths, one
+    named simulator `sim` gives, within `close`, what the masked session sends, or its stop, for every opening the
+    relation holds of, the tape drawn from `tape`. The simulator is named (`efficient := (· = sim)`): with any simulator
+    allowed the statement would only say that two openings give close views. A stop shows here only as none; the prefix a
+    real prover has sent before stopping is a later refinement. -/
 def Simulation [Inhabited Digest] (s : DecidedStatement D commit) {Dist : Type → Type} [Functor Dist]
-    (tape : Dist (MaskedTape E (constraints s)))
-    (efficient : (Unit × MaskedSessionCoins E (constraints s) →
-      Dist (Option (MaskedSessionResponse Digest E (constraints s)))) → Prop)
+    (tape : Dist (Window E (constraints s) (slot s) saltBits))
+    (sim : Unit × FitCoins (E := E) (constraints s) → Dist (Option (MaskedSessionResponse Digest E (constraints s))))
     (close : Dist (Option (MaskedSessionResponse Digest E (constraints s))) →
       Dist (Option (MaskedSessionResponse Digest E (constraints s))) → Prop) : Prop :=
-  SHVZK (Statement := Unit) (fun _ a => Relation D eval commit s.toCircuitStatement a) (fun _ a t => (a, t)) id
+  SHVZK (Statement := Unit) (fun _ a => Relation D eval commit s.toCircuitStatement a) (fun _ a t => (a, window t))
+    (fun c : FitCoins (E := E) (constraints s) => c.1)
     (fun wt c _ => maskedSession D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf
       saltBits point low s wt.1 wt.2 c)
-    tape efficient close
+    tape (· = sim) close
 
 /-- **Completeness**: for an opening that satisfies the relation, masked Flock accepts the honest masked session on all
     but ε of the draws of the prover's tape and the coins; a draw where the honest prover stops is not accepted. -/

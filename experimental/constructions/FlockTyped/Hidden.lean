@@ -14,6 +14,12 @@ structure MaskSlot where (start log : Nat)
 
 def MaskSlot.has (sl : MaskSlot) (c : Nat) : Bool := decide (sl.start ≤ c) && decide (c < sl.start + 2 ^ sl.log)
 
+/-- **The slot is of whole words, and enough of them**: it starts on a packed word and holds whole words, it lies in
+    the block, and the table holds at least 512 slot words, the bits of the four masked claims' slices, so the rank test
+    can pass. -/
+def MaskSlot.Aligned (S : Constraints) (sl : MaskSlot) : Prop :=
+  sl.start % 128 = 0 ∧ 7 ≤ sl.log ∧ sl.start + 2 ^ sl.log ≤ 2 ^ S.kLog ∧ 512 ≤ 2 ^ S.blocksLog * 2 ^ (sl.log - 7)
+
 /-- The slot's packed words, block by block: block o's words from `start / 128`, at the packed index
     o·2^(kLog − 7) + word. -/
 def MaskSlot.words (S : Constraints) (sl : MaskSlot) : List Nat :=
@@ -40,6 +46,10 @@ def hiddenQueries (m : Nat) : Nat :=
 
 /-- **The masked schedule**: Flock's, with level 0's queries `hiddenQueries`. -/
 def hiddenSchedule (m : Nat) : List Level := (schedule m).modifyHead fun lv => { lv with queries := hiddenQueries m }
+
+/-- Level 0 of the masked schedule, as `checkHidden` reads it; its cap, the first stratum of its queries, can differ from
+the plain level 0's. -/
+def hiddenLevel0 (m : Nat) : Level := (hiddenSchedule m).getD 0 noLevel
 
 /-- A padded lane's coefficients: twice level 0's queries. -/
 def Level.tPad (lv : Level) : Nat := 2 * lv.queries

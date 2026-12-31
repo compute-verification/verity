@@ -9,6 +9,7 @@ import constructions.FlockTyped.Inner
 import constructions.FlockTyped.MaskedFront
 import constructions.FlockTyped.MaskedRepetition
 import constructions.FlockTyped.MaskedSession
+import constructions.FlockTyped.Simulator
 import constructions.FlockTyped.RingSwitchTables
 import constructions.FlockTyped.Statement
 import constructions.FlockTyped.Conversation

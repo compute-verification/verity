@@ -29,10 +29,6 @@ def hiddenCoins (m : ℕ) (rs : Array Round) (k : ℕ) : HiddenCoins F128 :=
       folds := (openingCoins m rs (k + 2)).folds.modifyHead fun f => { f with rounds := widesFrom rs (k + 2) (firstLanes m) } },
     (wideAt rs (k + 2 + firstLanes m), wideAt rs (k + 3 + firstLanes m))⟩
 
-/-- Level 0 of the masked schedule, as `checkHidden` reads it; its cap, the first stratum of its queries, can differ from
-the plain level 0's. -/
-def hiddenLevel0 (m : ℕ) : Level := (hiddenSchedule m).getD 0 noLevel
-
 /-- **Masked Flock's openings**, read from the deployed proof: the plain opening's, level 0's at the masked schedule's
 queries. -/
 def hiddenOpenings (m : ℕ) (word : F128 → Word) (p : LigeritoProof) : Openings ByteArray :=
