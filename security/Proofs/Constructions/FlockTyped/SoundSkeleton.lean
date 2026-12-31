@@ -111,9 +111,9 @@ def OpeningSound [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (E
 /-! ## The composition: the headline from the front's, the link's and the opening's counts -/
 
 /-- Every entry of openings whose paths verify climbs to its cap. -/
-theorem entries_open [DecidableEq Digest] (levels : List (Level × List Digest × List Nat)) (o : Openings Digest)
-    (h : opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) levels o = true) :
-    ∀ e ∈ entries levels o, e.opens node leaf saltBits = true := by
+theorem entries_open [DecidableEq Digest] (width : Nat → Level → Nat) (levels : List (Level × List Digest × List Nat)) (o : Openings Digest)
+    (h : opened node leaf saltBits width levels o = true) :
+    ∀ e ∈ entries levels o, opens node leaf saltBits e.cap e.lv.cap e.lv.d (width e.level e.lv) e.pos e.row e.salt e.path = true := by
   intro e he
   simp only [entries, List.mem_flatMap, List.mem_map] at he
   obtain ⟨⟨⟨lv, cap, pos⟩, l⟩, hmem, ⟨p, row, salt, path⟩, hz, rfl⟩ := he
@@ -251,7 +251,7 @@ theorem opening_opens [DecidableEq Digest] (S : Constraints) (cap : List Digest)
     (bit : (checkOpening ω packing.pack low node leaf saltBits S cap b r c o).2 = true) :
     ∀ e ∈ entries (levelsOf packing ω low S cap b r c o) o, e.opens node leaf saltBits = true := by
   rw [checkOpening_levels, Bool.and_eq_true, Bool.and_eq_true] at bit
-  exact entries_open node leaf saltBits _ o bit.1.2
+  exact entries_open node leaf saltBits (fun _ lv => 2 ^ lv.lanes) _ o bit.1.2
 
 /-- **The cover of one draw**: an accepted response, with no listed table satisfying the constraints, is broken,
     unbound or lost, or a listed table's region fails while the link holds of it, or both repetitions are `Bad`. -/

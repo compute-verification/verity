@@ -248,6 +248,7 @@ public import Proofs.Constructions.FlockTyped.OpeningSamplePrefix
 public import Proofs.Constructions.FlockTyped.OpeningHiddenStep
 public import Proofs.Constructions.FlockTyped.OpeningHiddenOrder
 public import Proofs.Constructions.FlockTyped.OpeningHiddenRows
+public import Proofs.Constructions.FlockTyped.OpeningRecovery
 public import Proofs.Constructions.FlockTyped.OpeningHiddenDecode
 public import Proofs.Constructions.FlockTyped.OpeningHiddenMisses
 public import Proofs.Constructions.FlockTyped.OpeningHiddenCandidate
@@ -434,6 +435,7 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `OpeningHiddenBatch`, `OpeningHiddenStep`: the masked first level after blinding (`hidden_samples_queries`).
 * `OpeningHiddenOrder`: the opening and sample order in either repetition (`masked_opening_order`, `hidden_sample_answers`).
 * `OpeningHiddenRows`: authenticated rows in query order, including the extra words at level zero.
+* `OpeningRecovery`: lost positions and a collision finder for any verified row width (`rowsOn_recovered`).
 * `Counts/Strata`, `Counts/Fibers`, `OpeningQueryBlock`, `OpeningQueryWeight`, `OpeningQueries`: the queries' count at a
   level, at fixed coins before them (`queries_block`, `hits_far`, `next_claim`, `queries_prefix`, `hits_strata_miss`,
   `hits_fiber`).

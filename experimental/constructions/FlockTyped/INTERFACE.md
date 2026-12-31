@@ -388,3 +388,15 @@ including repeated queries and the last level. The proof needs no
 honest encoding assumption. Showing that the extracted words agree
 with each authenticated entry is a separate step involving reruns
 and hash collisions.
+
+[Recovering a word](../../../security/Proofs/Constructions/FlockTyped/OpeningRecovery.lean)
+uses the first verified answer at each position in a pool of reruns.
+Every candidate path is checked under the fixed cap and width. The
+fresh answer plays no part in choosing the word. For a fixed cap,
+n positive independent reruns and one fresh run from the same draw
+list, the fraction of trials where the fresh run opens any previously
+unseen position is at most 2ᵈ / (e·n). Here d is the log₂ row count.
+If both paths verify but the rows differ, `rowBreak` returns the actual
+leaf or node collision. Outside these events, `rowsOn_recovered` proves
+agreement for every entry. Applying the bound across levels requires
+fixing each cap before drawing its corresponding continuations.
