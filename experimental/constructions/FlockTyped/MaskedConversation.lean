@@ -227,9 +227,8 @@ end stops
 
 /-- **The masked honest prover**: at its k-th turn, at the coins drawn so far, the rest zero, the k-th message of the
 masked session's answer, where it has not stopped at a move before. -/
-def maskedHonestProver (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : MaskedTape E (constraints s)) :
-    Strategy :=
-  Strategy.turns fun k xs =>
+def maskedHonestReply (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : MaskedTape E (constraints s)) :
+    Nat → List Message → Option Message := fun k xs =>
     let c := completeMaskedCoins coin numberBits (constraints s)
       (split (maskedSessionTurns (constraints s) numberBits) xs.tail).2.flatten
     if k < sentBefore (maskedSessionTurns (constraints s) numberBits) (c.stopsAt pinned packing (slot s) numberBits) then
@@ -237,6 +236,11 @@ def maskedHonestProver (s : DecidedStatement D commit) (a : Opening D (Blind := 
         (maskedResponse D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits
           point low s a tape c).1)[k]?
     else none
+
+def maskedHonestProver (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : MaskedTape E (constraints s)) :
+    Strategy :=
+  Strategy.turns (maskedHonestReply coin numberBits digest digestBits D commit constraints encode
+    slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s a tape)
 
 /-! ## The laws (`MaskedConversationLaw.lean`) -/
 

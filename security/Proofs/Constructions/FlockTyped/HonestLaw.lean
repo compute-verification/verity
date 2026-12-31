@@ -1,5 +1,7 @@
 module
 
+public import Proofs.Constructions.FlockTyped.Channel
+public import constructions.FlockTyped.PlainSession
 public import Proofs.Constructions.FlockTyped.HonestCoins
 public import Proofs.Constructions.FlockTyped.SessionCausal
 
@@ -54,9 +56,8 @@ theorem honest_messages (s : DecidedStatement D commit) (a : Opening D (Blind :=
   have widths := sessionDraws_widths coin numberBits long back (constraints s) c fit
   have hd : (sessionDraws coin numberBits c).length = drawCount (sessionTurns (constraints s) numberBits) := by
     rw [← length_drawWidths, ← widths, List.length_map]
-  have run := chain_weave (fun k xs => (sessionMessages coin numberBits digest digestBits (constraints s)
-      (sessionOf s a tape (completeCoins coin numberBits (constraints s)
-        (split (sessionTurns (constraints s) numberBits) xs.tail).2.flatten)))[k]?)
+  have run := chain_weave (honestReply coin numberBits digest digestBits D commit constraints encode
+      lagrange skip pinned packing ω node leaf saltBits low s a tape)
     (sessionTurns (constraints s) numberBits)
     (sessionMessages coin numberBits digest digestBits (constraints s) (sessionOf s a tape c))
     (sessionDraws coin numberBits c) hm.ge hd.ge (fun a' b' e => by
@@ -88,9 +89,56 @@ theorem honest_law : HonestLaw coin numberBits digest digestBits D commit constr
     pinned packing ω node leaf saltBits low s a tape c codecs fit
   unfold response
   rw [run, mapM_map_some, Option.bind_some, parts]
-  exact readSession_back coin numberBits digest digestBits codecs.long codecs.back codecs.longDigest codecs.backDigest _ _
-    (opening_shaped ω node leaf low saltBits packing.pack packing.bit _ _ _ _ fit.1)
-    (opening_shaped ω node leaf low saltBits packing.pack packing.bit _ _ _ _ fit.2)
+  have shaped := session_shaped coin numberBits digest digestBits D commit constraints encode
+    lagrange skip pinned packing ω node leaf saltBits low s a tape c fit
+  have back := sessionPhase_backs coin numberBits digest digestBits codecs.long codecs.back True
+    (fun _ => reads_number digest digestBits codecs.longDigest codecs.backDigest) (constraints s)
+  exact (Phase.replied _ back _ shaped).all
+
+/-- Over whole-message rendezvous the honest endpoint returns precisely
+the typed session at these challenges, for both repetitions. -/
+theorem exchange_honest (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
+    (tape : List Bool) (c : SessionCoins E (constraints s))
+    (codecs : Codecs coin numberBits digest digestBits) (fit : c.Fit) :
+    let phase := sessionPhase coin numberBits digest digestBits (constraints s)
+    let reply := honestReply coin numberBits digest digestBits D commit constraints encode
+      lagrange skip pinned packing ω node leaf saltBits low s a tape
+    phase.exchange (phase.peer reply) c = some (sessionOf s a tape c) := by
+  intro phase reply
+  exact (phase.exchange_peer reply c
+    (sessionPhase_backs coin numberBits digest digestBits codecs.long codecs.back False nofun _)
+    ((sessionPhase_fits ..).mpr fit)).trans
+      (honest_law coin numberBits digest digestBits D commit constraints encode lagrange skip pinned
+        packing ω node leaf saltBits low s a tape c codecs fit)
+
+/-- On any supported multiset of tapes and challenges, running the honest
+peer against the reloaded verifier leaves completeness unchanged. -/
+theorem exchange_complete_iff [DecidableEq E] [DecidableEq Digest]
+    (eval : ∀ {n}, Op n → Bits n → Bool) (s : DecidedStatement D commit)
+    (codecs : Codecs coin numberBits digest digestBits)
+    (draws : List (List Bool × SessionCoins E (constraints s))) (fits : ∀ d ∈ draws, d.2.Fit) (ε : Nat) :
+    let phase := sessionPhase coin numberBits digest digestBits (constraints s)
+    Complete (Statement := Unit) (fun _ a => Relation D eval commit s.toCircuitStatement a)
+      (fun _ a tape => phase.peer (honestReply coin numberBits digest digestBits D commit constraints encode
+        lagrange skip pinned packing ω node leaf saltBits low s a tape)) id
+      (fun p c _ => (phase.exchange p c).any fun m =>
+        (Plain.replay lagrange skip pinned packing ω node leaf saltBits low (constraints s) m c).getD false)
+      (fun _ accepted => accepted = true) (fun _ _ event => hits draws event ≤ ε) ↔
+    Completeness D eval commit constraints encode lagrange skip pinned packing ω node leaf saltBits low s draws ε := by
+  intro phase
+  unfold Completeness Complete
+  refine forall_congr' fun x => forall_congr' fun a => imp_congr_right fun _ => ?_
+  apply iff_of_eq
+  apply congrArg (fun n : Nat => n ≤ ε)
+  unfold hits
+  refine List.countP_congr fun d mem => ?_
+  simp only [decide_eq_true_eq,id_eq]
+  have h := exchange_honest coin numberBits digest digestBits D commit constraints encode lagrange skip
+    pinned packing ω node leaf saltBits low s a d.1 d.2 codecs (fits d mem)
+  dsimp only at h
+  unfold phase
+  simp only [h,Option.any_some,Plain.flock_eq lagrange skip pinned packing ω node leaf saltBits low constraints s,
+    Option.getD_some]
 
 end run
 

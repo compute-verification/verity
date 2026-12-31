@@ -220,6 +220,20 @@ theorem actions_append : ∀ (a b : List Move) (r k : Nat),
       true_and]
     congr 2; omega
 
+/-- The moves at their k-th message: those before it, and those after. -/
+theorem exists_send : ∀ (ts : List Move) (k : Nat), k < sendCount ts →
+    ∃ a b, ts = a ++ .send :: b ∧ sendCount a = k
+  | [], _, h => by simp [sendCount] at h
+  | .send :: ts, 0, _ => ⟨[], ts, rfl, rfl⟩
+  | .send :: ts, k + 1, h => by
+    rw [sendCount_send] at h
+    obtain ⟨a, b, e, n⟩ := exists_send ts k (by omega)
+    exact ⟨.send :: a, b, by rw [e]; rfl, by rw [sendCount_send, n]⟩
+  | .draw bits :: ts, k, h => by
+    rw [sendCount_draw] at h
+    obtain ⟨a, b, e, n⟩ := exists_send ts k h
+    exact ⟨.draw bits :: a, b, by rw [e]; rfl, by rw [sendCount_draw, n]⟩
+
 section stop
 variable (f : Nat → List Message → Option Message) (ms ds : List Message)
 

@@ -261,14 +261,18 @@ def completeCoins (S : Constraints) (q : Message) : SessionCoins E S :=
 
 /-- **The honest prover**: at its k-th turn, on every message so far, the k-th message of the session at the coins
 drawn so far, the rest zero. -/
-def honestProver [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool) :
-    Strategy :=
-  Strategy.turns fun k xs =>
+def honestReply [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool) :
+    Nat → List Message → Option Message := fun k xs =>
     (sessionMessages coin numberBits digest digestBits (constraints s)
       (session (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := ω) (node := node)
         (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit) (constraints := constraints)
         (encode := encode) s a tape (completeCoins coin numberBits (constraints s)
           (split (sessionTurns (constraints s) numberBits) xs.tail).2.flatten)))[k]?
+
+def honestProver [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool) :
+    Strategy :=
+  Strategy.turns (honestReply coin numberBits digest digestBits D commit constraints encode
+    lagrange skip pinned packing ω node leaf saltBits low s a tape)
 
 /-! ## The honest session's order, phase by phase, from which `HonestLaw` follows -/
 

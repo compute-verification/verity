@@ -161,6 +161,7 @@ public import Proofs.Constructions.FlockTyped.OpeningCausal
 public import Proofs.Constructions.FlockTyped.FrontCausal
 public import Proofs.Constructions.FlockTyped.SessionCausal
 public import Proofs.Constructions.FlockTyped.HonestRun
+public import Proofs.Constructions.FlockTyped.Channel
 public import Proofs.Constructions.FlockTyped.Network
 public import Proofs.Constructions.FlockTyped.FieldDelivery
 public import Proofs.Constructions.FlockTyped.FrontProjection
@@ -310,6 +311,9 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `CausalTurns`, `OpeningLevelsAgree`, `OpeningCausal`, `FrontCausal`, `SessionCausal`: each honest message reads only the
   coins before it (`front_causal`, `opening_causal`, `session_causal`); any prover's response, filled from its moves'
   messages (`send_shape`), likewise (`Phase.fill_follows`, `Phase.fill_reads`).
+* `Channel` runs the phase over whole messages. Every fixed peer has one prover across
+  challenge streams, and installing a turn function preserves the parsed response
+  (`Phase.strategy_exchange`, `Phase.exchange_peer`).
 * `Network` relates a completed endpoint trace to one prover for every challenge stream.
   `messages` allows several deliveries per turn. For one delivery per message,
   `Records.grouped_run` discharges framing. `Records.replay` also covers a
@@ -322,7 +326,7 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `FieldDelivery` (`Network.front_framed`) connects the three field phases to their delivery lists.
   `FrontDelivery` (`Network.frontPlan_framed`) derives these lists from the three circuit programs,
   using `ZeroDelivery`, `LincheckProgram` and `SwitchDelivery`.
-* `HonestRun`, `HonestCoins`, `HonestLaw`: the honest prover's run is the honest session (`honest_law`); a
+* `HonestRun`, `HonestCoins`, `HonestLaw`: the honest prover's run is the honest session (`honest_law`, `exchange_honest`); a
   run replayed from its messages is the run (`replay_run`).
 * `MaskedDrawsBack`, `MaskedConversationLaw`: the masked session's phase, at the deployed lengths, and the same for masked
   Flock's run against any prover (`masked_draws_back`, `masked_run_law`, `masked_session_order`).
@@ -333,7 +337,7 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `MaskedStops`: the masked prover's stop at each move reads only the coins drawn by it, and it stops at some move
   exactly where the coins stop it (`MaskedSessionCoins.stopsAt_fixed`, `stopsAt_iff`).
 * `MaskedHonestLaw`: the masked honest prover's run is the masked session's answer, or refused where the coins stop it
-  (`masked_honest_law`).
+  (`masked_honest_law`, `exchange_masked`).
 
 ## The deployed verifiers
 * `DeployedField`, `DeployedPacking`, `DeployedOpeningHashes`: the deployed field, packing and hashes, and the facts the
@@ -430,7 +434,7 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `DeployedKnowledgeSound`: the knowledge soundness in shares there, for any prover, the unbound and the reruns' counts
   proved (`Deployed.knowledge_sound_deployed`).
 * `DeployedEndpoint` applies the same bound to a fixed prover endpoint and the reloaded verifier
-  when each supported session follows the phase's message schedule (`Deployed.endpoint_knowledge_sound`).
+  on the whole-message channel (`Deployed.endpoint_knowledge_sound`).
 * `StatementOut`, `BytesKnowledgeSound`: a circuit statement's constraints as a deployed statement that no circuit file
   sets up (`stmtOut`, `constraintsOf_stmtOut`), and the knowledge soundness in shares with the deployed bytes verifier
   accepting (`Deployed.bytes_knowledge_sound`).

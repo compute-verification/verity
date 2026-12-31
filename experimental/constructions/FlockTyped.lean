@@ -25,6 +25,7 @@ public import constructions.FlockTyped.Simulator
 public import constructions.FlockTyped.RingSwitchTables
 public import constructions.FlockTyped.Statement
 public import constructions.FlockTyped.Conversation
+public import constructions.FlockTyped.Channel
 public import constructions.FlockTyped.FieldMessages
 public import constructions.FlockTyped.OpeningPhase
 public import constructions.FlockTyped.Digests

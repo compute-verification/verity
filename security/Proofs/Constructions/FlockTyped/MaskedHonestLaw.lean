@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Constructions.FlockTyped.Channel
 public import Proofs.Constructions.FlockTyped.MaskedStops
 public import Proofs.Constructions.FlockTyped.MaskedConversationLaw
 
@@ -13,20 +14,6 @@ they do, a message is missing (`chain_stop`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Rounds Rounds.Execution Common
-
-/-- The moves at their k-th message: those before it, and those after. -/
-theorem exists_send : ∀ (ts : List Move) (k : Nat), k < sendCount ts →
-    ∃ a b, ts = a ++ .send :: b ∧ sendCount a = k
-  | [], _, h => by simp [sendCount] at h
-  | .send :: ts, 0, _ => ⟨[], ts, rfl, rfl⟩
-  | .send :: ts, k + 1, h => by
-    rw [sendCount_send] at h
-    obtain ⟨a, b, e, n⟩ := exists_send ts k (by omega)
-    exact ⟨.send :: a, b, by rw [e]; rfl, by rw [sendCount_send, n]⟩
-  | .draw bits :: ts, k, h => by
-    rw [sendCount_draw] at h
-    obtain ⟨a, b, e, n⟩ := exists_send ts k h
-    exact ⟨.draw bits :: a, b, by rw [e]; rfl, by rw [sendCount_draw, n]⟩
 
 section run
 variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
@@ -130,6 +117,26 @@ theorem masked_honest_law : MaskedHonestLaw coin numberBits digest digestBits D 
     exact readMaskedSession_back coin numberBits digest digestBits long back codecs.longDigest codecs.backDigest _ _
       (maskedResponse_shaped _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ s a tape c fit).1
       (maskedResponse_shaped _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ s a tape c fit).2
+
+omit [DecidableEq Digest] in
+/-- A masked peer refuses at the prescribed challenge stops. Whether the
+returned equations hold remains a separate verifier check. -/
+theorem exchange_masked (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
+    (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s))
+    (codecs : Codecs coin numberBits digest digestBits) (fit : c.Fit) :
+    let phase := maskedSessionPhase coin numberBits digest digestBits (constraints s)
+    let reply := maskedHonestReply coin numberBits digest digestBits D commit constraints encode slot
+      lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s a tape
+    phase.exchange (phase.peer reply) c =
+      if c.stops packing pinned (slot s) then none
+      else some (maskedResponse D commit constraints encode slot lagrange skip pinned packing ω padding
+        node leaf tauLeaf saltBits point low s a tape c).1 := by
+  intro phase reply
+  exact (phase.exchange_peer reply c
+    (maskedSessionPhase_backs coin numberBits digest digestBits codecs.long codecs.back False nofun _)
+    ((maskedSessionPhase_fits ..).mpr fit)).trans
+      (masked_honest_law coin numberBits digest digestBits D commit constraints encode slot lagrange
+        skip pinned packing ω padding node leaf tauLeaf saltBits point low s a tape c codecs fit)
 
 end run
 

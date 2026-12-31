@@ -467,6 +467,48 @@ proof-file parsing, efficiency or when the challenges were sampled.
 
 ### One prover across reruns
 
+When each delivery carries a whole message, [`Phase.exchange`](FlockTyped/Channel.lean)
+connects an arbitrary Core endpoint to the verifier. The phase determines
+when to issue challenges and which replies to read. The verifier parses
+the messages actually delivered. A refusal, sending in the wrong direction
+or addressing the wrong party can leave a reply missing. After the last
+required message, the verifier ignores any further sends.
+
+[The two directions](../../security/Proofs/Constructions/FlockTyped/Channel.lean)
+use the same parser.
+
+* `strategy_exchange` fixes one strategy for any endpoint. To recover
+  reply k, replay the endpoint with just the preceding challenges.
+  The verifier cannot send a later challenge across a missing reply.
+* `exchange_peer` installs a turn function as an endpoint and recovers
+  exactly the result of its conversation, even when the function refuses.
+
+[`Deployed.endpoint_knowledge_sound`](../../security/Proofs/Constructions/FlockTyped/DeployedEndpoint.lean)
+therefore applies to **every fixed whole-message prover endpoint** for
+plain Flock. It assumes the deployed statement and parameter bounds,
+positive reruns and a fixed-width field codec that round-trips challenges.
+The verifier reloads its arithmetic circuits. The proof preserves all four
+error terms and the exhaustive extractor, whose running time is unbounded.
+It makes no assumption about the prover's compliance with the schedule.
+
+The honest peers use the same turn functions as the proofs.
+[`exchange_honest`](../../security/Proofs/Constructions/FlockTyped/HonestLaw.lean)
+identifies the result with the plain session on every supported challenge
+sequence and tape. The same file proves `exchange_complete_iff` for
+the reloaded verifier. For any list of supported tape and challenge
+pairs and any error budget, the endpoint run is complete exactly when
+the typed session is complete. The list can contain repetitions.
+
+[`exchange_masked`](../../security/Proofs/Constructions/FlockTyped/MaskedHonestLaw.lean)
+also accounts for challenge-dependent refusals. A returned message still
+has to pass the verifier's checks. These reference peers can recompute
+the session at each turn. They provide a specification for faster peers.
+
+Run `bash evidence/flock/lincheck.sh --channel` for both schedules.
+The synthetic replies test transport and parsing only.
+
+### Messages split across deliveries
+
 [`Network.knowledgeSound`](../../security/Proofs/Constructions/FlockTyped/Network.lean)
 transfers knowledge soundness from a conversation to endpoint executions at a
 fixed statement. The extractor, its efficiency requirement and its error budget
@@ -483,7 +525,7 @@ cannot produce the next reply, the conversation also records it as missing.
 Blocking a ready send externally requires separate treatment.
 
 When the game and extractor use only supported challenges, `knowledgeSoundOn`
-requires records only on those challenges. The error bound must be unchanged
+requires equality of parsed responses only on those challenges. The error bound must be unchanged
 by changing replies and failure events outside its support. The extractor
 must give the same result on supported seeds when its oracles agree on
 supported challenges. For [Flock’s extractor](../../security/Proofs/Constructions/FlockTyped/Reruns.lean),
@@ -496,14 +538,12 @@ specializes the transfer to Flock. The verifier and all reruns draw from
 `sessions points coins`. Each pair counted in the error bound also comes
 from this list, even when we filter pairs by a common prefix. Consequently
 `withinBound_onSupport` proves that all four error terms survive replay.
-[`Deployed.endpoint_knowledge_sound`](../../security/Proofs/Constructions/FlockTyped/DeployedEndpoint.lean)
-applies this result to the reloaded verifier. The deployed challenge
-distribution already satisfies the schedule's length constraints. The
-prover endpoint is fixed before drawing challenges. Its replies can vary
-with the challenges it has received. A missing result rejects.
 
-The remaining implementation obligation is `Records` for the whole session
-on that list, including refusals. Testing an honest run cannot discharge it.
+`Deployed.replay_knowledge_sound` exposes this more general result for
+the reloaded verifier. For a circuit that sends a reply over several
+ports, the remaining implementation obligation is to prove the replay
+equality, for instance with `Records.replay` on each supported session.
+The whole-message theorem alone says nothing about partial deliveries.
 
 For a stream of bits, [`Records.bits`](../../security/Proofs/Constructions/FlockTyped/FieldDelivery.lean)
 uses one public list of reply lengths across all reruns. Consecutive replies

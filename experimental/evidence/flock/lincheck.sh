@@ -2,8 +2,8 @@
 # Incremental F128 checks. --plain continues through both openings and verifier replay.
 set -euo pipefail
 case "$*" in
-  ""|--proofs-only|--extended|--front|--opening|--queries|--hash|--plain|--full|--columns|--masked|--masked-large) ;;
-  *) echo "Usage: $0 [--proofs-only|--extended|--front|--opening|--queries|--hash|--plain|--full|--columns|--masked|--masked-large]" >&2; exit 2 ;;
+  ""|--proofs-only|--extended|--front|--opening|--queries|--hash|--plain|--full|--channel|--columns|--masked|--masked-large) ;;
+  *) echo "Usage: $0 [--proofs-only|--extended|--front|--opening|--queries|--hash|--plain|--full|--channel|--columns|--masked|--masked-large]" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/../.."
 masked=false
@@ -12,6 +12,11 @@ base=$(realpath ../verity/circuits/base)
 proofs=(Proofs/Constructions/MerkleExchange Proofs/Constructions/Sha512 Proofs/Constructions/Hm96 Proofs/Constructions/FlockTyped/{TurnsLaw,HonestRun,Reruns,Network,LincheckProgram,FrontProjection,ZeroDelivery,SwitchDelivery,FieldDelivery,OpeningDelivery,Replay})
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+if [[ "${1:-}" == --channel ]]; then
+  lake build +constructions.FlockTyped.Channel +constructions.FlockTyped.MaskedConversation
+  LEAN_PATH="$PWD/.lake/build/lib/lean" lean -j1 -DwarningAsError=true --run evidence/Constructions/FlockTyped/Channel.lean
+  exit 0
+fi
 if [[ "${1:-}" == --columns ]]; then
   lake build +constructions.FlockTyped.MaskedCompile +constructions.FlockTyped.InnerProgram +verity.circuits.Traversal
   (cd "$base" && lake build +Base.Field | tail -1)
