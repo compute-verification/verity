@@ -568,9 +568,31 @@ explains the claim entering level one, and the checked rows agree with
 the recovered rows. [In either passing repetition](../../../security/Proofs/Constructions/FlockTyped/MaskedSuffixLaw.lean),
 one of three things must then happen. A lane block loses the fold
 condition or admits a nearby explanation, an intermediate sample and
-query block admits one, or the final query error occurs. Applying the
-intermediate counts across sessions still requires proving that each
-fixed input really is fixed by the earlier challenges and recovered rows.
+query block admits one, or the final query error occurs.
+
+Why can we hold the inputs to the count fixed? Compare two continuations
+before the first lane challenge of level l.
+
+1. The [challenge prefix](../../../security/Proofs/Constructions/FlockTyped/OpeningSuffixPrefix.lean)
+   fixes the hand-over, all completed folds and the weight.
+2. With the same root and [recovery pools](../../../security/Proofs/Constructions/FlockTyped/OpeningSuffixRows.lean)
+   through l, both runs read the same earlier rows outside the row errors.
+   This fixes the state and the current word. Salts and paths can differ.
+3. Now fix the lane challenges. The next cap is determined. With the
+   same pool at l + 1 the next word is fixed too. The
+   [ordinary count](../../../security/Proofs/Constructions/FlockTyped/OpeningSuffixPool.lean)
+   therefore applies to all passing continuations together, even when
+   later pools differ.
+
+The [lane count](../../../security/Proofs/Constructions/FlockTyped/OpeningLanePool.lean)
+uses only the first two steps. The [verifier and conversation](../../../security/Proofs/Constructions/FlockTyped/OpeningMaskedLanes.lean)
+supply the message lengths and the order of replies, including at the
+last level. The count assumes the list size and fold bounds. It charges a
+sequence once if any continuation loses the invariant, even when different
+sequences lead to different caps.
+
+To bound a full session we still have to sum these conditional counts
+over the actual challenge prefixes.
 
 ### The final equation
 
