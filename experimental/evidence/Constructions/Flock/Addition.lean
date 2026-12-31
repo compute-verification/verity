@@ -6,9 +6,9 @@ public import security.Proofs.Dataflow
 public import security.Proofs.Projection
 meta import verity.runtime.Endpoint
 meta import verity.Layout
-meta import Base.Field
+meta import constructions.Flock.Field
 meta import verity.circuits.Program
-public import Base.Field
+public import constructions.Flock.Field
 public import verity.circuits.Program
 
 /- Flock's field addition. Both implementations use the same 256 input
@@ -19,7 +19,6 @@ namespace Constructions.Flock.Addition
 open Verity.Dataflow Verity.Dataflow.Layout
 open _root_.Flock (F128)
 
-instance : Layout F128 := via (fun a => (a.lo,a.hi)) (fun p => ⟨p.1,p.2⟩) (fun _ => rfl)
 
 abbrev Basis := Verity.Instruction Verity.Program.BitOp Verity.GatesOnly
 
