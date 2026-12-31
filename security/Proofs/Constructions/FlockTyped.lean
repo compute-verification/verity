@@ -339,7 +339,9 @@ named counts not all proved. A line is a group of files, what it proves, and its
   exactly where the coins stop it (`MaskedSessionCoins.stopsAt_fixed`, `stopsAt_iff`).
 * `ChannelView` and `TranscriptSimulation` give the whole delivery log through refusal. At fixed challenges
   `transcript_simulation` uses a live completion preserving the draws before each delivered reply.
-  For independent verifier draws `transcript_simulation_bound` charges the stop probability once instead.
+  `PreservesReplies.of_stop` permits replacing the triggering challenge and the suffix. For independent
+  draws `transcript_simulation_repair` charges the probability of refusal on the replacement sequence.
+  The identity gives `transcript_simulation_bound`.
 * `MaskedHonestLaw`: the masked honest prover's run is the masked session's answer, or refused where the coins stop it
   (`masked_honest_law`, `exchange_masked`).
 

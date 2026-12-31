@@ -527,11 +527,22 @@ to [simulate the log](../../security/Proofs/Constructions/FlockTyped/TranscriptS
 * At fixed challenges, find a sequence on which the prover answers and
   which agrees on the draws before each delivered reply. Simulate there,
   truncate the replies and interleave the **original** challenges. This
-  preserves the error ε. A live sequence can serve as its own completion.
-  Existence of such a completion for every stopped run remains open.
-* For any independent distribution of supported challenges, include the
-  challenges themselves in the view and allow error ε + Pr[stop]. This
-  needs no completion and covers even a fully revealing stopped prefix.
+  preserves the error ε. By `PreservesReplies.of_stop`, it suffices to
+  keep all draws strictly before a refusal. Even the challenge that
+  triggered it can change in the simulator's input.
+* For independent verifier draws, let a public function `repair` choose
+  replacement challenges preserving those prefixes. The joint law of
+  the original draws and the delivered log has simulation error at most
+  ε + Pr[the prover stops on `repair(c)`]. Taking the identity gives
+  ε + Pr[stop], even if stopped prefixes reveal the entire witness.
+
+For example, `repairOuter` handles refusal at the first outer challenge.
+The prover has sent the cap and the pads root. The verifier has drawn
+the link points and the offending challenge. Keep the link points and
+replace both repetitions with those of one public sequence that runs
+to completion. The stop test ignores the link points, so this removes
+that refusal from the error bound. Finding an efficient replacement
+that succeeds on every stopped run remains open.
 
 Both results inherit the response simulation assumptions, including leaf
 hiding for the existing simulator. Neither covers adaptive challenges,
