@@ -88,7 +88,7 @@ theorem interactFlow_related {m m' : Type → Type} [Monad m] [Monad m'] {R : �
     (g : Protocol (Local I) X Y) (x : X → Option Message) :
     R (interactFlow g (fun op => op) reply deliver x) (interactFlow g (fun op => op) reply' deliver' x) := by
   unfold interactFlow
-  induction g using Dataflow.Program.inductionUnroll with
+  induction g using Dataflow.Program.inductionScan with
   | ret => exact pure _
   | prim instr =>
     cases instr with
