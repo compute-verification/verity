@@ -38,10 +38,15 @@ def measure(family, defs, branches=False):
 
 
 def price(gates):
-    """Two-input Boolean gates, by the library circuit that each gate stands for."""
+    """Two-input Boolean gates, by the library circuit that each gate stands for. Gates without a price are left out:
+    `unpriced` names them."""
     out = Counter()
     for op, n in gates.items():
-        name, cost = PRICES[op]
+        name, cost = PRICES.get(op, (None, 0))
         if cost:
             out[name] += n * cost
     return out
+
+
+def unpriced(gates):
+    return {op: n for op, n in sorted(gates.items()) if op not in PRICES}

@@ -12,7 +12,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from .count import measure, price
+from .count import measure, price, unpriced
 from .frontend import read
 from .gates import bits, scalars
 
@@ -49,7 +49,10 @@ def analyze(data, names=()):
         upper_bound=bool(forms["branch"]),
         gates=dict(gates.most_common()),
         boolean_gates=total,
-        matmul_share=matmul / total if total and family is not FAMILIES[1004] else None,
+        unpriced=unpriced(gates),  # gates counted above at nothing, such as the scheduler's integer steps
+        # Matrix multiplication shows as fused multiply-adds. A program that multiplies and adds separately, as vLLM's
+        # traces do, has no share here.
+        matmul_share=matmul / total if total and matmul else None,
         by_call={
             name: dict(calls=n, boolean_gates=sum(price(inside).values()))
             for name, (n, inside) in sorted(calls.items(), key=lambda kv: -sum(price(kv[1][1]).values()))
