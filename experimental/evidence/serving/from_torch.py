@@ -15,7 +15,7 @@ import scheduler
 from frontend import Array, Family, Wire, array, build, concat, fill, gate, here, named, rotate, scan, write
 from scheduler import advance, times
 
-FLOATS = ["fconst", "fadd", "fsub", "fmul", "fdiv", "fsqrt", "fexp", "fneg", "fmax"]
+FLOATS = ["fconst", "fadd", "fsub", "fmul", "fdiv", "fsqrt", "fexp", "fneg", "fmax", "flt", "select"]
 TAGS = ["add", "mul", "neg", "square", "rsqrt", "sigmoid", "mean", "matmul", "softmax"]
 
 
@@ -27,7 +27,7 @@ class Scalars(Family):
         return 2 * scheduler.FAMILY.code(op, param)
 
 
-FAMILY = Scalars(1002, FLOATS, TAGS)
+FAMILY = Scalars(1002, FLOATS, scheduler.FAMILY.tags + TAGS)
 
 
 def const(x):
@@ -257,31 +257,33 @@ class Translator:
                 return self.join(m, a[0], a[1])
         raise NotImplementedError(f"no translation for {op}")
 
-    def run(self, wires, count):
-        """The export's outputs."""
-        at, all_ = 0, expand(wires.wires)
-        self.zero, self.count = const(0.0), gate("add", count, gate("const", param=1))
+    def run(self, inputs, count):
+        """The export's outputs. Inputs and outputs are wire numbers. The program counts this token as cached too."""
+        self.zero, self.count, inputs = const(0.0), count, iter(inputs)
         for m in self.graph.nodes:
             if m.op == "placeholder":
-                shape = [self.static(s) for s in m.meta["val"].shape]
-                n = int(np.prod(shape))
-                self.env[m] = self.like(m, all_[at:at + n])
-                at += n
+                self.env[m] = self.like(m, next(inputs))
             elif m.op == "call_function":
                 self.env[m] = self.node(m)
             else:
                 assert m.op == "output"
-                outs = [self.env[x] for x in m.args[0]]
-                return self.one(np.concatenate([t.at.ravel() for t in outs]))
+                return [self.env[x].at for x in m.args[0]]
+
+
+def sizes(exported, capacity):
+    """How many numbers each input holds."""
+    return [int(np.prod([capacity if isinstance(s, torch.SymInt) else s for s in m.meta["val"].shape]))
+            for m in exported.graph.nodes if m.op == "placeholder"]
 
 
 def translate(exported, capacity):
-    """The program file. Inputs are the export's inputs in order, then the number of cached entries."""
-    graph = exported.graph
-    size = sum(int(np.prod([capacity if isinstance(s, torch.SymInt) else s for s in m.meta["val"].shape]))
-               for m in graph.nodes if m.op == "placeholder")
+    """A program file. Inputs are the export's inputs in order, then the number of cached entries."""
+    each = sizes(exported, capacity)
 
     def main(x):
-        return Translator(graph, capacity).run(x[:size], x[size])
-    defs = build(FAMILY, main, array(size + 1))
-    return defs, write(FAMILY, defs), size + 1
+        at = np.split(expand(x.wires)[:-1], np.cumsum(each)[:-1])
+        run = Translator(exported.graph, capacity)
+        outs = run.run(at, gate("add", x[-1], gate("const", param=1)))
+        return run.one(np.concatenate([o.ravel() for o in outs]))
+    defs = build(FAMILY, main, array(sum(each) + 1))
+    return defs, write(FAMILY, defs), sum(each) + 1

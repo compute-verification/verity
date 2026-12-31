@@ -13,17 +13,20 @@ inductive Arith : Nat → Type where
   | const (bits : Nat) : Arith 0
   | add : Arith 2 | sub : Arith 2 | mul : Arith 2 | div : Arith 2
   | sqrt : Arith 1 | exp : Arith 1 | neg : Arith 1 | max : Arith 2
+  | lt : Arith 2 | select : Arith 3
 
 def Arith.code : ∀ {n}, Arith n → Nat
   | _, .control op => 2 * op.code
   | _, .const b => 2 * (16 * b) + 1
   | _, .add => 3 | _, .sub => 5 | _, .mul => 7 | _, .div => 9 | _, .sqrt => 11 | _, .exp => 13 | _, .neg => 15 | _, .max => 17
+  | _, .lt => 19 | _, .select => 21
 
 def Arith.ofCode (n c : Nat) : Option (Arith n) :=
   if c % 2 = 0 then (Op.ofCode n (c / 2)).map .control else
     match n, c with
     | 2, 3 => some .add | 2, 5 => some .sub | 2, 7 => some .mul | 2, 9 => some .div
     | 1, 11 => some .sqrt | 1, 13 => some .exp | 1, 15 => some .neg | 2, 17 => some .max
+    | 2, 19 => some .lt | 3, 21 => some .select
     | 0, c => if c / 2 % 16 = 0 then some (.const (c / 32)) else none
     | _, _ => none
 
@@ -58,5 +61,13 @@ def Arith.eval : ∀ {n}, Arith n → (Fin n → Val) → Val :=
   | .exp, x => r (f (x 0)).exp
   | .neg, x => r (-f (x 0))
   | .max, x => if f (x 0) < f (x 1) then x 1 else x 0
+  | .lt, x => .flag (f (x 0) < f (x 1))
+  | .select, x => if x 0 = .flag true then x 1 else x 2
+
+/-- Scheduling follows from known counts and tokens. The model's numbers stay unknown. -/
+def Arith.known {n : Nat} (op : Arith n) (x : Fin n → Option Val) : Option Val :=
+  match op with
+  | .control g => g.known (fun _ => 0) Op.control x
+  | _ => none
 
 end Verity.Serving
