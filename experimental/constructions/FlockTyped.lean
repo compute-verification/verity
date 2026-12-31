@@ -5,7 +5,7 @@ public import constructions.FlockTyped.LincheckChecked
 public import constructions.FlockTyped.ZerocheckResult
 public import constructions.FlockTyped.RingSwitchChecked
 public import constructions.FlockTyped.Compile
-public import constructions.FlockTyped.MaskedCompile
+public import constructions.FlockTyped.MaskedIOP
 public import constructions.FlockTyped.Authentication
 public import constructions.FlockTyped.Read
 public import constructions.FlockTyped.OpeningProgram
@@ -43,7 +43,8 @@ Before authentication, `IOP.prove` publishes codewords and `IOP.accepts` reads t
 `IOP.compile_prove` identifies the resulting wire messages with the optimized prover's entire typed response.
 For masked Flock, `IOP.publish_hiddenTable` and `IOP.compile_openHidden` give the corresponding
 equalities for the initial tree and each masked opening. `IOP.compilePads_eq` covers the separate
-pad root and the ordered column answers.
+pad root and the ordered column answers. `IOP.compile_proveMasked` combines them for the entire
+optional response. The tables and pads are private prover state. Only the compiled response is sent.
 
 `session` is the honest prover and `flock` the verifier's check (`Session.lean`). The prover commits to the table; the
 verifier draws two link points; two repetitions follow on that one commitment, each of four phases (`zerocheck`,

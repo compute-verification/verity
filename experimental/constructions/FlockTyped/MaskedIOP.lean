@@ -1,0 +1,146 @@
+module
+
+public import constructions.FlockTyped.MaskedCompile
+public import constructions.FlockTyped.MaskedSession
+
+/-! The masked prover before and after authentication. -/
+@[expose] public section
+set_option autoImplicit false
+namespace Constructions.FlockTyped.IOP
+open Verity
+
+variable {E D : Type} [Inhabited D] (node : D → D → D) (leaf : Row → List Bool → D)
+  (tauLeaf : Word → List Bool → D) (saltBits : Nat) (point : Nat → E) (low : E → Nat)
+  [Zero E] [Add E] [Mul E] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E]
+  (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E)
+  (packing : Packing E) (ω : Nat → E) (padding : E)
+
+/-- Before authentication the scalar τ occupies the field for its commitment. -/
+def inner {S : Constraints} (p : Pads E (padCount S)) (c : E)
+    (rows : List (Equation (Affine E (padCount S)))) (ch : InnerCoins E) : InnerResponse E E :=
+  let (ρ,σ,l) := innerBatch p rows ch
+  let τ := padDot l.coeff (List.ofFn p.μ)
+  let y := List.zipWith (fun u v => u + ch.β * v) (withPadding p.h p.hPad) (withPadding p.μ p.μPad)
+  ⟨c + p.h (Slot.c : Slot S).index,ρ,σ,τ,y⟩
+
+def compileInner {k : Nat} (p : Pads E k) (cs : List E) (r : InnerResponse E E) :
+    D × InnerOpenings E D × InnerResponse E D :=
+  let t := compilePads node leaf packing point p
+  let answers := t.2 (columnsAt (k := k) low cs)
+  (t.1.getD 0 default,
+    ⟨r.sealed,p.tauSalt,answers.map Prod.fst,answers.map (·.2.1),answers.map (·.2.2)⟩,
+    ⟨r.c,r.ρ,r.σ,tauLeaf (packing.bit r.sealed) p.tauSalt,r.y⟩)
+
+omit [Inv E] [Extension E] [DecidableEq E] in
+theorem compile_inner {S : Constraints} (p : Pads E (padCount S)) (c : E)
+    (rows : List (Equation (Affine E (padCount S)))) (ch : InnerCoins E) :
+    compileInner node leaf tauLeaf point low packing p ch.columns (inner p c rows ch) =
+      (padsRoot node leaf packing.bit point p,innerResponse node leaf tauLeaf packing.bit point low p c rows ch) := by
+  have h := compilePads_eq node leaf low packing point p ch.columns
+  have hr := congrArg Prod.fst h
+  have ha := congrArg Prod.snd h
+  dsimp only at hr ha
+  simp only [compileInner,hr,ha,List.map_map]
+  rfl
+
+/-- Private state for one repetition. Only the compiled messages and openings
+are sent. In particular, the prover keeps the pads and the unqueried rows. -/
+structure MaskedRound (E : Type) (S : Constraints) where
+  pads : Pads E (padCount S)
+  covered : MaskedMessages Row E E S
+  argument : InnerResponse E E
+  failed : Bool
+
+def maskedRound (S : Constraints) (z : Table S) (bl : Blinds E) (rep : Nat)
+    (links : Fin (2 * S.regions.length) → Claim E E S) (drawn : Pads E (padCount S)) (c : MaskedCoins E S) :
+    MaskedRound E S :=
+  let ((b,repeated),zr,lr,sr) := honestFront lagrange skip pinned packing S z links c.plain
+  let r := openHidden low packing ω S z bl rep b c.opening
+  let p := { drawn with h := closePads S drawn.h }
+  let m := cover p.h ⟨zr,lr,sr,r⟩
+  let (b,_,rows) := maskedFront lagrange skip pinned packing S links m (repeated + p.h (Slot.c : Slot S).index) c.plain
+  let claim := laneClaim b.total (FlockTyped.read m).opening c.plain.opening Wide.tabulate
+  let hand := handOver claim (FlockTyped.read m).opening.handOver c.pair
+  ⟨p,m,inner p repeated (rows ++ hand) c.inner,innerFails p (rows ++ hand) c.inner⟩
+
+def compileRound {S : Constraints} (tape : List Bool) (tree : Committed D) (c : MaskedCoins E S)
+    (r : MaskedRound E S) : MaskedOpenings D E × MaskedResponse D E S :=
+  let m := r.covered
+  let (o,a) := compileHidden node leaf saltBits low (hiddenSchedule S.m) tape tree c.opening m.opening
+  let (root,oi,ri) := compileInner node leaf tauLeaf point low packing r.pads c.inner.columns r.argument
+  (⟨o,oi⟩,⟨root,⟨m.zerocheck,m.lincheck,m.ringSwitch,a⟩,ri⟩)
+
+theorem compile_maskedRound (S : Constraints) (w : Witness S) (tree : Committed D) (bl : Blinds E)
+    (rep : Nat) (links : Fin (2 * S.regions.length) → Claim E E S) (drawn : Pads E (padCount S)) (c : MaskedCoins E S) :
+    let r := maskedRound low lagrange skip pinned packing ω S w.table bl rep links drawn c
+    (compileRound node leaf tauLeaf saltBits point low packing w.tape tree c r,r.failed) =
+    maskedRepetitionResponse lagrange skip pinned packing ω node leaf tauLeaf saltBits point low S w tree bl rep links drawn c := by
+  have h := compile_openHidden node leaf saltBits low packing ω S w tree bl rep
+    (honestFront lagrange skip pinned packing S w.table links c.plain).1.1 c.opening
+  simp only [maskedRepetitionResponse,← h,compileRound,maskedRound,compile_inner]
+  simp only [maskedFront, FlockTyped.read, cover, MaskedMessages.over, HiddenResponse.over,
+    compileHidden, compileOpening, laneClaim]
+
+/-- The initial table is shared by both repetitions. -/
+structure MaskedTables (E : Type) (S : Constraints) where
+  initial : Codeword
+  (first second : MaskedRound E S)
+
+/-- The stop test precedes the two repetitions. Neither the table prover
+nor either stop test uses the hash functions. -/
+def proveMasked (S : Constraints) (sl : MaskSlot) (z : Table S) (t : MaskedTape E S)
+    (c : MaskedSessionCoins E S) : Option (MaskedTables E S) :=
+  if c.stops packing pinned sl then none else
+    let w := fillSlot sl t.slot z
+    let play := fun (r : Fin 2) => maskedRound low lagrange skip pinned packing ω S w t.blinds r
+      (link S c.points) (t.pads r)
+    let a := play 0 c.first
+    let b := play 1 c.second
+    if a.failed || b.failed then none else some ⟨hiddenTable packing ω padding S w t.blinds,a,b⟩
+
+def compileMasked {S : Constraints} (tape : List Bool) (c : MaskedSessionCoins E S) (t : MaskedTables E S) :
+    MaskedSessionResponse D E S :=
+  let tree := publish node leaf saltBits (hiddenSchedule S.m) tape 0 t.initial
+  let play := fun i => compileRound node leaf tauLeaf saltBits point low packing
+    (repetitionTape saltBits tape i (schedule S.m)) tree
+  let a := play 0 c.first t.first
+  let b := play 1 c.second t.second
+  ⟨tree.cap,a.2,b.2,a.1,b.1⟩
+
+open Verity.Security
+variable {Op : Nat → Type} {Blind : Type} {width : Nat}
+  {C : CircuitDescription Op} {commit : Commitment Blind width}
+  (constraints : DecidedStatement C commit → Constraints)
+  (tableOf : (s : DecidedStatement C commit) →
+    Opening C (Blind := Blind) → Table (constraints s))
+  (slot : DecidedStatement C commit → MaskSlot)
+
+/-- Equality of complete optional responses for all tapes and challenges.
+This includes both ways to stop and requires no assumption about hashing. -/
+theorem compile_proveMasked (s : DecidedStatement C commit)
+    (a : Opening C (Blind := Blind)) (t : MaskedTape E (constraints s))
+    (c : MaskedSessionCoins E (constraints s)) :
+    (proveMasked low lagrange skip pinned packing ω padding (constraints s) (slot s) (tableOf s a) t c).map
+      (compileMasked node leaf tauLeaf saltBits point low packing t.salts c) =
+    maskedSession C commit constraints tableOf slot lagrange skip pinned packing ω padding node leaf tauLeaf
+      saltBits point low s a t c := by
+  unfold maskedSession proveMasked
+  split
+  · rfl
+  simp only [maskedResponse,← compile_maskedRound,maskedWitness,Witness.repetition]
+  split
+  · rfl
+  rfl
+
+/-- Substitute the compiled prover even inside a distribution or a security game. -/
+theorem maskedSession_eq :
+    maskedSession C commit constraints tableOf slot lagrange skip pinned packing ω padding node leaf tauLeaf
+      saltBits point low =
+    fun s a t c =>
+      (proveMasked low lagrange skip pinned packing ω padding (constraints s) (slot s) (tableOf s a) t c).map
+        (compileMasked node leaf tauLeaf saltBits point low packing t.salts c) := by
+  funext s a t c
+  exact (compile_proveMasked node leaf tauLeaf saltBits point low lagrange skip pinned packing ω padding
+    constraints tableOf slot s a t c).symm
+
+end Constructions.FlockTyped.IOP

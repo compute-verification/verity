@@ -251,6 +251,7 @@ Three equalities explain how the implementations fit together.
 | [`IOP.compile_prove`](FlockTyped/Compile.lean) | For every witness, tape and challenge vector on the default schedule, committing to the prover's tables gives exactly `session`, including the caps, rows, salts and ordered paths. |
 | [`IOP.compile_openHidden`](FlockTyped/MaskedCompile.lean) | After blinding, masked openings reuse the plain table computation and compiler. The equality includes the hand-over, caps, salts and paths, even for malformed challenge lengths. |
 | [`IOP.compilePads_eq`](FlockTyped/MaskedCompile.lean) | One tree over the pad columns supplies the same root and ordered answers as the masked prover, including repeated queries. |
+| [`IOP.compile_proveMasked`](FlockTyped/MaskedIOP.lean) | Compiling the masked prover's private tables gives exactly `maskedSession` for every tape and challenge vector. This covers both repetitions and stops. It makes no claim about the timing of partial messages. |
 | [`Plain.flock_eq`](FlockTyped/PlainSession.lean) | Replaying the serialized verifier gives the typed decision for every committed response, including dishonest ones. |
 
 Flock supplies the schedule, salt allocation and wire layout.
