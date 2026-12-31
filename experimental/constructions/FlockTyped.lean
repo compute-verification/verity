@@ -45,7 +45,10 @@ stated here as `KnowledgeSoundness` and composed for any prover's run from count
 and `flock` are plain Lean functions, and where one runs from a table the table is proved equal to the function
 (`Memo.lean`; the verifiers' entries, `verifyTables_eq` and `maskedVerifyTables_eq`). The order of the turns is
 `conversation` (masked: `maskedConversation`), a chain of Common's turns on Core's execution: each message one value
-of the response, each draw one group of the coins, the verdict `flock` on what is read back.
+of the response, each draw one group of the coins, the verdict `flock` on what is read back. In each mode the
+session's messages and draws are one value (`sessionPhase`, `maskedSessionPhase`; `Phase`, format and order alone),
+and its turns, the messages of a response, the draws of the coins and both readers are read off it: a message is
+changed in one place.
 
 ## (i) What the prover has to solve
 
@@ -108,6 +111,17 @@ stops (`MaskedSessionCoins.stops`), each test on the coins drawn by then (`stops
   deciding, on that library's graph, at profiles with narrow leaves. The first three: PROBABILITY over the verifier's
   live coins. The last, for an honest verifier: at any fixed coins, PROBABILITY over the prover's tape; primitive
   idealized: hm96's leaves hide (`Hm96Hiding`, error δ). Errors and other hypotheses are that entry's.
+* `masked_flock_simulation`, `Deployed.masked_flock_simulation`, with `masked_flock_zk`. PROBABILITY over the honest
+  prover's tape, uniform over its window (`Window`), at any fixed coins of the deployed lengths, for an honest
+  verifier: `Simulation`, Core's `SHVZK`, holds of `maskedSession`. What the session sends, at an opening that
+  satisfies `Relation`, and what the simulator `simulated` makes from the statement and the coins with no opening are
+  within `simulationError` in statistical distance (`StatClose`), one error for all coins: 2·δ for each leaf that can
+  stay unopened, at the deployed parameters 2·(2^40 + 2·2^13)·δ. Primitive idealized: the leaf hash hides its content
+  up to δ a leaf (`LeafHides`); it holds of a constant hash (`leafHides_const`), and of no hash that also binds is it
+  proved. Checks on the parameters: the codes separate their positions (`CodesSeparate`) proved at the deployed ones
+  (`Deployed.codesSeparate`), and the encoded table of an opening satisfies the constraints, proved of the statement
+  map (`encode_correct`). A check on the statement: `Covered` (regions of whole words, an aligned mask slot they do
+  not read, a table of 2^25 to 2^35 bits), which holds of one (`covered_witness`).
 * `conversation_sound_exhaustive_run`, `Deployed.conversation_sound_exhaustive_deployed`,
   `Deployed.knowledge_sound_deployed`. COUNT over the link points, both repetitions' coins and the extractor's seeds
   (`seededDraws`), any prover of `conversation`, at the deployed field and a table of 2^22 to 2^35 bits: the draws on
@@ -126,6 +140,13 @@ stops (`MaskedSessionCoins.stops`), each test on the coins drawn by then (`stops
   `Deployed.knowledge_sound_deployed` has no hypothesis but the two checks and at least one rerun: the accepted draws
   with no extracted opening are at most 2^-200 of the draws plus the three events' bounds. The extractor's time is not
   bounded.
+* `Deployed.bytes_knowledge_sound`, with `Deployed.constraintsOf_stmtOut`. COUNT: `Deployed.knowledge_sound_deployed`,
+  its draws, its relation and its bound, at the deployed hashes (hm96's node and leaf under SHA-512, 1536 salt bits),
+  with a run accepted where the deployed verifier `Flock.verify` accepts files that hold its coins and its response
+  (`Deployed.BytesAccept`). The deployed statement is the circuit statement's constraints written out
+  (`Deployed.stmtOut`), whose typed constraints are those constraints again (`constraintsOf_stmtOut`, of any
+  constraints). The same two checks on the statement and at least one rerun; no assumption. No circuit file sets up
+  that deployed statement, the provers are those of `conversation`, and no file is proved to be accepted.
 * `rounds_sound`, with `lincheck_rounds_sound` and `zerocheck_rounds_sound`. COUNT over the n coins of a sumcheck's
   rounds, any messages that read only the coins before them: a wrong claim is right after the rounds on at most b·n of
   every |E| coin tuples, |E| the number of elements drawn from and b the coins at which one round moves two different
@@ -143,12 +164,16 @@ decoder that searches every table lists every table within the radius (`searchDe
 `conversation_sound_exhaustive` is the composition at it: its extractor's time is not bounded, so it is not knowledge
 soundness with an efficient extractor, which needs an efficient list decoder for the code. Nor a bound that is small
 without it: the lost draws' share is small only when the reruns outnumber level 0's positions, and the broken and
-unbound draws are bounded by counts of colliding pairs of runs, not by a number. Zero knowledge of `maskedFlock`:
-`Simulation`, stated of `maskedSession`, is proved of nothing; knowledge soundness of `maskedFlock` is not stated.
-Nor: more for a prover that deviates in `maskedConversation` than `masked_run_law` and `masked_session_order`; codecs
-at the deployed verifier's own digests; a `CommitmentCircuit` for the deployed commitment (the example's is of a toy);
-a theorem joining a circuit statement's `constraints` to a deployed statement's, so the completeness above and
-`verifyBytes_iff` are about different constraints; any bound on the prover's or the verifier's time.
+unbound draws are bounded by counts of colliding pairs of runs, not by a number. Zero knowledge of `maskedFlock`
+against a verifier that chooses its coins: `Simulation` is for an honest verifier, and of a session the prover stops
+it shows only that it stopped. A hash that hides its leaves and binds. Knowledge soundness of `maskedFlock` is not
+stated. Nor: more for a prover that deviates in `maskedConversation` than `masked_run_law` and `masked_session_order`;
+that a prover on the deployed wire is a prover of `conversation`, whose messages are not the deployed frames;
+completeness on the wire's bytes at a circuit statement (codecs at the deployed verifier's own digests, and a file the
+deployed verifier accepts); a `CommitmentCircuit` for the deployed commitment (the example's is of a toy); a circuit
+file that sets up `Deployed.stmtOut`'s statement: for the deployed circuit files' own statements the join is
+`typed_knowledge_sound_of_setting_play`, with the errors of `constructions/Flock`; any bound on the prover's or the
+verifier's time.
 
 ## (iii) How Verity uses it
 
@@ -163,7 +188,8 @@ Parameter point: tables of 2^22 to 2^35 bits; two repetitions; a field of 2^128 
 under SHA-512. `Example/Toy.lean` is a seven-gate statement; `security/Proofs/Constructions/FlockTyped/Example/run.sh`
 runs `session` and `flock` on it at 2^22 bits, and `security/Proofs/Constructions/FlockTyped/Example/converse.sh`
 replays that session's messages turn by turn through `conversation`, which is the honest prover's run of it
-(`Example.replay_honest`).
+(`Example.replay_honest`). `security/Proofs/Constructions/FlockTyped/Example/masked.sh` runs `maskedSession` and
+`maskedFlock` on it at 2^25 bits, the smallest table masked completeness covers; it takes hours.
 
 Do not conclude: that masked Flock hides its opening from a verifier that chooses its coins, which no theorem here
 says; that the example's commitment binds, since it is a toy; or that this prover is fast: it is the definition of the

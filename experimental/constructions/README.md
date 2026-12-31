@@ -163,7 +163,7 @@ table only points. "ONE" is a statement about one execution, "COUNT" a count ove
 | `Registration` | the registration log | `head_binds` (ONE pair of logs) | collision returned | `Registration/Refines.lean` `refines_iff` |
 | `Policy` | the policy check | `accepts_iff` (ONE); `core` | none (`accepts_iff`); `Security.Registered`, still to be proved (`core`) | `Policy/Refines.lean` `refines_iff` |
 | `Flock` | Flock and masked Flock, an argument that one circuit is locally correct against commitments | in `Flock/`: `knowledge_sound_of_setting_play`, `knowledge_sound_of_masked_setting_play` (probability over the verifier's coins, any prover) | checks on the files (`PlanAgrees`, for Flock); break returned: a SHA-512 collision, bounded by the finders' success (`soundError_le_found`, `Masked.knowledgeError_le_found`) | `Flock/Verifier.lean` `plain_decide`; `masked_decide`, in the library |
-| `FlockTyped` | Flock and masked Flock again, as ordinary functions on Core's circuit statement | `statement_complete`, `masked_statement_complete` (COUNT over tapes and coins, the honest prover); `session_correct`, `masked_session_correct` (ONE) | checks on the table's size, the tape and the commitment's circuit (`CommitmentCircuit`); knowledge soundness is composed from counts some of which are still to be proved (`conversation_knowledge_sound`), and zero knowledge is stated (`Simulation`) and still to be proved | `FlockTyped/VerifyEqual.lean` `verifyBytes_iff`; masked, `FlockTyped/MaskedVerifyEqual.lean` `maskedVerifyBytes_iff` |
+| `FlockTyped` | Flock and masked Flock again, as ordinary functions on Core's circuit statement | `statement_complete`, `masked_statement_complete` (COUNT over tapes and coins, the honest prover); `Deployed.knowledge_sound_deployed` (COUNT, any prover); `masked_flock_simulation` (PROBABILITY over the prover's tape, an honest verifier); `session_correct`, `masked_session_correct` (ONE) | checks on the table's size, the tape, the statement's ports and the commitment's circuit (`CommitmentCircuit`); the extractor searches every table, so its time is not bounded; primitive idealized, for zero knowledge only: the leaf hash hides its content (`LeafHides`) | `FlockTyped/VerifyEqual.lean` `verifyBytes_iff`; masked, `FlockTyped/MaskedVerifyEqual.lean` `maskedVerifyBytes_iff` |
 
 The following table locates the computation and the resource claim in each library.
 
@@ -179,13 +179,13 @@ The following table locates the computation and the resource claim in each libra
 | `Policy` | none: a test of a declared circuit's division | none | the declaration itself | not applicable: the conclusion of `Security.policy`, given `pinned` |
 | `Spot` | none: a sampling layer over a base argument | none of its own | commitments, then the base argument | not applicable: the declared trace is locally correct (`Explained.correct`) |
 | `Flock` | none: a base argument about a declared circuit | none | a commitment, each round's reply, two proof frames | not applicable: fills SPOT's interface to a base argument (`Instance.argued`) |
-| `FlockTyped` | none: a base argument about a declared circuit | none; `session_correct` and `masked_session_correct`, the check accepts the honest session | the table's commitment, each phase's replies, the openings | missing: `KnowledgeSoundness` of `flock`, which SPOT's interface to a base argument reads: the opening's count `OpeningSound` and an efficient list decoder are still to be proved (the front's is proved, `front_sound`) |
+| `FlockTyped` | none: a base argument about a declared circuit | none; `session_correct` and `masked_session_correct`, the check accepts the honest session | the table's commitment, each phase's replies, the openings | missing: an efficient extractor. `KnowledgeSoundness` of `flock`, which SPOT's interface to a base argument reads, is proved with an extractor that searches every table (`Deployed.knowledge_sound_deployed`); an efficient list decoder is still to be proved |
 
 Flock and masked Flock are the base arguments; their proofs are in `security/Proofs/Constructions/Flock/`
 and their verifier as one dataflow for both is `constructions/Flock/Verifier/`.
 `FlockTyped` is the same two arguments written again as ordinary functions on Core's circuit statement, with its
-proofs in `security/Proofs/Constructions/FlockTyped/`; it stands beside `Flock` until its knowledge soundness is
-proved and SPOT reads it, and then takes its name.
+proofs in `security/Proofs/Constructions/FlockTyped/`; it stands beside `Flock` until SPOT reads it, and then
+takes its name.
 
 ## The files
 
