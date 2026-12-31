@@ -127,13 +127,9 @@ def ones (x : Nat → Bool) : Nat → E := fun a => if x a then 1 else 0
 def byteOf (x : Nat → Bool) (b : Nat) : Fin 256 :=
   Fin.ofNat 256 (Fin.foldl 8 (fun acc k => acc + if x (8 * b + k.val) then 2 ^ k.val else 0) 0)
 
-/-- Eight tables of 256, one a byte: at 256j + b, the sum of the weights w(8j + k) at b's bits k. -/
-def skipTable (w : Vector E 64) : Vector E (8 * 256) := Vector.ofFn fun i =>
-  Fin.foldl 8 (fun acc k => if (i.val % 256).testBit k.val then acc + w[8 * (i.val / 256) + k.val] else acc) 0
-
-/-- Σ_s w(s)·(bit s + 64j of a table), from w's `skipTable` and the table's bytes. -/
+/-- Read the eight bytes at skip index j. -/
 def skipSum (tables : Vector E (8 * 256)) (bytes : Nat → Fin 256) (j : Nat) : E :=
-  Fin.foldl 8 (fun acc k => acc + tables[256 * k.val + (bytes (8 * j + k.val)).val]) 0
+  byteSum 8 tables fun k => bytes (8 * j + k.val)
 
 /-- The parity of the bits of x that a row lists. -/
 def rowParity {k : Nat} (row : List (Fin k)) (x : Fin k → Bool) : Bool := row.foldl (fun acc j => acc ^^ x j) false
@@ -158,7 +154,7 @@ def zerocheck (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fi
   let bz := productBytes S S.rowsB bits
   let cz := memo (8 * 2^(S.m - 6)) (byteOf bits.fn)
   let hats (y : E) :=
-    let tables := skipTable (Vector.ofFn (lagrange y))
+    let tables := byteTables 8 (Vector.ofFn (lagrange y))
     (memo (2^(S.m - 6)) (skipSum tables az.fn), memo (2^(S.m - 6)) (skipSum tables bz.fn),
       memo (2^(S.m - 6)) (skipSum tables cz.fn))
   let t := zerocheckFrom hats skip.nodes x c.z c.ρ

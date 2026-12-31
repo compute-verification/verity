@@ -10,6 +10,25 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Finset
 
+/-- Byte lookup selects precisely the weights of the set bits. -/
+theorem byteSum_eq {R : Type} [AddCommMonoid R] (n : ℕ) (w : Vector R (n * 8))
+    (bytes : Fin n → Fin 256) (bit : Fin (n * 8) → Bool)
+    (read : ∀ (j : Fin n) (k : Fin 8), (bytes j).val.testBit k.val = bit ⟨8 * j.val + k.val, by omega⟩) :
+    byteSum n (byteTables n w) bytes = ∑ i, if bit i then w[i] else 0 := by
+  have entry (j : Fin n) : (byteTables n w)[256 * j.val + (bytes j).val] =
+      ∑ k : Fin 8, if bit ⟨8 * j.val + k.val, by omega⟩ then w[8 * j.val + k.val] else 0 := by
+    have hb := (bytes j).isLt
+    simp only [byteTables, Vector.getElem_ofFn,
+      show (256 * j.val + (bytes j).val) % 256 = (bytes j).val by omega,
+      show (256 * j.val + (bytes j).val) / 256 = j.val by omega, read, Fin.foldl_eq_finRange_foldl]
+    rw [finRange_foldl_ite, zero_add]
+  simp only [byteSum, entry, Fin.foldl_eq_finRange_foldl]
+  rw [finRange_foldl, zero_add, ← Fintype.sum_prod_type', ← Equiv.sum_comp (finProdFinEquiv (m := n) (n := 8))]
+  refine Finset.sum_congr rfl fun x _ => ?_
+  have idx : (finProdFinEquiv (m := n) (n := 8) x) = ⟨8 * x.1.val + x.2.val, by omega⟩ := Fin.ext (Nat.add_comm _ _)
+  rw [idx]
+  rfl
+
 /-! ## Sums over ranges -/
 
 section range

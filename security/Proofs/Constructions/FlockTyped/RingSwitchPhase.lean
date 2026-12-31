@@ -137,24 +137,11 @@ theorem honest_equation (p : Packing F) (S : Constraints) (z : Table S) (cs : Fi
 
 /-- Bits of an element against weights, as a sum. -/
 theorem weigh_eq (p : Packing F) (w : Vector F 128) (e : F) :
-    p.weigh (byteTables w) e = ∑ u : Fin 128, w[u] * p.coordinate u e := by
-  -- byte j's entry is the sum over its eight bits
-  have entry : ∀ j : Fin 16, (byteTables w)[256 * j.val + (p.byte e j).val] =
-      ∑ k : Fin 8, w[8 * j.val + k.val] * p.coordinate ⟨8 * j.val + k.val, by omega⟩ e := fun j => by
-    have hb := (p.byte e j).isLt
-    simp only [byteTables, Vector.getElem_ofFn, show (256 * j.val + (p.byte e j).val) % 256 = (p.byte e j).val by omega,
-      show (256 * j.val + (p.byte e j).val) / 256 = j.val by omega, p.byte_bit]
-    have step : ∀ (acc : F) (k : Fin 8), (if p.bit e ⟨8 * j.val + k.val, by omega⟩ then acc + w[8 * j.val + k.val] else acc) =
-        acc + w[8 * j.val + k.val] * p.coordinate ⟨8 * j.val + k.val, by omega⟩ e :=
-      fun acc k => by unfold Packing.coordinate; split <;> simp
-    simp only [step, Fin.foldl_eq_finRange_foldl]
-    rw [finRange_foldl, zero_add]
-  simp only [Packing.weigh, entry, Fin.foldl_eq_finRange_foldl]
-  rw [finRange_foldl, zero_add, ← Fintype.sum_prod_type', ← Equiv.sum_comp (finProdFinEquiv (m := 16) (n := 8))]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  have at_ : (finProdFinEquiv (m := 16) (n := 8) x) = ⟨8 * x.1.val + x.2.val, by omega⟩ := Fin.ext (Nat.add_comm _ _)
-  rw [at_]
-  rfl
+    p.weigh (byteTables 16 w) e = ∑ u : Fin 128, w[u] * p.coordinate u e := by
+  unfold Packing.weigh
+  rw [byteSum_eq 16 _ _ (p.bit e) (p.byte_bit e)]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  simp [Packing.coordinate]
 
 /-- **The basis at y**: Σ_k Σ_u eq(r_k, u)·(bit u of eq(x₁…, y))·γ_k. -/
 theorem switchBasis_get (p : Packing F) {A : Type} (S : Constraints) (cs : Fin S.claims → Claim F A S)
@@ -162,8 +149,8 @@ theorem switchBasis_get (p : Packing F) {A : Type} (S : Constraints) (cs : Fin S
       ∑ k, (∑ u : Fin 128, eqAt (c.points k) u.val * p.coordinate u (eqAt (cs k).tail y)) * c.batch k := by
   have go : ∀ (l : List (Fin S.claims)) (table : Vector F (2 ^ (S.m - 7))),
       (l.foldl (fun (table : Vector F (2 ^ (S.m - 7))) k => table.zipWith
-        (fun acc e => acc + p.weigh (byteTables (eqTable (c.points k))) e * c.batch k) (eqTable (cs k).tail)) table)[y] =
-        l.foldl (fun acc k => acc + p.weigh (byteTables (eqTable (c.points k))) (eqAt (cs k).tail y) * c.batch k) table[y] := by
+        (fun acc e => acc + p.weigh (byteTables 16 (eqTable (c.points k))) e * c.batch k) (eqTable (cs k).tail)) table)[y] =
+        l.foldl (fun acc k => acc + p.weigh (byteTables 16 (eqTable (c.points k))) (eqAt (cs k).tail y) * c.batch k) table[y] := by
     intro l
     induction l with
     | nil => intro _; rfl

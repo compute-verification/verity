@@ -50,13 +50,10 @@ def Claim.tail {A : Type} {S : Constraints} (c : Claim E A S) : Fin (S.m - 7) �
 def switchWeight {A : Type} {S : Constraints} (c : Claim E A S) (v : Fin 128) : E :=
   c.skip ⟨v.val % 64, Nat.mod_lt _ (by decide)⟩ * if v.val / 64 = 1 then c.low else 1 + c.low
 
-/-- Sixteen tables of 256, one a byte: at 256j + b, the sum of the weights w(8j + k) at b's bits k. -/
-def byteTables (w : Vector E 128) : Vector E (16 * 256) := Vector.ofFn fun i =>
-  Fin.foldl 8 (fun acc k => if (i.val % 256).testBit k.val then acc + w[8 * (i.val / 256) + k.val] else acc) 0
-
-/-- Σ_u w(u)·(bit u of e), one entry a byte of e from w's `byteTables` (`weigh_eq`). -/
+/-- Weigh an element using its sixteen bytes. -/
 def Packing.weigh (p : Packing E) (tables : Vector E (16 * 256)) (e : E) : E :=
-  Fin.foldl 16 (fun acc j => acc + tables[256 * j.val + (p.byte e j).val]) 0
+  byteSum 16 tables (p.byte e)
+
 
 /-- The batched basis: at y, Σ_k Σ_u eq(r_k, u)·(bit u of eq(x₁…, y))·γ_k. It reads the claims' points and the coins
     only, one claim's two tables of eq at a time. The prover needs every entry; `switchedBasis` gives a verifier the sums
@@ -64,7 +61,7 @@ def Packing.weigh (p : Packing E) (tables : Vector E (16 * 256)) (e : E) : E :=
 def switchBasis (p : Packing E) {A : Type} (S : Constraints) (cs : Fin S.claims → Claim E A S)
     (c : RingSwitchCoins E S) : Vector E (2^(S.m - 7)) :=
   Fin.foldl S.claims (fun (table : Vector E (2^(S.m - 7))) k =>
-    let weights := byteTables (eqTable (c.points k))
+    let weights := byteTables 16 (eqTable (c.points k))
     let γ := c.batch k
     table.zipWith (fun acc e => acc + p.weigh weights e * γ) (eqTable (cs k).tail)) (Vector.replicate _ 0)
 

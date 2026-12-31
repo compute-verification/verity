@@ -67,24 +67,16 @@ theorem byteOf_testBit (x : ℕ → Bool) (b : ℕ) (k : Fin 8) : (byteOf x b).v
 
 /-- **The bytes' sum is the bits'**, at the weights the tables were built from. -/
 theorem skipSum_eq (w : Fin 64 → F) (x : ℕ → Bool) (j : ℕ) :
-    skipSum (skipTable (Vector.ofFn w)) (byteOf x) j = dot w fun s => ones x (s + 64 * j) := by
-  have table : ∀ k : Fin 8, (skipTable (Vector.ofFn w))[256 * k.val + (byteOf x (8 * j + k.val)).val] =
-      ∑ i : Fin 8, w ⟨8 * k.val + i.val, by omega⟩ * ones x (8 * k.val + i.val + 64 * j) := fun k => by
-    have hb := (byteOf x (8 * j + k.val)).isLt
-    simp only [skipTable, Vector.getElem_ofFn, show (256 * k.val + (byteOf x (8 * j + k.val)).val) % 256 =
-      (byteOf x (8 * j + k.val)).val by omega, show (256 * k.val + (byteOf x (8 * j + k.val)).val) / 256 = k.val by omega,
-      byteOf_testBit, Fin.foldl_eq_finRange_foldl]
-    have step : ∀ (acc : F) (i : Fin 8), (if x (8 * (8 * j + k.val) + i.val) then acc + w ⟨8 * k.val + i.val, by omega⟩ else acc) =
-        acc + w ⟨8 * k.val + i.val, by omega⟩ * ones x (8 * k.val + i.val + 64 * j) := fun acc i => by
-      rw [ones, show 8 * k.val + i.val + 64 * j = 8 * (8 * j + k.val) + i.val by ring]
-      split <;> simp
-    simp only [step]
-    rw [finRange_foldl, zero_add]
-  simp only [skipSum, table, Fin.foldl_eq_finRange_foldl]
-  rw [finRange_foldl, zero_add, dot_fin, ← Fintype.sum_prod_type', ← Equiv.sum_comp (finProdFinEquiv (m := 8) (n := 8))]
-  refine Finset.sum_congr rfl fun p _ => ?_
-  have at_ : (finProdFinEquiv (m := 8) (n := 8) p) = ⟨8 * p.1.val + p.2.val, by omega⟩ := Fin.ext (Nat.add_comm _ _)
-  rw [at_]
+    skipSum (byteTables 8 (Vector.ofFn w)) (byteOf x) j = dot w fun s => ones x (s + 64 * j) := by
+  unfold skipSum
+  rw [byteSum_eq 8 _ _ (fun i => x (i.val + 64 * j)) (by
+    intro k i
+    rw [byteOf_testBit]
+    congr 1
+    dsimp
+    omega), dot_fin]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  simp [ones]
 
 /-- Over a field of characteristic two, a row's parity and its matrix's product are one sum. -/
 theorem rowParity_sum {K : Type} [Field K] [CharP K 2] {k : ℕ} (rows : Fin (2 ^ k) → List (Fin (2 ^ k)))

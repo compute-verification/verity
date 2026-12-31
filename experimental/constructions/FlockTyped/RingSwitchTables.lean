@@ -33,7 +33,7 @@ structure SwitchedClaim (E : Type) where (tail : Nat → E) (tables : Vector E (
 /-- Every claim's, for the basis. -/
 def switchedClaims {A : Type} (S : Constraints) (cs : Fin S.claims → Claim E A S) (c : RingSwitchCoins E S) :
     List (SwitchedClaim E) :=
-  (List.finRange S.claims).map fun k => ⟨entryOr 0 (Vector.ofFn (cs k).tail), byteTables (eqTable (c.points k)), c.batch k⟩
+  (List.finRange S.claims).map fun k => ⟨entryOr 0 (Vector.ofFn (cs k).tail), byteTables 16 (eqTable (c.points k)), c.batch k⟩
 
 /-- **The basis summed against eq(point, ·)** over the slice at y, `sums` each claim's `columnSum` at the point: column j's
     weight is the claim's at element j times eq(x's last coordinates, y). -/

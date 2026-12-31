@@ -103,7 +103,7 @@ theorem columnSum_get (x : ℕ → F) (i : Fin 128) : ∀ (point : List (Wide F)
 /-- One claim's slice, from its columns. -/
 theorem slice_eq (x : ℕ → F) (w : Vector F 128) (point : List (Wide F)) (ext y : ℕ) :
     ∑ j : Fin 128, (columnSum p x point 0)[j] *
-        p.weigh (byteTables w) (p.basis j * eqAt (fun j : Fin ext => x (point.length + j.val)) y) =
+        p.weigh (byteTables 16 w) (p.basis j * eqAt (fun j : Fin ext => x (point.length + j.val)) y) =
       ∑ u ∈ range (2 ^ point.length), eqList point u * Wide.ofE (∑ i : Fin 128, w[i] * p.coordinate i
         (eqAt (fun j : Fin (point.length + ext) => x j.val) (u + 2 ^ point.length * y))) := by
   simp only [columnSum_get p facts, smul_ofE, Finset.sum_mul]

@@ -58,4 +58,14 @@ theorem memo_eq (n : Nat) (f : Nat → α) : memo n f = ⟨n, f⟩ := by
   funext i j
   simp [cell]
 
+/-- Precompute the sum of the selected weights for each of the 256
+possible values of each byte. The least significant bit comes first. -/
+def byteTables [Add α] [OfNat α 0] (n : Nat) (w : Vector α (n * 8)) : Vector α (n * 256) :=
+  Vector.ofFn fun i =>
+    Fin.foldl 8 (fun acc k => if (i.val % 256).testBit k.val then acc + w[8 * (i.val / 256) + k.val] else acc) 0
+
+/-- A weighted sum of bits with one table lookup per byte. -/
+def byteSum [Add α] [OfNat α 0] (n : Nat) (tables : Vector α (n * 256)) (bytes : Fin n → Fin 256) : α :=
+  Fin.foldl n (fun acc j => acc + tables[256 * j.val + (bytes j).val]) 0
+
 end Constructions.FlockTyped
