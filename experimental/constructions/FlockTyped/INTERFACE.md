@@ -186,6 +186,21 @@ that satisfy the product relation and every inner row, removing the masks
 recovers the plain front checks and the hidden opening at the same claim.
 The cap, challenges and authentication paths are unchanged.
 
+[The combined theorem](../../../security/Proofs/Constructions/FlockTyped/InnerBound.lean)
+fixes the pad root and the reruns before choosing h. This single h works
+for every later choice of rows, challenges drawn from q distinct values,
+and prover responses respecting the message order. If the product or a
+row fails at h, the probability of passing without a missing opening or
+a returned collision is at most
+
+$$
+\frac{N+3}{q} + \left(\frac{a}{N}\right)^{168}.
+$$
+
+Here N is the number of columns and a bounds the number of matching
+positions of a word outside the decoding radius δ. One can take
+$a = \lfloor (1-\delta)N\rfloor$. The theorem uses exact integer counts.
+
 [The inner tests](../../../security/Proofs/Constructions/FlockTyped/InnerSound.lean)
 use independent uniform challenges from a set of size q.
 

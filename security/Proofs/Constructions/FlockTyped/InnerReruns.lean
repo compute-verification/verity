@@ -95,33 +95,4 @@ theorem checkInner_saved (runs : List X) (x : X) (o : InnerOpenings F Digest)
   rw [eq]
   exact savedColumn_valid node leaf saltBits unpack root _ entries runs j h
 
-/-- The sampling bound for the table actually recovered from the reruns.
-Even the fresh transcript may be chosen after seeing all the positions.
-The two exceptional events are exactly a missing position and a collision. -/
-theorem hits_checkInner_reruns (runs : List X) (elements : List F) (inj : Function.Injective unpack)
-    (D : Finset ℕ) (inside : D ⊆ Finset.range (2 ^ innerDepth (padCount S)))
-    (uniform : ∀ v < 2 ^ innerDepth (padCount S),
-      hits elements (fun x => low x % 2 ^ innerDepth (padCount S) = v) *
-        2 ^ innerDepth (padCount S) = elements.length) :
-    let depth := innerDepth (padCount S)
-    let saved := columnTable node leaf saltBits unpack root depth entries runs
-    let read := savedColumn node leaf saltBits unpack root depth entries
-    (∀ j ∈ D, codeAt r.y (point j) ≠ (saved j).1.1 + c.β * (saved j).1.2) →
-    hits (seqs elements innerQueries) (fun xs => ∃ (x : X) (o : InnerOpenings F Digest),
-      let js := columnsAt (k := padCount S) low xs
-      let test := checkInner (S := S) node leaf tauLeaf saltBits unpack point low root rows r
-        { c with columns := xs } o
-      js.zip (o.columns.zip (o.salts.zip o.paths)) ⊆ entries x ∧
-      Hold test.1 ∧ test.2 = true ∧
-      (∀ j < 2 ^ depth, (read [x] j).isSome = true → read runs j ≠ none) ∧
-      columnCollision node leaf saltBits unpack root depth saved js o = none) *
-      (2 ^ depth) ^ innerQueries ≤ (elements.length * (2 ^ depth - D.card)) ^ innerQueries := by
-  intro depth saved read diff
-  refine (Nat.mul_le_mul_right _ (hits.mono _ ?_)).trans
-    (hits_checkInner node leaf tauLeaf saltBits unpack point low root rows r c elements inj saved D inside diff uniform)
-  rintro xs ⟨x, o, record, eqs, ok, covered, clean⟩
-  refine ⟨o, eqs, ok, fun j hj _ => ?_, clean⟩
-  exact checkInner_saved node leaf saltBits unpack root entries tauLeaf point low rows r
-    { c with columns := xs } runs x o record covered eqs ok j hj
-
 end Constructions.FlockTyped

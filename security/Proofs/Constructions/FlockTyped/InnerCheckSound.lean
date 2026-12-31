@@ -2,8 +2,9 @@ module
 
 public import Proofs.Constructions.FlockTyped.InnerRecovery
 public import Proofs.Constructions.FlockTyped.InnerSeal
+public import Proofs.Constructions.FlockTyped.InnerReruns
 
-/-! The close case for the actual verifier. The pad vector is selected
+/-! The close and far cases for the actual verifier. The pad vector is selected
 before any row, and the scalar opening before β. -/
 @[expose] public section
 set_option autoImplicit false
@@ -59,5 +60,67 @@ theorem hits_checkInner_close {F Digest Draw : Type} [Field F] [Fintype F] [Deci
   change saved ε γ = some (τ, salt) at found
   simp only [found, Option.getD_some]
   exact dot
+
+
+/-- If two words are not close, the set of discrepancies leaves strictly
+fewer than (1−δ)N possible hits for a single uniform query. -/
+theorem disagreements {K : Type} [Field K] (N : ℕ) (δ : ℝ≥0) (u v : ℕ → K)
+    (far : ¬ Veil.Agree δ (fun j : Fin N => u j) (fun j => v j)) :
+    ∃ D : Finset ℕ, D ⊆ Finset.range N ∧ (∀ j ∈ D, v j ≠ u j) ∧
+      ((N - D.card : ℕ) : ℝ≥0) < (1 - δ) * N := by
+  classical
+  let same := Finset.univ.filter fun j : Fin N => u j = v j
+  let other := Finset.univ \ same
+  refine ⟨other.map Fin.valEmbedding, ?_, ?_, ?_⟩
+  · intro i hi
+    obtain ⟨j, _, rfl⟩ := Finset.mem_map.mp hi
+    exact Finset.mem_range.mpr j.isLt
+  · intro i hi
+    obtain ⟨j, hj, rfl⟩ := Finset.mem_map.mp hi
+    exact fun eq => (Finset.mem_sdiff.mp hj).2 (Finset.mem_filter.mpr ⟨Finset.mem_univ _, eq.symm⟩)
+  · have le : same.card ≤ N := by simpa using Finset.card_le_univ same
+    rw [Finset.card_map, show other.card = N - same.card by
+      simp [other, Finset.card_sdiff_of_subset (Finset.subset_univ same)], Nat.sub_sub_self le]
+    exact lt_of_not_ge fun h => far ⟨same, h, fun _ hj => (Finset.mem_filter.mp hj).2⟩
+
+variable {F Digest Draw : Type} [Field F] [DecidableEq F] [DecidableEq Digest] {S : Constraints}
+  (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : ℕ)
+  (unpack : F → Word) (root : Digest) (entries : Draw → List (ℕ × (F × F) × List Bool × List Digest))
+  (tauLeaf : Word → List Bool → Digest) (point : ℕ → F) (low : F → ℕ)
+  (rows : List (Equation (Affine F (padCount S)))) (r : InnerResponse F Digest) (c : InnerCoins F)
+
+/-- The sampling bound for the table actually recovered from the reruns.
+Even the fresh transcript may be chosen after seeing all the positions.
+The two exceptional events are exactly a missing position and a collision. -/
+theorem hits_checkInner_far (runs : List Draw) (elements : List F) (inj : Function.Injective unpack)
+    (δ : ℝ≥0)
+    (uniform : ∀ v < 2 ^ innerDepth (padCount S),
+      hits elements (fun x => low x % 2 ^ innerDepth (padCount S) = v) *
+        2 ^ innerDepth (padCount S) = elements.length) :
+    let depth := innerDepth (padCount S)
+    let saved := columnTable node leaf saltBits unpack root depth entries runs
+    let read := savedColumn node leaf saltBits unpack root depth entries
+    ¬ Veil.Agree δ (fun j : Fin (2 ^ depth) => (saved j).1.1 + c.β * (saved j).1.2)
+      (fun j => codeAt r.y (point j)) →
+    ∃ a : ℕ, (a : ℝ≥0) < (1 - δ) * (2 ^ depth : ℕ) ∧
+    hits (seqs elements innerQueries) (fun xs => ∃ (x : Draw) (o : InnerOpenings F Digest),
+      let js := columnsAt (k := padCount S) low xs
+      let test := checkInner (S := S) node leaf tauLeaf saltBits unpack point low root rows r
+        { c with columns := xs } o
+      js.zip (o.columns.zip (o.salts.zip o.paths)) ⊆ entries x ∧
+      Hold test.1 ∧ test.2 = true ∧
+      (∀ j < 2 ^ depth, (read [x] j).isSome = true → read runs j ≠ none) ∧
+      columnCollision node leaf saltBits unpack root depth saved js o = none) *
+      (2 ^ depth) ^ innerQueries ≤ (elements.length * a) ^ innerQueries := by
+  intro depth saved read far
+  obtain ⟨D, inside, diff, small⟩ := disagreements (2 ^ depth) δ
+    (fun j => (saved j).1.1 + c.β * (saved j).1.2) (fun j => codeAt r.y (point j)) far
+  refine ⟨_, small, ?_⟩
+  refine (Nat.mul_le_mul_right _ (hits.mono _ ?_)).trans
+    (hits_checkInner node leaf tauLeaf saltBits unpack point low root rows r c elements inj saved D inside diff uniform)
+  rintro xs ⟨x, o, record, eqs, ok, covered, clean⟩
+  refine ⟨o, eqs, ok, fun j hj _ => ?_, clean⟩
+  exact checkInner_saved node leaf saltBits unpack root entries tauLeaf point low rows r
+    { c with columns := xs } runs x o record covered eqs ok j hj
 
 end Constructions.FlockTyped
