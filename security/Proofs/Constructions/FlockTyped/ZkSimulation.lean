@@ -4,14 +4,17 @@ public import Proofs.Constructions.FlockTyped.ZkMasked
 public import Proofs.Constructions.FlockTyped.DeployedCodes
 public import Proofs.Constructions.FlockTyped.StatementLaw
 public import Proofs.Constructions.FlockTyped.CompletenessAt
-public import Proofs.Core.Game.StatClose
+public import Proofs.Constructions.FlockTyped.TranscriptCompletion
 
-/-! **Masked Flock's one statement of zero knowledge** (`Simulation`, Core's `SHVZK`) holds
+/-! **Response simulation for masked Flock** (`Simulation`, Core's `SHVZK`) holds
 (`masked_flock_simulation`): the prover's window and the simulator's are uniform (`PMF.uniformOfFintype`), and the
 honest masked session and the simulator are `StatClose` at one ε for all coins of the deployed lengths, the bound of
 `masked_flock_zk` taken at its largest over the coins. At the deployed parameters (`Deployed.masked_flock_simulation`)
 the codes separate and the encoding is correct, and ε is 2·(2^40 + 2·2^13)·δ. `Covered` can hold
-(`covered_witness`). -/
+(`covered_witness`).
+
+`Deployed.masked_transcript_simulation` includes every delivered message
+through refusal. It adds the probability that all public completions stop. -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -110,6 +113,40 @@ theorem masked_flock_simulation {δ : ℝ≥0∞} (hide : LeafHides leaf saltBit
     have := Nat.sub_le (2 ^ innerDepth (padCount (constraints C s least))) innerQueries
     omega
   exact mul_le_mul_left (mul_le_mul_right (Nat.cast_le.mpr hn) 2) δ
+
+/-- Honest-verifier privacy for both repetitions on the whole-message
+channel. The simulator uses only the statement, public references and
+the verifier's draws. Charge the response error and the probability
+that all attempted completions stop. Empty references give the original
+stop probability. No bound on the simulator's runtime is asserted. -/
+theorem masked_transcript_simulation {δ : ℝ≥0∞} (hide : LeafHides leaf saltBits δ)
+    (s : DecidedStatement D commit) (cov : Covered D commit (constraints C · least) (maskSlot C) s)
+    (coin : Codec F128) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
+    (codecs : Codecs coin numberBits digest digestBits)
+    (draws : PMF (FitCoins (E := F128) (constraints C s least)))
+    (refs : List (FitCoins (E := F128) (constraints C s least)))
+    (a : Opening D (Blind := Bits blindBits)) (rel : Relation D RowOp.eval commit s.toCircuitStatement a) :
+    let S := constraints C s least
+    let sl := maskSlot C s
+    let tapes := PMF.uniformOfFintype (Window F128 S sl saltBits)
+    let log := maskedLog coin numberBits digest digestBits D commit (constraints C · least) (encode C · least)
+      (maskSlot C) lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C node leaf tauLeaf saltBits innerPoint low s a
+    let sim := simulated lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C node leaf tauLeaf saltBits
+      innerPoint low D commit (constraints C · least) (maskSlot C) s
+    let repair := trySuffixes coin numberBits codecs.long codecs.back pinned packing sl refs
+    StatClose (2 * (2 ^ 40 + 2 * 2 ^ 13 : ℕ) * δ + draws.toOuterMeasure {c | (repair c).1.stops packing pinned sl})
+      (draws.bind fun c => (tapes.map (log c)).map (Prod.mk c))
+      (draws.bind fun c => ((sim ((),repair c)).map
+        (renderTranscript coin numberBits digest digestBits pinned packing sl c.1)).map (Prod.mk c)) := by
+  exact transcript_simulation_repair coin numberBits digest digestBits D commit (constraints C · least)
+    (encode C · least) (maskSlot C) lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C node leaf tauLeaf
+    saltBits innerPoint low RowOp.eval s _ _
+    (masked_flock_simulation node leaf tauLeaf saltBits low C least hide s cov) codecs draws _
+    (trySuffixes_preserves coin numberBits codecs.long codecs.back pinned packing (maskSlot C s) refs)
+    (encode_correct C least) cov.2.2.1 cov.2.2.2.1 cov.2.2.2.2
+    (masked_session_answers lagrange skip pinned facts fixed packing packing_facts omega _root_.Flock.Zk.PAD_C
+      node leaf tauLeaf saltBits innerPoint low D commit (constraints C · least) (encode C · least) (maskSlot C))
+    a rel
 
 end Deployed
 

@@ -578,9 +578,19 @@ exists. Exhaustive search can be expensive, and failure rules out only
 this way of simulating the prefix. Finding an efficient replacement
 that succeeds on every stopped run remains open.
 
-Both results inherit the response simulation assumptions, including leaf
-hiding for the existing simulator. Neither covers adaptive challenges,
-timing or partial delivery of one message.
+At the deployed parameters,
+[`Deployed.masked_transcript_simulation`](../../security/Proofs/Constructions/FlockTyped/ZkSimulation.lean)
+bounds the statistical distance for **both repetitions together** by
+
+    2 · (2^40 + 2 · 2^13) · δ + Pr[every attempted completion stops].
+
+Here δ is the assumed hiding error of a salted leaf. Fix a covered
+statement, codecs of the required widths that round-trip, a public list
+of reference draws and any independent distribution on supported verifier
+draws. One simulator works for every valid opening of that statement.
+The view contains the original draws and all whole messages through refusal.
+The theorem leaves the simulator's running time unbounded. It excludes
+adaptive challenges, timing and partial delivery of one message.
 
 Run `bash evidence/flock/lincheck.sh --channel` for both schedules.
 The synthetic replies test transport and parsing only.
