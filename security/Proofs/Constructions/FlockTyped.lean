@@ -310,6 +310,10 @@ public import Proofs.Constructions.FlockTyped.MaskedRecovery
 public import Proofs.Constructions.FlockTyped.MaskedExtract
 public import Proofs.Constructions.FlockTyped.MaskedRecorded
 public import Proofs.Constructions.FlockTyped.MaskedRadius
+public import Proofs.Constructions.FlockTyped.MaskedCosts
+public import Proofs.Constructions.FlockTyped.MaskedCount
+public import Proofs.Constructions.FlockTyped.MaskedTrials
+public import Proofs.Constructions.FlockTyped.RecordedTrials
 public import Proofs.Constructions.FlockTyped.MaskedTerminalTrials
 public import Proofs.Constructions.FlockTyped.OpeningHiddenDecode
 public import Proofs.Constructions.FlockTyped.OpeningHiddenMisses
@@ -558,6 +562,10 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `MaskedRecovery` decodes a circuit opening using only the reruns (`masked_recovery`).
 * `MaskedExtract` reduces failed extraction on a passing session to six errors (`masked_extract`).
 * `MaskedRecorded` verifies acceptance and extraction on the recorded messages (`masked_recorded_iff`, `recordedExtractor_eq`).
+* `MaskedCosts` counts the initial padding, front and link errors on one candidate list (`masked_early_count`).
+* `MaskedCount` combines all six errors at fixed reruns (`masked_count`).
+* `MaskedTrials` averages over reruns and applies the row bound (`masked_trials`).
+* `RecordedTrials` transfers the bound to the executable verifier and recorded extractor (`recorded_trials`).
 * `OpeningAgreement`: disagreement is exactly a missing or conflicting verified row (`verified_rows_iff`).
 * `Counts/Strata`, `Counts/Fibers`, `OpeningQueryBlock`, `OpeningQueryWeight`, `OpeningQueries`: the queries' count at a
   level, at fixed coins before them (`queries_block`, `hits_far`, `next_claim`, `queries_prefix`, `hits_strata_miss`,

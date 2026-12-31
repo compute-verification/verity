@@ -1,0 +1,72 @@
+module
+
+public import Proofs.Constructions.FlockTyped.MaskedRecorded
+public import Proofs.Constructions.FlockTyped.MaskedTrials
+import security.Proofs.Transfer.Finite
+
+/-! Knowledge error on the messages delivered to the executable verifier. -/
+@[expose] public section
+set_option autoImplicit false
+namespace Constructions.FlockTyped.Deployed
+open Verity Verity.Security Rounds Rounds.Execution Common
+open _root_.Flock (F128)
+
+variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
+  {commit : Commitment (Bits blindBits) width} (C : CommitmentCircuit commit)
+  (s : DecidedStatement D commit) (least : Nat)
+
+local notation "setup" => (constraints C · least)
+local notation "shape" => constraints C s least
+
+/-- The pad assignment and later words occur only in the bound.
+The extractor obtains its input from recorded messages alone. -/
+theorem recorded_trials (second : Bool) (σ : Strategy)
+    (d : MaskedSessionResponse (ByteDigest 64) F128 (shape))
+    (shaped : (maskedSessionPhase numberCodec 128 digestCodec 512 (shape)).Shaped d)
+    (large : 25 ≤ (shape).m) (small : (shape).m ≤ 35)
+    (later : Bool × Fin (levelsAt (shape).m - 1) →
+      MaskedSessionCoins F128 (shape) → List (Entry (ByteDigest 64)))
+    (stable : ∀ i a b, sameSessionPrefix i.1 i.2.val a b → later i a = later i b)
+    (pads : LinkPoints F128 (shape) → MaskedCoins F128 (shape) →
+      Fin (padCount (shape)) → F128)
+    (n : ℕ) (pos : 0 < n) (error : ℝ) :
+    let S := shape
+    let cs := everyMaskedSession coinList S
+    let run := maskedRunResponse numberCodec 128 digestCodec 512 D commit setup s σ
+    let pass := fun c m => maskedFlock D commit setup lagrange skip pinned packing omega Flock.Zk.PAD_C
+      sizedNode sizedLeaf sizedTau 1536 innerPoint low s m c = true
+    let lv := fun l => (hiddenSchedule S.m).getD l noLevel
+    let size := fun l => 2 ^ (lv l).lanes + if l = 0 then extraLanes else 0
+    let answers := fun c => maskedEntries low c (run c)
+    let root := fun seed : List (MaskedSessionCoins F128 S) => seed.flatMap answers
+    let rep := if second then 1 else 0
+    let seeds := seqs cs n
+    let trials := Transfer.pairs cs seeds
+    (hits cs (fun c => ∃ i : Bool × Fin (levelsAt S.m - 1),
+      rowDisagrees sizedNode sizedLeaf 1536 (lv (i.2.val + 1)) (2 ^ (lv (i.2.val + 1)).lanes)
+        (i.2.val + 1) (later i c) (laterEntries low i.1 c (run c))) : ℝ) ≤ error * cs.length →
+    (hits trials (fun t => maskedPasses C s least (maskedRecorded C s least σ t.1).2 ∧
+      ¬ ∃ a, (recordedExtractor C s least rep t.2).extract (maskedRecorded C s least σ) = some a ∧
+        Relation D RowOp.eval commit s.toCircuitStatement a) : ℝ) ≤
+      ↑(seeds.length * (hits cs (fun c => ∃ m, run c = some m ∧ pass c m ∧ InvalidPads second pads c m)
+        + maskedAlgebraCost S cs.length)) +
+      ((error + ((2 ^ (lv 0).d : ℕ) : ℝ) / (Real.exp 1 * n)) * trials.length +
+        hits trials (fun t => (findRowCollision sizedNode sizedLeaf 1536 (lv 0) (size 0) 0
+          (root t.2) (answers t.1)).isSome)) := by
+  intro S cs run pass lv size answers root rep seeds trials bound
+  refine le_trans ?_ (masked_trials D RowOp.eval commit setup (decode C · least)
+    (decode_correct C least) s Flock.Zk.PAD_C second sizedNode sizedLeaf sizedTau 1536 innerPoint
+    numberCodec 128 digestCodec 512 σ d shaped large small later stable pads n pos error bound)
+  apply Nat.cast_le.mpr
+  refine hits.mono_mem trials ?_
+  rintro ⟨c, seed⟩ mem ⟨ok, failed⟩
+  have fit := fit_maskedSession (Transfer.pairs_mem.mp mem).1
+  have parsed := (masked_recorded_iff C s least σ c fit).mp ok
+  change (run c).any _ = true at parsed
+  change ¬ ∃ a, (recordedExtractor C s least rep seed).extract (maskedRecorded C s least σ) =
+    some a ∧ Relation D RowOp.eval commit s.toCircuitStatement a at failed
+  rw [recordedExtractor_eq] at failed
+  obtain ⟨m, h, valid⟩ := (Option.any_eq_true _ _).mp parsed
+  exact ⟨m, h, valid, failed⟩
+
+end Constructions.FlockTyped.Deployed

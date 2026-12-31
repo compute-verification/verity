@@ -693,9 +693,35 @@ sessions. For challenges of the prescribed lengths the executable
 verifier passes exactly when parsing succeeds and the mathematical
 verifier passes.
 
-This is a reduction for each individual run. A numerical knowledge
-error still requires combining the counts over the same draws and
-reruns. The list search has no efficiency guarantee.
+### Knowledge error on recorded messages
+
+[The bound](../../../security/Proofs/Constructions/FlockTyped/RecordedTrials.lean)
+fixes a prover strategy and either repetition. Draw one live session
+and $n>0$ independent reruns uniformly, using the same strategy.
+For $N>0$ possible session draws, the probability that the executable
+verifier passes and the recorded extractor fails to return a valid
+circuit opening is at most
+
+$$
+\frac{P+A}{N} + \epsilon_{\rm later} + \frac{2^{d_0}}{e n}
+  + \Pr[\text{root row collision found}].
+$$
+
+* $P$ counts passing sessions with invalid pads for the chosen repetition.
+  The pad assignment can depend on the link points and the other repetition's challenges.
+* $A$ is the sum of the [blinded fold bound](../../../security/Proofs/Constructions/FlockTyped/MaskedSuffixCount.lean)
+  and [initial padding, front and link bounds](../../../security/Proofs/Constructions/FlockTyped/MaskedCosts.lean).
+* $\epsilon_{\rm later}$ bounds the fraction of sessions with a missing or
+  inconsistent later row. Each comparison pool must be fixed by the prefix
+  through its cap. The first level has $2^{d_0}$ row positions.
+
+Lean proves the count before division. [Fixing the reruns](../../../security/Proofs/Constructions/FlockTyped/MaskedCount.lean)
+keeps the recovered word fixed for each root. [Averaging](../../../security/Proofs/Constructions/FlockTyped/MaskedTrials.lean)
+then charges the shared root once. Neither step assumes independence
+between repetitions. The theorem requires a well-shaped default reply,
+used to complete partial histories in the proof. A numerical security
+claim still needs bounds on the pad, later-row and collision terms and
+an evaluation of $A$. The list search has no efficiency guarantee.
 
 ### The final equation
 
