@@ -167,6 +167,9 @@ theorem toK_injective : Function.Injective toK := fun a b h => by
   injection this with h0 h1
   exact Wide.ext h0 h1
 
+/-- K, the numbers of the opening's field over F128, is a domain: it embeds in the model's field. -/
+instance wideDomain : IsDomain (Wide F128) := Function.Injective.isDomain toK toK_injective
+
 theorem toK_ofE (e : F128) : toK (Wide.ofE e) = FlockLevel3.embed (fOf e) := gOf_ofF e
 
 theorem toK_smul (a : Wide F128) (s : F128) : toK (a * s) = toK a * FlockLevel3.embed (fOf s) := by

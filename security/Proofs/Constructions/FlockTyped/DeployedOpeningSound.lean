@@ -26,9 +26,6 @@ open _root_.Flock (F128)
 /-- The constraints of a circuit statement (`Deployed.constraints` is a deployed statement's). -/
 local notation "circuitOf" => Constructions.FlockTyped.constraints
 
-/-- K, the numbers of the opening's field over F128, is a domain: it embeds in the model's field. -/
-instance wideDomain : IsDomain (Wide F128) := Function.Injective.isDomain toK toK_injective
-
 /-- The lane coins' fold count at the deployed draws: `lanesFold`'s at level l. -/
 noncomputable def lanesBound (S : Constraints) (l : Nat) : Nat :=
   (2 ^ (levelOf S.m l).lanes - 1) * ⌊(modelLevel (levelOf S.m l)).mcaA⌋₊ *

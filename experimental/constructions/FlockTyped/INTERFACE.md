@@ -309,5 +309,19 @@ together cost at most (2ⁿ + 1)·a/Q for n positive lane rounds. Here a
 is the bound on exceptional multipliers for a single pair of words in
 the padded code and Q is the number of distinct challenges. There are
 2ⁿ − 1 internal nodes in the fold and two extra lanes. The same file
-bounds the list by the padded code's list bound. It remains to combine
-these estimates over the candidates with the claims at the later levels.
+bounds the list by the padded code's list bound.
+
+[The combined first-fold theorem](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenBound.lean)
+starts with a claim wrong for **every** candidate on that list. Write L
+for the list bound. The chance that the hand-over holds and the blinded
+sum is correct for **some** nearby next table is at most
+
+    ((2ⁿ + 1)·a + L·(2n + 1)) / Q.
+
+Only the second term pays for the list. Decoding fails on a set of
+challenges determined by the committed rows, shared by all candidates.
+The prover can choose a different next table and different padding for
+each draw. [The equality of inner products](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenCandidate.lean)
+only uses entries in the level. The first-fold bound assumes fixed rows,
+fixed pads and the masked phase's order. It still needs to be combined
+with the initial sampling, subsequent levels and session extraction.
