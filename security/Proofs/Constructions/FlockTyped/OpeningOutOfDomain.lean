@@ -2,7 +2,7 @@ import Proofs.Constructions.FlockTyped.OpeningSamplesRun
 
 /-! `OutOfDomain` at any prover's run of the conversation (`outOfDomain`): with level l's sample coins a block beside
 the rest (`Splits`, `setSamples`), the claim after the lanes, the lanes' weight and the words of level l and the next
-are fixed by the rest, each sample value by the sample coins before it (`sampleMsg_causal`), and the tables near either
+are fixed by the rest, each sample value by the sample coins before it (`sampleMsg_order`), and the tables near either
 word are lists of at most `L l` and `L (l + 1)` (`near_list`, from `ListSize`); so the samples' count
 (`samples_count`) bounds it. -/
 set_option autoImplicit false
@@ -118,9 +118,9 @@ theorem outOfDomain [CharP E 2] (rad L : Nat → Nat) (elements : List E) (nodup
     rw [h, ← hcols]
   let e := elements.headD 0
   let pk := fun (z₀ : Fin n → E) (β₀ : E) (z₁ : Fin n → E) (β₁ : E) => [(List.ofFn z₀, β₀), (List.ofFn z₁, β₁)]
-  let Y₀ := fun z₀ => (⟨(sampleMsg coin numberBits D commit constraints s σ w c₀ l p (pk z₀ e z₀ e) 0).1,
+  let Y₀ := fun z₀ => (⟨(sampleMsg coin numberBits digest digestBits D commit constraints s σ w c₀ l p (pk z₀ e z₀ e) 0).1,
     Sent.zero E⟩ : Wide E)
-  let Y₁ := fun z₀ β₀ z₁ => (⟨(sampleMsg coin numberBits D commit constraints s σ w c₀ l p (pk z₀ β₀ z₁ e) 1).1,
+  let Y₁ := fun z₀ β₀ z₁ => (⟨(sampleMsg coin numberBits digest digestBits D commit constraints s σ w c₀ l p (pk z₀ β₀ z₁ e) 1).1,
     Sent.zero E⟩ : Wide E)
   refine (samples_count elements nodup n (W.rounds true q).1 hV A Y₀ Y₁
     (G.map fun g => splitOf (foldedAt W q g).word) H (fun g' hg' => ?_) _ (fun z₀ β₀ z₁ β₁ hmem ev => ?_)).trans ?_
@@ -180,38 +180,16 @@ theorem outOfDomain [CharP E 2] (rad L : Nat → Nat) (elements : List E) (nodup
       · beta_reduce
         rw [word_coinsBefore coin numberBits _ w l (Nat.one_le_iff_ne_zero.mpr h0) c c₁
           (lanes_coinsBefore coin numberBits _ w l hl.le c c₁ P F Ffit fc fc₁ hz hli hr hpt hbt hfo)]
-    have dr : ∀ (a b : Fin n → E) (x y : E), sampleDrawsOf coin numberBits (pk a x b y) =
-        [(Format.count (Format.number coin numberBits) n).write (List.ofFn a), (Format.number coin numberBits).write x,
-          (Format.count (Format.number coin numberBits) n).write (List.ofFn b),
-          (Format.number coin numberBits).write y] :=
-      fun a b x y => by simp [sampleDrawsOf, pk]
-    have causal : ∀ k (hk : k < 2) (ss ss' : List (List E × E)) (f : (setSamples (constraints s) l p ss).opening.Fit
-        (constraints s)) (f' : (setSamples (constraints s) l p ss').opening.Fit (constraints s))
-        (ls : 1 + 2 * k ≤ (sampleDrawsOf coin numberBits ss).length)
-        (ls' : 1 + 2 * k ≤ (sampleDrawsOf coin numberBits ss').length)
-        (same : (sampleDrawsOf coin numberBits ss).take (1 + 2 * k) =
-          (sampleDrawsOf coin numberBits ss').take (1 + 2 * k)),
-        sampleMsg coin numberBits D commit constraints s σ w c₀ l p ss k =
-          sampleMsg coin numberBits D commit constraints s σ w c₀ l p ss' k :=
-      fun k hk ss ss' f f' ls ls' same => sampleMsg_order coin numberBits D commit constraints s σ w l p hl k hk _ _
-        ((put_points _ _ _).trans (put_points _ _ _).symm)
-        (fun h => (put_first _ _ _ h).trans (put_first _ _ _ h).symm)
-        (fun h => by rw [samplesCoins, put_first _ _ _ h]; exact fit₀ h) ss ss' (put_rep _ _ _) (put_rep _ _ _) f f'
-        ls ls' same
-    have y₀ := causal 0 (by omega) (pk z₀ β₀ z₁ β₁) (pk z₀ e z₀ e) fs fs₀ (by simp [dr]) (by simp [dr])
-      (by simp [dr])
-    have y₁ := causal 1 (by omega) (pk z₀ β₀ z₁ β₁) (pk z₀ β₀ z₁ e) fs fs₁ (by simp [dr]) (by simp [dr])
-      (by simp [dr])
-    obtain ⟨r₀, len₂⟩ := sampleMsg_response coin numberBits digest digestBits D commit constraints s σ w c₀ l p hl 0
-      (by omega) fit₀ _ fs (by simp [sampleDrawsOf]) c ag m hm
-    obtain ⟨r₁, -⟩ := sampleMsg_response coin numberBits digest digestBits D commit constraints s σ w c₀ l p hl 1
-      (by omega) fit₀ _ fs (by simp [sampleDrawsOf]) c ag m hm
+    have two := (foldShaped_at (openingAt_reads coin numberBits digest digestBits D commit constraints s σ w c m hm ▸
+      openingAt_shaped ..) (by simpa [lastIndex, length_schedule] using hl)).2
+    have r := fun k hk ss fs before point => sampleMsg_response coin numberBits digest digestBits D commit constraints s σ
+      w c₀ l p hl k hk fit₀ ss (pk z₀ β₀ z₁ β₁) fs (fitq _ hmem) before point c ag m hm
     have sm : (foldMessagesAt (m.rep w).opening l).samples =
-        [sampleMsg coin numberBits D commit constraints s σ w c₀ l p (pk z₀ e z₀ e) 0,
-          sampleMsg coin numberBits D commit constraints s σ w c₀ l p (pk z₀ β₀ z₁ e) 1] := by
-      rw [← y₀, ← y₁, r₀, r₁]
-      rcases h : (foldMessagesAt (m.rep w).opening l).samples with _ | ⟨a, _ | ⟨b, _ | ⟨_, _⟩⟩⟩ <;>
-        simp_all
+        [sampleMsg coin numberBits digest digestBits D commit constraints s σ w c₀ l p (pk z₀ e z₀ e) 0,
+          sampleMsg coin numberBits digest digestBits D commit constraints s σ w c₀ l p (pk z₀ β₀ z₁ e) 1] := by
+      rw [r 0 (by omega) _ fs₀ rfl rfl, r 1 (by omega) _ fs₁ rfl rfl]
+      obtain ⟨a, b, h⟩ := List.length_eq_two.mp two
+      rw [h]; rfl
     have sc : (foldCoinsAt (c.rep w).opening l).samples = pk z₀ β₀ z₁ β₁ := by
       rw [rep, foldCoinsAt_setSamples _ l p _ hlt]
     have cs : claimSampled packing low (constraints s)

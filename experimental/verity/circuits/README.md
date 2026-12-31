@@ -4,7 +4,7 @@ A [circuit description](Description.lean) lists gates in dependency order. A gat
 
 [Programs](../README.md#writing-a-program) describe computation before the inputs are known. For a closed bit program `F`, `F.execute x` returns a circuit and its trace. The circuit records the tested wires and the output wires, preserving order and repetition. The trace assigns their values.
 
-[Unroll one path](ProgramCode.lean) with `F.unroll a`. Supply a bit for each reached test. For a branch-free description, `F.unroll []` recovers the same circuit for every complete input. Both execution and unrolling use `runWith` and retain the gates computing each condition. [The correspondence theorem](../../security/Proofs/Unroll.lean) specifies exactly when a candidate pair represents execution on a given input.
+[Unroll one path](ProgramCode.lean) with `F.unroll a`. Supply one bit for each reached test. On success the result pairs the circuit with a partial trace assigning exactly the tested wires. A repeated test consumes another bit and must agree with the first. A branch-free program needs no advice and leaves every wire unassigned. Both traversals use `runWith`. [The correspondence theorem](../../security/Proofs/Unroll.lean) gives both directions, including the case where unrolling succeeds but no valid trace exists.
 
 [Program descriptions](ProgramCode.lean) encode NANDs, input and output ports, conditionals and scans. They name wires and reusable bodies. The [circuit codec](Codec.lean) below encodes the resulting gates explicitly.
 
@@ -13,6 +13,14 @@ A [circuit description](Description.lean) lists gates in dependency order. A gat
 [Append](Growth.lean) grows a circuit and keeps all earlier outputs. [Compose](Composition.lean) uses the same wiring and exposes only the second circuit’s outputs. Either can use the same gate several times. The first inputs of the second circuit are wired directly to the chosen gates of the first. Its other inputs remain available, for example for private randomness.
 
 For a circuit and a requested output vector, `Satisfiable` asks whether any input produces that vector. `compose_iff` proves that a composed circuit is satisfiable exactly when both circuits have evaluations agreeing on every shared wire and the second produces the requested vector. The construction must fix the wiring and requested outputs. Privacy of the proof transcript is a separate property.
+
+## Reached annotations
+
+An annotation records a call even when its body only forwards wires. The circuit lists calls in entry order. Each carries a numeric tag, a path, a half-open gate range and ordered input and output bindings. Repeated inputs, unused arguments and forwarded results survive. Recording a boundary adds no gate, test or output bit.
+
+For a typed graph, `Program.recordAnnotations tag p` uses the interface order of each annotation. Choose stable tag codes. The [matrix example](../../evidence/Foundations.lean) compares paths and bindings with the static index across nested scans. For a binary description, `.annotate tag body args k` runs the referenced definition with those arguments and appends its results to the scope of `k`. The branch and scan [examples](../../security/Proofs/Examples/Scan.lean) check repeated names, aliases, empty ranges and the zero-iteration case.
+
+Calls describe the executed program. Proofs can select a different set of gates through the parts tree.
 
 ## How a path gets its meaning
 
@@ -30,11 +38,13 @@ For consecutive groups of $w$ operations, child $k$ of parent $b$ is exactly ope
 
 ## Moving a declaration between languages
 
-[CircuitCodec](Codec.lean) writes a description directly as compact UTF-8 JSON with no whitespace. A circuit without branch tests uses `[1,gates,outputs,parts]`. A circuit with tests uses `[2,gates,outputs,parts,tests]`, where `tests` is a nonempty list of wire indices in test order. Positions start at zero. An input gate is `null`. An operation is `[code,sources]`, with each source strictly earlier than the gate. The construction fixes the numeric codes and valid arities. Renaming Lean declarations leaves the encoding unchanged.
+[CircuitCodec](Codec.lean) writes a description directly as compact UTF-8 JSON with no whitespace. Circuits without calls use `[1,gates,outputs,parts]` when there are no tests. With tests they use `[2,gates,outputs,parts,tests]`, where `tests` is a nonempty list of wire indices in test order. Positions start at zero. An input gate is `null`. An operation is `[code,sources]`, with each source strictly earlier than the gate. The construction fixes the numeric codes and valid arities. Renaming Lean declarations leaves the encoding unchanged.
+
+Circuits with calls use `[3,gates,outputs,parts,tests,calls]`. Each entry is `[tag,path,start,stop,inputs,outputs]`. The decoder checks ranges and wire addresses. Establish correspondence with the source by unrolling the program. An arbitrary declaration can supply its own labels.
 
 The parts tree uses `null` for an empty position, `[operations,outputs]` for a leaf and `[children]` for a group. Each list contains gate IDs. The decoder checks addresses and canonical bytes. The protocol must still check which operations and wires those addresses name.
 
-Both encodings expand every gate and leaf. A compiled graph now includes its operation paths, so its bytes and digest can differ from a previously compiled description with empty parts. Old descriptions keep the paths recorded in their bytes. Regenerate dependent commitments when changing a declaration.
+All three encodings expand every gate and leaf. Descriptions without calls retain their original bytes. Adding annotations changes the declaration and its commitment.
 
 The [simulated vLLM example](../../evidence/vllm/epoch.py) exports four steps of the toy attention computation. The operation codes are 1 for a rotation table read, 2 for a cache copy and 3 for the toy attention sum. The latter takes a query and one or two cache words and adds the query to the first cache word modulo 65536. Each root call retains its node position. Lean [derives the replay requests](../../evidence/vllm/Run.lean) from this declaration before reading values. The example covers the declared slice only. It supplies no evidence about unrelated kernels or the origin of the input table.
 

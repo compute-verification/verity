@@ -147,16 +147,13 @@ local notation "respond" => response coin numberBits digest digestBits D commit 
 local notation "beforeCap" => fun (w : Fin 2) (l : Nat) (c : SessionCoins E (constraints s)) =>
   coinsBefore coin numberBits c (closeMove (constraints s) numberBits w (l - 1))
 
-omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] [DecidableEq Digest] in
+omit [Add E] [Mul E] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] [DecidableEq Digest] in
 /-- A response read has the schedule's many folds below the last. -/
 theorem response_folds (σ : Strategy) (c : SessionCoins E (constraints s)) (m : SessionResponse Digest E E (constraints s))
     (hm : response coin numberBits digest digestBits D commit constraints s σ c = some m) (w : Fin 2) :
     (m.rep w).opening.folds.length = (schedule (constraints s).m).length - 1 := by
-  obtain ⟨sends, hall, len, -⟩ := response_reads coin numberBits digest digestBits D commit constraints s σ c m hm
-  obtain ⟨rest, ho⟩ := readSession_opening coin numberBits digest digestBits _ sends m hall len w
-  have := (readOpening_head coin numberBits digest digestBits _ 0 (by have := levelsAt_ge (constraints s).m; omega)
-    _ _ _ ho).2
-  rw [this, length_schedule]
+  rw [← openingAt_reads coin numberBits digest digestBits D commit constraints s σ w c m hm, length_schedule]
+  exact (openingAt_shaped coin numberBits digest digestBits D commit constraints s σ w c).1
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
 /-- A session's repetitions are of the coins it pairs. -/

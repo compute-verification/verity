@@ -3,7 +3,7 @@ import constructions.FlockTyped.Turns
 /-! A conversation's run against any prover, on Common's chain: its first t + 1 messages read only the draws among its
 first t + 1 moves (`order_law`); a prover's move carries its message after those before it
 (`split_sendsIn`); and a reader of messages reads a fixed number of them (`Takes`), each value from its message
-(`vectorM_drop`). -/
+(`next_drop`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds Rounds.Execution Common
@@ -267,30 +267,6 @@ theorem next_drop {f : Format X} {ms : List Message} {p : Nat} {x : X} {rest : L
   · have := congrArg (·[0]?) e
     simp only [List.getElem?_drop, Nat.add_zero, List.getElem?_cons_zero] at this
     rw [this]; exact d
-
-/-- **n values read one a message from message p** are their messages', the rest after them. -/
-theorem vectorM_drop (f : Format X) (ms : List Message) : ∀ (n p : Nat) (v : Fin n → X) (rest : List Message),
-    vectorM (Replies.next f) n (ms.drop p) = some (v, rest) →
-      rest = ms.drop (p + n) ∧ ∀ i : Fin n, (ms[p + i.val]?).bind f.codec.decode = some (v i)
-  | 0, p, v, rest, h => by
-    obtain ⟨-, rfl⟩ := pure_reads (by simpa [vectorM] using h)
-    exact ⟨rfl, fun i => i.elim0⟩
-  | n + 1, p, v, rest, h => by
-    rw [vectorM] at h
-    obtain ⟨x, ms', e₁, e₂⟩ := bind_reads h
-    obtain ⟨xs, ms'', e₃, e₄⟩ := bind_reads e₂
-    obtain ⟨hv, rfl⟩ := pure_reads e₄
-    subst hv
-    obtain ⟨rfl, d⟩ := next_drop e₁
-    obtain ⟨rfl, ih⟩ := vectorM_drop f ms n (p + 1) xs ms'' e₃
-    refine ⟨by rw [Nat.add_assoc, Nat.add_comm 1 n], fun i => ?_⟩
-    cases i using Fin.cases with
-    | zero =>
-      change _ = some x
-      simpa using d
-    | succ i =>
-      change _ = some (xs i)
-      simpa [Nat.add_assoc, Nat.add_comm 1] using ih i
 
 end readers
 

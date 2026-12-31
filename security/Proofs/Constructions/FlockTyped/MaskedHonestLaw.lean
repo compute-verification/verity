@@ -51,7 +51,7 @@ theorem masked_honest_law : MaskedHonestLaw coin numberBits digest digestBits D 
   have hm : (msgs c).length = sendCount ts :=
     length_maskedSessionMessages coin numberBits digest digestBits lagrange skip pinned packing ω padding node leaf
       tauLeaf saltBits point low D commit constraints encode slot s a tape c fit
-  have widths := maskedSessionDraws_widths coin numberBits long (constraints s) c fit
+  have widths := maskedSessionDraws_widths coin numberBits long back (constraints s) c fit
   have hd : ds.length = drawCount ts := by rw [← length_drawWidths, ← widths, List.length_map]
   let F := fun (k : Nat) (xs : List Message) =>
     let c := completeMaskedCoins coin numberBits (constraints s) (split ts xs.tail).2.flatten

@@ -21,13 +21,6 @@ theorem shape_closeSend (m j : Nat) (hj : j < levelsAt m - 1) :
   obtain ⟨rest, shape⟩ := shape_close numberBits m j hj
   exact ⟨(foldTurns m j numberBits).tail ++ rest, by rw [shape]; simp [foldTurns, closeTurns]⟩
 
-theorem sends_closeBefore (m j : Nat) :
-    sendsIn (closeBefore numberBits m j) (closeBefore numberBits m j).length = foldAt m j + (lanesAt m j - 1) := by
-  have sl := sends_lanesBefore numberBits m j
-  have st := sends_laneTurns numberBits m j
-  simp only [sendsIn, List.take_length, sendCount] at sl st ⊢
-  rw [closeBefore, List.countP_append, sl, st]
-
 end turns
 
 section cap
@@ -36,21 +29,27 @@ local notation "num" => Format.number coin numberBits
 local notation "closeFormat" => Format.pair (Format.list (Format.said (Format.number coin numberBits)))
   (Format.list (Format.fixed digest digestBits))
 
-omit [OfNat E 0] in
-/-- **A level's cap is read from its close**, the message after its first `lanesAt − 1`. -/
-theorem readFold_cap (m l : Nat) (ms rest : List Message) (f : Fold Digest E)
-    (h : readFold coin numberBits digest digestBits m l ms = some (f, rest)) :
-    ∃ tail, (ms[lanesAt m l - 1]?).bind (closeFormat).codec.decode = some (tail, f.cap) := by
-  unfold readFold at h
-  obtain ⟨head, ms₁, e₁, h₁⟩ := bind_reads h
-  obtain ⟨tc, ms₂, e₂, h₂⟩ := bind_reads h₁
-  obtain ⟨_, ms₃, -, h₃⟩ := bind_reads h₂
-  obtain ⟨_, ms₄, -, h₄⟩ := bind_reads h₃
-  obtain ⟨_, ms₅, -, h₅⟩ := bind_reads h₄
-  obtain ⟨rfl, -⟩ := pure_reads h₅
-  obtain ⟨rfl, -⟩ := listM_drop (num).said ms _ 0 head ms₁ (by simpa using e₁)
-  obtain ⟨-, d⟩ := next_drop (p := 0 + (lanesAt m l - 1)) e₂
-  exact ⟨tc.1, by simpa using d⟩
+/-- A level's cap, filled: from its close, the message after its first `lanesAt − 1`. -/
+theorem fill_cap (m l : Nat) (hl : l < levelsAt m - 1) (get : Nat → Option Message) :
+    (((openingPhase coin numberBits digest digestBits m).fill (zeroOpening m) get : OpeningResponse Digest E).folds.getD l
+      ⟨[], [], [], (0, 0)⟩).cap =
+      (((get (sendCount (closeBefore numberBits m l))).bind (closeFormat).codec.decode).getD ([], [])).2 := by
+  have before : sendCount (closeBefore numberBits m l) = 2 + (((List.range (levelsAt m - 1)).take l).map fun l =>
+      sendCount (foldPhase coin numberBits digest digestBits m l).turns).sum + (lanesAt m l - 1) := by
+    rw [closeBefore, sendCount_append, sendCount_laneTurns, lanesBefore, sendCount_append, sendCount_flatMap,
+      List.take_range, Nat.min_eq_left hl.le]
+    rfl
+  have lanes : sendCount (lanesPhase coin numberBits (lanesAt m l)).turns = lanesAt m l - 1 := by
+    simp [phase, sendCount_draw, sendCount_rounds]
+  have hx : (List.range (levelsAt m - 1))[l]? = some l := by simp [hl]
+  have hz : (zeroOpening m : OpeningResponse Digest E).folds[l]? = some ⟨List.replicate (lanesAt m l - 1) (⟨0, 0⟩, ⟨0, 0⟩),
+      [], List.replicate 2 (0, (⟨0, 0⟩, ⟨0, 0⟩)), (⟨0, 0⟩, ⟨0, 0⟩)⟩ := by simp [zeroOpening, hl]
+  simp only [openingPhase, Phase.fill]
+  rw [List.getD_eq_getElem?_getD, Phase.fillList_get _ _ _ _ _ l hx hz, Option.getD_some, before]
+  generalize (List.map (fun l => sendCount (foldPhase coin numberBits digest digestBits m l).turns) _).sum = N
+  simp only [foldPhase, Phase.fill, lanes]
+  simp [Phase.turns, Phase.onto, sendCount, Move.isDraw]
+  congr 4; omega
 
 end cap
 
@@ -70,18 +69,10 @@ theorem cap_read (w : Fin 2) (j : Nat) (hj : j < levelsAt (constraints s).m - 1)
     (hm : response coin numberBits digest digestBits D commit constraints s σ c = some m) :
     (readAt (closeFormat) ([], []) (closeMove (constraints s) numberBits w j) (run c)).2 =
       ((m.rep w).opening.folds.getD j ⟨[], [], [], (0, 0)⟩).cap := by
-  obtain ⟨sends, hall, len, hs⟩ := response_reads coin numberBits digest digestBits D commit constraints s σ c m hm
   obtain ⟨Ys, shape⟩ := shape_closeSend numberBits _ j hj
-  obtain ⟨slot, hj'⟩ := opening_move numberBits (constraints s) w _ Ys shape
-  obtain ⟨rest, ho⟩ := readSession_opening coin numberBits digest digestBits _ sends m hall len w
-  obtain ⟨folds, -⟩ := readOpening_lanes coin numberBits digest digestBits _ _ _ _ ho
-  obtain ⟨rest', ef⟩ := folds j hj
-  obtain ⟨tail, hc⟩ := readFold_cap coin numberBits digest digestBits _ j _ _ _ ef
-  rw [closeMove_eq]
-  unfold readAt
-  rw [hs _ slot, hj', sends_closeBefore]
-  simp only [List.drop_drop, List.getElem?_drop, Nat.add_assoc] at hc ⊢
-  rw [hc]
+  obtain ⟨get, e, at_⟩ := openingAt_fill coin numberBits digest digestBits D commit constraints s σ w c
+  rw [← openingAt_reads coin numberBits digest digestBits D commit constraints s σ w c m hm, e,
+    fill_cap coin numberBits digest digestBits _ j hj, at_ _ _ shape, closeMove_eq]
   rfl
 
 /-- **Level j + 1's cap is fixed by the coins before level j's close**, for any prover: at two coins that agree
@@ -94,8 +85,9 @@ theorem cap_fixed (w : Fin 2) (j : Nat) (hj : j < levelsAt (constraints s).m - 1
     (hm' : response coin numberBits digest digestBits D commit constraints s σ c' = some m') :
     ((m.rep w).opening.folds.getD j ⟨[], [], [], (0, 0)⟩).cap = ((m'.rep w).opening.folds.getD j ⟨[], [], [], (0, 0)⟩).cap := by
   obtain ⟨Ys, shape⟩ := shape_closeSend numberBits _ j hj
-  obtain ⟨slot, -⟩ := opening_move numberBits (constraints s) w _ Ys shape
-  rw [← closeMove_eq] at slot
+  obtain ⟨P, Q, eq, len, -⟩ := session_rep numberBits (constraints s) w
+  have slot : (sessionTurns (constraints s) numberBits)[closeMove (constraints s) numberBits w j]? = some .send := by
+    rw [closeMove_eq, ← len, eq, repetitionTurns, shape]; simp [Nat.add_assoc]
   set T := closeMove (constraints s) numberBits w j
   have send : drawsIn (sessionTurns (constraints s) numberBits) (T + 1) = drawsIn (sessionTurns (constraints s) numberBits) T := by
     unfold drawsIn

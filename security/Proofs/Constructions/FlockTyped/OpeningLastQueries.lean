@@ -3,151 +3,11 @@ import Proofs.Constructions.FlockTyped.OpeningQueryOrder
 /-! The last level's queries' count (`lastQueries_sound`, the skeleton's `LastQueries`): the coins split into the last
 query block and the rest (`Splits`); at each choice of the rest, the claim after the last lanes, the weight, the last
 level's word and the last word the event reads are the same on every block (`LastOrder`), so the event at each block is
-`lastQueries_prefix`'s at them. At any prover's run of the conversation the whole opening's messages are read before the
-last queries (`fixed_readOpening`, `opening_fixed`), so `LastOrder` holds there (`last_order`). -/
+`lastQueries_prefix`'s at them. At any prover's run of the conversation the whole opening's messages follow the coins before the
+last queries (`opening_follows_eq`), so `LastOrder` holds there (`last_order`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Rounds Rounds.Execution Common
-
-section moves
-variable (numberBits : Nat)
-
-/-- The opening's moves before the last level's queries: before its lanes, its lanes, and the message with its last
-    lane's and the last word. -/
-def lastBefore (m bits : Nat) : List Move := closeBefore bits m (levelsAt m - 1) ++ [.send]
-
-/-- **The move of repetition w's last queries**: its last query coins are the draws there. -/
-def lastMove (S : Constraints) (bits w : Nat) : Nat :=
-  repetitionMove S bits w + (frontTurns S bits).length + (lastBefore S.m bits).length
-
-theorem shape_last (m bits : Nat) : openingTurns m bits = lastBefore m bits ++ (lastTurns m bits).drop 1 := by
-  simp [openingTurns, lastBefore, closeBefore, lanesBefore, lastTurns]
-
-/-- The opening's messages before the last queries: all of them. -/
-theorem sends_lastBefore (m : Nat) :
-    sendsIn (lastBefore m numberBits) (lastBefore m numberBits).length =
-      foldAt m (levelsAt m - 1) + lanesAt m (levelsAt m - 1) := by
-  have lb := sends_lanesBefore numberBits m (levelsAt m - 1)
-  have ln := sends_laneTurns numberBits m (levelsAt m - 1)
-  have := lanesAt_pos m (levelsAt m - 1)
-  simp only [sendsIn, List.take_length] at lb ⊢
-  simp only [sendCount] at ln
-  rw [lastBefore, closeBefore, List.countP_append, List.countP_append, lb, ln]
-  simp [Move.isDraw]
-  omega
-
-/-- Level j's close, below the last level, comes before the last queries. -/
-theorem closeMove_le_last (S : Constraints) (w : Fin 2) (j : Nat) (hj : j < levelsAt S.m - 1) :
-    closeMove S numberBits w j ≤ lastMove S numberBits w := by
-  have h := closeMove_le numberBits S w j j le_rfl
-  have q : queryMove S numberBits w j ≤ lanesMove S numberBits w (j + 1) := by
-    have := List.length_take_le' 7 (foldTurns S.m j numberBits)
-    simp only [queryMove, lanesMove, queryBefore, closeBefore, lanesBefore, List.range_succ, List.flatMap_append,
-      List.flatMap_cons, List.flatMap_nil, List.append_nil, List.length_append]
-    omega
-  have mono := lanesMove_mono numberBits S w (show j + 1 ≤ levelsAt S.m - 1 by omega)
-  have last : lanesMove S numberBits w (levelsAt S.m - 1) ≤ lastMove S numberBits w := by
-    simp only [lanesMove, lastMove, lastBefore, closeBefore, List.length_append]; omega
-  omega
-
-end moves
-
-section coins
-variable {E : Type} [OfNat E 0] (coin : Codec E) (numberBits : Nat)
-
-omit [OfNat E 0] in
-/-- **The coins before the last queries**: two coins that agree on the link points, the repetitions' before, and on
-    repetition w's front coins, its opening's point and batch, its levels' coins and its last lane coins, agree before
-    its last queries. Of the draws: repetition w's opening coins, and at w = 1 the first repetition's, have the
-    schedule's lengths. -/
-theorem last_coinsBefore (S : Constraints) (w : Fin 2) (c c' : SessionCoins E S)
-    (pts : c.points = c'.points) (first : w = 1 → c.first = c'.first) (fit : w = 1 → c.first.opening.Fit S)
-    (fitW : (c.rep w).opening.Fit S) (fitW' : (c'.rep w).opening.Fit S)
-    (hz : (c.rep w).zerocheck = (c'.rep w).zerocheck) (hlc : (c.rep w).lincheck = (c'.rep w).lincheck)
-    (hr : (c.rep w).ringSwitch = (c'.rep w).ringSwitch) (point : (c.rep w).opening.point = (c'.rep w).opening.point)
-    (batch : (c.rep w).opening.batch = (c'.rep w).opening.batch)
-    (folds : (c.rep w).opening.folds = (c'.rep w).opening.folds)
-    (lane : (c.rep w).opening.rounds = (c'.rep w).opening.rounds) :
-    coinsBefore coin numberBits c (lastMove S numberBits w) =
-      coinsBefore coin numberBits c' (lastMove S numberBits w) := by
-  refine opening_coinsBefore coin numberBits S w _ _ (shape_last S.m numberBits) c c' pts first fit fitW fitW'
-    (by simp only [frontDraws, hz, hlc, hr]) ?_
-  have len : ∀ oc : OpeningCoins E, oc.Fit S → drawCount (lastBefore S.m numberBits) =
-      ([(Format.count (Format.number coin numberBits) oc.point.length).write oc.point,
-        (Format.number coin numberBits).write oc.batch] ++ oc.folds.flatMap (foldDraws coin numberBits) ++
-        oc.rounds.map (Format.number coin numberBits).wide.write).length := fun oc h => by
-    have lane : drawCount (laneTurns S.m (levelsAt S.m - 1) numberBits) = lanesAt S.m (levelsAt S.m - 1) := by
-      simp only [laneTurns]
-      rw [show (Move.draw (2 * numberBits) :: rounds (lanesAt S.m (levelsAt S.m - 1) - 1) (2 * numberBits)) =
-        [Move.draw (2 * numberBits)] ++ rounds (lanesAt S.m (levelsAt S.m - 1) - 1) (2 * numberBits) from rfl,
-        drawCount_append, drawCount_rounds]
-      have := lanesAt_pos S.m (levelsAt S.m - 1)
-      simp [drawCount, Move.isDraw]; omega
-    have four : lanesAt S.m (levelsAt S.m - 1) = 4 := by
-      have : levelsAt S.m - 1 ≠ 0 := by unfold levelsAt; split_ifs <;> omega
-      simp [lanesAt, levelAt, this]
-    have send : drawCount [Move.send] = 0 := by simp [drawCount, Move.isDraw]
-    rw [lastBefore, closeBefore, drawCount_append, drawCount_append, lane, send, drawCount_lanesBefore, four,
-      List.length_append, List.length_append, length_foldsDraws, folds_lengths S oc h, List.length_map, h.2.2.2.1]
-    simp
-  rw [openingDraws, openingDraws, len _ fitW, point, batch, folds, lane, List.take_left, List.take_left]
-
-end coins
-
-section sampled
-variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
-
-/-- The opening's messages, read: a reader of fixed length. -/
-theorem fixed_readOpening (m : Nat) :
-    Fixed (readOpening coin numberBits digest digestBits m : Replies (OpeningResponse Digest E))
-      (foldAt m (levelsAt m - 1) + lanesAt m (levelsAt m - 1)) := by
-  have h : Fixed (readOpening coin numberBits digest digestBits m : Replies (OpeningResponse Digest E))
-      (1 + (1 + (((List.range (levelsAt m - 1)).map (foldSends m)).sum +
-        ((lanesAt m (levelsAt m - 1) - 1) * 1 + (1 + 0))))) := by
-    unfold readOpening
-    refine fixed_bind (fixed_next _) fun _ => fixed_bind (fixed_next _) fun _ => ?_
-    refine fixed_bind (fixed_mapM _ _ (fixed_readFold coin numberBits digest digestBits m) _) fun _ => ?_
-    refine fixed_bind (fixed_listM (fixed_next _) _) fun _ => fixed_bind (fixed_next _) fun tw => ?_
-    rcases tw with ⟨tail, word⟩
-    exact fixed_pure _
-  have := lanesAt_pos m (levelsAt m - 1)
-  rw [foldAt]
-  convert h using 1
-  omega
-
-end sampled
-
-section run
-variable {E Digest : Type} [OfNat E 0] (coin : Codec E) (numberBits : Nat) (digest : Codec Digest)
-  (digestBits : Nat) {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
-  (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
-  (s : DecidedStatement D commit) (σ : Strategy)
-
-omit [OfNat E 0] in
-/-- **Any prover's opening messages are fixed by the coins before the last queries**: at two coins that agree before
-    repetition w's last queries, the responses, where they read, have the same opening messages. -/
-theorem opening_fixed (w : Fin 2) (c c' : SessionCoins E (constraints s))
-    (same : coinsBefore coin numberBits c (lastMove (constraints s) numberBits w) =
-      coinsBefore coin numberBits c' (lastMove (constraints s) numberBits w))
-    (m m' : SessionResponse Digest E E (constraints s))
-    (hm : response coin numberBits digest digestBits D commit constraints s σ c = some m)
-    (hm' : response coin numberBits digest digestBits D commit constraints s σ c' = some m') :
-    (m.rep w).opening = (m'.rep w).opening := by
-  obtain ⟨sends, hall, len, hs⟩ := response_reads coin numberBits digest digestBits D commit constraints s σ c m hm
-  obtain ⟨sends', hall', len', hs'⟩ := response_reads coin numberBits digest digestBits D commit constraints s σ c'
-    m' hm'
-  have pre := sends_take _ _ _ sends sends' _ (messages_of_coinsBefore coin numberBits _ σ c c' _ same) hs hs'
-  rw [lastMove, opening_sends numberBits _ w _ _ (shape_last _ numberBits), sends_lastBefore] at pre
-  obtain ⟨_, e⟩ := readSession_opening coin numberBits digest digestBits _ sends m hall len w
-  obtain ⟨_, e'⟩ := readSession_opening coin numberBits digest digestBits _ sends' m' hall' len' w
-  generalize 1 + w.val * sendsIn (repetitionTurns (constraints s) numberBits)
-    (repetitionTurns (constraints s) numberBits).length + sendsIn (frontTurns (constraints s) numberBits)
-      (frontTurns (constraints s) numberBits).length = P at pre e e'
-  refine (fixed_readOpening coin numberBits digest digestBits _).2 _ _ _ _ _ _ e e' ?_
-  have := congrArg (List.drop P) pre
-  rwa [List.drop_take, List.drop_take, Nat.add_sub_cancel_left] at this
-
-end run
 
 section sound
 variable {F : Type} [Field F] [Extension F] (lagrange : F → Fin 64 → F) (skip : SkipDomain F)
@@ -339,13 +199,13 @@ theorem last_order (h1 : 22 ≤ (constraints s).m) (h2 : (constraints s).m ≤ 3
   have folds : (c.rep w).opening.folds = (c₁.rep w).opening.folds := by rw [rep, rep₁]; rfl
   have rounds : (c.rep w).opening.rounds = (c₁.rep w).opening.rounds := by rw [rep, rep₁]; rfl
   have take : (c.rep w).opening.folds.take R = (c₁.rep w).opening.folds.take R := by rw [folds]
-  have same := last_coinsBefore coin numberBits (constraints s) w c c₁ pts first fit fitW fitW₁ hz hlc hrs point
-    batch folds rounds
-  have hop := opening_fixed coin numberBits digest digestBits D commit constraints s σ w c c₁ same m m₁ hm hm₁
+  obtain ⟨F, sh, sh₁⟩ := responses_follow coin numberBits digest digestBits D commit constraints s σ w c c₁ pts first fit
+    fitW fitW₁ hz hlc hrs m m₁ hm hm₁
+  have hop := opening_follows_eq coin numberBits digest digestBits F fitW fitW₁ point batch sh sh₁ folds rounds
   have bef : ∀ j < R, coinsBefore coin numberBits c (closeMove (constraints s) numberBits w j) =
-      coinsBefore coin numberBits c₁ (closeMove (constraints s) numberBits w j) := fun j hj => by
-    have le := closeMove_le_last numberBits (constraints s) w j (by omega)
-    rw [coinsBefore_mono coin numberBits c le, coinsBefore_mono coin numberBits c₁ le, same]
+      coinsBefore coin numberBits c₁ (closeMove (constraints s) numberBits w j) := fun j hj =>
+    close_coinsBefore coin numberBits (constraints s) w j (by omega) c c₁ pts first fit fitW fitW₁ hz hlc hrs
+      (by simp only [headDraws, point, batch, folds]) (by simp only [foldCoinsAt, folds]) (Nat.le_succ _)
   obtain ⟨fz, flc, frs⟩ := front_fixed coin numberBits digest digestBits D commit constraints s σ w c c₁ pts first fit
     hz hlc hrs m m₁ hm hm₁
   have hb := front_congr lagrange skip pinned packing links (m.rep w) (m₁.rep w) (c.rep w) (c₁.rep w) fz flc frs hz hlc

@@ -74,7 +74,7 @@ theorem replied_hiddenOpening (m : Nat) (o : HiddenResponse Digest E E) (shape :
   rw [List.length_take, Nat.min_eq_left hlast] at head
   have close := replied_next (reads_pair (reads_list _ rs (last.drop (lanesAt m (levelsAt m - 1) - 1)))
     (reads_list _ rn word))
-  simp only [Replied] at vl fi la ho c0 sample bt fo head close
+  simp only [Replied, Reads] at vl fi la ho c0 sample bt fo head close
   simp only [hiddenOpeningMessages, readHiddenOpening, List.headD_cons, List.tail_cons, List.map_cons, List.map_nil,
     List.append_assoc, List.cons_append, List.nil_append, StateT.run_bind]
   rw [show ∀ x ms, x :: ms = [x] ++ ms from fun _ _ => rfl, vl]
@@ -113,7 +113,7 @@ theorem replied_maskedRepetition (S : Constraints) (r : MaskedResponse Digest E 
   have rσ := replied_next (reads_pair (rn r.inner.ρ) (rn r.inner.σ))
   have sl := replied_next (rd r.inner.sealed)
   have y := replied_next (reads_list _ rn r.inner.y)
-  simp only [Replied] at pd fr op ic rσ sl y
+  simp only [Replied, Reads] at pd fr op ic rσ sl y
   simp only [readMaskedRepetition, maskedRepetitionMessages, innerMessages, readInner, List.append_assoc,
     List.cons_append, List.nil_append, StateT.run_bind]
   rw [show ∀ x ms, x :: ms = [x] ++ ms from fun _ _ => rfl, pd]
@@ -156,7 +156,7 @@ theorem readMaskedSession_back (S : Constraints) (r : MaskedSessionResponse Dige
   have f₂ := replied_maskedRepetition coin numberBits digest digestBits long back longDigest backDigest S r.second s₂
   have o₁ := replied_next (ro r.openings.1)
   have o₂ := replied_next (ro r.openings.2)
-  simp only [Replied] at root f₁ f₂ o₁ o₂
+  simp only [Replied, Reads] at root f₁ f₂ o₁ o₂
   simp only [readMaskedSession, maskedSessionMessages, List.append_assoc, List.cons_append, List.nil_append,
     StateT.run_bind]
   rw [show ∀ x ms, x :: ms = [x] ++ ms from fun _ _ => rfl, root]

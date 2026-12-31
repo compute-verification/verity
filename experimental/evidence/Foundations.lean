@@ -1,9 +1,9 @@
 module
 
-public import verity.circuits.Program
+public import verity.circuits.ProgramCode
 public import security.Proofs.Foundations
 meta import verity.Program
-meta import verity.circuits.Program
+meta import verity.circuits.ProgramCode
 
 /-! A Boolean network written once. Run the program, or inspect
     the hierarchy without expanding its scans. Read Example.network,
@@ -584,6 +584,24 @@ private def checkNetwork (n seed : Nat) : Bool :=
   agrees (network n) x && y 0 == z 0 && y 1 == z 1
 
 #guard [0,1,2,3,96].all fun n => [0,1,42,1234,8191].all (checkNetwork n)
+
+-- Compare every annotated interface with the static index, including
+-- nested calls, iteration paths and aliased operands. Offset the static
+-- gate numbers by the two input constants of a closed program.
+private def checkCalls (n : Nat) : Bool := Id.run do
+  let tag := fun name : String => if name == "layer" then 0 else if name == "matmul" then 1 else 2
+  let input := fun i : Batch Row n Weights => (⟨(Numbering.index i).val % 2, by omega⟩ : Fin 2)
+  let wire : Wire (Batch Row n Weights) → Nat := Sum.elim (Fin.val ∘ input) (2 + ·)
+  let .ok layout := inspect (network n) | return false
+  let expected : List Verity.Call := layout.calls.toList.map fun c =>
+    ⟨tag c.name,c.path,2+c.start,2+c.start+c.size,c.inputs.map wire,c.outputs.map wire⟩
+  let body := Verity.Program.recordAnnotations tag (network n)
+  let p : Verity.Program Verity.Program.BitOp 2 := .let body input (.ret Fin.elim0)
+  let some h := Verity.Program.closed p [] | return false
+  let some (d,[]) := Verity.Program.Unroll.read p [] | return false
+  return h.2.circuit.calls == expected && d.calls == expected && d.unitWork == layout.gates.count
+
+#guard [0,1,2,3,96].all checkCalls
 
 private def checkCall : Bool := Id.run do
   let .ok products := calls (network 96) "matmul" | return false

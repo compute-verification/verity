@@ -81,26 +81,28 @@ theorem hiddenOpeningDraws_widths (S : Constraints) (k : HiddenCoins E) (fit : k
     length_wide coin numberBits long, fp, z₀l, z₁l, g₄, g₅]
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
-theorem maskedRepetitionDraws_widths (S : Constraints) (c : MaskedCoins E S) (fit : c.Fit) :
+theorem maskedRepetitionDraws_widths (back : ∀ e, coin.decode (coin.encode e) = some e)
+    (S : Constraints) (c : MaskedCoins E S) (fit : c.Fit) :
     (maskedRepetitionDraws coin numberBits c).map List.length = drawWidths (maskedRepetitionTurns S numberBits) := by
   obtain ⟨fo, fb, fc⟩ := fit
   rw [maskedRepetitionDraws, maskedRepetitionTurns, List.map_append, List.map_append, drawWidths_append,
-    drawWidths_append, drawWidths_append, frontDraws_widths coin numberBits long,
+    drawWidths_append, drawWidths_append, frontDraws_widths coin numberBits long back,
     hiddenOpeningDraws_widths coin numberBits long S c.opening fo]
   simp [drawWidths, innerDraws, innerTurns, length_countWrite coin numberBits long, length_number coin numberBits long,
     fb, fc]
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
 /-- **Every masked draw has its move's width**, for coins of the deployed lengths. -/
-theorem maskedSessionDraws_widths (S : Constraints) (c : MaskedSessionCoins E S) (fit : c.Fit) :
+theorem maskedSessionDraws_widths (back : ∀ e, coin.decode (coin.encode e) = some e)
+    (S : Constraints) (c : MaskedSessionCoins E S) (fit : c.Fit) :
     (maskedSessionDraws coin numberBits c).map List.length = drawWidths (maskedSessionTurns S numberBits) := by
   have points : ((Format.vector (Format.vector num (24 + S.blocksLog)) 2).write c.points).length =
       2 * (24 + S.blocksLog) * numberBits := by
     rw [Nat.mul_assoc]
     exact length_writeVector _ _ (length_vector coin numberBits long _) 2 c.points
   rw [maskedSessionDraws, maskedSessionTurns, List.map_append, List.map_append, List.map_cons, List.map_nil, points,
-    maskedRepetitionDraws_widths coin numberBits long S _ fit.1,
-    maskedRepetitionDraws_widths coin numberBits long S _ fit.2]
+    maskedRepetitionDraws_widths coin numberBits long back S _ fit.1,
+    maskedRepetitionDraws_widths coin numberBits long back S _ fit.2]
   simp [drawWidths_append, drawWidths]
 
 end widths
@@ -157,29 +159,16 @@ theorem mixes_hiddenOpening (S : Constraints) :
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
 theorem mixes_maskedRepetition (S : Constraints) :
     Mixes (maskedRepetitionDraws coin numberBits) fun c : MaskedCoins E S => c.Fit := by
-  have front := mixes_prod (mixes_single (fun v : Fin (S.m - 13) → E => (Format.vector num (S.m - 13)).write v)
-      fun _ => True)
-    (mixes_prod (mixes_single (num).write fun _ => True)
-    (mixes_prod (mixes_ofFn (n := S.m - 6) (num).write)
-    (mixes_prod (mixes_single (num).write fun _ => True)
-    (mixes_prod (mixes_single (num).write fun _ => True)
-    (mixes_prod (mixes_ofFn (n := S.kLog - 6) (num).write)
-    (mixes_prod (mixes_single (num).write fun _ => True)
-    (mixes_prod (mixes_ofFn (n := S.claims) (Format.vector num 7).write)
-      (mixes_single (fun v : Fin S.claims → E => (Format.vector num S.claims).write v) fun _ => True))))))))
   have inner := mixes_prod (mixes_single (num).write fun _ => True)
     (mixes_prod (mixes_single (fun xs : List E => (Format.count num xs.length).write xs) fun xs => xs.length = 10)
     (mixes_prod (mixes_single (num).write fun _ => True)
       (mixes_single (fun xs : List E => (Format.count num xs.length).write xs) fun xs => xs.length = innerQueries)))
-  refine mixes_of (mixes_prod front (mixes_prod (mixes_hiddenOpening coin numberBits S) inner)) _ _
-    (fun c h => ⟨((c.plain.zerocheck.outer, c.plain.zerocheck.z, c.plain.zerocheck.ρ, c.plain.lincheck.α,
-        c.plain.lincheck.β, c.plain.lincheck.rounds, c.plain.lincheck.last, c.plain.ringSwitch.points,
-        c.plain.ringSwitch.batch), c.opening, c.inner.sacrifice, c.inner.batch, c.inner.β, c.inner.columns),
-      by simpa [MaskedCoins.opening] using ⟨h.1, h.2.1, h.2.2⟩,
+  exact mixes_of (mixes_prod (frontPhase coin numberBits S).mixes
+      (mixes_prod (mixes_hiddenOpening coin numberBits S) inner)) _ _
+    (fun c h => ⟨((c.plain.zerocheck, c.plain.lincheck, c.plain.ringSwitch), c.opening, c.inner.sacrifice,
+        c.inner.batch, c.inner.β, c.inner.columns), ⟨front_fits .., h.1, trivial, h.2.1, trivial, h.2.2⟩,
       by simp [maskedRepetitionDraws, frontDraws, innerDraws]⟩)
-    fun p h => ⟨⟨⟨⟨p.1.1, p.1.2.1, p.1.2.2.1⟩, ⟨p.1.2.2.2.1, p.1.2.2.2.2.1, p.1.2.2.2.2.2.2.1, p.1.2.2.2.2.2.1⟩,
-        ⟨p.1.2.2.2.2.2.2.2.1, p.1.2.2.2.2.2.2.2.2⟩, p.2.1.opening⟩, p.2.1.pair,
-        ⟨p.2.2.1, p.2.2.2.1, p.2.2.2.2.1, p.2.2.2.2.2⟩⟩,
+    fun p h => ⟨⟨⟨p.1.1, p.1.2.1, p.1.2.2, p.2.1.opening⟩, p.2.1.pair, ⟨p.2.2.1, p.2.2.2.1, p.2.2.2.2.1, p.2.2.2.2.2⟩⟩,
       ⟨h.2.1, h.2.2.2.1, h.2.2.2.2.2⟩, by simp [maskedRepetitionDraws, frontDraws, innerDraws, MaskedCoins.opening]⟩
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
@@ -237,8 +226,8 @@ theorem completeMaskedCoins_mixed (S : Constraints) (c : MaskedSessionCoins E S)
       completeMaskedCoins coin numberBits S ((maskedSessionDraws coin numberBits c).take j).flatten = c'' := by
   obtain ⟨c'', f'', e''⟩ := (mixes_maskedSession coin numberBits S).2 c (zeroMaskedCoins S) fit (zeroMaskedCoins_fit S) j
   refine ⟨c'', f'', e'', ?_⟩
-  have wc := maskedSessionDraws_widths coin numberBits long S c fit
-  have wz := maskedSessionDraws_widths coin numberBits long S (zeroMaskedCoins S) (zeroMaskedCoins_fit S)
+  have wc := maskedSessionDraws_widths coin numberBits long back S c fit
+  have wz := maskedSessionDraws_widths coin numberBits long back S (zeroMaskedCoins S) (zeroMaskedCoins_fit S)
   have len : ((maskedSessionDraws coin numberBits c).take j).flatten.length =
       ((maskedSessionDraws coin numberBits (zeroMaskedCoins S)).take j).flatten.length := by
     rw [List.length_flatten, List.length_flatten, List.map_take, List.map_take, wc, wz]

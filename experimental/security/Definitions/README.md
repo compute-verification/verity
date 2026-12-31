@@ -33,17 +33,17 @@ $U$ specifies the instructions and their costs. $F$ is the [application program]
 2. Each executed NAND adds a gate with two earlier sources. A reference reuses a wire. A scan repeats its body with the updated carry.
 3. A conditional records the wire it tests and executes the chosen arm. An output records a wire to emit. Neither creates a gate.
 
-[`F.unroll a`](../../verity/circuits/ProgramCode.lean) builds the circuit using one bit of advice per reached conditional. A fixed scan consumes only the bits required by its iterations. Missing or leftover bits cause failure. Conflicting outcomes for repeated tests of one wire can produce a circuit, but no trace can justify those outcomes.
+[`F.unroll a`](../../verity/circuits/ProgramCode.lean) returns $(C,\tilde{\tau})$ using one bit of advice per reached conditional. A scan consumes the advice of its iterations. Missing or trailing bits and conflicting answers for one wire cause failure. The partial trace assigns exactly the distinct tested wires. A valid completion may still be impossible if the advice contradicts a gate equation.
 
 [The correspondence theorem](../Proofs/Unroll.lean) characterizes the result of `F.execute x`. A pair $(C,\tau)$ is that result exactly when
 
 1. $\tau$ satisfies every gate equation in $C$.
 2. Its input bits in circuit order are zero, one and the bits of $x$.
-3. Reading the tested wires from $\tau$ gives advice $a$ for which `F.unroll a` returns $C$.
+3. Reading the tested wires from $\tau$ gives advice $a$ for which `F.unroll a` returns $C$ paired with the restriction of $\tau$ to those wires.
 
 [Work](../Proofs/Program.lean) counts every reached NAND, test and emitted bit once.
 
-**What determines the wiring?** For two successful runs of the same $F$, [equal decisions imply identical gates, sources, tested wires, output wires and work](../Proofs/Unroll.lean). The values can differ. No complete sequence of decisions is a proper prefix of another. Padding the decisions to $t$ bits therefore preserves their distinctness. [At most $t$ tests allow at most $2^t$ wirings](../Proofs/Accounting/Capacity.lean), regardless of how many wires each choice selects.
+**What determines the wiring?** For two successful runs of the same $F$, [equal decisions imply identical gates, sources, tested wires, output wires, calls and work](../Proofs/Unroll.lean). The values can differ. No complete sequence of decisions is a proper prefix of another. Padding the decisions to $t$ bits therefore preserves their distinctness. [At most $t$ tests allow at most $2^t$ wirings](../Proofs/Accounting/Capacity.lean), regardless of how many wires each choice selects.
 
 For example, [`if b then 1 else 0`](../Proofs/Examples/Scan.lean) tests wire 2 and emits wire 1 or 0. It executes zero NANDs. Each branch emits a constant. Across runs the program outputs $b$. A block’s incoming data wires describe its inputs for the realized wiring. To compare different wirings we also need to account for the choices that distinguish them.
 

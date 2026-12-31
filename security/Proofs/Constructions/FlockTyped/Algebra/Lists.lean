@@ -59,21 +59,6 @@ theorem take_zipIdx {α : Type} (d : α) (row : List α) (L : ℕ) (hL : L ≤ r
   simp at h₂
   simp [List.getElem_zipIdx, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show i < row.length by omega)]
 
-/-- Two vectors agreeing below i list the same first i entries. -/
-theorem take_ofFn_congr {α : Type} {n : Nat} (f g : Fin n → α) (i : Nat) (h : ∀ j : Fin n, j.val < i → f j = g j) :
-    (List.ofFn f).take i = (List.ofFn g).take i := by
-  apply List.ext_getElem (by simp)
-  intro k h₁ h₂
-  simp only [List.length_take, List.length_ofFn] at h₁
-  simp only [List.getElem_take, List.getElem_ofFn]
-  exact h ⟨k, by omega⟩ (show k < i by omega)
-
-/-- A block's first i entries after a prefix: the prefix and the block's first i. -/
-theorem take_block {α : Type} (A F T F' T' : List α) (i : Nat) (hi : i ≤ F.length) (hi' : i ≤ F'.length)
-    (hF : F.take i = F'.take i) : (A ++ (F ++ T)).take (A.length + i) = (A ++ (F' ++ T')).take (A.length + i) := by
-  rw [List.take_length_add_append, List.take_length_add_append, List.take_append_of_le_length hi,
-    List.take_append_of_le_length hi', hF]
-
 /-- A rule that holds at every index of a list from i on holds of its indexed entries from i on. -/
 theorem zipIdx_all_drop_of {α : Type} (xs : List α) (P : α → ℕ → Bool) (i : ℕ)
     (h : ∀ l (hl : l < xs.length), i ≤ l → P xs[l] l = true) :

@@ -113,7 +113,7 @@ local notation "run" c => chainMessages (sessionTurns (constraints s) numberBits
 def setBatch (S : Constraints) (rc : RepetitionCoins E S) (β : E) : RepetitionCoins E S :=
   { rc with opening := { rc.opening with batch := β } }
 
-omit [Field E] [Extension E] [DecidableEq Digest] in
+omit [Extension E] [DecidableEq Digest] in
 /-- **Level 0's value is fixed by the coins before its batching coin**, for any prover: at coins c, c' whose
     repetition w is p's but for level 0's batching coin, agreeing on the link points and, at w = 1, on the first
     repetition, the responses, where they read, have the same value. Of the draws: the coins have the schedule's
@@ -128,56 +128,11 @@ theorem value_fixed (w : Fin 2) (p : RepetitionCoins E (constraints s)) (c c' : 
     (hm : response coin numberBits digest digestBits D commit constraints s σ c = some m)
     (hm' : response coin numberBits digest digestBits D commit constraints s σ c' = some m') :
     (m.rep w).opening.value = (m'.rep w).opening.value := by
-  have shape : openingTurns (constraints s).m numberBits =
-      [Move.draw (((constraints s).m - 7) * numberBits), Move.send] ++
-      ([Move.draw numberBits, Move.send] ++ ((List.range (levelsAt (constraints s).m - 1)).flatMap fun l =>
-        laneTurns (constraints s).m l numberBits ++ foldTurns (constraints s).m l numberBits) ++
-          laneTurns (constraints s).m (levelsAt (constraints s).m - 1) numberBits ++
-            lastTurns (constraints s).m numberBits) := by
-    simp [openingTurns]
-  have cb := opening_coinsBefore coin numberBits _ w _ _ shape c c' pts first fit (by rw [rep]; exact fs)
-    (by rw [rep']; exact fs') (by rw [rep, rep']; rfl) (by
-      rw [rep, rep']; simp [openingDraws, setBatch, drawCount, List.countP_cons, Move.isDraw])
-  have msgs := messages_of_coinsBefore coin numberBits _ σ c c' _ cb
-  obtain ⟨sends, hall, len, hs⟩ := response_reads coin numberBits digest digestBits D commit constraints s σ c m hm
-  obtain ⟨sends', hall', len', hs'⟩ := response_reads coin numberBits digest digestBits D commit constraints s σ c' m'
-    hm'
-  have take := sends_take _ _ _ sends sends' _ msgs hs hs'
-  rw [opening_sends numberBits _ w _ _ shape] at take
-  obtain ⟨rest, ho⟩ := readSession_opening coin numberBits digest digestBits _ sends m hall len w
-  obtain ⟨rest', ho'⟩ := readSession_opening coin numberBits digest digestBits _ sends' m' hall' len' w
-  unfold readOpening at ho ho'
-  obtain ⟨v, ms, e₁, h₁⟩ := bind_reads ho
-  obtain ⟨v', ms', e₁', h₁'⟩ := bind_reads ho'
-  have val : ∀ {ms rest : List Message} {o : OpeningResponse Digest E} {v : E} {ms₁ : List Message},
-      Replies.next (Format.number coin numberBits) ms = some (v, ms₁) →
-        (do let first ← Replies.next (Format.number coin numberBits).said
-            let folds ← (List.range (levelsAt (constraints s).m - 1)).mapM
-              (readFold coin numberBits digest digestBits (constraints s).m)
-            let head ← listM (Replies.next (Format.number coin numberBits).said)
-              (lanesAt (constraints s).m (levelsAt (constraints s).m - 1) - 1)
-            let tw ← Replies.next ((Format.list (Format.number coin numberBits).said).pair
-              (Format.list (Format.number coin numberBits)))
-            pure (⟨v, first, folds, head ++ tw.1, tw.2⟩ : OpeningResponse Digest E)) ms₁ = some (o, rest) →
-          o.value = v := fun {ms rest o v ms₁} _ h => by
-    obtain ⟨_, _, _, h₂⟩ := bind_reads h
-    obtain ⟨_, _, _, h₃⟩ := bind_reads h₂
-    obtain ⟨_, _, _, h₄⟩ := bind_reads h₃
-    obtain ⟨_, _, _, h₅⟩ := bind_reads h₄
-    exact (pure_reads h₅).1 ▸ rfl
-  rw [val e₁ h₁, val e₁' h₁']
-  obtain ⟨-, d⟩ := next_drop e₁
-  obtain ⟨-, d'⟩ := next_drop e₁'
-  have sx : sendsIn [Move.draw (((constraints s).m - 7) * numberBits), Move.send] 2 = 1 := by
-    simp [sendsIn, Move.isDraw]
-  simp only [List.length_cons, List.length_nil, Nat.reduceAdd, sx] at take
-  have T := congrArg (·[1 + w.val * sendsIn (repetitionTurns (constraints s) numberBits)
-    (repetitionTurns (constraints s) numberBits).length + sendsIn (frontTurns (constraints s) numberBits)
-      (frontTurns (constraints s) numberBits).length]?) take
-  simp only [List.getElem?_take_of_lt (Nat.lt_succ_self _)] at T
-  rw [T] at d
-  rw [d] at d'
-  exact Option.some.inj d'
+  obtain ⟨F, -⟩ := responses_follow coin numberBits digest digestBits D commit constraints s σ w c c' pts first fit
+    (by rw [rep]; exact fs) (by rw [rep']; exact fs') (by rw [rep, rep']; rfl) (by rw [rep, rep']; rfl)
+    (by rw [rep, rep']; rfl) m m' hm hm'
+  rw [rep, rep'] at F
+  exact (opening_cut coin numberBits digest digestBits F fs fs' rfl).1
 
 /-- **FirstSample at any prover's run of the conversation**, its words the coins' before each level's cap: where the
     coins are, up to order, each choice of the rest joined to each draw of level 0's batching coin from `elements`

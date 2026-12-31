@@ -64,7 +64,7 @@ theorem no_message : X ⟶[eval, E, c, 0] Y ↔ X ⟶[eval, E, c] Y := by
 theorem raw (X : Run → I → Bool) (Y : Run → Fin n → Bool) (c : Nat) :
     X ⟶[eval, E, c, n] Y := by
   let inputs : CircuitDescription Op :=
-    ⟨n,fun _ => .input,0,Fin.elim0,.empty,[]⟩
+    ⟨n,fun _ => .input,0,Fin.elim0,.empty,[],[]⟩
   refine ⟨Y,inputs,?_,Sum.inr,id,?_⟩
   · have empty : inputs.computedGates = [] := by
       apply List.eq_nil_iff_forall_not_mem.mpr
