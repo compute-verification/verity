@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Constructions.MerkleBinding
 public import Proofs.Constructions.FlockTyped.SoundBounds
 
 /-! Merkle binding, proved: a collision of an entry's opening returns a collision of the leaf or the node hash
@@ -15,47 +16,21 @@ section merkle
 variable {Digest : Type} [DecidableEq Digest] (node : Digest → Digest → Digest)
   (leaf : List Word → List Bool → Digest) (saltBits : Nat)
 
-/-- **The node collision on two climbs**: two different digests that climb paths of one length from one index to
-    one digest give, at the first height where the two inputs differ and the outputs agree, that pair. -/
-def climbCollision : (a b : Digest) → (idx : Nat) → (p q : List Digest) → p.length = q.length → a ≠ b →
-    climb node a idx p = climb node b idx q → HashCollision (fun x : Digest × Digest => node x.1 x.2)
-  | _, _, _, [], [], _, differ, same => (differ same).elim
-  | _, _, _, [], _ :: _, len, _, _ => nomatch len
-  | _, _, _, _ :: _, [], len, _, _ => nomatch len
-  | a, b, idx, s :: p, t :: q, len, differ, same =>
-    if hi : idx % 2 = 0 then
-      if h : node a s = node b t then HashCollision.mk (a, s) (b, t) (fun e => differ (congrArg Prod.fst e)) h
-      else climbCollision (node a s) (node b t) (idx / 2) p q (Nat.succ.inj len) h
-        (by simpa only [climb, hi, ite_true] using same)
-    else
-      if h : node s a = node t b then HashCollision.mk (s, a) (t, b) (fun e => differ (congrArg Prod.snd e)) h
-      else climbCollision (node s a) (node t b) (idx / 2) p q (Nat.succ.inj len) h
-        (by simpa only [climb, hi, ite_false] using same)
+/-- The reduction depends only on the position and path length. The main
+table and the two-word pad columns use different tree layouts. -/
+def pathCollision {cap : List Digest} {c d lanes pos : Nat} {x y : List Word}
+    {s t : List Bool} {p q : List Digest} (different : x ≠ y)
+    (left : opens node leaf saltBits cap c d lanes pos x s p = true)
+    (right : opens node leaf saltBits cap c d lanes pos y t q = true) :
+    HashCollision (fun z : List Word × List Bool => leaf z.1 z.2) ⊕ HashCollision (fun z : Digest × Digest => node z.1 z.2) := by
+  rw [opens_eq, Bool.and_eq_true] at left right
+  exact Merkle.hashCollision node _ (x := (x, s)) (y := (y, t))
+    (fun e => different (congrArg Prod.fst e)) left.2 right.2
 
-/-- A verifying opening's path has the level's length and its leaf climbs to the cap's entry. -/
-theorem opens_climb {cap : List Digest} {c d lanes pos : Nat} {row : List Word} {salt : List Bool}
-    {path : List Digest} (h : opens node leaf saltBits cap c d lanes pos row salt path = true) :
-    path.length = d - c ∧ cap[pos >>> (d - c)]? = some (climb node (leaf row salt) pos path) := by
-  unfold opens at h
-  simp only [Bool.and_eq_true, beq_iff_eq] at h
-  obtain ⟨⟨⟨_, len⟩, _⟩, at_⟩ := h
-  refine ⟨len, ?_⟩
-  split at at_
-  · rename_i e found
-    rw [found, of_decide_eq_true at_]
-  · cases at_
-
-/-- **The Merkle break**: two different rows opening one cap, level and position return a collision of the leaf
-    hash where their leaves agree, else of the node hash on the climb. -/
+/-- Reduce a conflict at one opening level to a hash collision. -/
 def merkleBreak (k : Collision (entryOpens node leaf saltBits)) :
     HashCollision (fun x : List Word × List Bool => leaf x.1 x.2) ⊕ HashCollision (fun x : Digest × Digest => node x.1 x.2) :=
-  if h : leaf k.left k.leftOpening.1 = leaf k.right k.rightOpening.1 then
-    .inl (HashCollision.mk (k.left, k.leftOpening.1) (k.right, k.rightOpening.1)
-      (fun e => k.differ (congrArg Prod.fst e)) h)
-  else
-    have l := opens_climb node leaf saltBits k.opensLeft
-    have r := opens_climb node leaf saltBits k.opensRight
-    .inr (climbCollision node _ _ _ _ _ (l.1.trans r.1.symm) h (Option.some.inj (l.2.symm.trans r.2)))
+  pathCollision node leaf saltBits k.differ k.opensLeft k.opensRight
 
 /-- **Merkle binding**, by the reduction `merkleBreak`. -/
 theorem merkle_binding : MerkleBinding node leaf saltBits := ⟨merkleBreak node leaf saltBits⟩

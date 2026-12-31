@@ -195,8 +195,16 @@ use independent uniform challenges from a set of size q.
 * Fix the batch, pad vectors h and μ, and sealed value τ before β.
   If the batch fails at h, at most one β allows a passing dot product
   with response prefix h + βμ.
+* Fix Y and a set of d previously authenticated columns that disagree
+  with its encoding. With 168 independent uniform positions among N,
+  the chance of passing without returning a hash collision is at most
+  (1 − d/N)¹⁶⁸. [The proof](../../../security/Proofs/Constructions/FlockTyped/InnerColumns.lean)
+  allows the prover to choose its openings after seeing every query.
+  It requires injective field encoding and uniform low bits. The
+  [shared Merkle reduction](../../../security/Proofs/Constructions/MerkleBinding.lean)
+  returns either the two conflicting leaf inputs or a pair of node inputs.
 
-These counts assume the indicated values are fixed in time. Applying them
-to a dishonest prover still requires recovering consistent vectors from
-authenticated columns, bounding the sampling error and proving soundness
-of the hidden opening.
+These counts assume the indicated values are fixed in time. A full
+knowledge proof must still obtain enough saved openings from reruns,
+recover a list of candidate pad vectors before the challenges, account for
+the collision finders and prove soundness of the hidden opening.
