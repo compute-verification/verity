@@ -1,6 +1,7 @@
 import evidence.Constructions.FlockTyped.Hash
 import constructions.FlockTyped.OpeningProgram
 import constructions.FlockTyped.EncodingProgram
+import constructions.Common.MerkleExchange
 import Proofs.Constructions.FlockTyped.Example.Run
 import constructions.FlockTyped.LincheckChecked
 import constructions.FlockTyped.ZerocheckSession
@@ -37,6 +38,35 @@ def checkDeliveries {E : Type} [BEq E] {A : Nat → Type} (peers : ∀ l, Endpoi
   let ([],some (a,b)) := Endpoint.connect prover verifier (waiting prover) (waiting verifier)
     | throw (.userError "phase endpoints did not finish")
   return (a,b)
+
+open Constructions.Common in
+/-- An additive tree isolates delivery order. The low address bit is the
+parity of the received root. The high bit is private verifier input. -/
+def checkAdaptive : IO Unit := do
+  let choose : Word64.Code ((Merkle.Cap Word64.Limb 0).sum Word64.Limb) (Shape.axis 2) :=
+    .let (Word64.literal _ 1) (.id _)
+      (.let Word64.band (.ofFn (Sum.elim (fun _ => .inl (.inl (⟨0,by decide⟩,0))) (fun _ => .inr 0)))
+        (.ret (.ofFn fun i => if i.val = 0 then .inr 0 else .inl (.inl (.inr 0)))))
+  let make : Word64.Code (Merkle.Rows Word64.Limb 0 2) (Merkle.Rows Word64.Limb 0 2) := .ret (.id _)
+  let p := Merkle.exchange (.ret (.id _)) Word64.plus (Word64.equal 1) make choose prover verifier
+  let some code := Hash.load p | throw (.userError "invalid tree exchange")
+  let some net := code.project? some (Sum.elim (fun _ => prover) (fun _ => verifier)) (fun _ => verifier)
+    | throw (.userError "tree exchange did not project")
+  for offset in [0,1] do
+    for high in [0,1] do
+      let rows : Array UInt64 := #[10+offset,3,6,9]
+      let root := 28+offset
+      let index := offset.toNat + 2*high.toNat
+      let input := Sum.elim (fun (i,_) => rows[i.val]!) (fun _ => high)
+      let expect := [(prover,root),(verifier,offset),(verifier,high),(prover,rows[index]!),
+        (prover,rows[index ^^^ 1]!),(prover,if high = 0 then 15 else 13+offset)]
+      let output ← Hash.traced code input
+      let peers := Program.endpoints net Word64.eval (· != 0) input
+      let (_,v) ← checkDeliveries peers expect
+      unless output (.inl 0) == rows[index]! && output (.inr 0) == 1 &&
+          v ⟨.inl 0,rfl⟩ == rows[index]! && v ⟨.inr 0,rfl⟩ == 1 do
+        throw (.userError "adaptive opening mismatch")
+  IO.println "Four adaptive reads, 24 interruptions and resumptions passed."
 
 def roundMessages {n : Nat} (q : Fin n → F128 × F128) (r : Fin n → F128) :=
   (List.finRange n).flatMap fun i => [(prover,(q i).1),(prover,(q i).2),(verifier,r i)]
@@ -430,6 +460,8 @@ end FlockTest
 
 def main (args : List String) : IO Unit := do
   FlockTest.checkBatches
+  FlockTest.checkAdaptive
+  if args.contains "--queries" then return
   FlockTest.checkSharing
   if args.contains "--full" then
     let ok ← Constructions.FlockTyped.Example.run 22 FlockTest.saltWidth

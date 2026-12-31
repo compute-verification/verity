@@ -6,7 +6,7 @@ public import constructions.Common.Count
 public import constructions.Common.Commit
 public import constructions.Common.Oracle
 public import constructions.Common.Consistency
-public import constructions.Common.MerkleCorrect
+public import constructions.Common.MerkleExchange
 public import constructions.Common.Hm96
 public import constructions.Common.Break
 public import constructions.Common.Matmul

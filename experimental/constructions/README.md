@@ -308,6 +308,26 @@ digests of any number of words.
 compare individual steps to the deployed code. Agreement of complete hashes
 and the HM96 row encoding is tested on examples.
 
+### One adaptive read as a program
+
+[`Merkle.exchange`](Common/MerkleExchange.lean) takes a program producing
+the rows and a program choosing the address. Both may have private inputs.
+The verifier also sees the cap when choosing the address. Only the prover
+retains the tree. The verifier receives the answer and returns the row
+together with a flag. A caller must check that flag before using the row.
+
+* `exchange_read` proves that an honest exchange gives the selected row and
+  a positive flag, even when the choice depends on the cap.
+* [`exchange_projects` and `exchange_route`](../../security/Proofs/Constructions/MerkleExchange.lean)
+  give the placement conditions and the exact communication order.
+  First the cap travels to the verifier, then the address to the prover,
+  then the selected row and siblings to the verifier. For salted rows the
+  salt travels with the row.
+
+For multiple queries Flock keeps the result of `prepare` and reuses it.
+The small session test schedules these calls in Lean. The single-read
+program demonstrates their composition within one serialized program.
+
 ### When can we replace a commitment by a table?
 
 Fix the history when the prover sends the cap. Include its state and
@@ -376,6 +396,7 @@ From `experimental/`, run `bash evidence/flock/lincheck.sh` with one option.
 | --- | --- |
 | `--proofs-only` | Build and audit the arithmetic, projection and replay proofs without Mathlib. |
 | `--opening` | Use the typed front and project the opening exchanges for both repetitions. |
+| `--queries` | Project a serialized four-row exchange. Use an additive test hash and choose each address from the received root and a verifier bit. Refuse and resume every delivery. |
 | `--hash` | Run `--opening` with serialized encoding, SHA-512, HM96, tree construction, queries and checks. Replay the resulting messages. |
 | `--plain` | Include `--hash` and project all four phases on a 2,048-bit table and compare both repetitions to the IOP and its Merkle compilation. |
 | `--full` | Encode a [seven-gate statement](FlockTyped/Example/Toy.lean) with two ports, compare direct IOP reads, compiled replay and the fused prover on 2²² bits using the deployed schedule. |
