@@ -99,7 +99,3 @@ root = "evidence.serving.Run"
 [[lean_exe]]
 name = "serving-ops"
 root = "evidence.serving.OpsRun"
-
-[[lean_exe]]
-name = "serving-scale"
-root = "evidence.serving.Scale"

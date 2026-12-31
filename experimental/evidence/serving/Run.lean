@@ -1,14 +1,13 @@
 module
 
 public import evidence.serving.Stops
-public import evidence.serving.Fast
 public import evidence.serving.Speed
 public import verity.circuits.Serialization
 public import Lean.Data.Json
 
 /-! Load a program file, rebuild a recorded vLLM run with Core's `unroll`, then check it against Core's `execute`.
     `serving load program.bin requests positions steps` only reads the file and writes it back.
-    Usage: `serving program.bin case.json out.json`. With `-` in place of the file, run the Lean scheduler. See README.md. -/
+    Usage: `serving program.bin case.json out.json`. See README.md. -/
 public section
 set_option autoImplicit false
 open Verity Verity.Serving Lean Dataflow
@@ -61,7 +60,7 @@ abbrev Inputs (requests positions steps : Nat) : Circuit.Shape :=
     (.prod (.axis steps) (.axis requests))
 abbrev Outputs (requests positions : Nat) : Circuit.Shape := .prod (.axis requests) (.axis positions)
 
-/-- A program, however it was written, as Core runs it. -/
+/-- What is run: Core's `execute` and `unroll`, and the decoder for short advice, with every output selected. -/
 structure Subject where
   inputs : Nat
   execute : (∀ {k}, Op k → (Fin k → Val) → Val) → (Fin inputs → Val) → Option (Computation Op Val)
@@ -83,10 +82,6 @@ def ofFile {I O : Circuit.Shape} (p : Circuit.Program Op I O) : Subject :=
     fun a => lengthened (Speed.walk p outs knownControl fromBits (fun _ => none) a),
     fun next x w => (Speed.walk p outs knownControl next (fun i => some (x i)) w).bind fun (_, w) => guard w.isEmpty⟩
 
-def ofLean (c : Config) : Subject :=
-  ⟨_, fun e => fastExecute e c, fastUnroll c, fun a => lengthened (fastWalk knownControl fromBits c (fun _ => none) a),
-    fun next x w => (fastWalk knownControl next c (fun i => some (x i)) w).bind fun (_, w) => guard w.isEmpty⟩
-
 def main (args : List String) : IO UInt32 := do
   if let ["load", file, requests, positions, steps] := args then
     let bytes ← IO.FS.readBinFile file
@@ -98,13 +93,10 @@ def main (args : List String) : IO UInt32 := do
   let [file, source, target] := args | throw (.userError "usage: serving program.bin case.json out.json")
   let j ← IO.ofExcept (Json.parse (← IO.FS.readFile source))
   let (requests, positions, steps) := (← get Nat j "requests", ← get Nat j "positions", ← get Nat j "steps")
-  let p ← if file == "-" then pure <| ofLean {
-      q := requests - 1, l := positions - 1, n := (← get Nat j "layers") - 1, steps, budget := ← get Nat j "budget", maxRunning := ← get Nat j "max_running",
-      blocks := ← get Nat j "blocks", blockSize := ← get Nat j "block_size", threshold := ← get Nat j "threshold" }
-    else match (Circuit.Program.deserialize (← IO.FS.readBinFile file) :
-        Option (Circuit.Program Op (Inputs requests positions steps) (Outputs requests positions))) with
-      | some p => pure (ofFile p)
-      | none => IO.eprintln "the program file was refused"; return 2
+  let some file := (Circuit.Program.deserialize (← IO.FS.readBinFile file) :
+      Option (Circuit.Program Op (Inputs requests positions steps) (Outputs requests positions))) | do
+    IO.eprintln "the program file was refused"; return 2
+  let p := ofFile file
   -- 1. The trace's advice, lengthened to a bit per test, then Core's unroll. No prompt, token or length is supplied.
   let advice := (← get String j "advice").toList.map (· == '1')
   let some word := p.lengthen advice | do IO.eprintln "the advice was refused"; return 1

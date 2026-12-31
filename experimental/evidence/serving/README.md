@@ -1,21 +1,24 @@
 # vLLM serving as one program
 
-Can the new language describe vLLM's serving loop before the scheduler's decisions are known? [`Serve.lean`](Serve.lean) writes the scheduler and token loop as one program. Advice comes from a recorded run, and the unrolled circuit is compared with the rows vLLM ran.
+Can the new language describe vLLM's serving loop before the scheduler's decisions are known? [`scheduler.py`](scheduler.py) writes the scheduler and token loop as one program and saves it in [Core's format](../../verity/circuits/README.md#saving-a-program). Lean loads the file with `Program.deserialize`. Advice comes from a recorded run, and the unrolled circuit is compared with the rows vLLM ran.
+
+Python only builds the program. [`frontend.py`](frontend.py) turns ordinary functions of wires into definitions, and never reads, checks or runs one. [`Gates.lean`](Gates.lean) says what each gate number means.
 
 Model kernels are opaque gates, so this checks which operations ran and what they read. It does not compare numerical outputs. Prefix caching, asynchronous scheduling, speculation, priorities and distributed execution are not expressed.
 
-[`Program.execute` and `Program.unroll`](../../verity/circuits/Program.lean) run the program. This directory adds the scheduler, a decoder for short advice and the comparison with vLLM.
-
 ## What is checked
 
+- **One file, runs of different lengths:** the file depends on the engine's settings and a fixed capacity of 32 steps. The same bytes serve a run of 10 steps and a run of 7. Prompts, lengths, stop tokens and arrivals are inputs.
 - **Schedule:** the program computes which requests run, how many tokens each gets and the row order. The trace supplies arrivals, lengths and stops, and the recorded rows it is compared with.
 - **Row order:** compared in the model runner's own order, as recorded. The rule is vLLM's: a new request takes the lowest free row, and the last row fills any gap left. It costs no advice.
 - **Gate order within a row:** token by token, then layer by layer. vLLM batches tokens and runs layer by layer, so this order is our convention.
+- **Named calls:** the recorded steps, rows, tokens and layers are exactly the program's calls with those names. A layer is found in the unrolled circuit by step, row, token and layer. Core's static index refuses branches, so finding one without unrolling is not possible yet.
 - **Advice:** Core's `unroll` takes one bit per reached test. [`Decode.lean`](Decode.lean) produces that word from shorter advice by evaluating the tests that known values settle. It isn't trusted: Core checks the word, and `walk_sound` states what follows.
 - **Stop positions:** [`Stops.lean`](Stops.lean) supplies one position per request in place of one bit per generated token. That the positions recover each run's word is checked on the recorded runs, not proved in general.
-- **Tests:** Core branches only on Boolean wires, so every test in the scheduler reads a flag.
-- **Speed:** [`Fast.lean`](Fast.lean) keeps a table of registers at each step and proves its results equal to Core's.
-- **Calls:** annotations are dropped before Core sees the program, so recorded calls are not checked yet.
+- **Speed:** Core follows the wiring back each time it reads a wire, which is too slow here. [`Speed.lean`](Speed.lean) looks up the wires of each named call and branch once, for any circuit program, and proves its results equal to Core's `execute` and `unroll`.
+- **Size:** about 4 kB for the recorded runs, and 13 kB for 256 requests, 131,072 positions, 80 layers and a million steps. The large file is loaded, not run.
+
+These runs test that the program describes vLLM. What a verifier must check about a sampled computation is a separate question.
 
 ## Run it
 
@@ -25,9 +28,9 @@ From `experimental/`, with Lean 4.34.0 and Python 3:
 bash evidence/serving/run.sh
 ```
 
-It builds the program, audits the theorems' axioms, compares every recorded run, tries every one-bit change to its stop positions, and checks that wrong settings, advice and traces are rejected. Allow two minutes on four cores.
+It builds the runner, audits the theorems' axioms, compares every recorded run, tries every one-bit change to its stop positions, and checks that wrong settings, advice, traces and files are rejected. Allow two minutes on four cores.
 
-`serving-ops` measures single operations and `serving-scale` measures program size. `state.py` measures how much state one step reads.
+`serving-ops` measures single operations over NAND. It still writes graphs directly, through [`Close.lean`](Close.lean), and has not moved to circuit programs. `state.py` measures how much earlier state one step reads.
 
 ## The recorded runs
 
