@@ -307,7 +307,11 @@ digests of any number of words.
 [`hash_eq`](../../security/Proofs/Constructions/Sha512.lean) proves equality
 with the deployed SHA-512 digest for every input of whole words. It covers
 the empty message, padding, all 80 rounds and any number of blocks.
-The HM96 row encoding is still compared on examples.
+[`mask_bit`](../../security/Proofs/Constructions/Hm96.lean) proves the HM96
+matrix product for arbitrary keys and salts, including byte order. Bit
+`i` is the XOR of `key[i+j] AND salt[j]` over all 1,536 columns. The
+comparison with the deployed byte encoding of the entire salted row
+still runs on examples.
 
 ### One adaptive read as a program
 

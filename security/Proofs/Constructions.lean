@@ -2,6 +2,7 @@ module
 
 public import Proofs.Constructions.Binding
 public import Proofs.Constructions.Sha512
+public import Proofs.Constructions.Hm96
 public import Proofs.Constructions.MerkleExchange
 
 /-!
