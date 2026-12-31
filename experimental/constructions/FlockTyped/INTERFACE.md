@@ -695,8 +695,12 @@ verifier passes.
 
 ### Knowledge error on recorded messages
 
+[The knowledge soundness theorem](../../../security/Proofs/Constructions/FlockTyped/RecordedKnowledge.lean)
+fixes a circuit statement and either repetition. One extractor works for
+every strategy in Core's delivery-history model. Its `UsesSeed` guarantee
+restricts which verifier challenges it can use to query the prover.
 [The bound](../../../security/Proofs/Constructions/FlockTyped/RecordedTrials.lean)
-fixes a prover strategy and either repetition. Draw one live session
+counts the joint event of passing and failing extraction. Draw one live session
 and $n>0$ independent reruns uniformly, using the same strategy.
 For $N>0$ possible session draws, the probability that the executable
 verifier passes and the recorded extractor fails to return a valid
@@ -722,17 +726,30 @@ $$
   by all other draws preserves the count even for adaptive replies.
 * $A$ is the sum of the [blinded fold bound](../../../security/Proofs/Constructions/FlockTyped/MaskedSuffixCount.lean)
   and [initial padding, front and link bounds](../../../security/Proofs/Constructions/FlockTyped/MaskedCosts.lean).
-* $\epsilon_{\rm later}$ bounds the fraction of sessions with a missing or
-  inconsistent later row. Each comparison pool must be fixed by the prefix
-  through its cap. The first level has $2^{d_0}$ row positions.
+* The first level has $2^{d_0}$ row positions. For the later levels,
+  choose any positive number $n_i$ of comparison runs per cap $i$
+  across both repetitions. Each comparison keeps the challenges through
+  its cap fixed and resamples the rest. With $2^{d_i}$ row positions,
+  [the later-row bound](../../../security/Proofs/Constructions/FlockTyped/MaskedRowBound.lean) is
+
+$$
+\epsilon_{\rm later}
+= \sum_i \left(\frac{2^{d_i}}{e n_i} +
+    \Pr[\text{row collision found at cap } i]\right).
+$$
+
+The collision experiments are fixed before choosing the prover strategy.
+Their probabilities can depend on that strategy. Only the root reruns
+go into the extractor. The later comparisons and the pad openings are
+used to bound its failure probability.
 
 Lean proves the count before division. [Fixing the reruns](../../../security/Proofs/Constructions/FlockTyped/MaskedCount.lean)
 keeps the recovered word fixed for each root. [Averaging](../../../security/Proofs/Constructions/FlockTyped/MaskedTrials.lean)
 then charges the shared root once. Neither step assumes independence
 between repetitions. The theorem requires a well-shaped default reply,
 used to complete partial histories in the proof. A numerical security
-claim still needs bounds on the pad recovery, later-row and collision terms and
-an evaluation of $A$. The list search has no efficiency guarantee.
+claim still needs bounds on pad recovery and collision probabilities,
+choices of rerun counts, and an evaluation of $A$. The list search has no efficiency guarantee.
 
 ### The final equation
 

@@ -3,7 +3,7 @@ module
 public import Proofs.Constructions.FlockTyped.MaskedPads
 public import Proofs.Constructions.FlockTyped.PadParameters
 public import Proofs.Constructions.FlockTyped.MaskedRecorded
-import security.Proofs.Transfer.Finite
+public import Proofs.Constructions.FlockTyped.SessionSupport
 
 /-! Invalid pads in parsed, passing sessions. -/
 @[expose] public section
@@ -22,11 +22,6 @@ local notation "shape" => constraints C s least
 noncomputable def sessionPadCost (S : Constraints) (count : ℕ) :=
   let N := 2 ^ innerDepth (padCount S)
   count * padCost S coinList (9 * N / 16) / (everyInner coinList).length
-
-private theorem inner_pos {F : Type} (xs : List F) (many : 0 < xs.length) :
-    0 < (everyInner xs).length := by
-  simp only [everyInner_eq, List.length_map, Transfer.pairs_length, length_draws, length_seqs]
-  positivity
 
 theorem passing_pads (second : Bool) (σ : Strategy)
     (d : MaskedSessionResponse (ByteDigest 64) F128 (shape))
@@ -50,7 +45,8 @@ theorem passing_pads (second : Bool) (σ : Strategy)
   obtain ⟨pads, bound⟩ := masked_pad_count numberCodec 128 digestCodec 512 Flock.Zk.PAD_C
     sizedNode sizedLeaf sizedTau 1536 innerPoint second σ d shaped pool seals dom points fits
     (7 / 16) radius _ limit coinList coinList_nodup uniform
-  have pos := inner_pos coinList (by rw [coinList_length]; positivity)
+  have pos := List.length_pos_iff.mpr (inner_ne_nil (xs := coinList)
+    (List.length_pos_iff.mp (by rw [coinList_length]; positivity)))
   refine ⟨pads, (hits.split cs ?_).trans (Nat.add_le_add le_rfl ((Nat.le_div_iff_mul_le pos).mpr bound))⟩
   rintro c ⟨m, parsed, ok, invalid⟩
   by_cases recovered : PadsRecovered sizedNode sizedLeaf sizedTau 1536 second sent pool seals c

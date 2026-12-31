@@ -316,8 +316,10 @@ public import Proofs.Constructions.FlockTyped.MaskedTrials
 public import Proofs.Constructions.FlockTyped.MaskedInnerDraws
 public import Proofs.Constructions.FlockTyped.MaskedPads
 public import Proofs.Constructions.FlockTyped.PadParameters
+public import Proofs.Constructions.FlockTyped.SessionSupport
 public import Proofs.Constructions.FlockTyped.PassingPads
 public import Proofs.Constructions.FlockTyped.RecordedTrials
+public import Proofs.Constructions.FlockTyped.RecordedKnowledge
 public import Proofs.Constructions.FlockTyped.MaskedTerminalTrials
 public import Proofs.Constructions.FlockTyped.OpeningHiddenDecode
 public import Proofs.Constructions.FlockTyped.OpeningHiddenMisses
@@ -572,8 +574,10 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `MaskedInnerDraws` varies the inner challenges of either repetition (`session_inner_count`).
 * `MaskedPads` chooses pads before the front and bounds inconsistent equations given recovered openings (`masked_pad_count`).
 * `PadParameters` verifies the decoding radius and challenge distribution (`pad_parameters`).
+* `SessionSupport` derives nonempty session draws from a nonempty challenge source (`masked_session_ne_nil`).
 * `PassingPads` bounds invalid pads in parsed sessions (`passing_pads`).
 * `RecordedTrials` transfers the bound to the executable verifier and recorded extractor (`recorded_trials`).
+* `RecordedKnowledge` instantiates Core knowledge soundness with explicit collision experiments and a seed-restricted extractor (`recorded_knowledge_sound`).
 * `OpeningAgreement`: disagreement is exactly a missing or conflicting verified row (`verified_rows_iff`).
 * `Counts/Strata`, `Counts/Fibers`, `OpeningQueryBlock`, `OpeningQueryWeight`, `OpeningQueries`: the queries' count at a
   level, at fixed coins before them (`queries_block`, `hits_far`, `next_claim`, `queries_prefix`, `hits_strata_miss`,
