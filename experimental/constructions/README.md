@@ -510,6 +510,7 @@ From `experimental/`, run `bash evidence/flock/lincheck.sh` with one option.
 | `--hash` | Run `--opening` with serialized encoding, SHA-512, HM96, tree construction, queries and checks. Replay the resulting messages. |
 | `--plain` | Include `--hash` and project all four phases on a 2,048-bit table and compare both repetitions to the IOP and its Merkle compilation. |
 | `--full` | Encode a [seven-gate statement](FlockTyped/Example/Toy.lean) with two ports, compare direct IOP reads, compiled replay and the fused prover on 2²² bits using the deployed schedule. |
+| `--columns` | Serialize, reload, unroll and execute the [Horner circuit](FlockTyped/Polynomial.lean) on empty, constant and padded rows. `Polynomial.evaluate_eq` proves agreement with `codeAt` at every point. |
 | `--masked` | Run the typed masked table prover, compile the commitments and verify both repetitions on the seven-gate example at 2²² bits. This size is below the completeness theorem's range. |
 | `--masked-large` | Run the same masked example at 2²⁵ bits with 1,536-bit salts. |
 
