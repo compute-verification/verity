@@ -10,6 +10,7 @@ import json
 import os
 import multiprocessing as mp
 import random
+import runpy
 import signal
 import subprocess
 import sys
@@ -44,30 +45,58 @@ def nodes(defs):
     return n[-1]
 
 
+def circuit(name):
+    """The library circuit of this name. Some are only made on demand, so this looks where each kind is made."""
+    from circuit_check import sidecars, targets
+    from verity.circuits.codec import lookup_primitive
+    from verity.circuits.defs import REGISTRY, CompositeDefinition, bind
+    from verity.circuits.program import boolean_body
+
+    def primitive():
+        return lookup_primitive(REGISTRY, name)
+
+    def body():  # version 2 of a word operation is what its version 1 stands for
+        return boolean_body(lookup_primitive(REGISTRY, name.removesuffix("_v2") + "_v1"))
+
+    def beside():  # a file of examples next to the circuit makes it
+        many = name.startswith(("TemplateInstances", "TemplatePopulations", "WiredPopulations"))
+        for files in sidecars.discover().values():
+            if many and "py" in files and "_population_roots" in files["py"].read_text():
+                for fn in runpy.run_path(str(files["py"]))["_population_roots"]():
+                    if fn.id == name:
+                        return fn
+            if "py" in files and "json" in files and json.dumps(name) in files["json"].read_text():
+                return targets.sidecar_targets(str(files["py"]))[0][name]
+        raise KeyError(name)
+    first = None
+    for find in (lambda: targets.definition(name), primitive, *([body] if name.endswith("_v2") else []), beside):
+        try:
+            fn = find()
+            fn = bind(fn) if isinstance(fn, CompositeDefinition) else fn
+            assert fn.id == name or find is not body, fn.id
+            return fn
+        except (LookupError, TypeError) as e:
+            first = first or e
+    raise first
+
+
 def check(name, recorded):
-    from circuit_check import targets
     from verity.circuits.evaluation import evaluate
     from verity_program import library
     from verity_program.count import measure
     from verity_program.frontend import write
 
-    try:
-        fn = targets.definition(name)
-    except KeyError:  # made on demand, such as a constant or one bit of a word
-        from verity.circuits.codec import lookup_primitive
-        from verity.circuits.defs import REGISTRY
-
-        fn = lookup_primitive(REGISTRY, name)
+    fn = circuit(name)
     family, defs = library.translate(fn)
-    data, gates, size = write(family, defs), measure(family, defs)[0], nodes(defs)
-    row = dict(ands=gates["and"], gates=gates["and"] + gates["xor"] + gates["not"], nodes=size, bytes=len(data))
-    row["count"] = gates["and"] == recorded
+    data, (gates, _), size = write(family, defs), measure(family, defs), nodes(defs)
+    row = dict(ands=gates["and"], gates=sum(gates.values()), nodes=size, bytes=len(data))
+    row["count"] = row["ands"] == recorded
     if not row["count"]:
         from verity.circuits.boolean import is_boolean
         from verity.circuits.evaluation.bits import compile as compile_bits
         from verity.circuits.program import boolean_body
 
-        row["own"] = gates["and"] == compile_bits(fn if is_boolean(fn) else boolean_body(fn)).counts["and"]
+        row["own"] = row["ands"] == compile_bits(fn if is_boolean(fn) else boolean_body(fn)).counts["and"]
     if size > LIMIT:
         return row
     params, result = fn.signature()

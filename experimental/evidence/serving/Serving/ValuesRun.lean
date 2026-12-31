@@ -1,12 +1,12 @@
 module
 
 public import Serving.Arith
-public import Serving.Bits
 public import verity.circuits.Traversal
 public import Lean.Data.Json
 
 /-! Run a program on lists of inputs and print its outputs.
-    Usage: `program-values words|bits program.bin cases.json OUTPUTS`. A word is a float32 bit pattern or a count. -/
+    Usage: `program-values words|bits program.bin cases.json OUTPUTS`. A program on bits has
+    Core's Boolean gates. A word is a float32 bit pattern or a count. -/
 public section
 set_option autoImplicit false
 open Verity Verity.Serving Verity.Circuit Lean
@@ -29,7 +29,7 @@ def main (args : List String) : IO UInt32 := do
   let cases : Array (Array Json) ← IO.ofExcept (fromJson? (← IO.ofExcept (Json.parse (← IO.FS.readFile inputs))))
   let bytes ← IO.FS.readBinFile file
   if kind == "bits" then
-    values false Bits.eval Bool.toNat bytes (cases.map (·.map (· == .num 1))) outputs.toNat!
+    values (Op := BoolGate) false BoolGate.eval Bool.toNat bytes (cases.map (·.map (· == .num 1))) outputs.toNat!
   else
     let word : Json → Val := fun | .bool b => .flag b | j => .data (j.getNat?.toOption.getD 0)
     values (.data 0) Arith.eval Val.n bytes (cases.map (·.map word)) outputs.toNat!

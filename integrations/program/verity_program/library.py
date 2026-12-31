@@ -1,19 +1,21 @@
-"""Turn the shared circuits, as `library/circuits` defines them, into programs on single bits.
+"""Turn the shared circuits, as `library/circuits` defines them, into programs on bits.
 
 A definition there is a list of calls, batches and scans over views of earlier results. So is a body here, and each step
 becomes one step. A batch and a scan become loops. A word becomes its bits, lowest first. A word operation becomes a call of
-its circuit in the library. Every definition keeps its name, as a call.
+its circuit in the library. An AND, XOR, NOT or constant is a gate of Core's, and taking a bit of a word is wiring. Every other
+definition keeps its name, as a call.
 """
 from verity.circuits import refs as R
 from verity.circuits.boolean import gate_kind, is_constant_bit
 from verity.circuits.defs import CompositeDefinition, PrimitiveDefinition, bind
+from verity.circuits.population import BIT_OF_ID, WORD_OF_ID
 from verity.circuits.program import boolean_body
 from verity.circuits.types import Array as ArrayT
 from verity.circuits.types import Value
 
 from . import frontend
 from .frontend import Array, Wire, array, cut, here, join, merge, scan_with, total
-from .gates import bits
+from .gates import and_, bits, not_, one, tree, xor, zero
 from .views import beside, copy, whole, wires
 
 
@@ -32,10 +34,8 @@ def parts(t):
 
 def spread(t, leaf, count, at=0):
     """The bits of consecutive words, as (first bit, words, bits a word) pieces."""
-    if isinstance(t, Value):
-        yield at, 1, t.w
-    elif isinstance(t, ArrayT) and isinstance(t.elem, Value):
-        yield at + leaf * t.elem.w, count, t.elem.w
+    if w := t.homogeneous_width():
+        yield at + leaf * w, count, w
     else:
         items = ((i, t.elem) for i in range(leaf // t.elem.leaves, t.n)) if isinstance(t, ArrayT) else enumerate(parts(t))
         if isinstance(t, ArrayT):
@@ -66,15 +66,26 @@ class Library:
             if isinstance(fn, PrimitiveDefinition):
                 kind = gate_kind(fn)
                 if kind:
-                    d = self.module.intern("prim", kind[1], self.family.code(kind[0], 0))
+                    d = self.gate({"not": not_, "and": and_, "xor": xor}[kind[0]], kind[1])
                 elif is_constant_bit(fn):
-                    d = self.module.intern("prim", 0, self.family.code("one" if fn.evaluate() else "zero", 0))
+                    d = self.gate(one if fn.evaluate() else zero, 0)
+                elif bit := BIT_OF_ID.fullmatch(fn.id):
+                    d = self.module.define(lambda x: x[int(bit[2])], array(int(bit[1])))[0]
+                elif WORD_OF_ID.fullmatch(fn.id):
+                    d = self.module.define(lambda x: x, array(out))[0]
                 else:
                     d = self.module.intern("annotate", self.family.tag(fn.id), self.define(boolean_body(fn))[0])
             else:
                 d = self.module.intern("annotate", self.family.tag(fn.id), self.body(fn))
             self.made[fn.id] = d, out
         return self.made[fn.id]
+
+    def gate(self, f, n):
+        """One gate, or a tree of them for more than two inputs."""
+        if n > 2:
+            return self.module.define(lambda x: tree(f, *x), array(n))[0]
+        d = self.module.define(lambda x: f(*x), array(n))[0]
+        return self.module.defs_list()[d][1]  # the gate itself, not a body that calls it
 
     def body(self, fn):
         body, given = fn.body, [t for _, t in fn.body.params]

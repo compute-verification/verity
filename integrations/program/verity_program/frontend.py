@@ -18,7 +18,10 @@ of wires. Python loops and `if`s run while building. Control flow that depends o
 """
 import dataclasses
 import functools
+import itertools
 import threading
+
+import numpy as np
 
 
 class Wire:
@@ -210,6 +213,27 @@ class Family:
         return self.tags.index(name)
 
 
+class Sum(tuple):
+    """The interface after a step. A long body nests thousands of these on the left, too deep to compare as plain tuples."""
+    def __new__(cls, x):
+        self = super().__new__(cls, x)
+        self.hash = tuple.__hash__(self)
+        return self
+
+    def __hash__(self):
+        return self.hash
+
+    def __eq__(self, other):
+        a, b = self, other
+        while isinstance(a, tuple) and isinstance(b, tuple) and len(a) == len(b) == 3 and a[0] == b[0] == "sum":
+            if a is b:
+                return True
+            if a[2] != b[2]:
+                return False
+            a, b = a[1], b[1]
+        return a == b
+
+
 class Scope:
     def __init__(self, interface, wires):
         self.interface, self.wires, self.body = interface, wires, []
@@ -222,18 +246,24 @@ class Scope:
     def bind(self, d, args, out, interface=None):
         """Run a definition on these wires and append its results, which have shape `out`."""
         self.body.append((d, self.refs(args)))
-        self.interface, start, n = ("sum", self.interface, interface or flat(out)), self.wires, size(out)
+        self.interface, start, n = Sum(("sum", self.interface, interface or flat(out))), self.wires, size(out)
         self.wires += n
         return unpack(out, Wire(self, ((start, n, 1),) if n else ()))
 
 
 class Module:
     def __init__(self, family):
-        self.family, self.defs, self.scopes = family, {}, []
+        self.family, self.defs, self.scopes, self.listed = family, {}, [], []
 
     def intern(self, *d):
         """Equal definitions are stored once."""
         return self.defs.setdefault(d, len(self.defs))
+
+    def defs_list(self):
+        """The definitions by number."""
+        for d in itertools.islice(self.defs, len(self.listed), None):
+            self.listed.append(d)
+        return self.listed
 
     def define(self, f, *shapes, layout=flat):
         s = ("record", tuple, shapes)
@@ -331,9 +361,24 @@ def build(family, f, *inputs):
             MODULE = None
 
 
+def inside(d):
+    """Where a definition holds the numbers of others."""
+    return {"let": (1, 3), "branch": (2, 3), "scan": (2,), "annotate": (2,)}.get(d[0], ())
+
+
+def reachable(defs, root):
+    """The definitions that one needs, renumbered. It comes last."""
+    need = {root}
+    for i in range(root, -1, -1):
+        if i in need:
+            need.update(defs[i][j] for j in inside(defs[i]))
+    number = {d: i for i, d in enumerate(sorted(need))}
+    return [tuple(number[x] if j in inside(defs[d]) else x for j, x in enumerate(defs[d])) for d in number]
+
+
 def write(family, defs):
     """Core's program file, version 2: `verity/circuits/README.md`, "Saving a program"."""
-    bits = []
+    bits, done = bytearray(), bytearray()  # one byte for each bit not yet packed, and the packed ones
 
     def number(n):
         while n:
@@ -360,8 +405,16 @@ def write(family, defs):
         number(["prim", "ret", "let", "branch", "scan", "annotate"].index(form))
         for x in fields:
             number(x) if isinstance(x, int) else interface(x) if x and isinstance(x[0], str) else wires(x)
-    bits += [0] * (-len(bits) % 8)
-    return bytes(sum(b << j for j, b in enumerate(bits[i:i + 8])) for i in range(0, len(bits), 8))
+        if len(bits) > 1 << 20:
+            whole = len(bits) // 8 * 8
+            done += packed(bits[:whole])
+            del bits[:whole]
+    return bytes(done + packed(bits))
+
+
+def packed(bits):
+    """Bits, one a byte, as bytes, lowest first."""
+    return np.packbits(np.frombuffer(bits, np.uint8), bitorder="little").tobytes()
 
 
 def rows(runs):
@@ -394,7 +447,7 @@ def labels(s, at=""):
 
 def read(data):
     """The family number and definitions of a program file: the inverse of `write`."""
-    bits = [b >> j & 1 for b in data for j in range(8)]
+    bits = np.unpackbits(np.frombuffer(data, np.uint8), bitorder="little").tobytes()
     at = 0
 
     def bit():
