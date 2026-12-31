@@ -427,8 +427,24 @@ the entire first repetition. [This fixes the cap](../../../security/Proofs/Const
 before either sample point. Draw the fresh session and n reruns independently
 from any common list with that prefix. The chance of missing any verified
 position at this level is again at most 2ᵈ / (e·n). This bound is per
-level and repetition. Combining the pools still requires accounting for
-the joint choice of reruns and for collisions.
+level and repetition.
+
+[Fixing a word](../../../security/Proofs/Constructions/FlockTyped/OpeningFixedPool.lean)
+for the algebraic proof does not require the extractor to search for
+good reruns. For each nonempty prefix class, average over the rerun
+lists. At least one list gives a word whose disagreement rate on fresh
+continuations is at most
+
+    2ᵈ / (e·n) + Pr[the fresh run and independent reruns yield a collision].
+
+The proof minimizes the combined error. The collision probability on
+the right still uses independent draws. This argument is for the later
+words only. The extractor needs actual sampled reruns for the first
+word. For a product of prefixes and continuations, `fix_by_prefix`
+chooses consistently on repeated prefixes and sums with the original
+multiplicities. It incurs no factor for the number of possible prefixes
+in the error probability. Splitting the actual session draws this way and
+bounding the collision terms are separate steps.
 
 ### Intermediate levels
 

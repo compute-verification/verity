@@ -254,6 +254,7 @@ public import Proofs.Constructions.FlockTyped.OpeningHiddenOrder
 public import Proofs.Constructions.FlockTyped.OpeningHiddenRows
 public import Proofs.Constructions.FlockTyped.OpeningLayout
 public import Proofs.Constructions.FlockTyped.OpeningRecovery
+public import Proofs.Constructions.FlockTyped.OpeningFixedPool
 public import Proofs.Constructions.FlockTyped.MaskedPool
 public import Proofs.Constructions.FlockTyped.MaskedCap
 public import Proofs.Constructions.FlockTyped.MaskedLaterRows
@@ -449,6 +450,7 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `OpeningHiddenRows`: authenticated rows in query order, including the extra words at level zero.
 * `OpeningLayout`: one list of checked caps and query positions for both modes (`checkedLevels`).
 * `OpeningRecovery`: lost positions and a collision finder for any verified row width (`rowsOn_recovered`).
+* `OpeningFixedPool`: one comparison word for the continuations of each cap (`fixed_rows`, `fix_by_prefix`).
 * `MaskedPool`: lost positions across both live repetitions (`hits_masked_lost`).
 * `MaskedCap`: the challenges fixing each later cap (`hidden_cap_order`).
 * `MaskedLaterRows`: missing rows after each cap in either repetition (`hits_masked_later`).
