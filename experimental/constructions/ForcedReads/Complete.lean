@@ -1,9 +1,9 @@
 module
 
-public import constructions.ForcedReads.Script
+public import constructions.ForcedReads.Scripted
 
-/-! Completeness: the honest device, which loads what it is asked and answers each read from memory, is
-    accepted, at every size. ONE execution; no assumption beyond sizes and the codec being a codec. -/
+/-! An honest run with valid sizes and addresses finishes and follows the live protocol.
+Every completed honest run passes the verifier. Together these give completeness. -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -34,40 +34,38 @@ def Names (plan : Witness) : List (Option Event) → List Nat → Nat → Bool
   | none :: es, ws, _ => Names plan es ws 0
 
 section
-variable (S : Scheme) (plan : Witness) (ω : Nat → Nat)
+variable {S : Scheme} {plan : Witness} {ω : Nat → Nat} {e : Option Event}
+  {h next last : Held} {k : Nat} {ms sent : List (List Nat)}
 
-/-- One event of the honest run, under coin k: its messages and what the honest prover holds after. -/
-def honestStep : Option Event → Held → Nat → List (List Nat) × Held
-  | some (.write j), h, k => ([[S.commit (plan.data h.writes) (plan.salt h.writes)],[ω k]],
-      h.write S plan j (ω k))
-  | some (.rekey j), h, k => ([[ω k]],match h.blocks.lookup j with
-      | some (E,salt,σ) => h.rekey S j E salt σ (ω k)
-      | none => h)
-  | some .read, h, k => match h.blocks.lookup (plan.index h.reads.length) with
-      | some (E,salt,σ) =>
-        let (B,d) := S.respond σ E (ω k)
-        ([[plan.index h.reads.length],[ω k],[d]], {h with reads := h.reads ++ [(B,salt,E)]})
-      | none => ([],h)
-  | none, h, k => ([[ω k],(h.openings (S.sample (ω k) h.reads.length)).getD []],{h with reads := []})
+theorem honestRun_cons (es : List (Option Event))
+    (step : honestStep S plan e h (ω k) = some (sent,next)) :
+    honestRun S plan ω (e :: es) h k = some (ms,last) ↔
+      ∃ rest, honestRun S plan ω es next (k+1) = some (rest,last) ∧ ms = sent ++ rest := by
+  simp [honestRun,step,Option.bind_eq_some_iff,Prod.exists,eq_comm (a := ms)]
 
-/-- The honest run's messages, coin k first. -/
-def honestScript : List (Option Event) → Held → Nat → List (List Nat)
-  | [], _, _ => []
-  | e :: es, h, k =>
-    let (ms, next) := honestStep S plan ω e h k
-    ms ++ honestScript es next (k+1)
+/-- A complete event can be consumed in one step, whatever follows it. -/
+theorem honestReply_step {coin : Nat} (step : honestStep S plan e h coin = some (sent,next))
+    (es : List (Option Event)) (x : List (List Nat)) :
+    honestReply S plan (e :: es) (sent ++ x) h = honestReply S plan es x next := by
+  simp only [honestStep,Option.bind_eq_bind,Option.bind_eq_some_iff,Option.pure_def,
+    Option.some.injEq, Prod.mk.injEq] at step
+  obtain ⟨⟨r,h'⟩,a,rfl,rfl⟩ := step
+  rcases e with _ | (_|_|_) <;> cases r <;>
+    simp only [Held.before, List.cons_append, List.nil_append, Option.toList_some,
+      Option.toList_none, honestReply] at a ⊢ <;> erw [a] <;> rfl
 
-/-- What the honest prover holds after the events. -/
-def honestHeld : List (Option Event) → Held → Nat → Held
-  | [], h, _ => h
-  | e :: es, h, k => honestHeld es (honestStep S plan ω e h k).2 (k+1)
-
-theorem honestScript_append : ∀ (a b : List (Option Event)) (h : Held) (k : Nat),
-    honestScript S plan ω (a ++ b) h k = honestScript S plan ω a h k ++ honestScript S plan ω b (honestHeld S plan ω a h k) (k + a.length)
-  | [], _, _, _ => rfl
-  | e :: a, b, h, k => by
-    simp only [List.cons_append,honestScript,honestHeld,honestScript_append a b,List.append_assoc,List.length_cons]
-    rw [Nat.add_assoc,Nat.add_comm 1]
+theorem honestRun_append (S : Scheme) (plan : Witness) (ω : Nat → Nat) (a b : List (Option Event))
+    (h : Held) (k : Nat) :
+    honestRun S plan ω (a ++ b) h k = (do
+      let (xs,mid) ← honestRun S plan ω a h k
+      let (ys,last) ← honestRun S plan ω b mid (k + a.length)
+      return (xs ++ ys,last)) := by
+  induction a generalizing h k with
+  | nil => simp [honestRun]; cases honestRun S plan ω b h k <;> rfl
+  | cons e es ih =>
+    simp only [List.cons_append,honestRun,ih,List.length_cons,Nat.add_right_comm k 1,
+      Nat.add_assoc,bind_assoc]
+    simp [List.append_assoc]
 
 end
 
@@ -79,35 +77,6 @@ theorem closed_turns (W : Widths) (passes : List (List Event)) :
     simp only [closed,List.flatMap_cons] at ih ⊢
     rw [List.flatMap_append,ih,wturns,List.flatMap_append,List.flatMap_map]
     rfl
-
-/-! The honest prover's answers, event by event. -/
-
-section
-variable (S : Scheme) (plan : Witness) (es : List (Option Event)) (h : Held)
-
-theorem hp_write (j σ : Nat) (c : List Nat) (x : List (List Nat)) : honestReply S plan (some (.write j) :: es) (c :: [σ] :: x) h =
-    honestReply S plan es x (h.write S plan j σ) := by
-  cases c <;> rfl
-
-theorem hp_rekey (j τ E salt σ : Nat) (x : List (List Nat)) (l : h.blocks.lookup j = some (E,salt,σ)) :
-    honestReply S plan (some (.rekey j) :: es) ([τ] :: x) h =
-      honestReply S plan es x (h.rekey S j E salt σ τ) := by
-  simp only [honestReply,l]; rfl
-
-theorem hp_digest (j s E salt σ : Nat) (l : h.blocks.lookup j = some (E,salt,σ)) :
-    honestReply S plan (some .read :: es) [[j],[s]] h = some [(S.respond σ E s).2] := by
-  simp only [honestReply,l]; rfl
-
-theorem hp_read (j s d E salt σ : Nat) (x : List (List Nat)) (l : h.blocks.lookup j = some (E,salt,σ)) :
-    honestReply S plan (some .read :: es) ([j] :: [s] :: [d] :: x) h =
-      honestReply S plan es x {h with reads := h.reads ++ [(S.codec.decode σ E,salt,E)]} := by
-  simp only [honestReply,l]; rfl
-
-theorem hp_close (c : Nat) (o : List Nat) (x : List (List Nat)) :
-    honestReply S plan (none :: es) ([c] :: o :: x) h = honestReply S plan es x {h with reads := []} := by
-  cases o <;> rfl
-
-end
 
 theorem honest_opens {O : Nat} (h : Held) (small : ∀ e ∈ h.reads, e.1 < 2^O ∧ e.2.1 < 2^O ∧ e.2.2 < 2^O) :
     ∀ ts : List Nat, (∀ t ∈ ts, t < h.reads.length) → ∃ o, h.openings ts = some o ∧ ∀ x ∈ o, x < 2^O
@@ -126,77 +95,104 @@ theorem honest_opens {O : Nat} (h : Held) (small : ∀ e ∈ h.reads, e.1 < 2^O 
       · exact r.2.2
       · exact sm x m
 
-/-- **The honest prover's messages follow in its run.** ONE execution. -/
-theorem honest_follows (S : Scheme) (plan : Witness) (ω : Nat → Nat) (sz : Sizes S plan ω) (all : List (Option Event)) :
+/-- Under the size and address hypotheses the honest run finishes, and
+    every message comes from the right turn of the live protocol. -/
+theorem honest_follows (S : Scheme) (plan : Witness) (ω : Nat → Nat) (sz : Sizes S plan ω)
+    (all : List (Option Event)) :
     ∀ (es : List (Option Event)) (pre : List (List Nat)) (h : Held) (k : Nat) (ws : List Nat),
       (∀ x, honestReply S plan all (pre ++ x) {} = honestReply S plan es x h) →
       Names plan es ws h.reads.length = true →
-      (∀ j ∈ ws, ∃ E salt σ, h.blocks.lookup j = some (E,salt,σ)) →
+      (∀ j ∈ ws, (h.blocks.lookup j).isSome) →
       (∀ e ∈ h.blocks, S.codec.decode e.2.2.2 e.2.1 < 2^S.widths.opening ∧ e.2.2.1 < 2^S.widths.opening) →
       (∀ e ∈ h.reads, e.1 < 2^S.widths.opening ∧ e.2.1 < 2^S.widths.opening ∧ e.2.2 < 2^S.widths.opening) →
-      Follows (fun ms => honestReply S plan all ms {}) ω pre k (es.flatMap (closedTurns S.widths)) (honestScript S plan ω es h k)
-  | [], _, _, _, _, _, _, _, _, _ => trivial
+      ∃ ms last, honestRun S plan ω es h k = some (ms,last) ∧
+        Follows (fun xs => honestReply S plan all xs {}) ω pre k (es.flatMap (closedTurns S.widths)) ms
+  | [], _, h, _, _, _, _, _, _, _ => ⟨[],h,rfl,trivial⟩
   | some (.write j) :: es, pre, h, k, ws, inv, nm, blk, bs, rs => by
     obtain ⟨_,wc,wk,_⟩ := sz.widths
-    simp only [List.flatMap_cons,honestScript,honestStep]
-    refine ⟨by have := inv []; rw [List.append_nil] at this; exact this.trans rfl,⟨wc,by simpa using sz.commit _ _⟩,rfl,⟨wk,by simpa using (sz.coins k).1⟩,?_⟩
-    refine honest_follows S plan ω sz all es _ _ (k+1) (j :: ws) (fun x => by
-        rw [List.append_assoc,List.append_assoc,List.singleton_append,List.singleton_append,inv,hp_write])
-      (by simpa [Names,Held.write] using nm) (fun j' m => ?_) (fun e m => ?_) rs
-    · by_cases e : j' = j
-      · rw [e]; exact ⟨S.codec.encode (ω k) (plan.data h.writes),plan.salt h.writes,ω k,by simp [Held.write]⟩
-      · obtain ⟨E,salt,σ,l⟩ := blk j' (by simpa [e] using m)
-        have ne : (j' == j) = false := by simp [e]
-        exact ⟨E,salt,σ,by simp only [Held.write,List.lookup,ne,l]⟩
-    · simp only [Held.write,List.mem_cons] at m
+    let c := S.commit (plan.data h.writes) (plan.salt h.writes)
+    have step : honestStep S plan (some (.write j)) h (ω k) =
+        some ([[c],[ω k]], h.write S plan j (ω k)) := rfl
+    have next := honest_follows S plan ω sz all es (pre ++ [[c],[ω k]]) (h.write S plan j (ω k)) (k+1)
+      (j :: ws) (fun x => by rw [List.append_assoc,inv,honestReply_step step])
+      (by simpa [Names,Held.write] using nm)
+    obtain ⟨ms,last,run,ok⟩ := next (by
+      intro i m
+      rcases List.mem_cons.mp m with rfl | m
+      · simp [Held.write]
+      · exact (List.sublist_cons_self _ _).lookup_isSome (blk i m)) (by
+      intro e m
+      simp only [Held.write,List.mem_cons] at m
       rcases m with rfl | m
       · simpa only [S.codec.decode_encode] using sz.data h.writes
-      · exact bs e m
+      · exact bs e m) rs
+    refine ⟨_,last,(honestRun_cons es step).2 ⟨ms,run,rfl⟩,?_⟩
+    rw [List.flatMap_cons]
+    refine ⟨by simpa only [List.append_nil] using! (inv []),⟨wc,by simpa [c] using sz.commit (plan.data h.writes) (plan.salt h.writes)⟩,
+      rfl,⟨wk,by simpa using (sz.coins k).1⟩,?_⟩
+    simpa only [List.append_assoc,List.singleton_append] using! ok
   | some (.rekey j) :: es, pre, h, k, ws, inv, nm, blk, bs, rs => by
     simp only [Names,Bool.and_eq_true,List.contains_iff_mem] at nm
-    obtain ⟨E,salt,σ0,l⟩ := blk j nm.1
-    have wk := sz.widths.2.2.1
-    simp only [List.flatMap_cons,honestScript,honestStep,l]
-    refine ⟨rfl,⟨wk,by simpa using (sz.coins k).1⟩,?_⟩
-    refine honest_follows S plan ω sz all es _ _ (k+1) ws (fun x => by
-        rw [List.append_assoc,List.singleton_append,inv,hp_rekey S plan es h j _ E salt σ0 x l]) nm.2 (fun j' m => ?_)
-      (fun e m => ?_) rs
-    · by_cases e : j' = j
-      · rw [e]; exact ⟨S.rekey σ0 E (ω k),salt,ω k,by simp [Held.rekey]⟩
-      · obtain ⟨E,salt,σ,l⟩ := blk j' m
-        have ne : (j' == j) = false := by simp [e]
-        exact ⟨E,salt,σ,by simp only [Held.rekey,List.lookup,ne,l]⟩
-    · simp only [Held.rekey,List.mem_cons] at m
+    obtain ⟨⟨E,salt,σ⟩,l⟩ := Option.isSome_iff_exists.mp (blk j nm.1)
+    have step : honestStep S plan (some (.rekey j)) h (ω k) =
+        some ([[ω k]], h.rekey S j E salt σ (ω k)) := by
+      simp [honestStep,Held.before,Held.advance,l]
+    have next := honest_follows S plan ω sz all es (pre ++ [[ω k]]) (h.rekey S j E salt σ (ω k)) (k+1)
+      ws (fun x => by rw [List.append_assoc,inv,honestReply_step step]) nm.2
+    obtain ⟨ms,last,run,ok⟩ := next
+      (fun i m => (List.sublist_cons_self _ _).lookup_isSome (blk i m)) (by
+      intro e m
+      simp only [Held.rekey,List.mem_cons] at m
       rcases m with rfl | m
-      · simpa only [Scheme.rekey_eq,S.codec.decode_encode] using bs (j,E,salt,σ0) (lookup_mem l)
-      · exact bs e m
+      · simpa only [Scheme.rekey_eq,S.codec.decode_encode] using bs (j,E,salt,σ) (lookup_mem l)
+      · exact bs e m) rs
+    refine ⟨_,last,(honestRun_cons es step).2 ⟨ms,run,rfl⟩,?_⟩
+    rw [List.flatMap_cons]
+    exact ⟨rfl,⟨sz.widths.2.2.1,by simpa using (sz.coins k).1⟩,ok⟩
   | some .read :: es, pre, h, k, ws, inv, nm, blk, bs, rs => by
     simp only [Names,Bool.and_eq_true,List.contains_iff_mem] at nm
-    obtain ⟨E,salt,σ,l⟩ := blk _ nm.1
+    obtain ⟨⟨E,salt,σ⟩,l⟩ := Option.isSome_iff_exists.mp (blk _ nm.1)
     obtain ⟨wi,_,_,ws',wd,_,_⟩ := sz.widths
-    simp only [List.flatMap_cons,honestScript,honestStep,l]
-    refine ⟨by have := inv []; rw [List.append_nil] at this; exact this.trans rfl,⟨wi,by simpa using sz.index _⟩,rfl,⟨ws',by simpa using (sz.coins k).2.1⟩,?_,
-      ⟨wd,by simpa [Scheme.respond_eq] using sz.hash (ω k) E⟩,?_⟩
+    let j := plan.index h.reads.length
+    let d := S.hash (ω k) E
+    let h' := {h with reads := h.reads ++ [(S.codec.decode σ E,salt,E)]}
+    have reply : h.advance S plan (some .read) [[j],[ω k]] = some (some [d],h') := by
+      simp [Held.advance,j,l,d,h',Scheme.respond_eq]
+    have step : honestStep S plan (some .read) h (ω k) = some ([[j],[ω k],[d]],h') := by
+      simp only [honestStep]
+      erw [reply]
+      rfl
+    obtain ⟨ms,last,run,ok⟩ := honest_follows S plan ω sz all es (pre ++ [[j],[ω k],[d]]) h' (k+1)
+      ws (fun x => by rw [List.append_assoc,inv,honestReply_step step]) (by simpa [h'] using nm.2) blk bs (by
+        intro e m
+        simp only [h',List.mem_append,List.mem_singleton] at m
+        rcases m with m | rfl
+        · exact rs e m
+        · have small := bs _ (lookup_mem l)
+          exact ⟨small.1,small.2,by simpa only [S.codec.encode_decode] using sz.encode σ (S.codec.decode σ E)⟩)
+    refine ⟨_,last,(honestRun_cons es step).2 ⟨ms,run,rfl⟩,?_⟩
+    rw [List.flatMap_cons]
+    refine ⟨by simpa only [List.append_nil] using! (inv []),⟨wi,by simpa [j] using sz.index h.reads.length⟩,
+      rfl,⟨ws',by simpa using (sz.coins k).2.1⟩,?_,⟨wd,by simpa [d] using sz.hash (ω k) E⟩,?_⟩
     · show honestReply S plan all _ {} = _
-      rw [List.append_assoc,List.singleton_append,inv,hp_digest S plan es h _ _ E salt σ l]
-    · refine honest_follows S plan ω sz all es _ _ (k+1) ws (fun x => by
-        rw [List.append_assoc,List.append_assoc,List.append_assoc,List.singleton_append,List.singleton_append,
-          List.singleton_append,inv,hp_read S plan es h _ _ _ E salt σ x l]; rfl) (by simpa using nm.2) blk bs (fun e m => ?_)
-      simp only [List.mem_append,List.mem_singleton] at m
-      rcases m with m | rfl
-      · exact rs e m
-      · have := bs _ (lookup_mem l)
-        exact ⟨this.1,this.2,by simpa only [S.codec.encode_decode] using sz.encode σ (S.codec.decode σ E)⟩
+      rw [List.append_assoc,List.singleton_append,inv]
+      simp only [honestReply]
+      erw [reply]
+      rfl
+    · simpa only [List.append_assoc,List.singleton_append] using! ok
   | none :: es, pre, h, k, ws, inv, nm, blk, bs, rs => by
     obtain ⟨_,_,_,_,_,wn,wo⟩ := sz.widths
     obtain ⟨o,e,sm⟩ := honest_opens h rs _ (sz.sample (ω k) h.reads.length)
-    simp only [List.flatMap_cons,honestScript,honestStep,e,Option.getD_some]
+    have step : honestStep S plan none h (ω k) = some ([[ω k],o],{h with reads := []}) := by
+      simp [honestStep,Held.before,Held.advance,e]
+    obtain ⟨ms,last,run,ok⟩ := honest_follows S plan ω sz all es (pre ++ [[ω k],o]) {h with reads := []} (k+1)
+      ws (fun x => by rw [List.append_assoc,inv,honestReply_step step]) (by simpa [Names] using nm) blk bs (by simp)
+    refine ⟨_,last,(honestRun_cons es step).2 ⟨ms,run,rfl⟩,?_⟩
+    rw [List.flatMap_cons]
     refine ⟨rfl,⟨wn,by simpa using (sz.coins k).2.2⟩,?_,⟨wo,sm⟩,?_⟩
     · show honestReply S plan all _ {} = _
-      rw [inv]; exact e
-    · refine honest_follows S plan ω sz all es _ _ (k+1) ws (fun x => by
-        rw [List.append_assoc,List.append_assoc,List.singleton_append,List.singleton_append,inv,hp_close])
-        (by simpa [Names] using nm) blk bs (by simp)
+      rw [inv]; simp [honestReply,Held.advance,e]
+    · simpa only [List.append_assoc,List.singleton_append] using! ok
 
 /-! What the verifier reads off the honest run. -/
 
@@ -214,127 +210,117 @@ def ReadsAgree (h : Held) (v : View) : Prop :=
     r.checks S e.1 e.2.1 e.2.2 = true
 
 theorem honest_opened (h : Held) (v : View) (ra : ReadsAgree S h v) :
-    ∀ ts : List Nat, (∀ t ∈ ts, t < h.reads.length) → ∃ o, h.openings ts = some o ∧ opened S v.reads ts o = true
-  | [], _ => ⟨[],rfl,rfl⟩
-  | t :: ts, lt => by
-    obtain ⟨o,e,op⟩ := honest_opened h v ra ts fun u m => lt u (List.mem_cons_of_mem _ m)
-    have ti := lt t List.mem_cons_self
-    have vi : t < v.reads.length := ra.1 ▸ ti
-    have check := ra.2 t v.reads[t] h.reads[t] (List.getElem?_eq_getElem vi) (List.getElem?_eq_getElem ti)
-    refine ⟨[h.reads[t].1,h.reads[t].2.1,h.reads[t].2.2] ++ o,?_,?_⟩
-    · simp [Held.openings,e,List.getElem?_eq_getElem ti]
-    · show (Option.any _ v.reads[t]? && opened S v.reads ts o) = true
-      simp only [List.getElem?_eq_getElem vi,Option.any_some,op,Bool.and_true]
-      exact check
+    ∀ (ts o : List Nat), h.openings ts = some o → opened S v.reads ts o = true
+  | [], o, ok => by simp [Held.openings] at ok; subst o; rfl
+  | t :: ts, o, ok => by
+    simp only [Held.openings,Option.bind_eq_bind,Option.bind_eq_some_iff,Option.pure_def,Option.some.injEq] at ok
+    obtain ⟨e,at_,rest,tail,rfl⟩ := ok
+    have vi : t < v.reads.length := ra.1 ▸ (List.getElem?_eq_some_iff.mp at_).1
+    have check := ra.2 t _ e (List.getElem?_eq_getElem vi) at_
+    show (Option.any _ v.reads[t]? && opened S v.reads ts rest) = true
+    simp only [List.getElem?_eq_getElem vi,Option.any_some,honest_opened h v ra ts rest tail,Bool.and_true]
+    exact check
 
-/-- **The verifier reads the honest pass.** Its view of the honest messages of a pass's events holds the
-    honest prover's blocks and reads. ONE execution. -/
-theorem honest_view (plan : Witness) (ω : Nat → Nat) : ∀ (es : List Event) (tail : List (Option Event)) (h : Held) (k : Nat)
-    (v : View) (ws : List Nat) (x : List (List Nat)), Agrees S h v → ReadsAgree S h v →
-    (∀ j ∈ ws, ∃ E salt σ, h.blocks.lookup j = some (E,salt,σ)) → Names plan (es.map some ++ tail) ws h.reads.length = true →
-    ∃ v' ws', view es (honestScript S plan ω (es.map some) h k ++ x) v = some (v',x) ∧
-      Agrees S (honestHeld S plan ω (es.map some) h k) v' ∧ ReadsAgree S (honestHeld S plan ω (es.map some) h k) v' ∧
-      (∀ j ∈ ws', ∃ E salt σ, (honestHeld S plan ω (es.map some) h k).blocks.lookup j = some (E,salt,σ)) ∧
-      Names plan tail ws' (honestHeld S plan ω (es.map some) h k).reads.length = true
-  | [], _, _, _, v, ws, _, ag, ra, blk, nm => ⟨v,ws,rfl,ag,ra,blk,nm⟩
-  | .write j :: es, tail, h, k, v, ws, x, ag, ra, blk, nm => by
-    simp only [List.map_cons,honestScript,honestHeld,honestStep,List.cons_append,List.nil_append]
-    refine honest_view plan ω es tail _ (k+1) _ (j :: ws) x (fun j' E salt σ l => ?_) (by unfold ReadsAgree at ra ⊢; exact ra) (fun j' m => ?_) (by simpa [Names,Held.write] using nm)
+/-- On a completed run the verifier reconstructs the commitments, keys and
+    reads. This needs no hypotheses about the widths or the plan. -/
+theorem honest_view (plan : Witness) (ω : Nat → Nat) :
+    ∀ (es : List Event) (h : Held) (k : Nat) (v : View) (ms : List (List Nat)) (last : Held)
+      (x : List (List Nat)), Agrees S h v → ReadsAgree S h v →
+      honestRun S plan ω (es.map some) h k = some (ms,last) →
+      ∃ v', view es (ms ++ x) v = some (v',x) ∧ Agrees S last v' ∧ ReadsAgree S last v'
+  | [], h, _, v, ms, last, _, ag, ra, run => by
+    simp [honestRun] at run
+    obtain ⟨rfl,rfl⟩ := run
+    exact ⟨v,rfl,ag,ra⟩
+  | .write j :: es, h, k, v, ms, last, x, ag, ra, run => by
+    simp [honestRun,honestStep,Held.before,Held.advance,Option.bind_eq_some_iff,Prod.exists] at run
+    obtain ⟨rest,run,rfl⟩ := run
+    refine honest_view plan ω es _ (k+1) _ rest last x (fun j' E salt σ l => ?_) (by unfold ReadsAgree at ra ⊢; exact ra) run
     · by_cases e : j' = j
       · rw [e] at l ⊢; simp [Held.write,List.lookup] at l ⊢; obtain ⟨rfl,rfl,rfl⟩ := l; simp [S.codec.decode_encode]
       · have ne : (j' == j) = false := by simp [e]
         simp only [Held.write,List.lookup,ne] at l ⊢
         exact ag j' E salt σ l
-    · by_cases e : j' = j
-      · rw [e]; exact ⟨S.codec.encode (ω k) (plan.data h.writes),plan.salt h.writes,ω k,by simp [Held.write]⟩
-      · obtain ⟨E,salt,σ,l⟩ := blk j' (by simpa [e] using m)
-        have ne : (j' == j) = false := by simp [e]
-        exact ⟨E,salt,σ,by simp only [Held.write,List.lookup,ne,l]⟩
-  | .rekey j :: es, tail, h, k, v, ws, x, ag, ra, blk, nm => by
-    simp only [List.map_cons,List.cons_append,Names,Bool.and_eq_true,List.contains_iff_mem] at nm
-    obtain ⟨E0,salt0,σ0,l0⟩ := blk j nm.1
-    simp only [List.map_cons,honestScript,honestHeld,honestStep,l0,List.cons_append,List.nil_append]
-    refine honest_view plan ω es tail _ (k+1) _ ws x (fun j' E salt σ l => ?_) (by unfold ReadsAgree at ra ⊢; exact ra) (fun j' m => ?_) nm.2
-    · by_cases e : j' = j
-      · rw [e] at l ⊢
-        simp only [Held.rekey,List.lookup,beq_self_eq_true,Option.some.injEq,Prod.mk.injEq] at l ⊢
-        obtain ⟨h1,h2,h3⟩ := l
-        subst h1 h2 h3
-        simpa only [Scheme.rekey_eq,S.codec.decode_encode] using And.intro (ag j _ _ σ0 l0).1 (Eq.refl (some (ω k)))
-      · have ne : (j' == j) = false := by simp [e]
-        simp only [Held.rekey,List.lookup,ne] at l ⊢
-        exact ag j' E salt σ l
-    · by_cases e : j' = j
-      · rw [e]; exact ⟨S.rekey σ0 E0 (ω k),salt0,ω k,by simp [Held.rekey]⟩
-      · obtain ⟨E,salt,σ,l⟩ := blk j' m
-        have ne : (j' == j) = false := by simp [e]
-        exact ⟨E,salt,σ,by simp only [Held.rekey,List.lookup,ne,l]⟩
-  | .read :: es, tail, h, k, v, ws, x, ag, ra, blk, nm => by
-    simp only [List.map_cons,List.cons_append,Names,Bool.and_eq_true,List.contains_iff_mem] at nm
-    obtain ⟨E,salt,σ,l⟩ := blk _ nm.1
-    obtain ⟨dc,dk⟩ := ag _ E salt σ l
-    simp only [List.map_cons,honestScript,honestHeld,honestStep,l,List.cons_append,List.nil_append]
-    have step : view (.read :: es) ([plan.index h.reads.length] :: [ω k] :: [S.hash (ω k) E] ::
-        (honestScript S plan ω (es.map some) {h with reads := h.reads ++ [(S.codec.decode σ E,salt,E)]} (k+1) ++ x)) v =
-        view es (honestScript S plan ω (es.map some) {h with reads := h.reads ++ [(S.codec.decode σ E,salt,E)]} (k+1) ++ x)
-          {v with reads := v.reads ++ [⟨plan.index h.reads.length,S.commit (S.codec.decode σ E) salt,σ,ω k,S.hash (ω k) E⟩]} := by
-      simp only [view,dc,dk]; rfl
-    simp only [Scheme.respond_eq]
-    rw [step]
-    refine honest_view plan ω es tail _ (k+1) _ ws x ag ⟨by simp [ra.1],fun i r e vr hr => ?_⟩ blk (by simpa using nm.2)
-    by_cases lt : i < v.reads.length
-    · rw [List.getElem?_append_left lt] at vr
-      rw [List.getElem?_append_left (ra.1 ▸ lt)] at hr
-      exact ra.2 i r e vr hr
-    · have eq : i = v.reads.length := by
-        have := (List.getElem?_eq_some_iff.mp vr).1; simp at this; omega
-      subst eq
-      simp only [List.getElem?_append_right (Nat.le_refl _),Nat.sub_self,List.getElem?_cons_zero,Option.some.injEq] at vr
-      rw [ra.1,List.getElem?_append_right (Nat.le_refl _),Nat.sub_self] at hr
-      simp only [List.getElem?_cons_zero,Option.some.injEq] at hr
-      subst vr hr
-      simp [Read.checks,Scheme.respond_eq]
+  | .rekey j :: es, h, k, v, ms, last, x, ag, ra, run => by
+    cases l0 : h.blocks.lookup j with
+    | none => simp [honestRun,honestStep,Held.before,Held.advance,l0] at run
+    | some val =>
+      obtain ⟨E0,salt0,σ0⟩ := val
+      simp [honestRun,honestStep,Held.before,Held.advance,l0,Option.bind_eq_some_iff,Prod.exists] at run
+      obtain ⟨rest,run,rfl⟩ := run
+      refine honest_view plan ω es _ (k+1) _ rest last x (fun j' E salt σ l => ?_) (by unfold ReadsAgree at ra ⊢; exact ra) run
+      · by_cases e : j' = j
+        · rw [e] at l ⊢
+          simp only [Held.rekey,List.lookup,beq_self_eq_true,Option.some.injEq,Prod.mk.injEq] at l ⊢
+          obtain ⟨h1,h2,h3⟩ := l
+          subst h1 h2 h3
+          simpa only [Scheme.rekey_eq,S.codec.decode_encode] using And.intro (ag j _ _ σ0 l0).1 (Eq.refl (some (ω k)))
+        · have ne : (j' == j) = false := by simp [e]
+          simp only [Held.rekey,List.lookup,ne] at l ⊢
+          exact ag j' E salt σ l
+  | .read :: es, h, k, v, ms, last, x, ag, ra, run => by
+    cases l : h.blocks.lookup (plan.index h.reads.length) with
+    | none => simp [honestRun,honestStep,Held.before,Held.advance,l] at run
+    | some block =>
+      obtain ⟨E,salt,σ⟩ := block
+      simp [honestRun,honestStep,Held.before,Held.advance,l,Scheme.respond_eq,Option.bind_eq_some_iff,Prod.exists] at run
+      obtain ⟨rest,run,rfl⟩ := run
+      obtain ⟨dc,dk⟩ := ag _ E salt σ l
+      simp only [List.cons_append,view,dc,dk]
+      refine honest_view plan ω es {h with reads := h.reads ++ [(S.codec.decode σ E,salt,E)]} (k+1) _ rest last x ag
+        ⟨by simp [ra.1],fun i r e vr hr => ?_⟩ run
+      by_cases lt : i < v.reads.length
+      · rw [List.getElem?_append_left lt] at vr
+        rw [List.getElem?_append_left (ra.1 ▸ lt)] at hr
+        exact ra.2 i r e vr hr
+      · have eq : i = v.reads.length := by
+          have := (List.getElem?_eq_some_iff.mp vr).1; simp at this; omega
+        subst eq
+        simp only [List.getElem?_append_right (Nat.le_refl _),Nat.sub_self,List.getElem?_cons_zero,Option.some.injEq] at vr
+        rw [ra.1,List.getElem?_append_right (Nat.le_refl _),Nat.sub_self] at hr
+        simp only [List.getElem?_cons_zero,Option.some.injEq] at hr
+        subst vr hr
+        simp [Read.checks,Scheme.respond_eq]
 
 end
 
-/-- **The verifier's check passes on the honest messages.** ONE execution. -/
-theorem honest_accepts (S : Scheme) (plan : Witness) (ω : Nat → Nat) (sample : ∀ c n, ∀ t ∈ S.sample c n, t < n) :
-    ∀ (passes : List (List Event)) (h : Held) (k : Nat) (v : View) (ws : List Nat), h.reads = [] → Agrees S h v →
-      (∀ j ∈ ws, ∃ E salt σ, h.blocks.lookup j = some (E,salt,σ)) → Names plan (closed passes) ws 0 = true →
-      acceptsPasses S passes (honestScript S plan ω (closed passes) h k) v = true
-  | [], _, _, _, _, _, _, _, _ => rfl
-  | es :: ps, h, k, v, ws, none_, ag, blk, nm => by
-    have cl : closed (es :: ps) = es.map some ++ (none :: closed ps) := by simp [closed]
-    rw [cl] at nm ⊢
-    rw [honestScript_append]
-    obtain ⟨v',ws',e,ag',ra',blk',nm'⟩ := honest_view S plan ω es (none :: closed ps) h k {v with reads := []} ws
-      (honestScript S plan ω (none :: closed ps) (honestHeld S plan ω (es.map some) h k) (k + (es.map some).length)) ag
-      ⟨by simp [none_],fun i r e vr => by simp at vr⟩ blk (by rw [none_]; exact nm)
-    generalize honestHeld S plan ω (es.map some) h k = h' at e ag' ra' blk' nm' ⊢
-    obtain ⟨o,eo,op⟩ := honest_opened S h' v' ra' _ (sample (ω (k + (es.map some).length)) h'.reads.length)
-    unfold acceptsPasses
-    simp only [honestScript,honestStep,eo,Option.getD_some,List.cons_append,List.nil_append] at e ⊢
-    rw [e]
-    simp only [Bool.and_eq_true]
-    refine ⟨by rw [ra'.1]; exact op,?_⟩
-    exact honest_accepts S plan ω sample ps _ _ v' ws' rfl ag' blk' (by simpa [Names] using nm')
+/-- Every completed honest run passes the verifier's check. -/
+theorem honest_accepts (S : Scheme) (plan : Witness) (ω : Nat → Nat) :
+    ∀ (passes : List (List Event)) (h : Held) (k : Nat) (v : View) (ms : List (List Nat)) (last : Held),
+      h.reads = [] → Agrees S h v → honestRun S plan ω (closed passes) h k = some (ms,last) →
+      acceptsPasses S passes ms v = true
+  | [], _, _, _, _, _, _, _, run => by
+    simp [closed,honestRun] at run
+    rw [run.1]
+    rfl
+  | es :: ps, h, k, v, ms, last, none_, ag, run => by
+    rw [show closed (es :: ps) = es.map some ++ (none :: closed ps) by simp [closed],honestRun_append] at run
+    simp only [Option.bind_eq_bind,Option.bind_eq_some_iff,Option.pure_def,Option.some.injEq,Prod.mk.injEq] at run
+    obtain ⟨⟨xs,mid⟩,first,⟨ys,last'⟩,tail,rfl,rfl⟩ := run
+    obtain ⟨v',e,ag',ra'⟩ := honest_view S plan ω es h k {v with reads := []} xs mid ys ag
+      ⟨by simp [none_],fun i r e vr => by simp at vr⟩ first
+    generalize k + (es.map some).length = k' at tail
+    cases op : mid.openings (S.sample (ω k') mid.reads.length) with
+    | none => simp [honestRun,honestStep,Held.before,Held.advance,op] at tail
+    | some o =>
+      have step : honestStep S plan none mid (ω k') = some ([[ω k'],o],{mid with reads := []}) := by
+        simp [honestStep,Held.before,Held.advance,op]
+      obtain ⟨rest,fin,rfl⟩ := (honestRun_cons (closed ps) step).mp tail
+      unfold acceptsPasses
+      rw [e]
+      simp only [List.cons_append,List.nil_append,Bool.and_eq_true]
+      exact ⟨by rw [ra'.1]; exact honest_opened S mid v' ra' _ o op,
+        honest_accepts S plan ω ps {mid with reads := []} _ v' _ _ rfl ag' fin⟩
 
-/-- **Completeness: the honest prover is accepted**, at every size. The honest device loads each block
-    it is asked to write, keeps its encoding, blind and key, and answers each read with H of the read's
-    challenge and the block's encoding under its key in use; after each pass's sample coin it opens the
-    sampled reads. For any passes, any plan that names only blocks it has written, and any coins,
-    its run of Core's graph over the passes is accepted. ONE execution. Hypotheses: sizes (`Sizes`:
-    the wire carries every word and coin, and a sample names reads of its pass); the codec is a
-    codec (a field of `Codec`: decoding inverts encoding); the plan names written blocks (`Names`,
-    what the honest prover is given). -/
+/-- With valid widths, samples and addresses the honest prover is accepted
+    by the protocol graph for every choice of the verifier's coins. -/
 theorem complete (S : Scheme) (passes : List (List Event)) (plan : Witness) (ω : Nat → Nat)
     (sizes : Sizes S plan ω) (names : Names plan (closed passes) [] 0 = true) :
     passVerdict S passes (honestPasses S passes plan) ω = some [true] := by
-  have f := honest_follows S plan ω sizes (closed passes) (closed passes) [] {} 0 [] (fun _ => rfl) names
+  obtain ⟨ms,last,run,f⟩ := honest_follows S plan ω sizes (closed passes) (closed passes) [] {} 0 [] (fun _ => rfl) names
     (fun j m => by simp at m) (by simp) (by simp)
   rw [closed_turns] at f
   refine (follows_verdict S passes _ ω _ f).trans (congrArg (fun b => some [b]) ?_)
-  exact honest_accepts S plan ω sizes.sample passes {} 0 {} [] rfl (fun j B salt σ l => by simp [List.lookup] at l)
-    (fun j m => by simp at m) names
+  exact honest_accepts S plan ω passes {} 0 {} ms last rfl (fun j B salt σ l => by simp [List.lookup] at l) run
 
 end Constructions.ForcedReads

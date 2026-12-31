@@ -172,25 +172,4 @@ theorem view_passes (S : Scheme) (og : Nat → Nat) : ∀ (ps : List (List Event
 
 end
 
-theorem passTurns_wturns (W : Widths) (passes : List (List Event)) :
-    (passes.flatMap (wturns W)).map Prod.fst = passTurns passes := by
-  simp [passTurns,pattern,List.map_flatMap,wturns,closedTurns,Function.comp_def]
-
-theorem passWidths_wturns (W : Widths) (passes : List (List Event)) :
-    (passes.flatMap (wturns W)).map Prod.snd = passWidths W passes := by
-  simp [passWidths,pattern,List.map_flatMap,wturns,closedTurns,Function.comp_def]
-
-/-- **The verdict of a run whose messages follow is the check's on them.** ONE execution of Core's graph
-    over the passes, any prover that answers from the messages so far. -/
-theorem follows_verdict (S : Scheme) (passes : List (List Event)) (answer : List (List Nat) → Option (List Nat))
-    (ω : Nat → Nat) (L : List (List Nat)) (follows : Follows answer ω [] 0 (passes.flatMap (wturns S.widths)) L) :
-    passVerdict S passes (answering (widthAt (passWidths S.widths passes)) answer) ω = some [acceptsPasses S passes L {}] := by
-  have run := follows_said (passWidths S.widths passes) (passProverTurn S passes "prover") (fun _ => rfl) answer ω
-    (passes.flatMap (wturns S.widths)) L [] [] rfl (by simp [passWidths_wturns]) rfl (fun i m h => by simp at h) follows
-  rw [List.nil_append,passTurns_wturns] at run
-  rw [passVerdict, passGraph_eq]
-  refine (chain_verdict (v := "verifier") (by decide) _ (fun xs =>
-    acceptsPasses S passes (decs (widthAt (passWidths S.widths passes)) xs.tail) {}) run.1).trans ?_
-  rw [List.tail_cons,decs_encs run.2]
-
 end Constructions.ForcedReads

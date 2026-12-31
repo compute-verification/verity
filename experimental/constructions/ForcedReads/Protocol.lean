@@ -232,24 +232,40 @@ def Held.openings (h : Held) : List Nat → Option (List Nat)
     let (B,salt,E) ← h.reads[t]?
     return B :: salt :: E :: (← h.openings ts)
 
-/-- Replay only delivered messages. At a close, discard this pass's reads and keep its blocks. -/
+/-- Only writes and reads send a message before the coin arrives. -/
+def Held.before (h : Held) (S : Scheme) (plan : Witness) : Option Event → List (List Nat)
+  | some (.write _) => [[S.commit (plan.data h.writes) (plan.salt h.writes)]]
+  | some .read => [[plan.index h.reads.length]]
+  | some (.rekey _) | none => []
+
+/-- Consume the event through its challenge. The read uses the index on the
+    transcript. The result contains the optional reply and the next memory. -/
+def Held.advance (h : Held) (S : Scheme) (plan : Witness) :
+    Option Event → List (List Nat) → Option (Option (List Nat) × Held)
+  | some (.write j), [_, [σ]] => some (none, h.write S plan j σ)
+  | some (.rekey j), [[τ]] => do
+    let (E,salt,σ) ← h.blocks.lookup j
+    return (none, h.rekey S j E salt σ τ)
+  | some .read, [[j], [s]] => do
+    let (E,salt,σ) ← h.blocks.lookup j
+    let (B,d) := S.respond σ E s
+    return (some [d], {h with reads := h.reads ++ [(B,salt,E)]})
+  | none, [[coin]] => do
+    let ws ← h.openings (S.sample coin h.reads.length)
+    return (some ws, {h with reads := []})
+  | _, _ => none
+
+/-- Replay the delivered prefix, stopping at the first unsent reply. -/
 def honestReply (S : Scheme) (plan : Witness) : List (Option Event) → List (List Nat) → Held → Option (List Nat)
-  | some (.write _) :: _, [], h => some [S.commit (plan.data h.writes) (plan.salt h.writes)]
-  | some (.write j) :: es, _ :: [σ] :: ms, h => honestReply S plan es ms (h.write S plan j σ)
-  | some (.rekey j) :: es, [τ] :: ms, h => do
-    let (E,salt,σ) ← h.blocks.lookup j
-    honestReply S plan es ms (h.rekey S j E salt σ τ)
-  | some .read :: _, [], h => some [plan.index h.reads.length]
-  | some .read :: _, [[j],[s]], h => do
-    let (E,_,σ) ← h.blocks.lookup j
-    some [(S.respond σ E s).2]
-  | some .read :: es, [j] :: [s] :: _ :: ms, h => do
-    let (E,salt,σ) ← h.blocks.lookup j
-    let (B,_) := S.respond σ E s
-    honestReply S plan es ms {h with reads := h.reads ++ [(B,salt,E)]}
-  | none :: _, [[coin]], h => h.openings (S.sample coin h.reads.length)
-  | none :: es, _ :: _ :: ms, h => honestReply S plan es ms {h with reads := []}
-  | _, _, _ => none
+  | [], _, _ => none
+  | e :: _, [], h => (h.before S plan e).head?
+  | e :: es, m :: ms, h => do
+    -- Locate the coin from the turn order without recomputing earlier commitments.
+    let n := (e.elim closing Event.pattern).findIdx (·.1.isNone)
+    let (reply,next) ← h.advance S plan e (m :: ms.take n)
+    match reply, ms.drop n with
+    | some words, [] => some words
+    | some _, _ :: rest | none, rest => honestReply S plan es rest next
 
 /-- A close follows each pass. -/
 def closed (passes : List (List Event)) : List (Option Event) := passes.flatMap fun es => es.map some ++ [none]

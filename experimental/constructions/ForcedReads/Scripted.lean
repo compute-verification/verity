@@ -14,6 +14,10 @@ namespace Constructions.ForcedReads
 open Verity Common
 open Rounds Rounds.Execution
 
+theorem lookup_mem {β : Type} {l : List (Nat × β)} {j : Nat} {u : β} (h : l.lookup j = some u) : (j,u) ∈ l := by
+  obtain ⟨_,_,rfl,_⟩ := List.lookup_eq_some_iff.mp h
+  simp
+
 /-! The wire. -/
 
 /-- A message the wire carries at width w: w is positive and every word is below 2^w. -/
@@ -127,5 +131,36 @@ theorem follows_said (wd : List Nat) (A : ∀ n, Local Ask n) (party : ∀ n, (A
         rw [answering_last List.getLast?_concat,inWords,List.tail_cons,decs_encs fits,f.1,length_encs]; rfl
     simpa [movesOf,a] using follows_said wd A party answer ω bs L (pre ++ [m]) _ (by simp [turn_eq,len]) (by simpa using rest)
       (by rw [said_turn,rep,inv,encs_concat]; simp) (fits.concat (hw ▸ fit)) f
+
+theorem passTurns_wturns (W : Widths) (passes : List (List Event)) :
+    (passes.flatMap (wturns W)).map Prod.fst = passTurns passes := by
+  simp [passTurns,pattern,List.map_flatMap,wturns,closedTurns,Function.comp_def]
+
+theorem passWidths_wturns (W : Widths) (passes : List (List Event)) :
+    (passes.flatMap (wturns W)).map Prod.snd = passWidths W passes := by
+  simp [passWidths,pattern,List.map_flatMap,wturns,closedTurns,Function.comp_def]
+
+/-- A transcript that follows the turn order is exactly what the live graph
+    sends, and each message fits its declared width. -/
+theorem follows_transcript (S : Scheme) (passes : List (List Event)) (answer : List (List Nat) → Option (List Nat))
+    (ω : Nat → Nat) (L : List (List Nat)) (follows : Follows answer ω [] 0 (passes.flatMap (wturns S.widths)) L) :
+    passTranscript S passes (answering (widthAt (passWidths S.widths passes)) answer) ω =
+      (encs (passWidths S.widths passes) L).map some ∧ Fits (passWidths S.widths passes) L := by
+  have run := follows_said (passWidths S.widths passes) (passProverTurn S passes "prover") (fun _ => rfl) answer ω
+    (passes.flatMap (wturns S.widths)) L [] [] rfl (by simp [passWidths_wturns]) rfl (fun i m h => by simp at h) follows
+  rw [List.nil_append,passTurns_wturns] at run
+  rw [passTranscript, passLogAt, List.take_length]
+  exact run
+
+/-- The graph checks those same messages. -/
+theorem follows_verdict (S : Scheme) (passes : List (List Event)) (answer : List (List Nat) → Option (List Nat))
+    (ω : Nat → Nat) (L : List (List Nat)) (follows : Follows answer ω [] 0 (passes.flatMap (wturns S.widths)) L) :
+    passVerdict S passes (answering (widthAt (passWidths S.widths passes)) answer) ω = some [acceptsPasses S passes L {}] := by
+  have run := follows_transcript S passes answer ω L follows
+  rw [passTranscript, passLogAt, List.take_length] at run
+  rw [passVerdict, passGraph_eq]
+  refine (chain_verdict (v := "verifier") (by decide) _ (fun xs =>
+    acceptsPasses S passes (decs (widthAt (passWidths S.widths passes)) xs.tail) {}) run.1).trans ?_
+  rw [List.tail_cons,decs_encs run.2]
 
 end Constructions.ForcedReads

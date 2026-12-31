@@ -1,9 +1,9 @@
 module
 
-import constructions.ForcedReads.Complete
+import constructions.ForcedReads.Honest
 import constructions.ForcedReads.Synchronous
 import verity.protocols.Encoding
-meta import constructions.ForcedReads.Complete
+meta import constructions.ForcedReads.Honest
 meta import constructions.ForcedReads.Synchronous
 meta import verity.protocols.Encoding
 
@@ -57,7 +57,8 @@ private def run (o : Options) : Option (List (List Nat) × Bool) := do
 -- The reference steps and the graph agree on every message, including the opening.
 #guard [false, true].all fun toy => (List.range 3).all fun sample =>
   let o : Options := {toy, sample := some sample}
-  run o == some (honestScript (scheme o) (plan o) (challenges o) (closed [events]) {} 0, true)
+  (honestRun (scheme o) (plan o) (challenges o) (closed [events]) {} 0).any fun (sent,_) =>
+    run o == some (sent,true)
 #guard (List.range 3).all fun sample => (List.range 3).all fun i =>
   (run {sample := some sample, flip := some i}).map Prod.snd == some (sample != i)
 
@@ -69,7 +70,8 @@ private def showRun (o : Options) : IO UInt32 := do
   IO.println "P = prover    V = verifier    Local = private to the prover\n"
   let mut held : Held := {}
   for (e, k) in events.zipIdx do
-    let (sent, next) := honestStep S (plan o) (challenges o) (some e) held k
+    let some (sent, next) := honestStep S (plan o) (some e) held (challenges o k)
+      | throw (IO.userError "Honest prover aborted")
     match e, sent with
     | .write j, [[c], [key]] =>
       let some (enc, _, _) := next.blocks.lookup j | throw (IO.userError "Missing write")

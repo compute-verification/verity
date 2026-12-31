@@ -30,9 +30,12 @@ characterizes the opening check. For a fixed snapshot, `reads_eq` preserves orde
 and repeats. The protocol controls when each challenge is released.
 
 `passGraph` is Core's message graph for a declared sequence of passes. Pass `[events]`
-for one pass. `honestReply` replays delivered messages. It retains the encoding
-for each read's opening even when the block is rekeyed before the sample. The reference
-prover models values, with no bound on the cost of replay.
+for one pass. The honest prover sends `Held.before` before each coin and uses
+`Held.advance` to obtain the reply and updated memory. `honestReply` replays a delivered
+prefix. `honestRun` produces the full transcript and final memory using the same steps.
+Each read keeps its original encoding for opening, even across a rekey.
+`honest_accepts` proves acceptance for a completed run. `complete` proves acceptance
+on the live graph given valid sizes and addresses. Replay costs remain unpriced.
 
 ## Synchronous bandwidth accounting
 

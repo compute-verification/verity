@@ -24,6 +24,23 @@ def coins (ω : Nat → Nat) (i : Nat) : Provider Ask Id := fun
 def honestPasses (S : Scheme) (passes : List (List Event)) (plan : Witness) : Strategy :=
   answering (widthAt (passWidths S.widths passes)) (honestReply S plan (closed passes) · {})
 
+/-- Execute one event given its coin. No other coins are available. -/
+def honestStep (S : Scheme) (plan : Witness) (e : Option Event) (h : Held) (coin : Nat) :
+    Option (List (List Nat) × Held) := do
+  let sent := h.before S plan e ++ [[coin]]
+  let (reply,next) ← h.advance S plan e sent
+  return (sent ++ reply.toList, next)
+
+/-- Execute a schedule with one coin per event. The trace and final memory
+    come from the same traversal. A failed event aborts the run. -/
+def honestRun (S : Scheme) (plan : Witness) (ω : Nat → Nat) :
+    List (Option Event) → Held → Nat → Option (List (List Nat) × Held)
+  | [], h, _ => some ([],h)
+  | e :: es, h, k => do
+    let (sent,next) ← honestStep S plan e h (ω k)
+    let (rest,last) ← honestRun S plan ω es next (k+1)
+    return (sent ++ rest,last)
+
 /-- The verdict of a prover's run of passes under the given coins. -/
 def passVerdict (S : Scheme) (passes : List (List Event)) (σ : Strategy) (ω : Nat → Nat) : Option Message :=
   outcome σ "prover" (coins ω) [] (passGraph S passes "prover" "verifier")

@@ -80,16 +80,6 @@ theorem slotWord_mod {N n j k : Nat} (lt : k < n) : slotWord N n j k % n = k := 
 /-- The writes and re-keys among the events: the keys drawn. -/
 def keyCount (events : List Event) : Nat := events.countP (· != .read)
 
-theorem lookup_mem {β : Type} {l : List (Nat × β)} {j : Nat} {u : β} (h : l.lookup j = some u) : (j,u) ∈ l := by
-  induction l with
-  | nil => cases h
-  | cons p l ih =>
-    obtain ⟨a,b⟩ := p
-    simp only [List.lookup_cons] at h
-    split at h
-    · next eq => simp only [beq_iff_eq] at eq; cases h; simp [eq]
-    · exact List.mem_cons_of_mem _ (ih h)
-
 private theorem tracked_lt (blk : Nat → Nat) (B : Nat) (pos : 0 < B) : ∀ (es : List Event) (st : Keys),
     st.1.length + keyCount es ≤ B → (∀ p ∈ st.1, p.2 < B) → (∀ u ∈ st.2, u < B) →
     ∀ u ∈ (es.foldl (track blk) st).2, u < B
