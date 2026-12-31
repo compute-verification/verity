@@ -9,6 +9,7 @@ public import Proofs.Constructions.FlockTyped.Counts.Vanishing
 public import Proofs.Constructions.FlockTyped.Counts.Wides
 public import Proofs.Constructions.FlockTyped.TableRoundsLaw
 public import Proofs.Constructions.FlockTyped.LincheckLaw
+public import Proofs.Constructions.FlockTyped.LincheckProgram
 public import Proofs.Constructions.FlockTyped.ZerocheckLaw
 public import Proofs.Constructions.FlockTyped.MaskedLaw
 public import Proofs.Constructions.FlockTyped.LincheckTables
