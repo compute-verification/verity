@@ -475,7 +475,29 @@ at the specified level and returns a pair of distinct inputs with equal
 leaf or node hashes if two verified rows disagree. It has no access to
 the comparison pool chosen in the proof. This gives an explicit event
 to charge. A small bound on that event still needs a security assumption
-and a cost analysis. The counts so far are per level and repetition.
+and a cost analysis.
+
+[All later words](../../../security/Proofs/Constructions/FlockTyped/MaskedRowBound.lean)
+are covered simultaneously by `masked_later_bound`. Index the later
+caps of both repetitions by i. Write Dᵢ for the number of possible
+positions under that cap and nᵢ for its positive rerun count. Then
+
+    Pr[any later verified row disagrees] ≤ ∑ᵢ (Dᵢ / (e·nᵢ) + δᵢ).
+
+Here δᵢ is exactly the fraction of fresh sessions and nᵢ independent
+continuations for which `findRowCollision` returns a collision at i.
+The comparison pools may differ across caps. The proof needs no
+independence between the disagreement events. The shared first word
+has its own bound because the extractor actually uses it.
+
+[Adding the shared root](../../../security/Proofs/Constructions/FlockTyped/MaskedAllRows.lean)
+takes that later-word bound as input. Sample the fresh session and the
+extractor’s n₀ independent full reruns. Pool verified entries from both
+repetitions at the root. The chance of any disagreement anywhere in the
+session increases by at most D₀ / (e·n₀) plus the probability of finding
+a collision against this pool. This charges the first word once. Outside
+the combined event, `hidden_rows_recovered` applies to both repetitions
+whenever their masked opening checks pass.
 
 ### Intermediate levels
 
