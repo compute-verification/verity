@@ -225,6 +225,23 @@ def min_p(kind):
                   f"bit for bit: {r['gates']} gates")
 
 
+def parallel(kind):
+    """Parallel sampling: vLLM makes a request with n samples into n children, which here are n requests."""
+    run = recorded("parallel")
+    c, w = case.with_model(run, weights("parallel")), len(weights("parallel"))
+    each = run["positions"] + 4 + run["positions"] * run["vocab"]
+    if kind == "noise":  # the second child's noise is the first child's, so it would draw the first child's tokens
+        a, b = w + each + run["positions"] + 4, w + 2 * each + run["positions"] + 4
+        c["inputs"][b:b + run["positions"] * run["vocab"]] = c["inputs"][a:a + run["positions"] * run["vocab"]]
+    (good,), (r,) = compute(f"parallel-{kind}", "parallel", [c])
+    if kind != "real":
+        return not good, "a child given another child's noise is caught"
+    (first, n), = run["parallel"].items()
+    children = run["outputs"][int(first):int(first) + n]
+    return good, (f"parallel sampling: one request with n = {n}, whose children share a prompt and draw {children}, beside two "
+                  f"others, bit for bit: {r['gates']} gates")
+
+
 def processed(kind):
     """vLLM's least number of tokens and logit bias: the first request's stop token is kept out until it has made six,
     and the second has two tokens biased."""
@@ -294,7 +311,7 @@ if __name__ == "__main__":
     a = case.prepare(recorded("chunked"))["advice"]
     k = a.rfind("0", 0, len(a) // 2)
     jobs = [(tiny, k) for k in ("real", "output", "hidden number", "score", "advice", "weight")] + [
-        (sampled, k) for k in ("real", "temperature", "noise")] + [(prefix, k) for k in ("real", "prompt", "coverage")] + [(cut, k) for k in ("real", "top-k", "top-p")] + [(penalized, k) for k in ("real", "repetition", "presence")] + [(spec, k) for k in ("real", "draft", "prompt")] + [(processed, k) for k in ("real", "least", "bias")] + [(logprobs, k) for k in ("real", "value")] + [(min_p, k) for k in ("real", "min-p")] + [(positive, n) for n in reversed(RUNS)] + [
+        (sampled, k) for k in ("real", "temperature", "noise")] + [(prefix, k) for k in ("real", "prompt", "coverage")] + [(cut, k) for k in ("real", "top-k", "top-p")] + [(penalized, k) for k in ("real", "repetition", "presence")] + [(spec, k) for k in ("real", "draft", "prompt")] + [(processed, k) for k in ("real", "least", "bias")] + [(logprobs, k) for k in ("real", "value")] + [(min_p, k) for k in ("real", "min-p")] + [(parallel, k) for k in ("real", "noise")] + [(positive, n) for n in reversed(RUNS)] + [
         (reject, "token budget 7", dict(budget=7)), (reject, "chunk limit 4", dict(threshold=4)),
         (reject, "advice cut", None, a[:-1]), (reject, "advice with one bit flipped", None, a[:k] + "1" + a[k+1:])]
     with ThreadPoolExecutor(4) as pool:

@@ -54,6 +54,11 @@ SCENARIOS = {
     "min_p": dict(reqs=[(5, 4, 0), (3, 4, 1), (4, 3, 1), (2, 3, 2)], budget=4, seqs=3, blocks=8, threshold=0, hidden=16, heads=2,
                   positions=16, layers=3, fixed=True, sampling=[(1.5, None, 0, 1.0, 0.3), (1.2, None, 0, 1.0, 0.0), (2.0, None, 6, 0.9, 0.1),
                                                                 (0.0, None, 0, 1.0, 0.0)]),
+    # Parallel sampling: the second request is given with n = 3, so vLLM makes it three children, each drawn at random.
+    # Their slots are the three after the first.
+    "parallel": dict(reqs=[(5, 4, 0), (4, 4, 1), (4, 4, 1), (4, 4, 1), (3, 3, 2)], budget=8, seqs=4, blocks=8, threshold=0,
+                     hidden=16, heads=2, positions=16, layers=3, fixed=True, shared={2: (1, 4), 3: (1, 4)}, parallel={1: 3},
+                     sampling=[(0.0, None), (1.3, None), (1.3, None), (1.3, None), (0.0, None)]),
     # As tiny, with prefix caching and room for two blocks of 32. The second request shares the first's first block
     # while the first runs. The third shares it after both have finished, when no running request holds it.
     # `shared` gives, for a request, whose prompt it starts with and for how many tokens.
@@ -105,7 +110,16 @@ def main(name, out):
         import fixed_order
         passes, = llm.apply_model(fixed_order.watch)
         fixed_order.NOISE.clear()  # vLLM samples once while warming up
-    trace = StepTrace(request_id=lambda r: r.split("-")[0]).install(llm)
+    groups = sc.get("parallel", {})  # the first of n slots: one request vLLM is given with n samples, as its n children
+
+    def slot(r):
+        """A request's slot: vLLM names the i-th child of p{k} i_p{k}."""
+        r = r.split("-")[0]
+        if "_p" in r:
+            i, k = r.split("_p")
+            return f"r{int(k) + int(i)}"
+        return r
+    trace = StepTrace(request_id=slot).install(llm)
     drafted = []  # the drafts each step scheduled, by request
     if sc.get("spec"):
         sched = trace.sched
@@ -113,7 +127,7 @@ def main(name, out):
 
         def scheduled(*a, **k):
             out = schedule(*a, **k)
-            drafted.append({r.split("-")[0]: len(d) for r, d in out.scheduled_spec_decode_tokens.items()})
+            drafted.append({slot(r): len(d) for r, d in out.scheduled_spec_decode_tokens.items()})
             return out
         sched.schedule = scheduled
     rng = random.Random(1)
@@ -125,18 +139,23 @@ def main(name, out):
     outputs, logprobs, step, k = {}, {}, 0, 0
     while k < len(prompts) or llm.has_unfinished_requests():
         while k < len(prompts) and sc["reqs"][k][2] <= step:
+            n = groups.get(k, 1)
             temperature, seed, top_k, top_p, min_p = (*sc["sampling"][k], 0, 1.0, 0.0)[:5] if "sampling" in sc else (0.0, None, 0, 1.0, 0.0)
             repetition, frequency, presence = sc["penalties"][k] if "penalties" in sc else (1.0, 0.0, 0.0)
             least, bias = sc["processors"][k] if "processors" in sc else (0, None)
-            llm.add_request(f"r{k}", TokensPrompt(prompt_token_ids=prompts[k]),
+            llm.add_request(f"p{k}" if n > 1 else f"r{k}", TokensPrompt(prompt_token_ids=prompts[k]),
                                SamplingParams(temperature=temperature, seed=seed, top_k=top_k, top_p=top_p, min_p=min_p, repetition_penalty=repetition,
-                                              frequency_penalty=frequency, presence_penalty=presence, logprobs=sc.get("logprobs"), min_tokens=least, logit_bias=bias or None, max_tokens=sc["reqs"][k][1], detokenize=False,
+                                              frequency_penalty=frequency, presence_penalty=presence, logprobs=sc.get("logprobs"), min_tokens=least, logit_bias=bias or None, max_tokens=sc["reqs"][k][1], n=n, detokenize=False,
                                               stop_token_ids=[sc.get("eos", EOS)]))
-            k += 1
+            k += n
         drawn = len(fixed_order.NOISE) if sc.get("fixed") else 0
         for o in llm.step():
+            for c in o.outputs:  # each child's tokens so far, as it makes them
+                if o.request_id.startswith("p"):
+                    outputs[slot(f"{c.index}_{o.request_id}")] = list(c.token_ids)
             if o.finished:
-                outputs[o.request_id.split("-")[0]] = list(o.outputs[0].token_ids)
+                if not o.request_id.startswith("p"):
+                    outputs[slot(o.request_id)] = list(o.outputs[0].token_ids)
                 if sc.get("logprobs"):  # each token's: its own, its rank, and the likeliest by rank
                     logprobs[o.request_id.split("-")[0]] = [
                         [[t, at[t].logprob, at[t].rank] for t in sorted(at, key=lambda t: (at[t].rank, t != token))]
@@ -154,6 +173,8 @@ def main(name, out):
         run["made"] = passes
     if sc.get("prefix"):
         run["prefix"] = True
+    if groups:
+        run["parallel"] = {str(k): n for k, n in groups.items()}
     if "penalties" in sc:
         run["penalties"] = sc["penalties"]
     if sc.get("logprobs"):

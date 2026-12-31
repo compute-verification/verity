@@ -207,7 +207,9 @@ def prepare(run):
             "limits": [a["sampling"]["max_tokens"] for a in arrive] + spare,
             # The first stop token among each request's outputs, counting from one. Zero is none.
             "stops": [o.index(run["eos"]) + 1 if run["eos"] in o else 0 for o in run["outputs"]] + spare,
-            "samples": samples(run), "advice": advice(run),
+            # Children of one request share a prompt and draw different tokens, which a model that only looks up samples
+            # cannot do. A program that holds the model needs none.
+            "samples": [] if "parallel" in run else samples(run), "advice": advice(run),
             "find": [["step", len(steps) - 1], ["row", len(rows) - 1], ["token", rows[-1][2] - 1], ["layer", run["layers"] - 1]]}
 
 
