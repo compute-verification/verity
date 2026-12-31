@@ -33,6 +33,7 @@ class Config:
     penalties: bool = False  # repetition, frequency and presence penalties of each request's own
     logprobs: int = 0  # how many of the likeliest tokens' log probabilities each sample gives, or none
     processors: int = 0  # the vocabulary, for each request's own least number of tokens and logit bias; or zero
+    stops: int = 1  # how many stop tokens a request may have
     spec: tuple = ()  # n-gram drafts: the most drafts, and the shortest and longest n-gram matched; or none
 
     @property
@@ -47,7 +48,7 @@ class Asked:
     prompt: Array
     length: Wire
     limit: Wire
-    stop: Wire
+    stop: Array  # its stop tokens. A place it does not use holds a number that is no token
 
 
 @record
@@ -57,7 +58,7 @@ class Drawn:
     prompt: Array
     length: Wire
     limit: Wire
-    stop: Wire
+    stop: Array
     temperature: Wire
     noise: Array
 
@@ -90,6 +91,14 @@ def processed(asked, vocab):
         *(getattr(asked, f.name) for f in dataclasses.fields(asked)), 1, array(vocab))
 
 
+def among(token, some, zero):
+    """Whether the token is one of some, as one bit."""
+    first, *others = [gate("eq", token, x) for x in some]
+    for x in others:
+        first = gate("add", first, x)
+    return gate("lt", zero, first) if others else first
+
+
 @record
 class Request:
     seen: Wire
@@ -99,7 +108,7 @@ class Request:
     computed: Wire
     known: Wire
     limit: Wire
-    stop: Wire
+    stop: Array
     held: Wire        # cache blocks
     todo: Wire        # tokens granted in this step
     seated: Wire
@@ -271,7 +280,7 @@ def program(c, model):
                 r.logprobs = rotate(records, 1),
             r.tokens[0] = token
             r.known = gate("add", r.known, pool.one)
-            stopped = learn(gate("eq", r.tokens[0], r.stop))
+            stopped = learn(among(r.tokens[0], r.stop, pool.zero))
             ended = gate("lt", pool.zero, gate("add", stopped, gate("eq", r.known, r.limit)))
             return *when(ended, leave, (pool, r, kept))[:2], x, w, kept
 
@@ -302,7 +311,7 @@ def program(c, model):
                 last = model.sample(w, x, pool.zero, pool.one)
                 accepted = learn(gate("and", gate("lt", r.computed, end), gate("eq", last, r.tokens[0])))
                 r.known = gate("add", r.known, pool.one)
-                stopped = learn(gate("eq", last, r.stop))
+                stopped = learn(among(last, r.stop, pool.zero))
                 ended = gate("lt", pool.zero, gate("add", stopped, gate("eq", r.known, r.limit)))
                 pool, r, kept = when(ended, leave, (pool, r, kept))
                 return x, pool, r, w, kept, gate("and", accepted, gate("eq", ended, pool.zero)), last, pool.one, end
@@ -711,9 +720,10 @@ def program(c, model):
 
 def inputs(c):
     assert c.cut or not c.min_p
-    asked = (Least(array(c.positions), 1, 1, 1, 1, array(c.positions, array(c.noise)), 1, 1, 1) if c.min_p else
-             Cut(array(c.positions), 1, 1, 1, 1, array(c.positions, array(c.noise)), 1, 1) if c.cut else
-             Drawn(array(c.positions), 1, 1, 1, 1, array(c.positions, array(c.noise))) if c.noise else Asked(array(c.positions), 1, 1, 1))
+    stop = array(c.stops)
+    asked = (Least(array(c.positions), 1, 1, stop, 1, array(c.positions, array(c.noise)), 1, 1, 1) if c.min_p else
+             Cut(array(c.positions), 1, 1, stop, 1, array(c.positions, array(c.noise)), 1, 1) if c.cut else
+             Drawn(array(c.positions), 1, 1, stop, 1, array(c.positions, array(c.noise))) if c.noise else Asked(array(c.positions), 1, 1, stop))
     asked = penalized(asked) if c.penalties else asked
     asked = processed(asked, c.processors) if c.processors else asked
     return array(c.requests, asked), array(c.steps, array(c.requests))

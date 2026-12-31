@@ -11,13 +11,17 @@ model.program                                       # fixed before anything is s
 run = model.serve([Request(prompt, SamplingParams(temperature=0, max_tokens=8))])
 run.outputs, run.responses, run.advice
 run.replay([("step", 2), ("row", 0), ("token", 1), ("forced matmul", 5)])
+
+with model.listen() as server:                      # vLLM's own HTTP server, at server.address
+    ...
+server.runs                                         # each a run of the same program
 ~~~
 
 `VerityVLLM` takes vLLM's own engine arguments and sampling parameters. `Room` is the most the program holds.
 The scheduler is written once in `mirror/scheduler.py`, and the model is traced from the one vLLM loaded.
 [The evidence](../../experimental/evidence/serving/README.md) compares it with vLLM bit for bit and says what is not
 expressed. It runs tiny models on a CPU, with kernels whose order of additions is stated. It does not describe a GPU's
-kernels, several workers or a server, so the adapter below is still the one for those. It will be removed as this one
+kernels or several workers, so the adapter below is still the one for those. It will be removed as this one
 covers it.
 
 ## The older adapter

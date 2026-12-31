@@ -23,7 +23,7 @@ def room(run):
 
 def config(run):
     return scheduler.Config(steps=room(run), noise=run["vocab"] if run.get("random") else 0, prefix=run.get("prefix", False), cut="cut" in run, min_p="min_p" in run, penalties="penalties" in run, spec=tuple(run.get("spec", ())), processors=run["vocab"] if "processors" in run else 0,
-                            logprobs=run.get("top", 0), **{k: run[k] for k in (
+                            logprobs=run.get("top", 0), stops=run.get("ends", 1), **{k: run[k] for k in (
         "requests", "positions", "layers", "budget", "max_running", "blocks", "block_size", "threshold")})
 
 
@@ -91,6 +91,7 @@ def prepare(run):
     known, limit = lengths(arrive)
     q, l = run["requests"], run["positions"]
     spare, stops = [0] * (q - len(arrive)), run["stops"]
+    held = lambda stop: [*stop, *[run["vocab"]] * (run.get("ends", 1) - len(stop))]
     extra = drawn(run) if run.get("random") else [[]] * q
     if "penalties" in run:
         f32 = lambda x: int(np.array(x, np.float32).view(np.uint32))
@@ -98,20 +99,19 @@ def prepare(run):
     if "processors" in run:
         f32 = lambda x: int(np.array(x, np.float32).view(np.uint32))
         extra = [d + [least, *map(f32, bias)] for d, (least, bias) in zip(extra, run["processors"] + [(0, [0.0] * run["vocab"])] * len(spare))]
-    inputs = [x for p, n, m, stop, d in zip(run["prompts"] + [[] for _ in spare], known + spare, limit + spare, stops + stops[:1] * len(spare), extra)
-              for x in [*p, *[0] * (l - len(p)), n, m, stop, *d]]
+    inputs = [x for p, n, m, stop, d in zip(run["prompts"] + [[] for _ in spare], known + spare, limit + spare, stops + [[]] * len(spare), extra)
+              for x in [*p, *[0] * (l - len(p)), n, m, *held(stop), *d]]
     inputs += [i < len(arrive) and arrive[i]["before_step"] <= t for t in range(room(run)) for i in range(q)]
     # Ask for the last layer of the last token of the last row of the last step.
     rows = steps[-1]["rows"]
     return {**dataclasses.asdict(config(run)), "inputs": inputs,
-            "owners": [i if p < l else None for i in range(q) for p in range(l + 3 + len(extra[i]))],
+            "owners": [i if p < l else None for i in range(q) for p in range(l + 2 + run.get("ends", 1) + len(extra[i]))],
             # The most tokens each request can generate. A stop position is at most this.
             "limits": [a["sampling"]["max_tokens"] for a in arrive] + spare,
             # The first stop token among each request's outputs, counting from one. Zero is none.
-            "stops": [o.index(s) + 1 if s in o else 0 for o, s in zip(run["outputs"], stops)] + spare,
-            # Children of one request share a prompt and draw different tokens, which a model that only looks up samples
-            # cannot do. A program that holds the model needs none.
-            "samples": [] if "parallel" in run else samples(run), "advice": advice(run),
+            "stops": [next((n for n, t in enumerate(o, 1) if t in s), 0) for o, s in zip(run["outputs"], stops)] + spare,
+            # A model that only looks up samples needs them. It cannot give one prompt two answers, as random sampling does.
+            "samples": [] if "made" in run else samples(run), "advice": advice(run),
             "find": [["step", len(steps) - 1], ["row", len(rows) - 1], ["token", rows[-1][2] - 1], ["layer", run["layers"] - 1]]}
 
 

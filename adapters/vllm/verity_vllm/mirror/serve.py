@@ -1,9 +1,8 @@
-"""Serve requests with vLLM in this process, and keep what the program is checked against: what was asked, what vLLM's
-scheduler decided, and what its model made. What the program does not express is refused by name."""
+"""vLLM's engine in this process, what fixes its program, and what the program is checked against after a run: what was asked,
+what the scheduler decided, and what the model made. What the program does not express is refused by name."""
 import dataclasses, os
 from typing import Any
-from ..errors import Refused
-from . import schedule
+from ..errors import Refused, where
 
 ENVIRONMENT = {"VLLM_ENABLE_V1_MULTIPROCESSING": "0", "VLLM_CPU_OMP_THREADS_BIND": "nobind"}
 # What the program needs of an engine. An argument may repeat one of these and not change it.
@@ -34,6 +33,7 @@ class Room:
     penalties: bool = False
     processors: bool = False  # a least number of tokens, and logit bias
     logprobs: int = 0
+    stops: int = 4  # stop tokens for each request, its end-of-text tokens among them
 
 
 def engine(arguments):
@@ -60,79 +60,75 @@ def settings(llm, layers, room):
            "max_running": s.max_num_seqs, "blocks": cache.num_gpu_blocks - 1,  # vLLM keeps one block back as the null block
            "block_size": cache.block_size, "threshold": s.long_prefill_token_threshold, "steps": room.steps}
     asks = {"random": room.random, "prefix": cache.enable_prefix_caching, "cut": room.cut, "min_p": room.min_p, "penalties": room.penalties,
-            "processors": room.processors, "top": room.logprobs,
+            "processors": room.processors, "top": room.logprobs, "ends": room.stops,
             "spec": spec and (spec.num_speculative_tokens, spec.prompt_lookup_min, spec.prompt_lookup_max)}
     return out | {k: v for k, v in asks.items() if v}
 
 
-def check(requests, room, vocab):
-    """Refuse a request the program has no room for or does not express."""
+def check(p, room):
+    """Refuse sampling parameters the program does not express or has no room for."""
     from vllm import SamplingParams
     plain = SamplingParams()
+    for name in p.__struct_fields__:
+        if name not in EXPRESSED | TEXT and getattr(p, name) not in (getattr(plain, name), None, []):
+            raise Refused("setting-mismatch", f"{name} is not expressed")
+    drawn = p.temperature > 0
+    for used, has, what in ((drawn, room.random, "random"), (drawn and (p.top_k > 0 or p.top_p < 1), room.cut, "cut"),
+                            (drawn and p.min_p > 0, room.min_p, "min_p"), (p.min_tokens or p.logit_bias, room.processors, "processors"),
+                            ((p.repetition_penalty, p.frequency_penalty, p.presence_penalty) != (1, 0, 0), room.penalties, "penalties"),
+                            ((p.logprobs or 0) != room.logprobs, False, f"logprobs={p.logprobs}")):
+        if used and not has:
+            raise Refused("setting-mismatch", f"the program was made without room for {what}")
+
+
+def check_stops(p, room):
+    """The same for its stop tokens, which the engine completes from the model's own settings."""
+    stops = {*(p.stop_token_ids or ()), p._eos_token_id} - {None}
+    if len(stops) > room.stops:
+        raise Refused("setting-mismatch", f"{len(stops)} stop tokens, and the program has room for {room.stops}")
+    if p.min_tokens and p._all_stop_token_ids != stops:
+        raise Refused("setting-mismatch", "min_tokens with a stop token it ignores is not expressed")
+
+
+def serve(llm, requests):
+    """Serve requests given in Python, each before the engine step it asks for."""
+    from vllm.inputs import TokensPrompt
+    step, k = 0, 0
+    while k < len(requests) or llm.has_unfinished_requests():
+        while k < len(requests) and requests[k].step <= step:
+            llm.add_request(f"r{k}", TokensPrompt(prompt_token_ids=requests[k].prompt), requests[k].sampling)
+            k += 1
+        llm.step()
+        step += 1
+
+
+def check_all(requests, room):
+    for i, r in enumerate(requests):
+        with where(f"request {i}"):
+            check(r.sampling, room)
     if sum(r.sampling.n for r in requests) > room.requests:
         raise Refused("advice-malformed", f"more than {room.requests} requests")
     if [r.step for r in requests] != sorted(r.step for r in requests):
         raise Refused("advice-malformed", "requests are given in the order they arrive")
-    for i, r in enumerate(requests):
-        p = r.sampling
-        for name in p.__struct_fields__:
-            if name not in EXPRESSED | TEXT and getattr(p, name) not in (getattr(plain, name), None, []):
-                raise Refused("setting-mismatch", f"request {i}: {name} is not expressed")
-        drawn = p.temperature > 0
-        for used, has, what in ((drawn, room.random, "random"), (drawn and (p.top_k > 0 or p.top_p < 1), room.cut, "cut"),
-                                (drawn and p.min_p > 0, room.min_p, "min_p"), (p.min_tokens or p.logit_bias, room.processors, "processors"),
-                                ((p.repetition_penalty, p.frequency_penalty, p.presence_penalty) != (1, 0, 0), room.penalties, "penalties"),
-                                ((p.logprobs or 0) != room.logprobs, False, f"logprobs={p.logprobs}")):
-            if used and not has:
-                raise Refused("setting-mismatch", f"request {i}: the program was made without room for {what}")
 
 
-def serve(llm, fixed, room, requests, passes=None):
-    """Serve them all. `passes` is what the model makes in each pass, where its kernels are stated (`fixed_order.watch`)."""
+def record(notes, fixed, room, passes=None):
+    """All that the program is checked against. `passes` is what the model made in each pass, where its kernels are stated."""
     import torch
     import vllm
-    from vllm.inputs import TokensPrompt
-    from . import fixed_order
+    if notes.steps > room.steps:
+        raise Refused("advice-malformed", f"the run took {notes.steps} steps, and the program has room for {room.steps}")
+    prompts, sampling = zip(*notes.requests)
+    for i, p in enumerate(sampling):
+        with where(f"request {i}"):
+            check_stops(p, room)
     vocab = fixed["vocab"]
-    check(requests, room, vocab)
-    first, places = [], []  # each request's first place, and each place's request
-    for r in requests:
-        first.append(len(places))
-        places += [r] * r.sampling.n
-    if passes is not None:
-        passes.clear(), fixed_order.NOISE.clear()  # vLLM samples once while warming up
-
-    def place(name):
-        """vLLM names the i-th child of request r{k} i_r{k}, and adds a suffix of its own."""
-        i, _, k = name.split("-")[0].rpartition("_")
-        return f"r{first[int(k[1:])] + int(i or 0)}"
-    outputs, likely, noise, step, k = {}, {}, [], 0, 0
-    with schedule.watch(llm.engine_core.engine_core.scheduler, place) as records:
-        ran = lambda: sum(r["kind"] == "step" for r in records)
-        while k < len(requests) or llm.has_unfinished_requests():
-            while k < len(requests) and requests[k].step <= step:
-                llm.add_request(f"r{k}", TokensPrompt(prompt_token_ids=requests[k].prompt), requests[k].sampling)
-                k += 1
-            before, drawn = ran(), len(fixed_order.NOISE)
-            for o in llm.step():
-                for c in o.outputs:
-                    at = first[int(o.request_id.split("-")[0][1:])] + c.index
-                    outputs[at] = list(c.token_ids)
-                    if room.logprobs:  # each token's: its own, its rank, and the likeliest by rank
-                        likely[at] = [[[t, d[t].logprob, d[t].rank] for t in sorted(d, key=lambda t: (d[t].rank, t != token))]
-                                      for token, d in zip(c.token_ids, c.logprobs)]
-            if ran() > before:
-                noise.append(fixed_order.NOISE[-1] if len(fixed_order.NOISE) > drawn else None)  # None: every row greedy
-            step += 1
-    sampling = [p.sampling for p in places]
-    run = {"vllm": vllm.__version__, "torch": torch.__version__, "trace": records, **fixed, "prompts": [list(p.prompt) for p in places],
-           "outputs": [outputs[i] for i in range(len(places))], "stops": stops(records, vocab)}
+    run = {"vllm": vllm.__version__, "torch": torch.__version__, "trace": notes.records, **fixed, "prompts": list(prompts),
+           "outputs": notes.outputs, "stops": [r["stops"] for r in notes.records if r["kind"] == "arrive"]}
     if passes is not None:
         run["made"] = passes[:]
-    if len(places) > len(requests):
-        run["parallel"] = {str(k): r.sampling.n for k, r in zip(first, requests) if r.sampling.n > 1}
     if room.random:
-        run |= {"temperatures": [p.temperature for p in sampling], "noise": noise}
+        run |= {"temperatures": [p.temperature for p in sampling], "noise": notes.noise}
     if room.cut:
         run["cut"] = [[p.top_k if p.top_k > 0 else vocab, p.top_p] for p in sampling]
     if room.min_p:
@@ -142,19 +138,7 @@ def serve(llm, fixed, room, requests, passes=None):
     if room.processors:
         run["processors"] = [[p.min_tokens, [float((p.logit_bias or {}).get(t, 0)) for t in range(vocab)]] for p in sampling]
     if room.logprobs:
-        run["logprobs"] = [likely[i] for i in range(len(places))]
+        run["logprobs"] = notes.likely
     if "spec" in fixed:
-        run["drafted"] = [r["drafted"] for r in records if r["kind"] == "step"]
+        run["drafted"] = [r["drafted"] for r in notes.records if r["kind"] == "step"]
     return run
-
-
-def stops(records, vocab):
-    """Each request's one stop token. A request with none gets a number that is no token."""
-    out = []
-    for r in (r for r in records if r["kind"] == "arrive"):
-        if len(r["stops"]) > 1:
-            raise Refused("setting-mismatch", f"request {r['request']}: several stop tokens are not expressed")
-        if r["sampling"]["min_tokens"] and r["held"] != r["stops"]:
-            raise Refused("setting-mismatch", f"request {r['request']}: min_tokens with a stop token it ignores is not expressed")
-        out.append(*r["stops"] or [vocab])
-    return out

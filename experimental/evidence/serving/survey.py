@@ -151,7 +151,7 @@ def recorded(passes, tokens, layers):
     arrive = {"kind": "arrive", "request": "r", "before_step": 0, "prompt_len": len(PROMPT), "sampling": {"max_tokens": NEW}}
     return {"trace": [arrive, *steps], "requests": 2, "positions": POSITIONS, "layers": layers, "vocab": SMALL["vocab_size"],
             "budget": POSITIONS, "max_running": 2, "blocks": 8, "block_size": record.BLOCK, "threshold": 0, "prompts": [PROMPT],
-            "outputs": [tokens], "stops": [SMALL["vocab_size"]], "made": passes}
+            "outputs": [tokens], "stops": [[]], "made": passes}
 
 
 def compute(arch, run, ours):

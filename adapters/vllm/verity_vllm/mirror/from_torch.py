@@ -209,7 +209,7 @@ def log_probabilities(xs, token, n, zero, one):
 
 def process(scores, known, length, least, bias, stop, zero, one):
     """vLLM's logit bias and minimum of tokens on a row of scores: each token's bias, if it has one, is added to its
-    score, and while the request has made fewer than `least` tokens its stop token's score is minus infinity."""
+    score, and while the request has made fewer than `least` tokens its stop tokens' scores are minus infinity."""
     inf, early = gate("const", param=NEG_INF), gate("lt", gate("sub", known, length), least)
 
     def each(s, x):
@@ -218,7 +218,7 @@ def process(scores, known, length, least, bias, stop, zero, one):
         some = gate("flt", zero, b)
         some = gate("select", some, some, gate("flt", b, zero))
         x = gate("select", some, gate("fadd", x, b), x)
-        x = gate("select", gate("and", gate("eq", v, stop), early), inf, x)
+        x = gate("select", gate("and", scheduler.among(v, stop, zero), early), inf, x)
         return (gate("add", v, one), rotate(bias, 1), stop, early, inf, zero, one), x
     return scan(each, (zero, bias, stop, early, inf, zero, one), scores)[1]
 

@@ -13,7 +13,8 @@ import case  # sets the path
 import torch
 from transformers import LlamaConfig, LlamaForCausalLM
 from verity_vllm.integration import VerityVLLM
-from verity_vllm.mirror.serve import Request, Room, engine, serve, settings
+from verity_vllm.mirror.schedule import Notes
+from verity_vllm.mirror.serve import Request, Room, check_all, engine, record, serve, settings
 
 VOCAB, LAYERS, EOS = 64, 2, 2
 SCENARIOS = {
@@ -52,6 +53,10 @@ SCENARIOS = {
     # the second has two tokens biased, and the third has neither.
     "processed": dict(reqs=[(6, 8, 0), (4, 6, 1), (5, 5, 1)], budget=8, seqs=2, blocks=8, threshold=0, hidden=16, heads=2, positions=16,
                       layers=3, fixed=True, repeat={0: [5, 6, 7, 5, 6, 7], 1: [9, 9, 9, 9]}, processors=[(6, {}), (0, {63: -5.0, 24: 3.0}), (0, {})]),
+    # As processed, with several stop tokens for a request: the first stops on its second, and the second would on its
+    # second but for its least number of tokens. Each may stop on the model's own as well.
+    "ends": dict(reqs=[(5, 8, 0), (3, 9, 1), (4, 6, 1)], budget=4, seqs=2, blocks=8, threshold=0, hidden=16, heads=2, positions=16, layers=3,
+                 fixed=True, ends=[[9, 24], [34, 40], []], processors=[(0, {}), (5, {}), (0, {})]),
     # As sampled, with vLLM's log probabilities: of the sampled token and the three likeliest, and the sampled one's rank.
     "logprobs": dict(reqs=[(5, 4, 0), (4, 4, 1), (3, 3, 1)], budget=8, seqs=2, blocks=8, threshold=0, hidden=16, heads=2, positions=16,
                      layers=3, fixed=True, sampling=[(0.0, None), (1.2, None), (0.0, None)], logprobs=3),
@@ -98,7 +103,8 @@ def arguments(sc, folder):
 def room(sc):
     drawn = sc.get("sampling", ())
     return Room(requests=len(sc["reqs"]), steps=sc.get("steps", 32), random=bool(drawn), cut=any(len(s) > 2 for s in drawn),
-                min_p=any(len(s) > 4 for s in drawn), penalties="penalties" in sc, processors="processors" in sc, logprobs=sc.get("logprobs", 0))
+                min_p=any(len(s) > 4 for s in drawn), penalties="penalties" in sc, processors="processors" in sc, logprobs=sc.get("logprobs", 0),
+                stops=1 + max(map(len, sc.get("ends", [[]]))))  # and the model's own
 
 
 def requests(sc):
@@ -118,7 +124,7 @@ def requests(sc):
         out.append(Request(prompts[k], SamplingParams(
             temperature=temperature, seed=seed, top_k=top_k, top_p=top_p, min_p=min_p, repetition_penalty=repetition, frequency_penalty=frequency,
             presence_penalty=presence, logprobs=sc.get("logprobs"), min_tokens=least, logit_bias=bias or None, max_tokens=limit, n=n,
-            detokenize=False, stop_token_ids=[sc.get("eos", EOS)], ignore_eos=True), step))
+            detokenize=False, stop_token_ids=sc["ends"][k] if "ends" in sc else [sc.get("eos", EOS)], ignore_eos="ends" not in sc), step))
         k += n
     return out
 
@@ -130,8 +136,12 @@ def main(name, out):
             run = VerityVLLM(arguments(sc, d), room(sc)).serve(requests(sc)).recorded
         else:  # vLLM's own kernels: only its schedule is described
             llm = engine(arguments(sc, d))
-            run = serve(llm, settings(llm, sc.get("layers", LAYERS), room(sc)), room(sc), requests(sc))
-    json.dump({"scenario": name, **run}, open(out, "w"))
+            notes, asks = Notes(), requests(sc)
+            check_all(asks, room(sc))
+            with notes.of(llm.engine_core.engine_core):
+                serve(llm, asks)
+            run = record(notes, settings(llm, sc.get("layers", LAYERS), room(sc)), room(sc))
+    json.dump({"scenario": name, **run, **({"parallel": sc["parallel"]} if "parallel" in sc else {})}, open(out, "w"))
     steps = [r for r in run["trace"] if r["kind"] == "step"]
     print(name, "steps", len(steps), "tokens", sum(s["T"] for s in steps), "preempted",
           sum(len(s["preempted"]) for s in steps), "outputs", run["outputs"], "pool", run["blocks"])

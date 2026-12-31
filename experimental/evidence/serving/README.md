@@ -86,9 +86,22 @@ The recorded run `cut` is the tiny Llama with four requests: one with a top-k of
 
 The recorded run `penalized` is the tiny Llama with three requests: a greedy one with a repetition penalty of 1.5 and a frequency penalty of 0.4, one drawing at random with a presence penalty of 0.9, and a greedy one with none, which repeats itself. Before it samples, the program finds for each token of the vocabulary whether it is in the request's prompt and how often the request has made it, from the request's tokens by position, and changes its score as vLLM's sampler does: multiplied by 1 / repetition if positive and by repetition if not, then less frequency times the count and less presence if made. The 17 tokens match bit for bit, and a repetition or presence penalty given to the third request is caught.
 
+## A live server
+
+`VerityVLLM.listen()` runs vLLM's own HTTP server on the engine in this process ([`live.py`](../../../adapters/vllm/verity_vllm/mirror/live.py)). [`live.py`](live.py) sends it five requests from five clients: chat and plain completions, random and greedy, sharing a prompt longer than a cache block, one with a stop token of its own, and one whose client hangs up. They made two runs of one program, which was fixed before the server listened. Lean gives every token, hidden number and score of both.
+
+- **Runs:** the program holds a number of requests and steps. When the next request might not fit, the engine finishes what it has and starts a new run with an empty cache. Clients wait and see nothing else.
+- **Refusals:** a request the program does not express gets HTTP error 400 with the reason, and never reaches the engine.
+- **Leaving early:** the program cannot express it yet. When a client hangs up, the engine finishes the request, which vLLM alone would not do.
+- **One process:** vLLM's server usually keeps its engine in a process of its own. Here it is a thread. This changes when requests arrive, and nothing about what is computed.
+
+## Stop tokens
+
+A request has as many stop tokens as the program has room for, its model's end-of-text tokens among them. Whether a sample is one of them is one test, so several cost no more advice than one. In the recorded run `ends`, one request stops on the third of its tokens, and another is kept from its own until it has made five. Taking either away is caught.
+
 ## Least number of tokens and logit bias
 
-The recorded run `processed` has three greedy requests. The first asks for at least six tokens, and would otherwise stop after four. The second has a bias of -5 for one token and 3 for another. Before penalties, the program adds each token's bias, where it has one, to its score, and while a request has made fewer tokens than its least, its stop token's score is minus infinity, as vLLM's built-in logits processors do. The 17 tokens match bit for bit, and a changed least or bias is caught. The program has 395460 gates.
+The recorded run `processed` has three greedy requests. The first asks for at least six tokens, and would otherwise stop after four. The second has a bias of -5 for one token and 3 for another. Before penalties, the program adds each token's bias, where it has one, to its score, and while a request has made fewer tokens than its least, its stop tokens' scores are minus infinity, as vLLM's built-in logits processors do. The 17 tokens match bit for bit, and a changed least or bias is caught. The program has 395460 gates.
 
 ## bfloat16
 

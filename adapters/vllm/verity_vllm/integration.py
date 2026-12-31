@@ -6,6 +6,10 @@
     run.outputs, run.responses, run.advice
     run.replay(part)                       # one part's program, inputs and outputs, computed again
 
+    with model.listen() as server:         # vLLM's HTTP server, at server.address
+        ...
+    server.runs                            # one after another, each a run of the same program
+
 The first argument is vLLM's own engine arguments. `Room` is the most the program holds. `challenge(step)` is asked once the
 step's schedule is fixed, and only with accounting. What the program does not express is refused by name.
 
@@ -20,7 +24,8 @@ import numpy as np
 import torch
 from .errors import Refused
 from .mirror import accounting as protocols, case, fixed_order, from_torch, model as traced
-from .mirror.serve import Request, Room, engine, serve, settings
+from .mirror.schedule import Notes
+from .mirror.serve import Request, Room, check_all, engine, record, serve, settings
 
 
 def bits(t):
@@ -41,6 +46,7 @@ class VerityVLLM:
         self.room, self.accounting, self.copies = room, list(accounting), copies
         fixed_order.install()
         self.llm = engine(engine_arguments)
+        self.core = self.llm.engine_core.engine_core
         self.model, = self.llm.apply_model(lambda m: m)
         self.settings = settings(self.llm, len(traced.attentions(self.model)), room)
         self.config = case.config(self.settings)
@@ -68,8 +74,10 @@ class VerityVLLM:
         for p in self.accounting:
             p.end()
 
-    def serve(self, requests, challenge=None):
-        told, kept, passes = [], {}, fixed_order.watch(self.model)
+    @contextlib.contextmanager
+    def running(self, challenge=None):
+        """One run of the program: what the engine serves inside. It yields the notes taken, whose `finish()` gives the `Run`."""
+        told, kept, passes, notes = [], {}, fixed_order.watch(self.model), Notes()
         forward = self.model.forward
 
         def step(*args, **kwargs):
@@ -89,15 +97,31 @@ class VerityVLLM:
             said = torch.cat(fixed_order.ANSWERS, 1) if fixed_order.ANSWERS else torch.zeros(len(out), 0)
             told.append({"challenge": asked, "answers": answers, "said": bits(said)})
             return out
-        self.model.forward = step
+
+        def finish():
+            run = record(notes, self.settings, self.room, passes)
+            if self.accounting:
+                m = self.mirror
+                run["accounting"] = {"blank": [m.challenge, m.said * self.config.budget], "answers": m.answers, "steps": told}
+            return Run(self, run, kept)
+        self.model.forward, notes.finish = step, finish
         try:
-            run = serve(self.llm, self.settings, self.room, requests, passes)
+            with notes.of(self.core):
+                yield notes
         finally:  # the model as vLLM made it, for replay
             del self.model.forward, self.model.compute_logits
-        if self.accounting:
-            m = self.mirror
-            run["accounting"] = {"blank": [m.challenge, m.said * self.config.budget], "answers": m.answers, "steps": told}
-        return Run(self, run, kept)
+
+    def serve(self, requests, challenge=None):
+        """Serve requests given here, and wait for them all."""
+        check_all(requests, self.room)
+        with self.running(challenge) as notes:
+            serve(self.llm, requests)
+        return notes.finish()
+
+    def listen(self, challenge=None, port=0, **options):
+        """vLLM's own HTTP server on this engine, as a context: `server.address`, and after it `server.runs`."""
+        from .mirror.live import Server
+        return Server(self, challenge, port, options)
 
 
 class Run:

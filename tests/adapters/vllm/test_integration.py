@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import urllib.error
+import urllib.request
 from typing import Any
 
 import pytest
@@ -44,7 +47,7 @@ def test_serves_and_keeps_its_program(model: VerityVLLM) -> None:
 
 @pytest.mark.parametrize("changes", [
     {"temperature": 1.0}, {"logprobs": 2}, {"logit_bias": {3: 1.0}}, {"presence_penalty": 1.0},  # no room was made
-    {"allowed_token_ids": [4]}, {"bad_words": ["x"]}, {"stop": ["a"], "detokenize": True}, {"stop_token_ids": [8, 9]},  # not expressed
+    {"allowed_token_ids": [4]}, {"bad_words": ["x"]}, {"stop": ["a"], "detokenize": True}, {"stop_token_ids": [8, 9, 10, 11, 12]},  # not expressed
 ])
 def test_refuses_what_the_program_does_not_express(model: VerityVLLM, changes: dict[str, Any]) -> None:
     with pytest.raises(Refused):
@@ -59,3 +62,20 @@ def test_refuses_more_requests_than_it_has_room_for(model: VerityVLLM) -> None:
 def test_refuses_an_engine_setting(arguments: dict[str, Any]) -> None:
     with pytest.raises(Refused):
         VerityVLLM({**arguments, "async_scheduling": True}, Room(requests=2))
+
+
+def test_a_live_server_starts_a_new_run_when_the_program_is_full(model: VerityVLLM, arguments: dict[str, Any]) -> None:
+    with model.listen() as server:
+
+        def post(**changes: Any) -> list[int]:
+            body = {"model": arguments["model"], "prompt": [5, 6, 7], "max_tokens": 3, "temperature": 0, "return_token_ids": True, **changes}
+            asked = urllib.request.Request(server.address + "/v1/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
+            with urllib.request.urlopen(asked, timeout=60) as answer:
+                return json.load(answer)["choices"][0]["token_ids"]
+
+        answers = [post() for _ in range(3)]
+        with pytest.raises(urllib.error.HTTPError) as refused:
+            post(presence_penalty=1.0)
+        assert refused.value.code == 400
+    assert [len(r.outputs) for r in server.runs] == [2, 1]
+    assert answers == [o for r in server.runs for o in r.outputs] and answers[0] == answers[2]

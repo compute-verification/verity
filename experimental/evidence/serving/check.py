@@ -272,6 +272,31 @@ def processed(kind):
                   f"{r['gates']} gates")
 
 
+def ends(kind):
+    """Several stop tokens for a request: the first stops on its third, and the second is kept from two of its own until it
+    has made five."""
+    run = recorded("ends")
+    c, w = case.with_model(run, weights("ends")), len(weights("ends"))
+    each = run["positions"] + 2 + run["ends"] + 1 + run["vocab"]  # prompt, lengths, stops, least, biases
+    if kind != "real":
+        q, token = (0, 24) if kind == "stop" else (1, 34)
+        at = c["inputs"].index(token, w + q * each + run["positions"] + 2)
+        assert at < w + q * each + run["positions"] + 2 + run["ends"]
+        c["inputs"][at] = run["vocab"]
+    (good,), (r,) = compute(f"ends-{kind}", "ends", [c])
+    if kind != "real":
+        return not good, f"a stop token taken away {'is caught' if kind == 'stop' else 'while the request was kept from it is caught'}"
+    return good, f"several stop tokens: {sum(map(len, run['outputs']))} tokens, greedy, bit for bit: {r['gates']} gates"
+
+
+def live(k):
+    """A run of the live server's, on the program made before it listened. The second starts with nothing cached."""
+    run = recorded("live")["runs"][k]
+    (good,), (r,) = compute(f"live-{k}", "live", [case.with_model(run, weights("live"))])
+    return good, (f"live server, run {k + 1}: {len(run['outputs'])} requests over HTTP, {sum(map(len, run['outputs']))} tokens, bit for bit: "
+                  f"{r['gates']} gates")
+
+
 def spec(kind):
     """N-gram speculative decoding: drafts from the tokens so far, checked by sampling after each, and forgotten when
     rejected."""
@@ -386,8 +411,8 @@ def same(*programs):
 if __name__ == "__main__":
     a = case.prepare(recorded("chunked"))["advice"]
     k = a.rfind("0", 0, len(a) // 2)
-    jobs = [(accounted, k) for k in ("real", "challenge", "encoding")] + [(tiny, k) for k in ("real", "output", "hidden number", "score", "advice", "weight")] + [
-        (sampled, k) for k in ("real", "temperature", "noise")] + [(prefix, k) for k in ("real", "prompt", "coverage")] + [(cut, k) for k in ("real", "top-k", "top-p")] + [(penalized, k) for k in ("real", "repetition", "presence")] + [(spec, k) for k in ("real", "draft", "prompt")] + [(processed, k) for k in ("real", "least", "bias")] + [(logprobs, k) for k in ("real", "value")] + [(min_p, k) for k in ("real", "min-p")] + [(parallel, k) for k in ("real", "noise")] + [(bf16, k) for k in ("real", "float32")] + [(positive, n) for n in reversed(RUNS)] + [
+    jobs = [(live, 0), (live, 1)] + [(accounted, k) for k in ("real", "challenge", "encoding")] + [(tiny, k) for k in ("real", "output", "hidden number", "score", "advice", "weight")] + [
+        (sampled, k) for k in ("real", "temperature", "noise")] + [(prefix, k) for k in ("real", "prompt", "coverage")] + [(cut, k) for k in ("real", "top-k", "top-p")] + [(penalized, k) for k in ("real", "repetition", "presence")] + [(spec, k) for k in ("real", "draft", "prompt")] + [(processed, k) for k in ("real", "least", "bias")] + [(ends, k) for k in ("real", "stop", "held")] + [(logprobs, k) for k in ("real", "value")] + [(min_p, k) for k in ("real", "min-p")] + [(parallel, k) for k in ("real", "noise")] + [(bf16, k) for k in ("real", "float32")] + [(positive, n) for n in reversed(RUNS)] + [
         (reject, "token budget 7", dict(budget=7)), (reject, "chunk limit 4", dict(threshold=4)),
         (reject, "advice cut", None, a[:-1]), (reject, "advice with one bit flipped", None, a[:k] + "1" + a[k+1:])]
     with ThreadPoolExecutor(4) as pool:
