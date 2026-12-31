@@ -541,7 +541,15 @@ The prover has sent the cap and the pads root. The verifier has drawn
 the link points and the offending challenge. Keep the link points and
 replace both repetitions with those of one public sequence that runs
 to completion. The stop test ignores the link points, so this removes
-that refusal from the error bound. Finding an efficient replacement
+that refusal from the error bound.
+
+For any refusal, [`trySuffixes`](../../security/Proofs/Constructions/FlockTyped/TranscriptCompletion.lean)
+keeps the draws before the last delivered reply. It tries the original
+sequence first, then fills the rest from each public reference sequence.
+The error bound charges a run only if every attempt stops. Exhaustive
+references would decide whether a live completion with that prefix
+exists. Exhaustive search can be expensive, and failure rules out only
+this way of simulating the prefix. Finding an efficient replacement
 that succeeds on every stopped run remains open.
 
 Both results inherit the response simulation assumptions, including leaf
