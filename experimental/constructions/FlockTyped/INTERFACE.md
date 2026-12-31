@@ -419,3 +419,19 @@ points. Their verified entries go into one pool, so the missing-position
 error is charged once for the whole session. This result assumes
 well-shaped verifier challenges and an arbitrary shaped default response
 for comparing partial runs. The default supplies no entries to extraction.
+
+### The final equation
+
+[One proof](../../../security/Proofs/Constructions/FlockTyped/OpeningLastLevel.lean)
+covers any initial claim and any schedule with the required dimensions
+and challenge lengths. The verifier computes the final weight from its
+public basis sums. The proof shows that weight equals the one obtained
+by following each fold, sample and query. If the equations hold, the
+claim after the last query is the inner product of that weight and the
+last word actually sent. There is no probability loss at this step.
+
+[The masked instance](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenLast.lean)
+uses the masked query counts, including the different first level.
+It requires neither an honest prover nor an assumption about the hash.
+The remaining probabilistic argument must still connect the recovered
+first-level claim through the intervening levels to this equation.

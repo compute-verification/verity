@@ -79,18 +79,25 @@ def foldMessagesAt (r : OpeningResponse Digest E) (l : Nat) : Fold Digest E := r
 
 /-- **The weight before level l's lanes**: level 0's start (`firstFront`: the basis, level 0's sample at its batching
     coin), then each level's close. Its words are none of the prover's: the invariants put a table on it. -/
-def weightAt (S : Constraints) (b : Batched E E S) (c : OpeningCoins E) : Nat → Front E
+def weightAt (S : Constraints) (b : Batched E E S) (c : OpeningCoins E) (k : Nat)
+    (atLevel : Nat → Level := levelOf S.m) : Front E :=
+  match k with
   | 0 => (firstFront S (fun _ => 0) b c).1
-  | l + 1 => (weightAt S b c l).close ω low (levelOf S.m l) (foldCoinsAt c l)
+  | l + 1 => (weightAt S b c l atLevel).close ω low (atLevel l) (foldCoinsAt c l)
 
 /-! ## The claim the check holds after each step -/
+
+/-- The state at a level boundary under any schedule and initial claim. -/
+def beforeLevel (sch : List Level) (initial : Wide E × Said E) (r : OpeningResponse Digest E)
+    (c : OpeningCoins E) (o : Openings Digest) (k : Nat) : Carried E E :=
+  (((List.range (sch.length - 1)).zip (r.folds.zip c.folds)).take k).foldl
+    (fun s (l, f, fc) => (level packing.pack low l (sch.getD l noLevel) f fc (o.getD l ⟨[], [], []⟩) s).1)
+    ⟨initial, [], [⟨c.point, c.batch, none⟩], []⟩
 
 /-- **The check's state before level l**: level 0's start, then the levels below l, as `checkFrom` folds them. -/
 def carriedAt (S : Constraints) (b : Batched E E S) (r : OpeningResponse Digest E) (c : OpeningCoins E)
     (o : Openings Digest) (k : Nat) : Carried E E :=
-  (((List.range (lastIndex S.m)).zip (r.folds.zip c.folds)).take k).foldl
-    (fun s (l, f, fc) => (level packing.pack low l (levelOf S.m l) f fc (o.getD l ⟨[], [], []⟩) s).1)
-    (begin b.total r.value r.first c.point c.batch)
+  beforeLevel packing low (schedule S.m) (begin b.total r.value r.first c.point c.batch).claim r c o k
 
 /-- Level l's lane messages and coins: a fold's below the last, the last level's at it. -/
 def laneMessages (S : Constraints) (r : OpeningResponse Digest E) (l : Nat) : List (Said E) :=

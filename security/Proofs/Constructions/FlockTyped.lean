@@ -238,6 +238,7 @@ public import Proofs.Constructions.FlockTyped.FrontSound
 public import Proofs.Constructions.FlockTyped.OpeningFoldSplit
 public import Proofs.Constructions.FlockTyped.OpeningSound
 public import Proofs.Constructions.FlockTyped.OpeningLastLevel
+public import Proofs.Constructions.FlockTyped.OpeningHiddenLast
 public import Proofs.Constructions.FlockTyped.OpeningLanesFold
 public import Proofs.Constructions.FlockTyped.OpeningQueryBlock
 public import Proofs.Constructions.FlockTyped.OpeningQueryWeight
@@ -436,6 +437,7 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `OpeningSamplePrefix`: two samples isolate at most one candidate on the claim (`sample_prefix`).
 * `OpeningHiddenBatch`, `OpeningHiddenStep`: the masked first level after blinding (`hidden_samples_queries`).
 * `OpeningHiddenOrder`: the opening and sample order in either repetition (`masked_opening_order`, `hidden_sample_answers`).
+* `OpeningHiddenLast`: both modes share the proof of the final equation (`checkFrom_last`).
 * `OpeningHiddenRows`: authenticated rows in query order, including the extra words at level zero.
 * `OpeningLayout`: one list of checked caps and query positions for both modes (`checkedLevels`).
 * `OpeningRecovery`: lost positions and a collision finder for any verified row width (`rowsOn_recovered`).

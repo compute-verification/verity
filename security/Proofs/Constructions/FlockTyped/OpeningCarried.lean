@@ -40,7 +40,7 @@ theorem carriedAt_congr (S : Constraints) (b : Batched E E S) (r r' : OpeningRes
     (cfolds : c.folds.take k = c'.folds.take k)
     (rows : ∀ j < k, (o.getD j ⟨[], [], []⟩).rows = (o'.getD j ⟨[], [], []⟩).rows) :
     carriedAt packing low S b r c o k = carriedAt packing low S b r' c' o' k := by
-  unfold carriedAt
+  unfold carriedAt beforeLevel
   rw [take_zip, take_zip, take_zip, take_zip, folds, cfolds, value, first, point, batch]
   refine List.foldl_ext _ _ _ fun st x hx => ?_
   obtain ⟨j, f, fc⟩ := x

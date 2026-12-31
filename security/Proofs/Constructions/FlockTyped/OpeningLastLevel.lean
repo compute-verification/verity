@@ -34,22 +34,22 @@ theorem sampled_weight (samples : List (List F × F)) (f : Front F) :
     exact congrArg₂ Wide.mk (add_assoc _ _ _) (add_assoc _ _ _)
 
 omit [CharP F 2] in
-theorem close_weight (S : Constraints) (l : ℕ) (f : Front F) (fc : FoldCoins F) :
-    (f.close ω low (levelOf S.m l) fc).weight = stepW ω low (schedule S.m) l fc f.weight := by
+theorem close_weight (sch : List Level) (l : ℕ) (f : Front F) (fc : FoldCoins F) :
+    (f.close ω low (sch.getD l noLevel) fc).weight = stepW ω low sch l fc f.weight := by
   funext i
   simp only [Front.close, Front.join, sampled_weight, rounds_weight]
   rfl
 
 omit [CharP F 2] in
 /-- The weight before level k is the honest weight's fold of the levels below it (`stepW`). -/
-theorem weightAt_weight (S : Constraints) (b : Batched F F S) (c : OpeningCoins F) : ∀ k,
-    (weightAt ω low S b c k).weight = ((List.range k).map fun l => (l, foldCoinsAt c l)).foldl
-      (fun W p => stepW ω low (schedule S.m) p.1 p.2 W)
+theorem weightAt_weight (sch : List Level) (S : Constraints) (b : Batched F F S) (c : OpeningCoins F) : ∀ k,
+    (weightAt ω low S b c k (fun l => sch.getD l noLevel)).weight = ((List.range k).map fun l => (l, foldCoinsAt c l)).foldl
+      (fun W p => stepW ω low sch p.1 p.2 W)
       (fun y => Wide.ofE (if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0) + Wide.ofE (eqList c.point y) * c.batch)
   | 0 => by simp only [weightAt, firstFront_eq, sample_eq]; rfl
   | k + 1 => by
-    rw [List.range_succ, List.map_append, List.foldl_append, ← weightAt_weight S b c k]
-    exact close_weight ω low S k _ _
+    rw [List.range_succ, List.map_append, List.foldl_append, ← weightAt_weight sch S b c k]
+    exact close_weight ω low sch k _ _
 
 /-! ## The check's lists, whatever the prover sends -/
 
@@ -92,37 +92,43 @@ theorem zip_levels {Digest : Type} (R : ℕ) (r : OpeningResponse Digest F) (c :
     simp [foldMessagesAt, foldCoinsAt, List.getD_eq_getElem?_getD, hr, hc, h₁]
 
 omit [CharP F 2] in
+/-- The check's state before level k + 1 is level k's step from the state before level k, at messages and coins of
+    the schedule's many levels. -/
+theorem beforeLevel_succ {Digest : Type} (sch : List Level) (initial : Wide F × Said F) (r : OpeningResponse Digest F) (c : OpeningCoins F)
+    (o : Openings Digest) (hr : r.folds.length = sch.length - 1) (hc : c.folds.length = sch.length - 1) (k : ℕ)
+    (hk : k < sch.length - 1) : beforeLevel packing low sch initial r c o (k + 1) =
+      (level packing.pack low k (sch.getD k noLevel) (foldMessagesAt r k) (foldCoinsAt c k) (o.getD k ⟨[], [], []⟩)
+        (beforeLevel packing low sch initial r c o k)).1 := by
+  have hz := zip_levels (sch.length - 1) r c hr hc
+  simp only [beforeLevel, hz, ← List.map_take, List.take_range, Nat.min_eq_left (Nat.le_of_lt hk),
+    Nat.min_eq_left (Nat.succ_le_of_lt hk), List.range_succ, List.map_append, List.foldl_append]
+  rfl
+
+omit [CharP F 2] in
 /-- **The check's lists before level k**, on any messages: the lane coins of the levels from 1, every sample's point
     at its level, level 0's first, and each level's queries. -/
-theorem carried_lists {Digest : Type} (S : Constraints) (b : Batched F F S) (r : OpeningResponse Digest F)
-    (c : OpeningCoins F) (o : Openings Digest) (hr : r.folds.length = lastIndex S.m)
-    (hc : c.folds.length = lastIndex S.m)
-    (hs : ∀ l < lastIndex S.m, (foldCoinsAt c l).samples.length ≤ (foldMessagesAt r l).samples.length) :
-    ∀ k ≤ lastIndex S.m,
-      let t := carriedAt packing low S b r c o k
+theorem carried_lists {Digest : Type} (sch : List Level) (initial : Wide F × Said F) (r : OpeningResponse Digest F)
+    (c : OpeningCoins F) (o : Openings Digest) (hr : r.folds.length = sch.length - 1)
+    (hc : c.folds.length = sch.length - 1)
+    (hs : ∀ l < sch.length - 1, (foldCoinsAt c l).samples.length ≤ (foldMessagesAt r l).samples.length) :
+    ∀ k ≤ sch.length - 1,
+      let t := beforeLevel packing low sch initial r c o k
       t.levels = (List.range k).tail.map (fun l => (foldCoinsAt c l).rounds) ∧
         t.samples = ⟨c.point, c.batch, none⟩ :: (List.range k).flatMap
           (fun l => (foldCoinsAt c l).samples.map fun zb => (⟨zb.1, zb.2, some l⟩ : Sample F)) ∧
-        t.cons = (List.range k).map fun l => (⟨(levelOf S.m l).cols, positions low (levelOf S.m l)
+        t.cons = (List.range k).map fun l => (⟨(sch.getD l noLevel).cols, positions low (sch.getD l noLevel)
           (foldCoinsAt c l).query.queries, (foldCoinsAt c l).query.alpha, (foldCoinsAt c l).query.batch, l⟩ :
             Consistency F) := by
-  have hz := zip_levels (lastIndex S.m) r c hr hc
-  have step : ∀ k < lastIndex S.m, carriedAt packing low S b r c o (k + 1) =
-      (level packing.pack low k (levelOf S.m k) (foldMessagesAt r k) (foldCoinsAt c k) (o.getD k ⟨[], [], []⟩)
-        (carriedAt packing low S b r c o k)).1 := by
-    intro k hk
-    simp only [carriedAt, hz, ← List.map_take, List.take_range, Nat.min_eq_left (Nat.le_of_lt hk),
-      Nat.min_eq_left (Nat.succ_le_of_lt hk), List.range_succ, List.map_append, List.foldl_append]
-    rfl
+  have step := beforeLevel_succ packing low sch initial r c o hr hc
   intro k
   induction k with
-  | zero => intro _; simp [carriedAt, begin]
+  | zero => intro _; simp [beforeLevel]
   | succ k ih =>
     intro hk
     obtain ⟨h1, h2, h3⟩ := ih (by omega)
-    obtain ⟨l1, l2, l3⟩ := level_lists packing low k (levelOf S.m k) (foldMessagesAt r k) (foldCoinsAt c k)
-      (o.getD k ⟨[], [], []⟩) (carriedAt packing low S b r c o k)
-    have hk' : k < lastIndex S.m := by omega
+    obtain ⟨l1, l2, l3⟩ := level_lists packing low k (sch.getD k noLevel) (foldMessagesAt r k) (foldCoinsAt c k)
+      (o.getD k ⟨[], [], []⟩) (beforeLevel packing low sch initial r c o k)
+    have hk' : k < sch.length - 1 := by omega
     rw [step k hk']
     refine ⟨?_, ?_, ?_⟩
     · rw [l1, h1]
@@ -178,30 +184,50 @@ theorem hold_last (ext : ℕ) (weight weight' : ℕ → Wide F) (word : List F) 
   obtain ⟨a, b⟩ := claim
   exact (congrArg₂ Wide.mk e0 e1).symm
 
-/-- **No last equation holds on a doomed word**, at coins of the schedule's lengths, whatever the prover sends: the
-    check's `residual` is the weight `LastDoomed` reads (`residual_at`), and its claim the one `LastDoomed` holds. -/
-theorem lastDoomed_not_hold [DecidableEq Digest] (S : Constraints) (cap : List Digest) (b : Batched F F S)
-    (r : OpeningResponse Digest F) (c : OpeningCoins F) (o : Openings Digest) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35)
-    (hfit : c.Fit S) (bit : (checkOpening ω packing.pack low node leaf saltBits S cap b r c o).2 = true)
-    (doomed : LastDoomed packing ω low S b r c o) :
-    ¬ Hold (checkOpening ω packing.pack low node leaf saltBits S cap b r c o).1 := by
-  intro hold
-  rw [checkOpening_eq] at bit hold
-  set R := lastIndex S.m with hR
-  set xs := (List.range ((schedule S.m).length - 1)).zip (r.folds.zip c.folds) with hxs
-  set st := xs.foldl (chStep low packing.pack (schedule S.m) o) (begin b.total r.value r.first c.point c.batch, [cap], [])
-    with hst
-  simp only [checkRest, Bool.and_eq_true, beq_iff_eq] at bit
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨hrf, hcf⟩, -⟩, -⟩, -⟩, hsam⟩, -⟩, -⟩, -⟩ := bit
-  have hc1 : st.1 = carriedAt packing low S b r c o R := by
-    rw [hst, chStep_fst, carriedAt, List.take_of_length_le (by
+/-- The final query claim from any initial claim and schedule. -/
+def finalClaim (sch : List Level) (initial : Wide F × Said F) (r : OpeningResponse Digest F)
+    (c : OpeningCoins F) (o : Openings Digest) : Wide F :=
+  let R := sch.length - 1
+  let st := beforeLevel packing low sch initial r c o R
+  (query packing.pack low R (sch.getD R noLevel) c.rounds (o.getD R ⟨[], [], []⟩) c.query none
+    { st with claim := lanes st.claim r.last c.rounds, levels := st.levels ++ [c.rounds] }).1.claim.1
+
+/-- The final equation forces the claimed sum for any initial claim.
+Only the schedule dimensions and the verifier's checks on sample
+lengths matter. The query counts may differ between schedules. -/
+theorem checkFrom_last (S : Constraints) (sch : List Level) (cap : List Digest) (b : Batched F F S)
+    (initial : Wide F × Said F) (r : OpeningResponse Digest F) (c : OpeningCoins F) (o : Openings Digest)
+    (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35) (hsl : sch.length = levelsAt S.m)
+    (dims : ∀ l < levelsAt S.m, (sch.getD l noLevel).cols = (levelAt S.m l).cols ∧
+      (sch.getD l noLevel).lanes = (levelAt S.m l).lanes)
+    (hfit : c.FitAt sch S) :
+    let R := sch.length - 1
+    let lv := sch.getD R noLevel
+    let start : Carried F F := ⟨initial, [], [⟨c.point, c.batch, none⟩], []⟩
+    let test := checkFrom ω packing.pack low sch S cap b.sums r.folds r.last r.word c o start
+    let W := weightAt ω low S b c R (fun l => sch.getD l noLevel)
+    test.2.1 = true → Hold test.1 →
+    finalClaim packing low sch initial r c o =
+      (⟨2 ^ lv.cols, unsplit fun i => r.word.getD i 0, fun y =>
+        (W.rounds false c.rounds).1.weight y + consistency ω lv (positions low lv c.query.queries)
+          c.query.alpha (2 * y) * c.query.batch⟩ : Front F).inner := by
+  intro R lv start test W bit hold
+  have track : W.weight = _ := weightAt_weight ω low sch S b c R
+  let xs := (List.range R).zip (r.folds.zip c.folds)
+  let st := xs.foldl (chStep low packing.pack sch o) (start, [cap], [])
+  simp only [test, checkFrom, Bool.and_eq_true, beq_iff_eq] at bit
+  obtain ⟨⟨⟨⟨⟨⟨hrf, hcf⟩, -⟩, -⟩, -⟩, hsam⟩, -⟩ := bit
+  have hc1 : st.1 = beforeLevel packing low sch initial r c o R := by
+    unfold st xs
+    rw [chStep_fst, beforeLevel, List.take_of_length_le (by
       simp only [List.length_zip, List.length_range]; exact Nat.min_le_left _ _)]
-    rfl
-  have hsl : (schedule S.m).length = levelsAt S.m := by simp [schedule]
   have hR0 : R < levelsAt S.m := by
-    rw [hR, lastIndex, hsl]; have := (schedule_shape S.m h1 h2).1; omega
-  have hlv : levelOf S.m R = levelAt S.m R := schedule_getD S.m R hR0
-  have hext : lastCols S.m = (levelOf S.m R).cols := by rw [hlv, lastCols, hR, lastIndex, hsl]
+    have := (schedule_shape S.m h1 h2).1
+    unfold R
+    omega
+  have hext : lastCols S.m = (sch.getD R noLevel).cols := by
+    rw [(dims R hR0).1, lastCols]
+    simp only [R, hsl]
   have hs : ∀ l < R, (foldCoinsAt c l).samples.length ≤ (foldMessagesAt r l).samples.length := by
     intro l hl
     obtain ⟨-, h, -⟩ := hfit.2.2.1 l (by rw [hfit.2.1]; exact hl)
@@ -212,7 +238,7 @@ theorem lastDoomed_not_hold [DecidableEq Digest] (S : Constraints) (cap : List D
       List.getElem?_eq_getElem (show l < r.folds.length by rw [hrf]; exact hl), Option.getD_some]
     rw [hm]
     simpa using h.le
-  obtain ⟨tL, tS, tC⟩ := carried_lists packing low S b r c o hrf hfit.2.1 hs R le_rfl
+  obtain ⟨tL, tS, tC⟩ := carried_lists packing low sch initial r c o hrf hfit.2.1 hs R le_rfl
   have hfolds : c.folds = (List.range R).map (foldCoinsAt c) :=
     List.ext_getElem (by rw [List.length_map, List.length_range]; exact hcf) fun i h₁ _ => by
       simp [foldCoinsAt, List.getD_eq_getElem?_getD, h₁]
@@ -222,31 +248,49 @@ theorem lastDoomed_not_hold [DecidableEq Digest] (S : Constraints) (cap : List D
   have hw : ∀ y < 2 ^ lastCols S.m,
       residual ω (S.m - 7) (lastCols S.m) (fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0)
         (c.folds.headD ⟨[], [], ⟨[], [], 0⟩⟩).rounds (st.1.levels ++ [c.rounds]) st.1.samples
-        (st.1.cons ++ [⟨(levelOf S.m R).cols, positions low (levelOf S.m R) c.query.queries, c.query.alpha,
+        (st.1.cons ++ [⟨(sch.getD R noLevel).cols, positions low (sch.getD R noLevel) c.query.queries, c.query.alpha,
           c.query.batch, R⟩]) y =
-      ((weightAt ω low S b c R).rounds false c.rounds).1.weight y +
-        consistency ω (levelOf S.m R) (positions low (levelOf S.m R) c.query.queries) c.query.alpha (2 * y) *
+      (W.rounds false c.rounds).1.weight y +
+        consistency ω (sch.getD R noLevel) (positions low (sch.getD R noLevel) c.query.queries) c.query.alpha (2 * y) *
           c.query.batch := by
     intro y hy
-    have h := residual_at ω low S (schedule S.m) b c h1 h2 hsl
-      (fun l hl => by rw [schedule_getD S.m l hl]; exact ⟨rfl, rfl⟩) hfit y hy
+    have h := residual_at ω low S sch b c h1 h2 hsl
+      dims hfit y hy
     beta_reduce at h
-    rw [rounds_weight, weightAt_weight, ← hzip]
+    rw [rounds_weight, track, ← hzip]
     refine (h.trans ?_).symm
     refine residual_congr ω _ _ _ _ y ?_ ?_ ?_
     · rw [hc1, tL, hfolds, ← List.map_tail, List.map_map]; rfl
-    · rw [hc1, tS, show (List.range ((schedule S.m).length - 1)).zip c.folds = _ from hzip, List.flatMap_map]
-    · rw [hc1, tC, show (List.range ((schedule S.m).length - 1)).zip c.folds = _ from hzip, List.map_map]; rfl
-  have hclaim : (query packing.pack low R (levelOf S.m R) c.rounds (o.getD R ⟨[], [], []⟩) c.query none
-      { st.1 with claim := lanes st.1.claim r.last c.rounds, levels := st.1.levels ++ [c.rounds] }).1.claim.1 =
-      claimLast packing low S b r c o := by
+    · rw [hc1, tS, show (List.range (sch.length - 1)).zip c.folds = _ from hzip, List.flatMap_map]
+    · rw [hc1, tC, show (List.range (sch.length - 1)).zip c.folds = _ from hzip, List.map_map]; rfl
+  let qp := query packing.pack low R lv c.rounds (o.getD R ⟨[], [], []⟩) c.query none
+    { st.1 with claim := lanes st.1.claim r.last c.rounds, levels := st.1.levels ++ [c.rounds] }
+  have key := hold_last _ _ _ r.word qp.1.claim.1 hw hold
+  have claim : qp.1.claim.1 = finalClaim packing low sch initial r c o := by
+    unfold qp finalClaim
     rw [hc1]
+  rw [hext, claim] at key
+  exact key
+
+/-- **No last equation holds on a doomed word**, at coins of the schedule's lengths, whatever the prover sends: the
+    check's `residual` is the weight `LastDoomed` reads (`residual_at`), and its claim the one `LastDoomed` holds. -/
+theorem lastDoomed_not_hold [DecidableEq Digest] (S : Constraints) (cap : List Digest) (b : Batched F F S)
+    (r : OpeningResponse Digest F) (c : OpeningCoins F) (o : Openings Digest) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35)
+    (hfit : c.Fit S) (bit : (checkOpening ω packing.pack low node leaf saltBits S cap b r c o).2 = true)
+    (doomed : LastDoomed packing ω low S b r c o) :
+    ¬ Hold (checkOpening ω packing.pack low node leaf saltBits S cap b r c o).1 := by
+  intro hold
+  have shape := bit
+  rw [checkOpening_levels, Bool.and_eq_true, Bool.and_eq_true] at shape
+  apply doomed
+  have key := checkFrom_last packing ω low S (schedule S.m) cap b
+    (begin b.total r.value r.first c.point c.batch).claim r c o h1 h2 (by simp [schedule])
+    (fun l hl => by rw [schedule_getD S.m l hl]; exact ⟨rfl, rfl⟩) hfit shape.1.1 hold
+  have claim : claimLast packing low S b r c o = finalClaim packing low (schedule S.m)
+      (begin b.total r.value r.first c.point c.batch).claim r c o := by
     simp only [claimLast, claimLanes, laneMessages, laneCoins, lt_irrefl, ↓reduceIte, query]
     rfl
-  dsimp only [checkRest] at hold
-  have key := hold_last _ _ _ r.word _ hw hold
-  rw [hext] at key
-  exact doomed (hclaim.symm.trans key)
+  exact claim.trans key
 
 /-- **LastLevel at zero**: at a field of characteristic 2, 22 ≤ m ≤ 35 and coins of the schedule's lengths, no
     coins put the last equation on a doomed word, for any prover. -/

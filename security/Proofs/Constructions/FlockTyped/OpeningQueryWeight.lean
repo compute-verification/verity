@@ -27,10 +27,7 @@ theorem carried_succ (S : Constraints) (b : Batched F F S) (r : OpeningResponse 
     (hk : k < lastIndex S.m) : carriedAt packing low S b r c o (k + 1) =
       (level packing.pack low k (levelOf S.m k) (foldMessagesAt r k) (foldCoinsAt c k) (o.getD k ⟨[], [], []⟩)
         (carriedAt packing low S b r c o k)).1 := by
-  have hz := zip_levels (lastIndex S.m) r c hr hc
-  simp only [carriedAt, hz, ← List.map_take, List.take_range, Nat.min_eq_left (Nat.le_of_lt hk),
-    Nat.min_eq_left (Nat.succ_le_of_lt hk), List.range_succ, List.map_append, List.foldl_append]
-  rfl
+  exact beforeLevel_succ packing low (schedule S.m) (begin b.total r.value r.first c.point c.batch).claim r c o hr hc k hk
 
 omit [CharP F 2] [Extension F] in
 theorem samples_claim (l : ℕ) : ∀ (L : List ((F × Said F) × (List F × F))) (s : Carried F F),
