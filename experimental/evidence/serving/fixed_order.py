@@ -137,7 +137,7 @@ EXACT = {f"{name}.{kind}" for kind, names in {
     "Tensor": "add sub mul div add_ sub_ mul_ div_ slice split clamp",
     "default": "embedding index_select _to_copy copy_ copy cat stack split_with_sizes view _unsafe_view alias detach t permute "
                "unsqueeze expand clone zeros_like full_like scalar_tensor repeat bitwise_not gather constant_pad_nd arange "
-               "empty_like empty_permuted full slice_scatter neg _assert_tensor_metadata lift_fresh",
+               "empty_like empty_permuted full slice_scatter clamp neg _assert_tensor_metadata lift_fresh",
     "int": "select transpose", "dim": "squeeze", "dims": "squeeze", "self": "where", "value": "scatter scatter_", "Scalar": "eq gt",
     "memory_format": "empty", "start_step": "arange"}.items() for name in names.split()} | {
         # vLLM's attention operations call `update` and `forward` below. Attention itself is in order.
@@ -203,19 +203,30 @@ def attend(q, keys, values, scale, cap=None, slopes=None):
 
 CHOSEN = []  # for each call to `experts`: how many there are, and each token's choice
 
-ACTIVATIONS = {"silu": torch.nn.functional.silu, "gelu": torch.nn.functional.gelu,
-               "gelu_tanh": lambda x: torch.nn.functional.gelu(x, approximate="tanh")}
+def gated(act):
+    return lambda x: act(x[:, :x.shape[1] // 2]) * x[:, x.shape[1] // 2:]
+
+
+def swiglu_oai(x):
+    """As vLLM's CPU kernel has it: gate and rest alternate, and the limits and slope are fixed."""
+    gate, up = x[:, ::2].clamp(max=7.0), x[:, 1::2].clamp(-7.0, 7.0)
+    return (1.0 + up) * (gate * torch.sigmoid(gate * 1.702))
+
+
+ACTIVATIONS = {"silu": gated(torch.nn.functional.silu), "gelu": gated(torch.nn.functional.gelu), "swigluoai": swiglu_oai,
+               "gelu_tanh": gated(lambda x: torch.nn.functional.gelu(x, approximate="tanh"))}
 
 
 def experts(x, w13, w2, bias13, bias2, share, ids, act, isa, shared_already=False):
     """The chosen experts' gated layers, added up in the router's order. Each token reads only its own experts."""
-    assert bias13 is None and bias2 is None, "experts with a bias"
     if not torch.compiler.is_exporting():
         CHOSEN.append((len(w13), ids.tolist()))
+    def layer(w, bias, at, x):
+        x = torch.bmm(w.index_select(0, at), x)
+        return x if bias is None else x + bias.index_select(0, at).unsqueeze(-1)
     x, out = x.unsqueeze(-1), 0
     for k in range(ids.shape[1]):
-        gate, up = torch.bmm(w13.index_select(0, ids[:, k]), x).chunk(2, 1)
-        made = torch.bmm(w2.index_select(0, ids[:, k]), ACTIVATIONS[act](gate) * up).squeeze(-1)
+        made = layer(w2, bias2, ids[:, k], ACTIVATIONS[act](layer(w13, bias13, ids[:, k], x))).squeeze(-1)
         out = out + (made if shared_already else made * share[:, k:k + 1])
     return out
 
@@ -234,9 +245,9 @@ def install():
 
     def norm(self, x, residual=None):
         # vLLM's own reads `weight.data`, which a trace cannot follow.
-        assert self.has_weight and self.variance_size_override is None
+        assert self.variance_size_override is None, "a norm over part of a row"
         total = x if residual is None else x + residual
-        out = ir.ops.rms_norm(total, self.weight, self.variance_epsilon)
+        out = ir.ops.rms_norm(total, self.weight if self.has_weight else None, self.variance_epsilon)
         return out if residual is None else (out, total)
 
     def halves(cache):

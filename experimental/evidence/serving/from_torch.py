@@ -130,6 +130,9 @@ FORMULAS = {
     "mul.Tensor": ("mul", mul, []),
     "div.Tensor": ("div", lambda x, y: gate("fdiv", x, y), []),
     "clamp.Tensor": ("clamp", lambda x, y: gate("fmax", x, y), []),
+    "clamp.above": ("clamp", lambda x, low: gate("fmax", x, low), []),
+    "clamp.below": ("clamp", lambda x, high: gate("select", gate("flt", high, x), high, x), []),
+    "clamp.above+below": ("clamp", lambda x, low, high: gate("select", gate("flt", high, x), high, gate("fmax", x, low)), []),
     "where.self": ("where", lambda test, x, y: gate("select", test, x, y), []),
     "gt.Scalar": ("compare", lambda x, y: gate("flt", y, x), []),
     # Flags. Neither is less.
@@ -438,6 +441,9 @@ class Translator:
             # Entry by entry.
             case "pow.Tensor_Scalar" if a[1] in (0.5, 2, 3):
                 op, a = f"pow.{a[1]:g}", a[:1]
+            case "clamp.default":
+                bounds = [x for x in ("above" if a[1] is not None else 0, "below" if a[2:] and a[2] is not None else 0) if x]
+                op, a = "clamp." + "+".join(bounds), [x for x in a if x is not None]
             case "gelu.default" if m.kwargs:
                 op = "gelu." + m.kwargs["approximate"]
             case "add.Tensor" if val.dtype == torch.int64 and not m.kwargs:

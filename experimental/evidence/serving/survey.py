@@ -10,7 +10,7 @@ request, served with the kernels of `fixed_order.py`. A model reaches the last o
 
 Nothing here is specific to a model.
 """
-import json, multiprocessing as mp, multiprocessing.connection, os, re, subprocess, sys, tempfile, time, traceback
+import contextlib, json, multiprocessing as mp, multiprocessing.connection, os, re, signal, subprocess, sys, tempfile, time, traceback
 import record  # sets vLLM's environment
 import numpy as np
 import torch
@@ -23,11 +23,15 @@ SMALL = {
     **dict.fromkeys(["num_attention_heads", "n_head", "n_heads"], 2), **dict.fromkeys(["num_key_value_heads", "num_kv_heads"], 2),
     **dict.fromkeys(["intermediate_size", "ffn_dim", "n_inner", "ffn_hidden_size", "moe_intermediate_size"], 16), "head_dim": 8,
     **dict.fromkeys(["shared_expert_intermediate_size"], 16),
-    **dict.fromkeys(["max_position_embeddings", "n_positions", "seq_length"], 16), "rotary_dim": 4,
+    **dict.fromkeys(["max_position_embeddings", "original_max_position_embeddings", "n_positions", "seq_length"], 16), "rotary_dim": 4,
     **dict.fromkeys(["num_experts", "num_local_experts", "n_routed_experts", "moe_num_experts"], 4),
     **dict.fromkeys(["num_experts_per_tok", "moe_k", "moe_topk", "moe_top_k"], 2),
     "n_shared_experts": 1, "n_group": 1, "topk_group": 1, "first_k_dense_replace": 1,
     "q_lora_rank": 16, "kv_lora_rank": 8, "qk_nope_head_dim": 8, "qk_rope_head_dim": 8, "v_head_dim": 8,
+    "max_seq_len": 16, "kv_n_heads": 2, "attention_hidden_size": 16, "attention_head_dim": 8, "kv_channels": 8, "num_query_groups": 2,
+    "vocab_size_per_layer_input": 64, "hidden_size_per_layer_input": 8, "laurel_rank": 8, "n_mamba_heads": 2, "mamba_n_heads": 2,
+    **dict.fromkeys(["linear_key_head_dim", "linear_value_head_dim"], 8),
+    **dict.fromkeys(["linear_num_key_heads", "linear_num_value_heads"], 2),
     "index_n_heads": 2, "index_head_dim": 8, "index_topk": 4, "pad_token_id": 0, "bos_token_id": 1, "eos_token_id": 2,
 }
 POSITIONS, PROMPT, NEW = 16, [5, 6, 7, 8, 9], 4
@@ -59,19 +63,29 @@ def kind(arch):
     raise LookupError("no configuration known offline")
 
 
-def configuration(arch, wanted=()):
-    """Tiny, with one layer of each kind the default has. `wanted` names settings vLLM asked for that the class lacks."""
-    cls = kind(arch)
-    c = cls()
-    d = c.to_dict()
-    small = {k: v for k, v in SMALL.items() if d.get(k, getattr(c, k, None)) is not None or k in ("pad_token_id", *wanted)}
+def shrink(d, wanted):
+    """Small sizes, and one layer of each kind. A part of a configuration is shrunk like a whole one."""
+    d = {k: shrink(v, wanted) if isinstance(v, dict) and not k.startswith(("vision", "audio")) else v for k, v in d.items()}
+    unset = {"pad_token_id", "n_group", "topk_group", "num_experts_per_tok"}  # often None by default, which means they are not chosen yet
+    small = {k: v for k, v in SMALL.items() if d.get(k) is not None or k in d and k in unset or k in wanted}
     count = d.get("num_hidden_layers")
     each = {k: v for k, v in d.items() if isinstance(v, list) and len(v) == count}
     kinds = {json.dumps([v[i] for v in each.values()]): i for i in reversed(range(count or 0))}
     kept = sorted(kinds.values()) if len(kinds) > 1 else [0] * SMALL["num_hidden_layers"]
-    d |= small | {k: [v[i] for i in kept] for k, v in each.items()}
+    d |= small | {k: [min(v[i], small[k]) if k in small else v[i] for i in kept] for k, v in each.items()}
     if "num_hidden_layers" in small:
         d["num_hidden_layers"] = len(kept)
+    return d
+
+
+def configuration(arch, wanted=()):
+    """A tiny one. `wanted` names settings vLLM asked for that the class lacks."""
+    cls = kind(arch)
+    c = cls()
+    d = c.to_dict()
+    d |= {k: v for k in SMALL if k not in d and isinstance(v := vars(type(c)).get(k), int)}  # defaults the class keeps to itself
+    d.pop("per_layer_config", None)  # sizes that differ by layer
+    d = shrink(d, wanted)
     d |= {"architectures": [arch], "torch_dtype": "float32", "model_type": c.model_type}
     d.pop("transformers_version", None)
     while True:  # some settings are computed from others
@@ -171,6 +185,7 @@ def serve(arch, wanted, note):
 
 
 def child(arch, wanted, pipe):
+    os.setsid()  # so that stopping it stops the Lean run it started
     log = os.open(f"{os.environ.get('SURVEY_LOGS', tempfile.gettempdir())}/survey-{arch}.log", os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
     os.dup2(log, 1), os.dup2(log, 2)
     torch.set_num_threads(1)
@@ -206,7 +221,8 @@ def survey(archs, at_once=3, limit=90):
             if not done:
                 reached.update(r)
                 continue
-            p.kill()
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(p.pid, signal.SIGKILL)
             p.join()
             del running[pipe]
             lacks = re.search("has no attribute '(\\w+)'", r.get("why", ""))

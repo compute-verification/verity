@@ -35,10 +35,10 @@ The recorded run `tiny` is a random Llama small enough to compute in full: two r
 
 ## Any model
 
-[`survey.py`](survey.py) tries every text generation model in vLLM's registry: 125 names, 113 implementations. Each gets a tiny random configuration and serves one short request on the CPU with the kernels above. It is then traced, translated and run in Lean with the scheduler, and its hidden states, scores and tokens are compared with vLLM's bit for bit. 48 names, which are 41 of the implementations, are exact. 7 more are traced only. [`recorded/models.json`](recorded/models.json) has each result, with its size, its advice and what stopped it.
+[`survey.py`](survey.py) tries every text generation model in vLLM's registry: 125 names, 113 implementations. Each gets a tiny random configuration and serves one short request on the CPU with the kernels above. It is then traced, translated and run in Lean with the scheduler, and its hidden states, scores and tokens are compared with vLLM's bit for bit. 50 names, which are 42 of the implementations, are exact. 7 more are traced only. [`recorded/models.json`](recorded/models.json) has each result, with its size, its advice and what stopped it.
 
 - **Compressed attention:** models like DeepSeek-V3 give vLLM's tokens but not its exact numbers. vLLM computes prompts and generated tokens by two routes that round differently, and only the second is traced.
-- **Size:** `from_torch.py` holds one number for every wire of a tensor while it translates, so it is slow for large tables. Two models do not finish for this reason. Full-size weights would need a compact form there.
+- **Size:** `from_torch.py` holds one number for every wire of a tensor while it translates, so full-size weights would need a compact form there. HYV3 does not finish in Lean, because its large position table is an input to the run.
 - **Tiny models hide things:** windows longer than the 16 tokens used here, other number formats and real kernels are not tested.
 
 ## Run it
