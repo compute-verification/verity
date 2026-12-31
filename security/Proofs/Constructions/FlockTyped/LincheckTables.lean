@@ -37,13 +37,6 @@ theorem extension_blocks (S : Constraints) (w : Fin 64 → F) (p : Fin (S.m - 6)
   simp only [mod, div, eqAt_add block p (Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])) o]
   rfl
 
-theorem bit_at (S : Constraints) (y : Table S) {o i : ℕ} (ho : o < 2 ^ S.blocksLog) (hi : i < 2 ^ S.kLog) :
-    bit y (o * 2 ^ S.kLog + i) = y ⟨o, ho⟩ ⟨i, hi⟩ := by
-  have div : (o * 2 ^ S.kLog + i) / 2 ^ S.kLog = o := by
-    rw [Nat.add_comm, Nat.add_mul_div_right _ _ (Nat.two_pow_pos _), Nat.div_eq_of_lt hi, Nat.zero_add]
-  have mod : (o * 2 ^ S.kLog + i) % 2 ^ S.kLog = i := by rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hi]
-  simp [bit, div, mod, ho]
-
 /-- Folded at n coins, the top bit first, a table's entry s is its entries s + 64·u weighted at the coins reversed. -/
 theorem fold_eq : ∀ (n : ℕ) (r : Fin n → F) (v : ℕ → F) (s : ℕ),
     lincheckFold n r v s = ∑ u ∈ range (2 ^ n), eqAt (fun j => r j.rev) u * v (u * 64 + s)

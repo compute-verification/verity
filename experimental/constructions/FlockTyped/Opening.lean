@@ -264,11 +264,11 @@ def checkFrom (sch : List Level) (S : Constraints) (cap : List Digest) (basis : 
     its level's lanes. -/
 def checkOpeningOn [DecidableEq Digest] (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat) (S : Constraints)
     (cap : List Digest) (total : A) (basis : BasisSums E) (r : OpeningResponse Digest A) (c : OpeningCoins E)
-    (o : Openings Digest) : List (Equation A) × Bool :=
-  let (eqs, shapes, levels) := checkFrom ω pack low (schedule S.m) S cap basis r.folds r.last r.word c o
+    (o : Openings Digest) (sch : List Level := schedule S.m) : List (Equation A) × Bool :=
+  let (eqs, shapes, levels) := checkFrom ω pack low sch S cap basis r.folds r.last r.word c o
     (begin total r.value r.first c.point c.batch)
   (eqs, shapes && opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) levels o &&
-    (r.folds.zipIdx.take 1).all fun (f, l) => f.Sends (schedule S.m) l)
+    (r.folds.zipIdx.take 1).all fun (f, l) => f.Sends sch l)
 
 /-- The opening's check of a batched claim. -/
 def checkOpening [DecidableEq Digest] (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat) (S : Constraints)

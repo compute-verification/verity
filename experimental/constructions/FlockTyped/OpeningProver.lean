@@ -126,14 +126,7 @@ structure Committed (Digest : Type) where (rows : List (List Word)) (salts : Lis
 
 variable {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
 
-/-- The layer above: node i of the pair 2i, 2i + 1. -/
-def above (layer : List Digest) : List Digest :=
-  (List.range (layer.length / 2)).map fun i => node (layer.getD (2 * i) default) (layer.getD (2 * i + 1) default)
-
-/-- The layers from `bottom`, k above it. -/
-def layersUp : Nat → List Digest → List (List Digest)
-  | 0, bottom => [bottom]
-  | k + 1, bottom => bottom :: layersUp k (above node bottom)
+export Common.Merkle (above layersUp siblings)
 
 /-- Row p of a level's codeword: lane l is column l of the table, entries c·2^lanes + l, encoded at the domain's
     point p, each word sent as `unpack` writes it. -/
@@ -158,12 +151,6 @@ def commitRows (lv : Level) (row : Nat → List Word) (ss : List (List Bool)) : 
 /-- **A level's commitment**: its codeword's rows, committed. -/
 def commitLevel (unpack : E → Word) (lv : Level) (g : Nat → E) (ss : List (List Bool)) : Committed Digest × List Digest :=
   commitRows node leaf lv (codeRow ω unpack lv g) ss
-
-/-- The siblings of position p, from the leaves up, `k` of them. -/
-def siblings (layers : List (List Digest)) (k p : Nat) : List Digest :=
-  (List.range k).map fun h =>
-    let i := p >>> h
-    (layers.getD h []).getD (if i % 2 = 0 then i + 1 else i - 1) default
 
 variable (low : E → Nat)
 
@@ -211,8 +198,8 @@ theorem saltsAt_eq (sch : List Level) (tape : List Bool) (l : Nat) : saltsAt sal
 
 /-- Repetition r's tape: level 0's salts, which the one commitment fixes, then the repetition's own salts of the levels
     above, after the earlier repetitions'. -/
-def Witness.repetition {S : Constraints} (w : Witness S) (r : Nat) : Witness S :=
-  let sizes := (schedule S.m).map fun lv => 2 ^ lv.d * saltBits
+def Witness.repetition {S : Constraints} (w : Witness S) (r : Nat) (sch : List Level := schedule S.m) : Witness S :=
+  let sizes := sch.map fun lv => 2 ^ lv.d * saltBits
   let first := sizes.headD 0
   ⟨w.table, w.tape.take first ++ w.tape.drop (first + r * (sizes.sum - first))⟩
 
@@ -256,17 +243,23 @@ theorem firstFront_eq (S : Constraints) (g : Nat → E) (b : Batched E E S) (c :
       (sample g c.point).1 y * c.batch⟩, (sample g c.point).2) := by
   simp only [firstFront, Front.tabled_eq]
 
+/-- Compute once, before the first challenge. Keep the packed table and tree
+private. Send only the cap, shared by both repetitions. -/
+def prepareOpening (S : Constraints) (w : Witness S) (sch : List Level := schedule S.m) :
+    (Memo E × Committed Digest) × List Digest :=
+  let table := memo (2 ^ (S.m - 7)) (packed pack w)
+  let (cm, cap) := commitLevel ω node leaf unpack (sch.getD 0 noLevel) table.fn (saltsAt saltBits sch w.tape 0)
+  ((table, cm), cap)
+
 /-- **The opening's levels below the last**: level 0's commitment and sample, then each level's rounds, commitment,
     samples and queries. It leaves the front, the last level's commitment, the levels' messages and answers, level 0's
     value and its front. -/
-def openingLevels (S : Constraints) (w : Witness S) (b : Batched E E S) (c : OpeningCoins E) :
+def openingLevels (S : Constraints) (w : Witness S) (b : Batched E E S) (c : OpeningCoins E)
+    (sch : List Level := schedule S.m)
+    (state : Memo E × Committed Digest := (prepareOpening ω node leaf saltBits pack unpack S w sch).1) :
     Front E × Committed Digest × List (Fold Digest E) × Openings Digest × E × Front E :=
-  let sch := schedule S.m
-  let table := memo (2 ^ (S.m - 7)) (packed pack w)
-  let g := table.fn
-  let (cm, _) := commitLevel ω node leaf unpack (sch.getD 0 noLevel) g (saltsAt saltBits sch w.tape 0)
-  let (f₀, value) := firstFront S g b c
-  let (f, cm, folds, os) := levelsFrom ω node leaf low saltBits unpack sch w.tape f₀ cm c.folds
+  let (f₀, value) := firstFront S state.1.fn b c
+  let (f, cm, folds, os) := levelsFrom ω node leaf low saltBits unpack sch w.tape f₀ state.2 c.folds
   (f, cm, folds, os, value, f₀)
 
 /-- **The last level**: its lane rounds, its word, which is sent, and its queries' answers. -/
@@ -278,22 +271,58 @@ def lastLevel (sch : List Level) (f : Front E) (cm : Committed Digest) (c : Open
 
 /-- **The opening**: the levels below the last, and the last level. Its first component is the openings, which are
     sent after every coin. -/
-def opening (S : Constraints) (w : Witness S) (b : Batched E E S) (c : OpeningCoins E) : Openings Digest × OpeningResponse Digest E :=
-  let (f, cm, folds, os, value, f₀) := openingLevels ω node leaf low saltBits pack unpack S w b c
-  let (last, word, o) := lastLevel ω low (schedule S.m) f cm c
+def opening (S : Constraints) (w : Witness S) (b : Batched E E S) (c : OpeningCoins E)
+    (sch : List Level := schedule S.m)
+    (state : Memo E × Committed Digest := (prepareOpening ω node leaf saltBits pack unpack S w sch).1) :
+    Openings Digest × OpeningResponse Digest E :=
+  let (f, cm, folds, os, value, f₀) := openingLevels ω node leaf low saltBits pack unpack S w b c sch state
+  let (last, word, o) := lastLevel ω low sch f cm c
   (os ++ [o], ⟨value, f₀.message, folds, last, word⟩)
 
 /-- **The commitment** of the table: level 0's cap. -/
 def commitment (S : Constraints) (w : Witness S) : List Digest :=
-  let table := memo (2 ^ (S.m - 7)) (packed pack w)
-  (commitLevel ω node leaf unpack ((schedule S.m).getD 0 noLevel) table.fn
-    (saltsAt saltBits (schedule S.m) w.tape 0)).2
+  (prepareOpening ω node leaf saltBits pack unpack S w).2
 
 omit [Extension E] in
 theorem commitment_eq (S : Constraints) (w : Witness S) : commitment ω node leaf saltBits pack unpack S w =
     (commitLevel ω node leaf unpack ((schedule S.m).getD 0 noLevel) (packed pack w)
       (saltsAt saltBits (schedule S.m) w.tape 0)).2 := by
-  simp only [commitment, memo_fn]
+  simp only [commitment, prepareOpening, memo_fn]
+
+/-- Repetitions use the original salts at the first level. Even a short
+tape has exactly the same prefix before and after splitting. -/
+theorem firstSalts (S : Constraints) (w : Witness S) (r : Nat) (sch : List Level) :
+    saltsAt saltBits sch (w.repetition saltBits r sch).tape 0 = saltsAt saltBits sch w.tape 0 := by
+  cases sch with
+  | nil => simp [Witness.repetition]
+  | cons lv ls =>
+    simp only [saltsAt_eq,List.take_zero,List.map_nil,List.sum_nil,Nat.zero_add,List.getD_cons_zero,
+      Witness.repetition,List.map_cons,List.headD_cons]
+    by_cases h : 2^lv.d * saltBits ≤ w.tape.length
+    · apply List.map_congr_left
+      intro p hp
+      have hk : p * saltBits + saltBits ≤ 2^lv.d * saltBits := by
+        rw [← Nat.succ_mul]
+        exact Nat.mul_le_mul_right _ (List.mem_range.mp hp)
+      rw [List.drop_append_of_le_length (by simp; omega),
+        List.take_append_of_le_length (by simp; omega),List.drop_take,List.take_take,Nat.min_eq_left (by omega)]
+    · rw [List.take_of_length_le (by omega),List.drop_of_length_le (by omega),List.append_nil]
+
+omit [Extension E] in
+theorem prepareOpening_repetition (S : Constraints) (w : Witness S) (r : Nat) (sch : List Level) :
+    prepareOpening ω node leaf saltBits pack unpack S (w.repetition saltBits r sch) sch =
+      prepareOpening ω node leaf saltBits pack unpack S w sch := by
+  simp only [prepareOpening,firstSalts]
+  rfl
+
+/-- Both repetitions may read the same packed table and tree. The entire
+opening, including every authentication path, is unchanged. -/
+theorem opening_cached (S : Constraints) (w : Witness S) (r : Nat) (sch : List Level)
+    (b : Batched E E S) (c : OpeningCoins E) :
+    opening ω node leaf low saltBits pack unpack S (w.repetition saltBits r sch) b c sch
+        (prepareOpening ω node leaf saltBits pack unpack S w sch).1 =
+      opening ω node leaf low saltBits pack unpack S (w.repetition saltBits r sch) b c sch := by
+  rw [prepareOpening_repetition]
 
 end prover
 

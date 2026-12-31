@@ -28,7 +28,7 @@ theorem opening_view (S : Constraints) (w : Witness S) (b : Batched E E S) (c : 
         (commitLevel ω node leaf unpack (sch.getD 0 noLevel) g (saltsAt saltBits sch w.tape 0)).1 c.folds
       let r := lv.1.rounds false c.rounds
       ⟨ff.2, ff.1.message, lv.2.2.1, r.2, (List.range (2 * r.1.size)).map (splitOf r.1.word)⟩ := by
-  simp only [opening, openingLevels, lastLevel, memo_fn]
+  simp only [opening, openingLevels, prepareOpening, lastLevel, memo_fn]
 
 omit [Inv E] in
 /-- A round's message reads the coins to it, where more rounds follow. -/

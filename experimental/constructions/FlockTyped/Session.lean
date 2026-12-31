@@ -63,9 +63,11 @@ abbrev plainParts (S : Constraints) : CheckParts E S :=
   ⟨foldedRow lagrange S, basisTable packing S, fun basis => (⟨0, basis⟩ : Batched E E S).sums⟩
 
 def repetition [Inhabited Digest] (S : Constraints) (w : Witness S) (links : Fin (2 * S.regions.length) → Claim E E S)
-    (c : RepetitionCoins E S) : Openings Digest × RepetitionResponse Digest E E S :=
+    (c : RepetitionCoins E S)
+    (state : Memo E × Committed Digest := (prepareOpening ω node leaf saltBits packing.pack packing.bit S w).1) :
+    Openings Digest × RepetitionResponse Digest E E S :=
   let ((b, _), zr, lr, sr) := honestFront lagrange skip pinned packing S w.table links c
-  opening ω node leaf low saltBits packing.pack packing.bit S w b c.opening |> mapResponse (⟨zr, lr, sr, ·⟩)
+  opening ω node leaf low saltBits packing.pack packing.bit S w b c.opening (schedule S.m) state |> mapResponse (⟨zr, lr, sr, ·⟩)
 
 /-- **Its check**, against the table's cap r: the front's, then the opening's on the batched claim it leaves. It returns
     the equations, the product, and whether every length is the schedule's and every path verifies. `parts` says how the
@@ -94,9 +96,26 @@ def session [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening D (B
     (c : SessionCoins E (constraints s)) : SessionResponse Digest E E (constraints s) :=
   let table := memo (2 ^ (constraints s).m) (bit (encode s a))
   let w : Witness (constraints s) := ⟨table.fin2, tape⟩
-  let (o₁, first) := rep (constraints s) (w.repetition saltBits 0) (link (constraints s) c.points) c.first
-  let (o₂, second) := rep (constraints s) (w.repetition saltBits 1) (link (constraints s) c.points) c.second
-  ⟨commitment ω node leaf saltBits packing.pack packing.bit _ w, first, second, (o₁, o₂)⟩
+  let (state, cap) := prepareOpening ω node leaf saltBits packing.pack packing.bit _ w
+  let round := fun r c' => repetition lagrange skip pinned packing ω node leaf saltBits low
+    (constraints s) (w.repetition saltBits r) (link (constraints s) c.points) c' state
+  let (o₁, first) := round 0 c.first
+  let (o₂, second) := round 1 c.second
+  ⟨cap, first, second, (o₁, o₂)⟩
+
+/-- Sharing the first tree gives exactly the session of two independent
+applications of the same repetition to their own tapes. -/
+theorem session_eq [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
+    (c : SessionCoins E (constraints s)) :
+    session D commit constraints encode lagrange skip pinned packing ω node leaf saltBits low s a tape c =
+      let w : Witness (constraints s) := ⟨encode s a, tape⟩
+      let (o₁, first) := rep (constraints s) (w.repetition saltBits 0) (link (constraints s) c.points) c.first
+      let (o₂, second) := rep (constraints s) (w.repetition saltBits 1) (link (constraints s) c.points) c.second
+      ⟨commitment ω node leaf saltBits packing.pack packing.bit _ w, first, second, (o₁, o₂)⟩ := by
+  unfold session
+  dsimp only
+  rw [memo_bit]
+  simp only [commitment, prepareOpening_repetition]
 
 /-- Every equation of both repetitions, both products, and whether every path verifies. The equations' order carries no
     meaning: every one must hold. -/
@@ -220,5 +239,31 @@ def SessionCorrect [DecidableEq E] [DecidableEq Digest] [Inhabited Digest] : Pro
   flock (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := ω) (node := node)
     (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit) (constraints := constraints) s
     (sessionOf s a tape c) c = true
+
+/-- Once a repetition is correct on its own tape, two repetitions against
+the same cap are correct. No algebraic laws or hash assumptions enter here. -/
+theorem session_of_repetition [DecidableEq E] [DecidableEq Digest] [Inhabited Digest]
+    (correct : RepetitionCorrect lagrange skip pinned packing ω node leaf saltBits low) :
+    SessionCorrect D commit constraints encode lagrange skip pinned packing ω node leaf saltBits low := by
+  intro s a tape c hz h1 h2 ho₁ ho₂ hf₁ hf₂ hs
+  have R₁ := correct (constraints s)
+    ((⟨encode s a, tape⟩ : Witness _).repetition saltBits 0) c.points c.first hz h1 h2 ho₁ hf₁ (hs 0 (by decide))
+  have R₂ := correct (constraints s)
+    ((⟨encode s a, tape⟩ : Witness _).repetition saltBits 1) c.points c.second hz h1 h2 ho₂ hf₂ (hs 1 (by decide))
+  have same (w : Witness (constraints s)) (r : Nat) :
+      commitment ω node leaf saltBits packing.pack packing.bit _ (w.repetition saltBits r) =
+      commitment ω node leaf saltBits packing.pack packing.bit _ w := by
+    simp only [commitment, prepareOpening_repetition]
+  rw [same] at R₁ R₂
+  obtain ⟨a₁, b₁, d₁⟩ := R₁
+  obtain ⟨a₂, b₂, d₂⟩ := R₂
+  simp only [flock, equations, session_eq]
+  simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, List.mem_append, List.mem_cons, List.mem_nil_iff,
+    or_false]
+  refine ⟨⟨⟨d₁, d₂⟩, fun e he => ?_⟩, fun p hp => ?_⟩
+  · exact he.elim (a₁ e) (a₂ e)
+  · rcases hp with rfl | rfl
+    · exact b₁
+    · exact b₂
 
 end Constructions.FlockTyped

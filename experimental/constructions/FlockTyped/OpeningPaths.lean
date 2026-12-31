@@ -1,5 +1,6 @@
 module
 
+public import constructions.Common.Merkle
 public import constructions.FlockTyped.OpeningSchedule
 public import constructions.FlockTyped.Values
 
@@ -10,13 +11,10 @@ public import constructions.FlockTyped.Values
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 
+export Common.Merkle (climb)
+
 section paths
 variable {Digest : Type} (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat)
-
-/-- The digest a path climbs to from `acc` at index `idx`, leaf side first. -/
-def climb : Digest → Nat → List Digest → Digest
-  | acc, _, [] => acc
-  | acc, idx, s :: rest => climb (if idx % 2 = 0 then node acc s else node s acc) (idx / 2) rest
 
 /-- A query at `pos` opens: its row has `lanes` words, its salt `saltBits` bits, and its leaf climbs its d − c siblings to
     its entry of the cap. -/
@@ -25,6 +23,16 @@ def opens [DecidableEq Digest] (cap : List Digest) (c d lanes pos : Nat) (row : 
     match cap[pos >>> (d - c)]? with
     | some e => decide (climb node (leaf row salt) pos path = e)
     | none => false
+
+/-- Split the Flock format checks from authentication of the leaf digest. -/
+theorem opens_eq [DecidableEq Digest] (cap : List Digest) (c d lanes pos : Nat) (row : List Word)
+    (salt : List Bool) (path : List Digest) :
+    opens node leaf saltBits cap c d lanes pos row salt path =
+      (row.length == lanes && salt.length == saltBits &&
+        Common.Merkle.opensAt node cap (d-c) pos (leaf row salt) path) := by
+  apply Bool.eq_iff_iff.mpr
+  unfold opens Common.Merkle.opensAt
+  cases cap[pos >>> (d-c)]? <;> simp <;> grind
 
 /-- **The paths of a level**, its rows `width` words: the cap has 2^c entries, and every query opens to it; salted
     schemes only. -/

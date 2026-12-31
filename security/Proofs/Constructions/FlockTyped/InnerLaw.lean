@@ -83,11 +83,11 @@ theorem padsRoot_climb (p : Pads F k) {j : ℕ} (lt : j < 2 ^ innerDepth k) :
     climb node (columnLeaf leaf unpack point p j) j (siblings (padsLayers node leaf unpack point p) (innerDepth k) j) =
       padsRoot node leaf unpack point p := by
   have hb : ((List.range (2 ^ innerDepth k)).map (columnLeaf leaf unpack point p)).length = 2 ^ innerDepth k := by simp
-  have up := climb_siblings node _ _ le_rfl _ hb lt _ le_rfl
+  have up := Common.Merkle.climb_siblings node le_rfl hb lt
   have leafAt : ((List.range (2 ^ innerDepth k)).map (columnLeaf leaf unpack point p)).getD j default =
       columnLeaf leaf unpack point p j := by simp [List.getD_eq_getElem?_getD, lt]
   rw [leafAt, Nat.shiftRight_eq_div_pow, Nat.div_eq_of_lt lt] at up
-  rw [padsRoot, padsLayers, up, layersUp_last]
+  rw [padsRoot, padsLayers, List.getD_eq_getElem?_getD, up, Option.getD_some]
 
 /-- **The inner argument's law.** On closed pads whose salts have `saltBits` bits, rows that all hold at the pads, and
     coins of the deployed counts with β not zero, the inner argument answers, and the inner check accepts its answer

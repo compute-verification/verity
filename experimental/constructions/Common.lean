@@ -30,6 +30,9 @@ its construction.
 - `Count.lean`: sums and `hits` beyond Core's; every pair of two lists (Core's `product`), the error of an idealized
   draw (`TellsWithin`), sequences (`vectors`, `seqs`) and those whose every draw is good after the draws before it
   (`hits_good_after`), functions, and the digits of a number as a uniform sample (`baseDigits_uniform`).
+- [Merkle.lean](Common/Merkle.lean) builds a binary tree from leaf digests and stops at a public cap.
+  After k pairings the prover sends k siblings per opening. `opensAt_siblings` proves the path reaches
+  cap entry `i >>> k`. A single root and Flock's multiple roots use the same construction.
 - `Commit.lean`: a commitment opened at a position (`Positional`), with a Merkle tree and a toy, and an
   attester's signature (`Signature`).
 - `Break.lean`: a break returned as data (`Collision`, `Collision.between` two openings, `Forgery`), its `Finder`, and how often it succeeds

@@ -54,8 +54,9 @@ local notation "sessionOf" => session (lagrange := lagrange) (skip := skip) (pin
 /-- **The session's openings have the schedule's shape**, at coins of the schedule's lengths. -/
 theorem session_shaped (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
     (c : SessionCoins E (constraints s)) (fit : c.Fit) :
-    (sessionPhase coin numberBits digest digestBits (constraints s)).Shaped (sessionOf s a tape c) :=
-  (sessionPhase_shaped ..).mpr ⟨opening_shaped ω node leaf low saltBits packing.pack packing.bit _ _ _ _ fit.1,
+    (sessionPhase coin numberBits digest digestBits (constraints s)).Shaped (sessionOf s a tape c) := by
+  rw [session_eq]
+  exact (sessionPhase_shaped ..).mpr ⟨opening_shaped ω node leaf low saltBits packing.pack packing.bit _ _ _ _ fit.1,
     opening_shaped ω node leaf low saltBits packing.pack packing.bit _ _ _ _ fit.2⟩
 
 /-- **The session agrees.** -/
@@ -74,7 +75,7 @@ theorem session_agrees (long : ∀ e, (coin.encode e).length = numberBits)
       saltBits low s a tape c' fit') ?_
   obtain ⟨points, first, second⟩ := c
   obtain ⟨points', first', second'⟩ := c'
-  simp only [session, sessionPhase, twicePhase, Phase.Follows, true_and, true_implies]
+  simp only [session_eq, sessionPhase, twicePhase, Phase.Follows, true_and, true_implies]
   rintro rfl
   refine ⟨repetition_follows coin numberBits digest digestBits lagrange skip pinned packing ω node leaf saltBits low _ _ _
     first first' fit.1 fit'.1, fun e => ?_⟩

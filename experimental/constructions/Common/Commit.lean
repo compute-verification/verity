@@ -1,5 +1,7 @@
 module
 
+public import constructions.Common.Merkle
+
 /-! Commitments opened at a position, with a Merkle tree and a toy as instances, and an attester's
     signature. The law of each is completeness: what was committed opens, what was signed verifies.
     Binding and unforgeability are laws of neither: a theorem returns the break. -/
@@ -27,55 +29,28 @@ structure Signature (K M S : Type) where
 namespace Merkle
 variable (node : Nat → Nat → Nat)
 
-/-- The level above a level of the tree. -/
-def up (f : Nat → Nat) (i : Nat) : Nat := node (f (2 * i)) (f (2 * i + 1))
+/-- Pad to a full binary tree. Only the root is sent. -/
+def padded {V : Type} (leaf : V → Nat) (blank d : Nat) (vs : List V) :=
+  let a := vs.toArray
+  (List.range (2^d)).map fun i => (a[i]?.map leaf).getD blank
 
-/-- The root of the 2^d leaves f. -/
-def root : Nat → (Nat → Nat) → Nat
-  | 0, f => f 0
-  | d+1, f => root d (up node f)
-
-/-- The siblings of leaf i and of each node above it. -/
-def path : Nat → (Nat → Nat) → Nat → List Nat
-  | 0, _, _ => []
-  | d+1, f, i => f (if i % 2 = 0 then i + 1 else i - 1) :: path d (up node f) (i / 2)
-
-/-- The root a leaf and its siblings give at position i. -/
-def climb : Nat → Nat → List Nat → Nat
-  | _, x, [] => x
-  | i, x, s :: ss => climb (i / 2) (if i % 2 = 0 then node x s else node s x) ss
-
-theorem length_path : ∀ (d : Nat) (f : Nat → Nat) (i : Nat), (path node d f i).length = d
-  | 0, _, _ => rfl
-  | d+1, f, i => by rw [path,List.length_cons,length_path d]
-
-theorem climb_path : ∀ (d : Nat) (f : Nat → Nat) (i : Nat), i < 2^d →
-    climb node i (f i) (path node d f i) = root node d f
-  | 0, f, i, lt => by
-    obtain rfl : i = 0 := by simpa using lt
-    rfl
-  | d+1, f, i, lt => by
-    have above : (if i % 2 = 0 then node (f i) (f (if i % 2 = 0 then i + 1 else i - 1))
-        else node (f (if i % 2 = 0 then i + 1 else i - 1)) (f i)) = up node f (i / 2) := by
-      unfold up
-      rcases Nat.mod_two_eq_zero_or_one i with e | e
-      · rw [ite_eq_left e,ite_eq_left e,show 2 * (i / 2) = i by omega]
-      · rw [ite_eq_right (by omega),ite_eq_right (by omega),show 2 * (i / 2) = i - 1 by omega,show i - 1 + 1 = i by omega]
-    rw [path,climb,above,climb_path d (up node f) (i / 2) (by rw [Nat.pow_succ] at lt; omega)]
-    rfl
-
-/-- **The Merkle tree of depth d**, with a hash of a leaf's value and one of a node's two children; a
-    place with no value holds the leaf `blank`. -/
+/-- The single-root specialization of the shared capped tree. -/
 def tree {V : Type} (leaf : V → Nat) (blank d : Nat) : Positional V (List Nat) where
   size := 2^d
-  commit vs := root node d fun i => (vs[i]?.map leaf).getD blank
-  path vs i := path node d (fun i => (vs[i]?.map leaf).getD blank) i
-  opens r i v ss := decide (i < 2^d) && ss.length == d && climb node i (leaf v) ss == r
+  commit vs := ((layersUp node d (padded leaf blank d vs)).getLastD []).getD 0 default
+  path vs i := siblings (layersUp node d (padded leaf blank d vs)) d i
+  opens r i v ss := opensAt node [r] d i (leaf v) ss
   complete vs i v fits at_ := by
     have lt : i < 2^d := Nat.lt_of_lt_of_le (List.getElem?_eq_some_iff.mp at_).1 fits
-    have := climb_path node d (fun i => (vs[i]?.map leaf).getD blank) i lt
-    simp only [at_,Option.map_some,Option.getD_some] at this
-    simp [lt,length_path,this]
+    let b := padded leaf blank d vs
+    have hb : b.length = 2^d := by simp [b,padded]
+    have hv : b.getD i default = leaf v := by simp [b,padded,List.getD_eq_getElem?_getD,lt,at_]
+    have hc : ∀ cap : List Nat, cap.length = 1 → [cap.getD 0 default] = cap := by
+      rintro (_ | ⟨a,_ | t⟩) h <;> simp at h <;> rfl
+    have size := cap_length node (Nat.le_refl d) hb
+    rw [Nat.sub_self,Nat.pow_zero] at size
+    rw [hc _ size,← hv]
+    exact opensAt_siblings node (Nat.le_refl d) hb lt
 
 end Merkle
 
@@ -105,9 +80,9 @@ def signature : Signature Nat (List Nat) Nat where
 def tree : Positional (List Nat) (List Nat) := Merkle.tree (fun a b => mix [a,b]) mix 0 2
 
 -- A committed value opens at its position, and not at another or as another value.
-#guard tree.opens (tree.commit [[1],[2],[3]]) 2 [3] (tree.path [[1],[2],[3]] 2)
-#guard !tree.opens (tree.commit [[1],[2],[3]]) 1 [3] (tree.path [[1],[2],[3]] 2)
-#guard !tree.opens (tree.commit [[1],[2],[3]]) 2 [4] (tree.path [[1],[2],[3]] 2)
+example : tree.opens (tree.commit [[1],[2],[3]]) 2 [3] (tree.path [[1],[2],[3]] 2) := by decide
+example : !tree.opens (tree.commit [[1],[2],[3]]) 1 [3] (tree.path [[1],[2],[3]] 2) := by decide
+example : !tree.opens (tree.commit [[1],[2],[3]]) 2 [4] (tree.path [[1],[2],[3]] 2) := by decide
 
 -- A signature is of its message.
 #guard !signature.verify 5 [1,2] (signature.sign 5 [1,3])

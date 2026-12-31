@@ -10,70 +10,6 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Finset
 
-/-! ## The tree -/
-section tree
-variable {Digest : Type} (node : Digest → Digest → Digest)
-
-theorem climb_append (acc : Digest) (idx : ℕ) (l₁ l₂ : List Digest) :
-    climb node acc idx (l₁ ++ l₂) = climb node (climb node acc idx l₁) (idx >>> l₁.length) l₂ := by
-  induction l₁ generalizing acc idx with
-  | nil => rfl
-  | cons s l ih =>
-    simp only [List.cons_append, climb, ih, List.length_cons, Nat.shiftRight_eq_div_pow, pow_succ',
-      Nat.div_div_eq_div_mul]
-
-variable [Inhabited Digest]
-
-theorem above_length (layer : List Digest) : (above node layer).length = layer.length / 2 := by simp [above]
-
-theorem above_getD (layer : List Digest) {i : ℕ} (hi : i < layer.length / 2) :
-    (above node layer).getD i default = node (layer.getD (2 * i) default) (layer.getD (2 * i + 1) default) := by
-  simp [above, List.getD_eq_getElem?_getD, hi]
-
-theorem iterate_length (d : ℕ) (b : List Digest) (hb : b.length = 2 ^ d) :
-    ∀ h ≤ d, ((above node)^[h] b).length = 2 ^ (d - h)
-  | 0, _ => by simpa using hb
-  | h + 1, hh => by
-    rw [Function.iterate_succ_apply', above_length, iterate_length d b hb h (by omega),
-      show d - h = d - (h + 1) + 1 by omega, pow_succ, Nat.mul_div_cancel _ two_pos]
-
-theorem layersUp_getD : ∀ (k : ℕ) (b : List Digest) (h : ℕ), h ≤ k → (layersUp node k b).getD h [] = (above node)^[h] b
-  | 0, b, 0, _ => rfl
-  | k + 1, b, 0, _ => rfl
-  | k + 1, b, h + 1, hh => by
-    rw [layersUp, List.getD_cons_succ, layersUp_getD k _ h (by omega), Function.iterate_succ_apply]
-
-theorem layersUp_last : ∀ (k : ℕ) (b : List Digest) (d : List Digest), (layersUp node k b).getLastD d = (above node)^[k] b
-  | 0, b, d => rfl
-  | k + 1, b, d => by rw [layersUp, List.getLastD_cons, layersUp_last k, Function.iterate_succ_apply]
-
-/-- A leaf's honest path climbs to its node at each height. -/
-theorem climb_siblings (d k : ℕ) (hk : k ≤ d) (b : List Digest) (hb : b.length = 2 ^ d) {p : ℕ} (hp : p < 2 ^ d) :
-    ∀ h ≤ k, climb node (b.getD p default) p (siblings (layersUp node k b) h p) =
-      ((above node)^[h] b).getD (p >>> h) default
-  | 0, _ => rfl
-  | h + 1, hh => by
-    have ih := climb_siblings d k hk b hb hp h (by omega)
-    rw [siblings, List.range_succ, List.map_append, climb_append] at *
-    rw [ih, List.length_map, List.length_range, List.map_singleton, climb, climb, layersUp_getD node k b h (by omega),
-      Function.iterate_succ_apply']
-    have hlen := iterate_length node d b hb h (by omega)
-    have hq : p >>> h < 2 ^ (d - h) := by
-      rw [Nat.shiftRight_eq_div_pow]
-      exact Nat.div_lt_of_lt_mul (by rw [← pow_add, show h + (d - h) = d by omega]; exact hp)
-    have hq2 : p >>> h / 2 < ((above node)^[h] b).length / 2 := by
-      rw [hlen, show d - h = d - (h + 1) + 1 by omega, pow_succ, Nat.mul_div_cancel _ two_pos]
-      rw [show d - h = d - (h + 1) + 1 by omega, pow_succ] at hq
-      omega
-    rw [show p >>> (h + 1) = p >>> h / 2 by rw [Nat.shiftRight_succ], above_getD node _ hq2]
-    split_ifs with he
-    · rw [show 2 * (p >>> h / 2) = p >>> h by omega]; simp [he]
-    · have h1 : p >>> h % 2 = 1 := Nat.mod_two_ne_zero.mp he
-      have h2 := Nat.div_add_mod (p >>> h) 2
-      rw [show 2 * (p >>> h / 2) = p >>> h - 1 by omega, show p >>> h - 1 + 1 = p >>> h by omega]; simp [he]
-
-end tree
-
 /-! ## The positions -/
 
 theorem strataOf_le (d : ℕ) : ∀ fuel rem, ∀ c ∈ strataOf d fuel rem, c ≤ d
@@ -142,7 +78,7 @@ theorem rows_paths [DecidableEq Digest] (lv : Level) (row : ℕ → List Word) (
     pathsAt node leaf saltBits width lv (commitRows node leaf lv row ss).2 (positions low lv q.queries)
       (ask ω low lv (commitRows node leaf lv row ss).1 q).2 = true := by
   have pos_lt := positions_lt low lv q.queries
-  simp only [pathsAt, ask_eq, commitRows, layersUp_last, zip_maps, List.length_map, Bool.and_eq_true, beq_iff_eq,
+  simp only [pathsAt, ask_eq, commitRows, zip_maps, List.length_map, Bool.and_eq_true, beq_iff_eq,
     List.all_map, List.all_eq_true, Function.comp]
   set rows := (List.range (2 ^ lv.d)).map row
   set bottom := (List.range (2 ^ lv.d)).map fun p => leaf (rows.getD p []) (ss.getD p [])
@@ -152,23 +88,13 @@ theorem rows_paths [DecidableEq Digest] (lv : Level) (row : ℕ → List Word) (
   have hleaf : ∀ p < 2 ^ lv.d, bottom.getD p default = leaf (rows.getD p []) (ss.getD p []) := fun p hp => by
     simp [bottom, List.getD_eq_getElem?_getD, hp]
   refine ⟨⟨⟨⟨?_, trivial⟩, trivial⟩, trivial⟩, fun p hp => ?_⟩
-  · rw [iterate_length node lv.d bottom hb _ (by omega), show lv.d - (lv.d - lv.cap) = lv.cap by omega]
+  · rw [Common.Merkle.cap_length node (Nat.sub_le lv.d lv.cap) hb, show lv.d - (lv.d - lv.cap) = lv.cap by omega]
   have hp' := pos_lt p hp
-  have hk : p >>> (lv.d - lv.cap) < ((above node)^[lv.d - lv.cap] bottom).length := by
-    rw [iterate_length node lv.d bottom hb _ (by omega), Nat.shiftRight_eq_div_pow]
-    exact Nat.div_lt_of_lt_mul (by rw [← pow_add, show lv.d - lv.cap + (lv.d - (lv.d - lv.cap)) = lv.d by omega]; exact hp')
-  simp only [opens, Bool.and_eq_true, beq_iff_eq]
-  refine ⟨⟨⟨hrow' p hp', by simp [siblings]⟩, ?_⟩, ?_⟩
-  · refine hsalt _ ?_
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show p < ss.length by omega), Option.getD_some]
-    exact List.getElem_mem _
-  · have hc := climb_siblings node lv.d (lv.d - lv.cap) (by omega) bottom hb hp' _ le_rfl
-    have hget : ((above node)^[lv.d - lv.cap] bottom).getD (p >>> (lv.d - lv.cap)) default =
-        ((above node)^[lv.d - lv.cap] bottom)[p >>> (lv.d - lv.cap)] := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk, Option.getD_some]
-    rw [hleaf p hp', hget] at hc
-    rw [List.getElem?_eq_getElem hk]
-    simp only [hc, decide_true]
+  rw [opens_eq, ← hleaf p hp', Common.Merkle.opensAt_siblings node (Nat.sub_le lv.d lv.cap) hb hp']
+  simp only [Bool.and_eq_true, beq_iff_eq, and_true]
+  refine ⟨hrow' p hp', hsalt _ ?_⟩
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show p < ss.length by omega), Option.getD_some]
+  exact List.getElem_mem _
 
 /-- **A level's commitment and queries' law** (`AskCorrect`). -/
 theorem ask_correct [DecidableEq Digest] : AskCorrect node leaf saltBits ω low pack unpack := by

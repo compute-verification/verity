@@ -65,7 +65,7 @@ theorem openingLevels_eq (S : Constraints) (w : Witness S) (b : Batched F F S) (
       let st := ((List.range (sch.length - 1)).zip c.folds).foldl (lvStep ω node leaf saltBits low unpack sch w.tape)
         (f₀, (commitLevel ω node leaf unpack (sch.getD 0 noLevel) (packed pack w) (saltsAt saltBits sch w.tape 0)).1, [], [])
       (st.1, st.2.1, st.2.2.1, st.2.2.2, (sample (packed pack w) c.point).2, f₀) := by
-  simp only [openingLevels, firstFront, memo_fn, Front.tabled_eq]
+  simp only [openingLevels, prepareOpening, firstFront, memo_fn, Front.tabled_eq]
   rfl
 
 /-- **Level 0's start tracks the front**: on a true batched claim, the check's first claim is the first front's. -/

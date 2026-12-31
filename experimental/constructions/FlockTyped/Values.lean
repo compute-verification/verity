@@ -227,6 +227,20 @@ variable {F : Type} [Add F] [Mul F] [OfNat F 0] [OfNat F 1]
 def bit {S : Constraints} (z : Table S) (a : Nat) : Bool :=
   if h : a / 2^S.kLog < 2^S.blocksLog then z ⟨_, h⟩ ⟨a % 2^S.kLog, Nat.mod_lt _ (Nat.two_pow_pos _)⟩ else false
 
+theorem bit_at (S : Constraints) (y : Table S) {o i : Nat} (ho : o < 2 ^ S.blocksLog) (hi : i < 2 ^ S.kLog) :
+    bit y (o * 2 ^ S.kLog + i) = y ⟨o, ho⟩ ⟨i, hi⟩ := by
+  have div : (o * 2 ^ S.kLog + i) / 2 ^ S.kLog = o := by
+    rw [Nat.add_comm, Nat.add_mul_div_right _ _ (Nat.two_pow_pos _), Nat.div_eq_of_lt hi, Nat.zero_add]
+  have mod : (o * 2 ^ S.kLog + i) % 2 ^ S.kLog = i := by rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hi]
+  simp [bit, div, mod, ho]
+
+/-- A table's bits in order, tabulated, are the table. -/
+theorem memo_bit {S : Constraints} (z : Table S) (n : Nat) : (memo n (bit z)).fin2 = z := by
+  rw [memo_fin2]
+  funext o j
+  rw [Nat.mul_comm]
+  exact bit_at S z o.isLt j.isLt
+
 /-- eq(point, u) over a field of characteristic two. -/
 def eqAt {n : Nat} (point : Fin n → F) (u : Nat) : F :=
   (List.finRange n).foldl (fun acc j => acc * if u.testBit j.val then point j else 1 + point j) 1

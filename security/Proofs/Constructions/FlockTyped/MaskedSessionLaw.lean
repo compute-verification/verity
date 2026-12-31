@@ -106,7 +106,7 @@ variable {F : Type} [Field F] [CharP F 2] [Extension F] [DecidableEq F] (lagrang
 omit [CharP F 2] [DecidableEq F] [Extension F] [DecidableEq Digest] in
 /-- A repetition's tape keeps level 0's salts, so its hidden commitment is the table's. -/
 theorem hiddenCommit_repetition (pack : Word → F) (unpack : F → Word) (S : Constraints) (w : Witness S)
-    (bl : Blinds F) (r : ℕ) (hs : (w.repetition saltBits r).Salted saltBits) :
+    (bl : Blinds F) (r : ℕ) (_hs : (w.repetition saltBits r).Salted saltBits) :
     hiddenCommit ω padding node leaf saltBits pack unpack S (w.repetition saltBits r) bl =
       hiddenCommit ω padding node leaf saltBits pack unpack S w bl := by
   have plain : ∀ tape, saltsAt saltBits (hiddenSchedule S.m) tape 0 = saltsAt saltBits (schedule S.m) tape 0 := fun tape => by
@@ -114,7 +114,7 @@ theorem hiddenCommit_repetition (pack : Word → F) (unpack : F → Word) (S : C
       unfold hiddenSchedule
       cases schedule S.m <;> rfl
     simp only [saltsAt_eq, d, List.take_zero]
-  simp only [hiddenCommit_eq, plain, saltsAt_repetition saltBits S w r hs]
+  simp only [hiddenCommit_eq, plain, firstSalts]
   rfl
 
 section session
