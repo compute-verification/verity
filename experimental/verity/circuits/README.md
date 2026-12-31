@@ -14,10 +14,17 @@ Both traversals use `runWith`. [Lean proves](../../security/Proofs/Unroll.lean) 
 
 ## Looking up a call
 
-`recordAnnotations` records the calls reached during execution or unrolling.
-Each call has a path, a gate interval `[start, stop)`, and two ordered
-[families](../Family.lean) of wire numbers. A call that only permutes wires
-has an empty gate interval and can still have billions of outputs.
+The [static index](../../evidence/Foundations.lean), execution and unrolling
+share [`Call Tag Wire`](Description.lean). Each call has a tag, a path, a gate
+interval `[start, stop)` and two ordered [families](../Family.lean) of wires.
+A call that only permutes wires has an empty interval and can still have
+billions of outputs.
+
+The index uses names and symbolic wires. Its gate numbers start at the first
+operation. In a realized circuit, `recordAnnotations` uses numeric tags and
+the gate table includes inputs. Compare calls in the same numbering.
+`Call.reindex` maps gate positions and source wires separately so a forwarded
+input can refer to a wire outside the call.
 
 | Query | Result |
 | --- | --- |
@@ -27,8 +34,7 @@ has an empty gate interval and can still have billions of outputs.
 
 Recording a family stores its length and the function that selects a wire.
 A lookup follows the routing for that position. Long chains of routing can
-still be expensive. The [static index](../../evidence/Foundations.lean)
-uses the same representation. See the [routing tests](../../security/Proofs/Examples/Scan.lean)
+still be expensive. See the [routing tests](../../security/Proofs/Examples/Scan.lean)
 for forwarding, aliases and a 256 × 80 × 131072 interface.
 
 Full equality can visit every position. The [version 3 JSON format](Codec.lean)
