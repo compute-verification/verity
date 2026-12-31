@@ -215,10 +215,15 @@ payload it checks the last required bit. Either way missing bits reject.
 `Frame.withFields_read` proves agreement with reading the count, taking
 the requested payload and running the next circuit. The count delimits
 the payload within the retained buffer. Converting that view to a list
-and interpreting the field values still happen in Lean. For the salts
-in both modes, `Format.list_bit_read` proves that the circuit agrees
-with `Format.list Format.bit` before any following circuit. The generic
-`Format.list` reader still uses the element-by-element path.
+and interpreting the field values still happen in Lean.
+
+Both sessions use `Format.bits` for every Merkle salt, including the
+masked inner openings. It consumes the whole bit string with
+`Frame.withFields 1`. The theorem `Format.bits_eq` identifies the entire
+format with `Format.list Format.bit`, including what it writes, what it
+rejects and what it leaves unread. Native code uses a single split after
+the header by `Format.splitBits_eq`. The generic list reader still iterates
+over rows, paths and other structured values.
 
 [Security at this interface](../../../security/Proofs/Constructions/FlockTyped/Live.lean)
 uses the same statement relation, challenges and messages as the mathematical

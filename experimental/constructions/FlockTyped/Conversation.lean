@@ -23,7 +23,7 @@ variable {E Digest : Type}
 
 /-- A level's answers to its queries: the rows, the salts and the paths, each a list of lists. -/
 def Format.queried (d : Format Digest) : Format (Queried Digest) :=
-  ((Format.list (Format.list Format.word)).pair ((Format.list (Format.list Format.bit)).pair (Format.list (Format.list d)))).map
+  ((Format.list (Format.list Format.word)).pair ((Format.list Format.bits).pair (Format.list (Format.list d)))).map
     (fun p => ⟨p.1, p.2.1, p.2.2⟩) fun q => (q.rows, q.salts, q.paths)
 
 end formats

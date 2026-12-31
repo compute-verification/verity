@@ -108,10 +108,14 @@ def Phase.Stable {R C : Type} : Phase R C → Prop
   | .list xs p => ∀ x ∈ xs, (p x).Stable
   | .via p .. => p.Stable
 
+theorem stable_bits : Stable bits.read := by
+  rw [bits_eq]
+  exact stable_list stable_bit
+
 theorem stable_queried {D : Type} {f : Format D} (h : Stable f.read) : Stable (queried f).read := by
   apply stable_map
   exact stable_pair (stable_list (stable_list (stable_vector stable_bit 128)))
-    (stable_pair (stable_list (stable_list stable_bit)) (stable_list (stable_list h)))
+    (stable_pair (stable_list stable_bits) (stable_list (stable_list h)))
 
 theorem stable_wide {E : Type} {f : Format E} (h : Stable f.read) : Stable f.wide.read := by
   apply stable_map
@@ -123,9 +127,9 @@ theorem stable_said {E : Type} {f : Format E} (h : Stable f.read) : Stable f.sai
 theorem stable_maskedOpenings {E D : Type} {f : Format E} {d : Format D}
     (h : Stable f.read) (k : Stable d.read) : Stable (maskedOpenings f d).read := by
   apply stable_map
-  exact stable_pair (stable_list (stable_queried k)) (stable_pair h (stable_pair (stable_list stable_bit)
+  exact stable_pair (stable_list (stable_queried k)) (stable_pair h (stable_pair stable_bits
     (stable_pair (stable_list (stable_pair h h))
-      (stable_pair (stable_list (stable_list stable_bit)) (stable_list (stable_list k))))))
+      (stable_pair (stable_list stable_bits) (stable_list (stable_list k))))))
 
 theorem frontPhase_stable {E : Type} (coin : Codec E) (bits : Nat) (S : Constraints) :
     (frontPhase coin bits S).Stable := by

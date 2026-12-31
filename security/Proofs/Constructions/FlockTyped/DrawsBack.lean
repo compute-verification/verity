@@ -27,10 +27,10 @@ theorem reads_queried {Digest : Type} (digest : Codec Digest) (digestBits : Nat)
     (q : Queried Digest) : Reads (Draws.next (Format.queried (.fixed digest digestBits)))
       ((Format.queried (.fixed digest digestBits)).write q) q :=
   reads_map (f := (Format.list (Format.list Format.word)).pair
-      ((Format.list (Format.list Format.bit)).pair (Format.list (Format.list (.fixed digest digestBits)))))
+      ((Format.list Format.bits).pair (Format.list (Format.list (.fixed digest digestBits)))))
     (fun p => (⟨p.1, p.2.1, p.2.2⟩ : Queried Digest)) (fun q => (q.rows, q.salts, q.paths)) rfl
     (reads_pair (reads_list _ (reads_list _ reads_word) _)
-      (reads_pair (reads_list _ (reads_list _ reads_bit) _) (reads_list _ (reads_list _ rd) _)))
+      (reads_pair (reads_list _ reads_bits _) (reads_list _ (reads_list _ rd) _)))
 
 end reads
 

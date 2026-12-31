@@ -137,23 +137,22 @@ private def checkFrames : IO Unit := do
   checkHeader [true, false, true] false [true, false, false]
   checkHeader (List.replicate 256 true) true (List.replicate 256 true)
   checkHeader (List.replicate 256 true ++ [false]) false (List.replicate 256 true ++ [false])
-  let nested := Format.list (Format.list Format.bit)
+  let nested := Format.list Format.bits
   let fields := [[false,true],[],[true]]
   let tail := [false,true,true]
   unless nested.read (nested.write fields ++ tail) == some (fields, tail) do
     throw (.userError "nested remainder")
   for bits in [[true,false], [true,false,true], [true,false,true,false]] do
     unless (nested.read bits).isNone do throw (.userError "truncated nested list")
-  let read := (Format.list Format.bit).codec.decode
+  let read := Format.bits.codec.decode
   unless read [true,true,false,false,true] == some [false,true] && read [false] == some [] do
     throw (.userError "valid list")
   for bits in [[], [true], [true,false], [false,true], [true,true,true,false,true]] do
     unless (read bits).isNone do throw (.userError "invalid list")
 
-private def checkLengths : IO Unit := do
+private def checkLengths (bits : Format Message) : IO Unit := do
   let n := 100000
   let ones := List.replicate n true
-  let bits := Format.list Format.bit
   unless (bits.read ones).isNone do throw (IO.userError "unterminated length")
   unless (bits.read (ones ++ [false] ++ ones.tail)).isNone do throw (IO.userError "short payload")
   let some (xs, rest) := bits.read (ones ++ [false] ++ ones ++ [false, true])
@@ -162,7 +161,8 @@ private def checkLengths : IO Unit := do
 
 def main : IO Unit := do
   checkFrames
-  checkLengths
+  checkLengths (Format.list Format.bit)
+  checkLengths Format.bits
   let t := Phase.append (.draw 1 Format.bit) (.send Format.bit)
   let echo := t.peer fun _ xs => xs.getLast?
   for b in [true,false] do

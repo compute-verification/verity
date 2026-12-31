@@ -98,6 +98,10 @@ theorem reads_list (f : Format X) (each : ∀ x, Reads (Draws.next f) (f.write x
 theorem reads_bit (b : Bool) : Reads (Draws.next Format.bit) (Format.bit.write b) b :=
   reads_number Codec.bit 1 (fun _ => rfl) (fun _ => rfl) b
 
+theorem reads_bits (xs : List Bool) : Reads (Draws.next Format.bits) (Format.bits.write xs) xs := by
+  rw [Format.bits_eq]
+  exact reads_list _ reads_bit xs
+
 theorem reads_word (w : Word) : Reads (Draws.next Format.word) (Format.word.write w) w :=
   reads_next_vector _ reads_bit 128 w
 

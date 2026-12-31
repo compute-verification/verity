@@ -146,6 +146,9 @@ private theorem unpad (m : Message) (fit : m.length ≤ n) :
       simp only [input, flag, raw, Sum.elim_inl, Sum.elim_inr, padded, decide_eq_true_eq] at ht
       exact congrArg (List.cons b) ht
 
+theorem contents_input (m : Message) (fit : m.length ≤ n) :
+    contents n (input n m.length m) = m := unpad m fit
+
 def splitField (w : Nat) (m : Message) :=
   unpackField (n := m.length) w ((field m.length w).run @BoolGate.eval id (input m.length m.length m))
 

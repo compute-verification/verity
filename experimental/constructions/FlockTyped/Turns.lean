@@ -191,6 +191,55 @@ theorem list_bit_read {n : Nat} {O : Circuit.Shape}
     simp only [Option.bind_some]
     split <;> rfl
 
+/-- A length-prefixed bit string. The count and the payload are consumed
+in one circuit, including the check that the last bit was delivered. -/
+def bits : Format Message where
+  write := (list bit).write
+  read m :=
+    let n := m.length
+    let p := Frame.withFields 1 (n := n) (.ret (.id _))
+    (Frame.decodeFields n 1 (Frame.buffer n) (p.run @Circuit.BoolGate.eval id
+      (Frame.input n n m))).map fun (_, data, rest) => (data, Frame.contents n rest)
+
+theorem bits_eq : bits = list bit := by
+  unfold bits
+  congr 1
+  funext m
+  simp only [Frame.withFields_read _ _ _ (Nat.le_refl m.length), count_bits, Nat.mul_one]
+  cases h : Frame.read m with
+  | none => rfl
+  | some pair =>
+    obtain ⟨c, body⟩ := pair
+    have fit : body.length ≤ m.length := by
+      rw [Frame.read_eq] at h
+      split at h <;> simp at h
+      rw [← h.2, List.length_drop]
+      omega
+    simp only [Option.bind_some]
+    split
+    · simp only [Option.map_some, Circuit.Program.run_ret, Circuit.Program.inputs_id]
+      rw [Frame.contents_input _ (by simp; omega)]
+    · rfl
+
+/-- Native execution splits once, avoiding one field read per salt bit. -/
+def splitBits : Format Message where
+  write := (list bit).write
+  read m := (Frame.read m).bind fun (c, body) =>
+    let (data, rest) := body.splitAt c
+    if data.length = c then some (data, rest) else none
+
+@[csimp] theorem splitBits_eq : bits = splitBits := by
+  rw [bits_eq]
+  unfold splitBits list
+  congr 1
+  funext m
+  simp only [count_bits, List.splitAt_eq, List.length_take]
+  cases Frame.read m with
+  | none => rfl
+  | some pair =>
+    simp only [Option.bind_some]
+    split <;> split <;> first | rfl | omega
+
 def word : Format Word := vector bit 128
 
 end Format

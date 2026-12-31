@@ -27,8 +27,8 @@ variable {E Digest : Type} (coin : Codec E) (bits : Nat) (digest : Codec Digest)
 
 /-- What a repetition owes until after the session's last coin. -/
 def Format.maskedOpenings (n : Format E) (d : Format Digest) : Format (MaskedOpenings Digest E) :=
-  ((Format.list (Format.queried d)).pair (n.pair ((Format.list Format.bit).pair ((Format.list (n.pair n)).pair
-    ((Format.list (Format.list Format.bit)).pair (Format.list (Format.list d))))))).map
+  ((Format.list (Format.queried d)).pair (n.pair (Format.bits.pair ((Format.list (n.pair n)).pair
+    ((Format.list Format.bits).pair (Format.list (Format.list d))))))).map
     (fun p => ⟨p.1, ⟨p.2.1, p.2.2.1, p.2.2.2.1, p.2.2.2.2.1, p.2.2.2.2.2⟩⟩)
     fun o => (o.table, o.inner.τ, o.inner.salt, o.inner.columns, o.inner.salts, o.inner.paths)
 
