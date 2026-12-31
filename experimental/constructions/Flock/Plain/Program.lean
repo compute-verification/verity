@@ -33,9 +33,10 @@ def calls (p : Program Op Tag I O) :=
 
 def eval (op : Op I O) (x : I → Bool) : O → Bool := (op x).get
 
-/-- Keep the result of a local computation shared across its output bits. -/
+/-- This is Layout.lift with the application of f evaluated before returning
+    a bit reader. A partially applied lift can recompute f at every port. -/
 @[noinline] def applyLocal {A B : Type} [Layout A] [Layout B] (f : A → B) :
-    Op (Wires A) (Wires B) := fun x => Thunk.pure (Layout.lift f x)
+    Op (Wires A) (Wires B) := fun x => Thunk.pure (Layout.encode (f (Layout.decode x)))
 
 def compute {A B : Type} [Layout A] [Layout B] (f : A → B) : Flow A B :=
   .prim (applyLocal f)
