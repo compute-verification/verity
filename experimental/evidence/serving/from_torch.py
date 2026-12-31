@@ -5,8 +5,8 @@ calls made of scalar float32 gates, in the order stated here. One dimension may 
 on a wire. A tensor with that dimension has room for `capacity` entries and holds the newest first.
 
 An operation this file does not know is refused. The arithmetic order is ours: PyTorch does not promise one.
-Sums start at zero and run from the first entry. Along the cache they run from the newest. `fixed_order.py` is the same
-arithmetic written separately in Python.
+Sums start at zero and run from the first entry, which in a cache is the newest. `fixed_order.py` is the same arithmetic
+written separately in Python, and vLLM runs with it.
 """
 import dataclasses, struct
 import numpy as np
@@ -16,7 +16,7 @@ from frontend import Array, Family, Wire, array, build, concat, fill, gate, here
 from scheduler import advance, times
 
 FLOATS = ["fconst", "fadd", "fsub", "fmul", "fdiv", "fsqrt", "fexp", "fneg", "fmax", "flt", "select"]
-TAGS = ["add", "mul", "neg", "square", "rsqrt", "sigmoid", "mean", "matmul", "softmax"]
+TAGS = ["add", "sub", "mul", "neg", "square", "rsqrt", "sigmoid", "mean", "matmul", "softmax"]
 
 
 class Scalars(Family):
@@ -203,7 +203,7 @@ class Translator:
         out = self.like(node, np.zeros([self.static(s) for s in node.meta["val"].shape], np.int64))
         if out.cache is None:
             return Tensor(np.concatenate([p.at for p in parts], axis))
-        old, new = parts
+        new, old = parts
         assert out.cache == axis % out.at.ndim == old.cache and new.cache is None and new.at.shape[axis] == 1
         keep = np.take(old.at, range(self.capacity - 1), axis)
         return Tensor(np.concatenate([new.at, keep], axis), out.cache)
@@ -212,14 +212,17 @@ class Translator:
         a = [self.static(x) for x in m.args]
         view = lambda f: self.like(m, f(a[0].at))
         op = str(m.target).removeprefix("aten.") if not callable(m.target) or isinstance(m.target, torch._ops.OpOverload) else m.target.__name__
-        fs = {"add": lambda x, y: gate("fadd", x, y), "mul": lambda x, y: gate("fmul", x, y), "neg": lambda x: gate("fneg", x),
+        fs = {"add": lambda x, y: gate("fadd", x, y), "sub": lambda x, y: gate("fsub", x, y),
+              "mul": lambda x, y: gate("fmul", x, y), "neg": lambda x: gate("fneg", x),
               "square": lambda x: gate("fmul", x, x)}
         match op:
             case "_assert_tensor_metadata.default":
                 return None
             case "sym_size.int" | "add":  # the cache length, before or after this token
                 return self.capacity
-            case "add.Tensor" | "mul.Tensor":
+            case "getitem":
+                return a[0][a[1]]
+            case "add.Tensor" | "sub.Tensor" | "mul.Tensor":
                 assert not m.kwargs
                 tag = op.split(".")[0]
                 return self.entrywise(m, tag, fs[tag], a[0], self.scalar(a[1]))
@@ -245,7 +248,7 @@ class Translator:
                 return view(lambda x: x.transpose(a[1]))
             case "view.default":
                 return view(lambda x: x.reshape(a[1]))
-            case "unsqueeze.default" | "clone.default":
+            case "unsqueeze.default" | "clone.default" | "alias.default":
                 return view(lambda x: x)
             case "expand.default":
                 return view(lambda x: np.broadcast_to(x, [n if s == -1 else s for s, n in zip(a[1], x.shape)]))
@@ -253,6 +256,14 @@ class Translator:
                 axis, start, stop = a[1:4]
                 assert a[0].cache != axis
                 return view(lambda x: x[(slice(None),) * axis + (slice(start, stop),)])
+            case "split_with_sizes.default":
+                assert a[0].cache is None
+                return [Tensor(x) for x in np.split(a[0].at, np.cumsum(a[1])[:-1], a[2])]
+            case "index_select.default":  # one row, whose number is on a wire
+                table, axis, row = a
+                assert axis == 0 and table.cache is None and row.at.size == 1
+                size = len(table.at)
+                return self.like(m, expand(advance(self.rows(table.at), self.wires(row.at), (size - 1).bit_length())[0].wires))
             case "cat.default":
                 return self.join(m, a[0], a[1])
         raise NotImplementedError(f"no translation for {op}")
@@ -262,7 +273,8 @@ class Translator:
         self.zero, self.count, inputs = const(0.0), count, iter(inputs)
         for m in self.graph.nodes:
             if m.op == "placeholder":
-                self.env[m] = self.like(m, next(inputs))
+                if m.users:
+                    self.env[m] = self.like(m, next(inputs))
             elif m.op == "call_function":
                 self.env[m] = self.node(m)
             else:
@@ -271,9 +283,9 @@ class Translator:
 
 
 def sizes(exported, capacity):
-    """How many numbers each input holds."""
+    """How many numbers each input holds. Inputs the graph never reads are left out."""
     return [int(np.prod([capacity if isinstance(s, torch.SymInt) else s for s in m.meta["val"].shape]))
-            for m in exported.graph.nodes if m.op == "placeholder"]
+            for m in exported.graph.nodes if m.op == "placeholder" and m.users]
 
 
 def translate(exported, capacity):
