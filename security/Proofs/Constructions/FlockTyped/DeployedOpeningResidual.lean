@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Constructions.FlockTyped.Parameters
 public import Proofs.Constructions.FlockTyped.DeployedOpeningQueries
 public import Proofs.Flock.Soundness.Refine.Final
 
@@ -13,9 +14,6 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open _root_.Flock (F128 F256 OodCtx ConsCtx LState)
 open FlockSoundness.Refine (resE origE extract_toList range_foldl)
-
-/-- The domain's q-th point, as the deployed `whats` reads it: q's low 64 bits. -/
-def omega (q : ℕ) : F128 := ⟨q.toUInt64, 0⟩
 
 /-- Numbers of K as the deployed array. -/
 def wides (l : List (Wide F128)) : Array F256 := (l.map wide).toArray

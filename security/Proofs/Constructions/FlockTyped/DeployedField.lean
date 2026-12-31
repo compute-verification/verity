@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Constructions.FlockTyped.Parameters
 public import Proofs.Constructions.FlockTyped.ZerocheckPhase
 public import Proofs.Flock.Level3.Nodes
 public import Proofs.Flock.Soundness.Refine.Arith
@@ -13,8 +14,6 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness.Refine (fOf fOf_add fOf_mul fOf_inv fOf_one fOf_zero fOf_injective)
 open _root_.Flock (F128)
-
-instance inverse : Inv F128 := ⟨F128.inv⟩
 
 /-- Given operations that some injection into a field of characteristic 2 respects. -/
 def Respected (W : Type) [Add W] [Mul W] [OfNat W 0] [OfNat W 1] [Inv W] : Prop :=
@@ -99,18 +98,6 @@ noncomputable def read : F128 ≃+* FlockLevel3.GF128 where
   map_add' := fOf_add
 
 instance charTwo : CharP F128 2 := (RingHom.charP_iff read.toRingHom read.injective 2).mpr inferInstance
-
-/-- The skip weights: the deployed `skipWeights`. -/
-def lagrange (z : F128) (s : Fin 64) : F128 := (_root_.Flock.skipWeights z)[s.val]!
-
-/-- **The deployed skip domain**: its 64 output nodes, and the two rows the verifier reads at z. -/
-def skip : SkipDomain F128 where
-  nodes i := _root_.Flock.nodesL[i.val]!
-  vanishing z i := (_root_.Flock.combWeights z)[i.val]!
-  other z i := (_root_.Flock.lagrange _root_.Flock.nodesL _root_.Flock.den6Inv z)[i.val]!
-
-/-- The deployed seven fixed coordinates. -/
-def pinned (i : Fin 7) : F128 := _root_.Flock.pinned[i.val]!
 
 theorem read_node (i : Fin 64) : read (skip.nodes i) = FlockLevel3.nodeΛ i :=
   congrArg fOf (FlockLevel3.getElem!_range_map (fun i => _root_.Flock.phi8 (64 + i)) 64 i i.isLt)

@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Constructions.FlockTyped.Parameters
 public import Proofs.Constructions.FlockTyped.DeployedRepetition
 public import Proofs.Constructions.FlockTyped.DeployedOpeningBasis
 public import Proofs.Constructions.FlockTyped.DeployedOpeningHashes
@@ -20,9 +21,6 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine Verity
 open _root_.Flock (F128 Stmt Setup RunRecord StreamRec SessionSpec Round LigeritoProof MerkleScheme)
-
-/-- The position a query coin reads: its low word. -/
-def low (c : F128) : ℕ := c.lo.toNat
 
 /-- The round an opening's coins start from, in a repetition's stream: after the zerocheck's, the lincheck's and the
     ring switch's rounds. -/

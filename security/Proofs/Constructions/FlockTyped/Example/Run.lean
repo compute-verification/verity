@@ -2,7 +2,9 @@ module
 
 public import constructions.FlockTyped.Example.Toy
 public import Proofs.Constructions.FlockTyped.Example.Draws
-public import Proofs.Constructions.FlockTyped.DeployedSession
+public import Proofs.Constructions.FlockTyped.Parameters
+public import Proofs.Constructions.FlockTyped.RowHash
+public import constructions.FlockTyped.PlainSession
 
 /-! The seven-gate statement, under a toy commitment with no security, through the library's `session` and `flock` at the
 deployed field, domain and hash. Its coins are a fixed stream, for a run only. -/
@@ -12,6 +14,8 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped.Example
 open Verity Verity.Security Deployed
 open _root_.Flock (F128)
+
+local instance : Zero F128 := ⟨F128.zero⟩
 
 def timed {α : Type} (name : String) (f : Unit → α) : IO α := do
   let start ← IO.monoMsNow
@@ -25,7 +29,7 @@ def timed {α : Type} (name : String) (f : Unit → α) : IO α := do
 @[noinline] def readBlock (S : Constraints) (bits : Array Bool) : Table S := tableOf S bits
 
 /-- `run`'s session, on the block computed once, is the session on `encode`. -/
-theorem session_block (least saltBits : ℕ) (tape : List Bool) (c : SessionCoins F128 (constraints toy statement least)) :
+theorem session_block (least saltBits : Nat) (tape : List Bool) (c : SessionCoins F128 (constraints toy statement least)) :
     session (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := omega) (node := hmNode)
         (leaf := hmLeaf) (saltBits := saltBits) (low := low) (D := circuit) (commit := toyCommitment)
         (constraints := (constraints toy · least)) (encode := fun _ _ => readBlock _ (block toy statement opening))
@@ -34,24 +38,27 @@ theorem session_block (least saltBits : ℕ) (tape : List Bool) (c : SessionCoin
         (leaf := hmLeaf) (saltBits := saltBits) (low := low) (D := circuit) (commit := toyCommitment)
         (constraints := (constraints toy · least)) (encode := (encode toy · least)) statement opening tape c := by
   unfold session
-  beta_reduce
+  dsimp only
   rw [show readBlock _ (block toy statement opening) = encode toy statement least opening from rfl]
 
 /-- One run at 2^`least` bits, 22 or more, and `saltBits` a leaf: what `flock` decides of the honest session. The deployed
     leaf takes 1536: `#eval run 22 1536`. -/
-def run (least saltBits : ℕ) : IO Bool := do
+def run (least saltBits : Nat) : IO Bool := do
   let S := constraints toy statement least
   IO.println s!"m = {S.m}, kLog = {S.kLog}, regions = {S.regions.length}"
-  let salts := 2 * ((schedule S.m).map fun lv => 2 ^ lv.d * saltBits).sum
-  let tape := (List.range salts).map fun i => stream i &&& 1 == 1
+  let tape := tape (schedule S.m) saltBits
   let c := sessionCoins S
   let bits ← timed "block" fun _ => block toy statement opening
   let response ← timed "session" fun _ => session (lagrange := lagrange) (skip := skip) (pinned := pinned)
     (packing := packing) (ω := omega) (node := hmNode) (leaf := hmLeaf) (saltBits := saltBits) (low := low)
     (D := circuit) (commit := toyCommitment) (constraints := (constraints toy · least))
     (encode := fun _ _ => readBlock _ bits) statement opening tape c
-  timed "flock" fun _ => flock (lagrange := lagrange) (skip := skip) (pinned := pinned)
+  let reference ← timed "flock" fun _ => flock (lagrange := lagrange) (skip := skip) (pinned := pinned)
     (packing := packing) (ω := omega) (node := hmNode) (leaf := hmLeaf) (saltBits := saltBits) (low := low)
     (D := circuit) (commit := toyCommitment) (constraints := (constraints toy · least)) statement response c
+  let replayed ← timed "replay" fun _ =>
+    Plain.replay lagrange skip pinned packing omega hmNode hmLeaf saltBits low S response c
+  unless replayed == some reference do throw (.userError "plain replay disagrees with the typed verifier")
+  return reference
 
 end Constructions.FlockTyped.Example

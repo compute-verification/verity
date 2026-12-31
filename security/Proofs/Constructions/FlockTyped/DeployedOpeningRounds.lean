@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Constructions.FlockTyped.Parameters
 public import Proofs.Constructions.FlockTyped.DeployedOpeningPaths
 public import Proofs.Flock.Soundness.Refine.ArithK
 
@@ -14,9 +15,6 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open _root_.Flock (F128 F256 Poly)
 open FlockSoundness.Refine (gOf gOf_add gOf_mul gOf_smul gOf_ofF fOf fOf_add fOf_mul fOf_injective)
-
-/-- K = F[u]/(u² + u + x⁻¹), the deployed `F256`. -/
-instance extension : Extension F128 := ⟨F256.xinv⟩
 
 /-- A number of K as the deployed `F256`. -/
 def wide (w : Wide F128) : F256 := ⟨w.c0, w.c1⟩

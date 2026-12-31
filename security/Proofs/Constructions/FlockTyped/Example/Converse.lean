@@ -2,6 +2,7 @@ module
 
 public import Proofs.Constructions.FlockTyped.Example.Run
 public import Proofs.Constructions.FlockTyped.DeployedCodecs
+public import Proofs.Constructions.FlockTyped.DeployedOpeningHashes
 public import Proofs.Constructions.FlockTyped.HonestLaw
 
 /-! The seven-gate statement through `conversation`, at the deployed codecs and hash and `run`'s coins: the honest

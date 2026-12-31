@@ -17,6 +17,11 @@ def stream (i : Nat) : UInt64 :=
   let z := (z ^^^ (z >>> 27)) * 0x94d049bb133111eb
   z ^^^ (z >>> 31)
 
+/-- Enough prover randomness for both repetitions, including the shared tree. -/
+def tape (levels : List Level) (saltBits : Nat) : List Bool :=
+  let count := 2 * (levels.map fun lv => 2 ^ lv.d * saltBits).sum
+  (List.range count).map fun i => stream i &&& 1 == 1
+
 /-- The i-th coin of the draw `tag`. -/
 def coin (tag i : Nat) : F128 := ⟨stream (2 * (tag * 2 ^ 20 + i)), stream (2 * (tag * 2 ^ 20 + i) + 1)⟩
 def coins (tag n : Nat) : List F128 := (List.range n).map (coin tag)

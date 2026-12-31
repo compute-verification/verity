@@ -239,42 +239,57 @@ deserialized [verifier program](FlockTyped/PlainVerifier.lean). Its six output w
 * both sides of the lincheck equation, and
 * the lincheck and C values that [ring switch consumes](FlockTyped/PlainFront.lean).
 
-The verifier obtains the points from its own challenges. It computes the skip weights,
-coordinate inverses and folded coefficients before running the program. Ring switch and
-the opening use their existing Lean functions. The theorem concerns replay of a typed
-session with the verifier's own program bytes. It makes no claim about parsing a proof
-file, verifier efficiency, or the timing of the original challenges.
+The verifier computes the points, skip weights, coordinate inverses and folded
+coefficients from its own challenges. After checking ring switch, it uses two
+more [programs](FlockTyped/OpeningVerifier.lean) over the quadratic extension
+for the opening rounds and final inner product. Lincheck expects q(1) where
+the opening sends q(0). In characteristic two, q(1) = claim + q(0), so
+both phases use the same quadratic update. The shape checks still inspect
+the original lists even if a scan stops at the shorter list.
 
-[Zerocheck](FlockTyped/ZerocheckVerifier.lean) and lincheck both use `moveRounds_eq`
-to reduce a scan to the mathematical recurrence. The same lincheck update also runs in
-the interactive program below.
+`Plain.verifier_eq` gives equality of the decision functions used in the
+completeness and extraction games. The statement concerns the verifier's
+own serialized programs and the default schedule. It does not address
+proof-file parsing, efficiency or when the challenges were sampled.
 
 ### Plain Flock end to end
 
-Run `bash evidence/flock/lincheck.sh --plain` from `experimental/`. The
-[fixture](../evidence/Constructions/FlockTyped/Run.lean) commits to a 2,048-bit
-table with a public word in each block. Both repetitions open against one
-cap. Each runs zerocheck, lincheck and ring switch as serialized, projected
-field programs. The test compares each of 1,526 deliveries with the typed
-protocol and interrupts and resumes each one. The resulting batched claims
-drive the openings. Replay checks both responses and rejects changes to the
-cap, sibling digest, path length, salt length, level count and final word.
+From `experimental/`, run `bash evidence/flock/lincheck.sh` with one option.
+
+| Option | What runs |
+| --- | --- |
+| `--proofs-only` | Build and audit the arithmetic, projection and replay proofs without Mathlib. |
+| `--opening` | Use the typed front and project the opening exchanges for both repetitions. |
+| `--plain` | Project all four phases on a 2,048-bit table and check both repetitions against the same cap. |
+| `--full` | Encode a [seven-gate statement](FlockTyped/Example/Toy.lean) with two ports, run the typed prover on 2²² bits and compare both verifiers on the deployed schedule. |
+
+The [small example](../evidence/Constructions/FlockTyped/Run.lean) serializes,
+loads, executes, unrolls and projects the arithmetic. Each of 1,526 F128
+deliveries and 34 extension-field deliveries is compared against the typed
+protocol, refused once and resumed. An extension element is one atomic
+delivery. The test changes the cap, sibling, salt, claim, lane count, path
+length, salt length, level count and final word separately and requires
+each changed response to fail.
+
+The [opening prover](FlockTyped/OpeningProgram.lean) uses the same two-table
+fold as lincheck. `Lanes.prove_eq` identifies its response with the typed
+opening for any schedule. The [delivery proofs](../../security/Proofs/Constructions/FlockTyped/OpeningDelivery.lean)
+show that a fold receives one challenge for the entire table and a reply
+sends only its two coefficients. Core's `Program.delivered_prefix` covers
+interruptions in either exchange.
 
 [prepareOpening](FlockTyped/OpeningProver.lean) gives the prover the packed
 table and tree. Only the cap goes to the verifier. [session_eq](FlockTyped/Session.lean)
-proves that sharing this state across repetitions preserves the full typed
-response. In the same file, `session_of_repetition` derives correctness of
-the session from correctness of one repetition under its stated input and
-tape conditions. The [shared tree](Common/Merkle.lean) takes leaf digests and a
-binary node hash. Flock supplies the row encoding, salts and level sizes.
+proves that sharing the tree preserves both responses. The [shared tree](Common/Merkle.lean)
+takes leaf digests and a binary node hash. Flock supplies the row encoding,
+salts and level sizes.
 
-The fixture uses F128 and the deployed salted row hash with deterministic
-test inputs. The verifier fixes a small two-level schedule with five and
-three queries. The deployed schedule remains the default. Commitment,
-opening and orchestration run as typed Lean functions. The interruption
-checks cover the three projected phases. This test starts at the constraint
-table and ends at a typed verdict. It does not parse a deployed proof file
-or establish a security bound for the small schedule.
+Both examples use deterministic draws and the deployed salted row hash.
+The small test uses five and three queries on two levels and carries no
+security bound. The [full example](../../security/Proofs/Constructions/FlockTyped/Example/Run.lean)
+uses a toy port commitment. Tree hashing, opening queries, level transitions
+and session orchestration remain typed Lean code. Neither run reads a
+deployed proof file.
 
 ### Plain Flock through the opening claim
 
