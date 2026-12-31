@@ -2,7 +2,9 @@
 
 ## Writing a program
 
-Use [`Program G Tag I O`](Program.lean) for a hierarchical computation. `G` chooses the gates and `Tag` chooses the annotations. The [Boolean network](../evidence/Foundations.lean) uses one definition for its execution, proof and structural queries.
+For a finite circuit, write [`Circuit.Program Op I O`](circuits/README.md#writing-a-circuit-program). It retains the graph, compact wiring and shared definitions needed for execution, inspection and serialization.
+
+The underlying [`Dataflow.Program G Tag I O`](Program.lean) gives the semantics of all six forms. `G` chooses the gates and `Tag` chooses the annotations. The [Boolean network](../evidence/Foundations.lean) uses one definition for its execution, proof and structural queries.
 
 ```lean
 def layer := fold 2 matmul |> named "layer"
@@ -93,7 +95,7 @@ A [bit program](circuits/Program.lean) specializes `Program` to explicit input, 
 
 A closed description has two ways to obtain the circuit of a run. `F.execute x` returns the circuit and trace on input `x`. `F.unroll a` returns the circuit and a partial trace assigning the tested wires. Missing, trailing or contradictory answers fail. [Unrolling the decisions read from a successful trace recovers the exact circuit](../security/Proofs/Unroll.lean), including repeated tests, every output wire and the nested calls actually reached.
 
-To save a program before its inputs are known, use [`serialize` and `deserialize`](circuits/README.md#saving-a-program) with a fixed operation basis. The checked file retains branches, scans and named calls.
+For a finite circuit program, [`Program.deserialize p.serialize = some p`](circuits/README.md#saving-a-program) recovers its wiring, branches, scans and annotations. The [execution theorem](../security/Proofs/Structured.lean) applies directly to the restored program.
 
 For static NAND programs, [`inspect`](circuits/Index.lean) indexes gates and calls without expanding scans. [`inspect_correct`](../security/Proofs/Index.lean) proves that compact indexing recovers the executed NAND inputs, output wires and output bits. `gate_correct` covers individual lookups, including indices past the end. The index rejects branches. Use `unroll` with advice to resolve them. [Compact circuit files](circuits/README.md#saving-a-circuit) can store wide call interfaces in blocks.
 

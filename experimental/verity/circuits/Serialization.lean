@@ -1,139 +1,56 @@
 module
 
+public import verity.circuits.Structured
+import all verity.circuits.Structured
 public import verity.circuits.Wiring
 public import verity.protocols.Encoding
 
-/-! A numbered presentation of the six program forms. Definitions reference
-    earlier entries by position. The last definition is the root. -/
+/-! Version 2. A single pass reads the definitions in dependency order.
+    Shape decoding uses the length of the full input as a recursion bound. -/
 @[expose] public section
 set_option autoImplicit false
 set_option backward.privateInPublic true
 set_option backward.privateInPublic.warn false
+namespace Verity.Circuit
+open Verity.Program (Word number)
+open Verity.Program.Wiring (Reader)
+open Verity.Program.Description (parseNumber parseNumber_number)
 
-namespace Verity.Program
-open Dataflow (Numbering Batch)
-open Description (parseNumber parseNumber_number)
+namespace Shape
+-- Enumerate a shape description, never its positions.
+private def put : Shape → Word
+  | .axis n => false :: number n
+  | .sum a b => true :: false :: (a.put ++ b.put)
+  | .prod a b => true :: true :: (a.put ++ b.put)
 
-namespace File
+private def read : Nat → Word → Option (Shape × Word)
+  | _+1, false::xs => do
+    let (n,t) ← parseNumber xs
+    return (.axis n,t)
+  | k+1, true::p::xs => do
+    let (a,t) ← read k xs
+    let (b,u) ← read k t
+    return (if p then .prod a b else .sum a b,u)
+  | _,_ => none
 
-/-- The source of port j is first + j * stride. A stride of zero broadcasts. -/
-structure Slice where
-  first : Nat
-  count : Nat
-  stride : Nat := 1
-  deriving Repr, DecidableEq
+private theorem read_put (s : Shape) (xs : Word) (n : Nat) (h : s.put.length ≤ n) :
+    read n (s.put ++ xs) = some (s,xs) := by
+  induction s generalizing n xs with
+  | axis m =>
+    cases n
+    · simp [put] at h
+    · simp [put,read,parseNumber_number]
+  | sum a b ha hb | prod a b ha hb =>
+    simp only [put,List.length_cons,List.length_append] at h
+    cases n with
+    | zero => omega
+    | succ k =>
+      simp [read,put,List.append_assoc,ha (b.put ++ xs) k (by omega),hb xs k (by omega)]
 
-/-- One entry in a program file. In a let, the continuation sees all
-    original inputs followed by the outputs of the bound definition. -/
-inductive Def where
-  | prim (arity op : Nat)
-  | ret (inputs : Nat) (wires : List Slice)
-  | let (body : Nat) (args : List Slice) (rest : Nat)
-  | branch (test yes no : Nat)
-  | scan (count carry step : Nat)
-  | annotate (tag body : Nat)
-  deriving Repr, DecidableEq
+end Shape
 
-/-- The loader checks the expected basis before resolving any operation.
-    The identifier covers the operation semantics and tag convention. -/
-structure Basis (Op : Nat → Type) where
-  id : Nat
-  resolve : ∀ arity, Nat → Option (Op arity)
-
-variable {Op : Nat → Type}
-
-private def sources (limit : Nat) (s : Slice) : Option (Family (Fin limit)) :=
-  if ok : s.count > 0 ∧ s.first + (s.count - 1) * s.stride < limit then
-    some ⟨s.count, fun j => ⟨s.first + j.val * s.stride, by
-      have h : j.val ≤ s.count - 1 := by omega
-      exact Nat.lt_of_le_of_lt (Nat.add_le_add_left (Nat.mul_le_mul_right _ h) _) ok.2⟩⟩
-  else none
-
-private def wires (n : Nat) (xs : List Slice) : Option (Family (Fin n)) :=
-  xs.foldlM (fun a s => do return a.append (← sources n s)) Family.empty
-
-/-- The port numbers on a definition are local to that definition. -/
-structure Linked (Op : Nat → Type) where
-  inputs : Nat
-  outputs : Nat
-  graph : Dataflow.Program (Instruction Op GatesOnly) Nat (Fin inputs) (Fin outputs)
-  orders : graph.Orders
-
-private def repeatBody (count carry : Nat) (body : Linked Op) : Option (Linked Op) := do
-  let ⟨i,o,p,d⟩ := body
-  if ok : carry ≤ i ∧ carry ≤ o then
-    let x := i - carry
-    let y := o - carry
-    have hi : carry + x = i := by omega
-    have ho : carry + y = o := by omega
-    let step : Dataflow.Program (Instruction Op GatesOnly) Nat
-        (Fin carry ⊕ Fin x) (Fin carry ⊕ Fin y) :=
-      .let p (Numbering.name ∘ Fin.cast hi.symm) (.ret (Sum.inr ∘ Fin.cast ho ∘ Numbering.index))
-    let loop := Dataflow.Program.scan count step
-    let a : Numbering (Batch (Fin carry) count (Fin x)) := inferInstance
-    let b : Numbering (Batch (Fin carry) count (Fin y)) := inferInstance
-    return ⟨a.size, b.size, .let loop a.index (.ret (Sum.inr ∘ b.name)), ((d,()),())⟩
-  else none
-
-private def linkDef (basis : Basis Op) (table : Array (Linked Op)) :
-    Def → Option (Linked Op)
-  | .prim n code => do
-    let some op := basis.resolve n code | none
-    return ⟨n,1,.let (.prim (.action op)) id (.ret fun _ => .inr ()),((),())⟩
-  | .ret n xs => do
-    let some w := wires n xs | none
-    return ⟨n,w.count,.ret w.get,()⟩
-  | .let a xs b => do
-    let ⟨i,o,p,d⟩ ← table[a]?
-    let ⟨j,r,q,e⟩ ← table[b]?
-    let n := j - o
-    let some w := wires n xs | none
-    if ok : w.count = i ∧ n + o = j then
-      let rest : Dataflow.Program _ _ (Fin n ⊕ Fin o) _ := q.rewire (Numbering.name ∘ Fin.cast ok.2.symm)
-      return ⟨n,r,.let p (w.get ∘ Fin.cast ok.1.symm) rest,(d,e,())⟩
-    else none
-  | .branch i a b => do
-    let ⟨n,m,p,d⟩ ← table[a]?
-    let ⟨j,k,q,e⟩ ← table[b]?
-    if h : i < n ∧ n = j ∧ m = k then
-      return by
-        rcases h with ⟨lt,rfl,rfl⟩
-        exact ⟨n,m,.branch ⟨i,lt⟩ p q,(inferInstance,d,e)⟩
-    else none
-  | .scan n s i => do repeatBody n s (← table[i]?)
-  | .annotate t i => do
-    let ⟨n,m,p,d⟩ ← table[i]?
-    return ⟨n,m,.annotate t p,(inferInstance,inferInstance,d)⟩
-
-private def link (basis : Basis Op) (ds : List Def) : Option (Linked Op) := do
-  let table ← ds.foldlM (fun t entry => do return t.push (← linkDef basis t entry)) #[]
-  table.back?
-
-end File
-
-/-- A checked description and the graph obtained from it. -/
-structure File {Op : Nat → Type} (basis : File.Basis Op) where
-  defs : List File.Def
-  root : File.Linked Op
-  checked : File.link basis defs = some root
-
-variable {Op : Nat → Type} {basis : File.Basis Op}
-
-def File.build (basis : File.Basis Op) (ds : List File.Def) : Option (File basis) :=
-  match h : File.link basis ds with
-  | none => none
-  | some p => some ⟨ds,p,h⟩
-
-/-- Record named calls and expose only the requested result ports, in order.
-    The same program can be executed on values or unrolled with advice. -/
-def File.program (p : File basis) (outputs : List (Fin p.root.outputs)) :
-    Verity.Program Op p.root.inputs :=
-  .let (recordAnnotations id p.root.graph p.root.orders) id <|
-    (outputs.foldr output done).rewire Sum.inr
-
-namespace File
-open Wiring (Reader)
-
+namespace Program
+open Internal
 private def putList {A : Type} (put : A → Word) (xs : List A) : Word :=
   number xs.length ++ xs.flatMap put
 
@@ -148,14 +65,16 @@ private def readList {A : Type} (read : Reader A) : Reader (List A) := fun s => 
   readMany read n [] t
 
 private theorem readList_ok {A : Type} {put : A → Word} {read : Reader A}
-    (ok : ∀ x s, read (put x ++ s) = some (x,s)) (xs : List A) (s : Word) :
+    (xs : List A) (s : Word) (ok : ∀ x ∈ xs, ∀ t, read (put x ++ t) = some (x,t)) :
     readList read (putList put xs ++ s) = some (xs,s) := by
   suffices ∀ acc, readMany read xs.length acc (xs.flatMap put ++ s) =
       some (acc.reverse ++ xs,s) by
     simp [readList, putList, List.append_assoc, parseNumber_number, this]
   induction xs with
   | nil => simp [readMany]
-  | cons x xs ih => simp [readMany, List.append_assoc, ok, ih]
+  | cons x xs ih =>
+    rw [List.forall_mem_cons] at ok
+    simp [readMany, List.append_assoc, ok.1, ih ok.2]
 
 private def putSlice (x : Slice) : Word :=
   number x.first ++ number x.count ++ number x.stride
@@ -170,51 +89,81 @@ private theorem readSlice_ok (x : Slice) (s : Word) :
     readSlice (putSlice x ++ s) = some (x,s) := by
   simp [readSlice, putSlice, List.append_assoc, parseNumber_number]
 
-private def putDef : Def → Word
+private def putRow : Row → Word
   | .prim n op => number 0 ++ number n ++ number op
-  | .ret n xs => number 1 ++ number n ++ putList putSlice xs
+  | .ret i o xs => number 1 ++ i.put ++ o.put ++ putList putSlice xs
   | .let i xs j => number 2 ++ number i ++ putList putSlice xs ++ number j
   | .branch i y n => number 3 ++ number i ++ number y ++ number n
-  | .scan n k i => number 4 ++ number n ++ number k ++ number i
+  | .scan n i => number 4 ++ number n ++ number i
   | .annotate t i => number 5 ++ number t ++ number i
 
-private def readDef : Reader Def := fun s => do
+private def readRow (fuel : Nat) : Reader Row := fun s => do
   let (tag,s) ← parseNumber s
-  let (i,s) ← parseNumber s
   match tag with
-  | 0 => let (j,s) ← parseNumber s; return (.prim i j,s)
-  | 1 => let (xs,s) ← readList readSlice s; return (.ret i xs,s)
+  | 0 =>
+    let (i,s) ← parseNumber s
+    let (j,s) ← parseNumber s
+    return (.prim i j,s)
+  | 1 =>
+    let (i,s) ← Shape.read fuel s
+    let (o,s) ← Shape.read fuel s
+    let (xs,s) ← readList readSlice s
+    return (.ret i o xs,s)
   | 2 =>
+    let (i,s) ← parseNumber s
     let (xs,s) ← readList readSlice s
     let (j,s) ← parseNumber s
     return (.let i xs j,s)
   | 3 =>
+    let (i,s) ← parseNumber s
     let (y,s) ← parseNumber s
     let (n,s) ← parseNumber s
     return (.branch i y n,s)
   | 4 =>
-    let (k,s) ← parseNumber s
+    let (i,s) ← parseNumber s
     let (j,s) ← parseNumber s
-    return (.scan i k j,s)
-  | 5 => let (j,s) ← parseNumber s; return (.annotate i j,s)
+    return (.scan i j,s)
+  | 5 =>
+    let (i,s) ← parseNumber s
+    let (j,s) ← parseNumber s
+    return (.annotate i j,s)
   | _ => none
 
-private theorem readDef_ok (x : Def) (s : Word) :
-    readDef (putDef x ++ s) = some (x,s) := by
-  cases x <;> simp [readDef, putDef, List.append_assoc, parseNumber_number, readList_ok readSlice_ok]
+private theorem readSlices_ok (xs : List Slice) (s : Word) :
+    readList readSlice (putList putSlice xs ++ s) = some (xs,s) :=
+  readList_ok xs s (fun x _ => readSlice_ok x)
 
-private def encode (id : Nat) (ds : List Def) : Word :=
-  number 1 ++ number id ++ putList putDef ds
+private theorem readRow_ok (x : Row) (s : Word) (n : Nat) (h : (putRow x).length ≤ n) :
+    readRow n (putRow x ++ s) = some (x,s) := by
+  cases x with
+  | ret i o xs =>
+    simp only [putRow,List.length_append] at h
+    simp [readRow,putRow,List.append_assoc,parseNumber_number,readSlices_ok,
+      Shape.read_put i _ n (by omega),Shape.read_put o _ n (by omega)]
+  | _ => simp [readRow,putRow,List.append_assoc,parseNumber_number,readSlices_ok]
 
-private def read (id : Nat) : Reader (List Def) := fun s => do
-  let (version,s) ← parseNumber s
-  let (b,s) ← parseNumber s
-  guard (version == 1 && b == id)
-  readList readDef s
+private def encode (id : Nat) (ds : List Row) : Word :=
+  number 2 ++ number id ++ putList putRow ds
 
-private theorem read_ok (id : Nat) (ds : List Def) (s : Word) :
+private def read (id : Nat) : Reader (List Row) := fun s => do
+  let (version,t) ← parseNumber s
+  let (b,t) ← parseNumber t
+  guard (version == 2 && b == id)
+  readList (readRow s.length) t
+
+private theorem read_ok (id : Nat) (ds : List Row) (s : Word) :
     read id (encode id ds ++ s) = some (ds,s) := by
-  simp [guard, read, encode, List.append_assoc, parseNumber_number, readList_ok readDef_ok]
+  have ok : ∀ r ∈ ds, (putRow r).length ≤ (encode id ds ++ s).length := by
+    intro r hr
+    obtain ⟨l,t,rfl⟩ := List.append_of_mem hr
+    simp only [encode,putList,List.flatMap_append,List.flatMap_cons,List.length_append]
+    omega
+  unfold read
+  have e := readList_ok (read := readRow (encode id ds ++ s).length)
+    (put := putRow) ds s (fun x h t => readRow_ok x t _ (ok x h))
+  simp only [encode,List.append_assoc,parseNumber_number] at e ⊢
+  simp only [List.length_append] at e
+  simp [guard,parseNumber_number,e]
 
 private def bytes (xs : Word) : ByteArray :=
   let data := xs.toArray
@@ -239,41 +188,31 @@ private theorem bits_bytes (xs : Word) :
   · rw [List.getElem_append_right (by omega), List.getElem_replicate]
     simp [h]
 
-private def parse (id : Nat) (b : ByteArray) : Option (List Def) := do
+private def parse (id : Nat) (b : ByteArray) : Option (List Row) := do
   let (ds,pad) ← read id (bits b)
   guard (pad.length < 8 && pad.all (!·))
   return ds
 
-private theorem parse_bytes (id : Nat) (ds : List Def) :
+private theorem parse_bytes (id : Nat) (ds : List Row) :
     parse id (bytes (encode id ds)) = some ds := by
   have h : ((encode id ds).length+7)/8*8 - (encode id ds).length < 8 := by omega
   simp [parse, bits_bytes, read_ok, guard, h, List.all_eq_true]
 
-private theorem rebuild (p : File basis) : build basis p.defs = some p := by
-  cases p with
-  | mk ds root ok =>
-    unfold build
-    split
-    · simp_all
-    · rename_i r h
-      have e := Option.some.inj (h.symm.trans ok)
-      subst r
-      rfl
+variable {Op : Nat → Type} [GateCodec Op] {I O : Shape}
 
-end File
+/-- Save the definitions once. The graph, evaluations and proofs are omitted. -/
+def serialize (p : Program Op I O) : ByteArray :=
+  bytes (encode (GateCodec.id Op) p.rows.toList)
 
-/-- Encode the numbered description once, regardless of loop counts or port widths. -/
-def serialize (p : File basis) : ByteArray :=
-  File.bytes (File.encode basis.id p.defs)
+/-- Require a complete file of the expected version, operation family and
+    interface. All definitions are checked, including unused ones. -/
+def deserialize (b : ByteArray) : Option (Program Op I O) := do
+  let some ds := parse (GateCodec.id Op) b | none
+  fromRows ds.toArray
 
-/-- Read one complete file. Validate every definition, including unused entries. -/
-def deserialize (basis : File.Basis Op) (b : ByteArray) : Option (File basis) :=
-  match File.parse basis.id b with
-  | some ds => File.build basis ds
-  | none => none
+theorem deserialize_serialize (p : Program Op I O) :
+    deserialize (serialize p) = some p := by
+  simp [deserialize,serialize,parse_bytes,fromRows_rows]
 
-theorem deserialize_serialize (p : File basis) :
-    deserialize basis (serialize p) = some p := by
-  simp only [deserialize, serialize, File.parse_bytes, File.rebuild]
-
-end Verity.Program
+end Program
+end Verity.Circuit

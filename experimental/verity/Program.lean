@@ -94,6 +94,19 @@ def filterMapAnnotations {T : Type v} (f : Tag → Option T) :
     | none => p
     | some a => .annotate a p
 
+/-- Removing an annotation drops just its two interface numberings. -/
+def Orders.filterMap {T : Type v} (f : Tag → Option T) :
+    {I O : Type} → (p : Program G Tag I O) → Orders p → Orders (p.filterMapAnnotations f)
+  | _, _, .prim _, _ | _, _, .ret _, _ => ()
+  | _, _, .let p _ q, d => (filterMap f p d.1, filterMap f q d.2)
+  | _, _, .branch _ p q, d => (d.1,filterMap f p d.2.1, filterMap f q d.2.2)
+  | _, _, .scan _ p, d => filterMap f p d
+  | _, _, .annotate t p, d => by
+    rw [filterMapAnnotations]
+    cases f t with
+    | none => exact filterMap f p d.2.2
+    | some _ => exact (d.1,d.2.1,filterMap f p d.2.2)
+
 def letOp {A B : Type} (op : G A B) (args : A → I)
     (rest : Program G Tag (I ⊕ B) O) : Program G Tag I O :=
   .let (.prim op) args rest

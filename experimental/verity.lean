@@ -5,6 +5,7 @@ public import verity.Named
 public import verity.circuits.Index
 public import verity.circuits.Wiring
 public import verity.circuits.Serialization
+public import verity.circuits.Traversal
 public import verity.circuits.Codec
 public import verity.circuits.Composition
 public import verity.circuits.ProgramCode

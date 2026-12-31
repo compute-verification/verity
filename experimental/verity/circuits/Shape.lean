@@ -1,0 +1,236 @@
+module
+
+public import verity.Wires
+
+/-! A finite interface retains its coordinates. Wiring names sources in the
+    order given by the interface, without allocating any gates. -/
+@[expose] public section
+set_option autoImplicit false
+set_option backward.privateInPublic true
+set_option backward.privateInPublic.warn false
+namespace Verity.Circuit
+open Dataflow (Numbering)
+
+inductive Shape where
+  | axis (n : Nat)
+  | sum (a b : Shape)
+  | prod (a b : Shape)
+  deriving DecidableEq, Repr, Hashable
+
+namespace Shape
+@[reducible] def Pos : Shape → Type
+  | .axis n => Fin n
+  | .sum a b => Pos a ⊕ Pos b
+  | .prod a b => Pos a × Pos b
+
+@[instance_reducible] def order : (s : Shape) → Numbering s.Pos
+  | .axis n => Verity.Dataflow.instNumberingFin (k := n)
+  | .sum a b => @Verity.Dataflow.instNumberingSum _ _ a.order b.order
+  | .prod a b => @Verity.Dataflow.instNumberingProd _ _ a.order b.order
+
+def width (s : Shape) := s.order.size
+def batch (n : Nat) (s x : Shape) := s.sum ((axis n).prod x)
+
+@[simp] theorem axis_width (n : Nat) : (axis n).width = n := rfl
+@[simp] theorem sum_width (a b : Shape) : (sum a b).width = a.width + b.width := rfl
+@[simp] theorem prod_width (a b : Shape) : (prod a b).width = a.width * b.width := rfl
+
+end Shape
+
+/-- Source j in a slice is first + j * stride. Zero stride broadcasts. -/
+structure Slice where
+  first : Nat
+  count : Nat
+  stride : Nat := 1
+  deriving DecidableEq, Hashable, Repr
+
+namespace Slice
+
+def fits (limit : Nat) (s : Slice) : Prop :=
+  0 < s.count ∧ s.first + (s.count - 1) * s.stride < limit
+
+instance (n : Nat) (s : Slice) : Decidable (fits n s) := by unfold fits; infer_instance
+
+def width (xs : List Slice) := (xs.map Slice.count).sum
+
+def source : List Slice → Nat → Nat
+  | [], _ => 0
+  | s::xs, j => if j < s.count then s.first + j*s.stride else source xs (j-s.count)
+
+theorem bound {xs : List Slice} {n j : Nat}
+    (ok : ∀ s ∈ xs, fits n s) (h : j < width xs) : source xs j < n := by
+  induction xs generalizing j with
+  | nil => simp [width] at h
+  | cons s xs ih =>
+    simp only [List.forall_mem_cons] at ok
+    simp only [source]
+    split
+    · exact Nat.lt_of_le_of_lt
+        (Nat.add_le_add_left (Nat.mul_le_mul_right _ (show j ≤ s.count-1 by omega)) _) ok.1.2
+    · apply ih ok.2
+      simp [width] at h ⊢
+      omega
+
+theorem source_left (a b : List Slice) {j : Nat} (h : j < width a) :
+    source (a ++ b) j = source a j := by
+  induction a generalizing j with
+  | nil => simp [width] at h
+  | cons s xs ih =>
+    simp only [List.cons_append,source]
+    split
+    · rfl
+    · apply ih; simp [width] at h ⊢; omega
+
+theorem source_right (a b : List Slice) (j : Nat) :
+    source (a ++ b) (width a + j) = source b j := by
+  induction a with
+  | nil => simp [width]
+  | cons s xs ih =>
+    rw [show width (s::xs) = s.count + width xs by simp [width], Nat.add_assoc]
+    simp [source,ih]; omega
+
+end Slice
+
+structure Wiring (I O : Shape) where
+  slices : List Slice
+  fits : ∀ s ∈ slices, s.fits I.width
+  size : Slice.width slices = O.width
+
+namespace Wiring
+open Slice
+variable {I O A B : Shape}
+
+def read (I O : Shape) (xs : List Slice) : Option (Wiring I O) :=
+  if h : (∀ s ∈ xs, s.fits I.width) ∧ width xs = O.width then some ⟨xs,h.1,h.2⟩ else none
+
+@[simp] theorem read_slices (w : Wiring I O) : read I O w.slices = some w := by
+  exact dite_eq_left ⟨w.fits,w.size⟩
+
+def get (w : Wiring I O) (j : O.Pos) : I.Pos :=
+  I.order.name ⟨source w.slices (O.order.index j).val,
+    bound w.fits (by rw [w.size]; exact (O.order.index j).isLt)⟩
+
+/-- Explicit fallback. This enumerates every output position. -/
+def ofFn (f : O.Pos → I.Pos) : Wiring I O :=
+  ⟨List.ofFn fun j : Fin O.width => ⟨(I.order.index (f (O.order.name j))).val,1,1⟩, by
+    intro s hs
+    obtain ⟨j,rfl⟩ := List.mem_ofFn.mp hs
+    simp [Slice.fits]; exact Fin.isLt _, by
+    simp only [width,List.map_ofFn,Function.comp_def]
+    suffices ∀ n, (List.ofFn fun _ : Fin n => 1).sum = n from this _
+    intro n; induction n <;> simp [List.ofFn_succ, *, Nat.add_comm]⟩
+
+private theorem source_ofFn {n : Nat} (f : Fin n → Nat) (i : Fin n) :
+    source (List.ofFn fun j => ⟨f j,1,1⟩) i.val = f i := by
+  induction n with
+  | zero => exact Fin.elim0 i
+  | succ n ih =>
+    rw [List.ofFn_succ]
+    cases i using Fin.cases with
+    | zero => simp [source]
+    | succ i => simpa [source] using ih (f ∘ Fin.succ) i
+
+private theorem get_eq {w : Wiring I O} {j : O.Pos} {i : I.Pos}
+    (h : source w.slices (O.order.index j).val = (I.order.index i).val) : w.get j = i := by
+  unfold get
+  exact (congrArg I.order.name (Fin.ext h)).trans (I.order.name_index i)
+
+@[simp] theorem get_ofFn (f : O.Pos → I.Pos) (j : O.Pos) :
+    (ofFn (I := I) (O := O) f).get j = f j := by
+  apply get_eq
+  refine (source_ofFn (fun k => (I.order.index (f (O.order.name k))).val) (O.order.index j)).trans ?_
+  rw [O.order.name_index]
+
+private def span (n k : Nat) : List Slice := if k = 0 then [] else [⟨n,k,1⟩]
+
+@[simp] private theorem width_span (n k : Nat) : width (span n k) = k := by
+  unfold span; split <;> simp_all [width]
+
+private theorem fits_span {n k m : Nat} (h : n+k ≤ m) :
+    ∀ s ∈ span n k, Slice.fits m s := by
+  unfold span; split <;> simp [Slice.fits] <;> omega
+
+def id (s : Shape) : Wiring s s := ⟨span 0 s.width, fits_span (by simp), width_span ..⟩
+
+def append (a : Wiring I A) (b : Wiring I B) : Wiring I (.sum A B) :=
+  ⟨a.slices ++ b.slices, List.forall_mem_append.mpr ⟨a.fits,b.fits⟩, by
+    rw [Shape.sum_width,← a.size,← b.size]; simp [width]⟩
+
+def left (b : Shape) (w : Wiring I O) : Wiring (.sum I b) O :=
+  ⟨w.slices, fun s h => ⟨(w.fits s h).1,Nat.lt_of_lt_of_le (w.fits s h).2 (Nat.le_add_right ..)⟩,w.size⟩
+def right (a : Shape) (w : Wiring I O) : Wiring (.sum a I) O :=
+  ⟨w.slices.map fun s => {s with first := a.width + s.first}, by
+    simpa [Slice.fits,Nat.add_assoc] using w.fits, by
+    simpa [width,Function.comp_def] using w.size⟩
+
+def rotate (n : Nat) (x : Shape) :
+    Wiring (.prod (.axis (n+1)) x) (.prod (.axis (n+1)) x) :=
+  ⟨span x.width (n*x.width) ++ span 0 x.width, by
+    rw [List.forall_mem_append]
+    constructor <;> apply fits_span <;> simp [Nat.succ_mul,Nat.add_comm], by
+    rw [show ∀ a b, width (a ++ b) = width a + width b by intros; simp [width]]
+    simp [Nat.succ_mul]⟩
+
+
+private theorem source_span {n k j : Nat} (h : j < k) : source (span n k) j = n+j := by
+  simp [span,show k ≠ 0 by omega,source,h]
+
+@[simp] theorem get_id (s : Shape) (j : s.Pos) : (id s).get j = j := by
+  apply get_eq
+  exact (source_span (n := 0) (s.order.index j).isLt).trans (Nat.zero_add _)
+
+@[simp] theorem get_left (b : Shape) (w : Wiring I O) (j : O.Pos) :
+    (left b w).get j = Sum.inl (w.get j) := by
+  apply get_eq
+  change _ = (I.order.index (w.get j)).val
+  simp [left,get,I.order.index_name]
+
+private theorem shift (a : Nat) (xs : List Slice) (j : Nat) (h : j < width xs) :
+    source (xs.map fun s => {s with first := a+s.first}) j = a + source xs j := by
+  induction xs generalizing j with
+  | nil => simp [width] at h
+  | cons x xs ih =>
+    simp only [List.map_cons,source]
+    split
+    · exact Nat.add_assoc ..
+    · apply ih; simp [width] at h ⊢; omega
+
+@[simp] theorem get_right (a : Shape) (w : Wiring I O) (j : O.Pos) :
+    (right a w).get j = Sum.inr (w.get j) := by
+  apply get_eq
+  change _ = a.width + (I.order.index (w.get j)).val
+  simp only [get,I.order.index_name]
+  apply shift; rw [w.size]; exact Fin.isLt _
+
+@[simp] theorem get_append_left (a : Wiring I A) (b : Wiring I B) (j : A.Pos) :
+    (append a b).get (.inl j) = a.get j := by
+  apply get_eq
+  simp only [get,I.order.index_name]
+  exact source_left a.slices b.slices (j := (A.order.index j).val) (by rw [a.size]; exact Fin.isLt _)
+
+@[simp] theorem get_append_right (a : Wiring I A) (b : Wiring I B) (j : B.Pos) :
+    (append a b).get (.inr j) = b.get j := by
+  apply get_eq
+  simp only [get,I.order.index_name]
+  have e := source_right a.slices b.slices (B.order.index j).val
+  rw [a.size] at e
+  exact e
+
+theorem get_rotate (n : Nat) (x : Shape) (i : Fin (n+1)) (j : x.Pos) :
+    (rotate n x).get (i,j) = (⟨(i.val+1)%(n+1),Nat.mod_lt _ (by omega)⟩,j) := by
+  apply get_eq
+  change source (span x.width (n*x.width) ++ span 0 x.width)
+    (x.width*i.val + (x.order.index j).val) = x.width*((i.val+1)%(n+1)) + (x.order.index j).val
+  have hj : (x.order.index j).val < x.width := Fin.isLt _
+  by_cases h : i.val < n
+  · have e := Nat.mul_le_mul_left x.width h
+    rw [Nat.mul_succ,Nat.mul_comm x.width n] at e
+    have lt : x.width*i.val + (x.order.index j).val < n*x.width := by omega
+    rw [source_left _ _ (by simpa),source_span lt,Nat.mod_eq_of_lt (by omega),Nat.mul_succ]
+    omega
+  · rw [show i.val = n by omega,Nat.mod_self,Nat.mul_zero,Nat.zero_add,Nat.mul_comm x.width n]
+    have e := source_right (span x.width (n*x.width)) (span 0 x.width) (x.order.index j).val
+    simpa [source_span hj] using e
+
+end Wiring
+end Verity.Circuit

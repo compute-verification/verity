@@ -2,15 +2,57 @@
 
 A [circuit](Description.lean) lists gates in dependency order. Each gate receives an input or applies an operation to earlier wires. The operation family fixes the gates and their arities. The evaluator gives them meaning. A trace assigns a value to each wire. [Evaluation](Evaluation.lean) proves that the inputs determine the correct trace for a given evaluator.
 
+## Writing a circuit program
+
+Use [`Verity.Circuit.Program Op I O`](Structured.lean) for a finite dataflow graph with input shape $I$ and output shape $O$. An axis names a range of positions. A sum separates two bundles. A product gives coordinates within an array, with the right coordinate varying fastest. Shape equality matters even when two interfaces have the same width.
+
+```lean
+import verity.circuits.Serialization
+import verity.circuits.Traversal
+
+open Verity.Circuit
+open scoped Verity.Circuit.Program
+open Verity.Program (BitOp)
+
+abbrev Bit := Shape.axis 1
+
+def invert : Program BitOp Bit Bit :=
+  .annotate 7 (.let (.prim .nand) (.ofFn fun _ => 0) (.ret (.right Bit (.id Bit))))
+
+def twice := invert ≫ invert
+
+def share : Program BitOp Bit (.sum Bit Bit) :=
+  program x do
+    let y ← invert x
+    return (y, y)
+
+example : Program.deserialize twice.serialize = some twice :=
+  Program.deserialize_serialize twice
+```
+
+`twice` stores one definition of the annotated inverter and calls it twice. `share` calls it once and returns the same wire twice. [Definition sharing](Definitions.lean) checks the entire row, including tags and child references. A shared name alone says nothing about equality.
+
+Named wiring selects [slices](Shape.lean) of bundles. The explicit fallback `Wiring.ofFn` enumerates the output positions. Use `Wiring.rotate` for an outer rotation of an array, which needs at most two slices. The theorem `get_rotate` identifies the source at every coordinate.
+
+| Operation | Guarantee |
+| --- | --- |
+| `p ≫ q` | `graph_seq` gives ordinary composition on the underlying graphs. |
+| `p.expand rule` | `run_expand` reduces value correctness to each gate replacement. Substitution traverses stored definitions. Work and communication require separate arguments. |
+| `p.project? location src dst` | `location` selects placement tags. On success, `project_correct` gives the ordered deliveries and local outputs of each endpoint. |
+| `p.execute eval ports x` | Return the realized circuit and trace with the selected outputs in order. |
+| `p.unroll ports advice` | Recover the circuit and the partial trace on tested wires. |
+| `p.inspect` | `inspect_eq` gives the same NAND index as indexing the underlying graph. |
+| `p.serialize` | `deserialize_serialize` recovers the entire program at the expected operation family and shapes. |
+
 ## Executing and unrolling a program
 
-For a [program](Program.lean) with single-output operations, use `p.execute eval x` to obtain the circuit and trace. The initial wires carry `x`. A final optional list supplies any additional values requested along the path. Execution consumes that list exactly. For interactive replay, `executeEvents` checks the channel of each delivery and can stop at a prefix.
+The [traversal](Traversal.lean) records a call only when reached. Its results agree with first recording all boundaries on the graph and then using the [reference evaluator](Program.lean). Select `[0]` for the output of `twice` or `[]` to record calls alone. For a small interface of shape $O$, `List.ofFn O.order.name` selects every position. The output selection is external to the saved program.
 
-Use `Bool` for a bit program or `Bool ⊕ α` for flags and data of type `α`. A branch requires a flag. For example, a kernel can produce a token and a separate gate can test for the end of a sequence. Testing the token directly fails. A custom value type implements `BooleanValue` by identifying its two flags. See the [vector and token examples](../../security/Proofs/Examples/Scan.lean).
+Use `Bool` for bits or `Bool ⊕ α` for flags and other data. A branch requires a flag. Testing a token directly fails. A custom value type supplies `BooleanValue` to identify its flags.
 
-Use `p.unroll a` to recover the circuit and a partial trace without supplying an evaluator or inputs. Supply one bit per reached test. Repeated tests of one wire must agree. The partial trace assigns only the tested flags. A branch-free program needs no advice and leaves every wire unassigned.
+Unrolling takes one bit per reached test and evaluates no gates. Repeated tests of the same wire must agree. Missing and trailing bits fail. [`execute_iff`](../../security/Proofs/Structured.lean) characterizes execution by the unrolled circuit, tested values, inputs and gate equations. An unrolling alone can select an infeasible path.
 
-Both traversals use `runWith`. [Lean proves](../../security/Proofs/Unroll.lean) that reading the advice from an execution recovers the exact circuit, including calls, tests and outputs. Conversely, every agreeing trace satisfying the gate equations on the given inputs is an execution. A successful unrolling alone need not have such a completion.
+For interactive replay, the underlying evaluator also supports external input streams. `executeEvents` checks the channel of each delivery and can stop at a prefix. See the [vector and token examples](../../security/Proofs/Examples/Scan.lean).
 
 ## Looking up a call
 
@@ -21,12 +63,12 @@ A call that only permutes wires has an empty interval and can still have
 billions of outputs.
 
 On a branch-free NAND program, `p.inspect` returns the index and
-`p.calls "matmul"` selects the matching calls. Both return an error for a
+`p.calls 7` selects the matching calls. Both return an error for a
 branch. An empty family means indexing succeeded and found no matches.
 The [proofs](../../security/Proofs/Index.lean) compare the index with direct
 evaluation and gate recording.
 
-The index uses names and symbolic wires. Its gate numbers start at the first
+The index uses the program’s tags and symbolic wires. Its gate numbers start at the first
 operation. In a realized circuit, `recordAnnotations` uses numeric tags and
 the gate table includes inputs. Compare calls in the same numbering.
 `Call.reindex` maps gate positions and source wires separately so a forwarded
@@ -47,40 +89,30 @@ Full equality can visit every position. Use indexed lookups for wide calls.
 
 ## Saving a program
 
-[Program files](Serialization.lean) describe a graph before the inputs, branch decisions or evaluator are known. The caller fixes a `File.Basis Op` with a numeric ID and a lookup from arity and code to an operation. Use a new ID if the operation meanings, arities or annotation convention change.
+[`serialize`](Serialization.lean) takes a program. `Program.deserialize bytes` returns a program of the expected type or `none`. The reader validates every definition, including unused ones. Each operation family provides one `GateCodec` with an identifier, a numeric code at each arity and a proof that decoding recovers the operation. NAND uses family 0 and code 0 at arity 2. The evaluator is supplied separately.
 
-```lean
-open Verity.Program
+### Binary format, version 2
 
-def save {Op : Nat → Type} (basis : File.Basis Op) (defs : List File.Def) :
-    Option ByteArray :=
-  match File.build basis defs with
-  | some p => some (serialize p)
-  | none => none
-```
+Version 2 records shapes. Version 1 recorded widths alone. Rebuild old fixtures from their source programs with the intended shapes. The reader rejects version 1.
 
-`deserialize basis bytes` returns the checked file or `none`. Lean proves `deserialize basis (serialize p) = some p`. This recovers every definition, including shared references, wire order and annotations. The input to the writer is a numbered description. The format has no way to recover source code from arbitrary Lean functions.
+Write the version, operation family ID, definition count and definitions in order. All numbers use [`Program.number`](ProgramCode.lean). Zero is a single zero bit. For a positive integer, subtract one, write a one bit and the low bit of the difference, then encode the difference divided by two, rounding down. Fill each byte from its least significant bit. Zero-fill the last byte. A complete extra byte is invalid.
 
-Use `p.root.graph` for the linked graph. Use `p.program ports` to record calls and emit selected results in order. Pass `List.finRange p.root.outputs` for all results on a small interface or `[]` to inspect calls alone. Run `execute` or `unroll` on that same program. Fix the result selection too if it is part of a registered claim.
+Shape codes use prefix order. An axis is a zero bit followed by its length as a number. A sum starts with the bits 1, 0 and a product with 1, 1. Both continue with the left and right shape codes.
 
-### Binary format, version 1
+Definitions are numbered from zero. Every reference points backwards. The last definition is the root. Each row starts with its numeric tag.
 
-Write the version, basis ID, definition count and definitions in order. All numbers use [Program.number](ProgramCode.lean). Encode zero as a single zero bit. For a positive integer, subtract one, write a one bit and the low bit of the difference, then encode the difference divided by two, rounding down. Fill each byte from its least significant bit. Zero-fill the last byte. A complete extra byte is invalid.
-
-Definitions are numbered from zero. References must point backwards. The last definition is the root. Each row starts with its numeric tag, followed by these fields in order.
-
-| Tag | Form and fields | Meaning |
+| Tag | Fields | Interface |
 | --- | --- | --- |
-| 0 | `prim arity code` | One operation with one result. |
-| 1 | `ret inputs wires` | Select result wires from the given input width. |
-| 2 | `let body args rest` | Feed the selected inputs to body. Rest receives the original inputs followed by the results. |
-| 3 | `branch test yes no` | Test the indicated input. Both arms have identical input and output widths. |
-| 4 | `scan count carry step` | The first carry ports of the step are state on both sides. Remaining ports are grouped by iteration, in order. |
-| 5 | `annotate tag body` | Attach a numeric annotation to a definition. |
+| 0 | `prim arity code` | An axis of the given arity to an axis of length one. |
+| 1 | `ret I O wires` | Two shapes and the source of each result. |
+| 2 | `let body args rest` | For a body $A → B$, the continuation consumes $I + B$. The arguments select $A$ from $I$. |
+| 3 | `branch test yes no` | Both arms have identical input and output shapes. The test indexes the input. |
+| 4 | `scan count step` | A step $S + X → S + Y$ fixes the carry $S$. The two item bundles are indexed by iteration. |
+| 5 | `annotate tag body` | The body determines both shapes. |
 
-Each wire list (`wires` or `args`) starts with its slice count. Each slice contains `first, count, stride` and selects source $\mathit{first} + j \cdot \mathit{stride}$ for $0 \le j < \mathit{count}$. Counts inside slices must be positive. Stride zero broadcasts. The reader checks both endpoints without expanding the slice.
+Each wire list starts with its slice count. A slice contains three numbers `first, count, stride` and selects source $\mathit{first} + j \cdot \mathit{stride}$ for $0 ≤ j < \mathit{count}$. Slice counts must be positive. Stride zero broadcasts. The reader checks the bounds without expanding a slice.
 
-The [compatibility tests](../../security/Proofs/Examples/Serialization.lean) pin the bytes of a one-wire identity and a three-step scan. With basis ID 17 the identity `[.ret 1 [⟨0,1,1⟩]]` is `e9 92 24 12` in hex. A separate 33-byte example rotates 256 groups of 80 × 131072 wires. The file describes the wiring only. Execution costs and the values on those wires are separate.
+The [checked fixtures](../../security/Proofs/Examples/Serialization.lean) pin the bytes of a one-wire identity and a three-step scan. With family ID 17 the identity is `eb 92 88 44 02` in hex. A 42-byte program rotates 256 groups of 80 × 131072 wires.
 
 ## Saving a circuit
 

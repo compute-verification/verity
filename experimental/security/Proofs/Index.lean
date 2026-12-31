@@ -9,7 +9,8 @@ set_option autoImplicit false
 namespace Verity.Dataflow
 open Verity.Dataflow.Program
 open CircuitIndex (Basis Wire Unsupported)
-local infixr:25 " ⟶ " => Program Basis String
+variable {Tag : Type}
+local infixr:25 " ⟶ " => Program Basis Tag
 variable {I J O S X Y : Type}
 
 /-- Sequence the evaluations. Capture each bit once before exposing its wire. -/
@@ -68,18 +69,18 @@ private def resolve (x : I → Wire J × Bool) (base : Nat) : Wire I → Wire J 
 
 /-- Run a fragment with arbitrary names on its inputs. Later fragments
     may see both original inputs and earlier computed wires. -/
-private def Correct (l : CircuitIndex I O) (p : I ⟶ O) : Prop :=
+private def Correct (l : CircuitIndex I O Tag) (p : I ⟶ O) : Prop :=
   ∀ {J : Type} (x : I → Wire J × Bool) (t : GateInputs J),
     let r := p.run record Prod.snd x t
     let f := resolve x t.size
     (∀ i, r.1 i = (f (l.output i), evalBits p (Prod.snd ∘ x) i)) ∧
     r.2.toList = t.toList ++ l.gates.toList.map (Prod.map f f)
 
-private theorem Correct.scope {p : I ⟶ O} {l : CircuitIndex I O} (h : l.Correct p)
+private theorem Correct.scope {p : I ⟶ O} {l : CircuitIndex I O Tag} (h : l.Correct p)
     (slot : Option Nat) : (l.scope slot).Correct p := by
   cases slot <;> exact h
 
-private theorem Correct.link {p : A ⟶ B} {q : (I ⊕ B) ⟶ O} {l : CircuitIndex A B} {r : CircuitIndex (I ⊕ B) O}
+private theorem Correct.link {p : A ⟶ B} {q : (I ⊕ B) ⟶ O} {l : CircuitIndex A B Tag} {r : CircuitIndex (I ⊕ B) O Tag}
     (hp : l.Correct p) (hq : r.Correct q) (args : A → I) (slot : Nat) :
     (l.link args slot r).Correct (.let p args q) := by
   intro J x t
@@ -119,7 +120,7 @@ private theorem Correct.link {p : A ⟶ B} {q : (I ⊕ B) ⟶ O} {l : CircuitInd
 
 /-- The input of a scan's tail contains the first result. Following
     a forwarded carry backward in the index must reach that same wire. -/
-private theorem Correct.scan {p : (S ⊕ X) ⟶ (S ⊕ Y)} {l : CircuitIndex (S ⊕ X) (S ⊕ Y)}
+private theorem Correct.scan {p : (S ⊕ X) ⟶ (S ⊕ Y)} {l : CircuitIndex (S ⊕ X) (S ⊕ Y) Tag}
     (hp : l.Correct p) (n : Nat) : (l.scan n).Correct (.scan n p) := by
   induction n with
   | zero =>
@@ -198,14 +199,16 @@ private theorem Correct.scan {p : (S ⊕ X) ⟶ (S ⊕ Y)} {l : CircuitIndex (S 
       dsimp only [Function.comp, Family.copies, Prod.map]
       rw [next, next]
 
-private theorem scope_count (l : CircuitIndex I O) (slot : Option Nat) :
+private theorem scope_count (l : CircuitIndex I O Tag) (slot : Option Nat) :
     (l.scope slot).calls.count = l.calls.count := by
   cases slot <;> rfl
 
-private theorem fromIndex (select : String → Bool) (slot : Option Nat)
-    (p : I ⟶ O) (a : Orders p) {l : CircuitIndex I O}
+variable [BEq Tag]
+
+private theorem fromIndex (select : Tag → Bool) (slot : Option Nat)
+    (p : I ⟶ O) (a : Orders p) {l : CircuitIndex I O Tag}
     (h : indexBody select slot p a = .ok l) :
-    l.Correct p ∧ ∀ name : String, select = (· == name) → l.calls.count = p.count name := by
+    l.Correct p ∧ ∀ name : Tag, select = (· == name) → l.calls.count = p.count name := by
   induction p generalizing slot with
   | prim g =>
     cases g with
@@ -224,7 +227,7 @@ private theorem fromIndex (select : String → Bool) (slot : Option Nat)
     intro J x t
     exact ⟨fun _ => rfl, (List.append_nil _).symm⟩
   | «let» p args rest first next =>
-    rw [indexBody] at h
+    rw [indexBody,CircuitIndex.bind] at h
     cases hp : indexBody select none p a.1 <;> rw [hp] at h
     · contradiction
     cases hq : indexBody select (some (slot.getD 0 + 1)) rest a.2 <;> rw [hq] at h
@@ -244,7 +247,7 @@ private theorem fromIndex (select : String → Bool) (slot : Option Nat)
     rw [scope_count, (scan_count _ _).2, count tag eq]
     rfl
   | annotate name body ih =>
-    rw [indexBody] at h
+    rw [indexBody,CircuitIndex.annotate] at h
     cases hb : indexBody select (some 0) body a.2.2 <;> rw [hb] at h
     · contradiction
     obtain ⟨ok, cnt⟩ := ih _ _ hb
@@ -257,10 +260,12 @@ private theorem fromIndex (select : String → Bool) (slot : Option Nat)
 
 end CircuitIndex
 
+variable [BEq Tag]
+
 /-- Every successful static index describes precisely the gates observed
     during direct evaluation, and points to the resulting output bits. -/
-theorem Program.inspect_correct (p : I ⟶ O) (select : String → Bool) (a : Orders p)
-    {l : CircuitIndex I O} (h : inspect p select a = .ok l) (x : I → Bool) :
+theorem Program.inspect_correct (p : I ⟶ O) (select : Tag → Bool) (a : Orders p)
+    {l : CircuitIndex I O Tag} (h : inspect p select a = .ok l) (x : I → Bool) :
     (recordGates p x).2.toList = List.ofFn l.gates.get ∧
     ∀ i, (recordGates p x).1 i = (l.output i, evalBits p x i) := by
   obtain ⟨out, log⟩ := (CircuitIndex.fromIndex select none p a h).1 (fun i => (Sum.inl i, x i)) #[]
@@ -273,15 +278,15 @@ theorem Program.inspect_correct (p : I ⟶ O) (select : String → Bool) (a : Or
 
 /-- A query by natural number agrees with direct recording, including
     out-of-range indices. No enumeration is needed to answer it. -/
-theorem Program.gate_correct (p : I ⟶ O) (select : String → Bool) (a : Orders p)
-    {l : CircuitIndex I O} (h : inspect p select a = .ok l) (x : I → Bool) (i : Nat) :
+theorem Program.gate_correct (p : I ⟶ O) (select : Tag → Bool) (a : Orders p)
+    {l : CircuitIndex I O Tag} (h : inspect p select a = .ok l) (x : I → Bool) (i : Nat) :
     l.gates.get? i = (recordGates p x).2[i]? := by
   rw [← Array.getElem?_toList, (inspect_correct p select a h x).1, List.getElem?_ofFn]
   rfl
 
 /-- The query index counts exactly the selected static calls. -/
-theorem Program.calls_count (p : I ⟶ O) (name : String) (a : Orders p)
-    {cs : Family (Call String (Wire I))} (h : calls p name a = .ok cs) : cs.count = p.count name := by
+theorem Program.calls_count (p : I ⟶ O) (name : Tag) (a : Orders p)
+    {cs : Family (Call Tag (Wire I))} (h : calls p name a = .ok cs) : cs.count = p.count name := by
   unfold calls at h
   cases eq : inspect p (· == name) a <;> rw [eq] at h
   · contradiction

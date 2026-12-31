@@ -11,15 +11,13 @@ namespace Verity.Dataflow
 open Lean
 namespace Named
 
-private abbrev Names := List (Name × Term)
-
+private abbrev Names := List (Name × List Bool)
 private def fields (t : Term) : MacroM (List Term) := do
   match t with
   | `(($x, $xs,*)) => return x :: xs.getElems.toList
   | _ => return [t]
 
--- Give each bundle a map into the current context. No port is enumerated.
-private def bindNames (ctx : Names) (pat : Term) (into : Term) : MacroM Names := do
+private def bindNames (ctx : Names) (pat : Term) (into : List Bool) : MacroM Names := do
   let mut env := ctx
   let mut rest := into
   let xs ← fields pat
@@ -27,26 +25,32 @@ private def bindNames (ctx : Names) (pat : Term) (into : Term) : MacroM Names :=
     unless x.raw.isIdent do Macro.throwErrorAt x "expected a bundle name"
     let n := x.raw.getId
     if (env.lookup n).isSome then Macro.throwErrorAt x "duplicate bundle name"
-    let f ← if i+1 == xs.length then pure rest else `($rest ∘ Sum.inl)
-    env := (n,f) :: env
-    rest ← `($rest ∘ Sum.inr)
+    let path := if i+1 == xs.length then rest else rest ++ [false]
+    env := (n,path) :: env
+    rest := rest ++ [true]
   return env
 
-private def resolve (ctx : Names) (t : Term) : MacroM Term := do
+private def inject : List Bool → MacroM Term
+  | [] => `(id)
+  | false::p => do `(Sum.inl ∘ $(← inject p))
+  | true::p => do `(Sum.inr ∘ $(← inject p))
+
+private def resolve (select : List Bool → MacroM Term) (pair : Term) (ctx : Names) (t : Term) : MacroM Term := do
   let fs ← (← fields t).mapM fun (x : Term) => do
     unless x.raw.isIdent do Macro.throwErrorAt x "expected a bundle name"
     let some f := ctx.lookup x.raw.getId | Macro.throwErrorAt x "unknown bundle"
-    return f
+    select f
   let last :: rest := fs.reverse | Macro.throwErrorAt t "expected a nonempty bundle"
-  rest.foldlM (fun r l => `(Sum.elim $l $r)) last
+  rest.foldlM (fun r l => `($pair $l $r)) last
 
-private def expand (ctx : Names) : List (TSyntax `doElem) → MacroM Term
+private def expand (select : List Bool → MacroM Term) (pair bind ret : Term)
+    (ctx : Names) : List (TSyntax `doElem) → MacroM Term
   | [] => Macro.throwError "expected a final return"
   | st :: tail => do
     match st with
     | `(doElem| return $out:term) =>
       unless tail.isEmpty do Macro.throwErrorAt st "return must be last"
-      `(Program.ret $(← resolve ctx out))
+      `($ret $(← resolve select pair ctx out))
     | _ =>
       let (pat, call) ← match st with
         | `(doElem| let $x:ident ← $p:term) => pure ((⟨x.raw⟩ : Term),p)
@@ -55,16 +59,22 @@ private def expand (ctx : Names) : List (TSyntax `doElem) → MacroM Term
       let `($f $xs*) := call | Macro.throwErrorAt call "expected a trailing input bundle"
       let some args := xs.back? | Macro.throwErrorAt call "missing input bundle"
       let callee ← if xs.size == 1 then pure f else `($f $(xs.pop)*)
-      let refs ← resolve ctx args
-      let old ← ctx.mapM fun (n,g) => do return (n, ← `(Sum.inl ∘ $g))
-      let next ← bindNames old pat (← `(Sum.inr))
-      `(Program.let $callee $refs $(← expand next tail))
+      let refs ← resolve select pair ctx args
+      let old := ctx.map fun (n,g) => (n,false::g)
+      let next ← bindNames old pat [true]
+      `($bind $callee $refs $(← expand select pair bind ret next tail))
 
-scoped macro "program " inputs:term:arg " do " steps:doSeq : term => do
-  let ctx ← bindNames [] inputs (← `(id))
+/-- Parse one sequence of named wires. Only the terms used to select
+    and combine bundles differ for ordinary and compact wiring. -/
+def programTerm (select : List Bool → MacroM Term) (pair bind ret inputs : Term)
+    (steps : TSyntax ``Lean.Parser.Term.doSeq) : MacroM Term := do
+  let ctx ← bindNames [] inputs []
   let seq := steps.raw
   let items := if seq.getKind == ``Lean.Parser.Term.doSeqBracketed then seq[1] else seq[0]
-  expand ctx (items.getArgs.toList.map fun i => ⟨i[0]⟩)
+  expand select pair bind ret ctx (items.getArgs.toList.map fun i => ⟨i[0]⟩)
+
+scoped macro "program " inputs:term:arg " do " steps:doSeq : term => do
+  programTerm inject (← `(Sum.elim)) (← `(Program.let)) (← `(Program.ret)) inputs steps
 
 end Named
 end Verity.Dataflow
