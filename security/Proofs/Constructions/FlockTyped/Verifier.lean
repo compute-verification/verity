@@ -1,9 +1,8 @@
 module
 
-public import constructions.FlockTyped.MaskedConversation
 public import constructions.FlockTyped.PlainSession
 public import constructions.FlockTyped.RingSwitchTables
-public import Proofs.Constructions.FlockTyped.MessageCodecs
+public import Proofs.Constructions.FlockTyped.OpeningFormat
 public import Proofs.Constructions.FlockTyped.MaskedParameters
 public import Proofs.Constructions.FlockTyped.Parameters
 
