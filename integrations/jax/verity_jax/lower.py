@@ -8,14 +8,12 @@ from math import prod
 
 import numpy as np
 from jax.extend.core import Literal
-from verity_program import frontend
-from verity_program.frontend import Array, Wire, array, build, gate, here, join, scan_with, size
+from verity_program.frontend import Array, Wire, array, build, gate, here, join, named, scan_with
 from verity_program.gates import number, scalars
-from verity_program.places import MEMORY, Places
+from verity_program.views import align, array_of, beside, copy, flip, reshape, solid, whole, wires
 
 from .structure import matrix
 
-LISTED = 64  # a view of at most this many pieces is written as a list
 
 
 def program(graph):
@@ -23,7 +21,7 @@ def program(graph):
     g = graph.jaxpr
     if g.effects or g.constvars:
         raise NotImplementedError("effects and captured arrays require explicit inputs")
-    family = scalars([])
+    family = scalars()
 
     def main(x):
         made = emit(graph, [whole(a.wires) for a in split(x, g.invars)])
@@ -38,124 +36,10 @@ def checked(v):
     return v.aval.size
 
 
-def named(tag, f):
-    tags = frontend.MODULE.family.tags
-    if tag not in tags:
-        tags.append(tag)
-    return frontend.named(tag)(f)
-
-
 def split(x, like):
     """One array for each variable."""
     ends = np.cumsum([0, *(v.aval.size for v in like)]).tolist()
     return [x[a:b] for a, b in zip(ends, ends[1:])]
-
-
-# Views. A value is a view of one contiguous run of wires.
-def whole(wires, shape=None):
-    p = Places(wires.runs)
-    return p if shape is None else p.reshape(shape)
-
-
-def copy(wires):
-    """The same wires in a contiguous run. It has no gates."""
-    if len(wires.runs) == 1 and len(wires.runs[0]) == 3 and (wires.runs[0][2] == 1 or wires.runs[0][1] == 1):
-        return wires
-    n = size(frontend.shape(Array(frontend.total(wires.runs), 1, wires)))
-    d, out = frontend.MODULE.define(lambda x: x, array(n))
-    return here().bind(d, (wires,), out).wires
-
-
-def slices(first, axes):
-    """A regular view: at most two axes, as (length, stride), outer first."""
-    (k, e), (n, d) = ((1, 0), (1, 1), *axes)[-2:]
-    return ((first, n, d),) if k == 1 else ((first, n, d, k, e),)
-
-
-def wires(p):
-    """The entries in order, as wires. A view that is not regular is made by loops with no gates in them."""
-    (base, room, _), = p.list
-    first = p.view.__array_interface__["data"][0] - MEMORY.__array_interface__["data"][0]
-    axes = []
-    for n, d in zip(p.view.shape, p.view.strides):
-        if n > 1:
-            if axes and axes[-1][1] == n * d:
-                axes[-1] = axes[-1][0] * n, d
-            else:
-                axes.append((n, d))
-    return regular(base + first, room - first, axes)
-
-
-def regular(first, room, axes):
-    outer = axes[:-2]
-    if prod(n for n, _ in outer) <= LISTED:
-        return Wire(here(), frontend.merge(r for at in np.ndindex(*(n for n, _ in outer)) for r in slices(
-            first + sum(i * d for i, (_, d) in zip(at, outer)), axes[-2:])))
-    memory = sorted((a for a in axes if a[1]), key=lambda a: -a[1])
-    used = prod(n for n, _ in memory)
-    if any(d != prod(n for n, _ in memory[i + 1:]) for i, (_, d) in enumerate(memory)):  # it skips entries: drop them
-        kept = []
-        for n, d in memory:
-            if kept and kept[-1][1] == n * d:
-                kept[-1] = kept[-1][0] * n, d
-            else:
-                kept.append((n, d))
-        assert len(kept) <= 2, "a sparse view of a sparse view"
-        first = copy(Wire(here(), slices(first, kept))).runs[0][0]
-        at = {a: prod(n for n, _ in memory[i + 1:]) for i, a in enumerate(memory)}
-        axes = [(n, at[n, d] if d else 0) for n, d in axes]
-    (n, d), *rest = axes
-    if d and used > n * d:  # bring this axis to the front, so each of its entries is one block
-        before = used // (n * d)
-        first = copy(Wire(here(), slices(first, [(n * d, 1), (before, n * d)]))).runs[0][0]
-        rest = [(m, e // (n * d) if e >= n * d else e * before) for m, e in rest]
-    given, block = Wire(here(), ((first, used, 1),)), used // n if d else used
-
-    def one(shared, _, item):
-        x = item if d else shared
-        return (), Array(prod(m for m, _ in rest), 1, regular(x.wires.runs[0][0], block, rest))
-    nothing = Wire(here(), ())
-    if d:
-        return scan_with(one, (), (), Array(n, array(block), given))[1].wires
-    return scan_with(one, Array(block, 1, given), (), Array(n, ("record", tuple, ()), nothing))[1].wires
-
-
-def solid(p):
-    """The value in a contiguous run of its own order."""
-    return whole(copy(wires(p)), p.shape)
-
-
-def reshape(p, shape):
-    try:
-        return p.seen(np.reshape(p.view, shape, copy=False))
-    except ValueError:
-        return solid(p).reshape(shape)
-
-
-def array_of(p):
-    return Array(p.size, 1, wires(p))
-
-
-def beside(parts, n):
-    """Items made of one block from each part: n items of the parts' widths in turn."""
-    widths = [frontend.total(p.runs) // n for p in parts]
-    if n * len(parts) <= LISTED:
-        return Array(n, array(sum(widths)), join([Wire(p.scope, frontend.cut(p.runs, i * w, (i + 1) * w))
-                                                   for i in range(n) for p, w in zip(parts, widths)]))
-    # Pairing is a transpose of the parts one after another.
-    if len(set(widths)) == 1 and widths[0] == 1:
-        x = whole(copy(join(parts)), (len(parts), n))
-    else:
-        x = whole(copy(join([wires(whole(copy(p), (n, w)).transpose((1, 0))) for p, w in zip(parts, widths)])),
-                  (sum(widths), n))
-    return Array(n, array(sum(widths)), wires(x.transpose((1, 0))))
-
-
-def flip(p):
-    if p.shape[0] > 65536:
-        raise NotImplementedError("too many reverse scan segments")
-    p = solid(p)
-    return whole(copy(join([wires(p[i]) for i in reversed(range(p.shape[0]))])), p.shape)
 
 
 # Arithmetic.
@@ -166,7 +50,7 @@ def each(tag, f, shape, *args):
     given = [wires(p.reshape(()) if one else align(p, shape)) for p, one in zip(args, lone)]
     if n == 1 or all(lone):
         assert n == 1
-        return whole(named(tag, lambda *a: f(*(x[0] for x in a)))(*(Array(1, 1, w) for w in given)), shape)
+        return whole(named(tag)(lambda *a: f(*(x[0] for x in a)))(*(Array(1, 1, w) for w in given)), shape)
 
     def body(*a):
         shared = join([x.wires for x, one in zip(a, lone) if one])
@@ -176,11 +60,7 @@ def each(tag, f, shape, *args):
             return (), f(*(next(shared) if one else next(x) for one in lone))
         many = [x.wires for x, one in zip(a, lone) if not one]
         return scan_with(item, Array(sum(lone), 1, shared), (), beside(many, n))[1]
-    return whole(named(tag, body)(*(Array(1 if one else n, 1, w) for w, one in zip(given, lone))).wires, shape)
-
-
-def align(p, shape):
-    return p.seen(np.broadcast_to(p.view, shape))
+    return whole(named(tag)(body)(*(Array(1 if one else n, 1, w) for w, one in zip(given, lone))).wires, shape)
 
 
 def fold(f, start, items):
@@ -206,7 +86,7 @@ def product(copies, m, k, n, left, right):
         if copies == 1:
             return rows(x, y)
         return scan_with(lambda _, __, xy: ((), rows(xy[:m * k], xy[m * k:])), (), (), beside([x.wires, y.wires], copies))[1]
-    return whole(named("matmul", body)(array_of(left), array_of(right)).wires)
+    return whole(named("matmul")(body)(array_of(left), array_of(right)).wires)
 
 
 def lookup(table, ids, updates=None):
@@ -235,7 +115,7 @@ def lookup(table, ids, updates=None):
             return scan_with(write, beside([ids.wires, updates[0].wires], tokens), (), table)[1]
         return scan_with(read, table, (), Array(tokens, array(1), ids.wires))[1]
     given = [array_of(p) for p in ([table, ids] if updates is None else [table, ids, updates])]
-    return whole(named("gather" if updates is None else "scatter_add", body)(*given).wires)
+    return whole(named("gather" if updates is None else "scatter_add")(body)(*given).wires)
 
 
 def count(n):
@@ -258,7 +138,7 @@ def argmax(x):
             return (gate("select", ahead, y[0], best), gate("select", ahead, i, at), gate("add", i, one)), ()
         start = x[0], gate("const", param=0), gate("const", param=1)
         return (), scan_with(look, gate("const", param=1), start, Array(v - 1, array(1), x[1:].wires))[0][1]
-    return whole(named("argmax", lambda x: scan_with(row, (), (), Array(x.count // v, array(v), x.wires))[1])(
+    return whole(named("argmax")(lambda x: scan_with(row, (), (), Array(x.count // v, array(v), x.wires))[1])(
         array_of(x)).wires)
 
 
@@ -270,7 +150,7 @@ def reduce(tag, f, start, x, axes):
     def body(x):
         return scan_with(lambda _, __, row: ((), fold(lambda a, y: f(a, y[0]), number(start), Array(k, array(1), row.wires))),
                          (), (), Array(n, array(k), x.wires))[1]
-    return whole(named(tag, body)(array_of(x.transpose((*kept, *axes)))).wires)
+    return whole(named(tag)(body)(array_of(x.transpose((*kept, *axes)))).wires)
 
 
 def concatenate(parts, axis):
@@ -284,6 +164,7 @@ def concatenate(parts, axis):
 ENTRYWISE = {  # the call's name and its formula
     "neg": ("neg", lambda x: gate("fneg", x)),
     "max": ("max", lambda x, y: gate("fmax", x, y)),
+    "min": ("min", lambda x, y: gate("select", gate("flt", y, x), y, x)),
     "add": ("add", lambda x, y: gate("fadd", x, y)),
     "add_any": ("add", lambda x, y: gate("fadd", x, y)),
     "sub": ("sub", lambda x, y: gate("fsub", x, y)),
@@ -297,10 +178,12 @@ ENTRYWISE = {  # the call's name and its formula
     "gt": ("compare", lambda x, y: gate("flt", y, x)),
     "lt": ("compare", lambda x, y: gate("flt", x, y)),
 }
-POWERS = {
-    2: lambda x: gate("fmul", x, x),
-    3: lambda x: gate("fmul", gate("fmul", x, x), x),
-}
+def power(x, y):
+    """x to a positive whole power, multiplying from the left: x * x * ... * x."""
+    out = x
+    for _ in range(y - 1):
+        out = gate("fmul", out, x)
+    return out
 
 
 def emit(graph, args):
@@ -402,6 +285,13 @@ def operation(e, xs):
         return align(count(shape[axis]).reshape([-1 if i == axis else 1 for i in range(len(shape))]), shape)
     if op == "add" and ints:
         return each("count", lambda x, y: gate("add", x, y), shape, *xs)
+    if op in ("and", "or", "not") and all(t == np.bool_ for t in types):
+        no, yes = whole(gate("flag", param=0)), whole(gate("flag", param=1))
+        rule = {"and": lambda a, b, n, y: gate("select", a, b, n), "or": lambda a, b, n, y: gate("select", a, y, b),
+                "not": lambda a, n, y: gate("select", a, n, y)}[op]
+        return each("logic", rule, shape, *xs, no, yes)
+    if op == "lt" and ints:
+        return each("compare", lambda x, y: gate("lt", x, y), shape, *xs)
     if op in ("le", "eq") and ints:
         return each("compare", lambda x, y: gate(op, x, y), shape, *xs)
     if op == "convert_element_type" and types == [np.bool_] and out.dtype == np.float32:
@@ -425,10 +315,28 @@ def operation(e, xs):
         return reduce("sum", lambda a, x: gate("fadd", a, x), 0.0, xs[0], p["axes"])
     if op == "reduce_max":
         return reduce("max", lambda a, x: gate("fmax", a, x), -float("inf"), xs[0], p["axes"])
-    if op == "integer_pow" and p["y"] in POWERS:
-        return each("pow", POWERS[p["y"]], shape, *xs)
-    if op == "integer_pow" and p["y"] == -2:
-        return each("pow", lambda x, one: gate("fdiv", one, gate("fmul", x, x)), shape, xs[0], whole(number(1.0)))
+    if op == "integer_pow" and p["y"] > 0:
+        return each("pow", lambda x: power(x, p["y"]), shape, *xs)
+    if op == "integer_pow" and p["y"] < 0:
+        return each("pow", lambda x, one: gate("fdiv", one, power(x, -p["y"])), shape, xs[0], whole(number(1.0)))
+    if op in ("eq", "ne") and floats:
+        no, yes = whole(gate("flag", param=0)), whole(gate("flag", param=1))
+        a, b = (no, yes) if op == "eq" else (yes, no)
+
+        def same(x, y, a, b):
+            return gate("select", gate("flt", x, y), a, gate("select", gate("flt", y, x), a, b))
+        return each("compare", same, shape, *xs, a, b)
+    if op in ("ge", "le") and floats:
+        a, b = (0, 1) if op == "ge" else (1, 0)
+        return each("compare", lambda *x: gate("select", gate("flt", x[a], x[b]), x[2], x[3]), shape, *xs,
+                    whole(gate("flag", param=0)), whole(gate("flag", param=1)))
+    if op == "abs":
+        return each("abs", lambda x, zero: gate("select", gate("flt", x, zero), gate("fneg", x), x), shape, xs[0],
+                    whole(number(0.0)))
+    if op == "sign":
+        return each("sign", lambda x, zero, one, minus: gate("select", gate("flt", zero, x), one,
+                                                               gate("select", gate("flt", x, zero), minus, x)),
+                    shape, xs[0], whole(number(0.0)), whole(number(1.0)), whole(number(-1.0)))
     if op in ENTRYWISE:
         return each(*ENTRYWISE[op], shape, *xs)
     raise NotImplementedError(f"unsupported JAX operation {op}")

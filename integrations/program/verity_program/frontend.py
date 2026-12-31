@@ -203,6 +203,12 @@ class Family:
     def code(self, op, param):
         return self.gates.index(op) + len(self.gates) * param
 
+    def tag(self, name):
+        """The number of a name. A new one is added at the end."""
+        if name not in self.tags:
+            self.tags.append(name)
+        return self.tags.index(name)
+
 
 class Scope:
     def __init__(self, interface, wires):
@@ -264,7 +270,7 @@ def named(name):
         @functools.wraps(f)
         def call(*args):
             d, out = MODULE.define(f, *map(shape, args))
-            return here().bind(MODULE.intern("annotate", MODULE.family.tags.index(name), d), args, out)
+            return here().bind(MODULE.intern("annotate", MODULE.family.tag(name), d), args, out)
         return call
     return wrap
 

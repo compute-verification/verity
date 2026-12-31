@@ -29,9 +29,9 @@ def run(fn, *args):
     expected = [int(w) for w in words(fn(*args))]
     with tempfile.TemporaryDirectory() as d:
         Path(d, "p").write_bytes(write(family, defs))
-        Path(d, "x").write_text(json.dumps(words(args)))
+        Path(d, "x").write_text(json.dumps([words(args)]))
         p = subprocess.run(
-            [RUNNER, d + "/p", d + "/x", str(len(expected))],
+            [RUNNER, "words", d + "/p", d + "/x", str(len(expected))],
             capture_output=True,
             text=True,
         )

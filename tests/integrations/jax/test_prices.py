@@ -32,7 +32,7 @@ class Prices(unittest.TestCase):
                 if hasattr(x, "evaluate") and hasattr(x, "id"):
                     library[x.id] = x
         for op, (name, price) in PRICES.items():
-            if name:
+            if name and name != op:
                 with self.subTest(op=op):
                     self.assertEqual(gates(library[name]), price)
 

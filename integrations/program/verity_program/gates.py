@@ -12,14 +12,16 @@ FLOATS = ["fconst", "fadd", "fsub", "fmul", "fdiv", "fsqrt", "fexp", "fneg", "fm
 ROOM = 32  # codes set aside for each parameter's worth of FLOATS
 
 # Two-input Boolean gates in the shared library's circuit for each gate, by that circuit's name. `tests/integrations/jax`
-# counts them again. Gates not listed only steer the program, and have no price yet.
+# counts them again. A strict count comparison costs as I32Le. Gates not listed only steer the program, and have no price
+# yet.
 PRICES = {
     "fadd": ("F32Add_v1", 2322), "fsub": ("F32Sub_v1", 2236), "fmul": ("F32Mul_v1", 7190), "fdiv": ("F32Div_v1", 8361),
     "fsqrt": ("F32Sqrt_v1", 2826), "fexp": ("F32ExpRn_v1", 51437), "flog": ("F32LogRn_v1", 30671),
     "ftanh": ("F32TanhRn_v1", 60564), "fneg": ("F32Neg_v1", 1), "fmax": ("F32MaxRef_v1", 584), "flt": ("F32GtStrict_v1", 539),
     "ffma": ("F32Fma_v1", 12615), "select": ("SelectF32_v1", 96), "add": ("I32Add_v1", 184), "eq": ("I32Eq_v1", 95),
-    "le": ("I32Le_v1", 158), "to16": ("F32ToBf16Rn_v1", 173), "to32": ("Bf16ToF32_v1", 0), "const": (None, 0),
-    "fconst": (None, 0), "flag": (None, 0)}
+    "le": ("I32Le_v1", 158), "lt": ("I32Le_v1", 158), "to16": ("F32ToBf16Rn_v1", 173), "to32": ("Bf16ToF32_v1", 0), "const": (None, 0), "zero": (None, 0), "one": (None, 0),
+    "fconst": (None, 0), "flag": (None, 0),
+    "and": ("and", 1), "xor": ("xor", 1), "not": ("not", 1)}
 
 
 @dataclasses.dataclass
@@ -30,11 +32,23 @@ class Scalars(Family):
             return 2 * (FLOATS.index(op) + ROOM * param) + 1
         return 2 * (CONTROL.index(op) + len(CONTROL) * param)
 
-    def name(self, code):
-        return FLOATS[code // 2 % ROOM] if code % 2 else CONTROL[code // 2 % len(CONTROL)]
+    def work(self, inputs, code):
+        """The gate's name, and how many it counts as."""
+        return FLOATS[code // 2 % ROOM] if code % 2 else CONTROL[code // 2 % len(CONTROL)], 1
 
 
-def scalars(tags):
+class Bits(Family):
+    """Gates on single bits. `Bits.lean` holds the same table. An AND or XOR of n bits counts as n - 1."""
+    def work(self, inputs, code):
+        name = self.gates[code]
+        return name, inputs - 1 if name in ("and", "xor") else 1
+
+
+def bits():
+    return Bits(1004, ["zero", "one", "not", "and", "xor"], [])
+
+
+def scalars(tags=()):
     return Scalars(1003, FLOATS, list(tags))
 
 

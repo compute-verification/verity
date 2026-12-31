@@ -16,7 +16,8 @@ def measure(family, defs):
                 old, sums = c.get(tag, (0, Counter()))
                 c[tag] = old + runs * times, sums + Counter({op: n * times for op, n in inside.items()})
         if form == "prim":
-            g[family.name(f[1])] = 1
+            op, n = family.work(*f)
+            g[op] = n
         elif form == "let":
             also(f[0]), also(f[2])
         elif form == "annotate":
