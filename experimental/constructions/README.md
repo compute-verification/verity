@@ -27,7 +27,7 @@ word arithmetic. The graph remains available for wire inspection and direct inte
 For slots `[1,1,0]`, the first two calls use the same key and encoding wires. All three calls
 have separate challenge wires. A write or rekey starts a new snapshot. The protocol still
 chooses when to ask for an address and when to release the challenge. The example compares
-the recorded calls from execution and unrolling. A call count alone gives no lower bound
+the static call index with execution and unrolling. A call count alone gives no lower bound
 on another implementation's work or memory traffic.
 
 ## Forced matrix multiplication

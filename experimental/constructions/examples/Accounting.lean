@@ -4,11 +4,10 @@ public import constructions.ForcedReads.Respond
 public import constructions.ForcedReads.Snapshot
 public import constructions.PearlPlus.Masked
 public import constructions.PearlPlus.MatrixWords
-public import security.Proofs.Examples.Boolean
+public import verity.circuits.Index
 meta import constructions.ForcedReads.Respond
 meta import constructions.PearlPlus.Masked
-meta import security.Proofs.Examples.Boolean
-meta import verity.circuits.Program
+meta import verity.circuits.Index
 
 /-! Two local programs and the values the existing protocol checks use. -/
 @[expose] public section
@@ -111,30 +110,42 @@ theorem readAndMultiply_eq (C : ForcedReads.Codec Key (Matrix UInt16 k n) Enc)
 end Product
 
 namespace Read
-open Verity (Instruction GatesOnly)
+open scoped Verity.Dataflow.Named
 open ForcedReads Snapshot
 variable {n m : Nat}
-local infixr:25 " ⟶ " => Typed (Instruction Verity.Binary.Op GatesOnly) Nat
+local infixr:25 " ⟶ " => Typed CircuitIndex.Basis String
 
-def eval : ∀ {I O}, Instruction Verity.Binary.Op GatesOnly I O → (I → Bool) → O → Bool
-  | _, _, .action op, x => fun _ => Verity.Binary.eval op x
+def eval : ∀ {I O}, CircuitIndex.Basis I O → (I → Bool) → O → Bool
+  | _, _, .action op, x => fun _ => Verity.Program.BitOp.eval op x
   | _, _, .compute f, _ => nomatch f
 
+def nand : (Bool × Bool) ⟶ Bool :=
+  Program.rewire (.prim (.action .nand)) fun i => if i == 0 then .inl () else .inr ()
+
 def add : (Bool × Bool) ⟶ Bool :=
-  Program.rewire (.prim (.action .add)) fun i => if i == 0 then .inl () else .inr ()
+  program (x, y) do
+    let t ← nand (x, y)
+    let u ← nand (x, t)
+    let v ← nand (t, y)
+    let z ← nand (u, v)
+    return z
+
+theorem add_eq (x y : Bool) :
+    add.run (m := Id) eval id (encode (x,y)) = encode (x ^^ y) := by
+  cases x <;> cases y <;> rfl
 
 def codec : Codec Bool Bool Bool :=
   ⟨xor, xor, by decide, by decide⟩
 
 def batch (a : Fin m → Fin n) :
     ((Fin n → Bool × Bool) × (Fin m → Bool)) ⟶ (Fin m → Bool × Bool) :=
-  reads a (.annotate 0 (respond add add))
+  reads a (.annotate "read" (respond add add))
 
 theorem batch_eq (a : Fin m → Fin n) (state : Fin n → Bool × Bool) (s : Fin m → Bool) :
     (batch a).run (m := Id) eval id (encode (state,s)) =
       encode (fun i => codec.respond xor (state (a i)).1 (state (a i)).2 (s i)) := by
   apply reads_eq eval codec xor
-  exact respond_eq eval codec xor add add (fun _ _ => rfl) (fun _ _ => rfl)
+  exact respond_eq eval codec xor add add add_eq add_eq
 
 /-- Given the snapshot parser and verdict, every observed digest agrees
     with the second output of the program at the same occurrence. -/
@@ -151,15 +162,30 @@ theorem checked {d : Nat} {key : Bool} {x : Verity.Transfer.Reads.Draw n m}
 -- Inputs 0..3 are the two (key, encoding) pairs. Inputs 4..6 are challenges.
 #guard Id.run do
   let a : Fin 3 → Fin 2 := fun i => #v[1,1,0][i]
-  let body := Verity.Program.recordAnnotations id (batch a)
-  let p : Verity.Program Verity.Binary.Op 7 := .let body Numbering.index (.ret Fin.elim0)
-  let some h := Verity.Program.closed Verity.Binary.eval p (fun i => i.val % 2 == 0) [] | return false
-  let some (d,[]) := Verity.Program.Unroll.read p [] | return false
+  let .ok index := (batch a).inspect | return false
+  let wire : CircuitIndex.Wire (Wires ((Fin 2 → Bool × Bool) × (Fin 3 → Bool))) → Nat :=
+    Sum.elim (fun i => (Numbering.index i).val) (7 + ·)
+  let expected : List Verity.Call := index.calls.toList.map fun c =>
+    ⟨0,c.path,7+c.start,7+c.stop,c.inputs.map wire,c.outputs.map wire⟩
+  let body := Verity.Program.recordAnnotations (fun _ => 0) (batch a)
+  let p : Verity.Program Verity.Program.BitOp 7 := .let body Numbering.index (.ret Fin.elim0)
+  let some c := p.execute Verity.Program.BitOp.eval (fun i => i.val % 2 == 0) | return false
+  let some ⟨d,_⟩ := p.unroll [] | return false
   let [u,v,w] := d.calls | return false
-  return d.calls == h.2.circuit.calls && d.unitWork == 6 &&
-    h.2.trace.drop 7 == [true,true,true,false,true,true] &&
+  let values := List.ofFn c.trace
+  return index.tiles && d.calls == expected && c.circuit.calls == expected &&
+    d.unitWork == index.gates.count && d.unitWork == 24 &&
     u.inputs.toList == [2,3,4] && v.inputs.toList == [2,3,5] && w.inputs.toList == [0,1,6] &&
-    u.outputs.toList == [7,8] && v.outputs.toList == [9,10] && w.outputs.toList == [11,12]
+    (d.calls.flatMap fun call => call.outputs.toList).mapM (fun i => values[i]?) ==
+      some [true,true,true,false,true,true]
+
+-- Inspect one occurrence without running or expanding the scan.
+#guard Id.run do
+  let p := batch (fun _ : Fin 1000000 => (0 : Fin 1))
+  let .ok calls := p.calls "read" | return false
+  let some last := calls.get? 999999 | return false
+  let some (.inl (.inr (i,_))) := last.inputs.get? 2 | return false
+  return calls.count == 1000000 && last.start == 8 * 999999 && i.val == 999999
 
 end Read
 end Constructions.Examples.Accounting
