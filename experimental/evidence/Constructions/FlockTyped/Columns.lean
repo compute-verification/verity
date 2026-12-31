@@ -1,5 +1,5 @@
 import evidence.Constructions.FlockTyped.Arithmetic
-import constructions.FlockTyped.Polynomial
+import constructions.FlockTyped.InnerProgram
 import constructions.FlockTyped.MaskedCompile
 import Proofs.Constructions.FlockTyped.Example.Draws
 
@@ -50,3 +50,12 @@ def main : IO Unit := do
         throw (IO.userError "masked equation disagrees")
       unless (a == b) == (i.val != 2) do
         throw (IO.userError "masked equation missed an altered column")
+
+  let t := Example.coin 906 0
+  let τ := padDot p.h (List.ofFn p.μ)
+  FlockTest.persisted (E := F128) (Polynomial.rowEquation 8) [] fun _ execute => do
+    for ys in [y,y.take 3,[]] do
+      let sides ← execute (Sum.elim (Polynomial.rowInputs p.h ys)
+        (Sum.elim (Linear.scalar β) (Polynomial.pairValues (t,τ))))
+      unless sides (.inl 0) == padDot p.h ys && sides (.inr 0) == t + β*τ do
+        throw (IO.userError "batched row disagrees")

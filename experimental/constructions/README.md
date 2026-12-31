@@ -283,20 +283,21 @@ adds terms in increasing order, multiplying the table entry by its weight.
 `Encoding.prove_eq` proves that replacing the encoder at every level of
 both repetitions preserves the whole IOP transcript.
 
-### Masked columns
+### Masked row and columns
 
-[Polynomial](FlockTyped/Polynomial.lean) uses the same circuit for
-`u + β * v` in two places. The prover applies it to the padded coefficients
-to obtain the polynomial Y. The verifier applies it to each opened pair and
-compares the result with Y evaluated at the requested point. In both
-programs the challenge is a shared input.
+[Polynomial](FlockTyped/Polynomial.lean) implements `u + β * v` once.
+The prover applies it to the padded coefficients to obtain Y. The verifier
+uses it on both the batched row and each opened column.
 
-[`inner_polynomial` and `checkInner_columns`](FlockTyped/MaskedIOP.lean)
-identify these outputs with the sent polynomial and the verifier's column
-equations, respectively. For unequal request and answer counts the equations
-use the same paired prefix as the verifier. The independent length check
-must still reject the mismatch. The batched row equation, authentication
-and refusal at zero β remain separate.
+[The row circuit](FlockTyped/InnerProgram.lean) reuses lincheck's dot
+product. Only the first k coefficients of Y contribute to the row.
+The columns evaluate the entire polynomial, including its padding.
+
+[`inner_tau`, `inner_polynomial` and `checkInner_equations`](FlockTyped/MaskedIOP.lean)
+identify the circuit outputs with τ, Y and the verifier's complete equation
+list. On malformed replies the row reads missing coefficients as zero and
+the columns use the paired prefix of requests and answers. The separate
+Boolean check still enforces lengths, authentication and nonzero β.
 
 ### Committing to a table in Circuit.Program
 

@@ -2,6 +2,7 @@ module
 
 public import constructions.FlockTyped.MaskedCompile
 public import constructions.FlockTyped.MaskedSession
+public import constructions.FlockTyped.InnerProgram
 
 /-! The masked prover before and after authentication. -/
 @[expose] public section
@@ -32,16 +33,27 @@ theorem inner_polynomial {S : Constraints} (p : Pads E (padCount S)) (c : E)
       (inner p c rows ch).y :=
   Polynomial.combined_eq ..
 
+omit [Inv E] [Extension E] [DecidableEq E] in
+theorem inner_tau {S : Constraints} (p : Pads E (padCount S)) (c : E)
+    (rows : List (Equation (Affine E (padCount S)))) (ch : InnerCoins E) :
+    let l := (innerBatch p rows ch).2.2
+    Arithmetic.run (Linear.product (padCount S)) (Polynomial.rowInputs l.coeff (List.ofFn p.μ)) =
+      Linear.scalar (inner p c rows ch).sealed :=
+  Polynomial.product_padDot _ _
+
 omit [Inhabited D] [Inv E] [Extension E] in
-/-- All column equations of the verifier, even for malformed input.
-The first equation checks the batched row. The original Boolean check
+/-- The complete equation list on arbitrary replies. The Boolean check
 independently rejects invalid lengths, openings and zero challenges. -/
-theorem checkInner_columns [DecidableEq D] {S : Constraints} (root : D)
+theorem checkInner_equations [DecidableEq D] {S : Constraints} (root : D)
     (rows : List (Equation (Affine E (padCount S)))) (r : InnerResponse E D)
     (ch : InnerCoins E) (o : InnerOpenings E D) :
-    Polynomial.checks point r.y ch.β ((columnsAt (k := padCount S) low ch.columns).zip o.columns) =
-      (checkInner node leaf tauLeaf saltBits packing.bit point low root rows r ch o).1.tail :=
-  Polynomial.checks_eq ..
+    let l := batchRows (rows ++ tripleRows (S := S) ch.sacrifice r.ρ r.σ) ch.batch
+    let sides := Polynomial.rowSides l.coeff r.y ch.β l.const o.τ
+    (sides (.inl 0),sides (.inr 0)) ::
+      Polynomial.checks point r.y ch.β ((columnsAt (k := padCount S) low ch.columns).zip o.columns) =
+      (checkInner node leaf tauLeaf saltBits packing.bit point low root rows r ch o).1 := by
+  simp only [Polynomial.rowSides_eq,Polynomial.checks_eq]
+  rfl
 
 def compileInner {k : Nat} (p : Pads E k) (cs : List E) (r : InnerResponse E E) :
     D × InnerOpenings E D × InnerResponse E D :=
