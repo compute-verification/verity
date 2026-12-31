@@ -123,7 +123,7 @@ theorem inner_correct (g : Fin (padCount S) → F) (p : Pads F (padCount S)) (cl
     unfold innerProof
     rw [fails, Bool.false_or, decide_eq_false β]
     rfl, ?_, ?_⟩
-  · unfold checkInner
+  · unfold checkInner Polynomial.sides
     dsimp only
     intro e he
     rcases List.mem_cons.mp he with rfl | he

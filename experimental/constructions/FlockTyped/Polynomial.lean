@@ -1,6 +1,5 @@
 module
 
-public import constructions.FlockTyped.Inner
 public import constructions.FlockTyped.Arithmetic
 
 /-! Masked Flock evaluates both padded rows and their linear combination
@@ -8,6 +7,16 @@ at the same column points. The coefficients are fed highest degree first. -/
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped
+section
+variable {E : Type} [Add E] [Mul E] [Zero E] {k : Nat}
+
+/-- **The pads' code** at the column whose point is x: Σ_i y_i·x^i, by Horner's rule. -/
+def codeAt (y : List E) (x : E) : E := y.foldr (fun c acc => acc * x + c) 0
+
+/-- Σ_i a_i·y_i over the pads' entries of y. -/
+def padDot (a : Fin k → E) (y : List E) : E := (List.finRange k).foldr (fun i s => a i * y.getD i 0 + s) 0
+end
+
 namespace Polynomial
 open Verity.Circuit Arithmetic
 open Shape (axis prod batch)

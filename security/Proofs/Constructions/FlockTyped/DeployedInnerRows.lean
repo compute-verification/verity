@@ -1,5 +1,6 @@
 module
 
+import all Init.Data.Nat.Power2.Basic
 public import Proofs.Constructions.FlockTyped.InnerLaw
 public import Proofs.Constructions.FlockTyped.DeployedForms
 public import Proofs.Constructions.FlockTyped.DeployedOpeningResidual

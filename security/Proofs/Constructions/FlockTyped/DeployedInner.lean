@@ -139,7 +139,7 @@ theorem innerChecks_iff {S : Constraints} (pr : _root_.Flock.Zk.InnerProof) (fin
           _root_.Flock.Zk.codeAt pr.y ((coinsAt rounds (k + 3))[j]!.lo.toNat % 2 ^ innerDepth (padCount S)) =
           (pr.opened[j]!).1 + oneAt rounds (k + 2) * (pr.opened[j]!).2 := by
     rw [← padDot_deployed form, form.const]
-    simp only [Hold, innerCheck, checkInner, innerResponse, innerCoins, innerOpenings, hjs, List.mem_cons,
+    simp only [Hold, innerCheck, checkInner, Polynomial.sides, innerResponse, innerCoins, innerOpenings, hjs, List.mem_cons,
       forall_eq_or_imp, List.forall_mem_map]
     refine and_congr Iff.rfl ((forall_zip js pr.opened.toList (by simp [hj, ho]) _).trans ?_)
     rw [hj]

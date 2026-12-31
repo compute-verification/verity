@@ -2,8 +2,8 @@
 # Incremental F128 checks. --plain continues through both openings and verifier replay.
 set -euo pipefail
 case "$*" in
-  ""|--proofs-only|--extended|--front|--opening|--queries|--hash|--plain|--full|--channel|--columns|--masked|--masked-large) ;;
-  *) echo "Usage: $0 [--proofs-only|--extended|--front|--opening|--queries|--hash|--plain|--full|--channel|--columns|--masked|--masked-large]" >&2; exit 2 ;;
+  ""|--proofs-only|--extended|--front|--opening|--queries|--hash|--plain|--full|--channel|--inner|--columns|--masked|--masked-large) ;;
+  *) echo "Usage: $0 [--proofs-only|--extended|--front|--opening|--queries|--hash|--plain|--full|--channel|--inner|--columns|--masked|--masked-large]" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/../.."
 masked=false
@@ -15,6 +15,17 @@ trap 'rm -rf "$work"' EXIT
 if [[ "${1:-}" == --channel ]]; then
   lake build +constructions.FlockTyped.Channel +constructions.FlockTyped.MaskedConversation
   LEAN_PATH="$PWD/.lake/build/lib/lean" lean -j1 -DwarningAsError=true --run evidence/Constructions/FlockTyped/Channel.lean
+  exit 0
+fi
+if [[ "${1:-}" == --inner ]]; then
+  lake build +constructions.FlockTyped.Inner
+  ref=$(realpath ..)
+  native_package=$PWD
+  . evidence/native.sh
+  export LEAN_PATH="$work:$PWD/.lake/build/lib/lean"
+  compile evidence/Constructions/FlockTyped/Inner
+  link_run evidence.Constructions.FlockTyped.Inner
+  "$work/run"
   exit 0
 fi
 if [[ "${1:-}" == --columns ]]; then

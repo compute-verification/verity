@@ -1,5 +1,7 @@
 module
 
+-- Kernel evaluation of fast100 unfolds the loop over schedule levels.
+import all Init.Data.Range.Basic
 public import Proofs.Constructions.FlockTyped.DeployedOpeningResidual
 
 /-! The deployed opening (`Flock.ligerito`) against the typed `checkOpening`, on the same response numbers, coins and

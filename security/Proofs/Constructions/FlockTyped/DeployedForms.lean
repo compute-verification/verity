@@ -1,5 +1,7 @@
 module
 
+import Proofs.Constructions.FlockTyped.DeployedOpeningRun
+import Proofs.Flock.Soundness.Discharge.ZkExec.RunsCarries
 public import Proofs.Constructions.FlockTyped.PadsLaw
 public import Proofs.Constructions.FlockTyped.DeployedOpeningRounds
 public import Proofs.Flock.Soundness.Discharge.ZkExec.VerdictInner
@@ -209,11 +211,8 @@ theorem layout_w : (layoutOf S).tw = (Slot.w : Slot S).index.val := by simp; ome
 /-- The deployed masked schedule's level-0 lanes are the typed count, on a statement that is not wide-leaf. -/
 theorem zkSchedule_lanes {m : ℕ} (low : 25 ≤ m) (high : m ≤ 35) {sch : _root_.Flock.Schedule} {tPad : ℕ}
     (h : _root_.Flock.Zk.schedule false m = .ok (sch, tPad)) : sch.k0 = firstLanes m := by
-  have key : ∀ m : Fin 36, 25 ≤ m.val → (match _root_.Flock.Zk.schedule false m.val with
-      | .ok v => decide (v.1.k0 = firstLanes m.val)
-      | .error _ => true) = true := by decide +kernel
-  have := key ⟨m, by omega⟩ low
-  simpa only [h, decide_eq_true_eq] using this
+  obtain ⟨base, found, lanes, _⟩ := FlockSoundness.Discharge.ZkExec.zk_schedule_fast100 h
+  exact lanes.trans (matches_of m (by omega) high base found).2.1
 
 end layout
 

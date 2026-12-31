@@ -2,6 +2,7 @@ module
 
 public import constructions.FlockTyped.Pads
 public import constructions.FlockTyped.OpeningProver
+public import constructions.FlockTyped.InnerProgram
 
 /-! Masked Flock's inner argument, one more phase and one more check. The prover has committed its pads h, beside a
 mask μ, each row padded by 192 symbols and encoded at rate 1/8, a column a leaf under its salt, as the pads' root. It
@@ -70,12 +71,6 @@ variable {E : Type} [Add E] [Mul E] [Zero E] [OfNat E 1] {k : Nat}
 
 /-- A row of k numbers and its padding, as the code reads it. -/
 def withPadding (v : Fin k → E) (pad : Fin innerPadding → E) : List E := List.ofFn v ++ List.ofFn pad
-
-/-- **The pads' code** at the column whose point is x: Σ_i y_i·x^i, by Horner's rule. -/
-def codeAt (y : List E) (x : E) : E := y.foldr (fun c acc => acc * x + c) 0
-
-/-- Σ_i a_i·y_i over the pads' entries of y. -/
-def padDot (a : Fin k → E) (y : List E) : E := (List.finRange k).foldr (fun i s => a i * y.getD i 0 + s) 0
 
 /-- **The batched row**: Σ γ_i·(l_i + r_i), each row l_i = r_i a form that is zero where it holds. -/
 def batchRows (rows : List (Equation (Affine E k))) (γ : List E) : Affine E k :=
@@ -146,6 +141,30 @@ def innerProof (p : Pads E (padCount S)) (c : E) (rows : List (Equation (Affine 
 
 variable [DecidableEq Digest]
 
+namespace Polynomial
+
+/-- The verifier owes one equation for the batched row and one per query. -/
+def sides (point : Nat → E) (a : Fin k → E) (y : List E)
+    (β t τ : E) (qs : List (Nat × E × E)) : List (E × E) :=
+  (padDot a y,t + β*τ) :: qs.map fun (i,u,v) => (codeAt y (point i),u + β*v)
+
+/-- The program dimensions are fixed by the protocol. For malformed
+sizes retain the original equations, which the length checks reject. -/
+def runSides (point : Nat → E) (a : Fin k → E) (y : List E)
+    (β t τ : E) (qs : List (Nat × E × E)) : List (E × E) :=
+  if h : y.length = k + innerPadding ∧ qs.length = innerQueries then
+    innerSides point a y (by rw [List.length_reverse,h.1]; omega) β t τ qs
+  else sides point a y β t τ qs
+
+@[csimp] theorem sides_eq : @sides = @runSides := by
+  funext E add mul zero k point a y β t τ qs
+  unfold runSides
+  split
+  · exact (innerSides_eq ..).symm
+  · rfl
+
+end Polynomial
+
 /-- **The inner check**: from the pads' root, the rows, the response, the coins and the openings, the equations over E
     that must hold, ⟨a, Y⟩ = t + β·τ and one a column, and whether every list it reads has its deployed length, τ's
     salt of `saltBits` bits among them, β is not zero, τ opens its commitment and every column opens to the root, a cap
@@ -155,8 +174,7 @@ def checkInner (root : Digest) (rows : List (Equation (Affine E (padCount S)))) 
   let all := rows ++ tripleRows (S := S) coins.sacrifice r.ρ r.σ
   let l := batchRows all coins.batch
   let js := columnsAt (k := padCount S) low coins.columns
-  ((padDot l.coeff r.y, l.const + coins.β * o.τ) ::
-      (js.zip o.columns).map fun (j, u, v) => (codeAt r.y (point j), u + coins.β * v),
+  (Polynomial.sides point l.coeff r.y coins.β l.const o.τ (js.zip o.columns),
     coins.batch.length == all.length && r.y.length == padCount S + innerPadding &&
       coins.columns.length == innerQueries && o.columns.length == innerQueries && o.salts.length == innerQueries &&
       o.paths.length == innerQueries && !decide (coins.β = 0) && o.salt.length == saltBits &&

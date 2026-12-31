@@ -303,6 +303,14 @@ list. On malformed replies the row reads missing coefficients as zero and
 the columns use the paired prefix of requests and answers. The separate
 Boolean check still enforces lengths, authentication and nonzero β.
 
+The executable verifier uses [`Polynomial.sides_eq`](FlockTyped/Inner.lean).
+This Lean compiler rewrite proves equality of the two functions on all
+inputs. At the protocol lengths, `runSides` serializes the joint circuit,
+reloads it and evaluates it. Other sizes use the original equations so
+that a wrong length cannot request a larger circuit. The Boolean check
+rejects them. This covers the inner equations of both repetitions.
+Batching, authentication and the masked front still use typed functions.
+
 ### Committing to a table in Circuit.Program
 
 [Three programs](Common/MerkleQueries.lean) work for any fixed row and
@@ -670,6 +678,7 @@ From `experimental/`, run `bash evidence/flock/lincheck.sh` with one option.
 | `--plain` | Include `--hash` and project all four phases on a 2,048-bit table and compare both repetitions to the IOP and its Merkle compilation. |
 | `--full` | Encode a [seven-gate statement](FlockTyped/Example/Toy.lean) with two ports, compare direct IOP reads, compiled replay and the fused prover on 2²² bits using the deployed schedule. |
 | `--columns` | Serialize, reload, unroll and execute the [Horner circuit](FlockTyped/Polynomial.lean) on empty, constant and padded rows. Check both pad columns together at zero, one and three points, including an out-of-order repeat. Check the masked polynomial and detect a changed opening at a repeated point. |
+| `--inner` | Run the compiled inner verifier at m = 25 with synthetic hashes and natural numbers. Check all 169 equations and four malformed lengths. |
 | `--masked` | Run the typed masked table prover, compile the commitments and verify both repetitions on the seven-gate example at 2²² bits. This size is below the completeness theorem's range. |
 | `--masked-large` | Run the same masked example at 2²⁵ bits with 1,536-bit salts. |
 
