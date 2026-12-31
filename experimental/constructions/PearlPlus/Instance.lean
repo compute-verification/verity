@@ -48,8 +48,8 @@ def rightMask (c rootB j : Nat) {k : Nat} (i : Fin k) : UInt16 :=
   UInt16.ofNat (noiseB c rootB j i.val)
 
 /-- The verifier needs only the second output of each masked product. -/
-def tileWords (c : Nat) (x : Operands) : Option (List Nat) :=
-  some <| (cells x).map fun cell =>
+def tileWords (c : Nat) (x : Operands) : List Nat :=
+  (cells x).map fun cell =>
     (withEntries cell fun a b =>
       Modular.maskedDot (leftMask c x.rootB cell.1) (rightMask c x.rootB cell.2.1) a b).toNat
 
@@ -71,7 +71,7 @@ def scheme : Scheme where
   digest := mix
   layout := layout
   tickets shape _ := shape[2]?.getD 0
-  product := tileWords
+  product c x := some (tileWords c x)
   rule _ _ ws := ws.all (· < 65536)
   within _ _ ws := decide (ws.count 0 * 4 ≤ ws.length)
   sample source _ tickets := (List.range 3).map fun j => mix [source, j] % tickets
@@ -138,7 +138,7 @@ def removeNoise (c : Nat) (x : Operands) (T : List Nat) : List Nat :=
 theorem denoises : scheme.Denoises removeNoise fun _ x _ y => y = plain x := by
   intro c x T e
   rw [← Option.some.inj e]
-  simp only [removeNoise, plain, List.zipWith_map_left, List.zipWith_self]
+  simp only [removeNoise, plain, tileWords, List.zipWith_map_left, List.zipWith_self]
   refine List.map_congr_left fun cell _ => ?_
   simp only [withEntries, UInt16.ofNat_toNat, Modular.unmask]
 

@@ -10,7 +10,7 @@ set_option autoImplicit false
 namespace Constructions.Common
 open Verity Verity.Dataflow
 
-open Rounds (Party LocalFn commitChallengeRespond)
+open Rounds (Party commitChallengeRespond)
 
 variable {X R D C Y T : Type}
 

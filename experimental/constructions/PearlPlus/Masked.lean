@@ -11,7 +11,7 @@ set_option autoImplicit false
 namespace Constructions.PearlPlus.Modular
 open Verity.Dataflow
 open scoped Verity.Dataflow.Named
-open Layout (encode)
+open Layout (encode decode lift lift_encode decode_encode)
 open Common (Matrix)
 
 universe u
@@ -64,5 +64,48 @@ theorem masked_eq (eval : ∀ {I O}, G I O → (I → Bool) → O → Bool)
   rw [recover]
   funext i
   cases i <;> rfl
+
+/-! The reference arithmetic uses word operations on the same wires. -/
+
+-- These are arithmetic specifications. No gate cost is assigned to a dot.
+def product : Typed (LocalFn Bool) String
+    (Matrix UInt16 m k × Matrix UInt16 k n × Matrix UInt16 m k × Matrix UInt16 k n)
+    (Matrix UInt16 m n × Matrix UInt16 m n) :=
+  masked (.prim (lift (fun p : UInt16 × UInt16 => p.1 + p.2)))
+    (.prim (lift (fun p : UInt16 × UInt16 => p.1 - p.2)))
+    (.annotate "dot" (.prim (lift (Function.uncurry (@dot k)))))
+
+theorem product_eq (L : Matrix UInt16 m k) (R : Matrix UInt16 k n)
+    (A : Matrix UInt16 m k) (B : Matrix UInt16 k n) :
+    product.run (m := Id) (fun op => op) id (encode (L,R,A,B)) = encode (values L R A B) := by
+  unfold product
+  apply masked_eq
+  · exact fun x y => lift_encode (fun p : UInt16 × UInt16 => p.1 + p.2) (x,y)
+  · exact fun x y => lift_encode (fun p : UInt16 × UInt16 => p.1 - p.2) (x,y)
+  · exact fun x y => lift_encode (Function.uncurry (@dot k)) (x,y)
+
+def multiply (L : Matrix UInt16 m k) (R : Matrix UInt16 k n)
+    (A : Matrix UInt16 m k) (B : Matrix UInt16 k n) : Matrix UInt16 m n × Matrix UInt16 m n :=
+  decode (product.run (m := Id) (fun op => op) id (encode (L,R,A,B)))
+
+/-- Evaluate whole words when only the values are needed. Inspecting or
+    interpreting the graph directly still uses the individual bit wires. -/
+@[csimp] theorem multiply_eq : @multiply = @values := by
+  funext m k n L R A B
+  rw [multiply, product_eq, decode_encode]
+
+theorem multiply_correct (L : Matrix UInt16 m k) (R : Matrix UInt16 k n)
+    (A : Matrix UInt16 m k) (B : Matrix UInt16 k n) :
+    (multiply L R A B).1 = Common.matmul dot A B := by
+  rw [multiply_eq]
+  rfl
+
+theorem multiply_tile {r s : Nat} (I : Fin r → Fin m) (J : Fin s → Fin n)
+    (L : Matrix UInt16 m k) (R : Matrix UInt16 k n)
+    (A : Matrix UInt16 m k) (B : Matrix UInt16 k n) :
+    Prod.map (Common.tile I J) (Common.tile I J) (multiply L R A B) =
+      multiply (Common.rows I L) (Common.cols J R) (Common.rows I A) (Common.cols J B) := by
+  rw [multiply_eq]
+  rfl
 
 end Constructions.PearlPlus.Modular

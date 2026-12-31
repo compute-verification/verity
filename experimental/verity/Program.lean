@@ -12,6 +12,9 @@ universe u v w
 
 namespace Dataflow
 
+/-- A local operation on wires carrying values of type V. -/
+abbrev LocalFn (V A B : Type) := (A → V) → B → V
+
 inductive Program (G : Type → Type → Type u) (Tag : Type v) : Type → Type → Type (max 1 u v) where
   | prim {I O} (gate : G I O) : Program G Tag I O
   | ret {I O} (out : O → I) : Program G Tag I O

@@ -2,7 +2,6 @@ module
 
 public import constructions.PearlPlus.Instance
 public import constructions.PearlPlus.Masked
-public import verity.protocols.Composition
 
 /-! The reference scheme stores rows of A and columns of B, each with a final
 blind word. The typed calculation uses the same global column numbers. -/
@@ -11,54 +10,6 @@ blind word. The typed calculation uses the same global column numbers. -/
 set_option backward.privateInPublic true
 set_option backward.privateInPublic.warn false
 set_option autoImplicit false
-namespace Constructions.PearlPlus.Modular
-open Verity.Dataflow Layout
-open Common (Matrix)
-variable {m k n : Nat}
-
--- These are arithmetic specifications. No gate cost is assigned to a dot.
-def product : Typed (Rounds.LocalFn Bool) String
-    (Matrix UInt16 m k × Matrix UInt16 k n × Matrix UInt16 m k × Matrix UInt16 k n)
-    (Matrix UInt16 m n × Matrix UInt16 m n) :=
-  masked (.prim (lift (fun p : UInt16 × UInt16 => p.1 + p.2)))
-    (.prim (lift (fun p : UInt16 × UInt16 => p.1 - p.2)))
-    (.annotate "dot" (.prim (lift (Function.uncurry (@dot k)))))
-
-theorem product_eq (L : Matrix UInt16 m k) (R : Matrix UInt16 k n)
-    (A : Matrix UInt16 m k) (B : Matrix UInt16 k n) :
-    product.run (m := Id) (fun op => op) id (encode (L,R,A,B)) = encode (values L R A B) := by
-  unfold product
-  apply masked_eq
-  · exact fun x y => lift_encode (fun p : UInt16 × UInt16 => p.1 + p.2) (x,y)
-  · exact fun x y => lift_encode (fun p : UInt16 × UInt16 => p.1 - p.2) (x,y)
-  · exact fun x y => lift_encode (Function.uncurry (@dot k)) (x,y)
-
-def multiply (L : Matrix UInt16 m k) (R : Matrix UInt16 k n)
-    (A : Matrix UInt16 m k) (B : Matrix UInt16 k n) : Matrix UInt16 m n × Matrix UInt16 m n :=
-  decode (product.run (m := Id) (fun op => op) id (encode (L,R,A,B)))
-
-/-- Evaluate whole words when only the values are needed. Inspecting or
-    interpreting the graph directly still uses the individual bit wires. -/
-@[csimp] theorem multiply_eq : @multiply = @values := by
-  funext m k n L R A B
-  rw [multiply, product_eq, decode_encode]
-
-theorem multiply_correct (L : Matrix UInt16 m k) (R : Matrix UInt16 k n)
-    (A : Matrix UInt16 m k) (B : Matrix UInt16 k n) :
-    (multiply L R A B).1 = Common.matmul dot A B := by
-  rw [multiply_eq]
-  rfl
-
-theorem multiply_tile {r s : Nat} (I : Fin r → Fin m) (J : Fin s → Fin n)
-    (L : Matrix UInt16 m k) (R : Matrix UInt16 k n)
-    (A : Matrix UInt16 m k) (B : Matrix UInt16 k n) :
-    Prod.map (Common.tile I J) (Common.tile I J) (multiply L R A B) =
-      multiply (Common.rows I L) (Common.cols J R) (Common.rows I A) (Common.cols J B) := by
-  rw [multiply_eq]
-  rfl
-
-end Constructions.PearlPlus.Modular
-
 namespace Constructions.PearlPlus.Toy
 open Common Modular
 
@@ -125,30 +76,6 @@ private theorem withEntries_pack (a b : Fin k → UInt16) (u v j : Nat)
   rw [List.get_eq_getElem, List.getElem_map, List.getElem_finRange]
   rfl
 
-theorem plain_words (I : Fin r → Fin m) (J : Fin s → Fin n)
-    (A : Matrix UInt16 m k) (B : Matrix UInt16 k n)
-    (rootB : Nat) (blindA : Fin m → Nat) (blindB : Fin n → Nat) :
-    plain (packTile I J A B rootB blindA blindB) =
-      words (tile I J (matmul dot A B)) := by
-  simp only [packTile, rowsAt_packRows]
-  simp only [plain, cells, Common.product, packRows, words,
-    List.flatMap_map, List.map_flatMap, List.map_map, Function.comp_def,
-    List.zip_eq_zipWith, List.zipWith_map_left, List.zipWith_map_right,
-    List.zipWith_self, withEntries_pack]
-  rfl
-
-private theorem noisy_words (I : Fin r → Fin m) (J : Fin s → Fin n)
-    (A : Matrix UInt16 m k) (B : Matrix UInt16 k n)
-    (c rootB : Nat) (blindA : Fin m → Nat) (blindB : Fin n → Nat) :
-    let x := packTile I J A B rootB blindA blindB
-    let T := (modular rootB blindA c A B).2
-    tileWords c x = some (words (tile I J T)) := by
-  simp only [packTile, rowsAt_packRows]
-  simp only [tileWords, cells, Common.product, packRows, words, List.flatMap_map, List.map_flatMap,
-    List.map_map, Function.comp_def, List.zip_eq_zipWith, List.zipWith_map_left,
-    List.zipWith_map_right, List.zipWith_self, withEntries_pack, modular, multiply_eq]
-  rfl
-
 /-- Both outputs agree with the scheme at the original row and column indices. -/
 theorem modular_words (I : Fin r → Fin m) (J : Fin s → Fin n)
     (A : Matrix UInt16 m k) (B : Matrix UInt16 k n)
@@ -161,15 +88,12 @@ theorem modular_words (I : Fin r → Fin m) (J : Fin s → Fin n)
   intro L R
   rw [← multiply_tile I J L R A B]
   let x := packTile I J A B rootB blindA blindB
-  let T : scheme.Product := words (tile I J (multiply L R A B).2)
-  have h : scheme.product c x = some T :=
-    noisy_words I J A B c rootB blindA blindB
-  change scheme.decodedProduct removeNoise c x = _
-  unfold Scheme.decodedProduct
-  rw [h, Option.map_some, denoises c x T h]
-  unfold x
-  rw [plain_words]
-  simp only [Prod.map, multiply_correct]
+  change some (removeNoise c x (tileWords c x), tileWords c x) = _
+  rw [denoises c x (tileWords c x) rfl, multiply_eq]
+  simp only [x, packTile, rowsAt_packRows]
+  simp only [plain, tileWords, cells, Common.product, packRows, List.flatMap_map,
+    List.map_flatMap, List.map_map, Function.comp_def, List.zip_eq_zipWith,
+    List.zipWith_map_left, List.zipWith_map_right, List.zipWith_self, withEntries_pack]
   rfl
 
 end Constructions.PearlPlus.Toy

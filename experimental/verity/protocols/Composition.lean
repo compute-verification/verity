@@ -150,9 +150,6 @@ def allChecks (v : Party) (checks : List (Protocol (Local I) (Fin n) Unit)) : Ex
 open Verity.Dataflow
 universe u
 
-/-- A local operation on wires carrying values of type V. -/
-abbrev LocalFn (V A B : Type) := (A → V) → B → V
-
 /-- The prover keeps B and the verifier keeps R. Before issuing a challenge,
     the verifier receives the commitment D, even if it ignores the value.
     The caller assigns a destination to each output of the response. -/

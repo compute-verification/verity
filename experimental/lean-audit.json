@@ -21,6 +21,7 @@
   "constructions.Wipe",
   "constructions.examples.Accounting",
   "constructions.examples.ReadAndMultiply",
+  "constructions.examples.ReadCircuit",
   "constructions.examples.Recursion"
  ],
  "exempt": {
@@ -56,9 +57,9 @@
    "why": "Proof tactics only. shown simplifies the surplus proof. Lean checks the proof terms.",
    "digest": "f545e467965418b44d7c71d3644ba19c180171fb34020078e5323f2076b195ec"
   },
-  "constructions.examples.ReadAndMultiply": {
+  "constructions.examples.Accounting": {
    "why": "#eval prints the matrix products and the two encoded read responses. #guard checks the example runs and transcripts.",
-   "digest": "627d7e35d748e761ba1d93c17f17342ee972f21e90e0d9874a037b862c128ce7"
+   "digest": "ac17d6c099ddcb8b57e7040dc1fef2a190284a28bbbae5e09cba9a5bf7fb72d1"
   },
   "evidence.Constructions.Flows.Flow": {
    "why": "Proof tactics only. same_step, same_wires and evaluate simplify graph execution. Lean checks the proof terms.",
@@ -90,7 +91,7 @@
   },
   "verity.Program": {
    "why": "The deriveOrders tactic builds order witnesses for closed programs with unit, product and typeclass instances. Lean checks the result.",
-   "digest": "ed137e0caee3d8c71b6926f97b4ad079849ff6b89e100bb5bb9b29a621e3a3ff"
+   "digest": "ca6ebce14f45ad7239249d299558c3bcc69c5aebce63966289206e7e4474805a"
   }
  },
  "guarantees": {},

@@ -1,12 +1,15 @@
 # Constructions
 
-Start with [a read feeding a matrix product](examples/Accounting.lean).
-The [interactions](examples/ReadAndMultiply.lean) supply challenges and decide
-which outputs to send. Each local program returns a useful value and a response.
+| Question | Example |
+|---|---|
+| What does the local program compute? | [Read a block and multiply](examples/ReadAndMultiply.lean) |
+| Which messages does each party see and check? | [Run the two accounting protocols](examples/Accounting.lean) |
+| What can we say about other implementations? | [Compare a concrete read circuit with lower bounds](examples/ReadCircuit.lean) |
+| Does the protocol still agree under recursion? | [Replay the two protocols](examples/Recursion.lean) |
 
 ## Local programs
 
-The [combined example](examples/Accounting.lean) wires the decoded block directly
+The [combined example](examples/ReadAndMultiply.lean) wires the decoded block directly
 into the right operand of the masked matrix product. For an encoding of $B$ under
 key $\sigma$, the typed `Program` returns
 
@@ -26,7 +29,7 @@ The graph remains available for wire inspection and direct interpretation.
 
 For slots `[1,1,0]`, the first two calls use the same key and encoding wires. All three calls
 have separate challenge wires. A write or rekey starts a new snapshot. The protocol still
-chooses when to ask for an address and when to release the challenge. The example compares
+chooses when to ask for an address and when to release the challenge. The [read circuit](examples/ReadCircuit.lean) compares
 the static call index with execution and unrolling. A call count alone gives no lower bound
 on another implementation's work or memory traffic.
 
@@ -108,9 +111,11 @@ statement about the values, then show which instances the verifier actually chec
 | What fixes the order? | `pass_messages_fixed`, including rekeys and pass closes | `ticket_fixed` places the ticket before the sample |
 | What follows from acceptance? | `passes_fix_digests` → `Read.Holds.result` | `opened_holds` → `Tile.Holds.result` |
 
-Core’s `Program` describes the computation. The message operations call ordinary Lean functions.
-The honest prover may replay a prefix. Reusing an encoding in the mathematical description
-does not bound the cost of replay or determine what an arbitrary prover stored.
+For reads, [the live prover](ForcedReads/Protocol.lean) and [the reference run](ForcedReads/Honest.lean)
+use the same event rules. [Completeness](ForcedReads/Complete.lean) has two parts.
+Valid widths, samples and addresses ensure the prover finishes and follows the graph.
+Every completed honest run passes the verifier. Neither claim prices replay or determines
+what an arbitrary prover stored.
 
 Keep sampling outside the calculation. A checked equation applies to the selected item.
 A sampling theorem bounds what the selection can miss. A resource theorem needs a model
