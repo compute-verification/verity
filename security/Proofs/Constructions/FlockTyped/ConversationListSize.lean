@@ -120,7 +120,7 @@ theorem conversation_sound_exhaustive_listSize (s : DecidedStatement D commit) (
     ConversationKnowledgeSoundness coin numberBits digest digestBits D eval commit constraints lagrange skip pinned
       packing ω node leaf saltBits low s (draws (draws elements (24 + (constraints s).blocksLog)) 2)
       ((Transfer.pairs (frontCoinDraws elements (constraints s)) openings).map fun (t, oc) => frontCoins oc t) seeds
-      (fun _ => True) e (L 0) :=
+      UsesSeed e (L 0) :=
   conversation_sound_exhaustive coin numberBits digest digestBits D eval commit constraints decode lagrange skip pinned
     packing ω node leaf saltBits low s (rad 0) (L 0) elements openings seeds e decodes (by omega) none indep d W O V P
     facts
