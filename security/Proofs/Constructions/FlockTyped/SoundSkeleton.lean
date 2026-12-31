@@ -295,11 +295,8 @@ theorem session_cover [DecidableEq E] [DecidableEq Digest] (s : DecidedStatement
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] in
 theorem agree_refl {S : Constraints} (w : Fin 2) (c : SessionCoins E S) : Agree w c c := ⟨rfl, rfl, fun _ => rfl⟩
 
-/-- **Flock's knowledge soundness, from the layer below**, on the run of any prover (`run P`) and the words' coins
-    `before`. Hypotheses by kind. Of the statement: `decodes`. Of the list decoder: `complete` within `radius`, `few`
-    at most `list` tables. Of the extractor's cost: `cheap`. Of the draws: `fit`, the
-    repetitions' opening coins of the schedule's lengths; `frontSound`, `openingSound` at every prover's run, `linkSound`. No cryptographic assumption: collisions are the broken and unbound counts. -/
-theorem knowledge_sound [DecidableEq E] [DecidableEq Digest] (s : DecidedStatement D commit) {Prover X : Type}
+section recovery
+variable [DecidableEq E] [DecidableEq Digest] (s : DecidedStatement D commit) {Prover X : Type}
     (run : Prover → Run (E := E) (Digest := Digest) (constraints s))
     (before : Fin 2 → Nat → SessionCoins E (constraints s) → X)
     (decodeList : (s : DecidedStatement D commit) → (Nat → List Word) → List (Table (constraints s)))
@@ -308,11 +305,19 @@ theorem knowledge_sound [DecidableEq E] [DecidableEq Digest] (s : DecidedStateme
     (efficient : (Unit → List (SessionCoins E (constraints s)) → Extractor (SessionCoins E (constraints s))
       (RunTranscript (E := E) (Digest := Digest) (constraints s)) (Opening D (Blind := Blind))) → Prop)
     (e : Errors)
-    (decodes : DecodeCorrect D eval commit constraints decode)
+
+/-- The list is used to count bad draws. The extractor need only recover one valid opening
+whenever the list contains a satisfying table. It need not compute the list or even
+return an opening of the same table. Its cost is a separate premise. -/
+theorem knowledge_sound_of_recovery
+    (recover : List (SessionCoins E (constraints s)) → Extractor (SessionCoins E (constraints s))
+      (RunTranscript (E := E) (Digest := Digest) (constraints s)) (Opening D (Blind := Blind)))
+    (recovers : ∀ P (seed : List (SessionCoins E (constraints s))), ∀ z ∈ decodeList s (filled lagrange skip pinned packing ω node leaf saltBits low
+        (constraints s) (seed.map fun c => (c, run P c))), Satisfies (constraints s) z →
+      ∃ a, (recover seed).extract (fun c => (c, run P c)) = some a ∧ Relation D eval commit s.toCircuitStatement a)
+    (cheap : efficient fun _ => recover)
     (complete : ListComplete packing ω (constraints s) radius (decodeList s))
     (few : ∀ w, (decodeList s w).length ≤ list)
-    (cheap : efficient fun _ => extractor lagrange skip pinned packing ω node leaf saltBits low (constraints s)
-      (decodeList s) (decode s))
     (fit : ∀ rc ∈ coins, rc.opening.Fit (constraints s))
     (frontSound : ∀ P, FrontSound lagrange skip pinned packing (constraints s) (run P) coins
       (e.zerocheck + e.lincheck + e.ringSwitch))
@@ -321,8 +326,7 @@ theorem knowledge_sound [DecidableEq E] [DecidableEq Digest] (s : DecidedStateme
       before radius coins e.opening) :
     KnowledgeSoundness D eval commit constraints lagrange skip pinned packing ω node leaf saltBits low s run
       before points coins seeds efficient e list := by
-  refine ⟨fun _ seed => extractor lagrange skip pinned packing ω node leaf saltBits low (constraints s)
-    (decodeList s) (decode s) seed, cheap, fun P _ => ?_⟩
+  refine ⟨fun _ => recover, cheap, fun P _ => ?_⟩
   intro words
   dsimp only
   let w₀ := fun k : List (SessionCoins E (constraints s)) =>
@@ -348,14 +352,7 @@ theorem knowledge_sound [DecidableEq E] [DecidableEq Digest] (s : DecidedStateme
         _ d.1 acc
       have none : ∀ z ∈ L d.2, ¬ Satisfies (constraints s) z := by
         intro z zl sat
-        apply fails
-        show ∃ w', (extractor lagrange skip pinned packing ω node leaf saltBits low (constraints s)
-          (decodeList s) (decode s) d.2).extract (fun c => (c, run P c)) = some w' ∧ _
-        rw [extractor, extract_rerunAll]
-        rcases hf : (L d.2).find? (fun z => decide (Satisfies (constraints s) z)) with _ | z'
-        · exact absurd (decide_eq_true sat) (List.find?_eq_none.mp hf z zl)
-        · have hs := List.find?_some hf
-          exact ⟨decode s z', rfl, decodes s z' (by simpa using hs)⟩
+        exact fails (recovers P d.2 z zl sat)
       have hm' : run P d.1 = some m := hm
       have hf : ((d.1, run P d.1) : RunTranscript (E := E) (Digest := Digest) (constraints s)) = (d.1, some m) := by rw [hm']
       have c := session_cover lagrange skip pinned packing ω node leaf saltBits low D commit constraints s
@@ -425,6 +422,34 @@ theorem knowledge_sound [DecidableEq E] [DecidableEq Digest] (s : DecidedStateme
   rw [sum_const]
   simp only [Errors.bound, eRep]
   ring
+
+/-- Searching the list for its first satisfying table implements recovery. -/
+theorem knowledge_sound
+    (decodes : DecodeCorrect D eval commit constraints decode)
+    (complete : ListComplete packing ω (constraints s) radius (decodeList s))
+    (few : ∀ w, (decodeList s w).length ≤ list)
+    (cheap : efficient fun _ => extractor lagrange skip pinned packing ω node leaf saltBits low (constraints s)
+      (decodeList s) (decode s))
+    (fit : ∀ rc ∈ coins, rc.opening.Fit (constraints s))
+    (frontSound : ∀ P, FrontSound lagrange skip pinned packing (constraints s) (run P) coins
+      (e.zerocheck + e.lincheck + e.ringSwitch))
+    (linkSound : LinkSound (constraints s) points e.link)
+    (openingSound : ∀ P, OpeningSound lagrange skip pinned packing ω node leaf saltBits low (constraints s) (run P)
+      before radius coins e.opening) :
+    KnowledgeSoundness D eval commit constraints lagrange skip pinned packing ω node leaf saltBits low s run
+      before points coins seeds efficient e list := by
+  refine knowledge_sound_of_recovery lagrange skip pinned packing ω node leaf saltBits low
+    D eval commit constraints s run before decodeList radius list points coins seeds efficient e
+    _ ?_ cheap complete few fit frontSound linkSound openingSound
+  intro P seed z zl sat
+  rw [extractor, extract_rerunAll]
+  let candidates := decodeList s (filled lagrange skip pinned packing ω node leaf saltBits low
+    (constraints s) (seed.map fun c => (c, run P c)))
+  rcases hf : candidates.find? (fun z => decide (Satisfies (constraints s) z)) with _ | z'
+  · exact absurd (decide_eq_true sat) (List.find?_eq_none.mp hf z zl)
+  · have hs := List.find?_some hf
+    exact ⟨decode s z', rfl, decodes s z' (by simpa using hs)⟩
+end recovery
 
 end headline
 

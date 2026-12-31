@@ -54,6 +54,58 @@ end Extractor
 universe u
 variable {Statement Witness Witness' Verifier Coins Seed Transcript : Type} {Prover : Type u}
 
+/-- A fixed-statement proof suffices when it names the same extractor at
+each statement. The resource requirement applies once to the whole family.
+This matters when a proof specializes the type of statements to Unit. -/
+theorem KnowledgeSound.uniform_iff (relation : Statement → Witness → Prop)
+    (verifier : Coins → Verifier) (run : Prover → Verifier → Statement → Transcript)
+    (accepts : Statement → Transcript → Prop)
+    (efficient : (Statement → Seed → Extractor Coins Transcript Witness) → Prop)
+    (within : Prover → Statement → (Coins × Seed → Prop) → Prop) :
+    KnowledgeSound relation verifier run accepts efficient within ↔
+      ∃ E, efficient E ∧ ∀ x, KnowledgeSound (Statement := Unit)
+        (fun _ => relation x) verifier (fun P V _ => run P V x) (fun _ => accepts x)
+        (fun localE => localE = fun _ => E x) (fun P _ => within P x) := by
+  constructor
+  · rintro ⟨E, cost, bound⟩
+    exact ⟨E, cost, fun x => ⟨_, rfl, fun P _ => bound P x⟩⟩
+  · rintro ⟨E, cost, each⟩
+    refine ⟨E, cost, fun P x => ?_⟩
+    obtain ⟨_, rfl, bound⟩ := each x
+    exact bound P ()
+
+/-- If the resource requirement permits every statement-dependent answer
+that ignores the prover, the guarantee reduces to soundness on false statements.
+The only condition on the error budget is that it allows the empty event. -/
+theorem KnowledgeSound.ignoring_iff (relation : Statement → Witness → Prop)
+    (verifier : Coins → Verifier) (run : Prover → Verifier → Statement → Transcript)
+    (accepts : Statement → Transcript → Prop)
+    (allowed : (Statement → Seed → Extractor Coins Transcript Witness) → Prop)
+    (within : Prover → Statement → (Coins × Seed → Prop) → Prop)
+    (empty : ∀ P x, within P x (fun _ => False))
+    (permit : ∀ f : Statement → Option Witness, ∃ E, allowed E ∧
+      ∀ x seed oracle, (E x seed).extract oracle = f x) :
+    KnowledgeSound relation verifier run accepts allowed within ↔
+      ∀ P x, (¬ ∃ w, relation x w) →
+        within P x (fun r => accepts x (run P (verifier r.1) x)) := by
+  classical
+  constructor
+  · rintro ⟨E, _, bound⟩ P x noWitness
+    have none (o : Option Witness) : ¬ ∃ w, o = some w ∧ relation x w := by
+      rintro ⟨w, _, h⟩
+      exact noWitness ⟨w, h⟩
+    simpa only [Sound, none, not_false_eq_true, and_true] using bound P x
+  · intro bound
+    let pick (x : Statement) := if h : ∃ w, relation x w then some h.choose else none
+    obtain ⟨E, good, out⟩ := permit pick
+    refine ⟨E, good, ?_⟩
+    intro P x
+    by_cases h : ∃ w, relation x w
+    · have ok : ∃ w, pick x = some w ∧ relation x w :=
+        ⟨h.choose, by simp [pick, h], h.choose_spec⟩
+      simpa only [Sound, out, ok, not_true_eq_false, and_false] using empty P x
+    · simpa [Sound, out, pick, h] using bound P x h
+
 /-- The bound must survive shrinking the event (`hmono`), and the
     efficiency notion must accept the mapped extractor (`heff`). -/
 theorem KnowledgeSound.map {relation : Statement → Witness → Prop}

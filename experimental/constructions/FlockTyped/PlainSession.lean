@@ -59,6 +59,26 @@ def replay (S : Constraints) (m : SessionResponse Digest E E S) (c : SessionCoin
     some (verify m.first c.first m.openings.1 && verify m.second c.second m.openings.2)
   | _, _, _ => none
 
+/-- The check of a decoded transcript only needs the constraints. It also
+applies to a statement read from a file, before relating it to a circuit. -/
+theorem replay_eq (S : Constraints) (m : SessionResponse Digest E E S) (c : SessionCoins E S) :
+    replay lagrange skip pinned packing ω node leaf saltBits low S m c =
+      let r := equations lagrange skip pinned packing ω node leaf saltBits low S m c
+      some (r.2.2 && r.1.all (fun e => decide (e.1 = e.2)) &&
+        r.2.1.all fun p => decide (p.claim = p.a * p.b)) := by
+  simp only [replay,Arithmetic.reload,Circuit.Program.deserialize_serialize]
+  simp only [Option.some.injEq,
+    equations,check_eq,List.all_cons,List.all_nil,List.all_append,Bool.and_true]
+  ac_rfl
+
+theorem replay_iff (S : Constraints) (m : SessionResponse Digest E E S) (c : SessionCoins E S) :
+    replay lagrange skip pinned packing ω node leaf saltBits low S m c = some true ↔
+      let r := equations lagrange skip pinned packing ω node leaf saltBits low S m c
+      Hold r.1 ∧ (∀ p ∈ r.2.1, p.Holds) ∧ r.2.2 = true := by
+  rw [replay_eq]
+  simp only [Option.some.injEq, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq,
+    Hold, Product.Holds, and_assoc, and_left_comm, and_comm]
+
 variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescription Op}
   {commit : Commitment Blind width} (constraints : DecidedStatement D commit → Constraints)
 
@@ -68,10 +88,7 @@ theorem flock_eq (s : DecidedStatement D commit) (m : SessionResponse Digest E E
     (c : SessionCoins E (constraints s)) :
     replay lagrange skip pinned packing ω node leaf saltBits low (constraints s) m c =
       some (flock D commit constraints lagrange skip pinned packing ω node leaf saltBits low s m c) := by
-  simp only [replay,Arithmetic.reload,Circuit.Program.deserialize_serialize]
-  simp only [Option.some.injEq,
-    flock,equations,check_eq,List.all_cons,List.all_nil,List.all_append,Bool.and_true]
-  ac_rfl
+  exact replay_eq lagrange skip pinned packing ω node leaf saltBits low (constraints s) m c
 
 /-- Equality of decision functions lets the same completeness and extraction
 games use the reloaded verifier. In particular, applying Option.any to
