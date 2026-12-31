@@ -420,6 +420,31 @@ error is charged once for the whole session. This result assumes
 well-shaped verifier challenges and an arbitrary shaped default response
 for comparing partial runs. The default supplies no entries to extraction.
 
+### Intermediate levels
+
+[The masked conversation](../../../security/Proofs/Constructions/FlockTyped/OpeningSuffixOrder.lean)
+uses the ordinary folds at their original indices after the first query
+batch. Fixing all earlier challenges and the current lane challenges
+fixes the next cap before either sample point is drawn. This uses only
+the lane challenge count, even for malformed replies.
+
+[The same count](../../../security/Proofs/Constructions/FlockTyped/OpeningSuffix.lean)
+applies in either mode after the first level. Fix the two consecutive
+words and the lane challenges. Suppose the fold satisfies the proximity
+bound and the claim excludes every fold of a nearby table. Two samples
+leave at most one nearby next table on the claim except for the stated
+sampling error. That table was already on the claim, so it cannot be
+a fold of a nearby table. The query bound therefore applies to it.
+Only the next word needs a list size bound in this step. The count
+allows the second answer to depend on the first sample and its batch.
+
+[The verifier equation](../../../security/Proofs/Constructions/FlockTyped/OpeningSuffixClaim.lean)
+shows where those answer functions come from. Across all continuations
+of a fixed lane prefix with the prescribed lengths, the first value
+depends only on the first point. The second depends only on that point,
+its batch and the second point. Substituting them gives exactly the
+claim computed by `level`, for any rows returned later.
+
 ### The final equation
 
 [One proof](../../../security/Proofs/Constructions/FlockTyped/OpeningLastLevel.lean)

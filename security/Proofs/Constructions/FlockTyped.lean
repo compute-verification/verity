@@ -239,6 +239,9 @@ public import Proofs.Constructions.FlockTyped.OpeningFoldSplit
 public import Proofs.Constructions.FlockTyped.OpeningSound
 public import Proofs.Constructions.FlockTyped.OpeningLastLevel
 public import Proofs.Constructions.FlockTyped.OpeningHiddenLast
+public import Proofs.Constructions.FlockTyped.OpeningSuffix
+public import Proofs.Constructions.FlockTyped.OpeningSuffixOrder
+public import Proofs.Constructions.FlockTyped.OpeningSuffixClaim
 public import Proofs.Constructions.FlockTyped.OpeningLanesFold
 public import Proofs.Constructions.FlockTyped.OpeningQueryBlock
 public import Proofs.Constructions.FlockTyped.OpeningQueryWeight
@@ -437,6 +440,9 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `OpeningSamplePrefix`: two samples isolate at most one candidate on the claim (`sample_prefix`).
 * `OpeningHiddenBatch`, `OpeningHiddenStep`: the masked first level after blinding (`hidden_samples_queries`).
 * `OpeningHiddenOrder`: the opening and sample order in either repetition (`masked_opening_order`, `hidden_sample_answers`).
+* `OpeningSuffix`: the sample and query bound at an ordinary intermediate level (`suffix_samples_queries`).
+* `OpeningSuffixOrder`: the remaining phases and the cap before sampling (`hidden_fold_order`, `fold_cap_order`).
+* `OpeningSuffixClaim`: the actual verifier claim across all continuations (`suffix_level_order`).
 * `OpeningHiddenLast`: both modes share the proof of the final equation (`checkFrom_last`).
 * `OpeningHiddenRows`: authenticated rows in query order, including the extra words at level zero.
 * `OpeningLayout`: one list of checked caps and query positions for both modes (`checkedLevels`).
