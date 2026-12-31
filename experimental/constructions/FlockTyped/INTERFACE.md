@@ -380,3 +380,11 @@ the form Y₀(z₀) and Y₁(z₀, β₀, z₁), where β₀ is the first batch.
 This uses the prescribed point length, since a missing coordinate would
 read the fallback batch. Relating the fixed rows to authenticated
 openings and counting over complete sessions remain necessary.
+
+[Row order and width](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenRows.lean)
+follow from the masked verifier's own path checks and agreement with
+the extracted words (`RowsOn`). Both modes now use the same proof,
+including repeated queries and the last level. The proof needs no
+honest encoding assumption. Showing that the extracted words agree
+with each authenticated entry is a separate step involving reruns
+and hash collisions.

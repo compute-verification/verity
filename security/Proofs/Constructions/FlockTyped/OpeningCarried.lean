@@ -91,30 +91,71 @@ theorem checkFrom_sends (sch : List Level) (S : Constraints) (cap : List Digest)
   simp only [Bool.and_eq_true] at h
   simpa [Fold.Sends] using all_zipIdx_drop folds (fun f l => f.Sends sch l) 1 h.2 l hl0 hl
 
-/-- **The check's levels below the last**: level j's entry is the schedule's, a cap and its queries' positions. -/
+/-- Every checked level has the scheduled shape, a cap and the positions of its queries. -/
 theorem checkFrom_level (sch : List Level) (S : Constraints) (cap : List Digest) (basis : BasisSums E)
     (folds : List (Fold Digest E)) (last : List (Said E)) (word : List E) (c : OpeningCoins E) (o : Openings Digest)
-    (start : Carried E E) (j : Nat) (hj : j < sch.length - 1) (rf : folds.length = sch.length - 1)
+    (start : Carried E E) (j : Nat) (hj : j < sch.length) (rf : folds.length = sch.length - 1)
     (cf : c.folds.length = sch.length - 1) :
     ∃ cp, (checkFrom ω pack low sch S cap basis folds last word c o start).2.2[j]? =
       some (sch.getD j noLevel, cp, positions low (sch.getD j noLevel)
-        (c.folds.getD j ⟨[], [], ⟨[], [], 0⟩⟩).query.queries) := by
+        (if j < sch.length - 1 then (foldCoinsAt c j).query else c.query).queries) := by
   unfold checkFrom
   dsimp only
   rw [(foldl_tails_eq _ (fun x => x.2.1.cap) (fun x => positions low (sch.getD x.1 noLevel) x.2.2.query.queries)
     (fun acc a => ⟨rfl, rfl⟩) _ _).1, (foldl_tails_eq _ (fun x => x.2.1.cap)
       (fun x => positions low (sch.getD x.1 noLevel) x.2.2.query.queries) (fun acc a => ⟨rfl, rfl⟩) _ _).2]
   have lz : ((List.range (sch.length - 1)).zip (folds.zip c.folds)).length = sch.length - 1 := by simp [rf, cf]
-  have hz : ((List.range (sch.length - 1)).zip (folds.zip c.folds))[j]? =
-      some (j, folds.getD j ⟨[], [], [], (0, 0)⟩, c.folds.getD j ⟨[], [], ⟨[], [], 0⟩⟩) := by
-    simp [List.getD_eq_getElem?_getD, hj, rf, cf]
   refine ⟨([cap] ++ ((List.range (sch.length - 1)).zip (folds.zip c.folds)).map fun x => x.2.1.cap)[j]'(by
     simp only [List.length_append, List.length_singleton, List.length_map, lz]; omega), ?_⟩
   rw [List.getElem?_zip_eq_some, List.getElem?_zip_eq_some]
   refine ⟨by simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : j < sch.length)],
     List.getElem?_eq_getElem _, ?_⟩
-  rw [List.nil_append, List.getElem?_append_left (by simp [lz]; omega), List.getElem?_map, hz]
-  rfl
+  rw [List.nil_append]
+  split
+  · rename_i lt
+    have hz : ((List.range (sch.length - 1)).zip (folds.zip c.folds))[j]? =
+        some (j, folds.getD j ⟨[], [], [], (0, 0)⟩, foldCoinsAt c j) := by
+      simp [foldCoinsAt, List.getD_eq_getElem?_getD, lt, rf, cf]
+    rw [List.getElem?_append_left (by simp [lz]; omega), List.getElem?_map, hz]
+    rfl
+  · have eq : j = sch.length - 1 := by omega
+    rw [List.getElem?_append_right (by simp [lz]; omega)]
+    simp only [List.length_map, lz, eq, Nat.sub_self, List.getElem?_cons_zero]
+    rfl
+
+/-- The rows of an authenticated level are its extracted words in
+query order, including repeated positions. The width is supplied
+by the verifier, so the result includes the extra masked lanes. -/
+theorem opened_rows [DecidableEq Digest] (width : Nat → Level → Nat)
+    (levels : List (Level × List Digest × List Nat)) (o : Openings Digest)
+    (w₀ : Nat → List Word) (ws : Nat → Nat → List Word)
+    (ok : opened node leaf saltBits width levels o = true)
+    (rows : RowsOn w₀ ws (entries levels o)) (l : Nat) (lv : Level)
+    (cp : List Digest) (pos : List Nat) (atLevel : levels[l]? = some (lv, cp, pos)) :
+    (o.getD l ⟨[], [], []⟩).rows = pos.map (wordAt w₀ ws l) ∧
+      ∀ p ∈ pos, (wordAt w₀ ws l p).length = width l lv := by
+  have hmem : ((lv, cp, pos), l) ∈ levels.zipIdx := List.mem_zipIdx_iff_getElem?.mpr atLevel
+  have hp := List.all_eq_true.mp ok _ hmem
+  simp only [pathsAt, Bool.and_eq_true, beq_iff_eq] at hp
+  obtain ⟨⟨⟨⟨-, hrl⟩, hsl⟩, hpl⟩, hall⟩ := hp
+  set q := o.getD l ⟨[], [], []⟩
+  have hzl : (pos.zip (q.rows.zip (q.salts.zip q.paths))).length = pos.length := by simp [hrl, hsl, hpl]
+  have at_j : ∀ j (hj : j < pos.length), q.rows[j]'(by omega) = wordAt w₀ ws l pos[j] ∧
+      (q.rows[j]'(by omega)).length = width l lv := by
+    intro j hj
+    have hz := List.getElem_mem (l := pos.zip (q.rows.zip (q.salts.zip q.paths))) (n := j) (by omega)
+    simp only [List.getElem_zip] at hz
+    have ho := List.all_eq_true.mp hall _ hz
+    simp only [opens, Bool.and_eq_true, beq_iff_eq] at ho
+    refine ⟨?_, ho.1.1.1⟩
+    have he := rows ⟨l, lv, cp, pos[j], q.rows[j]'(by omega), q.salts[j]'(by omega),
+      q.paths[j]'(by omega)⟩ (List.mem_flatMap.mpr ⟨_, hmem, List.mem_map.mpr ⟨_, hz, rfl⟩⟩)
+    simp only at he
+    rw [he, wordAt]; split <;> rfl
+  refine ⟨List.ext_getElem (by simp [hrl]) fun j h₁ h₂ => ?_, fun p hp => ?_⟩
+  · rw [List.getElem_map]; exact (at_j j (by simpa using h₂)).1
+  · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hp
+    rw [← (at_j j hj).1]; exact (at_j j hj).2
 
 /-- **The rows the bit opens are the words'**: where the check's bit holds on openings whose rows are the words'
     (`RowsOn`), level j's rows below the last are the word's at its queries' positions. -/
@@ -129,25 +170,10 @@ theorem rows_pinned [DecidableEq Digest] (S : Constraints) (cap : List Digest) (
   rw [checkOpening_levels, Bool.and_eq_true, Bool.and_eq_true] at bit
   obtain ⟨⟨sh, op⟩, -⟩ := bit
   obtain ⟨rf, -, -, -⟩ := checkFrom_shapes ω low packing.pack _ _ _ _ _ _ _ _ _ _ sh
-  obtain ⟨cp, hl⟩ := checkFrom_level ω low packing.pack (schedule S.m) S cap b.sums r.folds r.last r.word c o _ j hj rf cf
-  have mem : ((levelOf S.m j, cp, positions low (levelOf S.m j) (foldCoinsAt c j).query.queries), j) ∈
-      (levelsOf packing ω low S cap b r c o).zipIdx := List.mem_zipIdx_iff_getElem?.mpr hl
-  generalize positions low (levelOf S.m j) (foldCoinsAt c j).query.queries = pos at mem ⊢
-  have paths := List.all_eq_true.mp op _ mem
-  simp only [pathsAt, Bool.and_eq_true, beq_iff_eq] at paths
-  obtain ⟨⟨⟨⟨-, lr⟩, ls⟩, lp⟩, -⟩ := paths
-  refine List.ext_getElem (by rw [List.length_map]; exact lr) fun i h₁ h₂ => ?_
-  have hi : i < pos.length := by omega
-  have inZip : (pos[i], (o.getD j ⟨[], [], []⟩).rows[i], (o.getD j ⟨[], [], []⟩).salts[i]'(by omega), (o.getD j ⟨[], [], []⟩).paths[i]'(by omega)) ∈
-      pos.zip ((o.getD j ⟨[], [], []⟩).rows.zip ((o.getD j ⟨[], [], []⟩).salts.zip (o.getD j ⟨[], [], []⟩).paths)) := by
-    have := List.getElem_mem (l := pos.zip ((o.getD j ⟨[], [], []⟩).rows.zip ((o.getD j ⟨[], [], []⟩).salts.zip (o.getD j ⟨[], [], []⟩).paths))) (n := i) (by simp only [List.length_zip]; omega)
-    simpa using this
-  have e := rows ⟨j, levelOf S.m j, cp, pos[i], (o.getD j ⟨[], [], []⟩).rows[i], (o.getD j ⟨[], [], []⟩).salts[i]'(by omega), (o.getD j ⟨[], [], []⟩).paths[i]'(by omega)⟩
-    (List.mem_flatMap.mpr ⟨_, mem, List.mem_map.mpr ⟨_, inZip, rfl⟩⟩)
-  rw [List.getElem_map]
-  refine e.trans ?_
-  simp only [wordAt]
-  split_ifs <;> rfl
+  obtain ⟨cp, hl⟩ := checkFrom_level ω low packing.pack (schedule S.m) S cap b.sums r.folds r.last r.word c o _ j (by unfold lastIndex at hj; omega) rf cf
+  unfold lastIndex at hj
+  simp only [hj, ↓reduceIte] at hl
+  exact (opened_rows node leaf saltBits (fun _ lv => 2 ^ lv.lanes) _ o w₀ ws op rows j _ cp _ hl).1
 
 /-- **An accepted opening's folds send their levels' lane messages**, level 0's among them. -/
 theorem checkOpening_sends [DecidableEq Digest] (S : Constraints) (cap : List Digest) (b : Batched E E S)
