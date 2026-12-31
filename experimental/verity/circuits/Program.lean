@@ -41,8 +41,16 @@ inductive Node (Op : Nat → Type) : Nat → Type where
   | gate {a : Nat} (op : Op a) : Node Op a
   | output : Node Op 1
 
+/-- Zero-width bindings log interfaces without allocating wires. -/
+inductive Boundary where
+  | enter (tag : Option Nat) (path : Option (List Nat))
+  | leave
+
+inductive Binding (n : Nat) : Type → Type where
+  | record (boundary : Boundary) : Binding n Empty
+
 /-- Bit computations are ordinary programs with explicit input and output operations. -/
-abbrev Code (Op : Nat → Type) := Dataflow.Program (Instruction (Node Op) GatesOnly) Empty
+abbrev Code (Op : Nat → Type) := Dataflow.Program (Instruction (Node Op) Binding) Empty
 
 end Program
 
@@ -59,6 +67,46 @@ def output {O : Type} (i : Fin n) (k : Code Op (Fin n) O) : Code Op (Fin n) O :=
 
 def done : Program Op n := .ret Fin.elim0
 
+/-- Lower an annotation to two zero-width bindings. -/
+def region {I O : Type} (tag : Option Nat) (ins : List I) (outs : List O)
+    (p : Code Op I O) (path : Option (List Nat) := none) : Code Op I O :=
+  .letOp (.compute (.record (.enter tag path))) ins.get <|
+  .let p Sum.inl <|
+  .letOp (.compute (.record .leave)) (Sum.inr ∘ outs.get) <|
+  .ret (Sum.inl ∘ Sum.inr)
+
+/-- Count iterations even if an earlier one reached no named calls. -/
+def scan {S X Y : Type} (n : Nat) (p : Code Op (S ⊕ X) (S ⊕ Y)) (path : Option (List Nat) := none) :
+    Code Op (Dataflow.Batch S n X) (Dataflow.Batch S n Y) :=
+  region none [] [] (.scan n (region none [] [] p)) path
+
+/-- Resolve annotation interfaces before inputs or advice. Use the
+    static index's paths. Each let reserves one slot for its left child.
+    Only the iteration number is supplied at run time. -/
+def recordAnnotations {Tag I O : Type} (tag : Tag → Nat)
+    (p : Dataflow.Program (Instruction Op GatesOnly) Tag I O) (orders : p.Orders := by deriveOrders) :
+    Code Op I O := go [] none p orders
+where
+  go (path : List Nat) (slot : Option Nat) :
+    {I O : Type} → (p : Dataflow.Program (Instruction Op GatesOnly) Tag I O) →
+    p.Orders → Code Op I O
+  | _, _, .prim (.action op), _ => .prim (.action (.gate op))
+  | _, _, .prim (.compute f), _ => nomatch f
+  | _, _, .ret w, _ => .ret w
+  | _, _, .let p args rest, d =>
+    let i := slot.getD 0
+    .let (go (path ++ [i]) none p d.1) args
+      (go path (some (i+1)) rest d.2)
+  | _, _, .branch b y n, d =>
+    let here := path ++ slot.toList
+    .branch b (go (here ++ [0]) none y d.2.1)
+      (go (here ++ [1]) none n d.2.2)
+  | _, _, .scan n body, o =>
+    scan n (go [] none body o) (some (path ++ slot.toList))
+  | _, _, .annotate t p, d =>
+    region (some (tag t)) (List.ofFn d.1.name) (List.ofFn d.2.1.name)
+      (go [] (some 0) p d.2.2) (some (path ++ slot.toList))
+
 /-- The actual program path. Each executed primitive adds one gate,
     including gates never used in a message. Keep repeated sends. -/
 inductive History (Op : Nat → Type) : Nat → Type where
@@ -66,6 +114,7 @@ inductive History (Op : Nat → Type) : Nat → Type where
   | input {n : Nat} (h : History Op n) (source : Source) (bit : Bool) : History Op (n+1)
   | apply {n a : Nat} (h : History Op n) (op : Op a) (args : Fin a → Fin n) (bit : Bool) :
       History Op (n+1)
+  | mark {n : Nat} (h : History Op n) (kind : Boundary) (wires : List Nat) : History Op n
   | test {n : Nat} (h : History Op n) (i : Fin n) : History Op n
   | emit {n : Nat} (h : History Op n) (i : Fin n) : History Op n
 
@@ -81,13 +130,13 @@ namespace History
 
 def value : {k : Nat} → History Op k → Bits k
   | _, .start x => fun i => (x i).2
-  | _, .test h _ => h.value
+  | _, .mark h _ _ | _, .test h _ => h.value
   | _, .emit h _ => h.value
   | _, .input h _ b | _, .apply h _ _ b => snoc b h.value
 
 def gate : {k : Nat} → History Op k → (i : Fin k) → Gate Op i.val
   | _, .start _ => fun _ => .input
-  | _, .test h _ => h.gate
+  | _, .mark h _ _ | _, .test h _ => h.gate
   | _, .emit h _ => h.gate
   | _, .input h _ _ => snoc (motive := fun i => Gate Op i.val) .input h.gate
   | _, .apply h op args _ =>
@@ -95,13 +144,13 @@ def gate : {k : Nat} → History Op k → (i : Fin k) → Gate Op i.val
 
 def outputs : {k : Nat} → History Op k → List (Fin k)
   | _, .start _ => []
-  | _, .test h _ => h.outputs
+  | _, .mark h _ _ | _, .test h _ => h.outputs
   | _, .emit h i => h.outputs ++ [i]
   | _, .input h _ _ | _, .apply h _ _ _ => h.outputs.map Fin.castSucc
 
 def sent : {k : Nat} → History Op k → List Bool
   | _, .start _ => []
-  | _, .test h _ => h.sent
+  | _, .mark h _ _ | _, .test h _ => h.sent
   | _, .emit h i => h.sent ++ [h.value i]
   | _, .input h _ _ | _, .apply h _ _ _ => h.sent
 
@@ -109,7 +158,37 @@ def tests : {k : Nat} → History Op k → List (Fin k)
   | _, .start _ => []
   | _, .input h _ _ | _, .apply h _ _ _ => h.tests.map Fin.castSucc
   | _, .test h i => h.tests ++ [i]
-  | _, .emit h _ => h.tests
+  | _, .mark h _ _ | _, .emit h _ => h.tests
+
+/-- Sibling indices form a path even for nested calls with identical
+    gate ranges. Completed calls accumulate in reverse entry order. -/
+structure Frame where
+  path : List Nat := []
+  tag : Option Nat := none
+  start : Nat := 0
+  inputs : List Nat := []
+  next : Nat := 0
+  done : List Call := []
+
+abbrev Stack := Frame × List Frame
+
+def Stack.visit (s : Stack) (atGate : Nat) (b : Boundary) (w : List Nat) : Stack :=
+  let f := s.1
+  match b, s.2 with
+  | .enter tag path, parents =>
+    ({ path := f.path ++ path.getD [f.next], tag, start := atGate, inputs := w },
+      { f with next := f.next + 1 } :: parents)
+  | .leave, p :: parents =>
+    let children := match f.tag with
+      | none => f.done
+      | some t => f.done ++ [⟨t, f.path, f.start, atGate, f.inputs, w⟩]
+    ({ p with done := children ++ p.done }, parents)
+  | .leave, [] => s
+
+def scopes : {k : Nat} → History Op k → Stack
+  | _, .start _ => ({},[])
+  | k, .mark h b w => h.scopes.visit k b w
+  | _, .input h _ _ | _, .apply h _ _ _ | _, .emit h _ | _, .test h _ => h.scopes
 
 def circuit (h : History Op n) : CircuitDescription Op where
   size := n
@@ -117,6 +196,7 @@ def circuit (h : History Op n) : CircuitDescription Op where
   outputCount := h.outputs.length
   output := h.outputs.get
   tests := h.tests
+  calls := h.scopes.1.done.reverse
 
 def assigned (h : History Op n) : Computation Op := ⟨h.circuit,h.value⟩
 
@@ -126,7 +206,7 @@ abbrev Valid (eval : ∀ {k}, Op k → Bits k → Bool) (h : History Op n) :=
 /-- Only arithmetic gates contribute to circuit size. -/
 def operations : {k : Nat} → History Op k → Nat
   | _, .start _ => 0
-  | _, .test h _ | _, .input h _ _ | _, .emit h _ => h.operations
+  | _, .mark h _ _ | _, .test h _ | _, .input h _ _ | _, .emit h _ => h.operations
   | _, .apply h _ _ _ => h.operations + 1
 
 /-- One bit per gate, including inputs, in execution order. -/
@@ -190,6 +270,11 @@ instance {R : Type} : Monad (Fold Op R) where
 
 abbrev Build (Op : Nat → Type) := Fold Op (State Op)
 
+def record {R K : Type} {m : Nat} (binding : Binding m K) (w : Fin m → Nat) :
+    Fold Op R (Thunk (K → Nat)) :=
+  match binding with
+  | .record b => fun k h => k (Thunk.mk fun _ => Empty.elim) ⟨_, h.2.mark b (List.ofFn w)⟩
+
 section
 variable (eval : ∀ {k}, Op k → Bits k → Bool)
 
@@ -217,7 +302,7 @@ def recordBranch {O : Type} (i : Nat)
     else .invalid now
 
 def start (p : Program Op n) (x : Fin n → Initial × Bool) : State Op :=
-  p.foldActions (perform eval) (fun f _ => nomatch f) (fun _ => recordBranch) Fin.val
+  p.foldActions (perform eval) record (fun _ => recordBranch) Fin.val
     (fun _ => .done) ⟨_,.start x⟩
 
 def run (q : State Op) (es : List Event) := es.foldlM State.advance q
