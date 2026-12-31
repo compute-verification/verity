@@ -3,8 +3,8 @@ module
 public import verity.Program
 public meta import Lean
 
-/-! Named bundles for Verity's existing Program. A pattern (x,y,z) describes
-   the right-associated sum of the three disjoint sets of ports. -/
+/-! Named bundles use the same tree for patterns, arguments and results.
+    (x,y,z) groups to the right. ((x,y),z) retains the left pair. -/
 public meta section
 set_option autoImplicit false
 namespace Verity.Dataflow
@@ -15,18 +15,19 @@ private abbrev Names := List (Name × List Bool)
 private def fields (t : Term) : MacroM (List Term) := do
   match t with
   | `(($x, $xs,*)) => return x :: xs.getElems.toList
-  | _ => return [t]
+  | _ => Macro.throwErrorAt t "expected a bundle name or tuple"
 
-private def bindNames (ctx : Names) (pat : Term) (into : List Bool) : MacroM Names := do
+private partial def bindNames (ctx : Names) (pat : Term) (into : List Bool) : MacroM Names := do
+  if pat.raw.isIdent then
+    let n := pat.raw.getId
+    if (ctx.lookup n).isSome then Macro.throwErrorAt pat "duplicate bundle name"
+    return (n, into) :: ctx
   let mut env := ctx
   let mut rest := into
   let xs ← fields pat
   for x in xs, i in [:xs.length] do
-    unless x.raw.isIdent do Macro.throwErrorAt x "expected a bundle name"
-    let n := x.raw.getId
-    if (env.lookup n).isSome then Macro.throwErrorAt x "duplicate bundle name"
     let path := if i+1 == xs.length then rest else rest ++ [false]
-    env := (n,path) :: env
+    env ← bindNames env x path
     rest := rest ++ [true]
   return env
 
@@ -35,11 +36,12 @@ private def inject : List Bool → MacroM Term
   | false::p => do `(Sum.inl ∘ $(← inject p))
   | true::p => do `(Sum.inr ∘ $(← inject p))
 
-private def resolve (select : List Bool → MacroM Term) (pair : Term) (ctx : Names) (t : Term) : MacroM Term := do
-  let fs ← (← fields t).mapM fun (x : Term) => do
-    unless x.raw.isIdent do Macro.throwErrorAt x "expected a bundle name"
-    let some f := ctx.lookup x.raw.getId | Macro.throwErrorAt x "unknown bundle"
-    select f
+private partial def resolve (select : List Bool → MacroM Term) (pair : Term)
+    (ctx : Names) (t : Term) : MacroM Term := do
+  if t.raw.isIdent then
+    let some f := ctx.lookup t.raw.getId | Macro.throwErrorAt t "unknown bundle"
+    return ← select f
+  let fs ← (← fields t).mapM (resolve select pair ctx)
   let last :: rest := fs.reverse | Macro.throwErrorAt t "expected a nonempty bundle"
   rest.foldlM (fun r l => `($pair $l $r)) last
 

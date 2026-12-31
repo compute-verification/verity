@@ -63,11 +63,14 @@ theorem round_eq (claim r : E) :
     run (round h) (Sum.elim (tables (h+h) c z) (pair claim r)) =
       Sum.elim (tables h (halveHigh h r c) (halveHigh h r z))
         (scalar (update claim (lincheckMessage h c z) r)) := by
-  simp only [round, run, Program.run_let, Program.run_annotate, Program.run_ret, Program.feed]
-  simp -index only [← run.eq_def, pair, Wiring.get_append, Wiring.get_left_eq, Wiring.get_right_eq, Wiring.get_id_eq, Function.comp_id, assoc,
-    Sum.comp_elim, Sum.elim_comp_inl, Sum.elim_comp_inr, message_eq]
-  erw [advance_eq claim (lincheckMessage h c z).1 (lincheckMessage h c z).2 r]
-  simp only [pair, Sum.elim_comp_inl, Sum.elim_comp_inr]
-  erw [foldBoth_eq h c z r]
+  let q := lincheckMessage h c z
+  unfold round run
+  refine Program.run_call (message_eq h c z) ?_
+  refine Program.run_call (advance_eq claim q.1 q.2 r) ?_
+  refine Program.run_call (foldBoth_eq h c z r) ?_
+  rw [Program.run_ret]
+  simp only [Program.inputs_pair, Program.inputs_right, Program.inputs_left,
+    Program.inputs_id, Sum.elim_inl, Sum.elim_inr]
+  rfl
 
 end Constructions.FlockTyped.Linear

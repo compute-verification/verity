@@ -36,8 +36,7 @@ def sumchecks (S : Constraints) : Circuit (Input S) Output :=
     let (claim,c) ← Zerocheck.claims (S.m - 6) zero
     let expected ← mul ab
     let (value,equation) ← linear (S.kLog - 6) (ab,rest)
-    let check ← wires Pair (claim,expected)
-    return (check,equation,value,c)
+    return ((claim,expected),equation,value,c)
 
 variable {E : Type} [Zero E] [Add E] [Mul E] [OfNat E 1] [Inv E]
 
@@ -85,7 +84,7 @@ private theorem join_eq (u : (Zerocheck.Input (S.m - 6)).Pos → E)
   have mul_ab : run mul (pair a b) = scalar (a*b) := by
     funext i
     exact runMul (pair a b) i
-  simp only [sumchecks,wires,run,Program.run_let,Program.run_ret,Program.feed]
+  simp only [sumchecks,run,Program.run_let,Program.run_ret,Program.feed]
   simp -index only [← run.eq_def,Wiring.get_append,Wiring.get_left_eq,Wiring.get_right_eq,
     Wiring.get_id_eq,Function.comp_id,assoc,Sum.comp_elim,Sum.elim_comp_inl,Sum.elim_comp_inr,mul_ab]
 

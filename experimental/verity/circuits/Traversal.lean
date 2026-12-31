@@ -190,26 +190,190 @@ theorem unroll_eq (p : Program Op I O) (ports : List O.Pos) (a : Word) :
 
 variable {D : Type} [BooleanValue D] (interpret : ∀ {n}, Op n → (Fin n → D) → D)
 
-private def start (p : Program Op I O) (ports : List O.Pos) (x : Fin I.width → Initial × D) :
-    State Op D :=
-  traverse (m := Build Op D) (perform interpret) record recordBranch p ports Fin.val
-    (fun _ => .done) ⟨_,.start x⟩
+namespace Cached
 
-private theorem start_eq (p : Program Op I O) (ports : List O.Pos) (x : Fin I.width → Initial × D) :
-    start interpret p ports x = Verity.Program.start interpret (p.close ports) x := by
-  unfold start
-  rw [traverse_eq]
+/-- Inputs stay a function, since an interface may have billions of wires. -/
+private def look {w n : Nat} (inputs : Fin w → D) (values : Array D) (size : w + values.size = n) (i : Fin n) : D :=
+  if h : i.val < w then inputs ⟨i.val,h⟩ else values[i.val - w]
+
+/-- A history beside an array of the values made since it started.
+    History.value walks back through every later gate on each read. -/
+private structure Table (Op : Nat → Type) (D : Type) where
+  now : Verity.Program.Snapshot Op D
+  width : Nat
+  inputs : Fin width → D
+  values : Array D
+  size_eq : width + values.size = now.1
+  value_eq : ∀ i, look inputs values size_eq i = now.2.value i
+
+private def Table.read (c : Table Op D) (i : Fin c.now.1) : D := look c.inputs c.values c.size_eq i
+
+omit [GateCodec Op] [BooleanValue D] in
+private theorem Table.read_eq (c : Table Op D) : c.read = c.now.2.value := funext c.value_eq
+
+omit [BooleanValue D] in
+private theorem constant {n : Nat} {i j : Fin n} (e : i = j) (v : D) : v = Eq.rec (motive := fun _ _ => D) v e := by
+  cases e
   rfl
+
+private def Table.apply {a : Nat} (c : Table Op D) (g : Op a) (args : Fin a → Fin c.now.1) (v : D) : Table Op D where
+  now := ⟨_,c.now.2.apply g args v⟩
+  width := c.width
+  inputs := c.inputs
+  values := c.values.push v
+  size_eq := by have := c.size_eq; simp only [Array.size_push]; omega
+  value_eq i := by
+    have h := c.size_eq
+    simp only [History.value,snoc,look,Array.getElem_push]
+    by_cases hi : i.val < c.now.1
+    · rw [dite_eq_left (c := i.val < c.now.1) hi, ← c.value_eq ⟨i.val,hi⟩]
+      simp only [look]
+      split
+      · rfl
+      · rw [dite_eq_left (by omega)]
+    · rw [dite_eq_right (by omega), dite_eq_right (by omega), dite_eq_right hi]
+      exact constant _ v
+
+/-- The same values after an event that makes no wire. -/
+private def Table.keep (c : Table Op D) (h : History Op D c.now.1) (e : h.value = c.now.2.value) : Table Op D where
+  now := ⟨_,h⟩
+  width := c.width
+  inputs := c.inputs
+  values := c.values
+  size_eq := c.size_eq
+  value_eq i := by rw [e]; exact c.value_eq i
+
+private abbrev Result (Op : Nat → Type) (D : Type) := Option (Computation Op D)
+
+private def M (Op : Nat → Type) (D α : Type) := (α → Table Op D → Result Op D) → Table Op D → Result Op D
+
+private instance : Monad (M Op D) where
+  pure x := fun k => k x
+  bind p f := fun k => p fun x => f x k
+
+private def finish (q : State Op D) : Result Op D := (q.feed []).map fun h => h.2.assigned
+
+private def step {a : Nat} (op : Node Op a) (w : Fin a → Nat) : M Op D Nat :=
+  fun k c =>
+    match op with
+    | .input _ => none
+    | .gate g =>
+      if ok : ∀ i, w i < c.now.1 then
+        let src := fun i => (⟨w i,ok i⟩ : Fin c.now.1)
+        let v := interpret g (c.read ∘ src)
+        k c.now.1 (c.apply g src v)
+      else none
+    | .output =>
+      if ok : w 0 < c.now.1 then k (w 0) (c.keep (c.now.2.emit ⟨w 0,ok⟩) rfl) else none
+
+private def note {K : Type} {n : Nat} (binding : Binding n K) (w : Fin n → Nat) : M Op D (Thunk (K → Nat)) :=
+  match binding with
+  | .record b => fun k c => k (Thunk.mk fun _ => Empty.elim) (c.keep (c.now.2.mark b ⟨_,w⟩) rfl)
+
+private def branch {Y : Type} (i : Nat) (yes no : Unit → M Op D (Y → Nat)) : M Op D (Y → Nat) :=
+  fun k c =>
+    if ok : i < c.now.1 then
+      match BooleanValue.read? (c.read ⟨i,ok⟩) with
+      | some b => (if b then yes () else no ()) k (c.keep (c.now.2.test ⟨i,ok⟩) rfl)
+      | none => none
+    else none
+
+/-- The two evaluators agree whenever what follows them does. -/
+private def Agree {α : Type} (p : M Op D α) (q : Build Op D α) : Prop :=
+  ∀ k l, (∀ a c, k a c = finish (l a c.now)) → ∀ c, p k c = finish (q l c.now)
+
+omit [GateCodec Op] [BooleanValue D] in
+private theorem Agree.pure {α : Type} (a : α) : Agree (Pure.pure a : M Op D α) (Pure.pure a) :=
+  fun _ _ h c => h a c
+
+omit [GateCodec Op] [BooleanValue D] in
+private theorem Agree.bind {α β : Type} {p : M Op D α} {q : Build Op D α} {f : α → M Op D β} {g : α → Build Op D β}
+    (h : Agree p q) (hf : ∀ a, Agree (f a) (g a)) : Agree (p >>= f) (q >>= g) :=
+  fun k l e c => h _ _ (fun a c => hf a k l e c) c
+
+omit [GateCodec Op] [BooleanValue D] in
+private theorem step_agree {a : Nat} (op : Node Op a) (w : Fin a → Nat) :
+    Agree (step interpret op w) (perform interpret op w) := by
+  intro k l h c
+  cases op with
+  | input s => cases s <;> rfl
+  | gate g =>
+    simp only [step,perform]
+    split
+    · rw [h]
+      simp only [Table.apply]
+      rw [c.read_eq]
+    · rfl
+  | output =>
+    simp only [step,perform]
+    split
+    · rw [h]; rfl
+    · rfl
+
+omit [GateCodec Op] [BooleanValue D] in
+private theorem note_agree {K : Type} {n : Nat} (b : Binding n K) (w : Fin n → Nat) :
+    Agree (note b w : M Op D _) (record b w) := by
+  intro k l h c
+  cases b
+  exact h _ _
+
+omit [GateCodec Op] in
+private theorem branch_agree {Y : Type} (i : Nat) {y n : Unit → M Op D (Y → Nat)} {y' n' : Unit → Build Op D (Y → Nat)}
+    (hy : Agree (y ()) (y' ())) (hn : Agree (n ()) (n' ())) : Agree (branch i y n) (recordBranch i y' n') := by
+  intro k l h c
+  simp only [branch,recordBranch]
+  split
+  · rename_i ok
+    rw [c.read_eq]
+    cases BooleanValue.read? (c.now.2.value ⟨i,ok⟩) with
+    | none => rfl
+    | some b =>
+      cases b
+      · exact hn k l h _
+      · exact hy k l h _
+  · rfl
+
+omit [GateCodec Op] [BooleanValue D] in
+private theorem iterate_agree {S X Y : Type} : {n : Nat} →
+    (f : Fin n → (S ⊕ X → Nat) → M Op D (S ⊕ Y → Nat)) → (g : Fin n → (S ⊕ X → Nat) → Build Op D (S ⊕ Y → Nat)) →
+    (∀ i x, Agree (f i x) (g i x)) → ∀ x, Agree (Dataflow.iterateM f x) (Dataflow.iterateM g x)
+  | 0, _, _, _, _ => .pure _
+  | _+1, _, _, h, _ => (h _ _).bind fun _ => (iterate_agree _ _ (fun i => h i.succ) _).bind fun _ => .pure _
+
+omit [GateCodec Op] in
+private theorem agree {I O : Type} (p : Code Op I O) (x : I → Nat) :
+    Agree (p.foldActions (step interpret) note (fun _ => branch) x)
+      (p.foldActions (perform interpret) record (fun _ => recordBranch) x) := by
+  unfold Dataflow.Program.foldActions
+  induction p with
+  | prim op =>
+    cases op with
+    | action op => exact (step_agree interpret op x).bind fun _ => .pure _
+    | compute f => exact (note_agree f x).bind fun _ => .pure _
+  | ret w => exact .pure _
+  | «let» p args rest hp hr => exact (hp _).bind fun _ => hr _
+  | branch b y n hy hn => exact branch_agree (y := fun _ => _) (n := fun _ => _) (y' := fun _ => _) (n' := fun _ => _) _ (hy x) (hn x)
+  | scan n p hp => exact iterate_agree _ _ (fun _ => hp) x
+  | annotate t p hp => exact hp x
+
+end Cached
 
 /-- Execute using the structured input coordinates. Repeated output
     positions reuse their wire. An empty list records calls alone. -/
-def execute (p : Program Op I O) (ports : List O.Pos) (x : I.Pos → D) :=
-  ((start interpret p ports fun j => (.constant,x (I.order.name j))).feed []).map fun h => h.2.assigned
+def execute (p : Program Op I O) (ports : List O.Pos) (x : I.Pos → D) : Option (Computation Op D) :=
+  let inputs := x ∘ I.order.name
+  traverse (m := Cached.M Op D) (Cached.step interpret) Cached.note Cached.branch p ports Fin.val
+    (fun _ c => some ⟨c.now.2.circuit,c.read⟩)
+    ⟨⟨_,.start fun i => (.constant,inputs i)⟩,_,inputs,#[],rfl,fun i => by simp [Cached.look,History.value]⟩
 
 theorem execute_eq (p : Program Op I O) (ports : List O.Pos) (x : I.Pos → D) :
     p.execute interpret ports x = (p.close ports).execute interpret (x ∘ I.order.name) := by
   unfold execute
-  rw [start_eq]
-  rfl
+  rw [traverse_eq]
+  refine (Cached.agree interpret (p.close ports) Fin.val _ (fun _ => .done) ?_ _).trans ?_
+  · intro _ c
+    simp only [Cached.Table.read_eq]
+    rfl
+  · rfl
 
 end Verity.Circuit.Program

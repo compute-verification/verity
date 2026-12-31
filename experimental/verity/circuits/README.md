@@ -33,7 +33,9 @@ example : Program.deserialize twice.serialize = some twice :=
 
 `twice` stores one definition of the annotated inverter and calls it twice. `share` calls it once and returns the same wire twice. [Definition sharing](Definitions.lean) checks the entire row, including tags and child references. A shared name alone says nothing about equality.
 
-[Notation](Notation.lean) implements the named bindings. [Combinators](Combinators.lean) provides the evaluation laws for these programs, including scans, maps and folds. [Projection proofs](../../security/Proofs/Structured.lean) describe when projection succeeds and which deliveries it produces.
+[Named wiring](../Named.lean) uses the same tuple syntax in inputs, call arguments, bindings and returns. `(a, b, c)` groups to the right. `((a, b), c)` keeps the first pair together. Grouping selects wires directly and introduces no call.
+
+Use [`Program.run_call`](Combinators.lean) once per call in a value proof. It matches an annotated call to its underlying value equation. The [projection laws](../../security/Proofs/Structured.lean) still use placement to determine which deliveries occur.
 
 Named wiring selects [slices](Shape.lean) of bundles. The explicit fallback `Wiring.ofFn` enumerates the output positions. Use `Wiring.update i` to replace one position with a new wire in at most three slices. Use `Wiring.rotate` for an outer rotation of an array, which needs at most two slices. The theorem `get_rotate` identifies the source at every coordinate.
 
@@ -45,6 +47,12 @@ Named wiring selects [slices](Shape.lean) of bundles. The explicit fallback `Wir
 | `p.execute eval ports x` | Return the realized circuit and trace with the selected outputs in order. |
 | `p.unroll ports advice` | Recover the circuit and the partial trace on tested wires. |
 | `p.serialize` | `deserialize_serialize` recovers the entire program at the expected operation family and shapes. |
+
+## Sharing inputs across iterations
+
+Choose [`scanWith`](Combinators.lean) when a loop reads a fixed input and updates state. For example, a step takes `(weights, state, token)` and returns `(next, output)`. The whole scan takes `(weights, initial, tokens)` and returns `(last, outputs)`. The wrapper threads the original weight wires through an ordinary scan. The step has no output through which it can replace them.
+
+`run_scanWith` proves the value equation for every length, including zero. Delivery counts and runtime memory use require separate arguments. Use `mapWith` when there is no changing state.
 
 ## Executing and unrolling a program
 

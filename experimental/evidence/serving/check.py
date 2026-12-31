@@ -6,7 +6,7 @@ import copy, dataclasses, json, os, resource, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__))
 import case, frontend, scheduler
-from case import BIN, OUT, recorded
+from case import BIN, HERE, OUT, recorded
 
 RUNS = ["batching", "stops", "chunked", "capped", "preempt"]
 soft, hard = resource.getrlimit(resource.RLIMIT_STACK)
@@ -89,6 +89,25 @@ def files():
     yield code == 0, f"Core reads 256 requests, 131072 positions, 80 layers and a million steps: {said}"
 
 
+def layer():
+    """A traced model layer against recorded fixed-order arithmetic, bit for bit."""
+    program, cases = f"{HERE}/recorded/layer.bin", f"{HERE}/recorded/layer.json"
+
+    def agrees(cases):
+        p = subprocess.run([BIN + "-layer", program, cases], capture_output=True, text=True, timeout=60)
+        assert p.returncode in (0, 1) and p.stdout, p.stderr
+        return p.returncode == 0, p.stdout.strip().replace("\n", "; ")
+    ok, said = agrees(cases)
+    yield ok, f"one traced Llama layer gives the recorded bits. {said}"
+    wrong = json.load(open(cases))
+    # The inputs end with 16 cached values of width 4, newest first, then the length.
+    for name, at in (("weight", 0), ("cached value", -7)):
+        changed = copy.deepcopy(wrong[2:])  # the longest cache, where every entry is in use
+        changed[0][0][at] ^= 1 << 22
+        json.dump(changed, open(f"{OUT}/layer-changed.json", "w"))
+        yield not agrees(f"{OUT}/layer-changed.json")[0], f"a changed {name} changes the layer's result"
+
+
 if __name__ == "__main__":
     a = case.prepare(recorded("chunked"))["advice"]
     k = a.rfind("0", 0, len(a) // 2)
@@ -97,7 +116,7 @@ if __name__ == "__main__":
         (reject, "advice cut", None, a[:-1]), (reject, "advice with one bit flipped", None, a[:k] + "1" + a[k+1:])]
     with ThreadPoolExecutor(4) as pool:
         results = [f.result() for f in [pool.submit(*j) for j in jobs]]
-    results += [*tampered(), *files()]
+    results += [*tampered(), *files(), *layer()]
     for ok, what in results:
         print("ok  " if ok else "FAIL", what)
     sys.exit(not all(ok for ok, _ in results))

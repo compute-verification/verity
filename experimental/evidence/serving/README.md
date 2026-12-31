@@ -4,7 +4,7 @@ Can the new language describe vLLM's serving loop before the scheduler's decisio
 
 Python only builds the program. [`frontend.py`](frontend.py) turns ordinary functions of wires into definitions, and never reads, checks or runs one. [`Gates.lean`](Serving/Gates.lean) says what each gate number means.
 
-Model kernels are opaque gates, so this checks which operations ran and what they read. It does not compare numerical outputs. Prefix caching, asynchronous scheduling, speculation, priorities and distributed execution are not expressed.
+In the scheduler, model kernels are opaque gates, so this checks which operations ran and what they read. It does not compare numerical outputs. Prefix caching, asynchronous scheduling, speculation, priorities and distributed execution are not expressed.
 
 ## What is checked
 
@@ -19,6 +19,17 @@ Model kernels are opaque gates, so this checks which operations ran and what the
 - **Size:** about 4 kB for the recorded runs, and 13 kB for 256 requests, 131,072 positions, 80 layers and a million steps. The large file is loaded, not run.
 
 These runs test that the program describes vLLM. What a verifier must check about a sampled computation is a separate question.
+
+## A model layer from PyTorch
+
+[`from_torch.py`](from_torch.py) turns a layer traced by PyTorch's exporter into a program of float32 gates. One trace covers every cache length up to a fixed capacity: the length is an input, and the program loops over the entries in use. Operations that only move data become wiring. An operation it does not know is refused.
+
+[`layer.py`](layer.py) traces one layer of a random Llama. The recorded one is 8 wide with room for 16 cached positions. Lean runs the program, and every output bit equals [`fixed_order.py`](fixed_order.py), the same arithmetic written separately as Python loops, at cache lengths 2, 7 and 15.
+
+- **Order of arithmetic:** ours. PyTorch does not promise one. Its own kernels agree to about 1e-7.
+- **`exp`:** the C library's, so its last bit can depend on the machine. [`Arith.lean`](Serving/Arith.lean) treats it as one gate, like every float32 operation.
+- **Which layer:** Hugging Face's Llama. vLLM's has its own attention code, which has not been traced.
+- **Not joined yet:** the scheduler still uses opaque kernels.
 
 ## Run it
 
