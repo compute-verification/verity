@@ -134,6 +134,8 @@ $$
 
 Choosing $z$ costs no gates. One string must work for all continuations of the same history. Revealing more information before the choice can only help. Taking $h$ to be the whole run recovers the unrestricted arrow. See [stacked reads](../README.md#stacked-reads) for a case where the timing changes the exact cost.
 
+[Reads.WorkBound](Reads.lean) uses the seed as the history. It bounds the probability that a circuit with $b$ saved bits and fewer than $L$ gates answers correctly for at least $k$ distinct slots. The [public seed example](../README.md#storage-and-work-with-a-public-seed) derives one such bound and combines it with sampling.
+
 For the same public inputs at each challenge, $b$ bits can select at most $2^b$ different response functions ([profiles](../Proofs/Complexity/Prepared.lean)). For exact agreement, a surjective change of variables in the history preserves both budgets when the public inputs and answers are transported along it ([reindex](../Proofs/Complexity/Prepared.lean)). For example, once the seeds are known, a seed-dependent bijection can replace unrestricted plaintexts by encodings. Stacked encodings need not range over all bit strings at a fixed seed.
 
 Write `inputs ⟶[eval, E, c] f` when no extra bits are supplied. The equivalence with the explicit zero budget is `no_message`. Write `inputs ↛[eval, E, c, k] f` for the negation.

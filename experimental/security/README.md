@@ -588,6 +588,51 @@ The gate threshold is sharp for one credit. Save the address of a zero encoding 
 
 For any fixed key vector, XOR permutes the set of plaintext snapshots ([Snapshot.plaintexts](../constructions/ForcedReads/Snapshot.lean)). This argument needs variation in the data. For example, [Snapshot.twoSlots](../constructions/ForcedReads/Snapshot.lean) earns one credit by returning the challenge unchanged on three of four snapshots per seed. On the single snapshot $(0,1)$ it succeeds for every shared seed and challenge.
 
+#### Storage and work with a public seed
+
+Fix the data before drawing the seed. For read $j$ the prover names slot $a_j$ before seeing $s_j$ and sends $y_j$ before the next challenge. Let $M$ be the incorrect read indices and $D(S)$ the number of distinct slots named at indices in $S$.
+
+$$
+D(M^c)=|\{i\mid\exists j,\ a_j=i\ \land\ y_j=f_j(i)\}|.
+$$
+
+The declared receipt $f_j(i)$ depends on the seed, data and challenge. A slot with one correct response counts once even if another response for it is wrong. The set $M^c$ can change with the draw.
+
+[Reads.WorkBound](Definitions/Reads.lean) states one point on the tradeoff. For every allowed address policy and one joint circuit for addresses and responses with $b$ saved bits,
+
+$$
+w<L \quad\Longrightarrow\quad \Pr[D(M^c)\ge k]\le\delta.
+$$
+
+Use faithful bit representations for slots and receipts. [Prepared](Definitions/Complexity.lean) allows an arbitrary $b$-bit string per seed, shared across all continuations. The circuit can see all challenges at once. Live timing constrains its output functions. The comparison charges shared gates once. A lower bound here also applies to a circuit that actually produces those outputs in order.
+
+**An exact example.** [PairedSeed.frontier](Proofs/Examples/Transfer/PairedSeed.lean) uses a single uniform public seed $(u,v)$ of $r+n$ bits and independent uniform challenge bits. Fix a map $p:[n]\to[r]$ and a schedule of $m$ reads covering all $n$ slots, including repeats. For a fixed snapshot $B$,
+
+$$
+f_j(i)=s_j\oplus B_i\oplus u_{p(i)}\oplus v_i.
+$$
+
+Require **every receipt** to be correct together on strictly more than half the draws. With repeated reads this is stronger than earning credit for all $n$ slots. With binary AND and XOR gates and free wiring, the least online work over all pre-seed choices of $B$ is
+
+$$
+w_{\min}(b)=m+\max(0,n-b).
+$$
+
+The lower bound holds for every $B$ and every gate basis of fan-in two, including NAND. The [same counting argument](Proofs/Examples/Transfer/Reads.lean) also applies to stacked reads. It uses two properties of the encoding. Complementing $u$ flips every encoded bit, and the encodings together with $u$ determine $v$. Thus we can reuse one bit of $u$ across *all* slots or use a separate bit per slot. The seed still needs one independent bit of $v$ per slot.
+
+At $B=0$, save up to $b$ pair parities, compute each missing parity once and use one XOR per read. This succeeds on every draw. The matching upper bound counts XOR as one gate.
+
+Why distinguish receipts from slots? [Read one slot twice](Proofs/Examples/Transfer/SampledReads.lean) and answer zero both times. For either encoded bit, three of the four challenge pairs earn credit for the slot. Only one makes both receipts correct. This takes zero gates and zero saved bits.
+
+**Sampling.** [Reads.sampledSlots](Proofs/Transfer/ReadSampling.lean) samples $t\ge 1$ times uniformly with replacement from $q$ distinct slots fixed before sampling. If $D(M^c)<k\le q$, at most $k-1$ pool positions can pass exact checks. Allowing an exceptional event of probability $\varepsilon_v$ for binding or verification, [Reads.WorkBound.acceptance](Proofs/Transfer/ReadSampling.lean) gives
+
+$$
+w<L \quad\Longrightarrow\quad
+\Pr[\mathrm{accept}]\le\delta+\left(\frac{k-1}{q}\right)^t+\varepsilon_v.
+$$
+
+[PairedSeed.sampled](Proofs/Examples/Transfer/SampledReads.lean) proves this for one read per slot in order, $q=k=n$, $\delta=1/2$ and exact local checks. With two slots, one saved bit and two checks, a two-gate circuit passes with probability at most $3/4$. Three gates suffice for perfect answers at zero data. The general sampler allows the pool to depend on the transcript. A concrete complexity bound for adaptive addresses, a short seed or a different receipt function needs its own proof or explicit assumption. The connection to a physical memory link remains separate.
+
 #### Stacked reads
 
 How many gates are needed to compute all the receipts together if we can save $b$ arbitrary bits before the read challenges arrive?

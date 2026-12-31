@@ -43,6 +43,7 @@ public import security.Proofs.Examples.Transfer.RowChoices
 public import security.Proofs.Examples.Transfer.RowInspections
 public import security.Proofs.Examples.Transfer.SampledExample
 public import security.Proofs.Examples.Transfer.SampledProducts
+public import security.Proofs.Examples.Transfer.SampledReads
 public import security.Proofs.Examples.Transfer.SampledXor
 public import security.Proofs.Examples.Transfer.SharedGates
 public import security.Proofs.Examples.Transfer.Skip

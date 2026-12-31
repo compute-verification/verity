@@ -21,10 +21,7 @@ def visible (x : Bits 1 × Bits m) := withConstants (fun y : Bits 1 × Bits m =>
 def receipts (B : Bits n) (a : Bits 1 × Bits m → Fin m → Fin n) (x : Bits 1 × Bits m) : Bits m :=
   xorReceipts (fun i => B i ^^ x.1 0) (a x) x.2
 
-/-- On successful runs each address is fixed before its challenge.
-    Earlier challenges can affect every later address. -/
-def Live (E : Bits 1 × Bits m → Prop) (a : Bits 1 × Bits m → Fin m → Fin n) :=
-  ∀ x y, E x → E y → x.1 = y.1 → ∀ j, (∀ i, i < j → x.2 i = y.2 i) → a x j = a y j
+export Reads (Live)
 
 def matching (B : Bits n) (σ : Bool) := (List.finRange n).filter (fun i => B i == σ)
 

@@ -1,5 +1,6 @@
 module
 
+public import security.Definitions.Reads
 public import security.Proofs.Examples.Transfer.Reads
 public import security.Proofs.Examples.Boolean
 
@@ -23,14 +24,10 @@ def visible (x : Draw n m) := withConstants Prod.snd x
 def receipts (a : Draw n m → Fin m → Fin n) (x : Draw n m) : Bits m :=
   xorReceipts x.1 (a x) x.2
 
-def outputs {R : Type} (name : Fin n → Bits d) (a : R → Fin m → Fin n)
-    (digest : R → Bits m) :=
-  Complexity.joint (fun x (p : Fin m × Fin d) => name (a x p.1) p.2) digest
+export Reads (outputs touched distinct)
 
 def answers (name : Fin n → Bits d) (a : Draw n m → Fin m → Fin n) :=
   outputs name a (receipts a)
-
-export Reads (touched distinct)
 
 /-- Once the outputs identify the addresses, the unrequested bits
     can be listed in order without spending any bits on their positions. -/

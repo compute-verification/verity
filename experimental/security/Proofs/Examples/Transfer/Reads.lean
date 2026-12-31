@@ -1,5 +1,6 @@
 module
 
+public import security.Proofs.Complexity.Cone
 public import security.Proofs.Complexity.Subtract
 public import security.Proofs.Complexity.Prepared
 public import security.Proofs.Training.Labels
@@ -403,4 +404,122 @@ theorem encodingFrontier (s w : Nat) (add : Op 2)
     exact full n n
 
 end Reads
+
+/-! Two groups of early bits u and v, followed by m live challenges. The
+    circuit gets v and the challenges, plus early wires determined by (u,v).
+    These wires can include u, a compressed state, or both. -/
+namespace Reads.Seeded
+
+abbrev Data (n r : Nat) := Bits r × Bits n
+abbrev Inputs (n r m : Nat) := Data n r × Bits m
+
+variable {n r m w : Nat} {addr : Fin m → Fin n}
+
+def visible (x : Inputs n r m) := Sum.elim x.1.2 x.2
+
+def draws (n r m : Nat) := pairs (Reads.draws r n) (Learning.vectors m)
+
+theorem uniform : Uniform (draws n r m) :=
+  ⟨pairs_unique (pairs_unique (Learning.distinct r) (Learning.distinct n)) (Learning.distinct m),
+    fun _ => pairs_mem.mpr ⟨pairs_mem.mpr ⟨Learning.complete _,Learning.complete _⟩,
+      Learning.complete _⟩⟩
+
+private theorem population : (draws n r m).length = 2^(r+n+m) := by
+  simp [draws,Reads.population,Learning.size,Nat.pow_add]
+
+theorem full : (draws n r m).length < 2 * hits (draws n r m) (fun _ => True) := by
+  unfold hits
+  rw [List.countP_eq_length.mpr (fun _ _ => by simp),population]
+  have := Nat.two_pow_pos (r+n+m)
+  omega
+
+variable {E : Inputs n r m → Prop} (cover : ∀ i, ∃ j, addr j = i)
+  (many : (draws n r m).length < 2 * hits (draws n r m) E)
+
+include many in
+theorem countBits {a : Nat} (bound : hits (draws n r m) E ≤ 2^a) : r+n+m ≤ a := by
+  rw [population] at many
+  apply Classical.byContradiction
+  intro h
+  have le := Nat.pow_le_pow_right (by decide : 0 < 2) (show a+1 ≤ r+n+m by omega)
+  rw [Nat.pow_succ] at le
+  omega
+
+include cover in
+theorem recover {enc : Data n r → Bits n} {x y : Inputs n r m} (hs : x.2 = y.2)
+    (ok : xorReceipts (enc x.1) addr x.2 = xorReceipts (enc y.1) addr y.2) :
+    enc x.1 = enc y.1 := by
+  funext i
+  obtain ⟨j,rfl⟩ := cover i
+  simpa [xorReceipts,hs] using congrFun ok j
+
+include many in
+/-- A fixed list of public wires sufficient alongside the string has
+    to include every challenge. A missing bit gives a successful pair
+    differing only in that bit, with different receipts. -/
+private theorem challenges {enc : Data n r → Bits n} {I : Type}
+    {z : Data n r → I → Bool} {ports : List (Fin n ⊕ Fin m)}
+    (agree : ∀ x y : Inputs n r m, E x → E y → z x.1 = z y.1 →
+      (∀ i ∈ ports, visible x i = visible y i) →
+      xorReceipts (enc x.1) addr x.2 = xorReceipts (enc y.1) addr y.2)
+    (j : Fin m) : Sum.inr j ∈ ports := by
+  apply Classical.byContradiction
+  intro missing
+  let toggle (x : Inputs n r m) := (x.1,fun i => if i = j then !x.2 i else x.2 i)
+  obtain ⟨x,h,k⟩ := Reads.overlap uniform many toggle (by
+    intro x
+    refine Prod.ext rfl (funext fun i => ?_)
+    by_cases h : i = j <;> simp [toggle,h])
+  have eq := agree _ _ h k rfl (by
+    rintro (i|i) hi
+    · rfl
+    · have ne : i ≠ j := by rintro rfl; contradiction
+      simp [visible,toggle,ne])
+  simpa [xorReceipts,toggle] using congrFun eq j
+
+include cover many in
+/-- Shared counting argument for stacked data and fixed snapshots. For
+    fixed first input u the encoding determines v. Flipping u complements
+    every encoding bit. Early wires may include u itself and arbitrary
+    preprocessing, provided the joint range bound holds. -/
+theorem work {Op : Nat → Type} {eval : ∀ {p}, Op p → Bits p → Bool}
+    {I : Type} {k : Nat} (binary : ∀ {p}, Op p → p = 2) (enc : Data n r → Bits n)
+    (invert : ∀ x y, x.1 = y.1 → enc x = enc y → x.2 = y.2)
+    (complement : ∀ (d : Data n r) i, enc (fun j => !d.1 j,d.2) i = !enc d i)
+    (z : Data n r → I → Bool)
+    (run : Complexity.joint (z ∘ Prod.fst) visible ⟶[eval,E,w]
+      (fun x => xorReceipts (enc x.1) addr x.2))
+    (cap : Accounting.possibilities E (fun x => (x.1.1,z x.1)) (2^(r+k))) :
+    m ≤ w ∧ n + m ≤ k + w := by
+  have varies (i : Fin m) : ∃ x y, E x ∧ E y ∧ visible x = visible y ∧
+      xorReceipts (enc x.1) addr x.2 i ≠ xorReceipts (enc y.1) addr y.2 i := by
+    obtain ⟨x,h,k⟩ := Reads.overlap uniform many
+      (fun x => ((fun j => !x.1.1 j,x.1.2),x.2)) (by intro x; simp)
+    exact ⟨_,_,h,k,rfl,by simp [xorReceipts,complement]⟩
+  obtain ⟨ports,len,agree⟩ := Complexity.publicInputs binary run varies
+  have all := challenges (enc := enc) (z := z) many agree
+  have sub : (List.finRange m).map (Sum.inr (α := Fin n)) ⊆ ports := by
+    intro i hi
+    obtain ⟨j,_,rfl⟩ := List.mem_map.mp hi
+    exact all j
+  have size := List.Nodup.length_le_of_subset
+    ((List.nodup_finRange m).map _ (fun _ _ ne h => ne (Sum.inr.inj h))) sub
+  simp only [List.length_map,List.length_finRange] at size
+  refine ⟨Nat.le_trans size len,?_⟩
+  let view (x : Inputs n r m) := visible x ∘ ports.get
+  have bound := (cap.pair (Accounting.bits E view)).count _ uniform.unique (by
+    intro x y hx hy h
+    obtain ⟨saved,wires⟩ := Prod.mk.inj h
+    obtain ⟨hb,hz⟩ := Prod.mk.inj saved
+    have same (i) (hi : i ∈ ports) : visible x i = visible y i := by
+      obtain ⟨j,rfl⟩ := List.mem_iff_get.mp hi
+      exact congrFun wires j
+    have hs : x.2 = y.2 := funext fun j => same _ (all j)
+    have eq := recover (enc := enc) cover hs (agree x y hx hy hz same)
+    exact Prod.ext (Prod.ext hb (invert _ _ hb eq)) hs)
+  rw [← Nat.pow_add] at bound
+  have := countBits many bound
+  omega
+
+end Reads.Seeded
 end Verity.Transfer

@@ -2,6 +2,7 @@ module
 
 public import security.Proofs.Examples.Transfer.TwoReads
 public import security.Proofs.Examples.Transfer.Stacking
+public import security.Proofs.Examples.Transfer.PairedSeed
 public import security.Proofs.Examples.Transfer.SharedSeed
 public import security.Proofs.Examples.Transfer.LogicalReads
 public import security.Proofs.Examples.Transfer.TwoMul
@@ -16,6 +17,8 @@ The experiments determine the inputs and when the saved bits are chosen.
 * Stacking.frontier and Stacking.beforeSeeds price XOR receipts for every
   covering read schedule, with the auxiliary string chosen at two different times.
   Both lower bounds hold for joint success above one half on uniform draws.
+* PairedSeed.frontier prices a fixed snapshot with overlapping pairs of
+  public seed bits. PairedSeed.bound covers one read per slot in index order.
 * Chosen.saved bounds saved bits when the circuit chooses and emits
   the addresses. Chosen.work and Chosen.zeroGates give the sharp
   threshold for forcing one gate per receipt under that choice.
