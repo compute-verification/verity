@@ -216,7 +216,13 @@ combined table must start with h + βμ for a fixed μ. Thus a close response
 can pass with a false product or row on at most (N+3)/q of the draws.
 For a response farther away, the sampling bound above applies with d > δN.
 
+The prover sends only a digest of τ before β. [Rerun from that digest](../../../security/Proofs/Constructions/FlockTyped/InnerSeal.lean)
+and keep the first verifying opening. A fresh opening with none in n
+reruns costs at most 1/(e·n). A different valid opening gives the two
+inputs of a hash collision. [The close case](../../../security/Proofs/Constructions/FlockTyped/InnerCheckSound.lean)
+uses this saved τ in the actual verifier. It allows even adversarial
+column selection because closeness is already assumed in this case.
+
 The full knowledge proof must still establish the challenge order and
-reruns for the live conversation, bind τ before β, instantiate the code
-parameters, account for the collision finders and prove soundness of the
-hidden opening.
+reruns for the live conversation, instantiate the code parameters, account
+for the collision finders and prove soundness of the hidden opening.

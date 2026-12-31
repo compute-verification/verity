@@ -104,6 +104,7 @@ public import Proofs.Constructions.FlockTyped.InnerSound
 public import Proofs.Constructions.FlockTyped.InnerColumns
 public import Proofs.Constructions.FlockTyped.InnerReruns
 public import Proofs.Constructions.FlockTyped.InnerRecovery
+public import Proofs.Constructions.FlockTyped.InnerCheckSound
 public import Proofs.Constructions.FlockTyped.MaskedFrontLaw
 public import Proofs.Constructions.FlockTyped.MaskedFrontSound
 public import Proofs.Constructions.FlockTyped.MaskedRepetitionLaw
@@ -310,6 +311,7 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `InnerColumns`: the probability of missing authenticated disagreements unless the verifier paths yield a hash collision.
 * `InnerReruns`: recover pad columns from reruns and count the positions seen only in the fresh run.
 * `InnerRecovery`: one pad vector fixed by the saved table and the algebraic bound for all subsequent tests.
+* `InnerSeal`, `InnerCheckSound`: recover the sealed scalar and apply that bound to the verifier on close responses.
 * `MaskedFrontSound`: recover the plain front checks from arbitrary masked messages at fixed pads.
 * `MaskedRepetitionSound`: conditional reduction to the plain front and the hidden opening at the same claim.
 * `MaskedFrontLaw`, `MaskedRepetitionLaw`, `MaskedSessionLaw`: the check accepts every honest masked session, and where
