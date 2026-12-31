@@ -15,20 +15,21 @@ recorded AND count. The count must be the recorded one, or else the circuit's ow
 recorded count is of Flock's lowering, which can add ANDs. Circuits of at most 150,000 nodes also run in Lean on
 three random inputs, and must give what the library's evaluator gives.
 
-The last sweep, of all 1,880 circuits:
+The results so far, for all 1,880 circuits:
 
 | Outcome | Circuits |
 |---|---:|
 | Recorded count, values agree in Lean | 1,327 |
 | Own count, values agree in Lean | 284 |
-| Own count, too large to run in Lean | 57 |
-| Recorded count, too large to run in Lean | 11 |
-| Killed for memory on this 15 GB machine | 138 |
+| Own count, values not checked | 57 |
+| Recorded count, values not checked | 11 |
+| Killed, most likely for memory, on a 15 GB machine | 138 |
 | Over the time limit | 25 |
 | Needs a module not installed here | 22 |
 | Asks for a primitive missing from the registry | 15 |
 | `AllGather_v1` has no static parameter `world` | 1 |
 
-No circuit gave different values. The 216 failures are of the machine or of the registry, not of the translation;
-a larger machine should be able to finish them. Nothing in `library/circuits` is changed or removed: the
-translation reads it.
+No circuit that ran gave different values. 68 were translated without their values being checked, and 201 were not
+translated and checked to the end: 163 were killed or ran out of time, and 38 stopped on an error. What those would give is
+not known. The table joins several passes over the circuits, and keeps the best result for each. `library/circuits`
+itself is unchanged and still in the old format: the translation reads it.
