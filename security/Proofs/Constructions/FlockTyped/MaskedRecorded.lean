@@ -1,0 +1,70 @@
+module
+
+public import Proofs.Constructions.FlockTyped.MaskedExtract
+public import Proofs.Constructions.FlockTyped.PathProgram
+public import Proofs.Constructions.FlockTyped.DeployedCodecs
+public import Proofs.Constructions.FlockTyped.StatementLaw
+public import security.Proofs.Argument
+
+/-! The masked verifier and extractor on recorded messages. -/
+@[expose] public section
+set_option autoImplicit false
+namespace Constructions.FlockTyped.Deployed
+open Verity Verity.Security Rounds Rounds.Execution Common
+open _root_.Flock (F128)
+
+variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
+  {commit : Commitment (Bits blindBits) width} (C : CommitmentCircuit commit)
+  (s : DecidedStatement D commit) (least : Nat)
+
+local notation "setup" => (constraints C · least)
+local notation "shape" => constraints C s least
+local notation "Challenges" => MaskedSessionCoins F128 (constraints C s least)
+
+def maskedRecorded (σ : Strategy) (c : Challenges) :=
+  (c, chainMessages (maskedSessionTurns shape 128) σ (maskedSessionDraws numberCodec 128 c))
+
+def maskedPasses (log : List (Option Message)) : Prop :=
+  ∃ ms, log = ms.map some ∧
+    let sides := split (maskedSessionTurns shape 128) ms
+    verifyMasked setup s nativePath sizedTau sides.2.flatten sides.1 = true
+
+/-- The executable verifier passes exactly when the log parses and
+the mathematical verifier passes on the actual challenges. -/
+theorem masked_recorded_iff (σ : Strategy) (c : Challenges) (fit : c.Fit) :
+    maskedPasses C s least (maskedRecorded C s least σ c).2 ↔
+      (maskedRunResponse numberCodec 128 digestCodec 512 D commit setup s σ c).any fun r =>
+        maskedFlock D commit setup lagrange skip pinned packing omega Flock.Zk.PAD_C
+          sizedNode sizedLeaf sizedTau 1536 innerPoint low s r c := by
+  unfold maskedPasses maskedRecorded
+  rw [native_decision]
+  exact (verdict_true σ (maskedSessionDraws numberCodec 128 c) _ _).symm.trans
+    (masked_run_law numberCodec 128 digestCodec 512 D commit setup lagrange skip pinned packing
+      omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s σ c deployed_codecs fit)
+
+/-- The extractor decodes its own logs. A missing delivery makes
+the corresponding rerun unavailable to row recovery. -/
+noncomputable def recordedExtractor (rep : ℕ) (seed : List Challenges) :=
+  (maskedExtractor sizedNode sizedLeaf 1536 Flock.Zk.PAD_C rep (decode C s least) seed).comap
+    fun t : Challenges × List (Option Message) =>
+      (t.1, (t.2.mapM id).bind fun ms =>
+        (readMaskedSession numberCodec 128 digestCodec 512 shape).all
+          (split (maskedSessionTurns shape 128) ms).1)
+
+theorem recordedExtractor_usesSeed (rep : ℕ) :
+    UsesSeed fun _ => recordedExtractor C s least rep := by
+  intro x seed f g agree
+  unfold recordedExtractor
+  rw [Extractor.extract_comap, Extractor.extract_comap]
+  apply maskedExtractor_usesSeed sizedNode sizedLeaf 1536 Flock.Zk.PAD_C rep (decode C s least) x seed
+  intro c hc
+  simp only [agree c hc]
+
+theorem recordedExtractor_eq (rep : ℕ) (seed : List Challenges) (σ : Strategy) :
+    (recordedExtractor C s least rep seed).extract (maskedRecorded C s least σ) =
+      (maskedExtractor sizedNode sizedLeaf 1536 Flock.Zk.PAD_C rep (decode C s least) seed).extract
+        (fun c => (c, maskedRunResponse numberCodec 128 digestCodec 512 D commit setup s σ c)) := by
+  rw [recordedExtractor, Extractor.extract_comap]
+  rfl
+
+end Constructions.FlockTyped.Deployed

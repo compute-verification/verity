@@ -678,6 +678,13 @@ of the root. It searches the padded list for a satisfying table and
 applies the statement decoder. It never receives the pads, the later
 row pools or the reference session.
 
+[On recorded messages](../../../security/Proofs/Constructions/FlockTyped/MaskedRecorded.lean)
+the extractor parses its own reruns. A missing delivery yields no reply.
+For every prover and seed its output equals the result on the parsed
+sessions. For challenges of the prescribed lengths the executable
+verifier passes exactly when parsing succeeds and the mathematical
+verifier passes.
+
 This is a reduction for each individual run. A numerical knowledge
 error still requires combining the counts over the same draws and
 reruns. The list search has no efficiency guarantee.

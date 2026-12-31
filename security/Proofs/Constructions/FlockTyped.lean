@@ -308,6 +308,7 @@ public import Proofs.Constructions.FlockTyped.MaskedLinkCount
 public import Proofs.Constructions.FlockTyped.MaskedTable
 public import Proofs.Constructions.FlockTyped.MaskedRecovery
 public import Proofs.Constructions.FlockTyped.MaskedExtract
+public import Proofs.Constructions.FlockTyped.MaskedRecorded
 public import Proofs.Constructions.FlockTyped.MaskedTerminalTrials
 public import Proofs.Constructions.FlockTyped.OpeningHiddenDecode
 public import Proofs.Constructions.FlockTyped.OpeningHiddenMisses
@@ -554,6 +555,7 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `MaskedTable` gives a satisfying table on the bounded list (`maskedFlock_table`).
 * `MaskedRecovery` decodes a circuit opening using only the reruns (`masked_recovery`).
 * `MaskedExtract` reduces failed extraction on a passing session to six errors (`masked_extract`).
+* `MaskedRecorded` verifies acceptance and extraction on the recorded messages (`masked_recorded_iff`, `recordedExtractor_eq`).
 * `OpeningAgreement`: disagreement is exactly a missing or conflicting verified row (`verified_rows_iff`).
 * `Counts/Strata`, `Counts/Fibers`, `OpeningQueryBlock`, `OpeningQueryWeight`, `OpeningQueries`: the queries' count at a
   level, at fixed coins before them (`queries_block`, `hits_far`, `next_claim`, `queries_prefix`, `hits_strata_miss`,
