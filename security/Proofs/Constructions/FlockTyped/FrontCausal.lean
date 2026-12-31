@@ -37,20 +37,6 @@ theorem lincheckTables_before {n : Nat} (r r' : Fin n → E) (c z : Nat → E) (
 end
 
 section
-variable {E : Type} (coin : Codec E) (numberBits : Nat)
-  (long : ∀ e, (coin.encode e).length = numberBits) (back : ∀ e, coin.decode (coin.encode e) = some e)
-include long back
-
-local notation "num" => Format.number coin numberBits
-
-theorem vector_inj {n : Nat} {v v' : Fin n → E} (h : (Format.vector num n).write v = (Format.vector num n).write v') :
-    v = v' :=
-  Reads.inj (reads_next_vector _ (reads_number coin numberBits long back) n v)
-    (reads_next_vector _ (reads_number coin numberBits long back) n v') h
-
-end
-
-section
 variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] (coin : Codec E) (numberBits : Nat)
   (long : ∀ e, (coin.encode e).length = numberBits) (back : ∀ e, coin.decode (coin.encode e) = some e)
   (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E)

@@ -22,7 +22,7 @@ variable {F : Type} [Field F] [CharP F 2] [Extension F] (lagrange : F → Fin 64
 abbrev slotCount (S : Constraints) (l : ℕ) : ℕ :=
   ((levelOf S.m l).strata.flatMap fun c => (List.range (2 ^ c)).map fun s => (c, s)).length
 
-/-- Level l's consistency coins, as many as `readQuery` draws. -/
+/-- Level l's consistency coins, as many as the level draws. -/
 abbrev alphaCount (S : Constraints) (l : ℕ) : ℕ := Nat.log2 ((levelOf S.m l).queries - 1) + 1
 
 /-- A draw of the query block read as the level's query coins: the queries, the consistency coins, the batching coin. -/

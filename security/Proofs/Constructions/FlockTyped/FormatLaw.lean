@@ -59,16 +59,6 @@ theorem reads_wide (w : Wide E) : Reads (Draws.next (Format.number coin numberBi
   simp only [Draws.next, StateT.run] at a b ⊢
   simp [Format.wide, Format.map, Format.pair, List.append_assoc, a, b]
 
-theorem reads_number' (e : E) (rest : Message) :
-    (Draws.next (Format.number coin numberBits)).run ((Format.number coin numberBits).write e ++ rest) =
-      some (e, rest) :=
-  reads_number coin numberBits long back e rest
-
-theorem reads_count (xs : List E) (n : Nat) (len : xs.length = n) (rest : Message) :
-    (Draws.next (Format.count (Format.number coin numberBits) n)).run
-      ((Format.count (Format.number coin numberBits) xs.length).write xs ++ rest) = some (xs, rest) := by
-  subst len; exact reads_next_count _ (reads_number coin numberBits long back) xs rest
-
 end formats
 
 section formats
@@ -127,14 +117,6 @@ theorem length_number (e : E) : ((num).write e).length = numberBits := long e
 
 theorem length_vector (n : Nat) (v : Fin n → E) : ((Format.vector num n).write v).length = n * numberBits :=
   length_writeVector _ _ (length_number coin numberBits long) n v
-
-theorem length_countWrite (n : Nat) (xs : List E) :
-    ((Format.count num n).write xs).length = xs.length * numberBits := by
-  show (xs.map (num).write).flatten.length = _
-  induction xs with
-  | nil => simp
-  | cons x xs ih => simp only [List.map_cons, List.flatten_cons, List.length_append, ih,
-      length_number coin numberBits long, List.length_cons, Nat.succ_mul]; omega
 
 theorem length_wide (w : Wide E) : ((num).wide.write w).length = 2 * numberBits := by
   show ((num).write w.c0 ++ (num).write w.c1).length = _

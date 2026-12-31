@@ -1,4 +1,4 @@
-import Proofs.Constructions.FlockTyped.MessagesBack
+import Proofs.Constructions.FlockTyped.DrawsBack
 
 /-! The response read back from its messages: `readSession` reads back `sessionMessages` of every response whose
 openings have the schedule's shape (`readSession_back`). -/
@@ -15,36 +15,6 @@ local notation "num" => Format.number coin numberBits
 local notation "dig" => Format.fixed digest digestBits
 
 include long back
-
-include longDigest backDigest in
-omit [Add E] [Mul E] [OfNat E 0] in
-theorem replied_fold (m l : Nat) (f : Fold Digest E) (hr : lanesAt m l - 1 ≤ f.rounds.length)
-    (hs : f.samples.length = 2) :
-    Replied (readFold coin numberBits digest digestBits m l) (foldMessages coin numberBits digest digestBits m l f) f := by
-  obtain ⟨rounds, cap, samples, batch⟩ := f
-  match samples, hs with
-  | [s₀, s₁], _ =>
-  intro rest
-  have rs := reads_said coin numberBits long back
-  have rd : ∀ d, Reads (Draws.next dig) ((dig).write d) d := reads_number digest digestBits longDigest backDigest
-  have head := replied_listM _ _ (fun x => replied_next (rs x)) (rounds.take (lanesAt m l - 1))
-  rw [List.length_take, Nat.min_eq_left hr] at head
-  have close := replied_next (reads_pair (reads_list _ rs (rounds.drop (lanesAt m l - 1))) (reads_list _ rd cap))
-  have sample := fun (s : E × Said E) => replied_next (reads_pair (reads_number coin numberBits long back s.1) (rs s.2))
-  have bt := replied_next (rs batch)
-  simp only [Replied, Reads] at head close sample bt
-  simp only [readFold, foldMessages, List.map_cons, List.map_nil, List.append_assoc, List.cons_append,
-    List.nil_append, StateT.run_bind]
-  rw [head]
-  simp only [Option.bind_eq_bind, Option.bind_some]
-  rw [show ∀ x ms, x :: ms = [x] ++ ms from fun _ _ => rfl, close]
-  simp only [Option.bind_some]
-  rw [show ∀ x ms, x :: ms = [x] ++ ms from fun _ _ => rfl, sample s₀]
-  simp only [Option.bind_some]
-  rw [show ∀ x ms, x :: ms = [x] ++ ms from fun _ _ => rfl, sample s₁]
-  simp only [Option.bind_some]
-  rw [show (num).said.write batch :: rest = [(num).said.write batch] ++ rest from rfl, bt]
-  simp [List.take_append_drop]
 
 include longDigest backDigest in
 omit [Add E] [Mul E] [OfNat E 0] in
@@ -68,12 +38,7 @@ theorem readSession_back (S : Constraints) (r : SessionResponse Digest E E S) (s
       some r := by
   refine Replied.all fun rest => ?_
   have rd : ∀ d, Reads (Draws.next dig) ((dig).write d) d := reads_number digest digestBits longDigest backDigest
-  have rq : ∀ q : Queried Digest, Reads (Draws.next (Format.queried dig)) ((Format.queried dig).write q) q := fun q =>
-    reads_map (f := (Format.list (Format.list Format.word)).pair
-        ((Format.list (Format.list Format.bit)).pair (Format.list (Format.list dig))))
-      (fun p => (⟨p.1, p.2.1, p.2.2⟩ : Queried Digest)) (fun q => (q.rows, q.salts, q.paths)) rfl
-      (reads_pair (reads_list _ (reads_list _ reads_word) _)
-        (reads_pair (reads_list _ (reads_list _ reads_bit) _) (reads_list _ (reads_list _ rd) _)))
+  have rq := reads_queried digest digestBits rd
   have root := replied_next (reads_list _ rd r.root)
   have f₁ := replied_repetition coin numberBits digest digestBits long back longDigest backDigest S r.first s₁
   have f₂ := replied_repetition coin numberBits digest digestBits long back longDigest backDigest S r.second s₂

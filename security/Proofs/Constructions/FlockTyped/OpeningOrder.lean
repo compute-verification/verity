@@ -175,7 +175,8 @@ theorem opening_cut : r.value = r'.value ∧ (c.batch = c'.batch → r.first = r
   obtain ⟨a, x, rfl⟩ := exists_cons_ofFn fr
   obtain ⟨a', x', rfl⟩ := exists_cons_ofFn fr'
   obtain ⟨pt, rfl⟩ := exists_ofFn fp
-  simp only [openingPhase, lanesPhase, Phase.rounds, Phase.Follows, true_and, and_true, implies_true, forall_const,
+  simp only [openingPhase, lastPhase, lanesPhase, Phase.rounds, Phase.Follows, true_and, and_true, implies_true,
+      forall_const,
     getD_ofFn, getD_cons, List.getD_cons_zero] at h
   refine ⟨h.1, fun e => ?_⟩
   obtain ⟨first, levels, last⟩ := h.2 e
@@ -248,7 +249,8 @@ theorem fold_cut {m l : Nat} {f f' : FoldCoins E} {x x' : Fold Digest E}
   rw [← Nat.sub_add_cancel (lanesAt_pos m l)] at fr fr'
   obtain ⟨a, r, rfl⟩ := exists_cons_ofFn fr
   obtain ⟨a', r', rfl⟩ := exists_cons_ofFn fr'
-  simp only [foldPhase, lanesPhase, Phase.rounds, Phase.Follows, true_and, implies_true, forall_const, getD_cons,
+  simp only [foldPhase, closePhase, lanesPhase, Phase.rounds, Phase.Follows, true_and, implies_true, forall_const,
+      getD_cons,
     List.getD_cons_zero] at h
   obtain ⟨lane, h⟩ := h
   have lanes : ∀ k < lanesAt m l - 1, ∀ d, (a :: List.ofFn r).take (k + 1) = (a' :: List.ofFn r').take (k + 1) →

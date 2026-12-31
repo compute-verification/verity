@@ -52,18 +52,23 @@ def samplePhase (zcols : Nat) : Phase (E × Said E) (List E × E) :=
     (fun (_, value, _) => value) (fun value => ((), value, ())) (fun (point, _, β) => (List.ofFn point, β))
     (fun c => (fun i => c.1.getD i.val c.2, (), c.2)) (coins := fun x => by simp only [getD_ofFn])
 
+/-- A level's close below the last, at q queries and the next table's zcols columns: the message of format f that opens
+it; that table's two samples; the queries, their consistency coins, the batch's message and its coin. -/
+def closePhase {T : Type} (f : Format T) (q zcols : Nat) :=
+  let n := Format.number coin bits
+  let a := Nat.log2 (q - 1) + 1
+  Phase.append (.send f) <| .append (.each 2 (samplePhase coin bits zcols)) <|
+    .append (.draw (q * bits) (.vector n q)) <| .append (.draw (a * bits) (.vector n a)) <|
+    .append (.send n.said) <| .draw bits n
+
 /-- **Level l below the last**: its lanes; the message after them, with the next table's cap; that table's two samples;
 the queries, their consistency coins, the batch's message and its coin. -/
 def foldPhase (m l : Nat) : Phase (Fold Digest E) (FoldCoins E) :=
   let n := Format.number coin bits
   let k := lanesAt m l
-  let q := (levelAt m l).queries
-  let a := Nat.log2 (q - 1) + 1
   .via (.append (lanesPhase coin bits k) <|
-      .append (.send ((Format.list n.said).pair (.list (.fixed digest digestBits)))) <|
-      .append (.each 2 (samplePhase coin bits (levelAt m (l + 1)).cols)) <|
-      .append (.draw (q * bits) (.vector n q)) <| .append (.draw (a * bits) (.vector n a)) <|
-      .append (.send n.said) <| .draw bits n)
+      closePhase coin bits ((Format.list n.said).pair (.list (.fixed digest digestBits))) (levelAt m l).queries
+        (levelAt m (l + 1)).cols)
     (fun ((_, head), (tail, cap), samples, _, _, batch, _) => ⟨List.ofFn head ++ tail, cap, List.ofFn samples, batch⟩)
     (fun f => (((), fun i => f.rounds.getD i.val f.batch), (f.rounds.drop (k - 1), f.cap),
       fun i => f.samples.getD i.val (f.batch.1.c0, f.batch), (), (), f.batch, ()))
@@ -75,19 +80,25 @@ def foldPhase (m l : Nat) : Phase (Fold Digest E) (FoldCoins E) :=
     (reply := fun x => by simp only [getD_ofFn_append, getD_ofFn, drop_ofFn_append])
     (coins := fun x => by simp only [getD_ofFn, getD_cons, List.getD_cons_zero])
 
-/-- **The opening**: its point; level 0's value and its batching coin; level 0's first message; the levels below the
-last; the last level's lanes, its last message with the last word, its queries, their consistency coins and the batch's
+/-- The last level: its lanes, its last message with the last word, its queries, their consistency coins and the batch's
 coin. -/
+def lastPhase (m : Nat) :=
+  let n := Format.number coin bits
+  let q := (levelAt m (levelsAt m - 1)).queries
+  let a := Nat.log2 (q - 1) + 1
+  Phase.append (lanesPhase coin bits (lanesAt m (levelsAt m - 1))) <|
+    .append (.send ((Format.list n.said).pair (.list n))) <|
+    .append (.draw (q * bits) (.vector n q)) <| .append (.draw (a * bits) (.vector n a)) <| .draw bits n
+
+/-- **The opening**: its point; level 0's value and its batching coin; level 0's first message; the levels below the
+last; the last level. -/
 def openingPhase (m : Nat) : Phase (OpeningResponse Digest E) (OpeningCoins E) :=
   let n := Format.number coin bits
   let k := lanesAt m (levelsAt m - 1)
-  let q := (levelAt m (levelsAt m - 1)).queries
-  let a := Nat.log2 (q - 1) + 1
   .via (.append (.draw ((m - 7) * bits) (.vector n (m - 7))) <| .append (.send n) <| .append (.draw bits n) <|
       .append (.send n.said) <|
       .append (.list (List.range (levelsAt m - 1)) (foldPhase coin bits digest digestBits m)) <|
-      .append (lanesPhase coin bits k) <| .append (.send ((Format.list n.said).pair (.list n))) <|
-      .append (.draw (q * bits) (.vector n q)) <| .append (.draw (a * bits) (.vector n a)) <| .draw bits n)
+      lastPhase coin bits m)
     (fun (_, value, _, first, folds, (_, head), (tail, word), _) => ⟨value, first, folds, List.ofFn head ++ tail, word⟩)
     (fun o => ((), o.value, (), o.first, o.folds, ((), fun i => o.last.getD i.val o.first), (o.last.drop (k - 1), o.word),
       (), (), ()))

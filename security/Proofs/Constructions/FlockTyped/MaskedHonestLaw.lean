@@ -73,15 +73,17 @@ theorem masked_honest_law : MaskedHonestLaw coin numberBits digest digestBits D 
     have cc' : completeMaskedCoins coin numberBits (constraints s) (ds.take (drawCount a')).flatten = c'' := cc
     have ag : (msgs c'')[sendCount a']? = (msgs c)[sendCount a']? :=
       maskedSession_agrees coin numberBits digest digestBits lagrange skip pinned packing ω padding node leaf tauLeaf
-        saltBits point low long back D commit constraints encode slot s a tape c'' c f'' fit (sendCount a') same
+        saltBits point low D commit constraints encode slot long back s a tape c'' c f'' fit (sendCount a') same
     show (if sendCount a' < sentBefore ts _ then _ else none) = _
     simp only [List.tail_cons, hs, cc']
     rw [List.getElem?_take, ag]
     by_cases lt : sendCount a' < n
-    · rw [ite_eq_left lt, ite_eq_left ((sentBefore_agrees ts (fun t h => MaskedSessionCoins.stopsAt_fixed coin numberBits long back
-        pinned packing (slot s) c'' c f'' fit t h) _ same).mpr lt)]
-    · rw [ite_eq_right lt, ite_eq_right (mt (sentBefore_agrees ts (fun t h => MaskedSessionCoins.stopsAt_fixed coin numberBits long
-        back pinned packing (slot s) c'' c f'' fit t h) _ same).mp lt)]
+    · rw [ite_eq_left lt, ite_eq_left ((sentBefore_agrees ts (fun t h => MaskedSessionCoins.stopsAt_fixed coin
+        numberBits
+        pinned packing (slot s) long back c'' c f'' fit t h) _ same).mpr lt)]
+    · rw [ite_eq_right lt, ite_eq_right (mt (sentBefore_agrees ts (fun t h => MaskedSessionCoins.stopsAt_fixed coin
+        numberBits
+        pinned packing (slot s) long back c'' c f'' fit t h) _ same).mp lt)]
   have sized := fun a' b' bits (e : ts = a' ++ .draw bits :: b') => widths_at widths a' b' bits e
   unfold maskedRunResponse
   rw [σ]
@@ -89,9 +91,8 @@ theorem masked_honest_law : MaskedHonestLaw coin numberBits digest digestBits D 
   · rw [ite_eq_left st]
     obtain ⟨t, lt, ht⟩ := (stopsAt_iff pinned packing (slot s) numberBits c).mpr st
     have cut : n < sendCount ts := sentBefore_lt ts _ t lt ht (by
-      rw [show ts = ([.send, .draw (2 * (24 + (constraints s).blocksLog) * numberBits)] ++
-          maskedRepetitionTurns (constraints s) numberBits ++ maskedRepetitionTurns (constraints s) numberBits ++ [.send]) ++
-            [.send] by simp [ts, maskedSessionTurns]]
+      rw [show ts = _ from maskedSessionTurns_eq .., show ∀ a b : List Move, a ++ (b ++ [.send, .send]) =
+        (a ++ b ++ [.send]) ++ [.send] by simp]
       exact List.getLast?_concat)
     obtain ⟨a', b', e, na⟩ := exists_send ts n cut
     have miss := chain_stop F (msgs c) ds a' b' (by rw [hm, e, sendCount_append, sendCount_send]; omega)
@@ -123,10 +124,8 @@ theorem masked_honest_law : MaskedHonestLaw coin numberBits digest digestBits D 
     have run' : chainMessages ts (Strategy.turns F) ds = (weave ts (msgs c) ds).map some := run
     rw [run', mapM_map_some, Option.bind_some, split_weave _ _ _ hm hd]
     exact readMaskedSession_back coin numberBits digest digestBits long back codecs.longDigest codecs.backDigest _ _
-      (maskedRepetitionResponse_shaped lagrange skip pinned packing ω node leaf tauLeaf saltBits point low _ _ _ _ _
-        _ _ _ fit.1)
-      (maskedRepetitionResponse_shaped lagrange skip pinned packing ω node leaf tauLeaf saltBits point low _ _ _ _ _
-        _ _ _ fit.2)
+      (maskedResponse_shaped _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ s a tape c fit).1
+      (maskedResponse_shaped _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ s a tape c fit).2
 
 end run
 

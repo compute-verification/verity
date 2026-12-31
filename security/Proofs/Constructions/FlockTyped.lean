@@ -132,7 +132,6 @@ import Proofs.Constructions.FlockTyped.OpeningCausal
 import Proofs.Constructions.FlockTyped.FrontCausal
 import Proofs.Constructions.FlockTyped.SessionCausal
 import Proofs.Constructions.FlockTyped.HonestRun
-import Proofs.Constructions.FlockTyped.MessagesBack
 import Proofs.Constructions.FlockTyped.SessionBack
 import Proofs.Constructions.FlockTyped.OpeningPhaseLaw
 import Proofs.Constructions.FlockTyped.MaskedDrawsBack
@@ -269,10 +268,10 @@ named counts not all proved, and `Simulation`. A line is a group of files, what 
 * `CausalTurns`, `OpeningLevelsAgree`, `OpeningCausal`, `FrontCausal`, `SessionCausal`: each honest message reads only the
   coins before it (`front_causal`, `opening_causal`, `session_causal`); any prover's response, filled from its moves'
   messages (`send_shape`), likewise (`Phase.fill_follows`, `Phase.fill_reads`).
-* `MessagesBack`, `SessionBack`, `HonestRun`, `HonestCoins`, `HonestLaw`: the honest prover's run is the honest session
+* `SessionBack`, `HonestRun`, `HonestCoins`, `HonestLaw`: the honest prover's run is the honest session
   (`readSession_back`, `honest_law`); a run replayed from its messages is the run (`replay_run`).
-* `MaskedDrawsBack`, `MaskedConversationLaw`: the same for masked Flock's run against any prover (`masked_draws_back`,
-  `masked_run_law`, `masked_session_order`).
+* `MaskedDrawsBack`, `MaskedConversationLaw`: the masked session's phase, at the deployed lengths, and the same for masked
+  Flock's run against any prover (`masked_draws_back`, `masked_run_law`, `masked_session_order`).
 * `StopRun`: a prover that stops: its messages before the stop are fixed by the draws before each (`sentBefore_agrees`).
 * `MaskedBack`: the masked response read back from its messages (`readMaskedSession_back`, `hiddenOpening_shaped`).
 * `MaskedCoins`: the coins the masked honest prover completes from the draws so far (`completeMaskedCoins_mixed`).

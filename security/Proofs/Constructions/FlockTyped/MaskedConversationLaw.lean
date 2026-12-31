@@ -20,7 +20,7 @@ variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec D
 theorem masked_run_law : MaskedRunLaw coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω
     padding node leaf tauLeaf saltBits point low := by
   intro s σ c codecs fit
-  exact accepted_iff _ _ _ _ σ c _ (masked_draws_back coin numberBits (constraints s) numberBits c fit)
+  exact accepted_iff _ _ _ _ σ c _ (masked_draws_back coin numberBits (constraints s) c fit)
     (readMaskedSessionCoins_back coin numberBits codecs.long codecs.back (constraints s) c fit)
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E]
@@ -30,20 +30,26 @@ theorem masked_session_order : MaskedSessionOrder (E := E) coin numberBits := by
   intro S σ c c' fc fc'
   constructor
   · refine order_law _ σ _ _ 0 ?_
-    have : drawsIn (maskedSessionTurns S numberBits) 1 = 0 := by simp [maskedSessionTurns, drawsIn, Move.isDraw]
+    have : drawsIn (maskedSessionTurns S numberBits) 1 = 0 := by simp [maskedSessionTurns_eq, drawsIn, Move.isDraw]
     rw [this]; rfl
   · intro hp hf
-    have shape : maskedSessionTurns S numberBits =
-        ([Move.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++ maskedRepetitionTurns S numberBits) ++
-          (maskedRepetitionTurns S numberBits ++ [.send, .send]) := by simp [maskedSessionTurns]
     have len : 2 + (maskedRepetitionTurns S numberBits).length =
         ([Move.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++ maskedRepetitionTurns S numberBits).length := by
       simp; omega
-    rw [len, shape]
+    have fits := fun (c : MaskedSessionCoins E S) f => ((maskedSessionPhase_fits coin numberBits .nothing 0 S c).mpr
+        f).1.2.2.1
+    have n : (([Format.vector (Format.vector (Format.number coin numberBits) (24 + S.blocksLog)) 2 |>.write c.points] ++
+        (maskedRepetitionPhase coin numberBits .nothing 0 S).draws c.first)).length = drawCount
+          ([Move.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++ maskedRepetitionTurns S numberBits) := by
+      rw [List.length_append, drawCount_append, Phase.length_draws _ _ (fits c fc)]
+      rfl
+    rw [len, maskedSessionTurns_eq]
     refine prefix_order _ _ σ _ _ ?_
-    rw [drawCount_append, drawCount_maskedRepetition coin numberBits S numberBits c.first fc.1.1]
-    simp only [drawCount, Move.isDraw, List.countP_cons, List.countP_nil, maskedSessionDraws, ← hp, ← hf]
-    rw [Nat.add_comm]
-    simp [List.take_succ_cons]
+    have draws : ∀ c : MaskedSessionCoins E S, maskedSessionDraws coin numberBits c =
+        ([Format.vector (Format.vector (Format.number coin numberBits) (24 + S.blocksLog)) 2 |>.write c.points] ++
+          (maskedRepetitionPhase coin numberBits .nothing 0 S).draws c.first) ++
+          (maskedRepetitionPhase coin numberBits .nothing 0 S).draws c.second := fun c => by
+      simp [maskedSessionDraws, maskedSessionPhase, Phase.draws]
+    rw [← n, draws, draws, ← hp, ← hf, List.take_left, List.take_left]
 
 end Constructions.FlockTyped

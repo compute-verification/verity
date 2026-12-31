@@ -86,6 +86,12 @@ theorem replied_next {f : Format X} {x : X} (a : Reads (Draws.next f) (f.write x
   simp only [Draws.next, StateT.run, List.append_nil] at a'
   simp [Replies.next, StateT.run, Format.codec, a']
 
+theorem Replied.all {r : Replies X} {ms : List Message} {x : X} (a : Replied r ms x) : r.all ms = some x := by
+  have h := a []
+  rw [List.append_nil] at h
+  unfold Replies.all
+  rw [show r ms = some (x, []) from h]
+
 end reads
 
 /-! ## Mixed values: the draws of one up to a move, the other's after it -/
@@ -173,6 +179,13 @@ theorem onto_eq (p : Phase R C) : ∀ ts, p.onto ts = p.turns ++ ts := by
   | append p q hp hq => intro ts; simp only [turns, onto]; rw [hp, hp (q.onto []), hq, List.append_assoc]; rfl
   | each | list => exact fun _ => by simp [turns, onto]
   | via _ _ _ _ _ _ _ h => exact h
+
+theorem turns_send (f : Format R) : (send f).turns = [.send] := rfl
+
+theorem turns_draw (bits : Nat) (f : Format C) : (draw bits f).turns = [.draw bits] := rfl
+
+theorem turns_via {R' C' : Type} (p : Phase R C) (r : R → R') (r' : R' → R) (c : C → C') (c' : C' → C) (e e') :
+    (via p r r' c c' e e').turns = p.turns := rfl
 
 theorem turns_append {R' C' : Type} (p : Phase R C) (q : Phase R' C') : (append p q).turns = p.turns ++ q.turns :=
   p.onto_eq _

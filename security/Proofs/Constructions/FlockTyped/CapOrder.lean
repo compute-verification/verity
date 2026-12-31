@@ -44,10 +44,10 @@ theorem fill_cap (m l : Nat) (hl : l < levelsAt m - 1) (get : Nat → Option Mes
   have hx : (List.range (levelsAt m - 1))[l]? = some l := by simp [hl]
   have hz : (zeroOpening m : OpeningResponse Digest E).folds[l]? = some ⟨List.replicate (lanesAt m l - 1) (⟨0, 0⟩, ⟨0, 0⟩),
       [], List.replicate 2 (0, (⟨0, 0⟩, ⟨0, 0⟩)), (⟨0, 0⟩, ⟨0, 0⟩)⟩ := by simp [zeroOpening, hl]
-  simp only [openingPhase, Phase.fill]
+  simp only [openingPhase, lastPhase, Phase.fill]
   rw [List.getD_eq_getElem?_getD, Phase.fillList_get _ _ _ _ _ l hx hz, Option.getD_some, before]
   generalize (List.map (fun l => sendCount (foldPhase coin numberBits digest digestBits m l).turns) _).sum = N
-  simp only [foldPhase, Phase.fill, lanes]
+  simp only [foldPhase, closePhase, Phase.fill, lanes]
   simp [Phase.turns, Phase.onto, sendCount, Move.isDraw]
   congr 4; omega
 

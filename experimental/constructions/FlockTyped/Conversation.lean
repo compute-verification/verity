@@ -119,12 +119,6 @@ def closeMove (S : Constraints) (bits r l : Nat) : Nat :=
 section messages
 variable [Add E] [Mul E] [OfNat E 0]
 
-/-- Level l's lane messages, its close's and the samples', for a level below the last. -/
-def foldMessages (m l : Nat) (f : Fold Digest E) : List Message :=
-  (f.rounds.take (lanesAt m l - 1)).map (num).said.write ++
-    [((Format.list (num).said).pair (Format.list dig)).write (f.rounds.drop (lanesAt m l - 1), f.cap)] ++
-    f.samples.map ((num).pair (num).said).write ++ [(num).said.write f.batch]
-
 def openingMessages (m : Nat) (o : OpeningResponse Digest E) : List Message :=
   (openingPhase coin numberBits digest digestBits m).messages o
 
@@ -141,14 +135,6 @@ def sessionMessages (S : Constraints) (r : SessionResponse Digest E E S) : List 
   [(Format.list dig).write r.root] ++ repetitionMessages coin numberBits digest digestBits S r.first ++
     repetitionMessages coin numberBits digest digestBits S r.second ++
     [(Format.list (Format.queried dig)).write r.openings.1, (Format.list (Format.queried dig)).write r.openings.2]
-
-def readFold (m l : Nat) : Replies (Fold Digest E) := do
-  let head ← listM (Replies.next (num).said) (lanesAt m l - 1)
-  let (tail, cap) ← Replies.next ((Format.list (num).said).pair (Format.list dig))
-  let s₀ ← Replies.next ((num).pair (num).said)
-  let s₁ ← Replies.next ((num).pair (num).said)
-  let batch ← Replies.next (num).said
-  pure ⟨head ++ tail, cap, [s₀, s₁], batch⟩
 
 def readOpening (m : Nat) : Replies (OpeningResponse Digest E) := (openingPhase coin numberBits digest digestBits m).reply
 
@@ -200,28 +186,6 @@ def repetitionDraws {S : Constraints} (c : RepetitionCoins E S) : List Message :
 def sessionDraws {S : Constraints} (c : SessionCoins E S) : List Message :=
   [(Format.vector (Format.vector num (24 + S.blocksLog)) 2).write c.points] ++ repetitionDraws coin numberBits c.first ++
     repetitionDraws coin numberBits c.second
-
-def readQuery (lv : Level) : Draws (QueryCoins E) := do
-  let queries ← Draws.next (Format.count num lv.queries)
-  let alpha ← Draws.next (Format.count num (Nat.log2 (lv.queries - 1) + 1))
-  let batch ← Draws.next num
-  pure ⟨queries, alpha, batch⟩
-
-/-- A level's coins after its lanes, at the level and the next table's zcols columns: the next table's two points with
-their batching coins, the queries'. -/
-def readTail (lv : Level) (zcols : Nat) : Draws (List (List E × E) × QueryCoins E) := do
-  let z₀ ← Draws.next (Format.count num (zcols + 4))
-  let β₀ ← Draws.next num
-  let z₁ ← Draws.next (Format.count num (zcols + 4))
-  let β₁ ← Draws.next num
-  let query ← readQuery coin numberBits lv
-  pure ([(z₀, β₀), (z₁, β₁)], query)
-
-/-- Level l's coins below the last: its lanes, then the rest. -/
-def readFoldCoins (m l : Nat) : Draws (FoldCoins E) := do
-  let rounds ← listM (Draws.next (num).wide) (lanesAt m l)
-  let (samples, query) ← readTail coin numberBits (levelAt m l) (levelAt m (l + 1)).cols
-  pure ⟨rounds, samples, query⟩
 
 def readOpeningCoins (m : Nat) : Draws (OpeningCoins E) := (openingPhase coin numberBits .nothing 0 m).coins
 
