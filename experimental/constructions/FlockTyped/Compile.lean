@@ -96,7 +96,7 @@ theorem compile_openTable (sch : List Level) (S : Constraints) (table : Memo E) 
       opening ω node leaf low saltBits packing.pack packing.bit S w b c sch (table,tree) := by
   have h := fuse node leaf saltBits low packing ω sch w.tape (firstFront S table.fn b c).1 tree c
   dsimp only at h
-  simp only [compileOpening,openTable,opening,openingLevels,← h,lastLevel,ask]
+  simp only [compileOpening,openTable,openFrom,opening,openingLevels,← h,lastLevel,ask]
 
 theorem compile_respond (S : Constraints) (z : Table S) (tape : List Bool) (table : Memo E)
     (tree : Committed D) (links : Fin (2*S.regions.length) → Claim E E S) (c : RepetitionCoins E S) :

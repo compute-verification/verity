@@ -249,6 +249,8 @@ Three equalities explain how the implementations fit together.
 | --- | --- |
 | `Merkle.query_eq` and [`IOP.accepts_authenticated`](FlockTyped/Compile.lean) | Replacing direct reads by correctly generated openings and the Merkle verifier preserves every IOP decision. A malformed table size or out-of-range address still fails. |
 | [`IOP.compile_prove`](FlockTyped/Compile.lean) | For every witness, tape and challenge vector on the default schedule, committing to the prover's tables gives exactly `session`, including the caps, rows, salts and ordered paths. |
+| [`IOP.compile_openHidden`](FlockTyped/MaskedCompile.lean) | After blinding, masked openings reuse the plain table computation and compiler. The equality includes the hand-over, caps, salts and paths, even for malformed challenge lengths. |
+| [`IOP.compilePads_eq`](FlockTyped/MaskedCompile.lean) | One tree over the pad columns supplies the same root and ordered answers as the masked prover, including repeated queries. |
 | [`Plain.flock_eq`](FlockTyped/PlainSession.lean) | Replaying the serialized verifier gives the typed decision for every committed response, including dishonest ones. |
 
 Flock supplies the schedule, salt allocation and wire layout.

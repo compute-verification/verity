@@ -47,14 +47,20 @@ def step (encodeTable : Level → (Nat → E) → Codeword) (sch : List Level) (
 def rounds (sch : List Level) (c : OpeningCoins E) :=
   (List.range (sch.length - 1)).zip c.folds
 
-def openTable (encodeTable : Level → (Nat → E) → Codeword) (sch : List Level) (S : Constraints) (table : Memo E)
-    (b : Batched E E S) (c : OpeningCoins E) : OpeningResponse Row E :=
-  let (start,value) := firstFront S table.fn b c
+/-- The common suffix starts at the initial front in Flock and at
+the split blinded word in masked Flock. -/
+def openFrom (encodeTable : Level → (Nat → E) → Codeword) (sch : List Level)
+    (start : Front E) (value : E) (c : OpeningCoins E) : OpeningResponse Row E :=
   let (f,folds) := (rounds sch c).foldl (fun (s,ys) x =>
     let (t,y) := step ω low encodeTable sch s x
     (t,ys ++ [y])) (start,[])
   let (last,ms) := f.rounds false c.rounds
   ⟨value,start.message,folds,ms,(List.range (2 * last.size)).map (splitOf last.word)⟩
+
+def openTable (encodeTable : Level → (Nat → E) → Codeword) (sch : List Level) (S : Constraints) (table : Memo E)
+    (b : Batched E E S) (c : OpeningCoins E) : OpeningResponse Row E :=
+  let (start,value) := firstFront S table.fn b c
+  openFrom ω low encodeTable sch start value c
 
 def respond (encodeTable : Level → (Nat → E) → Codeword) (sch : List Level) (S : Constraints) (z : Table S) (table : Memo E)
     (links : Fin (2 * S.regions.length) → Claim E E S) (c : RepetitionCoins E S) :

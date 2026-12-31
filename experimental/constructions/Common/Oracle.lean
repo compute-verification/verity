@@ -108,6 +108,26 @@ theorem compile_eq (k : Nat) (rows : List R) (salts : List S) :
         fun is => is.map fun i => (publish node leaf k rows salts).answer k i) := by
   exact Prod.ext rfl (funext (Oracle.gather_eq _))
 
+/-- Compiling a table given by its entries agrees with hashing the entries
+directly and evaluating just the requested rows when answering. -/
+theorem compile_range (k n : Nat) (row : Nat → R) (salt : Nat → S)
+    (is : List Nat) (valid : ∀ i ∈ is, i < n) :
+    let t := compile node leaf k ((List.range n).map row) ((List.range n).map salt)
+    let layers := layersUp node k ((List.range n).map fun i => leaf (row i) (salt i))
+    (t.1,t.2 is) =
+      (layers.getLastD [],is.map fun i => (row i,salt i,siblings layers k i)) := by
+  have bottom : ((List.range n).map fun i =>
+      leaf (((List.range n).map row).getD i default) (((List.range n).map salt).getD i default)) =
+      (List.range n).map fun i => leaf (row i) (salt i) := by
+    apply List.map_congr_left
+    intro i hi
+    simp [List.getD_eq_getElem?_getD, List.mem_range.mp hi]
+  rw [compile_eq]
+  simp only [Tree.cap,Tree.answer,publish,List.length_map,List.length_range,bottom]
+  refine Prod.ext rfl (List.map_congr_left ?_)
+  intro i hi
+  simp [List.getD_eq_getElem?_getD,valid i hi]
+
 /-- Check a whole batch before releasing the row values to the verifier.
 The caller supplies bounds, the public cap and the request, never the sender. -/
 def authenticate [DecidableEq D] (d k : Nat) (cap : List D) (is : List Nat)
