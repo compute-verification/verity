@@ -1,5 +1,6 @@
 module
 
+public import verity.math.Blocks
 public import constructions.FlockTyped.Hidden
 public import constructions.FlockTyped.Session
 
@@ -78,11 +79,6 @@ def logUp (n : Nat) : Nat := if n ≤ 1 then 0 else (n - 1).log2 + 1
 /-- log₂ of the columns a digest takes: at least one word of 128 bits, so a region is whole words. -/
 def digestLog (width : Nat) : Nat := max 7 (logUp width)
 
-/-- Which part an offset past the start of consecutive parts lies in, and where in it. -/
-def locate : List Nat → Nat → Option (Nat × Nat)
-  | [], _ => none
-  | n :: ns, x => if x < n then some (0, x) else (locate ns (x - n)).map fun (p, j) => (p + 1, j)
-
 variable (C : CommitmentCircuit commit) (s : DecidedStatement D commit)
 
 /-- The commitment's circuit at a port, and the columns of each port's own gates: all but its message. -/
@@ -119,7 +115,7 @@ def place (sizes : List Nat) (c : Nat) : Place C s :=
     if h : 1 ≤ c / 2^digestLog width ∧ c / 2^digestLog width - 1 < s.ports.length ∧ c % 2^digestLog width < width then
       .digest ⟨_, h.2.1⟩ ⟨_, h.2.2⟩ else .zero
   else if h : c - gatesAt s < D.size then .gate ⟨_, h⟩
-  else match locate sizes (c - portsAt s) with
+  else match sizes.locate (c - portsAt s) with
     | none => if (maskSlotAt s sizes).has c then .mask else .zero
     | some (p, j) =>
       if h : p < s.ports.length then
