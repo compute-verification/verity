@@ -274,15 +274,4 @@ theorem next_drop {f : Format X} {ms : List Message} {p : Nat} {x : X} {rest : L
 
 end readers
 
-/-- Builds a `Takes` for a reader of `next`s, vectors, lists and pairs; leaves what it cannot. -/
-macro "takes_step" : tactic => `(tactic| first
-  | exact takes_pure _
-  | exact takes_next _
-  | exact takes_listM (takes_next _) _
-  | exact takes_vectorM (takes_next _) _
-  | apply takes_bind
-  | (intro x; rcases x with ⟨_, _, _⟩; dsimp only)
-  | (intro x; rcases x with ⟨_, _⟩; dsimp only)
-  | intro _)
-
 end Constructions.FlockTyped
