@@ -4,7 +4,7 @@ This file never sees the program's execution. It reads which rows vLLM ran (the 
 writes (1) the advice string in the order the program asks for it and (2) the model gates those rows
 performed. `compare` holds the unrolled circuit, and its named calls, to (2).
 """
-import contextlib, dataclasses, json, os, sys
+import contextlib, dataclasses, itertools, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import frontend, scheduler
@@ -186,22 +186,27 @@ def prepare(run):
 
 
 def with_model(run, weights):
-    """The case for a program that holds the model too. Its advice is the tokens vLLM sampled, and nothing else.
-    They come in the order of the program's tests, which is the order vLLM's rows sampled them."""
-    bits = (run["vocab"] - 1).bit_length()
-    said = {a["request"]: iter(o) for a, o in zip(load(run)[0], run["outputs"])}
-    sampled = [[bool(s["emitted"].get(r)) for r, _, _ in s["rows"]] for s in load(run)[1]]
-    order = [next(said[r]) for s in load(run)[1] for r, _, _ in s["rows"] if s["emitted"].get(r)]
-    rings = []
+    """The case for a program that holds the model too. Its advice is the tokens vLLM sampled and the experts its layers
+    chose, and nothing else. They come in the order of the program's tests: row by row, token by token, layer by layer."""
+    said, advice, scores, rings = {a["request"]: iter(o) for a, o in zip(load(run)[0], run["outputs"])}, [], [], []
+    choice = lambda k, of: word(k, (of - 1).bit_length()) if of > 1 else ""
+    for s, made in zip(load(run)[1], run["made"], strict=True):
+        tokens = iter(range(len(made["hidden"])))
+        for (r, _, n), score in zip(s["rows"], made["scores"], strict=True):  # rows that sample nothing are scored too
+            for t in itertools.islice(tokens, n):
+                advice += [choice(k, of) for of, chosen in made["experts"] for k in chosen[t]]
+            if s["emitted"].get(r):
+                advice.append(choice(next(said[r]), run["vocab"]))
+                scores.append(score)
     for p, o in zip(run["prompts"], run["outputs"]):
         # A ring ends turned to the last token, which was sampled and never computed.
         ring, at = [*p, *o, *[0] * (run["positions"] - len(p) - len(o))], len(p) + len(o) - 1
         rings += ring[at:] + ring[:at]
+    rings += [0] * run["positions"] * (run["requests"] - len(run["prompts"]))
     return {"inputs": [*weights, *prepare(run)["inputs"]], "unknown": len(weights), "outputs": rings,
-            "advice": "".join(word(t, bits) for t in order),
-            # What vLLM's model made, in the order of the program's calls. It also scores rows that sample nothing.
-            "made": [["token", [x for p in run["made"] for x in p["hidden"]]],
-                     ["scores", [x for p, row in zip(run["made"], sampled, strict=True) for x, y in zip(p["scores"], row, strict=True) if y]]]}
+            "advice": "".join(advice),
+            # What vLLM's model made, in the order of the program's calls.
+            "made": [["token", [x for p in run["made"] for x in p["hidden"]]], ["scores", scores]]}
 
 
 def rows(calls):

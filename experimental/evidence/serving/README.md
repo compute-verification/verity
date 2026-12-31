@@ -22,23 +22,24 @@ These runs test that the program describes vLLM. What a verifier must check abou
 
 ## The model too
 
-[`llama.py`](llama.py) puts vLLM's Llama into the same scheduler. PyTorch's exporter traces the layer, last norm and projection of the model vLLM loaded. [`from_torch.py`](from_torch.py) turns each trace into float32 gates. The embedding lookup and the choice of token are written by hand.
+[`model.py`](model.py) traces the model vLLM loaded with PyTorch's exporter: one token through `forward`, with each layer's cache as an input, and `compute_logits` separately. [`loops.py`](loops.py) finds layers whose operations, shapes and wiring are the same and keeps one copy of each. [`from_torch.py`](from_torch.py) turns the result into float32 gates, and [`scheduler.py`](scheduler.py) calls it for each token. None of them knows about particular models.
 
-The recorded run `tiny` is small enough to compute in full: two requests, two layers, 16 wide with two heads, 13 tokens over 5 steps, with a prompt split across steps. Lean computes all 116,155 gates. The 416 numbers that vLLM's layers produced match bit for bit, and so do its 7 sampled tokens and its rows. The program is 8 kB, and its weights are inputs.
+The recorded run `tiny` is a random Llama small enough to compute in full: two requests, three layers, 16 wide with two heads, 13 tokens over 5 steps, with a prompt split across steps. Lean computes all 165,912 gates. The 208 numbers of vLLM's last hidden states and its 448 scores match bit for bit, and so do its 7 sampled tokens and its rows. The program is under 9 kB, and its weights are inputs.
 
-- **Advice:** the sampled tokens, 6 bits each, and nothing else. The prompts, lengths and arrivals are known inputs. The program learns each token bit by bit after computing it, so a wrong token doesn't match.
-- **Kernels:** vLLM's C++ kernels round in their own order, so this run replaces them with [`fixed_order.py`](fixed_order.py): linear layers, the rotary embedding, attention and its cache write. The norm is called in a form the exporter can follow. An operation without a stated order is refused. At 32 wide with one head, which both accept, the two sets give the same tokens, and hidden numbers within 8e-7 of the largest one. This says nothing exact about the C++ kernels.
-- **What is shared:** attention is one function, run by vLLM and traced. Its arithmetic is then written twice, as Python loops for vLLM and as gates for the program. A mistake in `attend` itself would be in both. Only the comparison with the C++ kernels would show it.
-- **One trace, any cache length:** the length is a wire, up to a fixed capacity, and the program loops over the entries in use. The recorded `layer` checks lengths 2, 7 and 15. Operations that only move data become wiring. An operation the translator does not know is refused.
-- **`exp`:** the C library's, so its last bit can depend on the machine. [`Arith.lean`](Serving/Arith.lean) treats it as one gate, like every float32 operation.
+- **Loops:** a layer that differs in any operation or shape is written out. vLLM's first layer usually differs, because the others begin by adding what the layer before left over. Forty layers take about 1 kB more than four.
+- **Advice:** the sampled tokens, and in models with experts the experts each layer chose. The program learns each number bit by bit after computing it, so a wrong one doesn't match. A token takes log2 of the vocabulary, rounded up. A processed token takes, for each expert layer, the experts per token times log2 of the number of experts, rounded up.
+- **Kernels:** vLLM's C++ kernels round in their own order, so these runs replace them with [`fixed_order.py`](fixed_order.py). An operation without a stated order is refused. This says nothing exact about the C++ kernels, or about a GPU's.
+- **What is shared:** attention and experts are one function each, run by vLLM and traced. Their arithmetic is then written twice, as Python for vLLM and as gates for the program. A mistake in the shared function would be in both, and only a comparison with vLLM's own kernels would show it.
+- **One trace, any cache length:** the length is a wire, up to a fixed capacity, and the program loops over the entries in use. `tiny-token` checks one token at lengths 2, 7 and 15. An operation the translator does not know is refused.
+- **`exp`, `tanh` and `log`:** the C library's, so their last bits can depend on the machine. [`Arith.lean`](Serving/Arith.lean) treats each as one gate, like every float32 operation. `erf` is written as gates from a formula good to about 1e-7.
 
 ## Any model
 
-The mirror should not need code for each model. [`model.py`](model.py) traces whatever vLLM loaded: one token through `forward` and `compute_logits`, with each layer's cache as an input. It knows two kinds of attention, the usual one and the compressed one of DeepSeek, and nothing about particular models.
+[`survey.py`](survey.py) tries every text generation model in vLLM's registry: 125 names, 113 implementations. Each gets a tiny random configuration and serves one short request on the CPU with the kernels above. It is then traced, translated and run in Lean with the scheduler, and its hidden states, scores and tokens are compared with vLLM's bit for bit. 48 names, which are 41 of the implementations, are exact. 7 more are traced only. [`recorded/models.json`](recorded/models.json) has each result, with its size, its advice and what stopped it.
 
-[`survey.py`](survey.py) tries every text generation model in vLLM's registry. Each gets a tiny random configuration, is served by vLLM on the CPU, and is traced. The trace is then run one token at a time and compared with the scores vLLM served. Of 125 names, 56 are traced and agree to within 0.001%. Some names share an implementation: that is 48 of 113. They use 60 kinds of operation. [`recorded/models.json`](recorded/models.json) says what stopped each of the others: mostly a configuration we could not make offline, or a kernel vLLM lacks on the CPU.
-
-These traces are not programs yet. `from_torch.py` translates only the operations Llama uses.
+- **Compressed attention:** models like DeepSeek-V3 give vLLM's tokens but not its exact numbers. vLLM computes prompts and generated tokens by two routes that round differently, and only the second is traced.
+- **Size:** `from_torch.py` holds one number for every wire of a tensor while it translates, so it is slow for large tables. Two models do not finish for this reason. Full-size weights would need a compact form there.
+- **Tiny models hide things:** windows longer than the 16 tokens used here, other number formats and real kernels are not tested.
 
 ## Run it
 
@@ -54,6 +55,6 @@ It builds the runner, audits the theorems' axioms, compares every recorded run, 
 
 ## The recorded runs
 
-`recorded/*.json` come from [`record.py`](record.py): vLLM `d9105ea8001e0a6d77a96327d17515bb5791fb36` built for the CPU, a random two-layer Llama, and `StepTrace` from Verity `6220fa231fd50b6cb65b40a8ace95b73be71a082`. This tree's adapter has a different recorder. `fake.json` is written by hand in [`fake.py`](fake.py) to test the tools. `llama.py` writes `tiny.bin`, `tiny.weights` and the `layer` files, in the same environment.
+`recorded/*.json` come from [`record.py`](record.py): vLLM `d9105ea8001e0a6d77a96327d17515bb5791fb36` built for the CPU, a random Llama, and `StepTrace` from Verity `6220fa231fd50b6cb65b40a8ace95b73be71a082`. This tree's adapter has a different recorder. `fake.json` is written by hand in [`fake.py`](fake.py) to test the tools. `model.py` writes the other `tiny` files, in the same environment.
 
-To survey the models, run `survey.py OUT.json` the same way as `record.py`. It takes about two minutes and needs no recorder.
+To survey the models, run `survey.py OUT.json` the same way as `record.py`, after building `serving-model`. It takes about eight minutes on four cores and needs no recorder.

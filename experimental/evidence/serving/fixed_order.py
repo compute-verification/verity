@@ -13,11 +13,16 @@ from torch.utils._python_dispatch import TorchDispatchMode
 
 F = np.float32
 libm = ctypes.CDLL("libm.so.6")
-libm.expf.restype, libm.expf.argtypes = ctypes.c_float, [ctypes.c_float]
 
 
-def exp(x):
-    return F(libm.expf(float(x)))
+def c_library(name):
+    """One of the C library's float32 functions, on each entry."""
+    f = getattr(libm, name)
+    f.restype, f.argtypes = ctypes.c_float, [ctypes.c_float]
+    return lambda x: np.array([f(float(v)) for v in np.ravel(x)], F).reshape(np.shape(x))
+
+
+exp, tanh, log = map(c_library, ("expf", "tanhf", "logf"))
 
 
 def dot(xs, ys):
@@ -27,17 +32,20 @@ def dot(xs, ys):
     return acc
 
 
+def total(xs):
+    acc = F(0)
+    for x in xs:
+        acc = F(acc + x)
+    return acc
+
+
+def mean(xs):
+    return F(total(xs) / F(len(xs)))
+
+
 def softmax(xs):
-    top = max(xs)
-    es = [exp(F(x - top)) for x in xs]
-    total = F(0)
-    for e in es:
-        total = F(total + e)
-    return [F(e / total) for e in es]
-
-
-def sigmoid(x):
-    return F(F(1) / F(F(1) + exp(-x)))
+    es = exp(xs - max(xs))
+    return es / total(es)
 
 
 def matmul(a, b):
@@ -45,53 +53,138 @@ def matmul(a, b):
     return np.array(out, F).reshape(len(a), a.shape[1], b.shape[2])
 
 
-def along(f):
-    """Apply f to each row of the last axis."""
-    return lambda x: np.array([f(r) for r in x.reshape(-1, x.shape[-1])], F)
+def rows(f, x, dims=(-1,), keep=True):
+    """Apply f along one axis."""
+    axis, = dims
+    x = np.moveaxis(x, axis, -1)
+    out = np.array([f(r) for r in x.reshape(-1, x.shape[-1])], F)
+    if out.ndim > 1:
+        return np.moveaxis(out.reshape(x.shape), -1, axis)
+    out = out.reshape(x.shape[:-1])
+    return np.expand_dims(out, axis) if keep else out
 
+
+def layer_norm(x, shape, weight, bias, eps):
+    def one(row):
+        middle = row - mean(row)
+        return middle * (F(1) / np.sqrt(F(mean(middle * middle) + F(eps))))
+    assert len(shape) == 1
+    out = rows(one, x)
+    out = out if weight is None else out * weight
+    return out if bias is None else out + bias
+
+
+def erf(x):
+    """Abramowitz and Stegun 7.1.26. The C library has one, but Lean does not. The two differ by about 1e-7."""
+    size = np.where(x < 0, -x, x)
+    t = F(1) / (F(1) + F(0.3275911) * size)
+    acc = F(0)
+    for c in (1.061405429, -1.453152027, 1.421413741, -0.284496736, 0.254829592):
+        acc = (acc + F(c)) * t
+    out = F(1) - acc * exp(-(size * size))
+    return np.where(x < 0, -out, out)
+
+
+def gelu(x, approximate="none"):
+    if approximate == "tanh":
+        inner = F(0.7978845608028654) * (x + F(0.044715) * (x * x * x))
+        return F(0.5) * x * (F(1) + tanh(inner))
+    return F(0.5) * x * (F(1) + erf(x * F(0.7071067811865476)))
+
+
+def power(x, n):
+    if n == 0.5:
+        return np.sqrt(x)
+    assert n in (2, 3), f"a power of {n}"
+    return x * x if n == 2 else x * x * x
+
+
+def largest(x, k, dim=-1, largest=True, sorted=True):
+    """The k largest, the greatest first. Of equal ones, the first."""
+    assert dim in (-1, x.ndim - 1) and largest
+    at = np.argsort(-x, -1, kind="stable")[..., :k]
+    return np.take_along_axis(x, at, -1), at
+
+
+def greatest(x, dim, keep=False):
+    out = largest(x, 1, dim)
+    return out if keep else tuple(o[..., 0] for o in out)
+
+
+# What PyTorch leaves open. `InOrder` computes these itself, from arrays.
+ORDERED = {
+    "mm.default": lambda a, b: matmul(a[None], b[None])[0],
+    "bmm.default": matmul,
+    "addmm.default": lambda c, a, b: matmul(a[None], b[None])[0] + c,
+    "_softmax.default": lambda x, dim, _: rows(softmax, x, (dim,)),
+    "mean.dim": lambda x, dims, keep=False: rows(mean, x, dims, keep),
+    "sum.dim_IntList": lambda x, dims, keep=False: rows(total, x, dims, keep),
+    "amax.default": lambda x, dims, keep=False: greatest(x, *dims, keep)[0],
+    "max.dim": greatest,
+    "topk.default": largest,
+    "native_layer_norm.default": lambda *a: (layer_norm(*a),) * 3,  # the last two are never read
+    "rsqrt.default": lambda x: F(1) / np.sqrt(x),
+    "sigmoid.default": lambda x: F(1) / (F(1) + exp(-x)),
+    "silu.default": lambda x: x * (F(1) / (F(1) + exp(-x))),
+    "relu.default": lambda x: np.where(0 < x, x, F(0)),
+    "abs.default": lambda x: np.where(x < 0, -x, x),
+    "exp.default": exp, "log.default": log, "tanh.default": tanh, "gelu.default": gelu,
+    "pow.Tensor_Scalar": power,
+}
 
 # These move data, or round each entry once.
-EXACT = {"add.Tensor", "sub.Tensor", "mul.Tensor", "pow.Tensor_Scalar", "embedding.default", "index_select.default",
-         "_to_copy.default", "copy_.default", "empty.memory_format", "arange.start_step", "cat.default", "split.Tensor", "split_with_sizes.default",
-         "slice.Tensor", "select.int", "view.default", "_unsafe_view.default", "alias.default", "detach.default", "t.default",
-         "transpose.int", "permute.default", "unsqueeze.default", "_assert_tensor_metadata.default", "lift_fresh.default",
-         # vLLM's two attention operations call `update` and `forward` below. The second is in order itself.
-         "vllm.unified_kv_cache_update.default", "vllm.unified_attention_with_output.default"}
-
-# `InOrder` computes these itself.
-ORDERED = {"mm.default", "bmm.default", "_softmax.default", "mean.dim", "rsqrt.default", "silu.default", "sigmoid.default"}
+EXACT = {f"{name}.{kind}" for kind, names in {
+    "Tensor": "add sub mul div add_ sub_ mul_ div_ slice split clamp",
+    "default": "embedding index_select _to_copy copy_ copy cat stack split_with_sizes view _unsafe_view alias detach t permute "
+               "unsqueeze expand clone zeros_like full_like scalar_tensor repeat bitwise_not gather constant_pad_nd arange "
+               "empty_like empty_permuted full slice_scatter neg _assert_tensor_metadata lift_fresh",
+    "int": "select transpose", "dim": "squeeze", "dims": "squeeze", "self": "where", "value": "scatter scatter_", "Scalar": "eq gt",
+    "memory_format": "empty", "start_step": "arange"}.items() for name in names.split()} | {
+        # vLLM's attention operations call `update` and `forward` below. Attention itself is in order.
+        "vllm.unified_kv_cache_update.default", "vllm.unified_attention_with_output.default",
+        "vllm.unified_mla_kv_cache_update.default", "vllm.unified_mla_attention_with_output.default"}
 
 
 class InOrder(TorchDispatchMode):
     """An operation is computed here, or is listed as exact, or is made of operations that are. Any other is refused."""
+    apart = {}  # how far each result here is from PyTorch's own, relative to its largest number
+    decompositions = None
+
     def __torch_dispatch__(self, func, types, args=(), kwargs=None):
-        name = str(func).removeprefix("aten.")
-        n = [a.detach().numpy() if isinstance(a, torch.Tensor) else a for a in args]
-        match name:
-            case "mm.default":
-                out = matmul(n[0][None], n[1][None])[0]
-            case "bmm.default":
-                out = matmul(*n)
-            case "_softmax.default":
-                assert n[1] in (-1, n[0].ndim - 1)
-                out = along(softmax)(n[0]).reshape(n[0].shape)
-            case "mean.dim":
-                assert list(n[1]) == [-1] and n[2]
-                out = along(lambda r: F(dot(r, np.ones_like(r)) / F(len(r))))(n[0]).reshape(*n[0].shape[:-1], 1)
-            case "rsqrt.default":
-                out = F(1) / np.sqrt(n[0])
-            case "silu.default":
-                out = np.array([F(x * sigmoid(x)) for x in n[0].ravel()], F).reshape(n[0].shape)
-            case "sigmoid.default":
-                out = np.array([sigmoid(x) for x in n[0].ravel()], F).reshape(n[0].shape)
-            case _ if name in EXACT:
-                return func(*args, **(kwargs or {}))
-            case _:
-                if func._can_decompose():
-                    with self:
-                        return func.decompose(*args, **(kwargs or {}))
-                raise NotImplementedError(f"no stated order for {name}")
-        return torch.from_numpy(out)
+        name, kwargs = str(func).removeprefix("aten."), kwargs or {}
+        if name.endswith(".out") and name.replace(".out", ".default") in ORDERED:
+            with self:
+                return kwargs["out"].copy_(getattr(torch, name.removesuffix(".out"))(*args))
+        if name in ORDERED:
+            out = ORDERED[name](*(a.detach().numpy() if isinstance(a, torch.Tensor) else a for a in args), **kwargs)
+            made = tuple(torch.from_numpy(np.array(o)) for o in (out if isinstance(out, tuple) else (out,)))
+            self.compare(name, made[0], func(*args, **kwargs))
+            return made if isinstance(out, tuple) else made[0]
+        if name in EXACT:
+            return func(*args, **kwargs)
+        if InOrder.decompositions is None:  # what the exporter uses
+            InOrder.decompositions = torch.export.default_decompositions()
+        with self:
+            if func._can_decompose():
+                return func.decompose(*args, **kwargs)
+            if func in InOrder.decompositions:
+                return InOrder.decompositions[func](*args, **kwargs)
+        return self.unknown(name, func, args, kwargs)
+
+    def unknown(self, name, func, args, kwargs):
+        raise NotImplementedError(f"no stated order for {name}")
+
+    @classmethod
+    def compare(cls, name, ours, theirs):
+        theirs = theirs if isinstance(theirs, torch.Tensor) else theirs[0]
+        if name == "topk.default":  # PyTorch leaves the order open here too
+            ours, theirs = ours.sort().values, theirs.sort().values
+        assert ours.shape == theirs.shape and ours.dtype == theirs.dtype, f"{name}: {ours.shape} for {theirs.shape}"
+        fine = theirs.isfinite()
+        assert (ours[~fine] == theirs[~fine]).all(), name
+        if fine.any():
+            off = (ours[fine] - theirs[fine]).abs().max() / theirs[fine].abs().max().clamp(min=1e-30)
+            cls.apart[name] = max(cls.apart.get(name, 0), float(off))
 
 
 def attend(q, keys, values, scale, cap=None, slopes=None):
@@ -108,6 +201,8 @@ def attend(q, keys, values, scale, cap=None, slopes=None):
     return torch.bmm(torch.softmax(scores, -1), values).reshape(heads, -1)
 
 
+CHOSEN = []  # for each call to `experts`: how many there are, and each token's choice
+
 ACTIVATIONS = {"silu": torch.nn.functional.silu, "gelu": torch.nn.functional.gelu,
                "gelu_tanh": lambda x: torch.nn.functional.gelu(x, approximate="tanh")}
 
@@ -115,6 +210,8 @@ ACTIVATIONS = {"silu": torch.nn.functional.silu, "gelu": torch.nn.functional.gel
 def experts(x, w13, w2, bias13, bias2, share, ids, act, isa, shared_already=False):
     """The chosen experts' gated layers, added up in the router's order. Each token reads only its own experts."""
     assert bias13 is None and bias2 is None, "experts with a bias"
+    if not torch.compiler.is_exporting():
+        CHOSEN.append((len(w13), ids.tolist()))
     x, out = x.unsqueeze(-1), 0
     for k in range(ids.shape[1]):
         gate, up = torch.bmm(w13.index_select(0, ids[:, k]), x).chunk(2, 1)
@@ -182,6 +279,7 @@ def install():
     utils.dispatch_cpu_unquantized_gemm = linear
     cpu_moe.cpu_fused_moe = experts
     cpu_moe.cpu_prepack_moe_weight = lambda weight, isa: weight
+    cpu_moe.CPUUnquantizedExperts._supports_grouped_gemm = classmethod(lambda cls, config: (True, None))  # it needs multiples of 32
     cpu_mla.ops.mla_decode_kvcache_cpu = latent
     for backend in (cpu_mla.MLACommonBackend, cpu_mla.CPUMLABackend):
         backend.get_supported_head_sizes = classmethod(lambda cls: [])
@@ -196,15 +294,17 @@ def install():
 
 def watch(model):
     """Run a loaded model's passes in order. Returns the bits of what it made: for each pass, each token's hidden state
-    from `forward`, and the scores of each row `compute_logits` was asked for."""
+    from `forward`, the scores of each row `compute_logits` was asked for, and the experts each layer chose."""
     passes, kept = [], lambda t: t.numpy().view(np.uint32).tolist()
 
     def wrap(f, name):
         def run(*args, **kwargs):
             if name == "hidden":
-                passes.append({"hidden": [], "scores": []})
+                passes.append({"hidden": [], "scores": [], "experts": []})
+            CHOSEN.clear()
             with InOrder():
                 out = f(*args, **kwargs)
+            passes[-1]["experts"] += CHOSEN
             passes[-1][name] += kept(out)
             return out
         return run
