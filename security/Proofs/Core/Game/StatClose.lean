@@ -228,18 +228,31 @@ theorem StatClose.trans {α : Type} {a b : ℝ≥0∞} {P Q R : PMF α} (h₁ : 
       _ ≤ P.toOuterMeasure E + a + b := by gcongr; exact (h₁ E).2
       _ = P.toOuterMeasure E + (a + b) := add_assoc _ _ _⟩
 
-/-- **Kernels that are close at every point give close binds**, at the same error. -/
-theorem StatClose.bind_right {α β : Type} {b : ℝ≥0∞} (P : PMF α) {f g : α → PMF β}
-    (h : ∀ x, StatClose b (f x) (g x)) : StatClose b (P.bind f) (P.bind g) := fun E => by
+/-- Charge the probability of exceptional inputs once. The output
+may include the input itself and any partial transcript. -/
+theorem StatClose.bind_except {α β : Type} {b : ℝ≥0∞} (P : PMF α) {f g : α → PMF β}
+    (bad : Set α) (h : ∀ x, x ∉ bad → StatClose b (f x) (g x)) :
+    StatClose (b + P.toOuterMeasure bad) (P.bind f) (P.bind g) := fun E => by
   simp only [PMF.toOuterMeasure_bind_apply]
-  have key : ∀ f g : α → PMF β, (∀ x, (f x).toOuterMeasure E ≤ (g x).toOuterMeasure E + b) →
-      ∑' a, P a * (f a).toOuterMeasure E ≤ ∑' a, P a * (g a).toOuterMeasure E + b := by
+  have key : ∀ f g : α → PMF β, (∀ x, x ∉ bad → (f x).toOuterMeasure E ≤ (g x).toOuterMeasure E + b) →
+      ∑' a, P a * (f a).toOuterMeasure E ≤ ∑' a, P a * (g a).toOuterMeasure E + (b + P.toOuterMeasure bad) := by
     intro f g hfg
     calc ∑' a, P a * (f a).toOuterMeasure E
-        ≤ ∑' a, (P a * (g a).toOuterMeasure E + P a * b) :=
-          ENNReal.tsum_le_tsum fun a => by rw [← mul_add]; gcongr; exact hfg a
-      _ = ∑' a, P a * (g a).toOuterMeasure E + b := by
-          rw [ENNReal.tsum_add, ENNReal.tsum_mul_right, P.tsum_coe, one_mul]
-  exact ⟨key f g fun x => (h x E).1, key g f fun x => (h x E).2⟩
+        ≤ ∑' a, (P a * (g a).toOuterMeasure E + (P a * b + bad.indicator P a)) :=
+          ENNReal.tsum_le_tsum fun a => by
+            by_cases ha : a ∈ bad
+            · rw [Set.indicator_of_mem ha]
+              exact (show P a * (f a).toOuterMeasure E ≤ P a by simpa using mul_le_mul_right (toOuterMeasure_le_one (f a) E) (P a)).trans
+                ((le_add_self).trans le_add_self)
+            · rw [Set.indicator_of_notMem ha, add_zero, ← mul_add]
+              exact mul_le_mul_right (hfg a ha) _
+      _ = ∑' a, P a * (g a).toOuterMeasure E + (b + P.toOuterMeasure bad) := by
+          rw [ENNReal.tsum_add, ENNReal.tsum_add, ENNReal.tsum_mul_right, P.tsum_coe, one_mul, PMF.toOuterMeasure_apply]
+  exact ⟨key f g fun x hx => (h x hx E).1, key g f fun x hx => (h x hx E).2⟩
+
+/-- **Kernels that are close at every point give close binds**, at the same error. -/
+theorem StatClose.bind_right {α β : Type} {b : ℝ≥0∞} (P : PMF α) {f g : α → PMF β}
+    (h : ∀ x, StatClose b (f x) (g x)) : StatClose b (P.bind f) (P.bind g) := by
+  simpa using StatClose.bind_except (b := b) P (f := f) (g := g) ∅ (fun x _ => h x)
 
 end Verity

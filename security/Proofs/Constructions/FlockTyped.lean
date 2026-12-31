@@ -198,6 +198,7 @@ public import Proofs.Constructions.FlockTyped.MaskedCausal
 public import Proofs.Constructions.FlockTyped.MaskedStops
 public import Proofs.Constructions.FlockTyped.DeployedCodecs
 public import Proofs.Constructions.FlockTyped.MaskedHonestLaw
+public import Proofs.Constructions.FlockTyped.TranscriptSimulation
 public import Proofs.Constructions.FlockTyped.MaskedConversationCompleteness
 public import Proofs.Constructions.FlockTyped.MaskRanked
 public import Proofs.Constructions.FlockTyped.Counts.Spread
@@ -336,6 +337,9 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `MaskedCausal`: the masked session's answer reads only the coins before each message (`maskedSession_agrees`).
 * `MaskedStops`: the masked prover's stop at each move reads only the coins drawn by it, and it stops at some move
   exactly where the coins stop it (`MaskedSessionCoins.stopsAt_fixed`, `stopsAt_iff`).
+* `ChannelView` and `TranscriptSimulation` give the whole delivery log through refusal. At fixed challenges
+  `transcript_simulation` uses a live completion preserving the draws before each delivered reply.
+  For independent verifier draws `transcript_simulation_bound` charges the stop probability once instead.
 * `MaskedHonestLaw`: the masked honest prover's run is the masked session's answer, or refused where the coins stop it
   (`masked_honest_law`, `exchange_masked`).
 

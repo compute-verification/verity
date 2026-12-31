@@ -504,6 +504,25 @@ also accounts for challenge-dependent refusals. A returned message still
 has to pass the verifier's checks. These reference peers can recompute
 the session at each turn. They provide a specification for faster peers.
 
+**What does the masked verifier see when the prover stops?** It keeps
+the entire prefix. The typed simulator alone returns `none` in that case.
+[`masked_transcript`](../../security/Proofs/Constructions/FlockTyped/MaskedHonestLaw.lean)
+identifies the messages delivered in each direction. There are two ways
+to [simulate the log](../../security/Proofs/Constructions/FlockTyped/TranscriptSimulation.lean).
+
+* At fixed challenges, find a sequence on which the prover answers and
+  which agrees on the draws before each delivered reply. Simulate there,
+  truncate the replies and interleave the **original** challenges. This
+  preserves the error ε. A live sequence can serve as its own completion.
+  Existence of such a completion for every stopped run remains open.
+* For any independent distribution of supported challenges, include the
+  challenges themselves in the view and allow error ε + Pr[stop]. This
+  needs no completion and covers even a fully revealing stopped prefix.
+
+Both results inherit the response simulation assumptions, including leaf
+hiding for the existing simulator. Neither covers adaptive challenges,
+timing or partial delivery of one message.
+
 Run `bash evidence/flock/lincheck.sh --channel` for both schedules.
 The synthetic replies test transport and parsing only.
 
