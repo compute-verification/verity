@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Constructions.FlockTyped.MaskedParameters
 public import Proofs.Constructions.FlockTyped.DeployedInnerRows
 public import Proofs.Constructions.FlockTyped.DeployedSteps
 public import Proofs.Constructions.FlockTyped.DeployedOpeningRun
@@ -18,12 +19,6 @@ open _root_.Flock (F128 Round MerkleScheme)
 open _root_.Flock.RecAlgebra (AnswersL bind_of_ok label_eq absorbF_eq absorbSlice_eq absorbBytes_eq)
 
 /-! ## The maps -/
-
-/-- τ's leaf at the deployed scheme, on its packed word and its salt's bytes. -/
-def hmTau (w : Word) (salt : List Bool) : ByteArray := _root_.Flock.Zk.tauCommitment (packing.pack w) (saltOf salt)
-
-/-- The point of the pads' code at column j. -/
-def innerPoint (j : ℕ) : F128 := ⟨(j + 1).toUInt64, 0⟩
 
 /-- The inner proof's numbers sent before the session's last coin, as the typed response. -/
 def innerResponse (pr : _root_.Flock.Zk.InnerProof) (finalC : F128) : InnerResponse F128 ByteArray :=

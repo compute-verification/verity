@@ -1,8 +1,8 @@
-# Sourced by `run.sh`, `converse.sh` and `masked.sh`: builds the example, and `evaluate` runs the Lean file on its
+# Sourced by `run.sh` and `converse.sh`: builds the example, and `evaluate` runs the Lean file on its
 # standard input with the library's modules compiled.
 cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
 lake build Proofs.Constructions.FlockTyped.Example.Run Proofs.Constructions.FlockTyped.Example.Converse \
-  Proofs.Constructions.FlockTyped.Example.Masked constructions.FlockTyped.MaskedSession:dynlib \
+  constructions.FlockTyped.MaskedSession:dynlib \
   constructions.FlockTyped.Example.Toy:dynlib constructions.FlockTyped.Conversation:dynlib \
   constructions.FlockTyped.Digests:dynlib Flock.Piop:dynlib Flock.Merkle:dynlib | tail -1
 verity=$(realpath ../../verity) experimental=$(realpath ../../experimental)/.lake/build/lib

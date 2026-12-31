@@ -498,7 +498,7 @@ identify the execution of a single connected session with that composition.
 The opening phase needs framing across fields and digests. Applying the
 extractor requires a proof for arbitrary prover endpoints across reruns.
 
-### Plain Flock end to end
+### Flock end to end
 
 From `experimental/`, run `bash evidence/flock/lincheck.sh` with one option.
 
@@ -510,6 +510,12 @@ From `experimental/`, run `bash evidence/flock/lincheck.sh` with one option.
 | `--hash` | Run `--opening` with serialized encoding, SHA-512, HM96, tree construction, queries and checks. Replay the resulting messages. |
 | `--plain` | Include `--hash` and project all four phases on a 2,048-bit table and compare both repetitions to the IOP and its Merkle compilation. |
 | `--full` | Encode a [seven-gate statement](FlockTyped/Example/Toy.lean) with two ports, compare direct IOP reads, compiled replay and the fused prover on 2²² bits using the deployed schedule. |
+| `--masked` | Run the typed masked table prover, compile the commitments and verify both repetitions on the seven-gate example at 2²² bits. This size is below the completeness theorem's range. |
+| `--masked-large` | Run the same masked example at 2²⁵ bits with 1,536-bit salts. |
+
+The masked examples use the deployed field and hash functions, a toy port commitment
+and deterministic test inputs. They check the complete typed response. They do
+not run the masked phases as projected endpoints.
 
 The [small example](../evidence/Constructions/FlockTyped/Run.lean) serializes,
 loads, executes, unrolls and projects the arithmetic. Each of 1,526 F128
