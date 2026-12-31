@@ -591,8 +591,35 @@ last level. The count assumes the list size and fold bounds. It charges a
 sequence once if any continuation loses the invariant, even when different
 sequences lead to different caps.
 
-To bound a full session we still have to sum these conditional counts
-over the actual challenge prefixes.
+### From a fixed history to both repetitions
+
+[Partition the draws](../../../security/Proofs/Constructions/FlockTyped/Counts/Partition.lean)
+by fixing all challenges except the block under study. If the block
+has D draws and at most b can cause the event for each fixed choice
+of the other challenges, at most ⌊N b / D⌋ of the N session draws can
+cause it. This is a permutation of lists, so multiplicities count.
+The [opening](../../../security/Proofs/Constructions/FlockTyped/OpeningBlocks.lean)
+and [session](../../../security/Proofs/Constructions/FlockTyped/MaskedBlocks.lean)
+lemmas use exactly the verifier’s draws.
+
+[At each block](../../../security/Proofs/Constructions/FlockTyped/MaskedLevelCount.lean)
+retain only the parsed responses in the event. Their earlier messages
+come from the same strategy. An empty family costs zero. This transfers
+[both conditional counts](../../../security/Proofs/Constructions/FlockTyped/MaskedLevelBound.lean)
+to live sessions without requiring the prover to finish on every draw.
+
+[The combined bound](../../../security/Proofs/Constructions/FlockTyped/MaskedSuffixCount.lean)
+counts passing runs with agreeing rows and no nearby table explaining
+the claim entering level one. For each fixed seed of root reruns, add
+the lane terms at levels 1 through R, the sample and query terms at
+1 through R − 1, and the final query term. Here R is the last level.
+Charge that sum twice for the two repetitions. The events may overlap.
+
+This uses the list size and folding bounds, distinct field elements,
+uniform low bits and pools fixed by the appropriate prefixes. Missing
+or conflicting rows are separate events. The theorem starts at level
+one. Relating a nearby table there to the original witness still needs
+the masked first level and the earlier parts of the protocol.
 
 ### The final equation
 
