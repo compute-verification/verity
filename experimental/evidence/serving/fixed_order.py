@@ -58,6 +58,9 @@ EXACT = {"add.Tensor", "sub.Tensor", "mul.Tensor", "pow.Tensor_Scalar", "embeddi
          # vLLM's two attention operations call `update` and `forward` below. The second is in order itself.
          "vllm.unified_kv_cache_update.default", "vllm.unified_attention_with_output.default"}
 
+# `InOrder` computes these itself.
+ORDERED = {"mm.default", "bmm.default", "_softmax.default", "mean.dim", "rsqrt.default", "silu.default", "sigmoid.default"}
+
 
 class InOrder(TorchDispatchMode):
     """An operation is computed here, or is listed as exact, or is made of operations that are. Any other is refused."""
@@ -91,12 +94,33 @@ class InOrder(TorchDispatchMode):
         return torch.from_numpy(out)
 
 
-def attend(q, keys, values, scale):
-    """One token's attention. `q` is heads × width. The cache is key heads × entries × width, newest entry first."""
+def attend(q, keys, values, scale, cap=None, slopes=None):
+    """One token's attention. `q` is heads × width. The cache is key heads × entries × width, newest entry first.
+    `cap` bounds the scores, and `slopes` lowers each head's score with an entry's age."""
     heads, width = q.shape
     q = q.view(keys.shape[0], -1, width)
-    share = torch.softmax(torch.bmm(q, keys.transpose(1, 2)) * scale, -1)
-    return torch.bmm(share, values).reshape(heads, width)
+    scores = torch.bmm(q, keys.transpose(1, 2)) * scale
+    if cap:
+        scores = torch.tanh(scores * (1 / cap)) * cap
+    if slopes is not None:
+        age = torch.arange(keys.shape[1], dtype=torch.float32)
+        scores = scores - slopes.view(keys.shape[0], -1, 1) * age
+    return torch.bmm(torch.softmax(scores, -1), values).reshape(heads, -1)
+
+
+ACTIVATIONS = {"silu": torch.nn.functional.silu, "gelu": torch.nn.functional.gelu,
+               "gelu_tanh": lambda x: torch.nn.functional.gelu(x, approximate="tanh")}
+
+
+def experts(x, w13, w2, bias13, bias2, share, ids, act, isa, shared_already=False):
+    """The chosen experts' gated layers, added up in the router's order. Each token reads only its own experts."""
+    assert bias13 is None and bias2 is None, "experts with a bias"
+    x, out = x.unsqueeze(-1), 0
+    for k in range(ids.shape[1]):
+        gate, up = torch.bmm(w13.index_select(0, ids[:, k]), x).chunk(2, 1)
+        made = torch.bmm(w2.index_select(0, ids[:, k]), ACTIVATIONS[act](gate) * up).squeeze(-1)
+        out = out + (made if shared_already else made * share[:, k:k + 1])
+    return out
 
 
 def install():
@@ -104,7 +128,9 @@ def install():
     from vllm import ir
     from vllm.model_executor.layers import layernorm, utils
     from vllm.model_executor.layers.rotary_embedding.base import RotaryEmbedding
+    from vllm.model_executor.layers.fused_moe.experts import cpu_moe
     from vllm.v1.attention.backends import cpu_attn
+    from vllm.v1.attention.backends.mla import cpu_mla
 
     def linear(layer, remove_weight):
         layer.cpu_linear = torch.nn.functional.linear
@@ -129,20 +155,36 @@ def install():
     def forward(self, layer, query, key, value, kv_cache, meta, output, *_, **__):
         if meta is None:  # vLLM warming up
             return output
-        assert meta.causal and self.sliding_window == -1 and self.alibi_slopes is None and not self.logits_soft_cap
+        assert meta.causal is True, "attention that is not causal"
         keys, values = halves(kv_cache)
         size, starts = keys.shape[2], meta.query_start_loc.tolist()
         for r, length in enumerate(meta.seq_lens.tolist()):
             for t in range(starts[r], starts[r + 1]):
                 newest = length - (starts[r + 1] - t)
-                at = torch.arange(newest, -1, -1)
+                oldest = max(0, newest + 1 - self.sliding_window) if self.sliding_window != -1 else 0
+                at = torch.arange(newest, oldest - 1, -1)
                 block = meta.block_table[r][at // size].long()
                 k, v = (h[block, :, at % size].transpose(0, 1) for h in (keys, values))
                 with InOrder():
-                    output[t] = attend(query[t], k, v, self.scale)
+                    output[t] = attend(query[t], k, v, self.scale, self.logits_soft_cap, self.alibi_slopes)
         return output
 
+    def latent(out, query, kv_cache, scale, block_table, lengths):
+        """One generated token per row. The cache holds one compressed entry per position, shared by the heads."""
+        blocks, size, width = kv_cache.shape
+        for r, length in enumerate(lengths.tolist()):
+            at = torch.arange(length - 1, -1, -1)
+            entries = kv_cache[block_table[r][at // size].long(), at % size][None]
+            with InOrder():
+                out[r] = attend(query[r], entries, entries[..., :out.shape[-1]], scale)
+
+    torch.cpu._is_amx_tile_supported = lambda: False  # vLLM's plain kernels, not Intel's matrix unit
     utils.dispatch_cpu_unquantized_gemm = linear
+    cpu_moe.cpu_fused_moe = experts
+    cpu_moe.cpu_prepack_moe_weight = lambda weight, isa: weight
+    cpu_mla.ops.mla_decode_kvcache_cpu = latent
+    for backend in (cpu_mla.MLACommonBackend, cpu_mla.CPUMLABackend):
+        backend.get_supported_head_sizes = classmethod(lambda cls: [])
     layernorm.RMSNorm.forward_native = norm
     RotaryEmbedding.forward_cpu = RotaryEmbedding.forward_native
     cpu_attn.CPUAttentionBackendImpl.do_kv_cache_update = update

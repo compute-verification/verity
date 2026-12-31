@@ -32,6 +32,14 @@ The recorded run `tiny` is small enough to compute in full: two requests, two la
 - **One trace, any cache length:** the length is a wire, up to a fixed capacity, and the program loops over the entries in use. The recorded `layer` checks lengths 2, 7 and 15. Operations that only move data become wiring. An operation the translator does not know is refused.
 - **`exp`:** the C library's, so its last bit can depend on the machine. [`Arith.lean`](Serving/Arith.lean) treats it as one gate, like every float32 operation.
 
+## Any model
+
+The mirror should not need code for each model. [`model.py`](model.py) traces whatever vLLM loaded: one token through `forward` and `compute_logits`, with each layer's cache as an input. It knows two kinds of attention, the usual one and the compressed one of DeepSeek, and nothing about particular models.
+
+[`survey.py`](survey.py) tries every text generation model in vLLM's registry. Each gets a tiny random configuration, is served by vLLM on the CPU, and is traced. The trace is then run one token at a time and compared with the scores vLLM served. Of 125 names, 56 are traced and agree to within 0.001%. Some names share an implementation: that is 48 of 113. They use 60 kinds of operation. [`recorded/models.json`](recorded/models.json) says what stopped each of the others: mostly a configuration we could not make offline, or a kernel vLLM lacks on the CPU.
+
+These traces are not programs yet. `from_torch.py` translates only the operations Llama uses.
+
 ## Checking a run in blocks
 
 The point of the program is to check a real run without repeating it. [`serving-replay`](Serving/ReplayRun.lean) does that for `tiny`. The verifier has the program, the inputs, the weights, the 42 bits of advice and vLLM's record. It never executes the whole model.
@@ -61,3 +69,5 @@ It builds the runner, audits the theorems' axioms, compares every recorded run, 
 ## The recorded runs
 
 `recorded/*.json` come from [`record.py`](record.py): vLLM `d9105ea8001e0a6d77a96327d17515bb5791fb36` built for the CPU, a random two-layer Llama, and `StepTrace` from Verity `6220fa231fd50b6cb65b40a8ace95b73be71a082`. This tree's adapter has a different recorder. `fake.json` is written by hand in [`fake.py`](fake.py) to test the tools. `llama.py` writes `tiny.bin`, `tiny.weights` and the `layer` files, in the same environment.
+
+To survey the models, run `survey.py OUT.json` the same way as `record.py`. It takes about two minutes and needs no recorder.
