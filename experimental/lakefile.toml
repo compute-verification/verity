@@ -103,3 +103,8 @@ root = "Serving.Run"
 name = "serving-ops"
 srcDir = "evidence/serving"
 root = "Serving.OpsRun"
+
+[[lean_exe]]
+name = "serving-layer"
+srcDir = "evidence/serving"
+root = "Serving.LayerRun"
