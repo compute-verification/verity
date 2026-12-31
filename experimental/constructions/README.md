@@ -222,12 +222,16 @@ takes its name.
 Each port carries one field element. The prover sends the two evaluations in order, then the verifier
 releases one challenge for both folds. [The phase law](FlockTyped/LincheckResult.lean) relates the
 result to the existing witness row and verifier equation, including differing initial evaluations.
+[The endpoint theorems](../../security/Proofs/Constructions/FlockTyped/LincheckProgram.lean)
+prove that projection succeeds at every depth, identify each delivery with its mathematical value,
+and give the exact prefix up to the first refused delivery. The endpoints start with the verifier's
+challenge vector. These results describe the prescribed peers with arbitrary inputs.
 Preparing the two tables and checking the final row are outside this loop. Field ports do not specify
 what happens if delivery stops inside the encoding of a field element.
 
 Run `bash evidence/flock/lincheck.sh` from the experimental directory. This checks the local proofs,
 executes and unrolls deserialized F128 programs at depths zero through two, and connects the peers at
-depths zero and one. Add `--extended` to exercise refusal and resumption at every delivery at depth two.
+depths zero and one. Use `--proofs-only` to skip F128 and replay. Add `--extended` to exercise refusal and resumption at every delivery at depth two.
 
 ## The files
 
