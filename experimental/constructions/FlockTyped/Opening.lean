@@ -269,10 +269,11 @@ def checkOpeningOn [DecidableEq Digest] (node : Digest → Digest → Digest) (l
     (cap : List Digest) (total : A) (basis : BasisSums E) (r : OpeningResponse Digest A) (c : OpeningCoins E)
     (o : Openings Digest) (sch : List Level := schedule S.m)
     (advance : Wide A × Said A → List (Said A) → List (Wide E) → Wide A × Said A := fun s ms rs => lanes s ms rs)
-    (finish : Nat → (Nat → Wide E) → List A → Wide A → List (Equation A) := lastEquation) : List (Equation A) × Bool :=
+    (finish : Nat → (Nat → Wide E) → List A → Wide A → List (Equation A) := lastEquation)
+    (authenticate : CheckPath Digest := opens node leaf saltBits) : List (Equation A) × Bool :=
   let (eqs, shapes, levels) := checkFrom ω pack low sch S cap basis r.folds r.last r.word c o
     (begin total r.value r.first c.point c.batch) advance finish
-  (eqs, shapes && opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) levels o &&
+  (eqs, shapes && opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) levels o authenticate &&
     (r.folds.zipIdx.take 1).all fun (f, l) => f.Sends sch l)
 
 /-- The opening's check of a batched claim. -/

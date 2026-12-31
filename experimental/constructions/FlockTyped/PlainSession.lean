@@ -24,13 +24,14 @@ def check (S : Constraints) (program : Arithmetic.Circuit (Input S) Output)
     (product : Arithmetic.Circuit (Arithmetic.Scalar.sum Arithmetic.Pair) Arithmetic.Pair)
     (cap : List Digest) (links : Fin (2 * S.regions.length) → Claim E E S)
     (m : RepetitionResponse Digest E E S) (c : RepetitionCoins E S) (o : Openings Digest)
-    (sch : List Level := schedule S.m) : Bool :=
+    (sch : List Level := schedule S.m)
+    (authenticate : CheckPath Digest := opens node leaf saltBits) : Bool :=
   let row := coefficients S c.zerocheck c.lincheck (foldedRow lagrange S)
   let x := inputs lagrange skip pinned S m.zerocheck m.lincheck c.zerocheck c.lincheck row
   let y := Circuit.Program.runGates (M := Id) Arithmetic.eval (fun _ => false) program x
   let (b,es,p) := resume lagrange pinned packing S links m.ringSwitch c (basisTable packing S) y
   let (opens,paths) := checkOpeningOn ω packing.pack low node leaf saltBits S cap b.total b.sums m.opening c.opening o sch
-    (Lanes.move step) (Lanes.finish product)
+    (Lanes.move step) (Lanes.finish product) authenticate
   paths && (es ++ opens).all (fun e => decide (e.1 = e.2)) && decide (p.1 = p.2)
 
 local notation "trial" => check lagrange skip pinned packing ω node leaf saltBits low
@@ -51,13 +52,24 @@ theorem check_eq (S : Constraints) (cap : List Digest) (links : Fin (2 * S.regio
 /-- Serialize once per shape and reuse the decoded programs for both
 repetitions. Only our own compiler output is loaded. -/
 def replay (S : Constraints) (m : SessionResponse Digest E E S) (c : SessionCoins E S)
-    (sch : List Level := schedule S.m) : Option Bool :=
+    (sch : List Level := schedule S.m)
+    (authenticate : CheckPath Digest := opens node leaf saltBits) : Option Bool :=
   let links := fun i => (link S c.points i).lift (A := E)
   match Arithmetic.reload (sumchecks S), Arithmetic.reload Lanes.step, Arithmetic.reload Lanes.accumulate with
   | some p, some step, some product =>
-    let verify := fun m' c' o => check lagrange skip pinned packing ω node leaf saltBits low S p step product m.root links m' c' o sch
+    let verify := fun m' c' o => check lagrange skip pinned packing ω node leaf saltBits low S p step product m.root links m' c' o sch authenticate
     some (verify m.first c.first m.openings.1 && verify m.second c.second m.openings.2)
   | _, _, _ => none
+
+/-- Changing the path checker preserves the entire replay, even on
+malformed transcripts. Each level checks its cap size before using it. -/
+theorem replay_authenticate (S : Constraints) (m : SessionResponse Digest E E S)
+    (c : SessionCoins E S) (sch : List Level) {authenticate : CheckPath Digest}
+    (h : CheckPath.Agrees node leaf saltBits authenticate) :
+    replay lagrange skip pinned packing ω node leaf saltBits low S m c sch authenticate =
+      replay lagrange skip pinned packing ω node leaf saltBits low S m c sch := by
+  simp only [replay, Arithmetic.reload, Circuit.Program.deserialize_serialize, check,
+    checkOpeningOn, opened_eq node leaf saltBits h]
 
 /-- The check of a decoded transcript only needs the constraints. It also
 applies to a statement read from a file, before relating it to a circuit. -/

@@ -4,6 +4,7 @@ public import Proofs.Constructions.FlockTyped.DeployedOpeningHashes
 public import Proofs.Constructions.FlockTyped.MerkleHash
 public import Proofs.Flock.Verifier.Encode
 public import constructions.FlockTyped.Authentication
+public import constructions.FlockTyped.PlainSession
 public import Proofs.Constructions.FlockTyped.SessionTablesLaw
 public import Proofs.Constructions.FlockTyped.MessageCodecs
 public import Proofs.Constructions.FlockTyped.MaskedParameters
@@ -90,6 +91,23 @@ def tauProgram (t : Word) (salt : List Bool) : ByteDigest 64 :=
     rw [Sha512.digest_word,Hm96.shortLeaf_words x _ hx hs]
     rfl
   · rfl
+
+/-- Both repetitions use the reloaded arithmetic programs and the same
+path verifier as masked Flock. The readers are shared, so the equality
+also covers interrupted exchanges and malformed draws or replies. -/
+theorem plain_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
+    (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
+    (s : DecidedStatement D commit) :
+    decideBy (readSessionCoins numberCodec 128 (constraints s))
+      (readSession numberCodec 128 digestCodec 512 (constraints s)) (fun m c =>
+        (Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low
+          (constraints s) m c (schedule (constraints s).m) pathProgram).getD false) =
+    decideSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
+      sizedNode sizedLeaf 1536 low s := by
+  have same (m c) := Plain.replay_authenticate lagrange skip pinned packing omega sizedNode sizedLeaf
+    1536 low (constraints s) m c (schedule (constraints s).m) pathProgram_agrees
+  simp only [same, Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low constraints s,
+    Option.getD_some, decideSession]
 
 /-- The optimized verifier and the mathematical one give the same answer
 on all challenge bits and reply lists. No prover or validity premise. -/
