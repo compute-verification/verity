@@ -5,6 +5,7 @@ import constructions.ForcedReads.Synchronous
 import verity.protocols.Encoding
 meta import constructions.ForcedReads.Complete
 meta import constructions.ForcedReads.Synchronous
+meta import verity.protocols.Encoding
 
 /-! Run the fixed forced-read example or a live synchronous bandwidth accounting schedule. -/
 set_option autoImplicit false

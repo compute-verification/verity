@@ -23,10 +23,10 @@ open scoped Verity.Dataflow.Named
 variable {m k n r s : Nat}
 
 -- These are arithmetic specifications. No gate cost is assigned to a dot.
-abbrev Op (I O : Type) := (I → Bool) → O → Bool
-abbrev eval {I O : Type} (op : Op I O) := op
+abbrev Arithmetic (I O : Type) := (I → Bool) → O → Bool
+abbrev eval {I O : Type} (op : Arithmetic I O) := op
 
-def product : Typed Op String
+def product : Typed Arithmetic String
     (Matrix UInt16 m k × Matrix UInt16 k n × Matrix UInt16 m k × Matrix UInt16 k n)
     (Matrix UInt16 m n × Matrix UInt16 m n) :=
   masked (.prim (lift (fun p : UInt16 × UInt16 => p.1 + p.2)))
@@ -46,9 +46,10 @@ def run (L : Matrix UInt16 m k) (R : Matrix UInt16 k n)
     (A : Matrix UInt16 m k) (B : Matrix UInt16 k n) : Matrix UInt16 m n × Matrix UInt16 m n :=
   decode (product.run (m := Id) eval id (encode (L,R,A,B)))
 
-theorem run_eq (L : Matrix UInt16 m k) (R : Matrix UInt16 k n)
-    (A : Matrix UInt16 m k) (B : Matrix UInt16 k n) :
-    run L R A B = noisyMatmul L R A B := by
+/-- Evaluate whole words when only the values are needed. Inspecting or
+    interpreting the graph directly still uses the individual bit wires. -/
+@[csimp] theorem run_eq : @run = @noisyMatmul := by
+  funext m k n L R A B
   rw [run, product_eq, decode_encode]
 
 /-- On a tile packed from these operands, replay gives exactly the two
@@ -79,7 +80,7 @@ variable {Key Enc Challenge Digest : Type}
 
 /-- The read supplies the right operand. Keep both responses available. -/
 def readAndMultiply (C : ForcedReads.Codec Key (Matrix UInt16 k n) Enc)
-    (H : Challenge → Enc → Digest) : Typed Op String
+    (H : Challenge → Enc → Digest) : Typed Arithmetic String
     (Matrix UInt16 m k × Matrix UInt16 k n × Matrix UInt16 m k × Key × Enc × Challenge)
     (Matrix UInt16 m n × Matrix UInt16 m n × Digest) :=
   program (L, R, A, request) do

@@ -6,21 +6,23 @@ response. The interaction supplies challenges and decides what to send.
 
 ## Local programs
 
-The [accounting examples](examples/Accounting.lean) use the same typed `Program` for both computations.
-In `Product.readAndMultiply` the decoded block is the right operand. For an encoding of B,
-`readAndMultiply_eq` gives the three outputs
+The [combined example](examples/Accounting.lean) wires the decoded block directly
+into the right operand of the masked matrix product. For an encoding of $B$ under
+key $\sigma$, the typed `Program` returns
 
 $$
-\left(AB,\ (A+L)(B+R),\ H(s,\operatorname{Encode}(k,B))\right).
+\left(AB,\ (A+L)(B+R),\ H(s,\operatorname{Encode}(\sigma,B))\right).
 $$
 
 Matrix arithmetic here is modulo $2^{16}$. The caller supplies the masks $L,R$ and read
 challenge $s$. The two responses remain separate so each protocol can bind and check its own.
+For values alone, Lean compiles the example's evaluator to the proved equivalent
+word arithmetic. The graph remains available for wire inspection and direct interpretation.
 
 | Local computation | What the program proves | Where it meets the protocol |
 |---|---|---|
-| [Masked product](PearlPlus/Masked.lean) | `masked_eq` reduces both outputs to the reference calculation given correct scalar operations. | `Product.checkedTile` identifies the two selected tiles with verifier replay on the packed operands. |
-| [Read and rekey](ForcedReads/Respond.lean) | `respond_eq` and `rekey_eq` give the codec laws. `reads_eq` lifts the response to any fixed sequence against one snapshot. | `Read.checked` relates each digest to the corresponding wire for a parsed, accepted XOR snapshot with every read opened. |
+| [Masked product](PearlPlus/Masked.lean) | `masked_eq` identifies both outputs with the reference calculation given correct scalar operations. | Replaying a tile packed from the same operands gives the corresponding tile of each output. |
+| [Read and rekey](ForcedReads/Respond.lean) | `respond_eq` and `rekey_eq` give the codec laws. `reads_eq` lifts the response to any fixed sequence against one snapshot. | In the XOR example, each digest in a parsed, accepted snapshot with every read opened agrees with the corresponding output wire. |
 
 For slots `[1,1,0]`, the first two calls use the same key and encoding wires. All three calls
 have separate challenge wires. A write or rekey starts a new snapshot. The protocol still
