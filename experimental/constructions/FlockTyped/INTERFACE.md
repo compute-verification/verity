@@ -178,6 +178,22 @@ Hiding of the deployed leaf is an assumption. The privacy result gives no
 simulator runtime bound and does not cover adaptive challenge selection,
 timing or transport metadata. Masked knowledge soundness remains open.
 
+### What the dishonest prover can do
+
+A [strategy](../../security/Proofs/Protocols/Strategy.lean) maps the
+history of deliveries to a reply or a refusal. Each delivery is the
+list of arguments wired to that turn. In [this graph](Turns.lean)
+each turn reads every prior message. An arbitrary bit string is a
+possible reply. Parsing and verification decide whether to reject it.
+
+The quantifier ranges over all such functions. For a randomized prover
+one may fix its private tape and reason about that strategy. Reruns
+use the same strategy, including on histories reached more than once.
+There is no limit on the prover's memory or computation in the algebraic
+counts. A small numerical bound on collision events would require
+additional assumptions about the hash and the resources of the parties
+producing those collisions. The counts alone give no such bound.
+
 ### Reducing a masked repetition
 
 [The repetition proof](../../../security/Proofs/Constructions/FlockTyped/MaskedRepetitionSound.lean)
@@ -354,6 +370,13 @@ corrected rows at more positions than the decoding radius allows.
 
 [The combined bound](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenStep.lean)
 counts both stages on the product of the actual draw lists. It assumes
-fixed rows and a fixed list. Applying it to a live session still requires
-relating those rows to authenticated openings and deriving the two
-answer functions from the session order.
+fixed rows and a fixed list. [The order proof](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenOrder.lean)
+starts from the live strategy. For repetition zero, future challenges in
+repetition one can vary freely. For repetition one, hold the first
+repetition's challenges fixed. In either case, hold the earlier draws
+through the blinding pair fixed. The next cap, blinded claim and padding
+are fixed before both samples. At points z₀ and z₁, the values have
+the form Y₀(z₀) and Y₁(z₀, β₀, z₁), where β₀ is the first batch.
+This uses the prescribed point length, since a missing coordinate would
+read the fallback batch. Relating the fixed rows to authenticated
+openings and counting over complete sessions remain necessary.
