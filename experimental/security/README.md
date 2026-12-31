@@ -455,7 +455,32 @@ A **transfer theorem** takes a property of the declared computation and evidence
 
 #### Complexity of the declared function
 
-**How many gates does it take to compute the selected outputs of $f$ together, given the available bits?** Both [forced reads and forced matmuls](Proofs/Examples/Transfer/Declared.lean) give bounds on this cost.
+Start with the declared functions $(f_i)_{i\in I}$, one index per occurrence. Two reads of the same slot have different indices. Organize [results](Proofs/Examples/Transfer/Declared.lean) by two independent choices.
+
+1. **Grouping.** Which evaluations must one implementation produce together? For $S\subseteq I$ the joint function is $f_S=(f_i)_{i\in S}$. A result can cover a family of such sets, for example every selection of reads touching exactly $d$ slots.
+2. **Complexity measure.** Which resource is counted, in what units, and which other budgets are fixed? One result can constrain several budgets simultaneously.
+
+| Grouping | Gate count | Retained information | Communication |
+|---|---|---|---|
+| [Two masked products sharing a weight](#two-multiplications-sharing-a-weight) | Four NANDs necessary at fixed operands for success above $3/4$ | The bound survives arbitrary preprocessing of the operands | With challenges fixed, two one-input blocks suffice |
+| [Any fixed subset of XOR reads](#two-reads-sharing-an-encoding) | One XOR per selected occurrence | Without deliveries, one bit per distinct selected slot | For a covering schedule, bits fixed before the challenges can replace saved bits one for one |
+| [One XOR read per slot in order](Proofs/Examples/Transfer/Reads.lean) | $w$ gates and $r$ incoming bits satisfy $w+r\ge n$ | $b$ saved bits satisfy $b+r\ge n$ | The two inequalities together are exact for $n$ slots when incoming bits can depend on challenges |
+
+Read each entry with its hypotheses. The XOR rows use independent uniform key and challenge bits and require joint correctness on a strict majority of draws. The decoder gets the incoming bits all at once. [Communication between circuit blocks](Definitions/Communication.lean) and bits supplied to a decoder have different definitions. A [hardware model](Proofs/HARDWARE.md) is needed to interpret either as physical traffic.
+
+When adding a result, link its Lean statement under the relevant grouping and measure. Specify the available inputs, timing, gate basis and success condition. In particular, a cycle can select a group of reads, impose a limit on the state carried into those reads, or do both.
+
+**Combining results.** Across groupings, study $f_{S\cup T}$ directly. For exact circuit cost with the same inputs and free output selection,
+
+$$
+\max\{\mathrm{Cost}(f_S),\mathrm{Cost}(f_T)\}
+\le \mathrm{Cost}(f_{S\cup T})
+\le \mathrm{Cost}(f_S)+\mathrm{Cost}(f_T).
+$$
+
+Projection gives the lower bound and running both circuits gives the upper bound. Shared work can make the upper bound loose. Across measures, intersect necessary constraints on the **same implementation in the same experiment**. Separate minima may require different implementations. To show a budget tuple is attainable, exhibit one implementation meeting every limit. When the correct set varies with the draw, a [separate argument](#what-the-other-proofs-supply) must handle that variation.
+
+##### Work and retained bits
 
 Fix the gate basis. Let $S$ select output positions and $E$ be a set of input and challenge pairs $u=(x,\sigma)$. Write $X(u)$ for the free wires and $h(u)$ for what is known when $b$ extra bits are chosen. A pair $(c,b)$ is feasible for $f_S=(f_i)_{i\in S}$ when
 

@@ -41,7 +41,7 @@ For any resource claim, ask three questions.
 * **Causality** — Which inputs were available at that point?
 * **Complexity** — How many extra bits and gates suffice to reconstruct those values jointly?
 
-A forced matmul or read defines declared outputs. The [declared-function examples](security/Proofs/Examples/Transfer/Declared.lean) study the cost of producing specified subsets together. Compute and bandwidth accounting choose which positions to combine, including how to treat shared prerequisites and repeated reads.
+A forced matmul or read defines declared outputs. The [index by grouping and complexity measure](security/README.md#complexity-of-the-declared-function) links to the [Lean examples](security/Proofs/Examples/Transfer/Declared.lean). Compute and bandwidth accounting choose which positions to combine, including how to treat shared prerequisites and repeated reads.
 
 [Sampling](security/Definitions/Protocols/SPOT.lean) bounds the chance of missing errors for any mask meeting a stated condition. [Transfer](security/Proofs/WORK.md) connects the surviving declared values to the actual computation and derives consequences for it. Physical bounds also need a [hardware model](security/Proofs/HARDWARE.md).
 
