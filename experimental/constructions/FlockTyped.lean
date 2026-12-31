@@ -30,6 +30,7 @@ public import constructions.FlockTyped.FieldMessages
 public import constructions.FlockTyped.OpeningPhase
 public import constructions.FlockTyped.Digests
 public import constructions.FlockTyped.MaskedConversation
+public import constructions.FlockTyped.Frame
 
 /-! # Flock and masked Flock, as ordinary functions
 

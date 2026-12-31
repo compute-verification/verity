@@ -1,5 +1,6 @@
 import constructions.FlockTyped.Channel
-import constructions.FlockTyped.MaskedConversation
+import constructions.FlockTyped.Frame
+import verity.circuits.Traversal
 
 /-! Scheduling and parsing tests. These syntactically valid zero replies
 are deliberately unrelated to any witness. -/
@@ -31,6 +32,33 @@ private def checkPhase {R C : Type} (name : String) (phase : Phase R C) (c : C) 
     unless (phase.exchange malformed c).isNone do throw (IO.userError s!"{name} missed empty reply {k}")
   IO.println s!"{name} {wire.1.length} deliveries, {ms.length} stops and {ms.length} malformed replies"
 
+
+private def checkHeader (xs : List Bool) (stop : Bool) (expected : Bool) : IO Unit := do
+  let some p := Verity.Circuit.Program.deserialize (Frame.header xs.length).serialize
+      (Op := Verity.Circuit.BoolGate)
+      (I := Verity.Circuit.Shape.batch xs.length (.axis 1) (.axis 1)) (O := .axis 1)
+    | throw (.userError "header decode")
+  let some run := p.execute Verity.Circuit.BoolGate.eval [0]
+      (Sum.elim (fun _ => stop) fun (i,_) => xs.get i)
+    | throw (.userError "header execution")
+  let some ⟨d,_⟩ := p.unroll [0] [] | throw (.userError "header unrolling")
+  unless d.size == 2 * (xs.length + 1) && d.size == run.circuit.size &&
+      List.ofFn (run.trace ∘ run.circuit.output) == [expected] do
+    throw (.userError "header result")
+
+private def checkFrames : IO Unit := do
+  checkHeader [] false true
+  checkHeader [] true false
+  checkHeader [true, false, true] false false
+  checkHeader (List.replicate 256 true) false true
+  checkHeader (List.replicate 256 true) true false
+  let codec : Codec Bool := ⟨fun b => [b], fun m => m.head?⟩
+  let read := Frame.decode codec 1
+  unless read [true,true,false,false,true] == some [false,true] && read [false] == some [] do
+    throw (.userError "valid list")
+  for bits in [[], [true], [true,false], [false,true], [true,true,true,false,true]] do
+    unless (read bits).isNone do throw (.userError "invalid list")
+
 private def checkLengths : IO Unit := do
   let n := 100000
   let ones := List.replicate n true
@@ -42,6 +70,7 @@ private def checkLengths : IO Unit := do
   unless xs == ones && rest == [false, true] do throw (IO.userError "length or remainder")
 
 def main : IO Unit := do
+  checkFrames
   checkLengths
   let t := Phase.append (.draw 1 Format.bit) (.send Format.bit)
   let echo := t.peer fun _ xs => xs.getLast?
