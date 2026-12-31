@@ -555,6 +555,23 @@ depends only on the first point. The second depends only on that point,
 its batch and the second point. Substituting them gives exactly the
 claim computed by `level`, for any rows returned later.
 
+[The count for the verifier](../../../security/Proofs/Constructions/FlockTyped/OpeningSuffixBound.lean)
+fixes the incoming state, weight, two words and lane challenges. It counts
+each pair of sample and query draws once if **any** valid continuation
+makes a nearby table explain the next claim. The family may be empty.
+The bound assumes distinct field elements, uniform low bits for the
+queries and the list size bound at the next level.
+
+[After the hand-over](../../../security/Proofs/Constructions/FlockTyped/OpeningSuffixState.lean)
+the masked verifier uses these same transitions. Suppose no nearby table
+explains the claim entering level one, and the checked rows agree with
+the recovered rows. [In either passing repetition](../../../security/Proofs/Constructions/FlockTyped/MaskedSuffixLaw.lean),
+one of three things must then happen. A lane block loses the fold
+condition or admits a nearby explanation, an intermediate sample and
+query block admits one, or the final query error occurs. Applying the
+intermediate counts across sessions still requires proving that each
+fixed input really is fixed by the earlier challenges and recovered rows.
+
 ### The final equation
 
 [One proof](../../../security/Proofs/Constructions/FlockTyped/OpeningLastLevel.lean)

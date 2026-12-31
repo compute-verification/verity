@@ -276,6 +276,9 @@ public import Proofs.Constructions.FlockTyped.MaskedTerminalDraws
 public import Proofs.Constructions.FlockTyped.MaskedTerminalCheck
 public import Proofs.Constructions.FlockTyped.MaskedTerminalOrder
 public import Proofs.Constructions.FlockTyped.MaskedTerminalBound
+public import Proofs.Constructions.FlockTyped.OpeningSuffixBound
+public import Proofs.Constructions.FlockTyped.OpeningSuffixState
+public import Proofs.Constructions.FlockTyped.MaskedSuffixLaw
 public import Proofs.Constructions.FlockTyped.MaskedTerminalLaw
 public import Proofs.Constructions.FlockTyped.MaskedTerminalTrials
 public import Proofs.Constructions.FlockTyped.OpeningHiddenDecode
@@ -491,6 +494,9 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `MaskedTerminalCheck` derives the clear suffix checks directly from the repetition (`masked_terminal_check`).
 * `MaskedTerminalOrder` fixes the basis and recovery pools across that block (`terminal_order`, `terminal_pools`).
 * `MaskedTerminalBound` counts the final query error on the live session draws (`masked_terminal_bound`).
+* `OpeningSuffixBound` counts the actual samples and queries for fixed lane challenges (`suffix_level_bound`).
+* `OpeningSuffixState` identifies the ordinary transitions after the hand-over (`hidden_next_iff`).
+* `MaskedSuffixLaw` locates a lost invariant in either passing repetition (`maskedFlock_suffix`).
 * `MaskedTerminalLaw` derives a nearby table from the verifier outside those errors (`maskedFlock_terminal`).
 * `MaskedTerminalTrials` combines both repetitions on the actual root reruns (`masked_terminal_trials`).
 * `OpeningAgreement`: disagreement is exactly a missing or conflicting verified row (`verified_rows_iff`).
