@@ -12,7 +12,7 @@ variable {G : Type → Type → Type u} {I J O S X Y : Type}
 
 /-- A scan stores its body once. For a property preserved by expansion
     to a sequence, it suffices to prove the four loop-free cases. -/
-@[elab_as_elim] theorem inductionUnroll
+@[elab_as_elim] theorem inductionScan
     {motive : ∀ {I O : Type}, Program G Empty I O → Prop}
     (ret : ∀ {I O} (r : O → I), motive (.ret r))
     (prim : ∀ {I O} (op : G I O), motive (.prim op))
@@ -21,7 +21,7 @@ variable {G : Type → Type → Type u} {I J O S X Y : Type}
     (branch : ∀ {I O} (b : I) (y n : Program G Empty I O),
       motive y → motive n → motive (.branch b y n))
     (scan : ∀ {S X Y} (n : Nat) (p : Program G Empty (S ⊕ X) (S ⊕ Y)),
-      motive (unroll (fun _ : Fin n => p)) → motive (.scan n p))
+      motive (scanIndexed (fun _ : Fin n => p)) → motive (.scan n p))
     (p : Program G Empty I O) : motive p := by
   induction p with
   | ret r => exact ret r
@@ -32,9 +32,9 @@ variable {G : Type → Type → Type u} {I J O S X Y : Type}
   | scan n p ih =>
     apply scan
     induction n with
-    | zero => rw [unroll_zero]; exact ret _
+    | zero => rw [scanIndexed_zero]; exact ret _
     | succ n more =>
-      rw [unroll_succ]
+      rw [scanIndexed_succ]
       exact seq _ _ _ ih (seq _ _ _ more (ret _))
 
 variable {Op : Nat → Type u} {W : Nat → Type → Type} {V : Type}
@@ -67,17 +67,17 @@ theorem actions_cond {k} (b : I) (p q : D I (Fin k)) (t : D (I ⊕ Fin k) O) :
     (cond b p q t).actions = p.actions ++ q.actions ++ t.actions := by
   rw [cond, actions_let, actions_branch]
 
-theorem actions_unroll {n} (body : Fin n → D (S ⊕ X) (S ⊕ Y)) :
-    (unroll body).actions = (List.finRange n).flatMap (fun i => (body i).actions) := by
+theorem actions_scanIndexed {n} (body : Fin n → D (S ⊕ X) (S ⊕ Y)) :
+    (scanIndexed body).actions = (List.finRange n).flatMap (fun i => (body i).actions) := by
   induction n with
   | zero => rfl
   | succ n ih =>
-    simp only [unroll_succ, actions_let, actions_ret, ih, List.append_nil,
+    simp only [scanIndexed_succ, actions_let, actions_ret, ih, List.append_nil,
       List.finRange_succ, List.flatMap_cons, List.flatMap_map]
 
 theorem actions_scan (n : Nat) (p : D (S ⊕ X) (S ⊕ Y)) :
-    (scan n p).actions = (unroll (fun _ : Fin n => p)).actions := by
-  rw [actions_unroll]
+    (scan n p).actions = (scanIndexed (fun _ : Fin n => p)).actions := by
+  rw [actions_scanIndexed]
   simp only [actions, operations, List.filterMap_flatMap]
 
 theorem actions_rewire (p : D I O) (f : I → J) : (p.rewire f).actions = p.actions := by
@@ -102,7 +102,7 @@ theorem actions_implement {Other : Nat → Type v}
   | «let» | branch =>
     simp_all only [expand,actions_let,actions_branch,List.flatMap_append]
   | scan n p ih =>
-    rw [expand,actions_scan,actions_scan,actions_unroll,actions_unroll,List.flatMap_assoc]
+    rw [expand,actions_scan,actions_scan,actions_scanIndexed,actions_scanIndexed,List.flatMap_assoc]
     simp only [ih]
   | annotate e => nomatch e
 
@@ -136,16 +136,16 @@ theorem foldActions_cond {k : Nat} (b : I) (yes no : D I (Fin k)) (t : D (I ⊕ 
       t.foldActions perform compute select (Sum.elim x y)) := by
   rw [cond,foldActions_let,foldActions_branch]; rfl
 
-theorem foldActions_unroll {n} (body : Fin n → D (S ⊕ X) (S ⊕ Y))
+theorem foldActions_scanIndexed {n} (body : Fin n → D (S ⊕ X) (S ⊕ Y))
     (x : Batch S n X → V) :
-    (unroll body).foldActions perform compute select x =
+    (scanIndexed body).foldActions perform compute select x =
       iterateM (fun i => (body i).foldActions perform compute select) x :=
-  runWith_unroll _ _ _ _
+  runWith_scanIndexed _ _ _ _
 
 theorem foldActions_scan (n : Nat) (p : D (S ⊕ X) (S ⊕ Y)) (x : Batch S n X → V) :
     (scan n p).foldActions perform compute select x =
-      (unroll (fun _ : Fin n => p)).foldActions perform compute select x := by
-  rw [foldActions_unroll]; rfl
+      (scanIndexed (fun _ : Fin n => p)).foldActions perform compute select x := by
+  rw [foldActions_scanIndexed]; rfl
 
 variable [LawfulMonad m]
 
@@ -247,7 +247,7 @@ theorem prefix_iterations {width : Nat} (p : Program (Instruction Op GatesOnly) 
     (n k : Nat) (ok : k ≤ n) (x : Fin width → Bool) :
     (p.repeatWhen n).bits gate (Sum.elim x fun i => decide (i.val < k)) =
       Nat.repeat (p.bits gate) k x := by
-  simp only [bits,repeatWhen,foldActions_comp,foldActions_rewire,foldActions_scan,foldActions_unroll,foldActions_ret,bind_id,pure_id]
+  simp only [bits,repeatWhen,foldActions_comp,foldActions_rewire,foldActions_scan,foldActions_scanIndexed,foldActions_ret,bind_id,pure_id]
   have bindMask {n : Nat} (a : Fin width → Bool) (b : Fin n → Bool) :
       (Sum.elim a b ∘ Sum.map id (@Prod.fst (Fin n) Unit)) = Sum.elim a (b ∘ Prod.fst) := by
     funext i; cases i <;> rfl

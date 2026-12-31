@@ -64,13 +64,13 @@ theorem work_sub (p : Flow ty J R) (reads : J → I) (out : I → Option R) (res
 theorem work_item (p : Flow ty X Y) : workOf (Flow.item p) = workOf p ∧ (Even (Flow.item p) ↔ Even p) := by
   simp [Flow.item,work_comp,work_rewire,work_ret]
 
-theorem work_unroll {n : Nat} (body : Fin n → Flow ty (S ⊕ X) (S ⊕ Y)) :
-    workOf (Program.unroll body) = ((List.finRange n).map fun i => workOf (body i)).sum ∧
-      (Even (Program.unroll body) ↔ ∀ i, Even (body i)) := by
+theorem work_scanIndexed {n : Nat} (body : Fin n → Flow ty (S ⊕ X) (S ⊕ Y)) :
+    workOf (Program.scanIndexed body) = ((List.finRange n).map fun i => workOf (body i)).sum ∧
+      (Even (Program.scanIndexed body) ↔ ∀ i, Even (body i)) := by
   induction n with
-  | zero => simp [Program.unroll_zero,work_ret]
+  | zero => simp [Program.scanIndexed_zero,work_ret]
   | succ n ih =>
-    simp [Program.unroll_succ,workOf,Even,ih,List.finRange_succ,Function.comp_def]
+    simp [Program.scanIndexed_succ,workOf,Even,ih,List.finRange_succ,Function.comp_def]
     constructor
     · rintro ⟨head,tail⟩ i
       cases i using Fin.cases with
@@ -94,7 +94,7 @@ theorem work_loop {n : Nat} (body : Fin n → Flow ty (S ⊕ X) (S ⊕ Y)) (args
     (out : I → Option (Dataflow.Batch S n Y)) (rest : Flow ty I O) :
     workOf (Flow.loop body args out rest) = ((List.finRange n).map fun i => workOf (body i)).sum + workOf rest ∧
       (Even (Flow.loop body args out rest) ↔ (∀ i, Even (body i)) ∧ Even rest) := by
-  simp [Flow.loop,work_sub,work_unroll]
+  simp [Flow.loop,work_sub,work_scanIndexed]
 
 theorem work_rounds {n : Nat} (body : Fin n → Flow ty J S) (reads : J → S ⊕ I) (carry : S → I)
     (back : I → Option S) (rest : Flow ty I O) :

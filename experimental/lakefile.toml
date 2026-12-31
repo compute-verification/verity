@@ -90,3 +90,20 @@ globs = ["constructions.examples.+"]
 [[lean_exe]]
 name = "forced-reads"
 root = "evidence.ForcedReads"
+
+# vLLM's scheduler and token loop as one program, compared with recorded runs.
+[[lean_lib]]
+name = "Serving"
+globs = ["evidence.serving.+"]
+
+[[lean_exe]]
+name = "serving"
+root = "evidence.serving.Run"
+
+[[lean_exe]]
+name = "serving-ops"
+root = "evidence.serving.OpsRun"
+
+[[lean_exe]]
+name = "serving-scale"
+root = "evidence.serving.Scale"

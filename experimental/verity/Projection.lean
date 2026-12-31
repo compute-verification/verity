@@ -111,17 +111,17 @@ def localTo (l : L) : {I O : Type} → Program Op L I O → Bool
   | _, _, .scan _ p => localTo l p
   | _, _, .annotate q p => decide (q = l) && localTo l p
 
-def orderedUnroll {S X Y : Type} (n : Nat) (p : Program Op L (S ⊕ X) (S ⊕ Y))
-    (orders : p.Orders) : (Program.unroll (fun _ : Fin n => p)).Orders :=
+def orderedScanIndexed {S X Y : Type} (n : Nat) (p : Program Op L (S ⊕ X) (S ⊕ Y))
+    (orders : p.Orders) : (Program.scanIndexed (fun _ : Fin n => p)).Orders :=
   go n 0 (by simp)
 where
   go (k i : Nat) (h : i + k ≤ n) :
-      (Program.unroll.go (fun _ : Fin n => p) k i h).Orders :=
+      (Program.scanIndexed.go (fun _ : Fin n => p) k i h).Orders :=
     match k with
     | 0 => ()
     | k+1 => (orders, go k (i+1) (by omega), ())
 
-/-- Unroll only control that can span locations. A placed body stays intact. -/
+/-- Expand only control that can span locations. A placed body stays intact. -/
 def expose : {I O : Type} → (g : Program Op L I O) → g.Orders →
     (Σ p : Program Op L I O, p.Orders)
   | _, _, .let p a t, d =>
@@ -134,7 +134,7 @@ def expose : {I O : Type} → (g : Program Op L I O) → g.Orders →
     ⟨.branch b yes.1 no.1, d.1, yes.2, no.2⟩
   | _, _, .scan k p, d =>
     let step := expose p d
-    ⟨Program.unroll (fun _ : Fin k => step.1), orderedUnroll k step.1 step.2⟩
+    ⟨Program.scanIndexed (fun _ : Fin k => step.1), orderedScanIndexed k step.1 step.2⟩
   | _, _, p, d => ⟨p,d⟩
 
 def atLocation [n : Numbering O] (ys : O → L) (q : L) : Decidable (∀ i, ys i = q) :=

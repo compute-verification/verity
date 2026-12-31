@@ -325,7 +325,7 @@ private theorem source (xs : List Message) (start : Nat)
       (g.foldActions (m := Build I p v) perform (compute none) (fun _ => choose) x)
       (replay g (atInput x xs)) := by
   unfold replay
-  induction g using Dataflow.Program.inductionUnroll generalizing k with
+  induction g using Dataflow.Program.inductionScan generalizing k with
   | ret refs =>
     exact unit (fun i hi => funext fun j => congrFun (fixed i hi) (refs j)) rfl
   | @prim _ K instr =>

@@ -82,7 +82,7 @@ theorem run_expose (g : Program Op L I O) (d : g.Orders) :
     simp only [expose,Program.run_branch,hy,hn]
   | scan n p ih =>
     funext x
-    simp only [expose, Program.run_unroll, Program.run_iterate]
+    simp only [expose, Program.run_scanIndexed, Program.run_iterate]
     rw [ih d]
 
 private theorem collected {n : Nat} {keep : Fin n → Prop}

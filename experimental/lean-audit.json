@@ -64,11 +64,11 @@
   },
   "evidence.Constructions.Flows.Flow": {
    "why": "Proof tactics only. same_step, same_wires and evaluate simplify graph execution. Lean checks the proof terms.",
-   "digest": "d2951a12854462499c4a8b559d32ff8ecc72bc8c5241ee86c9acdaad6b4e53d1"
+   "digest": "a5a4c01ed170f1c9ad7fef6dceb40f17d2812bdb581f40b0e6d6f8cecc7cf17b"
   },
   "evidence.Constructions.Flows.Frame": {
    "why": "Proof tactics only. kept proves preservation of the frame. Lean checks the proof terms.",
-   "digest": "253685a231e023d7ae004c61f6a2273240ce77fd1079127a42801fd49585858e"
+   "digest": "10939bb56c661b208dccef68626931a2315dac6e8c694dc7e8619cefcfc6e26a"
   },
   "evidence.Constructions.Flows.Loops": {
    "why": "Proof tactics only. counts simplifies loop counts. Lean checks the proof terms.",
