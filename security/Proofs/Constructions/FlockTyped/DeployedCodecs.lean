@@ -1,6 +1,6 @@
 module
 
-public import constructions.FlockTyped.Digests
+public import Proofs.Constructions.FlockTyped.MessageCodecs
 public import Proofs.Constructions.FlockTyped.DrawsBack
 public import Proofs.Constructions.FlockTyped.ConversationCompleteness
 
@@ -35,12 +35,6 @@ theorem reads_bytes (n : ℕ) (d : ByteDigest n) : Reads (Draws.next (Format.byt
 
 namespace Deployed
 open _root_.Flock (F128)
-
-/-- A number of the deployed field, written as its bits, the coefficient of 1 first. -/
-def numberCodec : Codec F128 := (Format.word.map packing.pack packing.bit).codec
-
-/-- A digest of the deployed hash, written as its 64 bytes' bits. -/
-def digestCodec : Codec (ByteDigest 64) := (Format.bytes 64).codec
 
 /-- **The deployed codecs** write 128 and 512 bits and read back what they write; the laws that take `Codecs`
 (`run_law`, `honest_law`, `masked_run_law`) apply here. The digest is `ByteDigest 64`, the byte strings of size 64, and

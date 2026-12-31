@@ -147,4 +147,37 @@ theorem pathsAt_program {Op : Nat → Type} [GateCodec Op] {H R : Shape} {V : Ty
     _ _ _ _ _ _ _ (digest r s widths.1 widths.2)]
   exact (and_iff_right h.1.1.1).symm
 
+section program
+variable {Op : Nat → Type} [GateCodec Op] {H : Shape} {R : Nat → Shape} {V : Type}
+    (eval : ∀ {n}, Op n → (Fin n → V) → V) (test : V → Bool)
+    (flag : Bool → V) (first : ∀ w, Program Op (R w) H) (hash : Program Op (H.sum H) H)
+    (equal : Program Op (H.sum H) (Shape.axis 1)) (encode : D → H.Pos → V)
+    (pack : ∀ w, List Word → List Bool → (R w).Pos → V)
+
+/-- The public width selects the leaf program. Reject malformed inputs
+before packing so truncating a row or a salt cannot repair it. -/
+def CheckPath.program : CheckPath D :=
+  fun cap c d w i row salt path =>
+    row.length == w && salt.length == saltBits &&
+      Merkle.checkList eval test flag (first w) hash encode equal c (d-c) i cap (pack w row salt) path
+
+theorem CheckPath.program_agrees (ok : ∀ b, test (flag b) = b)
+    (exactEq : ∀ x y, test (equal.run eval test (Sum.elim x y) 0) = true ↔ x = y)
+    (faithful : ∀ x y, encode x = encode y → x = y)
+    (parent : ∀ x y, Merkle.combine hash eval test (encode x) (encode y) = encode (node x y))
+    (digest : ∀ w (r : List Word) (s : List Bool), r.length = w → s.length = saltBits →
+      (first w).run eval test (pack w r s) = encode (leaf r s)) :
+    CheckPath.Agrees node leaf saltBits (CheckPath.program saltBits eval test flag first hash equal encode pack) := by
+  intro cap c size
+  funext d w i row salt path
+  apply Bool.eq_iff_iff.mpr
+  simp only [CheckPath.program, opens_eq, Bool.and_eq_true, beq_iff_eq]
+  apply and_congr_right
+  intro widths
+  rw [Merkle.checkList_iff eval test flag ok (first w) hash encode equal exactEq faithful node parent
+    _ _ _ _ _ _ _ (digest w row salt widths.1 widths.2)]
+  exact and_iff_right size
+
+end program
+
 end Constructions.FlockTyped

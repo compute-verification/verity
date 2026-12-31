@@ -774,8 +774,13 @@ From `experimental/`, run `bash evidence/flock/lincheck.sh` with one option.
 | `--masked-large` | Run the same masked example at 2²⁵ bits with 1,536-bit salts. |
 
 The masked examples use the deployed field and hash functions, a toy port commitment
-and deterministic test inputs. They check the complete typed response. They do
-not run the masked phases as projected endpoints.
+and deterministic test inputs. They encode the [session messages](FlockTyped/INTERFACE.md),
+reject two malformed first replies and decode the complete transcript. Both
+repetitions share the reloaded path programs. The phases run locally.
+[The decision theorem](../../security/Proofs/Constructions/FlockTyped/SessionTablesLaw.lean)
+assumes the packing laws and a path checker that agrees with the reference
+at the specified cap length. The example tests the concrete hashes and byte
+packing. A proof of those implementations remains open.
 
 The [small example](../evidence/Constructions/FlockTyped/Run.lean) serializes,
 loads, executes, unrolls and projects the arithmetic. Each of 1,526 F128

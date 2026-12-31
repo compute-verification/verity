@@ -41,9 +41,7 @@ if [[ "${1:-}" == --columns ]]; then
   exit 0
 fi
 if $masked; then
-  if [[ "$1" == --pad-paths ]]; then
-    lake build +constructions.Common.{Hm96,MerkleCorrect} +verity.runtime.Circuit
-  fi
+  lake build +constructions.Common.{Hm96,MerkleCorrect} +verity.runtime.Circuit +constructions.FlockTyped.{Digests,RingSwitchTables,MaskedConversation}
   lake build +constructions.FlockTyped.{MaskedIOP,Polynomial,Example.Toy} +verity.circuits.Traversal
 else
   lake build +constructions.FlockTyped.{ZerocheckResult,RingSwitchChecked} \
@@ -70,7 +68,7 @@ flock=$(realpath ../verity/protocols/proof/flock/verifier)
 files=(WordPacking RowHash Parameters Example/Draws Example/Run)
 if $masked; then
   (cd "$flock" && lake build +Flock.Zk:dynlib | tail -1)
-  files+=(MaskedParameters Example/MaskedRun)
+  files+=(MessageCodecs MaskedParameters Example/MaskedRun)
 fi
 ref=$(realpath ..)
 native_package=$PWD
@@ -85,8 +83,8 @@ export LEAN_PATH="$work:$PWD/.lake/build/lib/lean:$base/.lake/build/lib/lean:$co
 if $masked; then
   ./audit.sh constructions.Common.Oracle constructions.FlockTyped.{IOP,Compile,MaskedCompile,MaskedIOP,BatchProgram,Inner,InnerProgram,Polynomial} \
     Proofs.Constructions.FlockTyped.{MaskedParameters,Example.MaskedRun}
+  compile evidence/Constructions/FlockTyped/Hash
   if [[ "$1" == --pad-paths ]]; then
-    compile evidence/Constructions/FlockTyped/Hash
     compile evidence/Constructions/FlockTyped/PadPaths
     link_run evidence.Constructions.FlockTyped.PadPaths
     "$work/run"

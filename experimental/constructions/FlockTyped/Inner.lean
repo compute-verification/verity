@@ -172,7 +172,8 @@ end Polynomial
     salt of `saltBits` bits among them, β is not zero, τ opens its commitment and every column opens to the root, a cap
     of one entry (`opens`, which tests its salt's width). -/
 def checkInner (root : Digest) (rows : List (Equation (Affine E (padCount S)))) (r : InnerResponse E Digest) (coins : InnerCoins E)
-    (o : InnerOpenings E Digest) : List (Equation E) × Bool :=
+    (o : InnerOpenings E Digest)
+    (authenticate : CheckPath Digest := opens node leaf saltBits) : List (Equation E) × Bool :=
   let all := rows ++ tripleRows (S := S) coins.sacrifice r.ρ r.σ
   let l := batchRows all coins.batch
   let js := columnsAt (k := padCount S) low coins.columns
@@ -182,7 +183,7 @@ def checkInner (root : Digest) (rows : List (Equation (Affine E (padCount S)))) 
       o.paths.length == innerQueries && !decide (coins.β = 0) && o.salt.length == saltBits &&
       tauLeaf (unpack o.τ) o.salt == r.sealed &&
       ((js.zip (o.columns.zip (o.salts.zip o.paths))).all fun (j, (u, v), salt, path) =>
-        opens node leaf saltBits [root] 0 (innerDepth (padCount S)) 2 j [unpack u, unpack v] salt path))
+        authenticate [root] 0 (innerDepth (padCount S)) 2 j [unpack u, unpack v] salt path))
 
 end phase
 

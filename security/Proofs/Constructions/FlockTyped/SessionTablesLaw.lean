@@ -1,6 +1,6 @@
 module
 
-public import constructions.FlockTyped.MaskedRepetition
+public import constructions.FlockTyped.MaskedConversation
 public import Proofs.Constructions.FlockTyped.RingSwitchTablesLaw
 
 /-! **The checks from the tables are the checks**, where the folded row given is `foldedRow` and the packing's facts hold:
@@ -9,7 +9,7 @@ the plain session's (`equations_tables`) and the masked repetition's (`checkMask
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped
-open Verity
+open Verity Verity.Security Common
 
 variable {F : Type} [Field F] [CharP F 2] [Extension F] {Digest : Type} [DecidableEq Digest]
   (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F) (packing : Packing F) (facts : PackingFacts packing)
@@ -63,5 +63,34 @@ theorem checkMaskedRepetition_tables [Inhabited Digest] (padding : F) (tauLeaf :
       checkInner node leaf tauLeaf saltBits packing.bit point low m.pads (f.2.2 ++ h.1) m.inner c.inner o.inner
     (f.2.1 ++ h.2.1 ++ inner.1, h.2.2 && inner.2)) (checkFront_sums lagrange skip pinned packing facts S (fun i => (links i).lift)
       (read m.covered).zerocheck (read m.covered).lincheck (read m.covered).ringSwitch c.plain)
+
+variable {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
+  (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
+  [Inhabited Digest] (padding : F) (tauLeaf : Word → List Bool → Digest) (point : ℕ → F)
+  (s : DecidedStatement D commit) {check : CheckPath Digest}
+
+include facts in
+/-- Both masked repetitions may use the table sums and any path verifier
+agreeing at the advertised cap size. No validity hypothesis on the messages. -/
+theorem maskedFlock_tables (h : CheckPath.Agrees node leaf saltBits check) (m c) :
+    maskedFlock D commit constraints lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
+      s m c check (tableParts packing (constraints s) (foldedRow lagrange (constraints s))) =
+    maskedFlock D commit constraints lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s m c := by
+  simp only [maskedFlock, checkMaskedRepetition_eq lagrange skip pinned packing ω padding node leaf tauLeaf
+    saltBits point low (constraints s) _ _ _ _ _ _ _ _ h,
+    checkMaskedRepetition_tables lagrange skip pinned packing facts ω node leaf saltBits low (constraints s)
+      _ rfl padding tauLeaf point]
+  simp only [Wide.tabulate_id]
+
+include facts in
+/-- Even a malformed transcript receives the same decision. -/
+theorem decideMaskedSession_tables (h : CheckPath.Agrees node leaf saltBits check)
+    (coin : Codec F) (bits : Nat) (digest : Codec Digest) (size : Nat) :
+    decideMaskedSession coin bits digest size D commit constraints lagrange skip pinned packing ω padding node leaf
+      tauLeaf saltBits point low s check (tableParts packing (constraints s) (foldedRow lagrange (constraints s))) =
+    decideMaskedSession coin bits digest size D commit constraints lagrange skip pinned packing ω padding node leaf
+      tauLeaf saltBits point low s := by
+  simp only [decideMaskedSession, maskedFlock_tables lagrange skip pinned packing facts ω node leaf saltBits low
+    D commit constraints padding tauLeaf point s h]
 
 end Constructions.FlockTyped

@@ -3,6 +3,9 @@ module
 public import Proofs.Constructions.FlockTyped.Example.Run
 public import Proofs.Constructions.FlockTyped.MaskedParameters
 public import constructions.FlockTyped.MaskedIOP
+public import constructions.FlockTyped.RingSwitchTables
+public import constructions.FlockTyped.MaskedConversation
+public import Proofs.Constructions.FlockTyped.MessageCodecs
 
 /-! The seven-gate statement, under a toy commitment with no security, through the table prover, Merkle compiler and
 `maskedFlock` at the deployed field, domain and hashes. Its coins and the prover's tape are a fixed stream, for a run
@@ -44,9 +47,15 @@ theorem maskedSession_block (least saltBits : Nat) (tape : MaskedTape F128 (cons
   rw [IOP.maskedSession_eq]
   rfl
 
+/-- The native prover stores digests as byte arrays. Only the 64-byte
+values decoded by the protocol can reach the verifier. -/
+def wireDigest : Codec ByteArray where
+  encode b := if h : b.size = 64 then digestCodec.encode ⟨b,h⟩ else []
+  decode m := (digestCodec.decode m).map Subtype.val
+
 /-- One run at 2^`least` bits, 25 or more, and `saltBits` a leaf: what `maskedFlock` decides of the honest masked
     session, or none where the prover stops. The deployed leaf takes 1536: `#eval runMasked 25 1536`. -/
-def runMasked (least saltBits : Nat) : IO (Option Bool) := do
+def runMasked (least saltBits : Nat) (check : CheckPath ByteArray := opens hmNode hmLeaf saltBits) : IO (Option Bool) := do
   let S := constraints toy statement least
   IO.println s!"m = {S.m}, kLog = {S.kLog}, regions = {S.regions.length}"
   let c := maskedSessionCoins S
@@ -57,7 +66,14 @@ def runMasked (least saltBits : Nat) : IO (Option Bool) := do
   let sent ← timed "masked commitments" fun _ =>
     tables.map (IOP.compileMasked hmNode hmLeaf hmTau saltBits innerPoint low packing tape.salts c)
   let some response := sent | return none
-  some <$> timed "maskedFlock" fun _ => maskedFlock circuit toyCommitment (constraints toy · least) lagrange skip pinned
-    packing omega _root_.Flock.Zk.PAD_C hmNode hmLeaf hmTau saltBits innerPoint low statement response c
+  let messages ← timed "encode replies" fun _ => maskedSessionMessages numberCodec 128 wireDigest 512 S response
+  let draws := (maskedSessionDraws numberCodec 128 c).flatten
+  let verify := decideMaskedSession numberCodec 128 wireDigest 512 circuit toyCommitment (constraints toy · least)
+    lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C hmNode hmLeaf hmTau saltBits innerPoint low statement
+    check (tableParts packing S (foldedRow lagrange S))
+  let first :: rest := messages | throw (.userError "no cap")
+  if verify draws ((first ++ [false]) :: rest) || verify draws ([] :: rest) then
+    throw (.userError "accepted a malformed cap message")
+  some <$> timed "decode and verify masked session" fun _ => verify draws messages
 
 end Constructions.FlockTyped.Example

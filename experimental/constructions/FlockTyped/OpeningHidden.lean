@@ -76,7 +76,8 @@ def cutRows (lanes : Nat) (o : Openings Digest) : Openings Digest :=
     independent and every path verifies. -/
 def checkHiddenOn [DecidableEq E] [DecidableEq Digest] (node : Digest → Digest → Digest)
     (leaf : List Word → List Bool → Digest) (saltBits : Nat) (S : Constraints) (rep : Nat) (cap : List Digest)
-    (claim : Wide A) (basis : BasisSums E) (r : HiddenResponse Digest E A) (k : HiddenCoins E) (o : Openings Digest) :
+    (claim : Wide A) (basis : BasisSums E) (r : HiddenResponse Digest E A) (k : HiddenCoins E) (o : Openings Digest)
+    (authenticate : CheckPath Digest := opens node leaf saltBits) :
     List (Equation A) × List (Equation E) × Bool :=
   let sch := hiddenSchedule S.m
   let lv := sch.getD 0 noLevel
@@ -91,7 +92,7 @@ def checkHiddenOn [DecidableEq E] [DecidableEq Digest] (node : Digest → Digest
     shapes && rep < 2 && r.lanes.length + 1 == lv.lanes && (r.folds.take 1).all (·.rounds.isEmpty) &&
       r.handOver.padding.length == lv.tPad &&
       independent k.pair &&
-      opened node leaf saltBits (fun l lv => 2 ^ lv.lanes + if l = 0 then extraLanes else 0) levels o)
+      opened node leaf saltBits (fun l lv => 2 ^ lv.lanes + if l = 0 then extraLanes else 0) levels o authenticate)
 
 /-- Masked Flock's opening check of a batched claim. -/
 def checkHidden [DecidableEq E] [DecidableEq Digest] (node : Digest → Digest → Digest)

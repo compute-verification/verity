@@ -104,9 +104,11 @@ def maskedSession [Inhabited Digest] (s : DecidedStatement D commit) (a : Openin
 /-- **Masked Flock** accepts when every equation both repetitions check in the clear holds, and every path and
     commitment opens. -/
 def maskedFlock [Inhabited Digest] [DecidableEq Digest] (s : DecidedStatement D commit)
-    (m : MaskedSessionResponse Digest E (constraints s)) (c : MaskedSessionCoins E (constraints s)) : Bool :=
+    (m : MaskedSessionResponse Digest E (constraints s)) (c : MaskedSessionCoins E (constraints s))
+    (authenticate : CheckPath Digest := opens node leaf saltBits)
+    (parts : CheckParts E (constraints s) := plainParts lagrange packing (constraints s)) : Bool :=
   let check := fun rep cap links m c o => checkMaskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf
-    saltBits point low (constraints s) rep cap links m c o (keep := Wide.tabulate)
+    saltBits point low (constraints s) rep cap links m c o parts Wide.tabulate authenticate
   let (es₁, ok₁) := check 0 m.root (link (constraints s) c.points) m.first c.first m.openings.1
   let (es₂, ok₂) := check 1 m.root (link (constraints s) c.points) m.second c.second m.openings.2
   ok₁ && ok₂ && (es₁ ++ es₂).all fun e => decide (e.1 = e.2)

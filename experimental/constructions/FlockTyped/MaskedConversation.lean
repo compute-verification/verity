@@ -149,9 +149,13 @@ local notation "maskedFlockAt" => maskedFlock D commit constraints lagrange skip
 
 /-- **The verdict**: `maskedFlock` on the response and the coins read back; a message or a draw that does not read is
 refused. -/
-def decideMaskedSession (s : DecidedStatement D commit) : Message → List Message → Bool :=
+def decideMaskedSession (s : DecidedStatement D commit)
+    (authenticate : CheckPath Digest := opens node leaf saltBits)
+    (parts : CheckParts E (constraints s) := plainParts lagrange packing (constraints s)) : Message → List Message → Bool :=
   decideBy (readMaskedSessionCoins coin numberBits (constraints s))
-    (readMaskedSession coin numberBits digest digestBits (constraints s)) fun r c => maskedFlockAt s r c
+    (readMaskedSession coin numberBits digest digestBits (constraints s)) fun r c =>
+      maskedFlock D commit constraints lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
+        s r c authenticate parts
 
 /-- **Masked Flock's conversation** at a statement. -/
 def maskedConversation (s : DecidedStatement D commit) : Protocol (Local Ask) (Fin 1) Unit :=

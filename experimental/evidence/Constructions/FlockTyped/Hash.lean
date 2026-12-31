@@ -83,6 +83,20 @@ def verifyPath {c k n : Nat}
     Merkle.checkListWith eval (· != 0) (fun b => if b then 1 else 0) (big (n := 8))
       check i cap (Sum.elim (big row) (big salt)) path
 
+/-- Load one program per public shape. Each closure keeps its decoded
+program for all queries in both repetitions. No dimensions come from
+the untrusted reply. -/
+def loadPaths (shapes : List (Nat × Nat × Nat)) : Option (CheckPath ByteArray) := do
+  let programs ← shapes.eraseDups.mapM fun (c,d,w) => do
+    let some check := load (Merkle.checkProgram (Hm96.leaf parameters (2*w)) node (Word64.equal 8) c (d-c)) | none
+    let verify := fun (i : Nat) (cap : List ByteArray) (row : List Word) (salt : List Bool) (path : List ByteArray) =>
+      row.length == w && salt.length == 1536 && verifyPath check i cap (bytes row) (saltOf salt) path
+    return ((c,d,w),verify)
+  return fun cap c d w i row salt path =>
+    match programs.lookup (c,d,w) with
+    | some verify => verify i cap row salt path
+    | none => false
+
 /-- Only the prover keeps the rows and tree. The verifier gets the cap
 before it supplies any addresses to the second program. -/
 def commit (lv : Level) (table : IOP.Codeword) (salts : List (List Bool)) :

@@ -39,6 +39,22 @@ def fixed (c : Codec X) (width : Nat) : Format X where
   write := c.encode
   read m := if width ≤ m.length then (c.decode (m.take width)).map (·, m.drop width) else none
 
+/-- Inspect only the prefix being decoded. Recounting the remainder for
+every field makes a message with many fixed fields quadratic to read. -/
+def readFixed (c : Codec X) (width : Nat) : Format X where
+  write := c.encode
+  read m :=
+    let (bits, rest) := m.splitAt width
+    if bits.length = width then (c.decode bits).map (·, rest) else none
+
+@[csimp] theorem fixed_eq : @fixed = @readFixed := by
+  funext X c width
+  unfold fixed readFixed
+  congr 1
+  funext m
+  simp only [List.splitAt_eq, List.length_take]
+  split <;> split <;> first | rfl | omega
+
 def pair (f : Format X) (g : Format Y) : Format (X × Y) where
   write p := f.write p.1 ++ g.write p.2
   read m := (f.read m).bind fun (x, m) => (g.read m).map fun (y, m) => ((x, y), m)

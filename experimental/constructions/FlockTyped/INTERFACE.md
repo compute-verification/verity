@@ -1,0 +1,152 @@
+# Flock prover and verifier messages
+
+This is the whole-message interface of [`sessionPhase`](Conversation.lean) and
+[`maskedSessionPhase`](MaskedConversation.lean). Both parties start with the same
+public statement, mode, constraints `S` and cryptographic parameters. Let
+`m = S.blocksLog + S.kLog`, `k = S.kLog`, and `N = 2 + 2 × S.regions.length`.
+Use the [plain schedule](OpeningSchedule.lean) for m = 22…35 and the
+[masked schedule](Hidden.lean) for m = 25…35. The smaller masked example is a test.
+These are the typed schedules. The [masked opening](OpeningHidden.lean) does
+not cover deployed wide-leaf statements with different level-0 lanes at m = 32…35.
+
+## Framing
+
+Each `P(…)` is one prover reply, each `V(…)` one verifier challenge. Read left to
+right, including consecutive messages by the same party. Each message is a
+separate list of bits. Parentheses group fields by concatenation. The channel
+preserves boundaries. It specifies no socket header, byte alignment or padding.
+
+| Symbol | Bits in order, with [the deployed codecs](../../../security/Proofs/Constructions/FlockTyped/MessageCodecs.lean) |
+|---|---|
+| F | One F128, 128 bits, low limb then high limb, least significant bit first in each |
+| D | One 64-byte digest, 512 bits, byte order preserved and least significant bit first within each byte |
+| W | Two F values, c0 then c1 |
+| B | One raw 128-bit codeword entry in index order |
+| M | Two W values, polynomial at zero then leading coefficient (see [Said](Values.lean)) |
+| T[n] | Exactly n consecutive values of T in increasing index order, no prefix |
+| L(T) | n one bits followed by one zero bit, then T[n]. Each nested list has its own prefix |
+
+A list retains its prefix even when the verifier knows its required length.
+For example, an empty list is the single bit `0`. An empty fixed vector uses zero
+bits. [`Format.read`](Turns.lean) consumes a prefix. `Format.codec` requires the
+entire reply to be consumed. See [`Phase`](Phase.lean) for grouping and traversal.
+
+## Session order
+
+1. `P(L(D))` sends the common level-0 cap. `V(F[24+m−k], F[24+m−k])` **in point order**
+   means two consecutive points of 24+m−k fields each, in one message.
+2. Execute repetition 0, then repetition 1, each with its own challenges.
+3. `P(openings₀) P(openings₁)` supplies the two deferred answers in separate messages.
+   Neither answer is sent until the second repetition's last challenge.
+
+### One repetition
+
+In masked mode first send `P(D)`, the root of this repetition's pad columns.
+Use the covered values for the [masked front](MaskedFront.lean). Both modes have
+the following [front schedule](Conversation.lean).
+
+| Phase | Ordered messages |
+|---|---|
+| Zerocheck | `V(F[m−13]) P(F[64], F[64]) V(F)` for the outer point, rows AB and C, then z. Repeat `P(F,F) V(F)` m−6 times. End with `P(F,F)` for a and b. |
+| Lincheck | `V(F) V(F)` for α and β. Repeat `P(F,F) V(F)` k−6 times. End with `P(F[64]) V(F)`. |
+| Ring switch | Repeat `P(F[128]) V(F[7])` for each of the N claims. Then `V(F[N])` supplies all batch weights. |
+
+The two round values are the evaluations at 1 and infinity. [Claim order](Front.lean)
+is ab, c, then each [region](Link.lean) at point 0 followed by point 1.
+
+### Opening
+
+Start with `V(F[m−7]) P(F) V(F) P(M)` for the point, value, batch challenge and
+first message. Traverse [the levels](OpeningPhase.lean) in order. At each level
+let b = `lv.lanes`, q = `lv.queries`, a = ⌊log₂(q−1)⌋+1. In masked mode take q
+from `hiddenSchedule` even at level 0.
+
+1. Receive `V(W)`, then repeat `P(M) V(W)` b−1 times.
+2. Send the close for this level as specified below.
+3. At each **nonfinal** level, repeat `V(F[next.cols+4]) P(F,M) V(F)` twice.
+   Then exchange `V(F[q]) V(F[a]) P(M) V(F)`.
+4. At the **final** level, skip step 3 and receive `V(F[q]) V(F[a]) V(F)`.
+
+| Level | Close, immediately after the lanes |
+|---|---|
+| Ordinary nonfinal | `P(L(M), L(D))` with one remaining round and the next cap |
+| Masked level 0 | `P(W,W) V(W) V(W)` for the pair sums and two challenges. Then `P(L(M), W, L(W), M, L(D))` with **empty** rounds, blinded claim, 2q padding values, next message and next cap |
+| Final | `P(L(M), L(F))` with one remaining round and a word of 2^(lv.cols+1) fields |
+
+See the [plain](Opening.lean) and [masked](OpeningHidden.lean) shape checks.
+
+### Inner argument, masked only
+
+After the opening, exchange the following [four pairs](MaskedConversation.lean).
+
+| Prover | Next verifier challenge |
+|---|---|
+| `P(F)` repeated masked c | `V(F)` sacrifice |
+| `P(F,F)` ρ and σ | `V(F[10])` batch |
+| `P(D)` commitment to τ | `V(F)` β |
+| `P(L(F))` Y | `V(F[168])` column challenges |
+
+Y contains `padCount S + 192` fields. Use [`padCount`](Pads.lean) and
+[`innerDepth`](Inner.lean) for the dimensions. Take each column address from
+the low `innerDepth (padCount S)` bits of its challenge, preserving repetitions.
+
+## Deferred answers
+
+Plain sends `L(Query)` for each repetition, one Query per level in order.
+A Query is `(L(L(B)), L(L(bit)), L(L(D)))` in **column order** across all q
+queries. First write all rows as 128-bit words, then all salts, then all
+paths. A row contains 2^b words plus four extra words only at masked level 0.
+Each salt contains 1,536 bits for HM96. The cap has 2^lv.cap digests.
+Each [path](OpeningPaths.lean) contains `lv.d − lv.cap` siblings, leaf first.
+
+Use [`positions`](Opening.lean) in challenge order. For every stratum c in
+`lv.strata`, enumerate s from 0 to 2^c−1. Consume one challenge per slot.
+The address has s as its high c bits and the challenge's low `lv.d − c` bits
+as its suffix. Keep duplicates.
+
+Masked sends the same table answer followed **in the same reply** by
+`F, L(bit), L((F,F)), L(L(bit)), L(L(D))` for τ, its salt, the 168 pad
+column pairs, their salts and their paths. Each inner path has `innerDepth
+(padCount S)` siblings. See [`Format.maskedOpenings`](MaskedConversation.lean).
+
+For example, at m = 25 and k = 14 the link challenge is 70 fields. Plain
+level 0 has 218 queries and a 128-digest cap. Masked level 0 has 277 queries,
+a 256-digest cap and 68 words per row. Each masked repetition has 282 pads,
+474 fields in Y and 12 siblings per pad path.
+
+## Stopping and acceptance
+
+Use only challenges already delivered. [`Phase.peer`](Channel.lean) starts the
+turn history with the public empty input. A peer returning `none` stops.
+The first failed rendezvous blocks later deliveries. The verifier parses the
+scheduled replies it received. Missing replies, malformed encodings and
+trailing bits inside a reply fail. Sends after the final scheduled reply
+are ignored. Parsing alone does not check the equations or commitments.
+
+The [masked honest prover](MaskedConversation.lean) withholds its next reply
+if an outer coordinate is one, the [mask rank](MaskedSession.lean) test fails
+at the last lincheck challenge, the pair is dependent after its second
+challenge, or the inner β is zero. Rank includes all repetitions so far.
+A stop preserves the preceding transcript.
+
+For a round trip use `sessionMessages`, `sessionDraws`, `readSession` and
+`readSessionCoins` or their masked counterparts. Keep replies separate.
+The challenge reader consumes the concatenated challenge bits in schedule
+order. The [channel regression](../../evidence/Constructions/FlockTyped/Channel.lean)
+uses small test codecs to exercise missing and malformed replies.
+
+## File replay is a separate interface
+
+The [plain](../../../security/Proofs/Constructions/FlockTyped/Verify.lean)
+and [masked](../../../security/Proofs/Constructions/FlockTyped/MaskedVerify.lean)
+single-table file verifiers require the public setup, a verifier session
+record and two proof files. The [plain](../../../verity/protocols/proof/flock/verifier/Flock/Proof.lean)
+and [masked](../../../verity/protocols/proof/flock/verifier/Flock/ZkProof.lean)
+bincode containers have their own field order and lengths. Replay checks
+[framed challenges](../../../verity/protocols/proof/flock/verifier/Flock/Transcript.lean),
+file hashes and the shared cap. Masked replay also checks keyed challenges.
+Concatenating live messages does not produce these files.
+[Plain](../../../security/Proofs/Constructions/FlockTyped/VerifyEqual.lean)
+and [masked](../../../security/Proofs/Constructions/FlockTyped/MaskedVerifyEqual.lean)
+decision equivalence holds under the stated setup hypotheses. These theorems
+do not supply a file encoder.
