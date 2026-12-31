@@ -18,6 +18,20 @@ section front
 variable {E Digest : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] (coin : Codec E) (numberBits : Nat)
   (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E)
 
+omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] in
+/-- A fixed map at each slot preserves the order of any front replies. -/
+theorem front_map_follows {S : Constraints} (f : Slot S → E → E)
+    (m n : MaskedMessages Digest E E S)
+    {c c' : ZerocheckCoins E S × LincheckCoins E S × RingSwitchCoins E S}
+    (order : (frontPhase coin numberBits S).Follows c c'
+      (m.zerocheck, m.lincheck, m.ringSwitch) (n.zerocheck, n.lincheck, n.ringSwitch)) :
+    let u := m.over f id
+    let v := n.over f id
+    (frontPhase coin numberBits S).Follows c c'
+      (u.zerocheck, u.lincheck, u.ringSwitch) (v.zerocheck, v.lincheck, v.ringSwitch) := by
+  simp only [phase, MaskedMessages.over] at order ⊢
+  grind
+
 /-- **The first three phases follow the coins through any map of the covered numbers at their slots**, `o` and `o'` any
 openings' messages. -/
 theorem front_follows_over (S : Constraints) (z : Table S) (links : Fin (2 * S.regions.length) → Claim E E S)
@@ -28,9 +42,11 @@ theorem front_follows_over (S : Constraints) (z : Table S) (links : Fin (2 * S.r
       (m.zerocheck, m.lincheck, m.ringSwitch)
     (frontPhase coin numberBits S).Follows (c.zerocheck, c.lincheck, c.ringSwitch)
       (c'.zerocheck, c'.lincheck, c'.ringSwitch) (msgs o c) (msgs o' c') := by
-  have h := front_follows coin numberBits lagrange skip pinned packing S z links c c'
-  simp only [phase, MaskedMessages.over] at h ⊢
-  grind
+  let raw := fun (o : HiddenResponse Digest E E) (c : RepetitionCoins E S) =>
+    let r := honestFront lagrange skip pinned packing S z links c
+    (⟨r.2.1, r.2.2.1, r.2.2.2, o⟩ : MaskedMessages Digest E E S)
+  exact front_map_follows coin numberBits f (raw o c) (raw o' c')
+    (front_follows coin numberBits lagrange skip pinned packing S z links c c')
 
 end front
 

@@ -235,6 +235,8 @@ public import Proofs.Constructions.FlockTyped.EndpointSound
 public import Proofs.Constructions.FlockTyped.LinkSound
 public import Proofs.Constructions.FlockTyped.FrontCover
 public import Proofs.Constructions.FlockTyped.FrontCount
+public import Proofs.Constructions.FlockTyped.FrontFamily
+public import Proofs.Constructions.FlockTyped.FrontList
 public import Proofs.Constructions.FlockTyped.FrontSound
 public import Proofs.Constructions.FlockTyped.OpeningFoldSplit
 public import Proofs.Constructions.FlockTyped.OpeningSound
@@ -300,6 +302,12 @@ public import Proofs.Constructions.FlockTyped.MaskedStartDraws
 public import Proofs.Constructions.FlockTyped.MaskedStartBound
 public import Proofs.Constructions.FlockTyped.MaskedStartCount
 public import Proofs.Constructions.FlockTyped.MaskedCandidate
+public import Proofs.Constructions.FlockTyped.MaskedFrontDraws
+public import Proofs.Constructions.FlockTyped.MaskedFrontCount
+public import Proofs.Constructions.FlockTyped.MaskedLinkCount
+public import Proofs.Constructions.FlockTyped.MaskedTable
+public import Proofs.Constructions.FlockTyped.MaskedRecovery
+public import Proofs.Constructions.FlockTyped.MaskedExtract
 public import Proofs.Constructions.FlockTyped.MaskedTerminalTrials
 public import Proofs.Constructions.FlockTyped.OpeningHiddenDecode
 public import Proofs.Constructions.FlockTyped.OpeningHiddenMisses
@@ -392,7 +400,7 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `InnerRecovery`: one pad vector fixed by the saved table and the algebraic bound for all subsequent tests.
 * `InnerSeal`, `InnerCheckSound`: recover the sealed scalar and bound the verifier on close and far responses.
 * `InnerBound`: one conditional bound for the complete inner check on arbitrary responses.
-* `MaskedInnerBound`: bound passes that fail after removing the recovered pads.
+* `MaskedInnerBound`: bound passes with inconsistent recovered pads.
 * `PhaseStrategy`, `MaskedStrategy`: derive that message order for both repetitions of any prover.
 * `MaskedFrontSound`: recover the plain front checks from arbitrary masked messages at fixed pads.
 * `MaskedRepetitionSound`: conditional reduction to the plain front and the hidden opening at the same claim.
@@ -476,6 +484,8 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `SoundSkeleton`, `SoundBounds`: the headline from named counts, and in shares (`knowledge_sound`,
   `knowledge_sound_bounded`).
 * `FrontCover`, `FrontCount`: the front's cover and its events counted over its coins (`front_cover`, `front_count`).
+* `FrontFamily` reads the same messages from challenge prefixes in both modes (`FrontMoves.ofReplies_response`).
+* `FrontList` applies the ordinary front count to a fixed list of candidate tables (`front_list_bound`).
 * `FrontSound`: the skeleton's `FrontSound` at any prover's run of the conversation, its front messages functions of
   the coins before them (`front_sound`).
 * `LinkSound`, `OpeningFoldSplit`, `OpeningSound`, `OpeningLastLevel`: the link's and the opening's counts
@@ -539,6 +549,11 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `MaskedStartBound` applies the padded list argument to the same causal family (`start_bound`).
 * `MaskedStartCount` counts the initial error for either repetition on parsed replies (`masked_start_count`).
 * `MaskedCandidate` obtains an original batch candidate outside the row and opening errors (`maskedFlock_candidate`).
+* `MaskedFrontDraws` groups the front challenges in delivery order (`masked_front_blocks`).
+* `MaskedFrontCount` and `MaskedLinkCount` count front and public-region errors (`masked_front_count`, `masked_link_count`).
+* `MaskedTable` gives a satisfying table on the bounded list (`maskedFlock_table`).
+* `MaskedRecovery` decodes a circuit opening using only the reruns (`masked_recovery`).
+* `MaskedExtract` reduces failed extraction on a passing session to six errors (`masked_extract`).
 * `OpeningAgreement`: disagreement is exactly a missing or conflicting verified row (`verified_rows_iff`).
 * `Counts/Strata`, `Counts/Fibers`, `OpeningQueryBlock`, `OpeningQueryWeight`, `OpeningQueries`: the queries' count at a
   level, at fixed coins before them (`queries_block`, `hits_far`, `next_claim`, `queries_prefix`, `hits_strata_miss`,

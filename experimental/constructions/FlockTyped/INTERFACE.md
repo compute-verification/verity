@@ -289,8 +289,8 @@ This proof device leaves the verifier's rejection behavior unchanged.
 fixes the link points, the other repetition's challenges and the column
 reruns. One recovered pad vector works across all front challenges. For
 each fixed front, among the uniform inner draws, the fraction on which
-the masked check passes but the unmasked front or hidden opening fails
-is at most
+the masked check passes but the recovered pads fail the product or
+row equations is at most
 
     (N + 3)/q + (a/N)^168
 
@@ -300,8 +300,8 @@ far word. The count uses `everyInner` from completeness. The final
 openings can depend on every challenge.
 
 The full knowledge proof still needs to average over the live session
-and reruns, account for the collision finders, instantiate the code
-parameters and establish soundness of the hidden opening.
+and reruns, account for the collision finders and instantiate the code
+parameters.
 
 [Blinding at level zero](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenSound.lean)
 adds two random multiples of committed words. With the pads fixed, the
@@ -647,9 +647,40 @@ appropriate prefixes. Missing or conflicting rows are separate events.
 requires pads satisfying the product and row equations. Outside the row,
 blinded fold and initial padding errors, the front checks hold after
 unmasking and at least one padded candidate satisfies their batched claim.
-This conclusion concerns one repetition. Extracting a witness still
-requires the front soundness argument and a combined bound that also
-accounts for pad recovery.
+
+### From one repetition to a circuit opening
+
+[The extraction theorem](../../../security/Proofs/Constructions/FlockTyped/MaskedExtract.lean)
+fixes either repetition. If the verifier passes and the extractor fails
+to return a valid circuit opening, at least one of six things happened.
+
+| Error | What went wrong |
+|---|---|
+| Pads | The recovered pads fail a product or row equation. |
+| Rows | An authenticated row is missing from the recovered word or disagrees with it. |
+| Blinded fold | No nearby table explains the blinded claim. |
+| Initial padding | A nearby table explains the blinded claim but no padded candidate satisfies the original batch. |
+| Front | A candidate survives the batch and front checks despite a false product, pin or link claim. |
+| Link | A candidate passes the link checks despite a wrong public region. |
+
+The [front bound](../../../security/Proofs/Constructions/FlockTyped/MaskedFrontCount.lean)
+charges the ordinary front bound once per candidate. Removing fixed pads
+preserves message order. The [link bound](../../../security/Proofs/Constructions/FlockTyped/MaskedLinkCount.lean)
+uses the same list for every pair of link points because the prover
+sends the root first. Outside these errors a listed table satisfies
+every constraint.
+
+[The extractor](../../../security/Proofs/Constructions/FlockTyped/MaskedRecovery.lean)
+uses only the challenges and parsed replies of its reruns. It takes
+the first parsed root and pools entries from both repetitions. If no
+rerun parses, the pool is empty and every row is missing regardless
+of the root. It searches the padded list for a satisfying table and
+applies the statement decoder. It never receives the pads, the later
+row pools or the reference session.
+
+This is a reduction for each individual run. A numerical knowledge
+error still requires combining the counts over the same draws and
+reruns. The list search has no efficiency guarantee.
 
 ### The final equation
 

@@ -1,9 +1,6 @@
 module
 
-public import Proofs.Constructions.FlockTyped.FrontCount
-public import Proofs.Constructions.FlockTyped.ConversationLaw
-public import Proofs.Constructions.FlockTyped.CausalTurns
-public import Proofs.Constructions.FlockTyped.SessionCausal
+public import Proofs.Constructions.FlockTyped.FrontFamily
 
 /-! The front's soundness at any prover's run of the conversation (`front_sound`, the skeleton's `FrontSound`): each of
 repetition w's front messages, read from its move, is a function of the coins drawn before it (`frontOf`, `Causal` by
@@ -218,37 +215,8 @@ theorem frontAt_follows (fit : w = 1 → c₀.first.opening.Fit (constraints s))
     (fun h => by rw [put_first _ _ _ h, put_first _ _ _ h]) (fun h => by rw [put_first _ _ _ h]; exact fit h) _ _
     (front_fits ..) (front_fits ..) _ _ (by rw [put_rep]; rfl) (by rw [put_rep]; rfl)
 
-/-- **The front's messages of any prover σ**, each a function of the coins before it: `frontAt` with the coins after
-    it 0. -/
-def frontOf : FrontMoves E (constraints s) where
-  rows o :=
-    let f := frontAt coin numberBits D commit constraints s σ w c₀ (o, 0, 0, 0, 0, 0, 0, 0); (f.1.rowAB, f.1.rowC)
-  rounds o z r := (frontAt coin numberBits D commit constraints s σ w c₀ (o, z, r, 0, 0, 0, 0, 0)).1.rounds
-  ab o z r := let f := frontAt coin numberBits D commit constraints s σ w c₀ (o, z, r, 0, 0, 0, 0, 0); (f.1.a, f.1.b)
-  lrounds o z r ab lr :=
-    (frontAt coin numberBits D commit constraints s σ w c₀ (o, z, r, ab, lr, 0, 0, 0)).2.1.rounds
-  row o z r ab lr := (frontAt coin numberBits D commit constraints s σ w c₀ (o, z, r, ab, lr, 0, 0, 0)).2.1.row
-  slices o z r ab lr last p :=
-    (frontAt coin numberBits D commit constraints s σ w c₀ (o, z, r, ab, lr, last, p, 0)).2.2.slices
-
-/-- **Any prover's front messages read only the coins before them** (`Causal`). Of the draws: at w = 1 the first
-    repetition's opening coins have the schedule's lengths. -/
-theorem frontOf_causal (fit : w = 1 → c₀.first.opening.Fit (constraints s)) :
-    (frontOf coin numberBits D commit constraints s σ w c₀).Causal := by
-  have F := frontAt_follows coin numberBits D commit constraints s σ w c₀ fit
-  refine ⟨fun o z r r' i agree => ?_, fun o z ρ ab r r' i agree => ?_, fun o z ρ ab lr last p p' k agree => ?_⟩
-  · have := F (o, z, r, 0, 0, 0, 0, 0) (o, z, r', 0, 0, 0, 0, 0)
-    simp only [phase, true_and, and_true, implies_true, forall_const] at this
-    dsimp only [frontOf]
-    exact this.1.2.1 i (before_congr agree)
-  · have := F (o, z, ρ, ab, r, 0, 0, 0) (o, z, ρ, ab, r', 0, 0, 0)
-    simp only [phase, true_and, and_true, implies_true, forall_const] at this
-    dsimp only [frontOf]
-    exact this.2.1.1 i (before_congr agree)
-  · have := F (o, z, ρ, ab, lr, last, p, 0) (o, z, ρ, ab, lr, last, p', 0)
-    simp only [phase, true_and, and_true, implies_true, forall_const] at this
-    dsimp only [frontOf]
-    exact this.2.2 k (before_congr agree)
+def frontOf : FrontMoves E (constraints s) :=
+  FrontMoves.ofReplies (frontAt coin numberBits D commit constraints s σ w c₀)
 
 /-- **Any prover's front, as messages of the coins before them**: where the run at c' reads, with c' agreeing with c₀
     before repetition w and repetition w's coins the front draw t's (any opening coins), its repetition w's front is
@@ -273,16 +241,11 @@ theorem front_response (fit : w = 1 → c₀.first.opening.Fit (constraints s)) 
           (by rw [put_rep]; rfl) (by rw [rep]; rfl))
     · obtain ⟨ms', e, -⟩ := Phase.reply_append (Phase.reply_via e)
       exact ⟨ms', e⟩
-  have F := frontAt_follows coin numberBits D commit constraints s σ w c₀ fit
-  have z := F (t.1, 0, 0, 0, 0, 0, 0, 0) t
-  have zr := F (t.1, t.2.1, t.2.2.1, 0, 0, 0, 0, 0) t
-  have l := F (t.1, t.2.1, t.2.2.1, t.2.2.2.1, t.2.2.2.2.1, 0, 0, 0) t
-  have r := F (t.1, t.2.1, t.2.2.1, t.2.2.2.1, t.2.2.2.2.1, t.2.2.2.2.2.1, t.2.2.2.2.2.2.1, 0) t
-  simp only [phase, read, true_and, and_true, implies_true, forall_const] at z zr l r
-  simp only [FrontMoves.response, frontOf]
-  obtain ⟨e₁, e₂⟩ := Prod.mk.inj z.1.1
-  obtain ⟨e₃, e₄⟩ := Prod.mk.inj zr.1.2.2
-  exact ⟨by rw [e₁, e₂, funext zr.1.2.1, e₃, e₄], by rw [funext l.2.1.1, l.2.1.2], by rw [funext r.2.2]⟩
+  have same := FrontMoves.ofReplies_response _ coin numberBits
+    (frontAt_follows coin numberBits D commit constraints s σ w c₀ fit) op t
+  rw [read] at same
+  simp only [Prod.mk.injEq] at same
+  exact same
 
 omit [Field E] in
 theorem agree_rep {S : Constraints} {w : Fin 2} {c c' : SessionCoins E S} {rc : RepetitionCoins E S}
@@ -323,7 +286,8 @@ theorem front_sound [CharP E 2] [Extension E] [DecidableEq E] [DecidableEq Diges
   refine (hits_pairs_left _ _ _ (fun t => FrontEvent lagrange skip pinned packing (constraints s) z
       (link (constraints s) c₀.points) (f.response op t) (frontCoins oc₀ t)) fun t oc reached => ?_).trans
     (Nat.mul_le_mul_right _ (front_count elements nodup lagrange skip pinned packing (constraints s) z _ f hm none indep
-      d W O V P facts (frontOf_causal coin numberBits D commit constraints s σ w c₀ fit) op oc₀))
+      d W O V P facts (FrontMoves.ofReplies_causal _ coin numberBits
+        (frontAt_follows coin numberBits D commit constraints s σ w c₀ fit)) op oc₀))
   obtain ⟨c', agree, m, ran, holds⟩ := reached
   obtain ⟨pts, first, rep⟩ := agree_rep agree
   have ev := front_cover lagrange skip pinned packing facts (constraints s) z _ (m.rep w) (c'.rep w) false holds

@@ -8,7 +8,7 @@ import Proofs.Constructions.FlockTyped.OpeningLanesSum
 import security.Proofs.Finite
 
 /-! The cost of passing a masked repetition when the recovered pads
-do not give a valid plain front and hidden opening. -/
+fail the product or row equations. -/
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped
@@ -30,7 +30,7 @@ variable {F Digest Draw Seed : Type} [Field F] [Fintype F] [DecidableEq F] [Char
   [Extension F] [Inhabited Digest]
 
 /-- Recover one pad vector before any front challenges. For each fixed
-front, count passes that fail after removing these pads. The table and
+front, count passes with inconsistent pads. The table and
 inner openings may be chosen after seeing all the challenges. -/
 theorem masked_inner_bound (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F)
     (packing : Packing F) (ω : ℕ → F) (padding : F)
@@ -74,11 +74,10 @@ theorem masked_inner_bound (lagrange : F → Fin 64 → F) (skip : SkipDomain F)
         ∃ (x : Draw) (o : MaskedOpenings Digest F) (τ : F) (s : List Bool),
           let test := checkMaskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
             S rep cap links r c o
-          let u := cover h r.covered
-          let f := checkFront lagrange skip pinned packing S (fun i => (links i).lift) u.zerocheck u.lincheck u.ringSwitch plain
-          let opening := checkHidden ω packing.pack low padding node leaf saltBits S rep cap f.1 u.opening c.opening o.table
+          let rows := maskedRows lagrange skip pinned packing links r.covered r.inner.c plain pair
           Hold test.1 ∧ test.2 = true ∧
-          ¬ (f.2.2.Holds ∧ Hold f.2.1 ∧ Hold opening.1 ∧ Hold opening.2.1 ∧ opening.2.2 = true) ∧
+          ¬ (h (Slot.product : Slot S).index = h (Slot.a : Slot S).index * h (Slot.b : Slot S).index ∧
+            ∀ e ∈ rows, e.1.eval h = e.2.eval h) ∧
           savedOpening (fun z : F × List Bool => tauLeaf (packing.bit z.1) z.2) r.inner.sealed
             (answer ε γ) (seeds ε γ) = some (τ, s) ∧
           HashCollision.between (fun z : Word × List Bool => tauLeaf z.1 z.2)
@@ -114,10 +113,8 @@ theorem masked_inner_bound (lagrange : F → Fin 64 → F) (skip : SkipDomain F)
     · exact Nat.zero_le _
     rintro ⟨⟨⟨ε, γ⟩, β⟩, xs⟩ mem event
     rw [fixed ε γ β xs mem] at event
-    obtain ⟨x, o, τ, s, eqs, ok, bad, _⟩ := event
-    exact bad (maskedRepetition_sound_of_rows lagrange skip pinned packing ω padding node leaf tauLeaf saltBits
-      point low rep cap links ⟨root, covered, repeated, ρ ε, σ ε, digest ε γ, response ε γ β⟩
-      ⟨plain, pair, ε, List.ofFn γ, β, xs⟩ o h valid.1 eqs ok valid.2)
+    obtain ⟨_, _, _, _, _, _, bad, _⟩ := event
+    exact bad valid
   · have cost := bound elements nodup uniform rows repeated ρ σ digest answer seeds response valid
     refine (Nat.mul_le_mul_right _ (hits.mono_mem _ ?_)).trans cost
     rintro ⟨⟨⟨ε, γ⟩, β⟩, xs⟩ mem event
