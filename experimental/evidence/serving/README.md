@@ -2,7 +2,7 @@
 
 Can the new language describe vLLM's serving loop before the scheduler's decisions are known? [`scheduler.py`](scheduler.py) writes the scheduler and token loop as one program and saves it in [Core's format](../../verity/circuits/README.md#saving-a-program). Lean loads the file with `Program.deserialize`. Advice comes from a recorded run, and the unrolled circuit is compared with the rows vLLM ran.
 
-Python only builds the program. [`frontend.py`](frontend.py) turns ordinary functions of wires into definitions, and never reads, checks or runs one. [`Gates.lean`](Serving/Gates.lean) says what each gate number means.
+Python only builds the program. [`frontend.py`](../../../integrations/program/verity_program/frontend.py) turns ordinary functions of wires into definitions, and never reads, checks or runs one. [`Gates.lean`](Serving/Gates.lean) says what each gate number means.
 
 The five larger runs keep model kernels opaque, so they check which operations ran and what they read. A sixth, smaller run [computes the model too](#the-model-too). Prefix caching, asynchronous scheduling, speculation, priorities and distributed execution are not expressed.
 

@@ -8,6 +8,7 @@ import json, os, sys, tempfile
 os.environ.update(VLLM_ENABLE_V1_MULTIPROCESSING="0", VLLM_CPU_KVCACHE_SPACE="1", VLLM_CPU_OMP_THREADS_BIND="nobind",
                   HF_HUB_OFFLINE="1", VLLM_USAGE_STATS_ENABLED="0", VLLM_NO_USAGE_STATS="1", PYTHONHASHSEED="0",
                   CUDA_VISIBLE_DEVICES="", VLLM_LOGGING_LEVEL="WARNING")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../integrations/program"))
 import random
 import torch
 from transformers import LlamaConfig, LlamaForCausalLM

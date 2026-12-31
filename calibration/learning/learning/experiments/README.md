@@ -173,8 +173,8 @@ python calibration/learning/run.py survey "$out" > "$out/survey.jsonl"
 bodies of sequential fused multiply-adds inside classical dot products,
 including backward products. Glue is the complement in the entire update.
 The survey weights each body by execution multiplicity, checks the MAC count
-against the Jaxpr and reconciles the total with Verity. Wiring and constants
-cost zero. `glue_by_primitive` preserves the breakdown. A graph without a
+against the Jaxpr and prices each gate by its shared circuit. Wiring and constants
+cost zero. `glue_by_primitive` preserves the breakdown, and `gates_by_call` gives the cost of each named operation. A graph without a
 compiled circuit has no Boolean share. Projection-only builds omit glue.
 
 | Updated parameters | Glue with AdamW and clipping | Glue with plain SGD |

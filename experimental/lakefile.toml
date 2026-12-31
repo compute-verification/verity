@@ -108,3 +108,8 @@ root = "Serving.OpsRun"
 name = "serving-model"
 srcDir = "evidence/serving"
 root = "Serving.ModelRun"
+
+[[lean_exe]]
+name = "program-values"
+srcDir = "evidence/serving"
+root = "Serving.ValuesRun"

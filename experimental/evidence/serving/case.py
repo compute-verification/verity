@@ -6,8 +6,9 @@ performed. `compare` holds the unrolled circuit, and its named calls, to (2).
 """
 import contextlib, dataclasses, itertools, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-import frontend, scheduler
+sys.path[:0] = [HERE, os.path.join(HERE, "../../../integrations/program")]
+import scheduler
+from verity_program import frontend
 LAKE = os.path.join(HERE, "../../.lake")
 BIN, OUT = LAKE + "/build/bin/serving", LAKE + "/serving"
 os.makedirs(OUT, exist_ok=True)

@@ -9,35 +9,28 @@ An operation this file does not know is refused. The arithmetic order is ours: P
 Sums start at zero and run from the first entry, which in a cache is the newest. `fixed_order.py` is the same arithmetic
 written separately in Python, and vLLM runs with it.
 """
-import dataclasses, math, struct
+import dataclasses, math
 import numpy as np
 import torch
-import loops, places, scheduler
-from frontend import (Array, Family, Wire, array, build, fill, gate, here, join, named, pack, rotate, scan, scan_with, shape,
+import loops, scheduler
+from verity_program import places
+from verity_program.frontend import (Array, Wire, array, build, fill, gate, here, join, named, pack, rotate, scan, scan_with, shape,
                       size, unpack, write)
-from places import Places
+from verity_program.gates import number, scalars
+from verity_program.places import Places
 from scheduler import advance, learn_count, times
 
-FLOATS = ["fconst", "fadd", "fsub", "fmul", "fdiv", "fsqrt", "fexp", "fneg", "fmax", "flt", "select", "ftanh", "flog"]
 TAGS = ["add", "sub", "mul", "div", "neg", "pow", "abs", "clamp", "where", "compare", "rsqrt", "exp", "log", "tanh", "sigmoid", "relu",
         "gelu", "mean", "sum", "max", "matmul", "softmax", "layer_norm", "topk", "gather", "scatter"]
 
 
-class Scalars(Family):
-    """`Arith.lean` holds the same table: the scheduler's gates at even codes, and float32 gates at odd ones."""
-    def code(self, op, param):
-        if op in FLOATS:
-            return 2 * (FLOATS.index(op) + 16 * param) + 1
-        return 2 * scheduler.FAMILY.code(op, param)
-
-
-FAMILY = Scalars(1002, FLOATS, scheduler.FAMILY.tags + TAGS)
+FAMILY = scalars(scheduler.FAMILY.tags + TAGS)
 
 
 def const(x):
     if isinstance(x, bool):
         return scheduler.flag(x)
-    return gate("fconst", param=struct.unpack("<I", struct.pack("<f", x))[0])
+    return number(x)
 
 
 @dataclasses.dataclass

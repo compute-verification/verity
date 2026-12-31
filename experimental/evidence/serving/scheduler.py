@@ -5,12 +5,12 @@ Every request may run in any step. Tests on wires decide what happens. The model
 kernel one gate, and `from_torch.Model` is any model vLLM loaded.
 """
 import dataclasses
-from frontend import (Array, Family, Wire, array, build, concat, cond, fill, gate, loop, named, record, rotate, scan,
+from verity_program.frontend import (Array, Family, Wire, array, build, concat, cond, fill, gate, loop, named, record, rotate, scan,
                       unless, when)
+from verity_program.gates import CONTROL
 
-# `Gates.lean` holds the same tables.
-FAMILY = Family(1001, ["flag", "const", "ceilDiv", "bit", "and", "add", "sub", "min", "lt", "eq",
-                     "embed", "kv", "attn0", "attn", "mlp", "sample"],
+# `Gates.lean` holds the same table of names.
+FAMILY = Family(1001, CONTROL,
               ["step", "arrivals", "running", "waiting", "place", "preempt", "row", "token", "layer", "attention", "scores"])
 
 

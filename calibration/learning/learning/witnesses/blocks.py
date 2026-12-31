@@ -49,43 +49,11 @@ def decode_first(code):
 
 
 def chain(raw, d):
-    """Check a compact reference dot once, including both casts and the incoming sum."""
-    compiler.imports()
-    from verity.circuits import codec, count
-    from verity.circuits.layout import resolve
-    from verity.circuits.restrict import program
+    """The price of one multiply-add, once the file is known to be the reference dot of this length."""
+    require(raw == compiler.dot(d, "bf16")[0], "unexpected dot")
+    from verity_program.gates import PRICES
 
-    p = program(raw)
-    circ = p.circuit
-    prices = count.count(p)
-
-    def check(i, name, args):
-        gate = circ.gate(i)
-        require(
-            gate.prim.id == name and tuple(gate.operands) == args,
-            "unexpected dot wiring",
-        )
-        return prices[codec.descriptor_id(gate.prim)].gates
-
-    for i in range(2 * d):
-        require(
-            check(i, "Input16_v1", ()) == 0
-            and check(2 * d + i, "Bf16ToF32_v1", (i,)) == 0,
-            "nonfree BF16 input",
-        )
-    require(check(4 * d, "Const32[0x00000000]_v1", ()) == 0, "nonzero start")
-    costs = {
-        check(4 * d + i + 1, "F32Fma_v1", (2 * d + i, 3 * d + i, 4 * d + i))
-        for i in range(d)
-    }
-    require(
-        len(costs) == 1
-        and circ.size == 5 * d + 2
-        and resolve(circ.root_scope, p.root.body.ret[0]) == 5 * d + 1,
-        "unexpected reduction",
-    )
-    check(5 * d + 1, "F32ToBf16Rn_v1", (5 * d,))
-    return costs.pop()
+    return PRICES["ffma"][1]
 
 
 def ceildiv(x, y):

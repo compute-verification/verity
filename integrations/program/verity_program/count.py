@@ -1,0 +1,42 @@
+"""Count what a program does from its definitions, without running or expanding it. A loop's body is counted once."""
+from collections import Counter
+from .gates import PRICES
+
+
+def measure(family, defs):
+    """How often each gate runs in the whole program, and in the calls of each name (the calls inside them included)."""
+    gates, calls = [], []
+    for form, *f in defs:
+        g, c = Counter(), {}
+
+        def also(d, times=1):
+            for op, n in gates[d].items():
+                g[op] += n * times
+            for tag, (runs, inside) in calls[d].items():
+                old, sums = c.get(tag, (0, Counter()))
+                c[tag] = old + runs * times, sums + Counter({op: n * times for op, n in inside.items()})
+        if form == "prim":
+            g[family.name(f[1])] = 1
+        elif form == "let":
+            also(f[0]), also(f[2])
+        elif form == "annotate":
+            also(f[1])
+            tag = family.tags[f[0]]
+            # A name inside itself is counted once, for the outer call.
+            c[tag] = 1, g.copy()
+        elif form == "scan":
+            also(f[1], f[0])
+        elif form == "branch":
+            raise NotImplementedError("the count of a branch depends on the run")
+        gates.append(g), calls.append(c)
+    return gates[-1], calls[-1]
+
+
+def price(gates):
+    """Two-input Boolean gates, by the library circuit that each gate stands for."""
+    out = Counter()
+    for op, n in gates.items():
+        name, cost = PRICES[op]
+        if cost:
+            out[name] += n * cost
+    return out

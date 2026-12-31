@@ -22,7 +22,8 @@ import threading
 
 
 class Wire:
-    """One wire, or an unstructured run of them. `runs` lists (start, count, stride)."""
+    """One wire, or an unstructured run of them. `runs` lists (start, count, stride), or (start, count, stride, rows, row
+    stride) for equal runs at regular starts, such as a transpose."""
 
     def __init__(self, scope, runs):
         self.scope, self.runs = scope, runs
@@ -124,22 +125,37 @@ def fill(s, wire):
 
 # Runs of wires.
 def total(runs):
-    return sum(n for _, n, _ in runs)
+    return sum(r[1] * (r[3] if len(r) > 3 else 1) for r in runs)
 
 
 def cut(runs, start, stop):
     out = []
-    for a, n, d in runs:
-        i, j = max(start, 0), min(stop, n)
-        if i < j:
-            out.append((a + i * d, j - i, d if j - i > 1 else 1))
-        start, stop = start - n, stop - n
+    for r in runs:
+        size = total([r])
+        i, j = max(start, 0), min(stop, size)
+        start, stop = start - size, stop - size
+        if i >= j:
+            continue
+        a, n, d, _, step = r if len(r) > 3 else (*r, 1, 0)
+        (p, x), (q, y) = divmod(i, n), divmod(j, n)  # row and place in it
+        if x or p == q:
+            m = min(j, (p + 1) * n) - i
+            out.append((a + p * step + x * d, m, d if m > 1 else 1))
+            p += 1
+        if p < q:
+            out.append((a + p * step, n, d, q - p, step) if q - p > 1 else (a + p * step, n, d if n > 1 else 1))
+        if y and p <= q:
+            out.append((a + q * step, y, d if y > 1 else 1))
     return tuple(out)
 
 
 def merge(runs):
     out = []
-    for a, n, d in runs:
+    for r in runs:
+        if len(r) > 3 or out and len(out[-1]) > 3:
+            out.append(r)
+            continue
+        a, n, d = r
         if out:
             b, m, e = out[-1]
             # A single wire has no stride of its own. Only join singles that repeat or are neighbours.
@@ -327,13 +343,11 @@ def write(family, defs):
                 number(n)
 
     def interface(s):
-        if s[0] == "axis":
-            bits.append(0)
-            number(s[1])
-        else:
-            bits.extend((1, int(s[0] == "prod")))
-            interface(s[1])
-            interface(s[2])
+        left = [s]  # a long body's interface is too deep to recurse into
+        while left:
+            s = left.pop()
+            bits.extend((0,) if s[0] == "axis" else (1, int(s[0] == "prod")))
+            number(s[1]) if s[0] == "axis" else left.extend((s[2], s[1]))
     for n in (2, family.id, len(defs)):
         number(n)
     for form, *fields in defs:
@@ -347,7 +361,11 @@ def write(family, defs):
 def rows(runs):
     """Runs of one length and stride at regular starts, as (first, count, stride, rows, row stride). A transpose is one."""
     out = []
-    for a, n, d in runs:
+    for r in runs:
+        if len(r) > 3:
+            out.append(r)
+            continue
+        a, n, d = r
         if out and out[-1][1:3] == (n, d):
             first, _, _, k, step = out[-1]
             if a - first == k * step if k > 1 else a >= first:

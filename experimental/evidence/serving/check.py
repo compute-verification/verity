@@ -5,7 +5,8 @@ Build first with `lake build serving`. `recorded/` holds what vLLM did, which is
 import array, copy, dataclasses, json, os, resource, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__))
-import case, frontend, scheduler
+import case, scheduler
+from verity_program import frontend
 from case import BIN, HERE, OUT, recorded
 
 RUNS = ["batching", "stops", "chunked", "capped", "preempt"]

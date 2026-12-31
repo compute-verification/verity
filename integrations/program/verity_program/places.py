@@ -6,7 +6,7 @@ runs (start, count, stride), as `frontend.py` has them.
 """
 import bisect, itertools
 import numpy as np
-from frontend import merge, total
+from .frontend import merge, total
 
 MEMORY = np.zeros(1, np.int8)  # one byte an entry, so strides count entries
 

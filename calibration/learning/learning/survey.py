@@ -9,49 +9,23 @@ from . import corpus, require
 
 
 def costs(program, macs):
-    """Price sequential FP32 dot FMAs only. Preserve the glue histogram for regrouping."""
-    from verity.circuits import codec, count
-    from verity.circuits.defs import PrimitiveDefinition
-    from verity.circuits.parts import n_members
+    """Boolean gates of a translated program, by operation. Matrix products are the fused multiply-adds."""
+    from verity_program.count import measure, price
 
-    prices = count.count(program)
-
-    memo = {}
-
-    def visit(fn, inside):
-        key = id(fn), inside
-        if key in memo:
-            return memo[key]
-        name = codec.descriptor_id(fn)
-        if isinstance(fn, PrimitiveDefinition):
-            if inside and name == "F32Fma_v1":
-                return Counter(mac=1)
-            return (
-                Counter({name: prices[name].gates}) if prices[name].gates else Counter()
-            )
-        parts = Counter()
-        for node in fn.body.nodes:
-            part = visit(
-                node.fn,
-                inside or name.startswith(("DotRef_v1{", "Derived[JaxDotStep]")),
-            )
-            for op, value in part.items():
-                parts[op] += n_members(node) * value
-        memo[key] = parts
-        return parts
-
-    parts = visit(program.root, False).copy()
-    measured = parts.pop("mac", 0)
-    require(measured == macs, "dot FMA count differs from Jaxpr MACs")
-    work = measured * prices["F32Fma_v1"].gates if measured else 0
-    total = prices[codec.descriptor_id(program.root)].gates
-    require(work + sum(parts.values()) == total, "incomplete Boolean accounting")
+    gates, calls = measure(*program)
+    require(gates["ffma"] == macs, "dot FMA count differs from Jaxpr MACs")
+    parts = price(gates)
+    total, work = sum(parts.values()), parts.pop("F32Fma_v1", 0)
     return dict(
         gates=total,
         mac_gates=work,
         glue_gates=total - work,
         glue_fraction=(total - work) / total if total else None,
         glue_by_primitive=dict(parts.most_common()),
+        gates_by_call={
+            name: sum(price(inside).values())
+            for name, (_, inside) in sorted(calls.items())
+        },
     )
 
 
@@ -94,15 +68,6 @@ def records(root):
             )
             graph = corpus.read(root, "jaxprs", row["graph"])
             require(graph["summary"]["macs"] == row["macs"], "wrong graph")
-            if "circuit" in row and "glue_by_primitive" not in row:
-                from verity.circuits.restrict import program
-
-                result = costs(
-                    program(corpus.read_bytes(root, "circuits", row["circuit"])),
-                    row["macs"],
-                )
-                require(result["gates"] == row["gates"], "wrong circuit")
-                row.update(result)
             yield {**row, **topology(graph)}
 
 
