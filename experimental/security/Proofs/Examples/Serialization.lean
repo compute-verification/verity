@@ -258,6 +258,16 @@ def doubled : Nat → Program Op One One
     let p := doubled n
     p ≫ p
 
+-- Many gates, no deep source expressions. Keep duplicate outputs and call order.
+#guard Id.run do
+  let some p := readBack (doubled 12) | return false
+  let some c := p.execute eval [0,0] (fun _ => .inr 11) | return false
+  let some ⟨d,_⟩ := p.unroll [0,0] [] | return false
+  return d.size == 4097 && c.circuit.size == d.size &&
+    List.ofFn (Fin.val ∘ d.output) == [4096,4096] &&
+    List.ofFn (c.trace ∘ c.circuit.output) == [.inr 4107,.inr 4107] &&
+    d.calls.length == 4096 && d.calls == c.circuit.calls
+
 -- An exponentially large static graph. The final call has its own
 -- path, and the definition for the gate is stored just once.
 #guard Id.run do
