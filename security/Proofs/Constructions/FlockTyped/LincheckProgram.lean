@@ -288,4 +288,88 @@ theorem checked_trace [OfNat E 1] (nodes : Fin 64 → E) (scale : E) (S : Constr
   simp only [lincheck,memo_fn,lincheckTables_eq]
   exact h
 
+/-! ## Arbitrary endpoint provers
+
+The schedule above also constrains a prover that does not run the honest
+program. On any run with this transcript, read its replies directly from
+its starting endpoint. The same function works for all challenge streams.
+A stopped run need only supply its delivered prefix (see `repliesTo_before`). -/
+
+variable {n : Nat}
+omit [Zero E] [Add E] [Mul E]
+
+private theorem prior (js : List (Fin n)) (q : Fin n → E × E) (r : Fin n → E) :
+    let t := js.flatMap fun i => exchange (q i) (r i)
+    receivedBy prover t = js.map r ∧ (sentBy prover t).length = 2 * js.length := by
+  induction js with
+  | nil => exact ⟨rfl,rfl⟩
+  | cons j js ih =>
+    simp [exchange,receivedBy,sentBy,prover,verifier] at ih ⊢
+    exact ⟨ih.1,by omega⟩
+
+/-- Read the two coefficients of round i from just the batching challenges
+and the first i round challenges. Neither the current challenge nor any
+later value is an input. The prover can be any fixed endpoint. -/
+theorem round_before_challenge {A : Nat → Type} {net rest : ∀ l, Endpoint Nat E (A l)}
+    {senders : List Nat} {allow : Delivery Nat E → Bool}
+    {r : Fin n → E} {q : Fin n → E × E} {row : Fin 64 → E} {α β last : E}
+    (ran : executePrefix net senders allow = (transcript n r q row α β last,rest))
+    (i : Fin n) :
+    let xs := repliesTo (net prover) (α :: β :: ((List.finRange n).take i.val).map r)
+    xs[2*i.val]? = some (verifier,(q i).1) ∧ xs[2*i.val+1]? = some (verifier,(q i).2) := by
+  let js := (List.finRange n).take i.val
+  let pre := js.flatMap fun j => exchange (q j) (r j)
+  let start : List (Delivery Nat E) := [⟨verifier,prover,α⟩,⟨verifier,prover,β⟩]
+  let t := start ++ pre ++ [⟨prover,verifier,(q i).1⟩,⟨prover,verifier,(q i).2⟩]
+  have split : ∃ u, transcript n r q row α β last = t ++ u := by
+    have eq : List.finRange n = js ++ i :: (List.finRange n).drop (i.val+1) := by
+      have h := List.take_append_drop i.val (List.finRange n)
+      rw [List.drop_eq_getElem_cons (by simp)] at h
+      simpa [js] using h.symm
+    unfold transcript conversation
+    rw [eq,List.flatMap_append,List.flatMap_cons]
+    simp only [t,start,pre,List.append_assoc,List.cons_append,List.nil_append]
+    unfold exchange
+    exact ⟨_,rfl⟩
+  obtain ⟨u,hu⟩ := split
+  rw [hu] at ran
+  have pref := repliesTo_before ran prover
+  have h := prior js q r
+  change receivedBy prover pre = _ ∧ (sentBy prover pre).length = _ at h
+  have ins : receivedBy prover t = α :: β :: js.map r := by
+    rw [← h.1]
+    simp [t,start,receivedBy,List.filterMap_append,prover,verifier]
+  have outs : sentBy prover t = sentBy prover pre ++ [(verifier,(q i).1),(verifier,(q i).2)] := by
+    simp [t,start,sentBy,List.filterMap_append,prover,verifier]
+  rw [ins,outs] at pref
+  obtain ⟨more,eq⟩ := pref
+  have len : (sentBy prover pre).length = 2*i.val := by
+    rw [h.2]; simp [js,Nat.min_eq_left (Nat.le_of_lt i.isLt)]
+  intro xs
+  change _ = xs at eq
+  rw [← eq,List.append_assoc,← len,List.getElem?_append_right (Nat.le_refl _),
+    List.getElem?_append_right (Nat.le_succ _)]
+  simp
+
+/-- All 64 words of the row are fixed before the closing challenge. -/
+theorem row_before_challenge {A : Nat → Type} {net rest : ∀ l, Endpoint Nat E (A l)}
+    {senders : List Nat} {allow : Delivery Nat E → Bool}
+    {r : Fin n → E} {q : Fin n → E × E} {row : Fin 64 → E} {α β last : E}
+    (ran : executePrefix net senders allow = (transcript n r q row α β last,rest)) :
+    ((repliesTo (net prover) (α :: β :: (List.finRange n).map r)).drop (2*n)).take 64 =
+      (List.finRange 64).map fun i => (verifier,row i) := by
+  unfold transcript at ran
+  have pref := repliesTo_before ran prover
+  have h := prior (List.finRange n) q r
+  change receivedBy prover (conversation n r q) = _ ∧ (sentBy prover (conversation n r q)).length = _ at h
+  have len : (sentBy prover (conversation n r q)).length = 2*n := by rw [h.2,List.length_finRange]
+  simp only [receivedBy,sentBy,List.filterMap_append,List.filterMap_cons,
+    List.filterMap_nil,List.filterMap_map,Function.comp_def] at h pref len
+  have ne : prover ≠ verifier := by decide
+  have nil : (List.finRange 64).filterMap (fun _ => (none : Option E)) = [] := by simp
+  simp [ne,nil] at pref
+  obtain ⟨more,eq⟩ := pref
+  rw [← h.1,← eq,List.append_assoc,← len,List.drop_left]
+  exact List.take_left' (by simp)
+
 end Constructions.FlockTyped.Linear

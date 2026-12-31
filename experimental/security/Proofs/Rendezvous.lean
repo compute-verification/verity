@@ -344,6 +344,81 @@ theorem completes [DecidableEq L] {p : ∀ l, Endpoint L V (A l)} {t : List (Del
 section
 variable [DecidableEq L] {α : Type} {l : L} {p : Endpoint L V α}
 
+/-- Run one fixed endpoint on a stream of received values. It chooses its
+own recipients and replies. Stop at the first unavailable input. -/
+def repliesTo : Endpoint L V α → List V → List (L × V)
+  | .done _, _ => []
+  | .send b v k, xs => (b,v) :: repliesTo k xs
+  | .recv _ _, [] => []
+  | .recv _ k, x :: xs => repliesTo (k x) xs
+
+def receivedBy (l : L) (t : List (Delivery L V)) : List V :=
+  t.filterMap fun e => if l = e.dst then some e.value else none
+
+def sentBy (l : L) (t : List (Delivery L V)) : List (L × V) :=
+  t.filterMap fun e => if l = e.src then some (e.dst,e.value) else none
+
+/-- A single response function works for every rerun. Its input consists
+only of received values, without markers for the prover's own sends.
+A refusal can leave further sends pending, so keep the residual endpoint. -/
+theorem repliesTo_prefix {net r : ∀ l, Endpoint L V (A l)}
+    {senders : List L} {allow : Delivery L V → Bool} {t : List (Delivery L V)}
+    (ran : executePrefix net senders allow = (t,r)) (l : L) (xs : List V) :
+    repliesTo (net l) (receivedBy l t ++ xs) = sentBy l t ++ repliesTo (r l) xs := by
+  have ok := (executePrefix_iff.mp ran).2.2
+  clear ran
+  induction t generalizing net with
+  | nil =>
+    simp [execute,executePrefix] at ok
+    subst r
+    rfl
+  | cons e t ih =>
+    obtain ⟨q,step,rest⟩ := execute_cons.mp ok
+    have tail := ih rest
+    by_cases src : l = e.src
+    · subst l
+      simpa [receivedBy,sentBy,step.ne,step.sender,repliesTo] using
+        congrArg (List.cons (e.dst,e.value)) tail
+    by_cases dst : l = e.dst
+    · subst l
+      obtain ⟨k,recv,eq⟩ := step.receiver
+      simpa [receivedBy,sentBy,src,recv,repliesTo,eq] using tail
+    simpa [receivedBy,sentBy,src,dst,step.other l src dst] using tail
+
+/-- Even if a later run receives more challenges, every reply delivered
+in both prefixes agrees up through the earlier challenge boundary. -/
+theorem same_replies {left right r s : ∀ l, Endpoint L V (A l)}
+    {as bs : List L} {f g : Delivery L V → Bool} {t u : List (Delivery L V)}
+    (a : executePrefix left as f = (t,r)) (b : executePrefix right bs g = (u,s))
+    (initial : left l = right l) (same : receivedBy l t <+: receivedBy l u)
+    {n : Nat} (ht : n ≤ (sentBy l t).length) (hu : n ≤ (sentBy l u).length) :
+    (sentBy l t).take n = (sentBy l u).take n := by
+  obtain ⟨xs,h⟩ := same
+  have eq := repliesTo_prefix a l xs
+  rw [initial,h,← List.append_nil (receivedBy l u),repliesTo_prefix b] at eq
+  simpa only [List.take_append_of_le_length ht,List.take_append_of_le_length hu] using
+    congrArg (List.take n) eq.symm
+
+/-- Read back the first sends at any earlier delivery boundary. -/
+theorem repliesTo_before {net r : ∀ l, Endpoint L V (A l)}
+    {senders : List L} {allow : Delivery L V → Bool} {t u : List (Delivery L V)}
+    (ran : executePrefix net senders allow = (t ++ u,r)) (l : L) :
+    sentBy l t <+: repliesTo (net l) (receivedBy l t) := by
+  have ok := (executePrefix_iff.mp ran).2.2
+  clear ran
+  have cut : ∃ q, execute net (t.map Delivery.src) = some (t,q) := by
+    induction t generalizing net with
+    | nil => exact ⟨net,rfl⟩
+    | cons e t ih =>
+      rw [List.cons_append] at ok
+      obtain ⟨q,step,rest⟩ := execute_cons.mp ok
+      obtain ⟨s,head⟩ := ih rest
+      exact ⟨s,execute_cons.mpr ⟨q,step,head⟩⟩
+  obtain ⟨q,head⟩ := cut
+  have h : executePrefix net (t.map Delivery.src) = (t,q) :=
+    executePrefix_iff.mpr ⟨⟨[],by simp,by simp⟩,fun _ _ => rfl,head⟩
+  exact ⟨repliesTo (q l) [],by simpa using (repliesTo_prefix h l []).symm⟩
+
 -- Replay a local prefix. The endpoint supplies each peer and sent value.
 private def resume (l : L) : Endpoint L V α → List (Option V) →
     Option (List (Delivery L V) × Endpoint L V α)

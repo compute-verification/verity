@@ -569,6 +569,13 @@ use Core’s `Projectable` and `route` to prove that projection succeeds for eve
 system and identify the chronological sequence with the mathematical messages. For the prescribed peers following this schedule,
 a refusal stops delivery just before the refused element. Field ports omit partial encodings.
 
+For an arbitrary prover endpoint that completes this transcript,
+`round_before_challenge` recovers coefficient pair `i` from the fixed endpoint, α, β
+and the first `i` round challenges. `row_before_challenge` recovers all 64 row
+entries before the last challenge. Both use the same function on every rerun.
+These results assume the delivery order above. Extending them to a full session
+requires tracking the prover state across phases.
+
 The verifier starts with the challenge vector. Tabulate the prover's row and block weights
 from the preceding point and the verifier's independent folded coefficients once before
 execution. These input computations and assembling the next point from the transcript
