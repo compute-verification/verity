@@ -790,8 +790,8 @@ These results concern the live message format. The native test harness,
 its cache of deserialized programs and deployed proof files have separate
 interfaces. The scalar τ commitment uses the same HM96 circuit with one padded SHA block.
 Every list, including nested lists, uses the same [Boolean circuit](FlockTyped/Frame.lean)
-to mark its unary length and detect missing delimiters. Converting the mask
-to a count, consuming fields and framing bytes still run in Lean.
+to decode its unary length, detect missing delimiters and align the remaining
+message. Trimming padding, consuming fields and framing bytes still run in Lean.
 See the [security guarantees and assumptions](FlockTyped/INTERFACE.md#what-the-verifier-guarantees)
 for the live interface.
 

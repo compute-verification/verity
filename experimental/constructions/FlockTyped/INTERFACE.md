@@ -159,16 +159,25 @@ reply. [Agreement](../../../security/Proofs/Constructions/FlockTyped/PathProgram
 holds for every input, including malformed ones.
 
 Every list, including each row, salt and authentication path, uses the same
-[header circuit](Frame.lean). Starting with a set bit, it computes successive
-prefix ANDs. A final set bit means the delimiter was missing. Otherwise
-the output marks exactly the leading ones. For example, input `11001`
-produces `11000`, so the length is two and the payload starts at `01`.
+[prefix circuit](Frame.lean). It takes a set bit and the remaining message.
+A scan computes successive prefix ANDs. A final set bit signals a missing
+delimiter. Otherwise the scan marks exactly the leading ones.
 
-[The reader](Turns.lean) converts that mask to a count and advances the
-input in Lean. It reads the indicated values and passes the remainder
-to the next field. `Format.frame_read` proves equality with the reference
-reader on every bit list. The native implementation stops at the first
-zero by `Format.readLength_eq`, avoiding a scan of later fields.
+The circuit reads the count from high bit to low bit. When the mask
+has a one at position $2^k-1$, at least $2^k$ leading ones remain.
+It emits a one and shifts both mask and message by $2^k$. Otherwise it
+emits a zero and keeps both in place. One final shift skips the delimiter.
+
+For example, input `11001` gives mask `11000`. The circuit returns a clear
+failure flag, count `010` and suffix `01000`. Only the first two suffix bits
+are data. The other three are padding. The branch choices reveal the count,
+which the verifier can already read from the delivered message.
+
+`Frame.locate_eq` proves the binary count and shifted suffix together.
+[The reader](Turns.lean) interprets the output bits, trims padding and reads
+the indicated fields in Lean. `Format.frame_read` proves equality with the
+reference reader on every input. The native implementation stops at the
+first zero by `Format.readLength_eq`, avoiding a scan of later fields.
 
 [Security at this interface](../../../security/Proofs/Constructions/FlockTyped/Live.lean)
 uses the same statement relation, challenges and messages as the mathematical

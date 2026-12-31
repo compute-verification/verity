@@ -49,7 +49,37 @@ private def checkHeader (xs : List Bool) (missing : Bool) (expected : List Bool)
       List.ofFn out == missing :: expected do
     throw (.userError "header result")
 
+private def checkPrefix (xs : List Bool) : IO Unit := do
+  let n := xs.length
+  let k := n.log2 + 1
+  let O := Verity.Circuit.Shape.sum (.axis 1) (Frame.result n k)
+  let some p := Verity.Circuit.Program.deserialize (Frame.parse n).serialize
+      (Op := Verity.Circuit.BoolGate) (I := Frame.stream n) (O := O)
+    | throw (.userError "prefix decode")
+  let ports := List.ofFn O.order.name
+  let some t := p.execute Verity.Circuit.BoolGate.eval ports (Frame.wires xs)
+    | throw (.userError "prefix execution")
+  let some bits := t.advice? | throw (.userError "prefix advice")
+  let some ⟨d,_⟩ := p.unroll ports bits | throw (.userError "prefix unroll")
+  unless bits.length == k && d.size == t.circuit.size && d.calls == t.circuit.calls do
+    throw (.userError "prefix trace")
+  if h : O.order.size = t.circuit.outputCount then
+    let out := fun j => t.trace (t.circuit.output (Fin.cast h (O.order.index j)))
+    let missing := out (.inl 0)
+    match Format.readLengthTR xs with
+    | none => unless missing do throw (.userError "missing delimiter")
+    | some (c,m) =>
+      let (value,data) := Frame.unpack n k (out ∘ Sum.inr)
+      unless !missing && value == c && List.ofFn data == m ++ List.replicate (c+1) false do
+        throw (.userError "length or suffix")
+  else throw (.userError "prefix output width")
+
 private def checkFrames : IO Unit := do
+  for n in [0,1,2,3,4,7,8,15,16,31,32] do
+    let ones := List.replicate n true
+    checkPrefix ones
+    checkPrefix (ones ++ [false])
+    checkPrefix (ones ++ [false,true,false,true,true])
   checkHeader [] true []
   checkHeader [false] false [false]
   checkHeader [true, false, true] false [true, false, false]
