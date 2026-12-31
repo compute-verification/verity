@@ -1,5 +1,7 @@
 module
 
+public import verity.math.Blocks
+public import verity.math.Sums
 public import verity.Layout
 public import verity.Named
 public import verity.circuits.Index

@@ -373,6 +373,11 @@ If the declaration determines the design, prove coverage for every eligible decl
 
 In the [matrix example](../evidence/Examples/Rounds/Matrix.lean), each of four candidate bits depends on one tile with two multiply-adds. The threshold is three surviving positions. [Changing two outputs](../evidence/Examples/Rounds/Run.lean) while the product check samples an unaffected tile gives six positive verdicts in eight SPOT sample pairs. An error limit of $3/4$ allows this design. A limit of $5/8$ rules it out. These numbers test the sampling rule. They give no estimate of the computation required for a multiplication.
 
+## Shared list mathematics
+
+* [`List.locate`](math/Blocks.lean) takes block lengths and a zero-based position. Use `List.locate_eq_some_iff` to go between a global position and a block with an offset. Empty blocks retain their indices. Positions at or beyond the total length return `none`.
+* [`List.sumBy`](math/Sums.lean) sums a natural number for each occurrence in a list. Use `List.sumBy_comm` to exchange two sums and `List.sumBy_flatMap` to sum over a concatenation. [`hits.sumBy`](../security/Proofs/Finite.lean) applies this arithmetic to events in a finite experiment.
+
 ## What to check
 
 Run these commands from `experimental/` with Lean 4.34.0.

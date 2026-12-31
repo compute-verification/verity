@@ -1,5 +1,6 @@
 module
 
+public import verity.math.Blocks
 public import Mathlib.Data.UInt
 public import Proofs.Flock.Claims.Complete.Zk.Coins
 public import Proofs.Flock.Claims.Recursion.DeployOuter
@@ -526,23 +527,6 @@ theorem vstar_map_k (st : Stage) (x : Hash.Msg) (ms : List (Hash.Msg × Claims.O
 def innerPairs (kI : ℕ) (as : List Hash.Msg) (cs : List Coin) : List (Hash.Msg × Claims.Out) :=
   (as.take kI).zip ((cs.take kI).map fun c => .msg c.bytes)
 
-/-- The session of round `i` past the inner rounds, at the sessions' rounds `ks`: its index and its round in it. -/
-def locate : List ℕ → ℕ → Option (ℕ × ℕ)
-  | [], _ => none
-  | k :: ks, i => if i < k then some (0, i) else (locate ks (i - k)).map fun p => (p.1 + 1, p.2)
-
-theorem locate_lt : ∀ {ks : List ℕ} {i s j : ℕ}, locate ks i = some (s, j) → s < ks.length ∧ j < ks.getD s 0
-  | [], _, _, _, h => by simp [locate] at h
-  | k :: ks, i, s, j, h => by
-    unfold locate at h
-    split_ifs at h with hi
-    · cases h
-      simpa using hi
-    · obtain ⟨⟨s', j'⟩, hl, he⟩ := Option.map_eq_some_iff.1 h
-      cases he
-      obtain ⟨h1, h2⟩ := locate_lt hl
-      exact ⟨by simpa using h1, by simpa using h2⟩
-
 /-- Whether a session's rounds `as`, `cs` at `xO` ended on a decision rather than a coin. -/
 def decided (xO : Hash.Msg) (as : List Hash.Msg) (cs : List Coin) : Bool :=
   match actO xO as cs with
@@ -574,7 +558,7 @@ noncomputable def ract (IV : Claims.Verifier Coin) (st : Stage) (x : Hash.Msg) (
       let ms := innerPairs kI as cs
       let xs := vstar st x ms
       let ks := xs.map VO.k
-      match locate ks (as.length - 1 - kI) with
+      match List.locate ks (as.length - 1 - kI) with
       | none => .rej
       | some (s, j) =>
         let off := as.length - 1 - j
@@ -732,7 +716,7 @@ noncomputable def refP (IV : Claims.Verifier Coin) (b : Brings) (w : Claims.Floc
         ((List.range (b.nC x)).map fun j => (ds.getD j 0, ω.2.1 j)) []
     else
       let xs := vstar b.st x (asRounds (hist.take (kI + kS x)))
-      match locate (xs.map VO.k) (hist.length - (kI + kS x)) with
+      match List.locate (xs.map VO.k) (hist.length - (kI + kS x)) with
       | some (s, j) =>
         (FlockComplete.honestPZk (b.ref.wit w ω.1 (hist.take kI) s)).next (xs.getD s [])
           (hist.drop (hist.length - j)) (ω.2.2 s)
@@ -889,7 +873,7 @@ theorem ract_sess {s j : ℕ} {xO : Hash.Msg} {as' : List Hash.Msg} {cs' : List 
   rename_i s' j' hl
   split_ifs at h with hn hd
   obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := RAct.sess.inj h
-  obtain ⟨hs, hj⟩ := locate_lt hl
+  obtain ⟨hs, hj⟩ := List.locate_bounds hl
   rw [List.length_map, vstar_length] at hs
   have he : (vstar st x (innerPairs (IV.k (xIOf x) + kS x) as cs))[s']? =
       some (vstarAt st x (innerPairs (IV.k (xIOf x) + kS x) as cs) s') := by
