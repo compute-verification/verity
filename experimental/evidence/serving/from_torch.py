@@ -2,8 +2,8 @@
 
 A trace is a short list of tensor operations. Operations that only move data become wiring. The rest become named
 calls made of scalar float32 gates, in the order stated here. Layers that `loops.py` finds to be copies become a loop. One
-dimension may vary: the cache length, whose value is on a wire. A tensor with that dimension has room for `capacity`
-entries and holds the newest first.
+dimension may vary: the cache length, whose value is on a wire. A tensor with that dimension has room for a fixed number
+of entries and holds the newest first. A layer with a sliding window has its own dimension, with room for the window.
 
 An operation this file does not know is refused. The arithmetic order is ours: PyTorch does not promise one.
 Sums start at zero and run from the first entry, which in a cache is the newest. `fixed_order.py` is the same arithmetic
@@ -14,7 +14,7 @@ import numpy as np
 import torch
 import loops, scheduler
 from verity_program import places
-from verity_program.frontend import (Array, Wire, array, build, fill, gate, here, join, named, pack, rotate, scan, scan_with, shape,
+from verity_program.frontend import (Array, Wire, array, build, cond, fill, gate, here, join, named, pack, rotate, scan, scan_with, shape,
                       size, unpack, write)
 from verity_program.gates import number, scalars
 from verity_program.places import Places
@@ -35,9 +35,16 @@ def const(x):
 
 @dataclasses.dataclass
 class Tensor:
-    """Which wire holds each entry, and which axis is the cache, if any."""
+    """Which wire holds each entry, and which axis is the cache, if any, with room for how many entries."""
     at: Places
     cache: int | None = None
+    room: int | None = None
+
+
+def room_of(rooms, s):
+    """The room for a varying size: the most entries its dimension takes."""
+    (symbol,) = s.node.expr.free_symbols
+    return rooms[str(symbol)]
 
 
 def located(tree):
@@ -129,6 +136,26 @@ def total(f, zero, first, *rest):
                 (zero, rest), first)[0][0]
 
 
+def short(zero, x):
+    """Softmax over a row of fixed length, in `fixed_order.softmax`'s order."""
+    top = scan(lambda m, x: (gate("fmax", m, x), ()), x[0], x)[0]
+    es = scan(lambda m, x: (m, gate("fexp", gate("fsub", x, m))), top, x)[1]
+    return scan(lambda s, e: (s, gate("fdiv", e, s)), total(lambda e: e, zero, es), es)[1]
+
+
+def first_largest(xs, zero, one):
+    """The position of the first largest number, as PyTorch's argmax gives it."""
+    def better(s, x):
+        best, at, here, one = s
+        wins, here = gate("flt", best, x), gate("add", here, one)
+        return (gate("select", wins, x, best), gate("select", wins, here, at), here, one), ()
+    return scan(better, (xs[0], zero, zero, one), xs[1:])[0][1]
+
+
+# vLLM's `_SAMPLING_EPS` as a float32: a smaller temperature samples greedily.
+EPS = int(np.array(1e-5, np.float32).view(np.uint32))
+
+
 def dot(zero, xs, ys):
     return total(lambda x, y: gate("fmul", x, y), zero, xs, ys)
 
@@ -151,9 +178,10 @@ def cache_map(f, zero, n, item, *arrays):
 
 
 class Translator:
-    """`env` gives the wires of each value made so far. `count` is the number of cached entries, this token's included."""
-    def __init__(self, capacity, zero, count, env):
-        self.capacity, self.zero, self.count, self.env = capacity, zero, count, env
+    """`env` gives the wires of each value made so far. `rooms` gives each varying dimension's room, and `counts` the
+    entries in use for each room, this token's included."""
+    def __init__(self, rooms, zero, counts, env):
+        self.rooms, self.zero, self.counts, self.env = rooms, zero, counts, env
         self.choices = {}  # places the program computed, and the same places once learned
 
     def run(self, parts):
@@ -171,42 +199,48 @@ class Translator:
     def bind(self, nodes, arrays):
         self.env |= {n: self.like(n, located(a)) for n, a in zip(nodes, arrays, strict=True)}
 
-    def within(self, zero, count, nodes, arrays):
-        inner = Translator(self.capacity, zero, count, {})
+    def within(self, zero, counts, nodes, arrays):
+        inner = Translator(self.rooms, zero, dict(zip(self.counts, counts)), {})
         inner.bind(nodes, arrays)
         return inner
 
     def layer(self, p):
-        def body(zero, count, *reads):
-            inner = self.within(zero, count, p.reads, reads)
+        k = len(self.counts)
+
+        def body(zero, *rest):
+            inner = self.within(zero, rest[:k], p.reads, rest[k:])
             inner.run(p.nodes)
             return inner.get(p.outs)
-        self.bind(p.outs, named("layer")(body)(self.zero, self.count, *self.get(p.reads)))
+        self.bind(p.outs, named("layer")(body)(self.zero, *self.counts.values(), *self.get(p.reads)))
 
     def loop(self, p):
         """The body is the first copy. Weights and caches come as items."""
-        first, last = p.copies[0], p.copies[-1]
+        first, last, k = p.copies[0], p.copies[-1], len(self.counts)
 
         def body(shared, state, item):
-            zero, count, *rest = shared
-            inner = self.within(zero, count, [*p.shared, *(n for n, _ in p.carried), *p.items[0]], [*rest, *state, *item])
+            zero, *rest = shared
+            counts, rest = rest[:k], rest[k:]
+            inner = self.within(zero, counts, [*p.shared, *(n for n, _ in p.carried), *p.items[0]], [*rest, *state, *item])
             inner.run(p.body)
             return inner.get(first[i] for _, i in p.carried), inner.get(first[i] for i in p.made)
         items = [self.get(copy) for copy in p.items]
         items = Array(len(items), shape(items[0]), join([pack(i) for i in items]))
-        state, made = scan_with(body, (self.zero, self.count, *self.get(p.shared)), self.get(n for n, _ in p.carried), items)
+        state, made = scan_with(body, (self.zero, *self.counts.values(), *self.get(p.shared)), self.get(n for n, _ in p.carried), items)
         for k, copy in enumerate(p.copies):
             self.bind([copy[i] for i in p.made], made[k])
         self.bind([last[i] for _, i in p.carried], state)
 
     # Values.
     def static(self, x):
-        """A shape entry or argument with the cache length replaced by its capacity."""
+        """A shape entry or argument with the cache length replaced by its room."""
         if isinstance(x, torch.fx.Node):
-            return self.env[x] if loops.tensors(x) else self.capacity
+            return self.env[x] if loops.tensors(x) else room_of(self.rooms, x.meta["val"])
         if isinstance(x, (list, tuple)):
             return [self.static(i) for i in x]
-        return self.capacity if isinstance(x, torch.SymInt) else x
+        return room_of(self.rooms, x) if isinstance(x, torch.SymInt) else x
+
+    def sizes(self, val):
+        return [room_of(self.rooms, s) if isinstance(s, torch.SymInt) else int(s) for s in val.shape]
 
     def wires(self, at):
         return Wire(here(), at.runs())
@@ -222,8 +256,8 @@ class Translator:
         sizes = (node.meta["val"] if part is None else node.meta["val"][part]).shape
         varying = [i for i, s in enumerate(sizes) if isinstance(s, torch.SymInt)]
         assert len(varying) <= 1
-        return Tensor(at.reshape([self.capacity if i in varying else int(s) for i, s in enumerate(sizes)]),
-                      varying[0] if varying else None)
+        return Tensor(at.reshape([room_of(self.rooms, s) if i in varying else int(s) for i, s in enumerate(sizes)]),
+                      varying[0] if varying else None, room_of(self.rooms, sizes[varying[0]]) if varying else None)
 
     def map(self, tag, f, *ats):
         ats = places.together(*ats)
@@ -231,14 +265,15 @@ class Translator:
 
     def entrywise(self, node, tag, f, *tensors):
         ats = places.together(*(t.at for t in tensors))
-        cache = self.like(node, ats[0]).cache
+        out = self.like(node, ats[0])
+        cache, room = out.cache, out.room
         if cache is None:
             return self.like(node, self.map(tag, f, *ats))
         turned = [a.move(cache, 0) for a in ats]
-        item = array(turned[0].size // self.capacity)
+        item = array(turned[0].size // room)
         made = named(tag)(lambda zero, n, *a: cache_map(lambda *h: zip_map(f, *h), zero, n, item, *a))(
-            self.zero, self.count, *map(self.rows, turned))
-        return Tensor(located(made).reshape(turned[0].shape).move(0, cache), cache)
+            self.zero, self.counts[room], *map(self.rows, turned))
+        return Tensor(located(made).reshape(turned[0].shape).move(0, cache), cache, room)
 
     def constant(self, x):
         return Tensor(located(const(x)).reshape(()))
@@ -268,10 +303,10 @@ class Translator:
                             return scan(lambda s, y: ((s[0], rotate(s[1], 1)), gate("fadd", s[1][0], gate("fmul", s[0], y))),
                                         (w[0], acc), row)[1]
                         return cache_fold(add, fill(array(c), zero), n, x, y)
-                    made = named("matmul")(body)(self.zero, self.count, self.rows(x[:, None]), self.rows(y))
+                    made = named("matmul")(body)(self.zero, self.counts[a.room], self.rows(x[:, None]), self.rows(y))
                 elif b.cache is not None:
                     assert b.cache == 2
-                    made = named("matmul")(self.columns)(self.zero, self.count, self.one(x), self.rows(columns[i]))
+                    made = named("matmul")(self.columns)(self.zero, self.counts[b.room], self.one(x), self.rows(columns[i]))
                 else:
                     made = named("matmul")(lambda zero, x, y: scan(
                         lambda s, col: (s, dot(s[0], s[1], col)), (zero, x), y)[1])(self.zero, self.one(x), self.rows(columns[i]))
@@ -291,10 +326,6 @@ class Translator:
         return advance(out, n, size.bit_length(), -1)
 
     def softmax(self, node, t):
-        def short(zero, x):
-            top = scan(lambda m, x: (gate("fmax", m, x), ()), x[0], x)[0]
-            es = scan(lambda m, x: (m, gate("fexp", gate("fsub", x, m))), top, x)[1]
-            return scan(lambda s, e: (s, gate("fdiv", e, s)), total(lambda e: e, zero, es), es)[1]
         if t.cache is None:
             return self.like(node, self.along("softmax", short, t, -1))
         assert t.cache == t.at.ndim - 1
@@ -316,8 +347,8 @@ class Translator:
                 return rotate(out, 1), total
             out, _ = cache_fold(share, (fill(array(size), zero), total), n, out)
             return advance(out, n, size.bit_length(), -1)
-        flat = t.at.reshape(-1, self.capacity)
-        return self.like(node, places.concat([located(named("softmax")(body)(self.zero, self.count, self.one(x))) for x in flat]))
+        flat = t.at.reshape(-1, t.room)
+        return self.like(node, places.concat([located(named("softmax")(body)(self.zero, self.counts[t.room], self.one(x))) for x in flat]))
 
     def layer_norm(self, node, x, shape, weight, bias, eps):
         assert len(shape) == 1
@@ -409,7 +440,7 @@ class Translator:
             return self.like(node, places.concat([p.at for p in parts], axis))
         new, old = parts
         assert old.cache == axis and new.cache is None and new.at.shape[axis] == 1
-        return self.like(node, places.concat([new.at, old.at.along(axis, self.capacity - 1)], axis))
+        return self.like(node, places.concat([new.at, old.at.along(axis, old.room - 1)], axis))
 
     def node(self, m):
         a = [self.static(x) for x in m.args]
@@ -471,6 +502,8 @@ class Translator:
             # Places on wires.
             case "embedding.default" if a[1].at.size == 1:
                 return self.like(m, self.row(a[0].at, a[1].at))
+            case "index.Tensor" if len(a[1]) == 1 and isinstance(a[1][0], Tensor) and a[1][0].at.size == 1:
+                return self.like(m, self.row(a[0].at, a[1][0].at))
             case "index_select.default" if a[1] == 0 and a[2].at.size == 1:
                 return self.like(m, self.row(a[0].at, a[2].at))
             case "gather.default":
@@ -480,7 +513,7 @@ class Translator:
             # Constants.
             case "full_like.default" | "scalar_tensor.default" | "empty.memory_format" | "empty_permuted.default" if floats:
                 x = a[1] if op == "full_like.default" else a[0] if op == "scalar_tensor.default" else 0  # nothing reads an empty one
-                sizes = [self.capacity if isinstance(s, torch.SymInt) else s for s in val.shape]
+                sizes = self.sizes(val)
                 return self.like(m, self.constant(bool(x) if val.dtype == torch.bool else float(x)).at.broadcast(sizes))
             case "arange.start_step" if floats:
                 start, stop = a[:2]
@@ -493,14 +526,14 @@ class Translator:
             case "copy.default":
                 return self.like(m, a[1].at.broadcast(a[0].at.shape))
             case "expand.default":
-                return view(lambda x: x.broadcast([self.capacity if isinstance(s, torch.SymInt) else s for s in val.shape]))
+                return view(lambda x: x.broadcast(self.sizes(val)))
             case "repeat.default":
                 x = a[0].at.reshape((1,) * (len(a[1]) - a[0].at.ndim) + a[0].at.shape)
                 for axis, n in enumerate(a[1]):
                     x = places.concat([x] * n, axis)
                 return self.like(m, x)
             case "select.int":
-                assert a[0].cache is None
+                assert a[0].cache != a[1] % a[0].at.ndim
                 return view(lambda x: x[(slice(None),) * a[1] + (a[2],)])
             case "slice.Tensor":
                 axis, *cut = (*a[1:], *(0, 0, None, None)[len(a) - 1:])
@@ -508,7 +541,8 @@ class Translator:
                 return view(lambda x: x.along(axis, *cut))
             case "slice_scatter.default":
                 whole, part, axis, start, stop = a
-                assert whole.cache is None
+                axis %= whole.at.ndim
+                assert whole.cache != axis
                 return self.like(m, places.concat([whole.at.along(axis, start), part.at, whole.at.along(axis, stop, None)], axis))
             case "constant_pad_nd.default":
                 x, blank = a[0].at, self.constant(float(a[2])).at
@@ -518,12 +552,14 @@ class Translator:
                     x = places.concat([before, x, after], axis)
                 return self.like(m, x)
             case "split_with_sizes.default":
-                assert a[0].cache is None
+                axis = (*a, 0)[2] % a[0].at.ndim
+                assert a[0].cache != axis
                 ends = np.cumsum([0, *a[1]]).tolist()
-                return [Tensor(a[0].at.along((*a, 0)[2], *cut)) for cut in zip(ends, ends[1:])]
+                return [Tensor(a[0].at.along(axis, *cut), a[0].cache, a[0].room) for cut in zip(ends, ends[1:])]
             case "cat.default":
                 return self.join(m, a[0], (*a, 0)[1])
-        raise NotImplementedError(f"no translation for {op}" + (f" of {val.dtype}" if isinstance(val, torch.Tensor) else ""))
+        raise NotImplementedError(f"no translation for {op}" + (f" of {val.dtype}" if isinstance(val, torch.Tensor) else "")
+                                  + f" ({', '.join(str(getattr(x, 'meta', {}).get('val', x).shape) if isinstance(x, torch.fx.Node) else repr(x) for x in m.args)})"[:300])
 
 
 class Trace:
@@ -536,6 +572,8 @@ class Trace:
             else:
                 self.held[named[s.arg.name]] = (exported.state_dict if s.target in exported.state_dict else exported.constants)[s.target]
         self.made = [n for n in torch.utils._pytree.tree_leaves(exported.graph.output_node().args)]
+        # A dimension takes at most one entry less than its room: the token's own is added to it.
+        self.rooms = {str(k): int(r.upper) + 1 for k, r in exported.range_constraints.items()}
         self.parts = list(loops.parts(exported.graph))
 
     def order(self, nodes):
@@ -552,10 +590,13 @@ class Trace:
 class Model:
     """What the scheduler asks of a model, from its two traces: a token to a hidden state, and a hidden state to scores.
     Weights, tables and other constants are inputs of the program, in one array."""
-    def __init__(self, capacity, forward, scores):
+    def __init__(self, capacity, forward, scores, prompt=None):
+        """`prompt` is a token in a row of several, where vLLM takes another route."""
         self.capacity, self.body, self.head = capacity, Trace(forward), Trace(scores)
+        self.prompt = prompt and Trace(prompt)
+        self.rooms = self.body.rooms
         self.hidden, self.at, self.tables, place, total = array(self.size(self.body.made[0])), {}, [], {}, 0
-        for t in (self.body, self.head):
+        for t in (self.body, self.head, *[self.prompt] * bool(self.prompt)):
             for n in t.order(t.held):
                 held = t.held[n]
                 if id(held) not in place:  # a table used twice is held once
@@ -577,35 +618,57 @@ class Model:
         return [caches[self.body.given.index(n) - 2] for n in self.caches]
 
     def size(self, node):
-        return math.prod(self.capacity if isinstance(s, torch.SymInt) else s for s in node.meta["val"].shape)
+        return math.prod(room_of(self.rooms, s) if isinstance(s, torch.SymInt) else s for s in node.meta["val"].shape)
+
+    def room(self, node):
+        """The room of a cache: how many entries it keeps."""
+        (s,) = [s for s in node.meta["val"].shape if isinstance(s, torch.SymInt)]
+        return room_of(self.rooms, s)
+
+    def counts(self, count):
+        """Entries in use for each room: as many as there are, up to the room."""
+        return {room: count if room == self.capacity else gate("min", count, scheduler.const(room))
+                for room in sorted(set(self.rooms.values()), reverse=True)}
 
     def translator(self, trace, w, count, given):
-        t = Translator(self.capacity, const(0.0), count, {})
+        t = Translator(trace.rooms, const(0.0), self.counts(count) if count is not None else {}, {})
         t.bind(given, given.values())
         held = [n for n in trace.held if n in self.at]
         t.bind(held, [w[self.at[n]:self.at[n] + self.size(n)] for n in held])
         t.run(trace.parts)
         return t
 
-    def forward(self, w, token, position, count, cache):
-        given, at = dict(zip(self.body.given, (token, position))), 0
-        for n in self.caches:
-            given[n], at = cache[at:at + self.size(n)], at + self.size(n)
-        t = self.translator(self.body, w, count, given)
-        return t.get(self.body.made[:1])[0], Array(at, 1, join([pack(a) for a in t.get(self.after[n] for n in self.caches)]))
+    def forward(self, w, token, position, count, cache, several=None):
+        if self.prompt and several is not None:
+            return cond(several, lambda *a: self.route(self.prompt, *a), lambda *a: self.route(self.body, *a),
+                        w, token, position, count, cache)
+        return self.route(self.body, w, token, position, count, cache)
+
+    def route(self, trace, w, token, position, count, cache):
+        """A trace's caches are found by the order of the first's."""
+        given, at = dict(zip(trace.given, (token, position))), 0
+        for k, n in enumerate(self.caches):
+            given[trace.given[self.body.given.index(n)]], at = cache[at:at + self.size(n)], at + self.size(n)
+        t = self.translator(trace, w, count, given)
+        after = dict(zip(trace.given[2:], trace.made[1:], strict=True))
+        made = [after[trace.given[self.body.given.index(n)]] for n in self.caches]
+        return t.get(trace.made[:1])[0], Array(at, 1, join([pack(a) for a in t.get(made)]))
 
     def scores(self, w, x):
         return self.translator(self.head, w, None, {self.head.given[0]: x}).get(self.head.made)[0]
 
-    def sample(self, w, x, zero, one):
-        """The first token with the largest score. Its bits are then learned, so later steps can depend on them."""
+    def sample(self, w, x, zero, one, temperature=None, noise=None):
+        """The first token with the largest score, or with `temperature` and a row of noise, vLLM's random sample:
+        the first largest softmax(scores / temperature) / noise. Its bits are then learned, so later steps can depend
+        on them."""
         scores = named("scores")(self.scores)(w, x)
-
-        def better(s, score):
-            best, token, here, one = s
-            wins, here = gate("flt", best, score), gate("add", here, one)
-            return (gate("select", wins, score, best), gate("select", wins, here, token), here, one), ()
-        (_, token, _, _), _ = scan(better, (scores[0], zero, zero, one), scores[1:])
+        token = first_largest(scores, zero, one)
+        if temperature is not None:
+            def draw(token, scores, temperature, noise, zero, one):
+                probs = short(zero, scan(lambda t, s: (t, gate("fdiv", s, t)), temperature, scores)[1])
+                return first_largest(scan(lambda q, p: (rotate(q, 1), gate("fdiv", p, q[0])), noise, probs)[1], zero, one)
+            token = cond(gate("flt", temperature, gate("const", param=EPS)), lambda token, *_: token, draw,
+                         token, scores, temperature, noise, zero, one)
         return learn_count(token, (len(scores) - 1).bit_length(), zero)
 
 

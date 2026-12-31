@@ -95,10 +95,11 @@ def Arith.eval : ∀ {n}, Arith n → (Fin n → Val) → Val :=
   | .to32, x => .data ((x 0).n * 65536)
   | .select, x => if x 0 = .flag true then x 1 else x 2
 
-/-- Scheduling follows from known counts and tokens. The model's numbers stay unknown. -/
+/-- Scheduling follows from known counts and tokens, and a number from known numbers, such as a temperature. What
+    the weights reach stays unknown. -/
 def Arith.known {n : Nat} (op : Arith n) (x : Fin n → Option Val) : Option Val :=
   match op with
   | .control g => g.known (fun _ => 0) Op.control x
-  | _ => none
+  | op => if h : ∀ i, (x i).isSome then some (op.eval fun i => (x i).get (h i)) else none
 
 end Verity.Serving

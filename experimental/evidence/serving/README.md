@@ -35,11 +35,20 @@ The recorded run `tiny` is a random Llama small enough to compute in full: two r
 
 ## Any model
 
-[`survey.py`](survey.py) tries every text generation model in vLLM's registry: 125 names, 113 implementations. Each gets a tiny random configuration and serves one short request on the CPU with the kernels above. It is then traced, translated and run in Lean with the scheduler, and its hidden states, scores and tokens are compared with vLLM's bit for bit. 50 names, which are 42 of the implementations, are exact. 7 more are traced only. [`recorded/models.json`](recorded/models.json) has each result, with its size, its advice and what stopped it.
+[`survey.py`](survey.py) tries every text generation model in vLLM's registry: 125 names, 113 implementations. Each gets a tiny random configuration and serves one short request on the CPU with the kernels above. It is then traced, translated and run in Lean with the scheduler, and its hidden states, scores and tokens are compared with vLLM's bit for bit. 65 names, which are 56 of the implementations, are exact. 6 more are traced only. Where a model's published configuration is in [`configs/`](configs/), its settings are kept and its sizes shrunk. If that does not run, the survey tries the class's defaults and keeps the better result. [`recorded/models.json`](recorded/models.json) has each result, with its size, its advice and what stopped it.
 
-- **Compressed attention:** models like DeepSeek-V3 give vLLM's tokens but not its exact numbers. vLLM computes prompts and generated tokens by two routes that round differently, and only the second is traced.
+- **Compressed attention:** vLLM computes a row of several tokens and a row of one by two routes that round differently, as in DeepSeek-V3. Both are traced, and the program picks one by the row's length. vLLM runs this attention inside an operation of its own, which [`fixed_order.py`](fixed_order.py) has to enter separately.
+- **Sliding windows:** each layer's cache holds at most its window. A layer whose window is shorter than the capacity gets its own count of entries in use, so Mistral and Gemma 2 run with windows of 4.
 - **Size:** `from_torch.py` holds one number for every wire of a tensor while it translates, so full-size weights would need a compact form there. HYV3 does not finish in Lean, because its large position table is an input to the run.
 - **Tiny models hide things:** windows longer than the 16 tokens used here, other number formats and real kernels are not tested.
+
+## Random sampling
+
+The recorded run `sampled` is the tiny Llama again, with three requests: one sampling at temperature 1.3 from vLLM's generator, one at 0.8 with its own seed, and one greedy. vLLM draws its noise from PyTorch's generator. Here the noise is an input, one row for each sample, and the program computes each token as vLLM's sampler does: the first largest softmax(scores / temperature) / noise, or the first largest score at a temperature under 1e-5. All 11 tokens match, and so do the hidden numbers and scores. A changed temperature or noise is caught.
+
+- **The generator is not described.** Deriving the noise from a seed means describing PyTorch's generator and its exponential transform, which is left for later.
+- **vLLM on the CPU:** a request with its own seed fails when its prompt is split across steps ("CPU Generator does not use offset"), so the seeded request's prompt fits in one step.
+- **Not yet:** top-k, top-p, min-p, penalties and logit bias.
 
 ## Run it
 

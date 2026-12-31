@@ -25,6 +25,11 @@ SCENARIOS = {
     # Small enough to compute every number of the model in Lean. It runs with the kernels of `fixed_order.py`. The first
     # layer has nothing to add to its input, so a loop needs three.
     "tiny": dict(reqs=[(5, 3, 0), (3, 4, 1)], budget=4, seqs=2, blocks=8, threshold=0, hidden=16, heads=2, positions=16, layers=3, fixed=True),
+    # As tiny, with random sampling: one request drawing from vLLM's generator, one with its own seed, and a greedy one.
+    # (temperature, seed) for each request. vLLM on the CPU fails when a request with a seed has its prompt split
+    # ("CPU Generator does not use offset"), so the seeded one fits in a step.
+    "sampled": dict(reqs=[(5, 4, 0), (3, 4, 1), (4, 3, 1)], budget=4, seqs=2, blocks=8, threshold=0, hidden=16, heads=2, positions=16,
+                    layers=3, fixed=True, sampling=[(1.3, None), (0.8, 7), (0.0, None)]),
 }
 # The CPU attention kernel takes blocks in multiples of 32 and heads of 32 or more.
 POSITIONS, BLOCK = 64, 32
@@ -64,23 +69,28 @@ def main(name, out):
     sc = SCENARIOS[name]
     positions = sc.get("positions", POSITIONS)
     llm = engine(sc)
-    passes = None
+    passes, noise = None, []
     if sc.get("fixed"):
         import fixed_order
         passes, = llm.apply_model(fixed_order.watch)
+        fixed_order.NOISE.clear()  # vLLM samples once while warming up
     trace = StepTrace(request_id=lambda r: r.split("-")[0]).install(llm)
     rng = random.Random(1)
     prompts = [[rng.randrange(3, VOCAB) for _ in range(n)] for n, _, _ in sc["reqs"]]
     outputs, step, k = {}, 0, 0
     while k < len(prompts) or llm.has_unfinished_requests():
         while k < len(prompts) and sc["reqs"][k][2] <= step:
+            temperature, seed = sc["sampling"][k] if "sampling" in sc else (0.0, None)
             llm.add_request(f"r{k}", TokensPrompt(prompt_token_ids=prompts[k]),
-                               SamplingParams(temperature=0.0, max_tokens=sc["reqs"][k][1], detokenize=False,
+                               SamplingParams(temperature=temperature, seed=seed, max_tokens=sc["reqs"][k][1], detokenize=False,
                                               stop_token_ids=[sc.get("eos", EOS)]))
             k += 1
+        drawn = len(fixed_order.NOISE) if sc.get("fixed") else 0
         for o in llm.step():
             if o.finished:
                 outputs[o.request_id.split("-")[0]] = list(o.outputs[0].token_ids)
+        if sc.get("fixed"):
+            noise.append(fixed_order.NOISE[-1] if len(fixed_order.NOISE) > drawn else None)  # None: every row greedy
         step += 1
     sched = trace.sched
     run = {"vllm": vllm.__version__, "torch": torch.__version__, "scenario": name, "trace": trace.records,
@@ -90,6 +100,8 @@ def main(name, out):
            "header_blocks": sched.cache_config.num_gpu_blocks}
     if passes is not None:
         run["made"] = passes
+    if "sampling" in sc:
+        run |= {"random": True, "temperatures": [t for t, _ in sc["sampling"]], "noise": noise}
     json.dump(run, open(out, "w"))
     steps = [r for r in trace.records if r["kind"] == "step"]
     print(name, "steps", len(steps), "tokens", sum(s["T"] for s in steps), "preempted",

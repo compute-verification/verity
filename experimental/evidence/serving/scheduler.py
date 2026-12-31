@@ -26,6 +26,7 @@ class Config:
     blocks: int
     block_size: int
     threshold: int  # the longest prefill chunk, or zero
+    noise: int = 0  # numbers of noise each random sample reads: the vocabulary, or zero for greedy sampling only
 
     @property
     def width(self):
@@ -40,6 +41,18 @@ class Asked:
     length: Wire
     limit: Wire
     stop: Wire
+
+
+@record
+class Drawn:
+    """As `Asked`, for a request that may sample at random. vLLM draws the noise from its generator. Here it is an
+    input: one row per sample, in order."""
+    prompt: Array
+    length: Wire
+    limit: Wire
+    stop: Wire
+    temperature: Wire
+    noise: Array
 
 
 @record
@@ -58,6 +71,7 @@ class Request:
     returning: Wire   # it has had a row before
     tokens: Array     # the next token to compute comes first
     cache: tuple      # as the model lays it out
+    drawn: tuple      # for random sampling: the temperature, and the noise rows yet to be used
 
 
 @record
@@ -133,7 +147,7 @@ class Opaque:
     def __init__(self, c):
         self.width, self.cache = c.width, array(c.layers, array(c.positions))
 
-    def forward(self, w, token, position, count, cache):
+    def forward(self, w, token, position, count, cache, several=None):
         def body(s, entries):
             x, position, count = s
             x, entries = named("layer")(self.layer)(x, position, count, entries)
@@ -163,23 +177,31 @@ class Opaque:
 def program(c, model):
     """The program for these settings. Its inputs are the requests, who has arrived by each step, and any weights."""
     @named("token")
-    def token(r, one, w):
-        """One position of a request through the model."""
+    def token(r, one, w, several):
+        """One position of a request through the model. `several` says whether its row has more than one token."""
         count = gate("add", r.computed, one)
-        x, r.cache = model.forward(w, r.tokens[0], r.computed, count, r.cache)
+        x, r.cache = model.forward(w, r.tokens[0], r.computed, count, r.cache, *((several,) if several != () else ()))
         r.computed, r.tokens = count, rotate(r.tokens, 1)
         return x, r
 
     @named("row")
     def row(pool, r, w):
         """Compute the granted tokens, then sample if they reach the last known one."""
+        # Only a model that computes a row of several tokens by another route asks.
+        several = gate("lt", pool.one, r.todo) if getattr(model, "prompt", None) else ()
+
         def one(s):
-            x, r, one, w = s
-            return *token(r, one, w), one, w
+            x, r, one, w, several = s
+            return *token(r, one, w, several), one, w, several
 
         def sample(s):
             pool, r, x, w = s
-            r.tokens[0] = model.sample(w, x, pool.zero, pool.one)
+            if r.drawn:
+                temperature, noise = r.drawn
+                r.tokens[0] = model.sample(w, x, pool.zero, pool.one, temperature, noise[0])
+                r.drawn = temperature, rotate(noise, 1)
+            else:
+                r.tokens[0] = model.sample(w, x, pool.zero, pool.one)
             r.known = gate("add", r.known, pool.one)
             stopped = learn(gate("eq", r.tokens[0], r.stop))
             ended = gate("lt", pool.zero, gate("add", stopped, gate("eq", r.known, r.limit)))
@@ -190,7 +212,7 @@ def program(c, model):
             pool.freed, pool.left = gate("add", pool.freed, r.held), gate("add", pool.left, pool.one)
             r.done, r.run, r.held = pool.one, pool.zero, pool.zero
             return pool, r
-        x, r, _, w = times(r.todo, c.width, one, (fill(model.hidden, pool.zero), r, pool.one, w))
+        x, r, _, w, _ = times(r.todo, c.width, one, (fill(model.hidden, pool.zero), r, pool.one, w, several))
         return when(gate("eq", r.computed, r.known), sample, (pool, r, x, w))[:2]
 
     # The scheduler.
@@ -424,7 +446,7 @@ def program(c, model):
         def start(zero, a):
             z = [zero] * 5
             return zero, Request(*z, a.length, a.limit, a.stop, *[zero] * 4, a.prompt,
-                                 fill(model.cache, zero))
+                                 fill(model.cache, zero), (a.temperature, a.noise) if c.noise else ())
         _, requests = scan(start, zero, asked)
         rows = fill(array(c.requests, Row(1, 1)), zero)
         (e, _), _ = scan(lambda s, here: ((step(s[0], here, s[1]), s[1]), ()), (Engine(pool, requests, rows), w), arrived)
@@ -434,7 +456,8 @@ def program(c, model):
 
 
 def inputs(c):
-    return array(c.requests, Asked(array(c.positions), 1, 1, 1)), array(c.steps, array(c.requests))
+    asked = Drawn(array(c.positions), 1, 1, 1, 1, array(c.positions, array(c.noise))) if c.noise else Asked(array(c.positions), 1, 1, 1)
+    return array(c.requests, asked), array(c.steps, array(c.requests))
 
 
 def registered(c):

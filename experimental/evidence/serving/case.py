@@ -7,6 +7,7 @@ performed. `compare` holds the unrolled circuit, and its named calls, to (2).
 import contextlib, dataclasses, itertools, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "../../../integrations/program")]
+import numpy as np
 import scheduler
 from verity_program import frontend
 LAKE = os.path.join(HERE, "../../.lake")
@@ -30,8 +31,23 @@ def load(run):
 
 
 def config(run):
-    return scheduler.Config(steps=STEPS, **{k: run[k] for k in (
+    return scheduler.Config(steps=STEPS, noise=run["vocab"] if run.get("random") else 0, **{k: run[k] for k in (
         "requests", "positions", "layers", "budget", "max_running", "blocks", "block_size", "threshold")})
+
+
+def drawn(run):
+    """For each request, its temperature's bits and the noise rows of its samples in order, padded to the capacity.
+    A step whose rows all sample greedily draws no noise."""
+    arrive, steps = load(run)
+    rows = {a["request"]: [] for a in arrive}
+    for s, noise in zip(steps, run["noise"], strict=True):
+        for at, (r, _, _) in enumerate(s["rows"]):
+            if s["emitted"].get(r):
+                rows[r].append(noise[at] if noise else [0] * run["vocab"])
+    blank = [0] * run["vocab"]
+    out = [[int(np.array(t, np.float32).view(np.uint32)), *[x for row in rows[a["request"]] + [blank] * (run["positions"] - len(rows[a["request"]]))
+                                                         for x in row]] for a, t in zip(arrive, run["temperatures"])]
+    return out + [[0] * (1 + run["positions"] * run["vocab"])] * (run["requests"] - len(arrive))
 
 
 def program(run):
@@ -171,13 +187,14 @@ def prepare(run):
     known, limit = lengths(arrive)
     q, l = run["requests"], run["positions"]
     spare = [0] * (q - len(arrive))
-    inputs = [x for p, n, m in zip(run["prompts"] + [[] for _ in spare], known + spare, limit + spare)
-              for x in [*p, *[0] * (l - len(p)), n, m, run["eos"]]]
+    extra = drawn(run) if run.get("random") else [[]] * q
+    inputs = [x for p, n, m, d in zip(run["prompts"] + [[] for _ in spare], known + spare, limit + spare, extra)
+              for x in [*p, *[0] * (l - len(p)), n, m, run["eos"], *d]]
     inputs += [i < len(arrive) and arrive[i]["before_step"] <= t for t in range(STEPS) for i in range(q)]
     # Ask for the last layer of the last token of the last row of the last step.
     rows = steps[-1]["rows"]
     return {**dataclasses.asdict(config(run)), "inputs": inputs,
-            "owners": [i if p < l else None for i in range(q) for p in range(l + 3)],
+            "owners": [i if p < l else None for i in range(q) for p in range(l + 3 + len(extra[i]))],
             # The most tokens each request can generate. A stop position is at most this.
             "limits": [a["sampling"]["max_tokens"] for a in arrive] + spare,
             # The first stop token among each request's outputs, counting from one. Zero is none.

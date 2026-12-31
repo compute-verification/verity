@@ -33,6 +33,7 @@ SMALL = {
     **dict.fromkeys(["linear_key_head_dim", "linear_value_head_dim"], 8),
     **dict.fromkeys(["linear_num_key_heads", "linear_num_value_heads"], 2),
     "index_n_heads": 2, "index_head_dim": 8, "index_topk": 4, "pad_token_id": 0, "bos_token_id": 1, "eos_token_id": 2,
+    "sliding_window": 4,  # shorter than a run, so the window is used
 }
 POSITIONS, PROMPT, NEW = 16, [5, 6, 7, 8, 9], 4
 
@@ -44,6 +45,14 @@ class Loose(fixed_order.InOrder):
     def unknown(self, name, func, args, kwargs):
         Loose.missing.add(name)
         return func(*args, **kwargs)
+
+
+def known(arch):
+    try:
+        kind(arch)
+        return True
+    except LookupError:
+        return False
 
 
 def kind(arch):
@@ -79,6 +88,8 @@ def shrink(d, wanted):
 
 
 PUBLISHED = pathlib.Path(__file__).with_name("configs")
+DEFAULTS = "the class's defaults"  # in `wanted`: start from them, though a published configuration is known
+LEVELS = ["not running", "served", "traced", "exact"]
 
 
 def published(arch):
@@ -102,7 +113,7 @@ def published(arch):
 def configuration(arch, wanted=()):
     """A tiny one. `wanted` names settings vLLM asked for that the class lacks. The class's defaults are the start, or
     the published configuration where `configs/` has one."""
-    if (PUBLISHED / f"{arch}.json").exists():
+    if (PUBLISHED / f"{arch}.json").exists() and DEFAULTS not in wanted:
         cls, d = published(arch)
         c = cls.from_dict(dict(d))
         d = c.to_dict()
@@ -189,17 +200,19 @@ def serve(arch, wanted, note):
         m.forward, m.compute_logits = plain
         traces = model.export(m, POSITIONS)
         with Loose():
-            made = model.replay(m, traces, PROMPT + tokens[:-1])
+            made = model.replay(m, traces, PROMPT + tokens[:-1], POSITIONS, len(PROMPT))
         for name, ours in (("hidden", [h for h, _ in made]), ("scores", [s for _, s in made[len(PROMPT) - 1:]])):
             ours = torch.stack(ours).numpy()
             theirs = np.array([x for p in passes for x in p[name]], np.uint32).view(np.float32).reshape(ours.shape)
             found[f"{name} off"] = float(abs(ours - theirs).max() / abs(theirs).max())
+            found[f"{name} off by token"] = [int((o != t).sum()) for o, t in zip(ours, theirs)]
         if max(found["hidden off"], found["scores off"]) > 1e-4:
             raise ValueError("the trace differs from what vLLM served")
         found["level"] = "traced"
         note(found)
         ours = from_torch.Model(POSITIONS, *traces)
         found["loops"] = [[len(p.copies), len(p.body)] for p in ours.body.parts if isinstance(p, loops.Loop)]
+        found["windows"] = sorted(r for r in set(ours.rooms.values()) if r < POSITIONS)
         if Loose.missing:
             raise NotImplementedError("no stated order for " + ", ".join(sorted(Loose.missing)))
         found.update(compute(arch, recorded(passes, tokens, len(model.attentions(m))), ours))
@@ -228,7 +241,7 @@ def child(arch, wanted, pipe):
 
 def survey(archs, at_once=3, limit=90):
     """Each architecture's result, as it finishes. One thread does all the forking."""
-    waiting, running = [(a, ()) for a in archs], {}
+    waiting, running, first = [(a, ()) for a in archs], {}, {}
     while waiting or running:
         while waiting and len(running) < at_once:
             here, there = mp.Pipe(False)
@@ -256,7 +269,15 @@ def survey(archs, at_once=3, limit=90):
             if lacks and lacks[1] in SMALL and lacks[1] not in wanted:
                 waiting.append((arch, (*wanted, lacks[1])))
                 continue
-            yield arch, r | {"seconds": took}
+            r |= {"seconds": took}
+            if r["level"] != "exact" and DEFAULTS not in wanted and (PUBLISHED / f"{arch}.json").exists() and known(arch):
+                first[arch] = r | {"from": "published configuration"}
+                waiting.append((arch, (DEFAULTS,)))  # and keep the better
+                continue
+            if arch in first:
+                r |= {"from": "class defaults"}
+                r = max(first.pop(arch), r, key=lambda r: LEVELS.index(r["level"]))
+            yield arch, r
 
 
 def main(out, *archs):
@@ -265,10 +286,16 @@ def main(out, *archs):
     from vllm.model_executor.models import registry
     archs = archs or list(registry._TEXT_GENERATION_MODELS)
     found = {}
-    for arch, r in survey(archs):
+    at_once, limit = int(os.environ.get("SURVEY_AT_ONCE", 3)), int(os.environ.get("SURVEY_SECONDS", 90))
+    for arch, r in survey(archs, at_once, limit):
         found[arch] = r
         print(arch, r["seconds"], r["level"], r.get("why", ""), flush=True)
-    json.dump(dict(sorted(found.items())), open(out, "w"), indent=1)
+    write(found, out)
+
+
+def write(found, out):
+    """One model a line, so a change to one is one changed line."""
+    open(out, "w").write("{\n" + ",\n".join(f" {json.dumps(k)}: {json.dumps(v)}" for k, v in sorted(found.items())) + "\n}\n")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 """Translate every circuit that has a recorded AND count, and check it.
 
-The AND count has to be the recorded one. Circuits of at most LIMIT nodes also run in Lean on random inputs, and have to
+The recorded count is of Flock's lowering, which can add ANDs for commitments. So the AND count has to be the recorded one,
+or else the circuit's own count of And gates (`own`). Circuits of at most LIMIT nodes also run in Lean on random inputs, and have to
 give what the library's evaluator gives. Usage: library.py OUT.jsonl [SECONDS]. It continues an unfinished file, and prints
 what is left. Each circuit gets SECONDS (default 60), so a slow one is named, never skipped silently.
 """
@@ -22,7 +23,8 @@ LIMIT, CASES = 150_000, 3
 FORK = mp.get_context("fork")
 sys.path[:0] = [
     str(ROOT / p)
-    for p in (".", "library/circuits", "integrations/program", "tools/verity/circuit_check/src")
+    for p in (".", "library/circuits", "integrations/program", "tools/verity/circuit_check/src",
+              "verity/protocols/proof/flock/prover/python")
 ]
 sys.setrecursionlimit(100_000)
 
@@ -59,6 +61,12 @@ def check(name, recorded):
     data, gates, size = write(family, defs), measure(family, defs)[0], nodes(defs)
     row = dict(ands=gates["and"], gates=gates["and"] + gates["xor"] + gates["not"], nodes=size, bytes=len(data))
     row["count"] = gates["and"] == recorded
+    if not row["count"]:
+        from verity.circuits.boolean import is_boolean
+        from verity.circuits.evaluation.bits import compile as compile_bits
+        from verity.circuits.program import boolean_body
+
+        row["own"] = gates["and"] == compile_bits(fn if is_boolean(fn) else boolean_body(fn)).counts["and"]
     if size > LIMIT:
         return row
     params, result = fn.signature()

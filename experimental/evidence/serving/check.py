@@ -3,6 +3,7 @@
 Build first with `lake build serving`. `recorded/` holds what vLLM did, which is not regenerated here.
 """
 import array, copy, dataclasses, json, os, resource, subprocess, sys
+import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__))
 import case, scheduler
@@ -143,10 +144,29 @@ def tiny(kind):
                             f"its {len(c['advice']) // 6} tokens and its rows: {r['gates']} gates, {r['tests']} tests, {r['advice']} bits of advice")
 
 
+def sampled(kind):
+    """Random sampling: vLLM's noise is an input, and the program computes each token from it."""
+    run = recorded("sampled")
+    c, w = case.with_model(run, weights("sampled")), len(weights("sampled"))
+    each = run["positions"] + 4 + run["positions"] * run["vocab"]  # a request's inputs: prompt, lengths, stop, temperature, noise
+    if kind == "temperature":
+        c["inputs"][w + run["positions"] + 3] = 0  # the first request's, which draws from vLLM's generator: now greedy
+    elif kind == "noise":
+        # The seeded request's first noise row, at the token it drew: large enough that it can no longer win.
+        c["inputs"][w + each + run["positions"] + 4 + run["outputs"][1][0]] = int(np.array(1e30, np.float32).view(np.uint32))
+    (good,), (r,) = compute(f"sampled-{kind}", "sampled", [c])
+    if kind != "real":
+        return not good, f"a changed {kind} is caught"
+    random = sum(t > 0 for t, o in zip(run["temperatures"], run["outputs"]) for _ in o)
+    return good, (f"random sampling: {random} tokens drawn at temperatures {sorted(set(run['temperatures']) - {0.0})}, one request with "
+                  f"its own seed, and {len(c['advice']) // 6 - random} greedy, bit for bit: {r['gates']} gates, {r['advice']} bits of advice")
+
+
 if __name__ == "__main__":
     a = case.prepare(recorded("chunked"))["advice"]
     k = a.rfind("0", 0, len(a) // 2)
-    jobs = [(tiny, k) for k in ("real", "output", "hidden number", "score", "advice", "weight")] + [(positive, n) for n in reversed(RUNS)] + [
+    jobs = [(tiny, k) for k in ("real", "output", "hidden number", "score", "advice", "weight")] + [
+        (sampled, k) for k in ("real", "temperature", "noise")] + [(positive, n) for n in reversed(RUNS)] + [
         (reject, "token budget 7", dict(budget=7)), (reject, "chunk limit 4", dict(threshold=4)),
         (reject, "advice cut", None, a[:-1]), (reject, "advice with one bit flipped", None, a[:k] + "1" + a[k+1:])]
     with ThreadPoolExecutor(4) as pool:

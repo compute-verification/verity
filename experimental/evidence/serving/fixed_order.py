@@ -6,7 +6,7 @@ sum of its two inputs. `InOrder` then runs the few
 operations whose order PyTorch leaves open as float32 loops. `model.py` traces these same functions, and
 `from_torch.py` translates the trace separately, so vLLM's numbers check the program's.
 """
-import ctypes
+import contextlib, ctypes
 import numpy as np
 import torch
 from torch.utils._python_dispatch import TorchDispatchMode
@@ -134,15 +134,22 @@ ORDERED = {
 
 # These move data, or round each entry once.
 EXACT = {f"{name}.{kind}" for kind, names in {
-    "Tensor": "add sub mul div add_ sub_ mul_ div_ slice split clamp",
+    "Tensor": "add sub mul div add_ sub_ mul_ div_ slice split clamp index",
     "default": "embedding index_select _to_copy copy_ copy cat stack split_with_sizes view _unsafe_view alias detach t permute "
                "unsqueeze expand clone zeros_like full_like scalar_tensor repeat bitwise_not gather constant_pad_nd arange "
-               "empty_like empty_permuted full slice_scatter clamp neg _assert_tensor_metadata lift_fresh",
-    "int": "select transpose", "dim": "squeeze", "dims": "squeeze", "self": "where", "value": "scatter scatter_", "Scalar": "eq gt",
+               "empty_like empty_permuted full slice_scatter clamp neg _assert_tensor_metadata lift_fresh flip equal argmax",
+    "int": "select transpose", "dim": "squeeze", "dims": "squeeze", "self": "where", "value": "scatter scatter_", "Scalar": "eq gt remainder", "Tensor_mode": "div",
     "memory_format": "empty", "start_step": "arange"}.items() for name in names.split()} | {
         # vLLM's attention operations call `update` and `forward` below. Attention itself is in order.
         "vllm.unified_kv_cache_update.default", "vllm.unified_attention_with_output.default",
         "vllm.unified_mla_kv_cache_update.default", "vllm.unified_mla_attention_with_output.default"}
+
+
+def ordered():
+    """The stated order, unless it is already in force."""
+    from torch.utils._python_dispatch import _get_current_dispatch_mode_stack
+    on = any(isinstance(m, InOrderBase) for m in _get_current_dispatch_mode_stack())
+    return contextlib.nullcontext() if on else InOrder()
 
 
 class InOrder(TorchDispatchMode):
@@ -185,6 +192,9 @@ class InOrder(TorchDispatchMode):
         if fine.any():
             off = (ours[fine] - theirs[fine]).abs().max() / theirs[fine].abs().max().clamp(min=1e-30)
             cls.apart[name] = max(cls.apart.get(name, 0), float(off))
+
+
+InOrderBase = InOrder
 
 
 def attend(q, keys, values, scale, cap=None, slopes=None):
@@ -232,6 +242,9 @@ def experts(x, w13, w2, bias13, bias2, share, ids, act, isa, shared_already=Fals
     return out
 
 
+NOISE = []  # each random sample's noise rows, one list for each call
+
+
 def install():
     """Call before vLLM builds its model."""
     from vllm import ir
@@ -274,7 +287,7 @@ def install():
                 at = torch.arange(newest, oldest - 1, -1)
                 block = meta.block_table[r][at // size].long()
                 k, v = (h[block, :, at % size].transpose(0, 1) for h in (keys, values))
-                with InOrder():
+                with ordered():
                     output[t] = attend(query[t], k, v, self.scale, self.logits_soft_cap, self.alibi_slopes)
         return output
 
@@ -284,9 +297,50 @@ def install():
         for r, length in enumerate(lengths.tolist()):
             at = torch.arange(length - 1, -1, -1)
             entries = kv_cache[block_table[r][at // size].long(), at % size][None]
-            with InOrder():
+            with ordered():
                 out[r] = attend(query[r], entries, entries[..., :out.shape[-1]], scale)
 
+    def prompt(self, q, k, v, q_starts, kv_starts, causal, return_softmax_lse):
+        """vLLM's route for prompt rows: each token of a row attends to the row's earlier tokens, newest first."""
+        assert causal and not return_softmax_lse and torch.equal(q_starts, kv_starts), "a prompt with cached context"
+        starts, out = q_starts.tolist(), []
+        for start, end in zip(starts, starts[1:]):
+            for t in range(start, end):
+                with ordered():
+                    out.append(attend(q[t], k[start:t + 1].flip(0).transpose(0, 1), v[start:t + 1].flip(0).transpose(0, 1),
+                                      self.scale))
+        return torch.stack(out).view(len(out), q.shape[1], -1)
+
+    from vllm.v1.attention.backends.mla.prefill.cpu_sdpa import CPUSDPAMLAPrefillBackend
+    from vllm.model_executor.layers.attention.mla_attention import MLAAttention
+    CPUSDPAMLAPrefillBackend._ragged_sdpa = prompt
+    vllms = MLAAttention.forward_impl
+
+    def forward_impl(self, *args, **kwargs):
+        """vLLM runs this inside an operation of its own, which the order above does not reach. It has arithmetic of its
+        own around the attention: the latent entries' expansion and the heads' absorbed weights."""
+        if torch.compiler.is_exporting():
+            return vllms(self, *args, **kwargs)
+        with ordered():
+            return vllms(self, *args, **kwargs)
+    MLAAttention.forward_impl = forward_impl
+    from vllm.v1.sample.ops.topk_topp_sampler import TopKTopPSampler
+
+    def sample_at_random(self, logits, generators, k, p):
+        """vLLM's `forward_cpu`, with the softmax in the stated order. The noise is drawn as vLLM draws it, and kept."""
+        assert k is None and p is None, "top-k or top-p"
+        assert self.logprobs_mode == "raw_logprobs" and not self.use_fp64_gumbel
+        with ordered():
+            probs = logits.softmax(dim=-1, dtype=torch.float32)
+        q = torch.empty_like(probs)
+        q.exponential_()
+        for i, generator in generators.items():
+            q[i].exponential_(generator=generator)
+        NOISE.append(q.numpy().view(np.uint32).tolist())
+        with ordered():
+            return probs.div(q).argmax(dim=-1).view(-1), None
+    TopKTopPSampler.forward_cpu = sample_at_random
+    TopKTopPSampler.forward = sample_at_random
     torch.cpu._is_amx_tile_supported = lambda: False  # vLLM's plain kernels, not Intel's matrix unit
     utils.dispatch_cpu_unquantized_gemm = linear
     cpu_moe.cpu_fused_moe = experts
@@ -314,7 +368,7 @@ def watch(model):
             if name == "hidden":
                 passes.append({"hidden": [], "scores": [], "experts": []})
             CHOSEN.clear()
-            with InOrder():
+            with ordered():
                 out = f(*args, **kwargs)
             passes[-1]["experts"] += CHOSEN
             passes[-1][name] += kept(out)
