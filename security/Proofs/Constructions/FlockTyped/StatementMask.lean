@@ -13,12 +13,6 @@ open Verity Verity.Security
 variable {D : CircuitDescription RowOp} {blindBits width : ℕ} {commit : Commitment (Bits blindBits) width}
   (C : CommitmentCircuit commit) (s : DecidedStatement D commit)
 
-theorem locate_past : ∀ (l : List ℕ) (x : ℕ), l.sum ≤ x → locate l x = none
-  | [], _, _ => rfl
-  | n :: ns, x, h => by
-    rw [List.sum_cons] at h
-    rw [locate, ite_eq_right (by omega), locate_past ns _ (by omega)]; rfl
-
 theorem maskSlot_has (c : ℕ) : (maskSlot C s).has c = true ↔
     (maskSlot C s).start ≤ c ∧ c < (maskSlot C s).start + 2 ^ maskLog := by
   rw [MaskSlot.has, Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff]; rfl
@@ -30,7 +24,7 @@ theorem place_mask {c : ℕ} (h : (maskSlot C s).has c = true) : place C s (port
   unfold portsAt at columns
   unfold place
   rw [ite_eq_right (by omega), ite_eq_right (by omega), dite_eq_right (by omega),
-    locate_past _ _ (by unfold portsAt; omega)]
+    List.locate_eq_none_iff.mpr (show (portSizes C s).sum ≤ c - portsAt s by unfold portsAt; omega)]
   exact ite_eq_left h
 
 theorem gateRow_reads {i : ℕ} (g : Gate RowOp i) (self : ℕ) (column : Fin i → ℕ) (start : ℕ) (pos : 0 < start)

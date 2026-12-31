@@ -26,23 +26,6 @@ theorem le_logUp (n : ℕ) : n ≤ 2 ^ logUp n := by
 theorem width_le : width ≤ 2 ^ digestLog width :=
   (le_logUp width).trans (Nat.pow_le_pow_right (by norm_num) (le_max_right _ _))
 
-theorem locate_start : ∀ (l : List ℕ) (p j : ℕ) (hp : p < l.length), j < l[p] → locate l ((l.take p).sum + j) = some (p, j)
-  | n :: ns, 0, j, _, hj => by simpa [locate] using hj
-  | n :: ns, p + 1, j, hp, hj => by
-    have := locate_start ns p j (by simpa using hp) (by simpa using hj)
-    simp [locate, show n + (ns.take p).sum + j - n = (ns.take p).sum + j by omega, this]
-    omega
-
-theorem locate_some : ∀ (l : List ℕ) (x p j : ℕ), locate l x = some (p, j) → x = (l.take p).sum + j
-  | n :: ns, x, p, j, h => by
-    unfold locate at h
-    split at h
-    · simp only [Option.some.injEq, Prod.mk.injEq] at h; simp [← h.1, h.2]
-    · simp only [Option.map_eq_some_iff, Prod.mk.injEq, Prod.exists] at h
-      obtain ⟨q, i, found, rfl, rfl⟩ := h
-      have := locate_some ns _ _ _ found
-      simp; omega
-
 /-! ## Each part's columns -/
 
 theorem gatesAt_pos : 0 < gatesAt s := Nat.mul_pos (Nat.two_pow_pos _) (Nat.succ_pos _)
@@ -98,7 +81,8 @@ theorem place_own (p : Fin s.ports.length) (g : (portCircuit C s p).Gate) (own :
     place C s (portSizes C s) (portColumn s (portSizes C s) p g) = .own p g := by
   have := gatesAt_pos s
   have size := portSizes_get C s p
-  have found := locate_start (portSizes C s) p (g - (s.ports.get p).1.gates.length) (by simp [portSizes])
+  have found := List.locate_of_getElem? (j := g - (s.ports.get p).1.gates.length)
+    (List.getElem?_eq_getElem (show p.val < (portSizes C s).length by simp [portSizes]))
     (by rw [size]; have := g.isLt; omega)
   unfold place portColumn portsAt
   rw [dite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), dite_eq_right (by omega),
@@ -169,7 +153,7 @@ theorem of_place_own {sizes : List ℕ} {c : ℕ} {p : Fin s.ports.length} {g : 
     · next q j found _ _ =>
       obtain ⟨rfl, same⟩ := Place.own.inj h
       obtain rfl := eq_of_heq same
-      have := locate_some _ _ _ _ found
+      have := (List.locate_eq_some_iff.mp found).2
       refine ⟨Nat.le_add_right _ _, ?_⟩
       simp only [portColumn, portsAt] at this ⊢
       rw [dite_eq_right (by omega)]

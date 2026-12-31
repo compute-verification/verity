@@ -15,8 +15,6 @@ PROOFS = ROOT.parent / "security/Proofs"
 TWICE = {
     "RowOp Verity.Flock.Argument.Op": "the old Flock library imports the deployed verifier and "
         "is parked at the hand-over; this row goes with it",
-    "locate place": "same function in another construction; to move "
-        "into constructions/Common after the port to the new shared head",
 }
 # The same for a copy of a deployed declaration, read under `--deployed`.
 MATHLIB = "ours is built without Mathlib, which the deployed file imports"
@@ -35,7 +33,6 @@ DEPLOYED = {
     "Verity.Flock.Argument.Verifier.check_ok": MATHLIB,
     "Verity.Rows.length512": "the programs that read a row are built without the proofs",
     "Verity.Constructions.PoUB.get!_modify": HEAVY + "Flock's proofs",
-    "Verity.Constructions.PearlPlus.Refines.locate": HEAVY + "Flock's recursion",
     "FlockArgument.tableOut": HEAVY + "a hundred modules of Flock's proofs",
     "FlockArgument.Direct.view": HEAVY + "`Replay/LigeritoModel.lean`, nine hundred modules, below every file of ours",
     "FlockArgument.Direct.Keeps.bind": OTHERS + "`Keeps`",
