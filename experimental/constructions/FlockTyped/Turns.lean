@@ -25,6 +25,8 @@ structure Format (X : Type) where
   write : X → Message
   read : Message → Option (X × Message)
 
+def Codec.bit : Codec Bool := ⟨fun b => [b], List.head?⟩
+
 namespace Format
 variable {X Y : Type}
 
@@ -38,7 +40,13 @@ def codec (f : Format X) : Codec X where
 /-- A value of a fixed width, by its codec. -/
 def fixed (c : Codec X) (width : Nat) : Format X where
   write := c.encode
-  read m := if width ≤ m.length then (c.decode (m.take width)).map (·, m.drop width) else none
+  read m := (Frame.splitField width m).bind fun (bits, rest) => (c.decode bits).map (·, rest)
+
+theorem fixed_read (c : Codec X) (width : Nat) (m : Message) :
+    (fixed c width).read m =
+      if width ≤ m.length then (c.decode (m.take width)).map (·, m.drop width) else none := by
+  simp only [fixed, Frame.splitField_eq]
+  split <;> rfl
 
 /-- Inspect only the prefix being decoded. Recounting the remainder for
 every field makes a message with many fixed fields quadratic to read. -/
@@ -53,7 +61,7 @@ def readFixed (c : Codec X) (width : Nat) : Format X where
   unfold fixed readFixed
   congr 1
   funext m
-  simp only [List.splitAt_eq, List.length_take]
+  simp only [Frame.splitField_eq, List.splitAt_eq, List.length_take]
   split <;> split <;> first | rfl | omega
 
 def pair (f : Format X) (g : Format Y) : Format (X × Y) where
@@ -149,7 +157,7 @@ def list (f : Format X) : Format (List X) where
   write xs := List.replicate xs.length true ++ false :: (xs.map f.write).flatten
   read m := (Frame.read m).bind fun (n, m) => readCount f n m
 
-def bit : Format Bool := ⟨fun b => [b], fun | b :: m => some (b, m) | [] => none⟩
+def bit : Format Bool := fixed Codec.bit 1
 
 def word : Format Word := vector bit 128
 

@@ -26,7 +26,7 @@ include long back
 theorem reads_number (e : E) :
     Reads (Draws.next (Format.number coin numberBits)) ((Format.number coin numberBits).write e) e :=
   fun rest => by
-    simp [Draws.next, Format.number, Format.fixed, long, back, StateT.run, List.take_left' (long e),
+    simp [Draws.next, Format.number, Format.fixed, Frame.splitField_eq, long, back, StateT.run, List.take_left' (long e),
       List.drop_left' (long e)]
 
 omit long back in
@@ -95,7 +95,8 @@ theorem reads_list (f : Format X) (each : ∀ x, Reads (Draws.next f) (f.write x
   simp only [Format.list, Format.frame_read, List.append_assoc, List.cons_append, readLength_replicate, Option.bind_some]
   exact c
 
-theorem reads_bit (b : Bool) : Reads (Draws.next Format.bit) (Format.bit.write b) b := fun _ => rfl
+theorem reads_bit (b : Bool) : Reads (Draws.next Format.bit) (Format.bit.write b) b :=
+  reads_number Codec.bit 1 (fun _ => rfl) (fun _ => rfl) b
 
 theorem reads_word (w : Word) : Reads (Draws.next Format.word) (Format.word.write w) w :=
   reads_next_vector _ reads_bit 128 w

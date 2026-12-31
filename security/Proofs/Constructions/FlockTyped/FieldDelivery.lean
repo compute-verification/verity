@@ -121,7 +121,7 @@ theorem unpack_pack (c : Codec E) (bits : Nat) (pos : 0 < bits)
       · rw [List.length_append,width,ih.1,List.length_cons,Nat.succ_mul,Nat.add_comm]
       · have one : (Format.fixed c bits).read (c.encode x ++ pack c xs) =
             some (x,pack c xs) := by
-          simp only [Format.fixed,ite_eq_left (show bits ≤ (c.encode x ++ pack c xs).length by
+          simp only [Format.fixed_read,ite_eq_left (show bits ≤ (c.encode x ++ pack c xs).length by
             rw [List.length_append,width]; omega),List.take_left' (width x),List.drop_left' (width x),back]
           rfl
         simp only [List.length_cons,Format.readCount,one,Option.bind_some,ih.2]

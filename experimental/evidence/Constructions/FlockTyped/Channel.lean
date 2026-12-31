@@ -33,48 +33,57 @@ private def checkPhase {R C : Type} (name : String) (phase : Phase R C) (c : C) 
   IO.println s!"{name} {wire.1.length} deliveries, {ms.length} stops and {ms.length} malformed replies"
 
 
+private def runFrame {I O : Circuit.Shape} (p : Circuit.Program Circuit.BoolGate I O)
+    (x : I.Pos → Bool) (branches : Nat) : IO (Nat × (O.Pos → Bool)) := do
+  let some q := Circuit.Program.deserialize p.serialize (Op := Circuit.BoolGate) (I := I) (O := O)
+    | throw (.userError "frame decode")
+  let ports := List.ofFn O.order.name
+  let some t := q.execute Circuit.BoolGate.eval ports x | throw (.userError "frame execution")
+  let some bits := t.advice? | throw (.userError "frame advice")
+  let some ⟨d,_⟩ := q.unroll ports bits | throw (.userError "frame unroll")
+  unless bits.length == branches && d.size == t.circuit.size && d.calls == t.circuit.calls do
+    throw (.userError "frame trace")
+  if h : O.order.size = t.circuit.outputCount then
+    return (d.size, fun j => t.trace (t.circuit.output (Fin.cast h (O.order.index j))))
+  else throw (.userError "frame output width")
+
 private def checkHeader (xs : List Bool) (missing : Bool) (expected : List Bool) : IO Unit := do
-  let some p := Verity.Circuit.Program.deserialize (Frame.header xs.length).serialize
-      (Op := Verity.Circuit.BoolGate)
-      (I := Verity.Circuit.Shape.batch xs.length (.axis 1) (.axis 1)) (O := Verity.Circuit.Shape.batch xs.length (.axis 1) (.axis 1))
-    | throw (.userError "header decode")
-  let ports : List (Fin 1 ⊕ (Fin xs.length × Fin 1)) :=
-    .inl 0 :: List.ofFn fun i => .inr (i,0)
-  let some run := p.execute Verity.Circuit.BoolGate.eval ports
-      (Sum.elim (fun _ => true) fun (i,_) => xs.get i)
-    | throw (.userError "header execution")
-  let some ⟨d,_⟩ := p.unroll ports [] | throw (.userError "header unrolling")
-  let out := run.trace ∘ run.circuit.output
-  unless d.size == 2 * xs.length + 1 && d.size == run.circuit.size &&
-      List.ofFn out == missing :: expected do
+  let (size, out) ← runFrame (Frame.header xs.length) (Frame.wires xs) 0
+  unless size == 2 * xs.length + 1 && out (.inl 0) == missing &&
+      (List.ofFn fun i => out (.inr (i,0))) == expected do
     throw (.userError "header result")
 
 private def checkPrefix (xs : List Bool) : IO Unit := do
   let n := xs.length
   let k := n.log2 + 1
-  let O := Verity.Circuit.Shape.sum (.axis 1) (Frame.result n k)
-  let some p := Verity.Circuit.Program.deserialize (Frame.parse n).serialize
-      (Op := Verity.Circuit.BoolGate) (I := Frame.stream n) (O := O)
-    | throw (.userError "prefix decode")
-  let ports := List.ofFn O.order.name
-  let some t := p.execute Verity.Circuit.BoolGate.eval ports (Frame.wires xs)
-    | throw (.userError "prefix execution")
-  let some bits := t.advice? | throw (.userError "prefix advice")
-  let some ⟨d,_⟩ := p.unroll ports bits | throw (.userError "prefix unroll")
-  unless bits.length == k && d.size == t.circuit.size && d.calls == t.circuit.calls do
-    throw (.userError "prefix trace")
-  if h : O.order.size = t.circuit.outputCount then
-    let out := fun j => t.trace (t.circuit.output (Fin.cast h (O.order.index j)))
-    let missing := out (.inl 0)
-    match Format.readLengthTR xs with
-    | none => unless missing do throw (.userError "missing delimiter")
-    | some (c,m) =>
-      let (value,data) := Frame.unpack n k (out ∘ Sum.inr)
-      unless !missing && value == c && List.ofFn data == m ++ List.replicate (c+1) false do
-        throw (.userError "length or suffix")
-  else throw (.userError "prefix output width")
+  let (_, out) ← runFrame (Frame.parse n) (Frame.wires xs) k
+  let missing := out (.inl 0)
+  match Format.readLengthTR xs with
+  | none => unless missing do throw (.userError "missing delimiter")
+  | some (c,m) =>
+    let (value,data) := Frame.unpack n k (out ∘ Sum.inr)
+    unless !missing && value == c && List.ofFn data == m ++ List.replicate (c+1) false do
+      throw (.userError "length or suffix")
+
+private def checkField (xs : Message) (padding w : Nat) : IO Unit := do
+  let n := xs.length + padding
+  let (_, out) ← runFrame (Frame.field n w) (Frame.input n xs.length xs) 0
+  let expected := if w ≤ xs.length then some (xs.splitAt w) else none
+  unless Frame.unpackField (n := n) w out == expected do
+    throw (.userError s!"field {w}, length {xs.length}, padding {padding}")
+  if w ≤ xs.length then
+    let (_, next) ← runFrame (Frame.field n 1) (out ∘ Sum.inr ∘ Sum.inr) 0
+    let tail := xs.drop w
+    let wanted := if tail.isEmpty then none else some (tail.splitAt 1)
+    unless Frame.unpackField (n := n) 1 next == wanted do
+      throw (.userError "field consumed padding")
 
 private def checkFrames : IO Unit := do
+  for w in [0,1,2,7,8,128,512] do
+    checkField [] 0 w
+    checkField (List.replicate (w-1) false) 4 w
+    checkField (List.replicate w false) 4 w
+    checkField (List.replicate w true ++ [false,true,false]) 4 w
   for n in [0,1,2,3,4,7,8,15,16,31,32] do
     let ones := List.replicate n true
     checkPrefix ones
@@ -92,8 +101,7 @@ private def checkFrames : IO Unit := do
     throw (.userError "nested remainder")
   for bits in [[true,false], [true,false,true], [true,false,true,false]] do
     unless (nested.read bits).isNone do throw (.userError "truncated nested list")
-  let codec : Codec Bool := ⟨fun b => [b], fun m => m.head?⟩
-  let read := (Format.list (.fixed codec 1)).codec.decode
+  let read := (Format.list Format.bit).codec.decode
   unless read [true,true,false,false,true] == some [false,true] && read [false] == some [] do
     throw (.userError "valid list")
   for bits in [[], [true], [true,false], [false,true], [true,true,true,false,true]] do

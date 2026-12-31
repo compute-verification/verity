@@ -791,7 +791,9 @@ its cache of deserialized programs and deployed proof files have separate
 interfaces. The scalar τ commitment uses the same HM96 circuit with one padded SHA block.
 Every list, including nested lists, uses the same [Boolean circuit](FlockTyped/Frame.lean)
 to decode its unary length, detect missing delimiters and align the remaining
-message. Trimming padding, consuming fields and framing bytes still run in Lean.
+message. Fixed-width reads use a circuit that shifts the data and its delivery
+mask together. Lean still coordinates nested reads, interprets field values
+and handles byte framing.
 See the [security guarantees and assumptions](FlockTyped/INTERFACE.md#what-the-verifier-guarantees)
 for the live interface.
 

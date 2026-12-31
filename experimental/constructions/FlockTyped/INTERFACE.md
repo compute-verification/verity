@@ -174,10 +174,25 @@ are data. The other three are padding. The branch choices reveal the count,
 which the verifier can already read from the delivered message.
 
 `Frame.locate_eq` proves the binary count and shifted suffix together.
-[The reader](Turns.lean) interprets the output bits, trims padding and reads
-the indicated fields in Lean. `Format.frame_read` proves equality with the
-reference reader on every input. The native implementation stops at the
-first zero by `Format.readLength_eq`, avoiding a scan of later fields.
+[The reader](Turns.lean) interprets the count and trims the padded suffix.
+`Format.frame_read` proves equality with the reference reader on every
+input. The native implementation stops at the first zero by
+`Format.readLength_eq`, avoiding a scan of later fields.
+
+For each fixed-width field, including single bits, the verifier supplies
+a zero wire, a mask marking the delivered positions and the data. The
+mask comes from the message length. The prover cannot set it separately.
+`Frame.field` checks the last required position and advances the mask and
+data together. Width zero always succeeds without consuming anything.
+The output buffer can feed the next read directly. For example, a 127-bit
+message in a 128-bit buffer fails a 128-bit read even if the last wire is
+zero. A delivered 128-bit all-zero field passes this length check.
+
+`Frame.field_eq` proves the complete output buffer for any capacity that
+fits the message. `Format.fixed_read` also accounts for rejection by the
+field codec. Native execution uses a single list split by `Format.fixed_eq`.
+The orchestration of nested reads, conversion to lists and interpretation
+of field values still happen in Lean.
 
 [Security at this interface](../../../security/Proofs/Constructions/FlockTyped/Live.lean)
 uses the same statement relation, challenges and messages as the mathematical

@@ -34,7 +34,7 @@ theorem Stable.map {r : Message → Option (X × Message)} (h : Stable r) (f : X
 
 theorem stable_fixed (c : Codec X) (w : Nat) : Stable (fixed c w).read := by
   intro m x rest ok tail
-  simp only [fixed] at ok ⊢
+  simp only [fixed_read] at ok ⊢
   split at ok
   · rename_i le
     obtain ⟨_,hx,e⟩ := Option.map_eq_some_iff.mp ok
@@ -91,10 +91,7 @@ theorem stable_list {f : Format X} (h : Stable f.read) : Stable f.list.read := b
   simp only [Format.list, frame_read]
   exact stable_length.bind (s := readCount f) (stable_count h)
 
-theorem stable_bit : Stable bit.read := by
-  rintro (_ | ⟨b,m⟩) x t h tail
-  · contradiction
-  · cases h; rfl
+theorem stable_bit : Stable bit.read := stable_fixed Codec.bit 1
 
 end Constructions.FlockTyped.Format
 

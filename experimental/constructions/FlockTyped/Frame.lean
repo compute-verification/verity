@@ -276,4 +276,96 @@ theorem read_more (m : Message) :
   simp only [read_eq, marks_cons, Bool.true_and, List.count_cons_self, List.drop_succ_cons]
   split <;> rfl
 
+/-! For field reads the mask marks the delivered bits. The same shift
+advances both data and mask, so padding can never extend the message. -/
+
+abbrev fieldOutput (n w : Nat) := (Bit).sum ((axis w).sum (buffer n))
+
+def field (n w : Nat) : Program BoolGate (buffer n) (fieldOutput n w) :=
+  let parts (w : Nat) := (Wiring.ofFn (I := buffer n) (O := axis w) fun i => source raw i.val).append (shift n w)
+  match w with
+  | 0 => .ret (.append (.ofFn fun _ => .inl 0) (parts 0))
+  | k+1 => .let (.prim BoolGate.not) (.ofFn fun _ => source flag k)
+      (.ret (.append (.right _ (.id _)) (.left _ (parts (k+1)))))
+
+/-- Exact result on any message that fits in the buffer, including a
+truncated field. On failure the caller must ignore the data wires. -/
+theorem field_eq (w : Nat) (m : Message) (fit : m.length ≤ n) :
+    (field n w).run @BoolGate.eval id (input n m.length m) =
+      Sum.elim (fun _ => decide (m.length < w))
+        (Sum.elim (padded w m) (input n (m.drop w).length (m.drop w))) := by
+  have bits : Program.feed (Wiring.ofFn (I := buffer n) (O := axis w)
+      fun i => source raw i.val) (input n m.length m) = padded w m := by
+    funext i
+    unfold Program.feed
+    erw [Function.comp_apply, Wiring.get_ofFn]
+    exact raw_eq _ _ fit _
+  cases w with
+  | zero =>
+    erw [field, Program.run_ret, Program.inputs_pair, Program.inputs_pair, bits, shift_eq _ _ _ fit fit]
+    simp only [List.length_drop, Nat.sub_zero]
+    congr 1
+    funext i
+    unfold Program.feed
+    erw [Function.comp_apply, Wiring.get_ofFn]
+    rfl
+  | succ k =>
+    erw [field, Program.run_let, Program.run_ret, Program.inputs_pair, Program.inputs_left,
+      Program.inputs_right, Program.inputs_id, Program.run_prim, Program.inputs_pair, bits,
+      shift_eq _ _ _ fit fit, List.length_drop]
+    congr 1
+    funext i
+    simp only [BoolGate.eval, Program.feed, Function.comp_apply]
+    erw [Wiring.get_ofFn, flag_eq _ _ fit]
+    by_cases h : k < m.length
+    · simp [h, Nat.not_lt.mpr h]
+    · simp [h, Nat.lt_succ_of_le (Nat.le_of_not_gt h)]
+
+def unpackField (w : Nat) (out : (fieldOutput n w).Pos → Bool) : Option (Message × Message) :=
+  if out (.inl 0) then none else
+    let rest := out ∘ Sum.inr ∘ Sum.inr
+    some (List.ofFn (out ∘ Sum.inr ∘ Sum.inl),
+      (List.finRange n).filterMap fun i => if rest (flag i) then some (rest (raw i)) else none)
+
+private theorem unpad (m : Message) (fit : m.length ≤ n) :
+    ((List.finRange n).filterMap fun i =>
+      if input n m.length m (flag i) then some (input n m.length m (raw i)) else none) = m := by
+  induction n generalizing m with
+  | zero =>
+    have : m = [] := List.eq_nil_of_length_eq_zero (by omega)
+    simp [this]
+  | succ n ih =>
+    cases m with
+    | nil => simp [input, flag]
+    | cons b m =>
+      rw [List.finRange_succ, List.filterMap_cons, List.filterMap_map]
+      simp only [input, flag, raw, Sum.elim_inl, Sum.elim_inr, padded, List.length_cons,
+        decide_eq_true_eq, Nat.zero_lt_succ, ↓reduceIte, List.getElem?_cons_zero, Option.getD_some,
+        Fin.val_zero, Fin.val_succ, Nat.succ_lt_succ_iff, List.getElem?_cons_succ, Function.comp_def]
+      have ht := ih m (by simp at fit; exact fit)
+      simp only [input, flag, raw, Sum.elim_inl, Sum.elim_inr, padded, decide_eq_true_eq] at ht
+      exact congrArg (List.cons b) ht
+
+def splitField (w : Nat) (m : Message) :=
+  unpackField (n := m.length) w ((field m.length w).run @BoolGate.eval id (input m.length m.length m))
+
+theorem unpackField_eq (w : Nat) (m : Message) (fit : m.length ≤ n) :
+    unpackField (n := n) w ((field n w).run @BoolGate.eval id (input n m.length m)) =
+      if w ≤ m.length then some (m.take w, m.drop w) else none := by
+  rw [field_eq _ _ fit]
+  by_cases h : w ≤ m.length
+  · have e : List.ofFn (padded w m) = m.take w := by
+      apply List.ext_getElem
+      · simp [Nat.min_eq_left h]
+      · intro i hi _
+        simp at hi
+        simp [padded, Nat.lt_of_lt_of_le hi h]
+    simp only [unpackField, Sum.elim_inl, decide_eq_true_eq, Nat.not_lt.mpr h, ↓reduceIte, h]
+    erw [e, unpad (n := n) (m.drop w) (by simp; omega)]
+  · simp [unpackField, h, Nat.lt_of_not_ge h]
+
+theorem splitField_eq (w : Nat) (m : Message) :
+    splitField w m = if w ≤ m.length then some (m.take w, m.drop w) else none :=
+  unpackField_eq w m (Nat.le_refl _)
+
 end Constructions.FlockTyped.Frame
