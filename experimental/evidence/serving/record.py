@@ -1,0 +1,79 @@
+"""Serve a tiny random Llama with vLLM on the CPU and record what its scheduler decided.
+
+Usage: record.py SCENARIO OUT.json, with vLLM built for the CPU. The recorder is `StepTrace`, which this tree's
+adapter no longer has. VERITY_WITH_STEP_TRACE names a checkout that does. README.md gives the commit.
+"""
+import json, os, sys, tempfile
+
+os.environ.update(VLLM_ENABLE_V1_MULTIPROCESSING="0", VLLM_CPU_KVCACHE_SPACE="1", VLLM_CPU_OMP_THREADS_BIND="nobind",
+                  HF_HUB_OFFLINE="1", VLLM_USAGE_STATS_ENABLED="0", VLLM_NO_USAGE_STATS="1", PYTHONHASHSEED="0",
+                  CUDA_VISIBLE_DEVICES="", VLLM_LOGGING_LEVEL="WARNING")
+import random
+import torch
+from transformers import LlamaConfig, LlamaForCausalLM
+
+VOCAB, LAYERS, EOS = 64, 2, 2
+SCENARIOS = {
+    # prompts as (length, max_tokens, arrives before engine step)
+    "batching": dict(reqs=[(5, 6, 0), (9, 4, 0), (3, 8, 2), (7, 5, 3)], budget=64, seqs=4, blocks=64, threshold=0),
+    # As batching, stopping on a token this model is known to produce.
+    "stops": dict(reqs=[(5, 6, 0), (9, 4, 0), (3, 8, 2), (7, 5, 3)], budget=64, seqs=4, blocks=64, threshold=0, eos=40),
+    "chunked": dict(reqs=[(17, 4, 0), (4, 9, 0), (12, 3, 1), (6, 5, 4)], budget=8, seqs=4, blocks=64, threshold=0),
+    "capped": dict(reqs=[(6, 5, 0), (8, 7, 0), (5, 4, 0), (4, 6, 1), (7, 3, 2)], budget=16, seqs=2, blocks=64, threshold=6),
+    "preempt": dict(reqs=[(28, 12, 0), (30, 12, 0), (25, 14, 0), (20, 16, 1)], budget=128, seqs=4, blocks=4, threshold=0),
+}
+# The CPU attention kernel takes blocks in multiples of 32 and heads of 32 or more.
+POSITIONS, BLOCK = 64, 32
+
+
+def model(path):
+    torch.manual_seed(0)
+    cfg = LlamaConfig(vocab_size=VOCAB, hidden_size=64, intermediate_size=64, num_hidden_layers=LAYERS,
+                      num_attention_heads=2, num_key_value_heads=1, max_position_embeddings=POSITIONS,
+                      bos_token_id=1, eos_token_id=EOS, pad_token_id=0, tie_word_embeddings=False, initializer_range=0.5)
+    LlamaForCausalLM(cfg).to(torch.float32).save_pretrained(path)
+
+
+def main(name, out):
+    root = os.environ["VERITY_WITH_STEP_TRACE"]
+    sys.path[:0] = [os.path.join(root, "adapters/vllm"), root]
+    from verity_vllm.engine.step_trace import StepTrace
+    import vllm
+    from vllm import EngineArgs, LLMEngine, SamplingParams
+    from vllm.inputs import TokensPrompt
+    sc = SCENARIOS[name]
+    with tempfile.TemporaryDirectory() as d:
+        model(d)
+        engine = LLMEngine.from_engine_args(EngineArgs(
+            model=d, skip_tokenizer_init=True, dtype="float32", max_model_len=POSITIONS, block_size=BLOCK,
+            max_num_batched_tokens=sc["budget"], max_num_seqs=sc["seqs"], long_prefill_token_threshold=sc["threshold"],
+            enable_prefix_caching=False, enable_chunked_prefill=True, async_scheduling=False, enforce_eager=True,
+            # vLLM keeps one block back as the null block.
+            num_gpu_blocks_override=sc["blocks"] + 1, seed=0, disable_log_stats=True))
+        trace = StepTrace(request_id=lambda r: r.split("-")[0]).install(engine)
+        rng = random.Random(1)
+        prompts = [[rng.randrange(3, VOCAB) for _ in range(n)] for n, _, _ in sc["reqs"]]
+        outputs, step, k = {}, 0, 0
+        while k < len(prompts) or engine.has_unfinished_requests():
+            while k < len(prompts) and sc["reqs"][k][2] <= step:
+                engine.add_request(f"r{k}", TokensPrompt(prompt_token_ids=prompts[k]),
+                                   SamplingParams(temperature=0.0, max_tokens=sc["reqs"][k][1], detokenize=False,
+                                                  stop_token_ids=[sc.get("eos", EOS)]))
+                k += 1
+            for o in engine.step():
+                if o.finished:
+                    outputs[o.request_id.split("-")[0]] = list(o.outputs[0].token_ids)
+            step += 1
+        sched = trace.sched
+        run = {"vllm": vllm.__version__, "torch": torch.__version__, "scenario": name, "trace": trace.records,
+               "requests": len(prompts), "positions": POSITIONS, "layers": LAYERS, "budget": sc["budget"],
+               "max_running": sc["seqs"], "blocks": sc["blocks"], "block_size": BLOCK, "threshold": sc["threshold"],
+               "prompts": prompts, "outputs": [outputs[f"r{i}"] for i in range(len(prompts))], "eos": sc.get("eos", EOS),
+               "header_blocks": sched.cache_config.num_gpu_blocks}
+        json.dump(run, open(out, "w"))
+        steps = [r for r in trace.records if r["kind"] == "step"]
+        print(name, "steps", len(steps), "tokens", sum(s["T"] for s in steps), "preempted",
+              sum(len(s["preempted"]) for s in steps), "outputs", run["outputs"], "pool", run["header_blocks"])
+
+
+main(*sys.argv[1:])

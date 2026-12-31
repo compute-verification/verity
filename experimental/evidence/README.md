@@ -140,6 +140,10 @@ In the example, `sameOutput` proves agreement when both checks open the same res
 
 The optional checks below also use the full Verity checkout. Run them from its `experimental/` directory.
 
+## vLLM's scheduler as one program
+
+[One program](serving/README.md) computes vLLM's schedule and token loop. Its unrolled circuit is compared with five recorded CPU runs. This needs no other part of the checkout. Run `bash evidence/serving/run.sh`.
+
 ## vLLM replay on CPU
 
 From `experimental/`, with Lean 4.34.0 and the repository's Python test
