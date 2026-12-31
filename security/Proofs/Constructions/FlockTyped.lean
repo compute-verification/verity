@@ -6,6 +6,7 @@ public import Proofs.Constructions.FlockTyped.Algebra.EqualityWeights
 public import Proofs.Constructions.FlockTyped.Counts.Draws
 public import Proofs.Constructions.FlockTyped.Counts.Rounds
 public import Proofs.Constructions.FlockTyped.Counts.Vanishing
+public import Proofs.Constructions.FlockTyped.Counts.Plane
 public import Proofs.Constructions.FlockTyped.Counts.Wides
 public import Proofs.Constructions.FlockTyped.TableRoundsLaw
 public import Proofs.Constructions.FlockTyped.LincheckLaw
@@ -98,6 +99,7 @@ public import Proofs.Constructions.FlockTyped.OpeningHiddenLevels
 public import Proofs.Constructions.FlockTyped.OpeningHiddenTrack
 public import Proofs.Constructions.FlockTyped.OpeningHiddenRest
 public import Proofs.Constructions.FlockTyped.OpeningHiddenHolds
+public import Proofs.Constructions.FlockTyped.OpeningHiddenSound
 public import Proofs.Constructions.FlockTyped.PadsLaw
 public import Proofs.Constructions.FlockTyped.InnerLaw
 public import Proofs.Constructions.FlockTyped.InnerSound
@@ -309,6 +311,7 @@ named counts not all proved. A line is a group of files, what it proves, and its
   (`masked_checkLincheck`, `masked_checkRingSwitch`, `eval_read_cover`, `row_holds`, `through_holds`).
 * `Hidden`: the mask slot's fill and the hidden rows (`fill_correct`, `fill_links`, `hiddenRow_unpadded`).
 * `OpeningHidden*`: the masked opening's law and its check behind the pads (`hidden_holds`, `masked_checkHidden`).
+* `OpeningHiddenSound`: the cost of carrying a false lane claim through blinding (`hits_hidden_pair`).
 * `InnerLaw`: the inner argument's law (`inner_correct`).
 * `InnerSound`: exact sacrifice equation and error bounds for sacrifice and batching at fixed pads.
 * `InnerColumns`: the probability of missing authenticated disagreements unless the verifier paths yield a hash collision.

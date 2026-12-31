@@ -265,3 +265,13 @@ openings can depend on every challenge.
 The full knowledge proof still needs to average over the live session
 and reruns, account for the collision finders, instantiate the code
 parameters and establish soundness of the hidden opening.
+
+[Blinding at level zero](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenSound.lean)
+adds two random multiples of committed words. With the pads fixed, the
+lane claim and the two sums the prover reports are fixed before the two
+multipliers. For any fixed candidate words, the claimed and correct
+blinded sums are affine functions of the pair. A false lane claim makes
+their constant terms different. On a square of Q distinct challenges per
+coordinate they agree on at most Q pairs, even if the prover chooses the
+blinded sum and padding afterwards. This is per candidate, before any
+conditioning on the independence check.
