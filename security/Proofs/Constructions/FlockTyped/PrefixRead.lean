@@ -87,8 +87,9 @@ theorem stable_length : Stable readLength := by
       cases e
       simp [readLength,ih _ _ ha tail]
 
-theorem stable_list {f : Format X} (h : Stable f.read) : Stable f.list.read :=
-  stable_length.bind (s := readCount f) (stable_count h)
+theorem stable_list {f : Format X} (h : Stable f.read) : Stable f.list.read := by
+  simp only [Format.list, frame_read]
+  exact stable_length.bind (s := readCount f) (stable_count h)
 
 theorem stable_bit : Stable bit.read := by
   rintro (_ | ⟨b,m⟩) x t h tail

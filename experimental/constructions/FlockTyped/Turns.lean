@@ -1,6 +1,7 @@
 module
 
 public import constructions.FlockTyped.Values
+public import constructions.FlockTyped.Frame
 public import constructions.Common.Chain
 
 /-! A conversation of the prover and the verifier as a chain of Common's (`Common.chain`): its moves, each the
@@ -130,14 +131,23 @@ theorem readLengthAcc_eq (m : Message) (n : Nat) :
 
 def readLengthTR (m : Message) := readLengthAcc m 0
 
-@[csimp] theorem readLength_eq : readLength = readLengthTR := by
+theorem frame_read (m : Message) : Frame.read m = readLength m := by
+  induction m with
+  | nil => rfl
+  | cons b m ih =>
+    cases b
+    · exact Frame.read_stop m
+    · rw [Frame.read_more, ih, readLength]
+
+/-- The native reader stops as soon as it finds the delimiter. -/
+@[csimp] theorem readLength_eq : Frame.read = readLengthTR := by
   funext m
-  simp [readLengthTR, readLengthAcc_eq]
+  simp [frame_read, readLengthTR, readLengthAcc_eq]
 
 /-- A list of any length: its length, then its values. -/
 def list (f : Format X) : Format (List X) where
   write xs := List.replicate xs.length true ++ false :: (xs.map f.write).flatten
-  read m := (readLength m).bind fun (n, m) => readCount f n m
+  read m := (Frame.read m).bind fun (n, m) => readCount f n m
 
 def bit : Format Bool := ⟨fun b => [b], fun | b :: m => some (b, m) | [] => none⟩
 

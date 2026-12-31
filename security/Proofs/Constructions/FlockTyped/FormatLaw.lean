@@ -92,7 +92,7 @@ theorem reads_list (f : Format X) (each : ∀ x, Reads (Draws.next f) (f.write x
     Reads (Draws.next (Format.list f)) ((Format.list f).write xs) xs := fun rest => by
   have c := reads_next_count f each xs rest
   simp only [Draws.next, StateT.run, Format.count] at c ⊢
-  simp only [Format.list, List.append_assoc, List.cons_append, readLength_replicate, Option.bind_some]
+  simp only [Format.list, Format.frame_read, List.append_assoc, List.cons_append, readLength_replicate, Option.bind_some]
   exact c
 
 theorem reads_bit (b : Bool) : Reads (Draws.next Format.bit) (Format.bit.write b) b := fun _ => rfl

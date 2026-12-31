@@ -156,10 +156,19 @@ do not supply a file encoder.
 [The two executable decisions](../../../security/Proofs/Constructions/FlockTyped/Verifier.lean)
 take the public statement, the verifier's challenge bits and one bit list per
 reply. [Agreement](../../../security/Proofs/Constructions/FlockTyped/PathProgram.lean)
-holds for every input, including malformed ones. The first cap is a whole
-message. Its length determines the only possible number of digests. The
-[header circuit](Frame.lean) checks the unary count and delimiter.
-Nested lists still use the prefix reader.
+holds for every input, including malformed ones.
+
+Every list, including each row, salt and authentication path, uses the same
+[header circuit](Frame.lean). Starting with a set bit, it computes successive
+prefix ANDs. A final set bit means the delimiter was missing. Otherwise
+the output marks exactly the leading ones. For example, input `11001`
+produces `11000`, so the length is two and the payload starts at `01`.
+
+[The reader](Turns.lean) converts that mask to a count and advances the
+input in Lean. It reads the indicated values and passes the remainder
+to the next field. `Format.frame_read` proves equality with the reference
+reader on every bit list. The native implementation stops at the first
+zero by `Format.readLength_eq`, avoiding a scan of later fields.
 
 [Security at this interface](../../../security/Proofs/Constructions/FlockTyped/Live.lean)
 uses the same statement relation, challenges and messages as the mathematical

@@ -1,5 +1,5 @@
 import constructions.FlockTyped.Channel
-import constructions.FlockTyped.Frame
+import constructions.FlockTyped.MaskedConversation
 import verity.circuits.Traversal
 
 /-! Scheduling and parsing tests. These syntactically valid zero replies
@@ -33,27 +33,37 @@ private def checkPhase {R C : Type} (name : String) (phase : Phase R C) (c : C) 
   IO.println s!"{name} {wire.1.length} deliveries, {ms.length} stops and {ms.length} malformed replies"
 
 
-private def checkHeader (xs : List Bool) (stop : Bool) (expected : Bool) : IO Unit := do
+private def checkHeader (xs : List Bool) (missing : Bool) (expected : List Bool) : IO Unit := do
   let some p := Verity.Circuit.Program.deserialize (Frame.header xs.length).serialize
       (Op := Verity.Circuit.BoolGate)
-      (I := Verity.Circuit.Shape.batch xs.length (.axis 1) (.axis 1)) (O := .axis 1)
+      (I := Verity.Circuit.Shape.batch xs.length (.axis 1) (.axis 1)) (O := Verity.Circuit.Shape.batch xs.length (.axis 1) (.axis 1))
     | throw (.userError "header decode")
-  let some run := p.execute Verity.Circuit.BoolGate.eval [0]
-      (Sum.elim (fun _ => stop) fun (i,_) => xs.get i)
+  let ports : List (Fin 1 ⊕ (Fin xs.length × Fin 1)) :=
+    .inl 0 :: List.ofFn fun i => .inr (i,0)
+  let some run := p.execute Verity.Circuit.BoolGate.eval ports
+      (Sum.elim (fun _ => true) fun (i,_) => xs.get i)
     | throw (.userError "header execution")
-  let some ⟨d,_⟩ := p.unroll [0] [] | throw (.userError "header unrolling")
-  unless d.size == 2 * (xs.length + 1) && d.size == run.circuit.size &&
-      List.ofFn (run.trace ∘ run.circuit.output) == [expected] do
+  let some ⟨d,_⟩ := p.unroll ports [] | throw (.userError "header unrolling")
+  let out := run.trace ∘ run.circuit.output
+  unless d.size == 2 * xs.length + 1 && d.size == run.circuit.size &&
+      List.ofFn out == missing :: expected do
     throw (.userError "header result")
 
 private def checkFrames : IO Unit := do
-  checkHeader [] false true
-  checkHeader [] true false
-  checkHeader [true, false, true] false false
-  checkHeader (List.replicate 256 true) false true
-  checkHeader (List.replicate 256 true) true false
+  checkHeader [] true []
+  checkHeader [false] false [false]
+  checkHeader [true, false, true] false [true, false, false]
+  checkHeader (List.replicate 256 true) true (List.replicate 256 true)
+  checkHeader (List.replicate 256 true ++ [false]) false (List.replicate 256 true ++ [false])
+  let nested := Format.list (Format.list Format.bit)
+  let fields := [[false,true],[],[true]]
+  let tail := [false,true,true]
+  unless nested.read (nested.write fields ++ tail) == some (fields, tail) do
+    throw (.userError "nested remainder")
+  for bits in [[true,false], [true,false,true], [true,false,true,false]] do
+    unless (nested.read bits).isNone do throw (.userError "truncated nested list")
   let codec : Codec Bool := ⟨fun b => [b], fun m => m.head?⟩
-  let read := Frame.decode codec 1
+  let read := (Format.list (.fixed codec 1)).codec.decode
   unless read [true,true,false,false,true] == some [false,true] && read [false] == some [] do
     throw (.userError "valid list")
   for bits in [[], [true], [true,false], [false,true], [true,true,true,false,true]] do

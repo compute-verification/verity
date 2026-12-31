@@ -105,18 +105,16 @@ def repetitionPhase {E Digest : Type} (coin : Codec E) (bits : Nat) (digest : Co
 
 /-- A session of the repetition p, plain or masked: the cap, the link points, p twice, then what each of the two owes. -/
 def twicePhase {E Digest R C O : Type} (coin : Codec E) (bits : Nat) (digest : Codec Digest) (digestBits : Nat)
-    (S : Constraints) (p : Phase R C) (owed : Format O)
-    (cap : Format (List Digest) := .list (.fixed digest digestBits)) :=
-  Phase.append (.send cap) <| .append (.draw (2 * (24 + S.blocksLog) * bits)
+    (S : Constraints) (p : Phase R C) (owed : Format O) :=
+  Phase.append (.send (.list (.fixed digest digestBits))) <| .append (.draw (2 * (24 + S.blocksLog) * bits)
     (.vector (.vector (.number coin bits) (24 + S.blocksLog)) 2)) <| .append p <| .append p <|
     .append (.send owed) (.send owed)
 
 /-- **The session**: the cap, the link points, both repetitions, then both openings. -/
 def sessionPhase {E Digest : Type} (coin : Codec E) (bits : Nat) (digest : Codec Digest) (digestBits : Nat)
-    (S : Constraints)
-    (cap : Format (List Digest) := .list (.fixed digest digestBits)) : Phase (SessionResponse Digest E E S) (SessionCoins E S) :=
+    (S : Constraints) : Phase (SessionResponse Digest E E S) (SessionCoins E S) :=
   .via (twicePhase coin bits digest digestBits S (repetitionPhase coin bits digest digestBits S)
-      (.list (.queried (.fixed digest digestBits))) cap)
+      (.list (.queried (.fixed digest digestBits))))
     (fun (root, _, first, second, o₁, o₂) => ⟨root, first, second, (o₁, o₂)⟩)
     (fun r => (r.root, (), r.first, r.second, r.openings.1, r.openings.2))
     (fun (_, points, first, second, _) => ⟨points, first, second⟩) (fun c => ((), c.points, c.first, c.second, (), ()))
