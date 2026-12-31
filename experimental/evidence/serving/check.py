@@ -179,6 +179,55 @@ def cut(kind):
                   f"{[p for _, p in run['cut']]} of a vocabulary of {run['vocab']}, bit for bit: {r['gates']} gates")
 
 
+def penalized(kind):
+    """Penalties: each request's scores change with the tokens of its prompt and the ones it has made, before it samples."""
+    run = recorded("penalized")
+    c, w = case.with_model(run, weights("penalized")), len(weights("penalized"))
+    each = run["positions"] + 4 + run["positions"] * run["vocab"] + 3  # prompt, lengths, stop, temperature, noise, penalties
+    f32 = lambda x: int(np.array(x, np.float32).view(np.uint32))
+    # The third request, which has none and repeats itself: now with one of each.
+    if kind == "repetition":
+        c["inputs"][w + 3 * each - 3] = f32(2.0)
+    elif kind == "presence":
+        c["inputs"][w + 3 * each - 1] = f32(5.0)
+    (good,), (r,) = compute(f"penalized-{kind}", "penalized", [c])
+    if kind != "real":
+        return not good, f"a changed {kind} penalty is caught"
+    return good, (f"penalties: {sum(map(len, run['outputs']))} tokens of requests with (repetition, frequency, presence) "
+                  f"{[tuple(p) for p in run['penalties']]}, greedy and drawn, bit for bit: {r['gates']} gates")
+
+
+def spec(kind):
+    """N-gram speculative decoding: drafts from the tokens so far, checked by sampling after each, and forgotten when
+    rejected."""
+    run = recorded("spec")
+    c = case.with_model(run, weights("spec"))
+    if kind == "draft":
+        # The advice for the first draft vLLM accepted, now another token: the next sample no longer matches it.
+        steps, at = case.load(run)[1], 0
+        for s in steps:
+            for r, _, _ in s["rows"]:
+                if s["emitted"].get(r, 0) > 1:
+                    break
+                at += s["emitted"].get(r, 0)
+            else:
+                continue
+            break
+        width = (run["vocab"] - 1).bit_length()
+        k = (at + 1) * width - 1
+        c["advice"] = c["advice"][:k] + "10"[int(c["advice"][k])] + c["advice"][k + 1:]
+    elif kind == "prompt":
+        # The second request's prompt, which repeats one token, now with one other: vLLM's drafts for it change.
+        c["inputs"][len(weights("spec")) + run["positions"] + 3 + 2] = 11
+    (good,), (r,) = compute(f"spec-{kind}", "spec", [c])
+    if kind != "real":
+        return not good, f"speculative decoding: a changed {'accepted draft' if kind == 'draft' else 'prompt'} is caught"
+    drafted = sum(n for d in run["drafted"] for n in d.values())
+    extra = sum(n - 1 for s in case.load(run)[1] for n in s["emitted"].values())
+    return good, (f"speculative decoding: {sum(map(len, run['outputs']))} tokens, {drafted} drafts of which {extra} accepted, "
+                  f"bit for bit: {r['gates']} gates")
+
+
 def prefix(kind):
     """Prefix caching: requests that find their first block already computed start after it, and read its entries."""
     run = recorded("prefix")
@@ -200,7 +249,7 @@ if __name__ == "__main__":
     a = case.prepare(recorded("chunked"))["advice"]
     k = a.rfind("0", 0, len(a) // 2)
     jobs = [(tiny, k) for k in ("real", "output", "hidden number", "score", "advice", "weight")] + [
-        (sampled, k) for k in ("real", "temperature", "noise")] + [(prefix, k) for k in ("real", "prompt", "coverage")] + [(cut, k) for k in ("real", "top-k", "top-p")] + [(positive, n) for n in reversed(RUNS)] + [
+        (sampled, k) for k in ("real", "temperature", "noise")] + [(prefix, k) for k in ("real", "prompt", "coverage")] + [(cut, k) for k in ("real", "top-k", "top-p")] + [(penalized, k) for k in ("real", "repetition", "presence")] + [(spec, k) for k in ("real", "draft", "prompt")] + [(positive, n) for n in reversed(RUNS)] + [
         (reject, "token budget 7", dict(budget=7)), (reject, "chunk limit 4", dict(threshold=4)),
         (reject, "advice cut", None, a[:-1]), (reject, "advice with one bit flipped", None, a[:k] + "1" + a[k+1:])]
     with ThreadPoolExecutor(4) as pool:

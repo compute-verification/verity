@@ -31,7 +31,7 @@ def load(run):
 
 
 def config(run):
-    return scheduler.Config(steps=STEPS, noise=run["vocab"] if run.get("random") else 0, prefix=run.get("prefix", False), cut="cut" in run, **{k: run[k] for k in (
+    return scheduler.Config(steps=STEPS, noise=run["vocab"] if run.get("random") else 0, prefix=run.get("prefix", False), cut="cut" in run, penalties="penalties" in run, spec=tuple(run.get("spec", ())), **{k: run[k] for k in (
         "requests", "positions", "layers", "budget", "max_running", "blocks", "block_size", "threshold")})
 
 
@@ -82,9 +82,8 @@ def advice(run):
                 seen.add(i)
                 out += [word(known[i], w), word(limit[i], w)]
         for r, _, _ in steps[t]["rows"] if t < len(steps) else ():
-            if steps[t]["emitted"].get(r):
-                assert steps[t]["emitted"][r] == 1
-                out.append("1" if finished.get(index[r]) == t else "0")
+            for k in range(steps[t]["emitted"].get(r, 0)):  # more than one with drafts accepted
+                out.append("1" if finished.get(index[r]) == t and k == steps[t]["emitted"][r] - 1 else "0")
     return "".join(out)
 
 
@@ -189,6 +188,9 @@ def prepare(run):
     q, l = run["requests"], run["positions"]
     spare = [0] * (q - len(arrive))
     extra = drawn(run) if run.get("random") else [[]] * q
+    if "penalties" in run:
+        f32 = lambda x: int(np.array(x, np.float32).view(np.uint32))
+        extra = [d + [f32(x) for x in p] for d, p in zip(extra, run["penalties"] + [(1.0, 0.0, 0.0)] * len(spare))]
     inputs = [x for p, n, m, d in zip(run["prompts"] + [[] for _ in spare], known + spare, limit + spare, extra)
               for x in [*p, *[0] * (l - len(p)), n, m, run["eos"], *d]]
     inputs += [i < len(arrive) and arrive[i]["before_step"] <= t for t in range(STEPS) for i in range(q)]
@@ -209,14 +211,18 @@ def with_model(run, weights):
     chose, and nothing else. They come in the order of the program's tests: row by row, token by token, layer by layer."""
     said, advice, scores, rings = {a["request"]: iter(o) for a, o in zip(load(run)[0], run["outputs"])}, [], [], []
     choice = lambda k, of: word(k, (of - 1).bit_length()) if of > 1 else ""
-    for s, made in zip(load(run)[1], run["made"], strict=True):
-        tokens = iter(range(len(made["hidden"])))
-        for (r, _, n), score in zip(s["rows"], made["scores"], strict=True):  # rows that sample nothing are scored too
+    for at, (s, made) in enumerate(zip(load(run)[1], run["made"], strict=True)):
+        tokens, rows = iter(range(len(made["hidden"]))), iter(made["scores"])
+        drafted = run["drafted"][at] if "drafted" in run else {}
+        for r, _, n in s["rows"]:
+            # Rows that sample nothing are scored too. A row with drafts is scored after each of them as well.
+            scored = [next(rows) for _ in range(1 + drafted.get(r, 0))]
             for t in itertools.islice(tokens, n):
                 advice += [choice(k, of) for of, chosen in made["experts"] for k in chosen[t]]
-            if s["emitted"].get(r):
+            for score in scored[:s["emitted"].get(r, 0)]:
                 advice.append(choice(next(said[r]), run["vocab"]))
                 scores.append(score)
+        assert next(rows, None) is None
     for p, o in zip(run["prompts"], run["outputs"]):
         # A ring ends turned to the last token, which was sampled and never computed.
         ring, at = [*p, *o, *[0] * (run["positions"] - len(p) - len(o))], len(p) + len(o) - 1

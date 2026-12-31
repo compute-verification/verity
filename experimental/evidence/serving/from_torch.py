@@ -177,6 +177,34 @@ def item(xs, k, zero, one):
                 (xs[0], zero, k, one), xs)[0][0]
 
 
+def penalize(scores, tokens, length, known, repetition, frequency, presence, zero, one):
+    """vLLM's penalties on a row of scores, given the request's tokens by position: its prompt is the first `length`,
+    and what it has made runs to `known`. A score of a token seen in either is multiplied by 1 / repetition if it is
+    positive and by repetition if not. Then frequency times the times it was made, and presence if it was, are
+    subtracted."""
+    whole = gate("const", param=ONE)
+    no = gate("lt", zero, zero)
+
+    def each(s, x):
+        v, tokens, length, known, repetition, frequency, presence, zero, one, whole, no = s
+
+        def look(t, token):
+            h, made, prompt, v, length, known, zero, one, whole = t
+            same, early = gate("eq", token, v), gate("lt", h, length)
+            out = gate("and", same, gate("and", gate("lt", h, known), gate("eq", early, zero)))
+            made = gate("fadd", made, gate("select", out, whole, zero))
+            inside = gate("and", same, early)
+            return (gate("add", h, one), made, gate("select", inside, inside, prompt), v, length, known, zero, one, whole), ()
+        _, made, prompt, *_ = scan(look, (zero, zero, no, v, length, known, zero, one, whole), tokens)[0]
+        output = gate("flt", zero, made)
+        penalty = gate("select", gate("select", prompt, prompt, output), repetition, whole)
+        x = gate("fmul", x, gate("select", gate("flt", zero, x), gate("fdiv", whole, penalty), penalty))
+        x = gate("fsub", x, gate("fmul", frequency, made))
+        x = gate("fsub", x, gate("fmul", presence, gate("select", output, whole, zero)))
+        return (gate("add", v, one), *s[1:]), x
+    return scan(each, (zero, tokens, length, known, repetition, frequency, presence, zero, one, whole, no), scores)[1]
+
+
 def cut(xs, k, p, zero, one):
     """vLLM's top-k and top-p on a row of scores: the scores outside them become minus infinity. Top-k keeps a score
     unless k others are larger. Top-p sorts the row from the least, takes its softmax and running sums in that order,
@@ -728,11 +756,14 @@ class Model:
     def scores(self, w, x):
         return self.translator(self.head, w, None, {self.head.given[0]: x}).get(self.head.made)[0]
 
-    def sample(self, w, x, zero, one, temperature=None, noise=None, top_k=None, top_p=None):
+    def sample(self, w, x, zero, one, temperature=None, noise=None, top_k=None, top_p=None, penalties=None):
         """The first token with the largest score, or with `temperature` and a row of noise, vLLM's random sample:
         the first largest softmax(scores / temperature) / noise. Its bits are then learned, so later steps can depend
         on them."""
         scores = named("scores")(self.scores)(w, x)
+        if penalties:
+            tokens, known, length, *by = penalties
+            scores = penalize(scores, tokens, length, known, *by, zero, one)
         token = first_largest(scores, zero, one)
         if temperature is not None:
             def draw(token, scores, temperature, noise, zero, one, *kp):

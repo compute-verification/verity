@@ -4,7 +4,7 @@ Can the new language describe vLLM's serving loop before the scheduler's decisio
 
 Python only builds the program. [`frontend.py`](../../../integrations/program/verity_program/frontend.py) turns ordinary functions of wires into definitions, and never reads, checks or runs one. [`Gates.lean`](Serving/Gates.lean) says what each gate number means.
 
-The five larger runs keep model kernels opaque, so they check which operations ran and what they read. A sixth, smaller run [computes the model too](#the-model-too). Asynchronous scheduling, speculation, priorities and distributed execution are not expressed. [Random sampling](#random-sampling), [top-k and top-p](#top-k-and-top-p) and [prefix caching](#prefix-caching) are, with the tiny model.
+The five larger runs keep model kernels opaque, so they check which operations ran and what they read. A sixth, smaller run [computes the model too](#the-model-too). Asynchronous scheduling, priorities, speculation with a draft model and distributed execution are not expressed. [Random sampling](#random-sampling), [top-k and top-p](#top-k-and-top-p), [penalties](#penalties), [prefix caching](#prefix-caching) and [n-gram speculative decoding](#speculative-decoding) are, with the tiny model.
 
 ## What is checked
 
@@ -53,6 +53,16 @@ The recorded run `sampled` is the tiny Llama again, with three requests: one sam
 ## Top-k and top-p
 
 The recorded run `cut` is the tiny Llama with four requests: one with a top-k of 5 and a top-p of 0.6, one with only a top-k of 3 and its own seed, one with only a top-p of 0.35, and a greedy one. vLLM's sampler on the CPU runs as it is, with its sort, softmax and running sums in a stated order. The program keeps a score unless k others are larger, then sorts the row from the least, takes its softmax and running sums in that order, and drops each place but the last whose sum is at most 1 - p, as vLLM does. The 11 tokens drawn with a cut match bit for bit, and a changed top-k or top-p is caught. Of equal scores, the program sorts the first first; vLLM leaves their order open, which changes nothing unless the cut falls between them.
+
+## Penalties
+
+The recorded run `penalized` is the tiny Llama with three requests: a greedy one with a repetition penalty of 1.5 and a frequency penalty of 0.4, one drawing at random with a presence penalty of 0.9, and a greedy one with none, which repeats itself. Before it samples, the program finds for each token of the vocabulary whether it is in the request's prompt and how often the request has made it, from the request's tokens by position, and changes its score as vLLM's sampler does: multiplied by 1 / repetition if positive and by repetition if not, then less frequency times the count and less presence if made. The 17 tokens match bit for bit, and a repetition or presence penalty given to the third request is caught.
+
+## Speculative decoding
+
+The recorded run `spec` is the tiny Llama with vLLM's n-gram drafts: up to two, from a match of one or two tokens, and greedy sampling. After a request samples, the program finds its drafts from its tokens alone, as vLLM's `NgramProposer` does: the longest n-gram at the end that also starts earlier, the earliest such, and the tokens after that one. They need no advice. The scheduler grants a request its drafts as more tokens to compute, as far as the budget and the longest request allow, and drops the rest. The row computes them all, then samples after the last known token and after each draft in turn: while the sample is the next draft, the draft is accepted. The first sample that differs, or the one after the last draft, is the next token. What was computed for the drafts not accepted is forgotten, as vLLM rolls back its computed count. A stop token among the accepted ones ends the request there.
+
+The 15 tokens, every hidden number and every score match bit for bit. Of the 5 drafts vLLM scheduled, 1 was accepted. A changed accepted draft in the advice, and a changed prompt that changes the drafts, are caught. The program has 408784 gates. Random sampling with drafts is not expressed: vLLM's rejection sampler then draws again.
 
 ## Prefix caching
 

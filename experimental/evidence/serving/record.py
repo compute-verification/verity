@@ -34,6 +34,15 @@ SCENARIOS = {
     # with only top-p, and a greedy one.
     "cut": dict(reqs=[(5, 4, 0), (3, 4, 1), (4, 3, 1), (2, 3, 2)], budget=4, seqs=3, blocks=8, threshold=0, hidden=16, heads=2,
                 positions=16, layers=3, fixed=True, sampling=[(1.1, None, 5, 0.6), (0.9, 7, 3, 1.0), (1.4, None, 0, 0.35), (0.0, None, 0, 1.0)]),
+    # As sampled, with (repetition, frequency, presence) penalties for each request: a greedy one with the first two,
+    # one drawing at random with a presence penalty, and a greedy one with none.
+    "penalized": dict(reqs=[(5, 6, 0), (4, 6, 1), (3, 5, 1)], budget=4, seqs=2, blocks=8, threshold=0, hidden=16, heads=2, positions=16,
+                      layers=3, fixed=True, sampling=[(0.0, None), (1.2, None), (0.0, None)],
+                      penalties=[(1.5, 0.4, 0.0), (1.0, 0.0, 0.9), (1.0, 0.0, 0.0)]),
+    # As tiny, with vLLM's n-gram speculative decoding: up to two drafts, from n-grams of one or two tokens. Prompts
+    # that repeat themselves make drafts that are accepted and drafts that are not.
+    "spec": dict(reqs=[(6, 8, 0), (4, 8, 1), (5, 6, 2)], budget=8, seqs=2, blocks=8, threshold=0, hidden=16, heads=2, positions=16,
+                 layers=3, fixed=True, spec=(2, 1, 2), repeat={0: [5, 6, 7, 5, 6, 7], 1: [9, 9, 9, 9]}),
     # As tiny, with prefix caching and room for two blocks of 32. The second request shares the first's first block
     # while the first runs. The third shares it after both have finished, when no running request holds it.
     # `shared` gives, for a request, whose prompt it starts with and for how many tokens.
@@ -65,7 +74,9 @@ def engine(sc):
             max_num_batched_tokens=sc["budget"], max_num_seqs=sc["seqs"], long_prefill_token_threshold=sc["threshold"],
             enable_prefix_caching=sc.get("prefix", False), enable_chunked_prefill=True, async_scheduling=False, enforce_eager=True,
             # vLLM keeps one block back as the null block.
-            num_gpu_blocks_override=sc["blocks"] + 1, seed=0, disable_log_stats=True))
+            num_gpu_blocks_override=sc["blocks"] + 1, seed=0, disable_log_stats=True,
+            **({"speculative_config": dict(method="ngram", num_speculative_tokens=sc["spec"][0], prompt_lookup_min=sc["spec"][1],
+                                          prompt_lookup_max=sc["spec"][2])} if sc.get("spec") else {})))
 
 
 def main(name, out):
@@ -84,16 +95,30 @@ def main(name, out):
         passes, = llm.apply_model(fixed_order.watch)
         fixed_order.NOISE.clear()  # vLLM samples once while warming up
     trace = StepTrace(request_id=lambda r: r.split("-")[0]).install(llm)
+    drafted = []  # the drafts each step scheduled, by request
+    if sc.get("spec"):
+        sched = trace.sched
+        schedule = sched.schedule
+
+        def scheduled(*a, **k):
+            out = schedule(*a, **k)
+            drafted.append({r.split("-")[0]: len(d) for r, d in out.scheduled_spec_decode_tokens.items()})
+            return out
+        sched.schedule = scheduled
     rng = random.Random(1)
     prompts = [[rng.randrange(3, VOCAB) for _ in range(n)] for n, _, _ in sc["reqs"]]
+    for k, p in sc.get("repeat", {}).items():
+        prompts[k] = p
     for k, (source, n) in sc.get("shared", {}).items():
         prompts[k][:n] = prompts[source][:n]
     outputs, step, k = {}, 0, 0
     while k < len(prompts) or llm.has_unfinished_requests():
         while k < len(prompts) and sc["reqs"][k][2] <= step:
             temperature, seed, top_k, top_p = (*sc["sampling"][k], 0, 1.0)[:4] if "sampling" in sc else (0.0, None, 0, 1.0)
+            repetition, frequency, presence = sc["penalties"][k] if "penalties" in sc else (1.0, 0.0, 0.0)
             llm.add_request(f"r{k}", TokensPrompt(prompt_token_ids=prompts[k]),
-                               SamplingParams(temperature=temperature, seed=seed, top_k=top_k, top_p=top_p, max_tokens=sc["reqs"][k][1], detokenize=False,
+                               SamplingParams(temperature=temperature, seed=seed, top_k=top_k, top_p=top_p, repetition_penalty=repetition,
+                                              frequency_penalty=frequency, presence_penalty=presence, max_tokens=sc["reqs"][k][1], detokenize=False,
                                               stop_token_ids=[sc.get("eos", EOS)]))
             k += 1
         drawn = len(fixed_order.NOISE) if sc.get("fixed") else 0
@@ -113,6 +138,10 @@ def main(name, out):
         run["made"] = passes
     if sc.get("prefix"):
         run["prefix"] = True
+    if "penalties" in sc:
+        run["penalties"] = sc["penalties"]
+    if sc.get("spec"):
+        run["spec"], run["drafted"] = sc["spec"], drafted
     if "sampling" in sc:
         run |= {"random": True, "temperatures": [t for t, *_ in sc["sampling"]], "noise": noise}
         if any(len(s) > 2 for s in sc["sampling"]):

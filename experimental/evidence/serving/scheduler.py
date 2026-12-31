@@ -29,6 +29,8 @@ class Config:
     noise: int = 0  # numbers of noise each random sample reads: the vocabulary, or zero for greedy sampling only
     prefix: bool = False  # vLLM's prefix caching
     cut: bool = False  # random samples with a top-k and a top-p of each request's own
+    penalties: bool = False  # repetition, frequency and presence penalties of each request's own
+    spec: tuple = ()  # n-gram drafts: the most drafts, and the shortest and longest n-gram matched; or none
 
     @property
     def width(self):
@@ -65,6 +67,13 @@ class Cut(Drawn):
     top_p: Wire
 
 
+def penalized(asked):
+    """A request's inputs with its repetition, frequency and presence penalties after them. A repetition penalty of one
+    and the others zero leave the scores as they are."""
+    return dataclasses.make_dataclass(type(asked).__name__ + "Penalized", [(n, Wire) for n in ("repetition", "frequency", "presence")],
+                                      bases=(type(asked),))(*(getattr(asked, f.name) for f in dataclasses.fields(asked)), 1, 1, 1)
+
+
 @record
 class Request:
     seen: Wire
@@ -83,6 +92,8 @@ class Request:
     cache: tuple      # as the model lays it out
     drawn: tuple      # for random sampling: the temperature, and the noise rows yet to be used
     hashed: tuple     # for prefix caching: the positions in its full blocks that vLLM has hashed
+    penalties: tuple  # its repetition, frequency and presence penalties, and its prompt's length
+    drafts: tuple     # for speculative decoding: how many drafts it has, and the drafts
 
 
 @record
@@ -218,12 +229,14 @@ def program(c, model):
 
         def sample(s):
             pool, r, x, w, kept = s
+            # The prompt and the tokens made so far, by position, for the penalties.
+            seen = {"penalties": (absolute(r), r.known, *r.penalties)} if r.penalties else {}
             if r.drawn:
                 temperature, noise, *cut = r.drawn
-                r.tokens[0] = model.sample(w, x, pool.zero, pool.one, temperature, noise[0], *cut)
+                r.tokens[0] = model.sample(w, x, pool.zero, pool.one, temperature, noise[0], *cut, **seen)
                 r.drawn = temperature, rotate(noise, 1), *cut
             else:
-                r.tokens[0] = model.sample(w, x, pool.zero, pool.one)
+                r.tokens[0] = model.sample(w, x, pool.zero, pool.one, **seen)
             r.known = gate("add", r.known, pool.one)
             stopped = learn(gate("eq", r.tokens[0], r.stop))
             ended = gate("lt", pool.zero, gate("add", stopped, gate("eq", r.known, r.limit)))
@@ -235,13 +248,74 @@ def program(c, model):
             pool.freed, pool.left = gate("add", pool.freed, freed), gate("add", pool.left, pool.one)
             r.done, r.run, r.held = pool.one, pool.zero, pool.zero
             return pool, r, kept
+        if c.spec:
+            return checked(pool, r, w, kept, leave)
         x, r, _, w, _ = times(r.todo, c.width, one, (fill(model.hidden, pool.zero), r, pool.one, w, several))
         return when(gate("eq", r.computed, r.known), sample, (pool, r, x, w, kept))[:2]
+
+    # Speculative decoding, greedy sampling only.
+    def checked(pool, r, w, kept, leave):
+        """Compute the granted tokens. From the last known one on, sample after each: while the sample is the draft
+        that follows, the draft is accepted; the first that differs, or the sample after the last draft, is the next
+        token. Then forget what was computed for the drafts that were not accepted."""
+        end = gate("add", r.computed, r.todo)
+
+        def one(s):
+            x, pool, r, w, kept, going, last, sampled, end = s
+            x, r = token(r, pool.one, w, ())
+
+            def judge(s):
+                x, pool, r, w, kept, going, last, sampled, end = s
+                last = model.sample(w, x, pool.zero, pool.one)
+                accepted = learn(gate("and", gate("lt", r.computed, end), gate("eq", last, r.tokens[0])))
+                r.known = gate("add", r.known, pool.one)
+                stopped = learn(gate("eq", last, r.stop))
+                ended = gate("lt", pool.zero, gate("add", stopped, gate("eq", r.known, r.limit)))
+                pool, r, kept = when(ended, leave, (pool, r, kept))
+                return x, pool, r, w, kept, gate("and", accepted, gate("eq", ended, pool.zero)), last, pool.one, end
+            return when(going, lambda s: when(gate("eq", s[2].computed, s[2].known), judge, s), (x, pool, r, w, kept, going, last, sampled, end))
+
+        x, pool, r, w, kept, _, last, sampled, _ = times(r.todo, c.width, one, (
+            fill(model.hidden, pool.zero), pool, r, w, kept, pool.one, pool.zero, pool.zero, end))
+
+        def settle(s):
+            pool, r, last = s
+            back = gate("sub", gate("add", r.computed, pool.one), r.known)
+            r.tokens = advance(r.tokens, back, c.width, -1)
+            r.tokens[0] = last
+            for j in range(1, c.spec[0] + 1):  # what is left of the drafts
+                r.tokens[j] = when(gate("lt", const(j), back), lambda s: (s[1], s[1]), (r.tokens[j], pool.zero))[0]
+            r.computed, r.cache = gate("sub", r.known, pool.one), model.shift(r.cache, back)
+            return unless(r.done, lambda s: (s[0], propose(s[1], s[0].zero), s[2]), (pool, r, last))
+        return when(sampled, settle, (pool, r, last))[:2]
+
+    def propose(r, zero):
+        """vLLM's n-gram drafts: the longest n-gram at the end of the tokens, from the shortest to the longest allowed,
+        that also starts earlier, the earliest such; then the tokens after that earlier one, as many as fit."""
+        most, shortest, longest = c.spec
+        tokens = absolute(r)
+        ending = advance(tokens, r.known, c.width)  # the last n tokens are its last n
+        best, start = zero, zero
+        for s in range(c.positions - 1):
+            n = zero
+            for v in range(1, longest + 1):
+                same = gate("lt", const(s + v), r.known)
+                for t in range(v):
+                    same = gate("and", same, gate("eq", tokens[s + t], ending[c.positions - v + t]))
+                n = when(same, lambda s: (s[1], s[1]), (n, const(v)))[0]
+            best, start = when(gate("lt", best, n), lambda s: (s[2], s[3], *s[2:]), (best, start, n, gate("add", const(s), n)))[:2]
+        count = gate("min", gate("min", const(most), gate("sub", const(c.positions), r.known)), gate("sub", r.known, start))
+        count = when(gate("lt", best, const(shortest)), lambda s: (s[1], s[1]), (count, zero))[0]
+        after = advance(tokens, start, c.width)
+        r.drafts = count, after[:most]
+        return r
 
     # The scheduler.
     def plan(pool, r):
         """How many tokens a request gets, the blocks it needs, and whether they are missing."""
-        chunk = gate("min", gate("sub", r.known, r.computed), pool.budget)
+        chunk = gate("min", gate("sub", gate("add", r.known, r.drafts[0]) if c.spec else r.known, r.computed), pool.budget)
+        if c.spec:  # a position past the longest a request may be is never computed
+            chunk = gate("min", chunk, gate("sub", const(c.positions - 1), r.computed))
         if c.threshold:
             chunk = gate("min", chunk, const(c.threshold))
         need = gate("sub", gate("ceilDiv", gate("add", r.computed, chunk), param=c.block_size), r.held)
@@ -251,6 +325,11 @@ def program(c, model):
         pool.free, r.held = gate("sub", pool.free, need), gate("add", r.held, need)
         pool.budget = gate("sub", pool.budget, chunk)
         r.scheduled, r.todo = pool.one, chunk
+        if c.spec:  # the drafts the row has room for go after the known tokens; vLLM drops the rest
+            scheduled, (_, drafts) = gate("sub", gate("add", r.computed, chunk), r.known), r.drafts
+            for j in range(c.spec[0]):
+                r.tokens[1 + j] = when(gate("lt", const(j), scheduled), lambda s: (s[1], s[1]), (r.tokens[1 + j], drafts[j]))[0]
+            r.drafts = pool.zero, drafts
         if c.prefix:  # vLLM hashes the full blocks of what it schedules
             r.hashed = floor_block(gate("add", r.computed, chunk)),
             pool.cached = gate("add", pool.cached[0], need), pool.cached[1]
@@ -295,6 +374,8 @@ def program(c, model):
         if c.prefix:
             pool.cached = pool.cached[0], pool.zero
         pool.free, r.held = gate("add", pool.free, r.held), pool.zero
+        if c.spec:
+            r.drafts = pool.zero, r.drafts[1]
         r.tokens = advance(r.tokens, r.computed, c.width, -1)
         r.computed, r.run = pool.zero, pool.zero
         pool.running, pool.preempted = gate("sub", pool.running, pool.one), pool.one
@@ -555,7 +636,9 @@ def program(c, model):
         def start(zero, a):
             z = [zero] * 5
             return zero, Request(*z, a.length, a.limit, a.stop, *[zero] * 4, a.prompt,
-                                 fill(model.cache, zero), (a.temperature, a.noise, *((a.top_k, a.top_p) if c.cut else ())) if c.noise else (), (zero,) if c.prefix else ())
+                                 fill(model.cache, zero), (a.temperature, a.noise, *((a.top_k, a.top_p) if c.cut else ())) if c.noise else (), (zero,) if c.prefix else (),
+                                 (a.length, a.repetition, a.frequency, a.presence) if c.penalties else (),
+                                 (zero, fill(array(c.spec[0]), zero)) if c.spec else ())
         _, requests = scan(start, zero, asked)
         rows = fill(array(c.requests, Row(1, 1)), zero)
         (e, _), _ = scan(lambda s, here: ((step(s[0], here, s[1]), s[1]), ()), (Engine(pool, requests, rows), w), arrived)
@@ -571,6 +654,7 @@ def program(c, model):
 def inputs(c):
     asked = (Cut(array(c.positions), 1, 1, 1, 1, array(c.positions, array(c.noise)), 1, 1) if c.cut else
              Drawn(array(c.positions), 1, 1, 1, 1, array(c.positions, array(c.noise))) if c.noise else Asked(array(c.positions), 1, 1, 1))
+    asked = penalized(asked) if c.penalties else asked
     return array(c.requests, asked), array(c.steps, array(c.requests))
 
 
