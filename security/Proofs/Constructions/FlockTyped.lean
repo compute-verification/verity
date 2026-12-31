@@ -209,6 +209,7 @@ public import Proofs.Constructions.FlockTyped.Counts.Fibers
 public import Proofs.Constructions.FlockTyped.Counts.Strata
 public import Proofs.Constructions.FlockTyped.SoundSkeleton
 public import Proofs.Constructions.FlockTyped.SoundBounds
+public import Proofs.Constructions.FlockTyped.EndpointSound
 public import Proofs.Constructions.FlockTyped.LinkSound
 public import Proofs.Constructions.FlockTyped.FrontCover
 public import Proofs.Constructions.FlockTyped.FrontCount

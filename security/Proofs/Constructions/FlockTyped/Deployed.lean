@@ -81,7 +81,7 @@ noncomputable def modelClaim {S : Constraints} (c : Claim F128 F128 S) : Model.C
   ⟨read c.value, fun s => read (c.skip s), fun i => read (c.point i)⟩
 
 theorem read_extension {S : Constraints} (c : Claim F128 F128 S) (z : Table S) :
-    read (extension (m := S.m) c.skip c.point (bit z)) = (modelClaim c).eval (witness z) := by
+    read (Constructions.FlockTyped.extension (m := S.m) c.skip c.point (bit z)) = (modelClaim c).eval (witness z) := by
   rw [extension_sum, map_sum, Model.Claim.eval, ← Fin.sum_univ_eq_sum_range
     (fun a => read (if bit z a then c.skip ⟨a % 64, Nat.mod_lt _ (by decide)⟩ * eqAt c.point (a / 64) else 0))]
   refine Finset.sum_congr rfl fun a _ => ?_
@@ -101,7 +101,7 @@ theorem claim_holds_iff {S : Constraints} (c : Claim F128 F128 S) (z : Table S) 
 /-- **What the deployed row check reads**: a typed claim's extension is the deployed weights of the 128 positions against
 the row of the packed table, whose entry v extends the bits 128·y + v over y at the point's other coordinates. -/
 theorem claim_packed {S : Constraints} (hm : 7 ≤ S.m) (c : Claim F128 F128 S) (z : Table S) :
-    read (extension (m := S.m) c.skip c.point (bit z)) =
+    read (Constructions.FlockTyped.extension (m := S.m) c.skip c.point (bit z)) =
       ∑ v : Fin 128, Model.packedWeight (modelClaim c) hm v * shat hm (modelClaim c) (witness z) v :=
   (read_extension c z).trans (claim_eval_eq hm _ _)
 

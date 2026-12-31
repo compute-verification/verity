@@ -131,6 +131,81 @@ theorem KnowledgeSound.weaken {Statement Witness Verifier Coins Seed RunTranscri
   let ⟨X, cheap, sound⟩ := h
   ⟨X, cheap, fun P x => weaker P x _ (sound P x)⟩
 
+omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] in
+/-- The draws are the sessions, each beside every seed. -/
+theorem seededDraws_pairs {S : Constraints} (points : List (LinkPoints E S)) (coins : List (RepetitionCoins E S))
+    (seeds : List (List (SessionCoins E S))) :
+    seededDraws points coins seeds = Transfer.pairs (sessions points coins) seeds := by
+  have pairs_map : ∀ {X Y Z : Type} (f : X → Z) (xs : List X) (ys : List Y),
+      (Transfer.pairs xs ys).map (fun w => (f w.1, w.2)) = Transfer.pairs (xs.map f) ys := by
+    intro X Y Z f xs ys; induction xs <;> simp_all [Transfer.pairs]
+  exact pairs_map (fun x : LinkPoints E S × RepetitionCoins E S × RepetitionCoins E S =>
+    (⟨x.1, x.2.1, x.2.2⟩ : SessionCoins E S)) _ seeds
+
+/-- The allowed number of extraction failures. The four terms account for
+the IOP, conflicting openings at the root, missed positions and conflicting
+openings above the root. Multiplicities in the draw lists matter. -/
+def withinBound [DecidableEq Digest] (S : Constraints) {X : Type} [DecidableEq X]
+    (before : Fin 2 → Nat → SessionCoins E S → X)
+    (points : List (LinkPoints E S)) (coins : List (RepetitionCoins E S)) (reruns : Nat)
+    (run : Run (E := E) (Digest := Digest) S) (_ : Unit)
+    (event : SessionCoins E S × List (SessionCoins E S) → Prop) : Prop :=
+  let draws := seededDraws points coins (seqs (sessions points coins) reruns)
+  (hits draws event : ℝ) ≤
+  (2 : ℝ) ^ (-200 : ℤ) * (points.length * coins.length ^ 2 * (seqs (sessions points coins) reruns).length) +
+  reruns * (sessions points coins).length ^ (reruns - 1) *
+    (hits (Transfer.pairs (sessions points coins) (sessions points coins))
+      (fun w => (collide lagrange skip pinned packing ω node leaf saltBits low S false (w.1, run w.1)
+        (w.2, run w.2)).isSome) : ℝ) +
+  (2 : ℝ) ^ ((schedule S.m).getD 0 noLevel).d / (Real.exp 1 * reruns) * draws.length +
+  (seqs (sessions points coins) reruns).length *
+    unboundBound lagrange skip pinned packing ω node leaf saltBits low S run before (sessions points coins)
+
+/-- Changing replies off the challenge support cannot affect any counted
+event. This includes pairs of sessions with a common challenge prefix. -/
+theorem withinBound_onSupport [DecidableEq Digest] (S : Constraints) {X : Type} [DecidableEq X]
+    (before : Fin 2 → Nat → SessionCoins E S → X)
+    (points : List (LinkPoints E S)) (coins : List (RepetitionCoins E S)) (reruns : Nat)
+    (f g : Run (E := E) (Digest := Digest) S) (x : Unit)
+    (bad bad' : SessionCoins E S × List (SessionCoins E S) → Prop)
+    (eq : ∀ c ∈ sessions points coins, f c = g c)
+    (events : ∀ r : SessionCoins E S × List (SessionCoins E S), r.1 ∈ sessions points coins → (∀ c ∈ r.2, c ∈ sessions points coins) → (bad r ↔ bad' r)) :
+    withinBound lagrange skip pinned packing ω node leaf saltBits low S before points coins reruns f x bad →
+    withinBound lagrange skip pinned packing ω node leaf saltBits low S before points coins reruns g x bad' := by
+  let runs := sessions points coins
+  have counts : hits (seededDraws points coins (seqs runs reruns)) bad =
+      hits (seededDraws points coins (seqs runs reruns)) bad' := by
+    rw [seededDraws_pairs]
+    apply hits_congr
+    intro r hr
+    obtain ⟨hc,hs⟩ := (mem_pairs (xs := runs) (ys := seqs runs reruns)).mp hr
+    exact events r hc ((mem_seqs runs).mp hs).2
+  have root : hits (Transfer.pairs runs runs) (fun w =>
+      (collide lagrange skip pinned packing ω node leaf saltBits low S false (w.1, f w.1) (w.2, f w.2)).isSome) =
+      hits (Transfer.pairs runs runs) (fun w =>
+      (collide lagrange skip pinned packing ω node leaf saltBits low S false (w.1, g w.1) (w.2, g w.2)).isSome) := by
+    apply hits_congr
+    intro w hw
+    obtain ⟨h,k⟩ := (mem_pairs (xs := runs) (ys := runs)).mp hw
+    rw [eq _ h,eq _ k]
+  have upper : unboundBound lagrange skip pinned packing ω node leaf saltBits low S f before runs =
+      unboundBound lagrange skip pinned packing ω node leaf saltBits low S g before runs := by
+    unfold unboundBound
+    apply congrArg List.sum
+    apply List.map_congr_left
+    intro p _
+    apply congrArg Real.sqrt
+    apply congrArg (HMul.hMul (_ : ℝ) : ℝ → ℝ)
+    apply congrArg (Nat.cast : Nat → ℝ)
+    apply hits_congr
+    intro w hw
+    obtain ⟨h,k⟩ := (mem_pairs (xs := runs) (ys := runs)).mp hw
+    rw [eq _ h,eq _ k]
+  dsimp only [withinBound]
+  rw [counts,root,upper]
+  exact id
+
+
 section headline
 variable {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
   (eval : ∀ {n}, Op n → Bits n → Bool) (commit : Commitment Blind width)
@@ -161,22 +236,14 @@ theorem knowledge_sound_bounded [DecidableEq E] [DecidableEq Digest] (s : Decide
       coins (seqs (sessions points coins) reruns) words)
     (numbers : Numbers e points.length coins.length (seqs (sessions points coins) reruns).length list) :
     let S := constraints s
-    let draws := seededDraws points coins (seqs (sessions points coins) reruns)
     KnowledgeSound (Statement := Unit) (Prover := Prover) (fun _ a => Relation D eval commit s.toCircuitStatement a) id
       (fun P c _ => ((c, run P c) : RunTranscript (E := E) (Digest := Digest) S))
       (fun _ t => t.2.any fun m => flock (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing)
         (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit)
         (constraints := constraints) s m t.1) efficient
-      (fun P _ event => (hits draws event : ℝ) ≤
-        (2 : ℝ) ^ (-200 : ℤ) * (points.length * coins.length ^ 2 * (seqs (sessions points coins) reruns).length) +
-        reruns * (sessions points coins).length ^ (reruns - 1) *
-          (hits (Transfer.pairs (sessions points coins) (sessions points coins))
-            (fun w => (collide lagrange skip pinned packing ω node leaf saltBits low S false (w.1, run P w.1)
-              (w.2, run P w.2)).isSome) : ℝ) +
-        (2 : ℝ) ^ ((schedule S.m).getD 0 noLevel).d / (Real.exp 1 * reruns) * draws.length +
-        (seqs (sessions points coins) reruns).length *
-          unboundBound lagrange skip pinned packing ω node leaf saltBits low S (run P) before (sessions points coins)) := by
-  dsimp only
+      (fun P => withinBound lagrange skip pinned packing ω node leaf saltBits low S before
+        points coins reruns (run P)) := by
+  dsimp only [withinBound]
   refine KnowledgeSound.weaken counts fun P x ev h => ?_
   have h₁ := (Nat.cast_le (α := ℝ)).mpr (h (words P))
   have b := (Nat.cast_le (α := ℝ)).mpr (broken P (rooted P))

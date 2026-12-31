@@ -92,17 +92,6 @@ theorem sessionEntries_pos (S : Constraints) (from15 : 15 ≤ S.m) (t : RunTrans
   · exact rep 0 h
   · exact rep 1 h
 
-omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] in
-/-- The draws are the sessions, each beside every seed. -/
-theorem seededDraws_pairs {S : Constraints} (points : List (LinkPoints E S)) (coins : List (RepetitionCoins E S))
-    (seeds : List (List (SessionCoins E S))) :
-    seededDraws points coins seeds = Transfer.pairs (sessions points coins) seeds := by
-  have pairs_map : ∀ {X Y Z : Type} (f : X → Z) (xs : List X) (ys : List Y),
-      (Transfer.pairs xs ys).map (fun w => (f w.1, w.2)) = Transfer.pairs (xs.map f) ys := by
-    intro X Y Z f xs ys; induction xs <;> simp_all [Transfer.pairs]
-  exact pairs_map (fun x : LinkPoints E S × RepetitionCoins E S × RepetitionCoins E S =>
-    (⟨x.1, x.2.1, x.2.2⟩ : SessionCoins E S)) _ seeds
-
 /-- A lost transcript opens a level-0 position that no rerun opens. -/
 theorem lost_alone [DecidableEq Digest] (S : Constraints) (ts : List (RunTranscript (E := E) (Digest := Digest) S))
     (t : RunTranscript (E := E) (Digest := Digest) S)

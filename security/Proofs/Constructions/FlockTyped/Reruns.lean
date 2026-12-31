@@ -22,18 +22,26 @@ theorem rerunAll_congr {C T W : Type} (cs : List C) (answer : List T → Option 
     (rerunAll cs answer).extract f = (rerunAll cs answer).extract g := by
   rw [extract_rerunAll,extract_rerunAll,List.map_congr_left agree]
 
+/-- The output depends only on answers to challenges listed in the seed.
+This is a semantic property. It places no bound on running time. -/
+def UsesSeed {C T W : Type} (e : Unit → List C → Extractor C T W) : Prop :=
+  ∀ x seed (f g : C → T), (∀ c ∈ seed, f c = g c) → (e x seed).extract f = (e x seed).extract g
+
+theorem UsesSeed.onSupport {C T W : Type} {e : Unit → List C → Extractor C T W}
+    (h : UsesSeed e) (valid : C → Prop) (x : Unit) (seed : List C) (hs : ∀ c ∈ seed, valid c)
+    (f g : C → T) (agree : ∀ c, valid c → f c = g c) :
+    (e x seed).extract f = (e x seed).extract g :=
+  h x seed f g fun c hc => agree c (hs c hc)
+
 variable {E Digest W : Type} [Add E] [Mul E] [Zero E] [OfNat E 1] [Inv E] [Extension E]
   [DecidableEq Digest] (lagrange : E → Fin 64 → E) (skip : SkipDomain E)
   (pinned : Fin 7 → E) (packing : Packing E) (ω : Nat → E)
   (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
   (saltBits : Nat) (low : E → Nat)
 
-theorem extractor_congr (S : Constraints) (decodeList : (Nat → List Word) → List (Table S))
-    (decode : Table S → W) (seed : List (SessionCoins E S))
-    (f g : SessionCoins E S → RunTranscript (E := E) (Digest := Digest) S)
-    (agree : ∀ c ∈ seed, f c = g c) :
-    let e := extractor lagrange skip pinned packing ω node leaf saltBits low S decodeList decode seed
-    e.extract f = e.extract g :=
-  rerunAll_congr seed _ f g agree
+theorem extractor_usesSeed (S : Constraints) (decodeList : (Nat → List Word) → List (Table S))
+    (decode : Table S → W) :
+    UsesSeed fun _ => extractor lagrange skip pinned packing ω node leaf saltBits low S decodeList decode :=
+  fun _ seed f g agree => rerunAll_congr seed _ f g agree
 
 end Constructions.FlockTyped
