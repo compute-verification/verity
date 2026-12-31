@@ -98,7 +98,7 @@ def cellSum (skip : Vector F 64) (row col : ℕ → F) (e i : ℕ) (cells : List
   (cells.map fun c => if c % 64 = e then skip[i % 64]'(Nat.mod_lt _ (by decide)) * row (i / 64) * col (c / 64) else 0).sum
 
 theorem nat_fold {α : Type} (f : α → ℕ → α) (a : α) : ∀ n : ℕ, Nat.fold n (fun i _ x => f x i) a = (List.range n).foldl f a
-  | 0 => rfl
+  | 0 => by rw [Nat.fold_zero]; rfl
   | n + 1 => by rw [Nat.fold_succ, nat_fold f a n, List.range_succ, List.foldl_append]; rfl
 
 theorem putRows_get (skip : Vector F 64) (row col : ℕ → F) (n : ℕ) (cells : ℕ → List ℕ) (out : Vector F 64) (e : ℕ)
