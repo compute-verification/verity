@@ -76,6 +76,7 @@ native_package=$PWD
 export LEAN_PATH="$work:$PWD/.lake/build/lib/lean:$base/.lake/build/lib/lean:$commitments/.lake/build/lib/lean:$flock/.lake/build/lib/lean"
 (
   cd ../security
+  compile Proofs/Constructions/Hm96Parameters
   for file in "${files[@]}"; do
     compile "Proofs/Constructions/FlockTyped/$file" -Dbackward.proofsInPublic=true
   done

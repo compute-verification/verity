@@ -142,6 +142,7 @@ public import Proofs.Constructions.FlockTyped.MaskedVerifyEntry
 public import Proofs.Constructions.FlockTyped.MaskedVerifyTables
 public import Proofs.Constructions.FlockTyped.RingSwitchTablesLaw
 public import Proofs.Constructions.FlockTyped.SessionTablesLaw
+public import Proofs.Constructions.FlockTyped.MerkleHash
 public import Proofs.Constructions.FlockTyped.FoldedSides
 public import Proofs.Constructions.FlockTyped.VerifyTables
 public import Proofs.Constructions.FlockTyped.MaskedVerifyHeadlines

@@ -25,8 +25,8 @@ def Layers (D : Shape) (c : Nat) : Nat → Shape
 
 /-- Extract both coordinates of a layer, consuming the lowest address bit. -/
 def parity (R : Shape) (m : Nat) (odd : Bool) : Program Op (Layer R (m*2)) (Layer R m) :=
-  .ret (.ofFn fun (i,j) =>
-    (⟨2*i.val + odd.toNat,by cases odd <;> simp <;> omega⟩,j))
+  Program.bundles (I := axis (m*2)) (O := axis m) (.ofFn fun i =>
+    ⟨2*i.val + odd.toNat,by cases odd <;> simp <;> omega⟩) R
 
 def halve (R : Shape) (m : Nat) (sibling : Bool) :
     Program Op ((Layer R (m*2)).sum (axis 1)) (Layer R m) :=

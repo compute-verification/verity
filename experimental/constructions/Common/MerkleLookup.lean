@@ -32,8 +32,9 @@ theorem halve_eq (m : Nat) (f : Nat → R.Pos → V) (b sibling : Bool) :
   unfold halve
   erw [Program.run_branch]
   simp only [Sum.elim_inr,ok]
-  cases b <;> cases sibling <;> funext i <;>
-    simp [Program.run_seq,Program.run_ret,parity,Program.feed,layer]
+  cases b <;> cases sibling <;> funext ⟨i,j⟩ <;>
+    simp [Program.run_seq,Program.run_ret,parity,layer] <;>
+    erw [Program.run_bundles] <;> simp [Program.feed,layer]
 
 include ok in
 theorem lookup_eq (n i : Nat) (hi : i < 2^n) (f : Nat → R.Pos → V) :

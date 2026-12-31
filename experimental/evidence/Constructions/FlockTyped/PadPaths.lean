@@ -11,7 +11,7 @@ local instance : Zero F128 := ⟨F128.zero⟩
 def main : IO Unit := do
   let S := constraints Example.toy Example.statement 25
   let k := innerDepth (padCount S)
-  let some check := load (Merkle.checkProgram (Hm96.leaf parameters 4) FlockTest.Hash.node
+  let some check := load (Merkle.checkProgram (Hm96.leaf Hm96.parameters 4) FlockTest.Hash.node
     (Word64.equal 8) 0 k) | throw (.userError "cannot reload the pad verifier")
   let p := Example.pads (padCount S) 1536 4000
   let (cap,answer) := IOP.compilePads hmNode hmLeaf packing innerPoint {p with h := closePads S p.h}

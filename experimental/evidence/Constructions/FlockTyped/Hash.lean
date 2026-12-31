@@ -2,7 +2,7 @@ module
 
 public import Proofs.Constructions.FlockTyped.RowHash
 public import constructions.FlockTyped.Compile
-public import constructions.Common.Hm96
+public import Proofs.Constructions.Hm96Parameters
 public import constructions.Common.MerkleCorrect
 public import verity.circuits.Serialization
 public import verity.circuits.Traversal
@@ -17,15 +17,7 @@ open Verity Verity.Circuit Constructions.Common Constructions.FlockTyped
 open Constructions.FlockTyped.Deployed Word64
 open Shape (axis)
 
-def big {n : Nat} (x : ByteArray) (i : Fin n) := Flock.Sha512.word x (8*i.val)
-
-def parameters : Hm96.Params where
-  k i := Flock.Sha512.k[i.val]!
-  iv i := Flock.Sha512.iv[i.val]!
-  key i := (List.range 8).foldl (fun a j =>
-    a ||| ((Flock.Hm96.Default512.key.get! (8*i.val+j)).toUInt64 <<< (8*j).toUInt64)) 0
-  leafPrefix := big Flock.Hm96.Default512.leafPrefix
-  saltPrefix := big Flock.Hm96.Default512.saltPrefix
+open Hm96 (big parameters)
 
 def node := Sha512.node parameters.k parameters.iv
 
