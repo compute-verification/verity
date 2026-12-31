@@ -226,6 +226,7 @@ public import Proofs.Constructions.FlockTyped.DeployedMaskedFrontConverse
 public import Proofs.Constructions.FlockTyped.Counts.Apart
 public import Proofs.Constructions.FlockTyped.Counts.Reruns
 public import Proofs.Constructions.FlockTyped.Counts.Blocks
+public import Proofs.Constructions.FlockTyped.Counts.Products
 public import Proofs.Constructions.FlockTyped.Counts.Fibers
 public import Proofs.Constructions.FlockTyped.Counts.Strata
 public import Proofs.Constructions.FlockTyped.SoundSkeleton
@@ -258,6 +259,8 @@ public import Proofs.Constructions.FlockTyped.OpeningFixedPool
 public import Proofs.Constructions.FlockTyped.MaskedPool
 public import Proofs.Constructions.FlockTyped.MaskedCap
 public import Proofs.Constructions.FlockTyped.MaskedLaterRows
+public import Proofs.Constructions.FlockTyped.OpeningCapDraws
+public import Proofs.Constructions.FlockTyped.MaskedCapDraws
 public import Proofs.Constructions.FlockTyped.OpeningHiddenDecode
 public import Proofs.Constructions.FlockTyped.OpeningHiddenMisses
 public import Proofs.Constructions.FlockTyped.OpeningHiddenCandidate
@@ -454,6 +457,7 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `MaskedPool`: lost positions across both live repetitions (`hits_masked_lost`).
 * `MaskedCap`: the challenges fixing each later cap (`hidden_cap_order`).
 * `MaskedLaterRows`: missing rows after each cap in either repetition (`hits_masked_later`).
+* `OpeningCapDraws`, `MaskedCapDraws`: the actual session draws split at any later cap (`masked_session_at_cap`).
 * `Counts/Strata`, `Counts/Fibers`, `OpeningQueryBlock`, `OpeningQueryWeight`, `OpeningQueries`: the queries' count at a
   level, at fixed coins before them (`queries_block`, `hits_far`, `next_claim`, `queries_prefix`, `hits_strata_miss`,
   `hits_fiber`).

@@ -1,0 +1,70 @@
+module
+
+public import Proofs.Constructions.FlockTyped.Counts.Products
+public import Proofs.Constructions.FlockTyped.Completeness
+public import Proofs.Constructions.FlockTyped.MaskedCap
+
+/-! Split the actual opening challenges just before the first sample of a fold. -/
+@[expose] public section
+set_option autoImplicit false
+namespace Constructions.FlockTyped
+open Verity Common
+
+variable {F : Type} (elements : List F) (sch : List Level) (S : Constraints) (l : ℕ)
+
+/-- All challenges of one nonfinal fold. -/
+def foldChoices (i : ℕ) :=
+  everyFold elements (sch.getD i noLevel) (sch.getD (i + 1) noLevel)
+
+/-- The point, its batch, all preceding folds and the current lane challenges. -/
+def beforeCap :=
+  (seqs elements (S.m - 7)).flatMap fun p => elements.flatMap fun b =>
+    (vectors ((List.range l).map (foldChoices elements sch))).flatMap fun fs =>
+      (seqs (wides elements) (sch.getD l noLevel).lanes).map fun rs => (p, b, fs, rs)
+
+/-- The current samples and queries, all subsequent folds and the final level. -/
+def afterCap :=
+  let next := sch.getD (l + 1) noLevel
+  let samples := (seqs elements (next.cols + 4)).flatMap fun z => elements.map fun β => (z, β)
+  (seqs samples 2).flatMap fun sm => (everyQuery elements (sch.getD l noLevel)).flatMap fun q =>
+    (vectors (((List.range (sch.length - 1)).drop (l + 1)).map (foldChoices elements sch))).flatMap fun fs =>
+      (seqs (wides elements) 4).flatMap fun rs =>
+        (everyQuery elements (sch.getD (sch.length - 1) noLevel)).map fun last => (sm, q, fs, rs, last)
+
+def joinAtCap (x : List F × F × List (FoldCoins F) × List (Wide F))
+    (y : List (List F × F) × QueryCoins F × List (FoldCoins F) × List (Wide F) × QueryCoins F) :
+    OpeningCoins F :=
+  let (point, batch, earlier, lanes) := x
+  let (samples, query, later, rounds, last) := y
+  ⟨point, batch, earlier ++ ⟨lanes, samples, query⟩ :: later, rounds, last⟩
+
+/-- Exact enumeration, preserving multiplicities and order. -/
+theorem opening_at_cap (valid : l < sch.length - 1) :
+    everyOpening elements sch S =
+      (beforeCap elements sch S l).flatMap fun x => (afterCap elements sch l).map (joinAtCap x) := by
+  have cut : List.range (sch.length - 1) =
+      List.range l ++ l :: (List.range (sch.length - 1)).drop (l + 1) := by
+    have h := List.take_append_drop (l + 1) (List.range (sch.length - 1))
+    rw [List.take_range, Nat.min_eq_left valid, List.range_succ, List.append_assoc, List.singleton_append] at h
+    exact h.symm
+  unfold everyOpening
+  rw [cut, List.map_append, List.map_cons, vectors_append, vectors]
+  simp only [beforeCap, afterCap, everyFold, List.flatMap_assoc, List.map_flatMap,
+    List.flatMap_map, List.map_map, Function.comp_def, joinAtCap]
+  rfl
+
+/-- Changing the suffix leaves exactly the challenges used by
+`hidden_cap_order` unchanged, for any fixed blinding pair. -/
+theorem joined_cap_prefix [OfNat F 0] (pair : Wide F × Wide F)
+    (x : List F × F × List (FoldCoins F) × List (Wide F)) (hx : x ∈ beforeCap elements sch S l)
+    (y z : List (List F × F) × QueryCoins F × List (FoldCoins F) × List (Wide F) × QueryCoins F) :
+    sameCapPrefix l ⟨joinAtCap x y, pair⟩ ⟨joinAtCap x z, pair⟩ := by
+  simp only [beforeCap, List.mem_flatMap, List.mem_map] at hx
+  obtain ⟨p, _, b, _, fs, hfs, rs, _, rfl⟩ := hx
+  have len : fs.length = l := by simpa using length_of_mem_vectors hfs
+  refine ⟨rfl, rfl, rfl, ?_, ?_⟩
+  · simp only [joinAtCap, ← len, List.take_left]
+  · simp only [foldCoinsAt, joinAtCap, List.getD_eq_getElem?_getD, List.getElem?_append,
+      len, lt_self_iff_false, ↓reduceIte, Nat.sub_self, List.getElem?_cons_zero, Option.getD_some]
+
+end Constructions.FlockTyped

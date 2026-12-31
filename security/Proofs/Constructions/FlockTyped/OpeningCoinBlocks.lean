@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Constructions.FlockTyped.Counts.Products
 public import Proofs.Constructions.FlockTyped.OpeningQueriesRun
 public import Proofs.Constructions.FlockTyped.OpeningFirstSample
 public import Proofs.Constructions.FlockTyped.OpeningLanesSum
@@ -45,24 +46,6 @@ theorem blocksProduct_set {Q : Type} (set : C → Q → C) : ∀ (bs : List (Coi
     congr 1
     funext q'
     rw [h b List.mem_cons_self c q q', blocksProduct_set set bs (fun b' hb' => h b' (List.mem_cons_of_mem _ hb')) _ q]
-
-theorem flatMap_cons_perm {B : Type} (hd : B → C) (tl : B → List C) : ∀ ys : List B,
-    (ys.flatMap fun b => hd b :: tl b).Perm (ys.map hd ++ ys.flatMap tl)
-  | [] => by simp
-  | b :: ys => by
-    simp only [List.flatMap_cons, List.map_cons, List.cons_append]
-    refine List.Perm.cons _ (((flatMap_cons_perm hd tl ys).append_left _).trans ?_)
-    exact List.perm_append_comm_assoc _ _ _
-
-/-- Every pair of two lists, in either order. -/
-theorem flatMap_map_swap {A B : Type} (f : A → B → C) : ∀ (xs : List A) (ys : List B),
-    (xs.flatMap fun a => ys.map (f a)).Perm (ys.flatMap fun b => xs.map (f · b))
-  | [], ys => by simp
-  | a :: xs, ys => by
-    rw [List.flatMap_cons]
-    refine ((flatMap_map_swap f xs ys).append_left _).trans ?_
-    simp only [List.map_cons]
-    exact (flatMap_cons_perm (fun b => f a b) (fun b => xs.map (f · b)) ys).symm
 
 /-- **A block of a product splits it**: the product is, up to order, every choice of the other blocks joined to every
     draw of the block, where the block's draws are set in either order with every other block's. -/

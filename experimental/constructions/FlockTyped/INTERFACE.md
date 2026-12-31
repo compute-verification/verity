@@ -443,8 +443,16 @@ words only. The extractor needs actual sampled reruns for the first
 word. For a product of prefixes and continuations, `fix_by_prefix`
 chooses consistently on repeated prefixes and sums with the original
 multiplicities. It incurs no factor for the number of possible prefixes
-in the error probability. Splitting the actual session draws this way and
-bounding the collision terms are separate steps.
+in the error probability.
+
+[The opening draws](../../../security/Proofs/Constructions/FlockTyped/OpeningCapDraws.lean)
+split exactly at the cap, preserving their order. For
+[the full masked session](../../../security/Proofs/Constructions/FlockTyped/MaskedCapDraws.lean),
+move the independently drawn blinding pair into the prefix. This
+permutes the enumeration while preserving multiplicities. In the first
+repetition the second repetition belongs to the continuation. In the
+second repetition the first belongs to the prefix. The remaining task
+is to combine the per-level counts and account for the collisions.
 
 ### Intermediate levels
 
