@@ -1,14 +1,20 @@
-"""From a recorded vLLM run: the advice, and the circuit read off the trace.
+"""From a recorded vLLM run: the program's inputs and advice, and the circuit read off the trace.
 
-This file never sees the Lean program's execution. It reads which rows vLLM ran (the adapter's
-step trace) and writes (1) the advice string in the order the program asks for it and (2) the
-model gates those rows performed. `compare` holds the unrolled circuit to (2).
+This file never sees the program's execution. It reads which rows vLLM ran (the adapter's step trace) and
+writes (1) the advice string in the order the program asks for it and (2) the model gates those rows
+performed. `compare` holds the unrolled circuit, and its named calls, to (2).
 """
-import json, math, os, sys
+import contextlib, dataclasses, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import frontend, scheduler
 LAKE = os.path.join(HERE, "../../.lake")
 BIN, OUT = LAKE + "/build/bin/serving", LAKE + "/serving"
 os.makedirs(OUT, exist_ok=True)
+STEPS = 32  # every registered program holds this many, whatever a run needs
+MODEL = {"embed", "kv", "attn0", "attn", "mlp", "sample"}
+CALLS = ("step", "row", "token", "layer")
+
 
 def recorded(name):
     return json.load(open(f"{HERE}/recorded/{name}.json"))
@@ -18,12 +24,18 @@ def load(run):
     recs = run["trace"]
     arrive = [r for r in recs if r["kind"] == "arrive"]
     steps = sorted((r for r in recs if r["kind"] == "step"), key=lambda r: r["step"])
-    assert [s["step"] for s in steps] == list(range(len(steps)))
+    assert [s["step"] for s in steps] == list(range(len(steps))) and len(steps) <= STEPS
     return arrive, steps
 
 
-def width(run):
-    return int(math.log2(run["positions"])) + 1
+def config(run):
+    return scheduler.Config(steps=STEPS, **{k: run[k] for k in (
+        "requests", "positions", "layers", "budget", "max_running", "blocks", "block_size", "threshold")})
+
+
+def program(run):
+    """The registered file. It depends on the settings and on nothing else about the run."""
+    return frontend.write(scheduler.FAMILY, scheduler.registered(config(run)))
 
 
 def word(n, w):
@@ -31,92 +43,99 @@ def word(n, w):
     return format(n, f"0{w}b")
 
 
+def lengths(arrive):
+    return [a["prompt_len"] for a in arrive], [a["prompt_len"] + a["sampling"]["max_tokens"] for a in arrive]
+
+
 def advice(run):
     """Arrivals by step, two lengths per request, and one stop bit per sample. Nothing else."""
     arrive, steps = load(run)
-    w, index = width(run), {a["request"]: i for i, a in enumerate(arrive)}
-    q = run["requests"]
-    known = [a["prompt_len"] for a in arrive]
-    limit = [a["prompt_len"] + a["sampling"]["max_tokens"] for a in arrive]
-    finished = {i: s["step"] for s in steps for r in s["finished"] for i in [index[r]]
-                if s["finished"][r]["reason"] == "stop"}
+    w, index = config(run).width, {a["request"]: i for i, a in enumerate(arrive)}
+    known, limit = lengths(arrive)
+    finished = {index[r]: s["step"] for s in steps for r in s["finished"] if s["finished"][r]["reason"] == "stop"}
     out, seen = [], set()
-    for s in steps:
-        for i in range(q):
+    for t in range(STEPS):
+        for i in range(run["requests"]):
             if i in seen:
                 continue
-            here = i < len(arrive) and arrive[i]["before_step"] <= s["step"]
+            here = i < len(arrive) and arrive[i]["before_step"] <= t
             out.append("1" if here else "0")
             if here:
                 seen.add(i)
                 out += [word(known[i], w), word(limit[i], w)]
-        for r, _, _ in s["rows"]:
-            if s["emitted"].get(r):
-                assert s["emitted"][r] == 1
-                out.append("1" if finished.get(index[r]) == s["step"] else "0")
+        for r, _, _ in steps[t]["rows"] if t < len(steps) else ():
+            if steps[t]["emitted"].get(r):
+                assert steps[t]["emitted"][r] == 1
+                out.append("1" if finished.get(index[r]) == t else "0")
     return "".join(out)
 
 
 def circuit(run):
-    """The model gates vLLM's rows performed, each with the gates its operands come from."""
+    """The model gates vLLM's rows performed, each with the gates its operands come from.
+    Also the range of gates in each step, row, token and layer."""
     arrive, steps = load(run)
     index = {a["request"]: i for i, a in enumerate(arrive)}
-    gates, known, ends = [], [a["prompt_len"] for a in arrive], []
+    gates, known, calls = [], lengths(arrive)[0], {k: [] for k in CALLS}
     token = {(i, p): ["prompt", i, p] for i, n in enumerate(known) for p in range(n)}
     kv = {}
 
     def gate(op, *args):
         gates.append([op, *args])
         return len(gates) - 1
-    for s in steps:
-        # Exactly the runner's row order, as recorded.
-        for r, start, n in s["rows"]:
-            i = index[r]
-            for p in range(start, start + n):
+
+    @contextlib.contextmanager
+    def call(name):
+        start = len(gates)
+        yield
+        calls[name].append([start, len(gates)])
+
+    def layer(i, p, k, x):
+        kv[i, k, p] = gate("kv", x, p)
+        acc = gate("attn0", x)
+        for j in range(p, -1, -1):
+            acc = gate("attn", acc, x, kv[i, k, j])
+        return gate("mlp", acc, x)
+
+    def row(i, start, n, emitted):
+        for p in range(start, start + n):
+            with call("token"):
                 x = gate("embed", token[i, p])
-                for layer in range(run["layers"]):
-                    kv[i, layer, p] = gate("kv", x, p)
-                    acc = gate("attn0", x)
-                    for j in range(p, -1, -1):
-                        acc = gate("attn", acc, x, kv[i, layer, j])
-                    x = gate("mlp", acc, x)
-            if start + n == known[i]:
-                token[i, known[i]] = gate("sample", x)
-                known[i] += 1
-                gate("eos", token[i, known[i] - 1])
-                assert s["emitted"].get(r) == 1, "vLLM sampled where the trace says it did not"
-            else:
-                assert not s["emitted"].get(r), "a partial prefill emitted a token"
-        ends.append(len(gates))
-    return gates, ends
+                for k in range(run["layers"]):
+                    with call("layer"):
+                        x = layer(i, p, k, x)
+        if start + n == known[i]:
+            token[i, known[i]] = gate("sample", x)
+            known[i] += 1
+            assert emitted == 1, "vLLM did not sample where a request's known tokens end"
+        else:
+            assert not emitted, "a partial prefill emitted a token"
+    for s in steps:
+        with call("step"):
+            # Exactly the runner's row order, as recorded.
+            for r, start, n in s["rows"]:
+                with call("row"):
+                    row(index[r], start, n, s["emitted"].get(r))
+    calls["step"] += [[len(gates)] * 2] * (STEPS - len(steps))  # the steps after the run do nothing
+    return gates, calls
 
 
-def step_ends(run, events):
-    """How many model gates the unrolled circuit has performed by the end of each step."""
-    model, count, starts = {"embed", "kv", "attn0", "attn", "mlp", "sample", "eos"}, 0, []
-    for i, e in enumerate(events):
-        # A step opens by setting its token budget, just after the last step's pool and running count.
-        if e[0] == "gate" and e[2] == events[3][2] and (
-                i == 3 or (events[i-1][2], events[i-2][2]) == ("sub", "add")):
-            starts.append(count)
-        count += e[0] == "gate" and isinstance(e[2], str) and e[2] in model
-    assert len(starts) == sum(r["kind"] == "step" for r in run["trace"]), "steps not found"
-    return starts[1:] + [count]
-
-
-def model_gates(events):
-    """The unrolled circuit's model gates, renumbered, with positions read from the control part."""
-    number, words, out = {}, {}, []
-    model = {"embed", "kv", "attn0", "attn", "mlp", "sample", "eos"}
+def model_gates(run, result):
+    """The unrolled circuit's model gates, renumbered, with positions read from the control part.
+    Also the range of model gates each named call covers."""
+    l = run["positions"]
+    number = {i * (l + 3) + p: ["prompt", i, p] for i in range(run["requests"]) for p in range(l)}
+    words, out, before = {}, [], [0] * result["inputs"]
     counts = {"control": 0, "tests": 0, "model": 0}
-    for e in events:
+    for e in result["events"]:
         if e[0] != "gate":
             counts["tests"] += e[0] == "test"
             continue
         _, k, op, *args = e
-        if isinstance(op, str) and op in model:
+        assert k == len(before)
+        before.append(len(out))
+        if isinstance(op, str) and op in MODEL:
             counts["model"] += 1
-            refs = [number[a] if isinstance(a, int) and a in number else a for a in args]
+            refs = [number.get(a, a) for a in args]
             if op == "kv":
                 refs[1] = words[args[1]]
             number[k] = len(out)
@@ -125,12 +144,14 @@ def model_gates(events):
         counts["control"] += 1
         # The control gates that determine positions depend only on constants and advice.
         name, param = op if isinstance(op, list) else (op, None)
-        v = [words.get(a) if isinstance(a, int) else None for a in args]
+        v = [words.get(a) for a in args]
         words[k] = (param if name == "const" else None if None in v else
                     {"add": lambda: v[0] + v[1], "sub": lambda: max(0, v[0] - v[1]), "min": lambda: min(v), "and": lambda: min(v),
                      "lt": lambda: int(v[0] < v[1]), "eq": lambda: int(v[0] == v[1]),
                      "ceilDiv": lambda: -(-v[0] // param), "bit": lambda: v[0] >> param & 1}[name]())
-    return out, counts
+    before.append(len(out))
+    calls = {n: [[before[c["start"]], before[c["stop"]]] for c in result["calls"] if c["name"] == n] for n in CALLS}
+    return out, calls, counts
 
 
 def samples(run):
@@ -144,26 +165,34 @@ def samples(run):
 
 
 def prepare(run):
+    """The inputs and advice for the program. Unused requests are empty and never arrive."""
     arrive, steps = load(run)
-    return {**{k: run[k] for k in ("requests", "positions", "layers", "budget", "max_running", "blocks",
-                                   "block_size", "threshold", "prompts", "eos")},
-            "steps": len(steps), "limits": [a["prompt_len"] + a["sampling"]["max_tokens"] for a in arrive],
+    known, limit = lengths(arrive)
+    q, l = run["requests"], run["positions"]
+    spare = [0] * (q - len(arrive))
+    inputs = [x for p, n, m in zip(run["prompts"] + [[] for _ in spare], known + spare, limit + spare)
+              for x in [*p, *[0] * (l - len(p)), n, m, run["eos"]]]
+    inputs += [i < len(arrive) and arrive[i]["before_step"] <= t for t in range(STEPS) for i in range(q)]
+    # Ask for the last layer of the last token of the last row of the last step.
+    rows = steps[-1]["rows"]
+    return {**dataclasses.asdict(config(run)), "inputs": inputs,
+            "owners": [i if p < l else None for i in range(q) for p in range(l + 3)],
+            # The most tokens each request can generate. A stop position is at most this.
+            "limits": [a["sampling"]["max_tokens"] for a in arrive] + spare,
             # The first stop token among each request's outputs, counting from one. Zero is none.
-            "stops": [o.index(run["eos"]) + 1 if run["eos"] in o else 0 for o in run["outputs"]],
-            "arrivals": [a["before_step"] for a in arrive], "samples": samples(run), "advice": advice(run)}
+            "stops": [o.index(run["eos"]) + 1 if run["eos"] in o else 0 for o in run["outputs"]] + spare,
+            "samples": samples(run), "advice": advice(run),
+            "find": [["step", len(steps) - 1], ["row", len(rows) - 1], ["token", rows[-1][2] - 1], ["layer", run["layers"] - 1]]}
 
 
 def compare(run, result):
-    want, ends = circuit(run)
-    got, counts = model_gates(result["events"])
-    same = want == got
-    if not same:
+    want, spans = circuit(run)
+    got, named, counts = model_gates(run, result)
+    if want != got:
         k = next((i for i, (a, b) in enumerate(zip(want, got)) if a != b), min(len(want), len(got)))
         print("first difference at model gate", k, want[k:k + 1], got[k:k + 1], len(want), len(got))
-    steps = ends == step_ends(run, result["events"])
-    if not steps:
-        print("the model gates are divided between steps differently")
-    return same and steps, counts
+    layers = [c for c in result["calls"] if c["name"] == "layer"]
+    return {"gates": want == got, "calls": spans == named, "found": bool(layers) and result["found"] == layers[-1]}, counts
 
 
 if __name__ == "__main__":
@@ -171,7 +200,8 @@ if __name__ == "__main__":
     run = json.load(open(paths[0]))
     if kind == "prepare":
         json.dump(prepare(run), open(paths[1], "w"))
+        open(paths[2], "wb").write(program(run))
     else:
         same, counts = compare(run, json.load(open(paths[1])))
-        print("unrolled model circuit equals the circuit of the recorded rows, step by step:", same, counts)
-        sys.exit(not same)
+        print("the unrolled circuit agrees with the recorded rows:", same, counts)
+        sys.exit(not all(same.values()))

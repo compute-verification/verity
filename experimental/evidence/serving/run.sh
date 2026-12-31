@@ -2,6 +2,7 @@
 # Build the serving program, audit its proofs and compare it with the recorded vLLM runs.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-lake build --wfail serving serving-ops serving-scale
-LEAN_PATH=$PWD/.lake/build/lib/lean ./audit.sh Serving.{Close,Decode,Serve,Fast,Stops,Ops}
-python3 evidence/serving/check.py
+lake build --wfail Serving serving serving-ops
+LEAN_PATH=$PWD/.lake/build/lib/lean ./audit.sh Serving.{Gates,Decode,Speed,Stops,Ops}
+(ulimit -s unlimited; .lake/build/bin/serving-ops)
+python3 -B evidence/serving/check.py

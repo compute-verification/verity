@@ -108,8 +108,3 @@ root = "Serving.Run"
 name = "serving-ops"
 srcDir = "evidence/serving"
 root = "Serving.OpsRun"
-
-[[lean_exe]]
-name = "serving-scale"
-srcDir = "evidence/serving"
-root = "Serving.Scale"

@@ -1,11 +1,13 @@
 module
 
 public import Serving.Stops
-public import Serving.Fast
+public import Serving.Speed
+public import verity.circuits.Serialization
 public import Lean.Data.Json
 
-/-! Rebuild a recorded vLLM run with Core's `unroll`, then check it against Core's `execute`.
-    Usage: `serving case.json out.json [levels]`. See README.md. -/
+/-! Load a program file, rebuild a recorded vLLM run with Core's `unroll`, then check it against Core's `execute`.
+    `serving load program.bin requests positions steps` only reads the file and writes it back.
+    Usage: `serving program.bin case.json out.json`. See README.md. -/
 public section
 set_option autoImplicit false
 open Verity Verity.Serving Lean Dataflow
@@ -15,94 +17,118 @@ def showOp {n : Nat} : Op n → Json
   | .const k => .arr #["const", toJson k]
   | .ceilDiv k => .arr #["ceilDiv", toJson k]
   | .bit j => .arr #["bit", toJson j]
-  | .and => "and" | .add => "add" | .sub => "sub" | .min => "min" | .lt => "lt" | .eq => "eq" | .eos => "eos"
+  | .and => "and" | .add => "add" | .sub => "sub" | .min => "min" | .lt => "lt" | .eq => "eq"
   | .embed => "embed" | .kv => "kv" | .attn0 => "attn0" | .attn => "attn" | .mlp => "mlp" | .sample => "sample"
 
-/-- Gates are numbered from zero after the inputs, which are shown by name. -/
-def showWire (c : Config) (i : Nat) : Json :=
-  if h : i < Numbering.size (Input c) then
-    match (Numbering.name ⟨i, h⟩ : Input c) with
-    | .prompt q p => .arr #["prompt", toJson q.val, toJson p.val]
-    | .length q => .arr #["length", toJson q.val]
-    | .limit q => .arr #["limit", toJson q.val]
-    | .arrived t q => .arr #["arrived", toJson t.val, toJson q.val]
-  else toJson (i - Numbering.size (Input c))
-
-/-- Every gate with its sources, then every test in order, then every output. -/
-def showCircuit (c : Config) (d : CircuitDescription Op) : Array Json := Id.run do
+/-- Every gate with its sources, then every test in order, then every output. Inputs come first in the numbering. -/
+def showCircuit (d : CircuitDescription Op) : Array Json := Id.run do
   let mut out := #[]
   for i in List.finRange d.size do
     match d.gate i with
     | .input => pure ()
-    | .apply op a => out := out.push <| .arr ((#["gate", showWire c i, showOp op] : Array Json) ++
-        Array.ofFn fun j => showWire c (a j).val)
-  for i in d.tests do out := out.push (.arr #["test", showWire c i])
-  for i in Array.ofFn d.output do out := out.push (.arr #["output", showWire c i])
+    | .apply op a => out := out.push <| .arr ((#["gate", toJson i.val, showOp op] : Array Json) ++
+        Array.ofFn fun j => toJson (a j).val)
+  for i in d.tests do out := out.push (.arr #["test", toJson i.val])
+  for i in Array.ofFn d.output do out := out.push (.arr #["output", toJson i.val])
   return out
+
+def showCall (c : Call) : Json :=
+  .mkObj [("name", toJson (tags.getD c.tag "?")), ("path", toJson c.path), ("start", toJson c.start), ("stop", toJson c.stop),
+    ("inputs", ports c.inputs), ("outputs", ports c.outputs)]
+where
+  /-- The wires of a narrow call. A wide one gives its width. -/
+  ports (f : Family Nat) : Json := if f.count ≤ 200 then toJson f.toList else toJson f.count
+
+/-- The k-th call with this name inside another call. A call's path extends the path of every call around it. -/
+def inside (d : CircuitDescription Op) (outer : List Nat) (name : String) (k : Nat) : Option Call :=
+  (d.calls.filter fun c => tags[c.tag]? == some name && outer.isPrefixOf c.path)[k]?
+
+/-- Follow names inward: step 3, row 0, token 1, layer 1. -/
+def find (d : CircuitDescription Op) : List (String × Nat) → (outer : Option Call := none) → Option Call
+  | [], c => c
+  | (name, k) :: rest, c => do find d rest (some (← inside d ((c.map (·.path)).getD []) name k))
 
 def get (α : Type) [FromJson α] (j : Json) (k : String) : IO α := IO.ofExcept (j.getObjValAs? α k)
 def need {α : Type} (what : String) : Option α → IO α
   | some a => pure a
   | none => throw (.userError what)
 
+/-- The interface of the scheduler, as `scheduler.py` declares it. For each request: a prompt, its length, the
+    limit and the stop token. Then who has arrived by each step. The outputs are the token rings. -/
+abbrev Inputs (requests positions steps : Nat) : Circuit.Shape :=
+  .sum (.prod (.axis requests) (.sum (.axis positions) (.sum (.axis 1) (.sum (.axis 1) (.axis 1)))))
+    (.prod (.axis steps) (.axis requests))
+abbrev Outputs (requests positions : Nat) : Circuit.Shape := .prod (.axis requests) (.axis positions)
+
+/-- What is run: Core's `execute` and `unroll`, and the decoder for short advice, with every output selected. -/
+structure Subject where
+  inputs : Nat
+  execute : (∀ {k}, Op k → (Fin k → Val) → Val) → (Fin inputs → Val) → Option (Computation Op Val)
+  unroll : Program.Word → Option (Σ d : CircuitDescription Op, d.PartialTrace)
+  lengthen : Program.Word → Option Program.Word
+  fromStops : Source Op Val Program.Word → (Fin inputs → Val) → Program.Word → Option Unit
+
+/-- Hold a source's answers to a full word. Stop at the first that differs. -/
+def matching (next : Source Op Val Unit) : Source Op Val Program.Word := fun h i known w =>
+  match next h i known (), w with
+  | some (b, ()), b' :: w => if b = b' then some (b, w) else none
+  | _, _ => none
+
+def knownControl : ∀ {k}, Op k → (Fin k → Option Val) → Option Val := Op.known (fun _ => 0) Op.control
+
+def ofFile {I O : Circuit.Shape} (p : Circuit.Program Op I O) : Subject :=
+  let outs := List.ofFn O.order.name
+  ⟨I.width, fun e x => Speed.execute p outs e (x ∘ I.order.index), Speed.unroll p outs,
+    fun a => lengthened (Speed.walk p outs knownControl fromBits (fun _ => none) a),
+    fun next x w => (Speed.walk p outs knownControl next (fun i => some (x i)) w).bind fun (_, w) => guard w.isEmpty⟩
+
 def main (args : List String) : IO UInt32 := do
-  let source :: target :: rest := args | throw (.userError "usage: serving case.json out.json [levels]")
+  if let ["load", file, requests, positions, steps] := args then
+    let bytes ← IO.FS.readBinFile file
+    let some p := (Circuit.Program.deserialize bytes : Option (Circuit.Program Op
+        (Inputs requests.toNat! positions.toNat! steps.toNat!) (Outputs requests.toNat! positions.toNat!))) | do
+      IO.eprintln "the program file was refused"; return 2
+    IO.println s!"{p.definitions} definitions, {bytes.size} bytes"
+    return if p.serialize == bytes then 0 else 1
+  let [file, source, target] := args | throw (.userError "usage: serving program.bin case.json out.json")
   let j ← IO.ofExcept (Json.parse (← IO.FS.readFile source))
-  let c : Config := {
-    q := (← get Nat j "requests") - 1, l := (← get Nat j "positions") - 1, n := (← get Nat j "layers") - 1,
-    steps := ← get Nat j "steps", budget := ← get Nat j "budget", maxRunning := ← get Nat j "max_running",
-    blocks := ← get Nat j "blocks", blockSize := ← get Nat j "block_size", threshold := ← get Nat j "threshold" }
+  let (requests, positions, steps) := (← get Nat j "requests", ← get Nat j "positions", ← get Nat j "steps")
+  let some file := (Circuit.Program.deserialize (← IO.FS.readBinFile file) :
+      Option (Circuit.Program Op (Inputs requests positions steps) (Outputs requests positions))) | do
+    IO.eprintln "the program file was refused"; return 2
+  let p := ofFile file
   -- 1. The trace's advice, lengthened to a bit per test, then Core's unroll. No prompt, token or length is supplied.
-  let control : ∀ {k}, Op k → (Fin k → Option Val) → Option Val := Op.known (fun _ => 0) 0 Op.control
   let advice := (← get String j "advice").toList.map (· == '1')
-  let lengthen (pub) (a : List Bool) := lengthened (fastWalk control fromBits c pub a)
-  let shorten (known : ∀ {k}, Op k → (Fin k → Option Val) → Option Val) (pub) (a : List Bool) :=
-    shortened (fastWalk known toBits c pub (a, []))
-  let some word := lengthen (fun _ => none) advice | do IO.eprintln "the advice was refused"; return 1
-  let some ⟨d, f⟩ := fastUnroll c word | do IO.eprintln "the advice was refused"; return 1
-  let unrolled := showCircuit c d
+  let some word := p.lengthen advice | do IO.eprintln "the advice was refused"; return 1
+  let some ⟨d, f⟩ := p.unroll word | do IO.eprintln "the advice was refused"; return 1
+  let unrolled := showCircuit d
   -- 2. Core's execute on the recorded inputs, with the recorded samples as the model.
-  let prompts ← get (Array (Array Nat)) j "prompts"
-  let limits ← get (Array Nat) j "limits"
-  let arrivals ← get (Array Nat) j "arrivals"
   let table : Std.HashMap (List Nat) Nat :=
     (← get (Array (Array Nat × Nat)) j "samples").foldl (fun t (k,v) => t.insert k.toList v) {}
   let oracle := fun k => table.getD k 1000000007
-  let stop ← get Nat j "eos"
-  let input : Input c → Val := fun
-    | .prompt q p => .data ((prompts.getD q.val #[]).getD p.val 0)
-    | .length q => .data (prompts.getD q.val #[]).size
-    | .limit q => .data (limits.getD q.val 0)
-    | .arrived t q => .flag (arrivals.getD q.val c.steps ≤ t.val)
-  let x := fun i => input (Numbering.name i)
-  let C ← need "the recorded inputs do not execute" (fastExecute (Op.eval oracle stop) c x)
-  let same := showCircuit c C.circuit == unrolled
+  let values ← (← get (Array Json) j "inputs").mapM fun v => match v with
+    | .bool b => pure (Val.flag b)
+    | v => return Val.data (← IO.ofExcept (fromJson? v))
+  unless values.size = p.inputs do throw (.userError s!"the program has {p.inputs} inputs, not {values.size}")
+  let x : Fin p.inputs → Val := fun i => values.getD i.val (.data 0)
+  let C ← need "the recorded inputs do not execute" (p.execute (Op.eval oracle) x)
+  let same := showCircuit C.circuit == unrolled
   let decided := C.advice? == some word && (d.tests.map f).all (·.isSome)
   -- 3. One stop position per request, with every input known.
-  let first ← get (Array Nat) j "stops"
-  let limit (q : Fin (c.q+1)) := limits.getD q.val 0 - (prompts.getD q.val #[]).size
-  let short := encodeStops limit fun q => first.getD q.val 0
-  let decode (a : List Bool) := do
-    let (full, _) ← fastWalk control (fromStops (← decodeStops limit a)) c (fun i => some (x i)) ()
-    pure full
-  let stops := decode short == some word
-  let separate ← need "shorten" (shorten control (fun i => some (x i)) word)
+  let owners ← get (Array (Option Nat)) j "owners"
+  let limits ← get (List Nat) j "limits"
+  let short := encodeStops limits (← get (List Nat) j "stops")
+  let recovers (a : List Bool) : Bool := ((decodeStops limits a).bind fun stops =>
+    p.fromStops (matching (fromStops (fun i => owners.getD i none) stops)) x word).isSome
+  let stops := recovers short
   -- A different word cannot give this circuit with the recorded outcomes.
-  let tries := (List.range short.length).map fun i => Task.spawn fun _ => decode (short.modify i (!·)) == some word
+  let tries := (List.range short.length).map fun i => Task.spawn fun _ => recovers (short.modify i (!·))
   let wrong := (tries.filter (·.get)).length
-  let pooled := (List.finRange (c.q+1)).foldl (fun n q => n * (limit q + 1)) 1
+  -- 4. One layer of one step, by name.
+  let path ← get (List (String × Nat)) j "find"
   IO.FS.writeFile target <| (Json.mkObj [("execution_equals_unrolling", toJson same), ("decisions_agree", toJson decided),
-    ("stops_recover_the_advice", toJson stops), ("changed_stops_accepted", toJson wrong),
-    ("events", .arr unrolled)]).compress
-  IO.println s!"tests {word.length}  advice from the trace {advice.length}  separate stop bits {separate.length}  stop positions {short.length} (together {positionBits (pooled - 1)})"
-  if !rest.isEmpty then
-    let levels : List (String × (Input c → Bool)) := [("nothing", fun _ => false),
-      ("arrivals", fun | .arrived .. => true | _ => false), ("lengths", fun | .length _ | .limit _ => true | _ => false),
-      ("arrivals and lengths", fun | .prompt .. => false | _ => true), ("every input", fun _ => true)]
-    for (name, pub) in levels do
-      let known := fun i => let n := Numbering.name i; if pub n then some (input n) else none
-      let a ← need "shorten" (shorten control known word)
-      IO.println s!"decoder knows {name}: {a.length} bits, full advice recovered: {lengthen known a == some word}"
-    let a ← need "shorten" (shorten (Op.known oracle stop fun _ => true) (fun i => some (x i)) word)
-    IO.println s!"decoder knows every input and runs the model: {a.length} bits"
+    ("stops_recover_the_advice", toJson stops), ("changed_stops_accepted", toJson wrong), ("events", .arr unrolled),
+    ("inputs", toJson p.inputs), ("found", ((find d path).map showCall).getD .null),
+    ("calls", .arr (d.calls.map showCall).toArray)]).compress
+  IO.println s!"tests {word.length}  calls {d.calls.length}  advice from the trace {advice.length}  stop positions {short.length}"
   return if same && decided && stops && wrong == 0 then 0 else 1
