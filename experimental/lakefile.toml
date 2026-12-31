@@ -110,6 +110,11 @@ srcDir = "evidence/serving"
 root = "Serving.ModelRun"
 
 [[lean_exe]]
+name = "serving-supplied"
+srcDir = "evidence/serving"
+root = "Serving.Supplied"
+
+[[lean_exe]]
 name = "program-values"
 srcDir = "evidence/serving"
 root = "Serving.ValuesRun"

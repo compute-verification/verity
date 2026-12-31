@@ -13,7 +13,7 @@ from verity_program import frontend
 LAKE = os.path.join(HERE, "../../.lake")
 BIN, OUT = LAKE + "/build/bin/serving", LAKE + "/serving"
 os.makedirs(OUT, exist_ok=True)
-STEPS = 32  # every registered program holds this many, whatever a run needs
+STEPS = 32  # what a registered program holds unless its settings say otherwise
 MODEL = {"embed", "kv", "attn0", "attn", "mlp", "sample"}
 CALLS = ("step", "row", "token", "layer")
 
@@ -26,12 +26,17 @@ def load(run):
     recs = run["trace"]
     arrive = [r for r in recs if r["kind"] == "arrive"]
     steps = sorted((r for r in recs if r["kind"] == "step"), key=lambda r: r["step"])
-    assert [s["step"] for s in steps] == list(range(len(steps))) and len(steps) <= STEPS
+    assert [s["step"] for s in steps] == list(range(len(steps))) and len(steps) <= room(run)
     return arrive, steps
 
 
+def room(run):
+    """The steps its program holds, whatever the run needs."""
+    return run.get("steps", STEPS)
+
+
 def config(run):
-    return scheduler.Config(steps=STEPS, noise=run["vocab"] if run.get("random") else 0, prefix=run.get("prefix", False), cut="cut" in run, min_p="min_p" in run, penalties="penalties" in run, spec=tuple(run.get("spec", ())), processors=run["vocab"] if "processors" in run else 0,
+    return scheduler.Config(steps=room(run), noise=run["vocab"] if run.get("random") else 0, prefix=run.get("prefix", False), cut="cut" in run, min_p="min_p" in run, penalties="penalties" in run, spec=tuple(run.get("spec", ())), processors=run["vocab"] if "processors" in run else 0,
                             logprobs=run.get("top", 0), **{k: run[k] for k in (
         "requests", "positions", "layers", "budget", "max_running", "blocks", "block_size", "threshold")})
 
@@ -74,7 +79,7 @@ def advice(run):
     known, limit = lengths(arrive)
     finished = {index[r]: s["step"] for s in steps for r in s["finished"] if s["finished"][r]["reason"] == "stop"}
     out, seen = [], set()
-    for t in range(STEPS):
+    for t in range(room(run)):
         for i in range(run["requests"]):
             if i in seen:
                 continue
@@ -134,7 +139,7 @@ def circuit(run):
             for r, start, n in s["rows"]:
                 with call("row"):
                     row(index[r], start, n, s["emitted"].get(r))
-    calls["step"] += [[len(gates)] * 2] * (STEPS - len(steps))  # the steps after the run do nothing
+    calls["step"] += [[len(gates)] * 2] * (room(run) - len(steps))  # the steps after the run do nothing
     return gates, calls
 
 
@@ -198,7 +203,7 @@ def prepare(run):
         extra = [d + [least, *map(f32, bias)] for d, (least, bias) in zip(extra, run["processors"] + [(0, [0.0] * run["vocab"])] * len(spare))]
     inputs = [x for p, n, m, d in zip(run["prompts"] + [[] for _ in spare], known + spare, limit + spare, extra)
               for x in [*p, *[0] * (l - len(p)), n, m, run["eos"], *d]]
-    inputs += [i < len(arrive) and arrive[i]["before_step"] <= t for t in range(STEPS) for i in range(q)]
+    inputs += [i < len(arrive) and arrive[i]["before_step"] <= t for t in range(room(run)) for i in range(q)]
     # Ask for the last layer of the last token of the last row of the last step.
     rows = steps[-1]["rows"]
     return {**dataclasses.asdict(config(run)), "inputs": inputs,
@@ -247,6 +252,12 @@ def with_model(run, weights):
             records += [[0] * size] * (run["positions"] - len(records))
             covered += [x for r in records[len(o):] + records[:len(o)] for x in r]
         covered += [0] * size * run["positions"] * (run["requests"] - len(run["prompts"]))
+    if "accounting" in run:  # each step's challenge comes after what is stored, and its answers after the rings
+        (blank, last), told = run["accounting"]["blank"], run["accounting"]["steps"]
+        weights = [*weights, *(x for s in told for x in s["challenge"]), *[0] * blank * (room(run) - len(told))]
+        for s in told:
+            covered += [*s["answers"], *[0] * (last - len(s["said"])), *s["said"]]
+        covered += [0] * (run["accounting"]["answers"] + last) * (room(run) - len(told))
     return {"inputs": [*weights, *prepare(run)["inputs"]], "unknown": len(weights), "outputs": rings + covered,
             "advice": "".join(advice),
             # What vLLM's model made, in the order of the program's calls.
@@ -280,3 +291,23 @@ if __name__ == "__main__":
         same, counts = compare(run, json.load(open(paths[1])))
         print("the unrolled circuit agrees with the recorded rows:", same, counts)
         sys.exit(not all(same.values()))
+
+
+def interfaces(defs, d):
+    """How many wires a named call reads and gives. Each step of its body adds what it makes to what the rest can read."""
+    d, steps = defs[d][2], 0
+    while defs[d][0] == "let":
+        d, steps = defs[d][3], steps + 1
+    _, reads, gives, _ = defs[d]
+    for _ in range(steps):
+        reads = reads[1]
+    return frontend.wires_of(reads), frontend.wires_of(gives)
+
+
+def part(family, program, name, reads, gives):
+    """The program's own definition of a named call, as a program by itself. Its size picks it out."""
+    defs = frontend.read(program)[1]
+    at, = [i for i, d in enumerate(defs) if d[0] == "annotate" and family.tags[d[1]] == name and interfaces(defs, i) == (reads, gives)]
+    alone = frontend.reachable(defs, at)
+    return frontend.write(family, frontend.build(family, lambda x: frontend.call(alone, (x,), frontend.array(gives), tags=family.tags),
+                                                frontend.array(reads)))

@@ -396,6 +396,35 @@ def reachable(defs, root):
     return [tuple(number[x] if j in inside(defs[d]) else x for j, x in enumerate(defs[d])) for d in number]
 
 
+def include(module, defs, gates=None, tags=()):
+    """Add a saved program to a module. Its gates keep their codes unless `gates` gives this module's operation and
+    parameter for each. Its calls' names are `tags`. Gives its number there, and the interface of its outputs."""
+    number = []
+    for form, *f in defs:
+        if form == "prim" and gates:
+            f = f[0], module.family.code(*gates[f[1]])
+        elif form in ("let", "branch"):
+            f = [number[x] if j in inside((form, *f)) else x for j, x in enumerate(f, 1)]
+        elif form == "scan":
+            f = f[0], number[f[1]]
+        elif form == "annotate":
+            f = module.family.tag(tags[f[0]]), number[f[1]]
+        elif form == "ret":
+            f = folded(f[0]), *f[1:]
+        number.append(module.intern(form, *f))
+    end = defs[-1]
+    while end[0] in ("let", "annotate"):
+        end = defs[end[3 if end[0] == "let" else 2]]
+    return number[-1], ("axis", 1) if end[0] == "prim" else end[2]
+
+
+def call(defs, args, out, gates=None, tags=()):
+    """Run a saved program here. Its results have shape `out`."""
+    d, interface = include(MODULE, defs, gates, tags)
+    assert wires_of(interface) == size(out), "a saved program of another size"
+    return here().bind(d, args, out, interface)
+
+
 def write(family, defs):
     """Core's program file, version 2: `verity/circuits/README.md`, "Saving a program"."""
     bits, done = bytearray(), bytearray()  # one byte for each bit not yet packed, and the packed ones

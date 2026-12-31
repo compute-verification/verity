@@ -21,6 +21,8 @@ inductive Arith : Nat → Type where
   | le : Arith 2
   /-- To and from bfloat16. -/
   | to16 : Arith 1 | to32 : Arith 1
+  /-- On 16-bit words, wrapping. -/
+  | add16 : Arith 2 | sub16 : Arith 2 | mul16 : Arith 2
 
 def Arith.code : ∀ {n}, Arith n → Nat
   | _, .control op => 2 * op.code
@@ -28,6 +30,7 @@ def Arith.code : ∀ {n}, Arith n → Nat
   | _, .add => 3 | _, .sub => 5 | _, .mul => 7 | _, .div => 9 | _, .sqrt => 11 | _, .exp => 13 | _, .neg => 15 | _, .max => 17
   | _, .lt => 19 | _, .select => 21 | _, .tanh => 23 | _, .log => 25
   | _, .fma => 27 | _, .le => 29 | _, .to16 => 31 | _, .to32 => 33
+  | _, .add16 => 35 | _, .sub16 => 37 | _, .mul16 => 39
 
 def Arith.ofCode (n c : Nat) : Option (Arith n) :=
   if c % 2 = 0 then (Op.ofCode n (c / 2)).map .control else
@@ -36,6 +39,7 @@ def Arith.ofCode (n c : Nat) : Option (Arith n) :=
     | 1, 11 => some .sqrt | 1, 13 => some .exp | 1, 15 => some .neg | 2, 17 => some .max
     | 2, 19 => some .lt | 3, 21 => some .select | 1, 23 => some .tanh | 1, 25 => some .log
     | 3, 27 => some .fma | 2, 29 => some .le | 1, 31 => some .to16 | 1, 33 => some .to32
+    | 2, 35 => some .add16 | 2, 37 => some .sub16 | 2, 39 => some .mul16
     | 0, c => if c / 2 % 32 = 0 then some (.const (c / 64)) else none
     | _, _ => none
 
@@ -75,6 +79,7 @@ def toBf16 (n : Nat) : Nat := if (Float32.ofBits n.toUInt32).isNaN then 0x7FC0 e
 def Arith.eval : ∀ {n}, Arith n → (Fin n → Val) → Val :=
   let f (v : Val) : Float32 := .ofBits v.n.toUInt32
   let r (x : Float32) : Val := .data x.toBits.toNat
+  let w (v : Val) : UInt16 := v.n.toUInt16
   fun
   | .control op, x => op.eval (fun _ => 0) x
   | .const b, _ => .data b
@@ -93,6 +98,9 @@ def Arith.eval : ∀ {n}, Arith n → (Fin n → Val) → Val :=
   | .le, x => .flag ((x 0).n ≤ (x 1).n)
   | .to16, x => .data (toBf16 (x 0).n)
   | .to32, x => .data ((x 0).n * 65536)
+  | .add16, x => .data (w (x 0) + w (x 1)).toNat
+  | .sub16, x => .data (w (x 0) - w (x 1)).toNat
+  | .mul16, x => .data (w (x 0) * w (x 1)).toNat
   | .select, x => if x 0 = .flag true then x 1 else x 2
 
 /-- Scheduling follows from known counts and tokens, and a number from known numbers, such as a temperature. What

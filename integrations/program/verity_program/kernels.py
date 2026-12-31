@@ -39,18 +39,5 @@ def load(name):
 def include(module, name):
     """Add a circuit to a module. Gives its number there, and its bits out."""
     family, defs = load(name)
-    number = []
-    for form, *f in defs:
-        if form == "let":
-            f = number[f[0]], f[1], number[f[2]]
-        elif form == "scan":
-            f = f[0], number[f[1]]
-        elif form == "annotate":
-            f = module.family.tag(family.tags[f[0]]), number[f[1]]
-        elif form == "ret":
-            f = frontend.folded(f[0]), *f[1:]
-        number.append(module.intern(form, *f))
-    end = defs[-1]
-    while end[0] in ("let", "annotate"):
-        end = defs[end[3 if end[0] == "let" else 2]]
-    return number[-1], 1 if end[0] == "prim" else frontend.wires_of(end[2])
+    number, out = frontend.include(module, defs, tags=family.tags)
+    return number, frontend.wires_of(out)

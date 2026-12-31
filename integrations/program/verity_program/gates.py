@@ -8,7 +8,7 @@ from .frontend import Family, gate
 
 CONTROL = ["flag", "const", "ceilDiv", "bit", "and", "add", "sub", "min", "lt", "eq", "embed", "kv", "attn0", "attn", "mlp", "sample"]
 FLOATS = ["fconst", "fadd", "fsub", "fmul", "fdiv", "fsqrt", "fexp", "fneg", "fmax", "flt", "select", "ftanh", "flog",
-          "ffma", "le", "to16", "to32"]
+          "ffma", "le", "to16", "to32", "add16", "sub16", "mul16"]
 ROOM = 32  # codes set aside for each parameter's worth of FLOATS
 
 # The gates in the circuit that each operation stands for (`kernels.py`), by that circuit's name, and its constants left out:

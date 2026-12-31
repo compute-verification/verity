@@ -98,16 +98,29 @@ def engine(sc):
                                           prompt_lookup_max=sc["spec"][2])} if sc.get("spec") else {})))
 
 
+def settings(sc, requests):
+    """What the program is fixed by."""
+    return {"requests": requests, "positions": sc.get("positions", POSITIONS), "layers": sc.get("layers", LAYERS), "vocab": VOCAB,
+            "budget": sc["budget"], "max_running": sc["seqs"], "blocks": sc["blocks"], "block_size": BLOCK, "threshold": sc["threshold"], **({"steps": sc["steps"]} if "steps" in sc else {})}
+
+
 def main(name, out):
+    sc = SCENARIOS[name]
+    run = {"scenario": name, **serve(engine(sc), sc)}
+    json.dump(run, open(out, "w"))
+    steps = [r for r in run["trace"] if r["kind"] == "step"]
+    print(name, "steps", len(steps), "tokens", sum(s["T"] for s in steps), "preempted",
+          sum(len(s["preempted"]) for s in steps), "outputs", run["outputs"], "pool", run["header_blocks"])
+
+
+def serve(llm, sc):
+    """Serve a scenario's requests, and give what vLLM decided and made."""
     root = os.environ["VERITY_WITH_STEP_TRACE"]
     sys.path[:0] = [os.path.join(root, "adapters/vllm"), root]
     from verity_vllm.engine.step_trace import StepTrace
     import vllm
     from vllm import SamplingParams
     from vllm.inputs import TokensPrompt
-    sc = SCENARIOS[name]
-    positions = sc.get("positions", POSITIONS)
-    llm = engine(sc)
     passes, noise = None, []
     if sc.get("fixed"):
         import fixed_order
@@ -167,9 +180,7 @@ def main(name, out):
             noise.append(fixed_order.NOISE[-1] if len(fixed_order.NOISE) > drawn else None)  # None: every row greedy
         step += 1
     sched = trace.sched
-    run = {"vllm": vllm.__version__, "torch": torch.__version__, "scenario": name, "trace": trace.records,
-           "requests": len(prompts), "positions": positions, "layers": sc.get("layers", LAYERS), "vocab": VOCAB, "budget": sc["budget"],
-           "max_running": sc["seqs"], "blocks": sc["blocks"], "block_size": BLOCK, "threshold": sc["threshold"],
+    run = {"vllm": vllm.__version__, "torch": torch.__version__, "trace": trace.records, **settings(sc, len(prompts)),
            "prompts": prompts, "outputs": [outputs[f"r{i}"] for i in range(len(prompts))], "eos": sc.get("eos", EOS),
            "header_blocks": sched.cache_config.num_gpu_blocks}
     if passes is not None:
@@ -192,10 +203,7 @@ def main(name, out):
             run["cut"] = [[s[2] or VOCAB, s[3]] for s in sc["sampling"]]  # vLLM's own: no top-k is the vocabulary
         if any(len(s) > 4 for s in sc["sampling"]):
             run["min_p"] = [(*s, 0.0)[4] for s in sc["sampling"]]
-    json.dump(run, open(out, "w"))
-    steps = [r for r in trace.records if r["kind"] == "step"]
-    print(name, "steps", len(steps), "tokens", sum(s["T"] for s in steps), "preempted",
-          sum(len(s["preempted"]) for s in steps), "outputs", run["outputs"], "pool", run["header_blocks"])
+    return run
 
 
 if __name__ == "__main__":

@@ -6,8 +6,9 @@ import array, copy, dataclasses, json, os, resource, subprocess, sys
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__))
-import case, scheduler
+import case, scheduler, supplied
 from verity_program import frontend
+from verity_program.gates import scalars
 from case import BIN, HERE, OUT, recorded
 
 RUNS = ["batching", "stops", "chunked", "capped", "preempt"]
@@ -318,16 +319,79 @@ def prefix(kind):
                   f"{r['gates']} gates, {r['advice']} bits of advice")
 
 
+def accounted(kind):
+    """vLLM with a forced read and a forced multiply in every linear layer, and a challenge for each step."""
+    run, stored = recorded("accounted"), weights("accounted")
+    c = case.with_model(run, stored)
+    if kind == "real":
+        (good,), (r,) = compute("accounted-real", "accounted", [c])
+        steps = run["accounting"]["steps"]
+        return good, (f"forced reads and multiplies: vLLM's tokens and numbers, and its {sum(len(s['answers'] + s['said']) for s in steps)} "
+                      f"answers to {len(steps)} challenges, bit for bit: {r['gates']} gates, {r['advice']} bits of advice")
+    (each, last), rings = run["accounting"]["blank"], run["requests"] * run["positions"]
+    size, changed = run["accounting"]["answers"] + last, list(c["inputs"])
+    step = lambda out, t: out[rings + t * size:rings + (t + 1) * size]
+    if kind == "challenge":
+        changed[len(stored) + 3 * each] ^= 1  # a word of step 3's challenge for the reads
+        changed[len(stored) + 4 * each - 1] ^= 1  # and the one for its multiplies
+    else:
+        changed[len(stored) - 1 - 16 * 16] ^= 1  # a word of the last block but one, as it is stored
+    out, = values(f"accounted-{kind}", "accounted", [changed], len(c["outputs"]))
+    same = [step(out, t) == step(c["outputs"], t) for t in range(len(run["accounting"]["steps"]))]
+    if kind == "challenge":
+        read = run["accounting"]["answers"]
+        both = all(step(out, 3)[a:b] != step(c["outputs"], 3)[a:b] for a, b in ((0, read), (read, size)))
+        return same[:3] == [True] * 3 and both, "another challenge at one step changes both answers there, and none before it"
+    return not any(same), "a changed word of the stored encoding changes the answers of every step"
+
+
+def values(name, program, cases, outputs):
+    source = f"{OUT}/{name}.json"
+    json.dump(cases, open(source, "w"))
+    p = subprocess.run([f"{case.LAKE}/build/bin/program-values", "words", f"{HERE}/recorded/{program}.bin", source, str(outputs)], capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    return [json.loads(l)["outputs"] for l in p.stdout.splitlines()]
+
+
+def replayed():
+    """Parts of that run, computed again by themselves. Their programs are the constructions'."""
+    for name, p in recorded("accounted")["parts"].items():
+        n, told, wrong = len(p["outputs"]), p["answered"], list(p["inputs"])
+        wrong[-1] ^= 1 << (0 if name == "read" else 22)
+        out, bad = values(f"part-{name}", f"accounted-{name}", [p["inputs"], wrong], n)
+        whole = " ".join(f"{k} {i}" for k, i in p["part"])
+        yield out == p["outputs"] and out[-len(told):] == told, f"replay of {whole}: its inputs give the outputs, and what the run answered"
+        yield bad[-len(told):] != told, f"replay of {whole} from a changed input is caught"
+        # Build the call again from what Lean saves now.
+        call, k = (supplied.read, 16) if name == "read" else (supplied.multiply, len(p["inputs"]) // (2 + n))
+        sizes = (k * k, k * k, k) if name == "read" else (k, k * n // 2) * 2
+        family = scalars(recorded("accounted")["tags"])
+        ours = frontend.build(family, lambda *x: call(*x), *map(frontend.array, sizes))
+        ours = case.part(family, frontend.write(family, ours), p["part"][-1][0], len(p["inputs"]), n)
+        yield same(ours, open(f"{HERE}/recorded/accounted-{name}.bin", "rb").read()), f"and its program is the constructions' own, on {k} by {n // 2 if name != 'read' else k}"
+
+
+def same(*programs):
+    """The same program, however its definitions are ordered."""
+    known, ends = {}, set()
+    for p in programs:
+        at = []
+        for d in frontend.read(p)[1]:
+            at.append(known.setdefault(repr([at[x] if j in frontend.inside(d) else x for j, x in enumerate(d)]), len(known)))
+        ends.add(at[-1])
+    return len(ends) == 1
+
+
 if __name__ == "__main__":
     a = case.prepare(recorded("chunked"))["advice"]
     k = a.rfind("0", 0, len(a) // 2)
-    jobs = [(tiny, k) for k in ("real", "output", "hidden number", "score", "advice", "weight")] + [
+    jobs = [(accounted, k) for k in ("real", "challenge", "encoding")] + [(tiny, k) for k in ("real", "output", "hidden number", "score", "advice", "weight")] + [
         (sampled, k) for k in ("real", "temperature", "noise")] + [(prefix, k) for k in ("real", "prompt", "coverage")] + [(cut, k) for k in ("real", "top-k", "top-p")] + [(penalized, k) for k in ("real", "repetition", "presence")] + [(spec, k) for k in ("real", "draft", "prompt")] + [(processed, k) for k in ("real", "least", "bias")] + [(logprobs, k) for k in ("real", "value")] + [(min_p, k) for k in ("real", "min-p")] + [(parallel, k) for k in ("real", "noise")] + [(bf16, k) for k in ("real", "float32")] + [(positive, n) for n in reversed(RUNS)] + [
         (reject, "token budget 7", dict(budget=7)), (reject, "chunk limit 4", dict(threshold=4)),
         (reject, "advice cut", None, a[:-1]), (reject, "advice with one bit flipped", None, a[:k] + "1" + a[k+1:])]
     with ThreadPoolExecutor(4) as pool:
         results = [f.result() for f in [pool.submit(*j) for j in jobs]]
-    results += [*tampered(), *files(), *token()]
+    results += [*tampered(), *files(), *token(), *replayed()]
     for ok, what in results:
         print("ok  " if ok else "FAIL", what)
     sys.exit(not all(ok for ok, _ in results))

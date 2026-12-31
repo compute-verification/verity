@@ -165,10 +165,11 @@ EXACT = {f"{name}.{kind}" for kind, names in {
                "empty_like empty_permuted full slice_scatter clamp neg _assert_tensor_metadata lift_fresh flip equal argmax "
                "masked_fill_ index_put_ max",
     "int": "select transpose", "dim": "squeeze", "dims": "squeeze", "self": "where", "value": "scatter scatter_", "src": "scatter scatter_", "Scalar": "eq gt remainder masked_fill masked_fill_ rsub", "Tensor_mode": "div",
-    "memory_format": "empty", "start_step": "arange"}.items() for name in names.split()} | {
+    "memory_format": "empty", "dtype": "view", "start_step": "arange"}.items() for name in names.split()} | {
         # vLLM's attention operations call `update` and `forward` below. Attention itself is in order.
         "vllm.unified_kv_cache_update.default", "vllm.unified_attention_with_output.default",
-        "vllm.unified_mla_kv_cache_update.default", "vllm.unified_mla_attention_with_output.default"}
+        "vllm.unified_mla_kv_cache_update.default", "vllm.unified_mla_attention_with_output.default",
+        "verity.forced_matmul.default"}  # `accounting.py` states its order
 
 
 def ordered():
@@ -273,6 +274,8 @@ def experts(x, w13, w2, bias13, bias2, share, ids, act, isa, shared_already=Fals
     return out.to(kind)  # a float32 router's weights make the sum a float32: it is rounded once, to the model's type
 
 
+KEPT = None  # if a dictionary: by row of the pass, each attention layer's keys and values so far, the newest first
+ANSWERS = []  # what each accounting kernel answered besides its product, in call order
 NOISE = []  # each random sample's noise rows, one list for each call
 
 
@@ -318,6 +321,8 @@ def install():
                 at = torch.arange(newest, oldest - 1, -1)
                 block = meta.block_table[r][at // size].long()
                 k, v = (h[block, :, at % size].transpose(0, 1) for h in (keys, values))
+                if KEPT is not None and t == starts[r + 1] - 1:
+                    KEPT.setdefault(r, {})[layer] = [k, v]
                 with ordered():
                     output[t] = attend(query[t], k, v, self.scale, self.logits_soft_cap, self.alibi_slopes)
         return output

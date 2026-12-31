@@ -70,7 +70,8 @@ def attention(m, cache, keep, prompt=False):
 
 
 class OneToken(torch.nn.Module):
-    """(token, position, each layer's two caches) to (hidden state, each layer's two caches afterwards)."""
+    """(token, position, each layer's two caches) to (hidden state, each layer's two caches afterwards, what accounting
+    kernels answered)."""
     def __init__(self, model, prompt=False):
         super().__init__()
         self.model, self.prompt = model, prompt
@@ -89,6 +90,7 @@ class OneToken(torch.nn.Module):
         context = types.SimpleNamespace(no_compile_layers=named, all_moe_layers=list(named), moe_layer_index=0, dp_metadata=None)
         for k, m in enumerate(layers):
             m.forward = attention(m, caches[k], keep(k), self.prompt)
+        fixed_order.ANSWERS.clear()
         try:
             with override_forward_context(context):
                 hidden = self.model.forward(input_ids=token, positions=position)
@@ -97,7 +99,7 @@ class OneToken(torch.nn.Module):
                 del m.forward
         assert len(new) == len(layers), "a layer not used"
         assert isinstance(hidden, torch.Tensor), "more than one hidden state"
-        return hidden, [new[k] for k in range(len(layers))]
+        return hidden, [new[k] for k in range(len(layers))], list(fixed_order.ANSWERS)
 
 
 class Scores(torch.nn.Module):
@@ -148,7 +150,7 @@ def replay(model, traces, tokens, capacity, prompt=0):
         for n, token in enumerate(tokens):
             several = wide and prompt > 1 and n < prompt
             f = OneToken(model, several) if n < 2 else wide[0] if several else forward
-            hidden, caches = f(torch.tensor([token]), torch.tensor([n]), caches)
+            hidden, caches, _ = f(torch.tensor([token]), torch.tensor([n]), caches)
             caches = [[t[:, :room - 1] for t in pair] for pair, room in zip(caches, rooms)]
             out.append((hidden[0], scores(hidden)[0]))
     return out
@@ -163,7 +165,7 @@ def export(model, capacity):
     given = torch.tensor([5]), torch.tensor([7]), [[torch.randn(heads, min(7, room - 1), width, dtype=kind(model)) for heads, width in entry(m)]
                                                        for m, room in zip(layers, rooms)]
     with plain(model):
-        hidden, _ = OneToken(model)(*given)
+        hidden, *_ = OneToken(model)(*given)
         trace = lambda prompt: torch.export.export(OneToken(model, prompt), given, strict=False, dynamic_shapes=(
             None, None, [[{1: dims[room]}] * 2 for room in rooms])).run_decompositions()
         scores = torch.export.export(Scores(model), (hidden,), strict=False).run_decompositions()
@@ -198,7 +200,7 @@ def token_cases(model, forward, ours):
         old = [[torch.randn(heads, min(n, window(m, ours.capacity) - 1), width, dtype=kind(model)) for heads, width in entry(m)]
                for m in attentions(model)]
         with fixed_order.InOrder(), torch.no_grad():
-            hidden, new = forward.module()(torch.tensor([5]), torch.tensor([n]), old)
+            hidden, new, _ = forward.module()(torch.tensor([5]), torch.tensor([n]), old)
         full = lambda pairs: flat(torch.cat([t[:, :room], torch.zeros(len(t), room - min(room, t.shape[1]), t.shape[2], dtype=t.dtype)], 1)
                                   for t, room in zip(ours.in_order([t for pair in pairs for t in pair]), rooms))
         yield {"inputs": [*full(old), 5, n], "outputs": [*flat([hidden]), *full(new)]}

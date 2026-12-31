@@ -23,6 +23,8 @@ from scheduler import advance, learn_count, times
 TAGS = ["add", "sub", "mul", "div", "neg", "pow", "abs", "clamp", "where", "compare", "rsqrt", "exp", "log", "tanh", "sigmoid", "relu",
         "gelu", "mean", "sum", "max", "matmul", "softmax", "layer_norm", "topk", "gather", "scatter"]
 
+# Operations with a program of their own, by name: f(translator, node, *arguments).
+SUPPLIED = {}
 
 FAMILY = scalars(scheduler.FAMILY.tags + TAGS)
 
@@ -604,6 +606,8 @@ class Translator:
         op = str(m.target).removeprefix("aten.") if not callable(m.target) or isinstance(m.target, torch._ops.OpOverload) else m.target.__name__
         val = m.meta["val"]
         floats = isinstance(val, torch.Tensor) and val.dtype in (torch.float32, torch.bfloat16, torch.bool)
+        if op in SUPPLIED:
+            return SUPPLIED[op](self, m, *a)
         match op:
             case "getitem":
                 return a[0][a[1]]
@@ -721,11 +725,12 @@ class Translator:
 class Trace:
     """One exported graph: its parts, the tensors it holds, the values it is given and those it returns."""
     def __init__(self, exported):
-        named, self.given, self.held = {n.name: n for n in exported.graph.nodes}, [], {}
+        named, self.given, self.held, self.names = {n.name: n for n in exported.graph.nodes}, [], {}, {}
         for s in exported.graph_signature.input_specs:
             if s.target is None:
                 self.given.append(named[s.arg.name])
             else:
+                self.names[named[s.arg.name]] = s.target
                 self.held[named[s.arg.name]] = (exported.state_dict if s.target in exported.state_dict else exported.constants)[s.target]
         self.made = [n for n in torch.utils._pytree.tree_leaves(exported.graph.output_node().args)]
         # A dimension takes at most one entry less than its room: the token's own is added to it.
@@ -746,6 +751,8 @@ class Trace:
 class Model:
     """What the scheduler asks of a model, from its two traces: a token to a hidden state, and a hidden state to scores.
     Weights, tables and other constants are inputs of the program, in one array."""
+    challenge = 0  # words that arrive in each step: none without accounting
+
     def __init__(self, capacity, forward, scores, prompt=None):
         """`prompt` is a token in a row of several, where vLLM takes another route."""
         self.capacity, self.body, self.head = capacity, Trace(forward), Trace(scores)
@@ -761,7 +768,9 @@ class Model:
                     total += held.numel()
                 self.at[n] = place[id(held)]
         self.weights = array(total)
-        self.after = dict(zip(self.body.given[2:], self.body.made[1:], strict=True))
+        caches = len(self.body.given) - 1
+        self.after = dict(zip(self.body.given[2:], self.body.made[1:caches], strict=True))
+        self.answered = self.body.made[caches:]  # what an accounting kernel says besides its product
         self.caches = self.body.order(self.after)
         self.cache = array(sum(map(self.size, self.caches)))
 
@@ -824,9 +833,10 @@ class Model:
         for k, n in enumerate(self.caches):
             given[trace.given[self.body.given.index(n)]], at = cache[at:at + self.size(n)], at + self.size(n)
         t = self.translator(trace, w, count, given)
-        after = dict(zip(trace.given[2:], trace.made[1:], strict=True))
+        after = dict(zip(trace.given[2:], trace.made[1:len(trace.given) - 1], strict=True))
         made = [after[trace.given[self.body.given.index(n)]] for n in self.caches]
-        return t.get(trace.made[:1])[0], Array(at, 1, join([pack(a) for a in t.get(made)]))
+        flat = lambda nodes: Array(sum(map(self.size, nodes)), 1, join([pack(a) for a in t.get(nodes)]))
+        return t.get(trace.made[:1])[0], flat(made), *([flat(self.answered)] if self.answered else [])
 
     def scores(self, w, x):
         return self.translator(self.head, w, None, {self.head.given[0]: x}).get(self.head.made)[0]
@@ -885,11 +895,11 @@ def serving(c, model):
 
 def serving_program(c, model):
     """The definitions `serving` writes."""
-    parts = shape((model.weights, *scheduler.inputs(c)))
+    parts = shape((model.weights, array(c.steps, array(model.challenge)) if model.challenge else (), *scheduler.inputs(c)))
 
     def main(flat):
-        w, asked, arrived = unpack(parts, flat.wires)
-        out = scheduler.program(c, model)(asked, arrived, w)
+        w, challenges, asked, arrived = unpack(parts, flat.wires)
+        out = scheduler.program(c, model)(asked, arrived, w, *[challenges] * bool(model.challenge))
         return Array(size(shape(out)), 1, pack(out))
     return build(FAMILY, main, array(size(parts)))
 

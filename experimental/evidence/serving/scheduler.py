@@ -231,19 +231,24 @@ def program(c, model):
     def token(r, one, w, several):
         """One position of a request through the model. `several` says whether its row has more than one token."""
         count = gate("add", r.computed, one)
-        x, r.cache = model.forward(w, r.tokens[0], r.computed, count, r.cache, *((several,) if several != () else ()))
+        x, r.cache, *said = model.forward(w, r.tokens[0], r.computed, count, r.cache, *((several,) if several != () else ()))
         r.computed, r.tokens = count, rotate(r.tokens, 1)
-        return x, r
+        return x, r, *said
 
     @named("row")
-    def row(pool, r, w, kept):
-        """Compute the granted tokens, then sample if they reach the last known one."""
+    def row(pool, r, w, kept, said):
+        """Compute the granted tokens, then sample if they reach the last known one. `said` is what the model's
+        accounting has answered for the step's tokens, the newest last."""
         # Only a model that computes a row of several tokens by another route asks.
         several = gate("lt", pool.one, r.todo) if getattr(model, "prompt", None) else ()
 
         def one(s):
-            x, r, one, w, several = s
-            return *token(r, one, w, several), one, w, several
+            x, r, one, w, several, said = s
+            x, r, *new = token(r, one, w, several)
+            if new:
+                said = rotate(said, 1)
+                said[-1], = new
+            return x, r, one, w, several, said
 
         def sample(s):
             pool, r, x, w, kept = s
@@ -277,9 +282,9 @@ def program(c, model):
             r.done, r.run, r.held = pool.one, pool.zero, pool.zero
             return pool, r, kept
         if c.spec:
-            return checked(pool, r, w, kept, leave)
-        x, r, _, w, _ = times(r.todo, c.width, one, (fill(model.hidden, pool.zero), r, pool.one, w, several))
-        return when(gate("eq", r.computed, r.known), sample, (pool, r, x, w, kept))[:2]
+            return *checked(pool, r, w, kept, leave), said
+        x, r, _, w, _, said = times(r.todo, c.width, one, (fill(model.hidden, pool.zero), r, pool.one, w, several, said))
+        return *when(gate("eq", r.computed, r.known), sample, (pool, r, x, w, kept))[:2], said
 
     # Speculative decoding, greedy sampling only.
     def checked(pool, r, w, kept, leave):
@@ -628,7 +633,9 @@ def program(c, model):
         return each_row(close, (e, zero))[0]
 
     @named("step")
-    def step(e, arrived, w):
+    def step(e, arrived, w, *challenge):
+        """One step. With accounting, `w` is what is stored, the step's challenge arrives once its schedule is fixed,
+        and the step also gives the answers."""
         pool = e.pool
         pool.budget = const(c.budget)
         pool.full = pool.closed = pool.preempted = pool.freed = pool.left = pool.zero
@@ -645,19 +652,27 @@ def program(c, model):
             e.pool, e.requests = admit_waiting(e.pool, e.requests)
         e = place(e)
 
+        answers, said = (), ()
+        if challenge:
+            assert not c.spec and not c.prefix
+            blank = fill(array(model.begun), pool.zero), fill(array(model.answers), pool.zero)
+            _, (w, answers) = when(gate("lt", e.pool.budget, const(c.budget)), lambda s: (s[0], model.begin(*s[0])),
+                                   ((w, *challenge, pool.zero), blank))
+            said = fill(array(c.budget, array(model.said)), pool.zero)
+
         def compute(s):
-            e, who, w = s
+            e, who, w, said = s
             # A block another running request holds stays when this one leaves.
             kept = shared(e, absolute(e.requests[0]), e.requests[0].hashed[0])[3] if c.prefix else ()
-            e.pool, e.requests[0] = row(e.pool, e.requests[0], w, kept)
-            return e, who, w
-        e, w = each_row(lambda s: when(s[0].rows[0].full, lambda s: holder(s[0], compute, s[1]), s), (e, w))
+            e.pool, e.requests[0], said = row(e.pool, e.requests[0], w, kept, said)
+            return e, who, w, said
+        e, w, said = each_row(lambda s: when(s[0].rows[0].full, lambda s: holder(s[0], compute, *s[1:]), s), (e, w, said))
         e.pool.free = gate("add", e.pool.free, e.pool.freed)
         e.pool.running = gate("sub", e.pool.running, e.pool.left)
-        return e
+        return (e, answers, said) if challenge else e
 
     def main(asked, arrived, *weights):
-        w, = weights or ((),)
+        w, *challenges = weights or ((),)
         zero, one, free = flag(False), flag(True), const(c.blocks)
         pool = Pool(free, *[zero] * 8, one, (zero, one) if c.prefix else ())
 
@@ -671,9 +686,19 @@ def program(c, model):
                                  (zero, fill(array(c.spec[0]), zero)) if c.spec else ())
         _, requests = scan(start, zero, asked)
         rows = fill(array(c.requests, Row(1, 1)), zero)
-        (e, _), _ = scan(lambda s, here: ((step(s[0], here, s[1]), s[1]), ()), (Engine(pool, requests, rows), w), arrived)
+        if challenges:
+            def each(s, here):
+                e, w, challenges = s
+                e, *answers = step(e, here, w, challenges[0])
+                return (e, w, rotate(challenges, 1)), tuple(answers)
+            (e, *_), answered = scan(each, (Engine(pool, requests, rows), w, *challenges), arrived)
+        else:
+            (e, _), _ = scan(lambda s, here: ((step(s[0], here, s[1]), s[1]), ()), (Engine(pool, requests, rows), w), arrived)
         # The token rings.
         rings = scan(lambda s, r: (s, r.tokens), (), e.requests)[1]
+        if challenges:
+            assert not c.logprobs
+            return rings, answered
         if c.logprobs:
             assert not c.prefix
             return rings, scan(lambda s, r: (s, r.logprobs[0]), (), e.requests)[1]

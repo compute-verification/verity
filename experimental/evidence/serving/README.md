@@ -8,7 +8,7 @@ The five larger runs keep model kernels opaque, so they check which operations r
 
 ## What is checked
 
-- **One file, runs of different lengths:** the file depends on the engine's settings and a fixed capacity of 32 steps. The same bytes serve a run of 10 steps and a run of 7. Prompts, lengths, stop tokens and arrivals are inputs.
+- **One file, runs of different lengths:** the file depends on the engine's settings and a fixed capacity, 32 steps unless they say otherwise. The same bytes serve a run of 10 steps and a run of 7. Prompts, lengths, stop tokens and arrivals are inputs.
 - **Schedule:** the program computes which requests run, how many tokens each gets and the row order. The trace supplies arrivals, lengths and stops, and the recorded rows it is compared with.
 - **Row order:** compared in the model runner's own order, as recorded. The rule is vLLM's: a new request takes the lowest free row, and the last row fills any gap left. It costs no advice.
 - **Gate order within a row:** token by token, then layer by layer. vLLM batches tokens and runs layer by layer, so this order is our convention.
@@ -32,6 +32,34 @@ The recorded run `tiny` is a random Llama small enough to compute in full: two r
 - **What is shared:** attention and experts are one function each, run by vLLM and traced. Their arithmetic is then written twice, as Python for vLLM and as gates for the program. A mistake in the shared function would be in both, and only a comparison with vLLM's own kernels would show it.
 - **One trace, any cache length:** the length is a wire, up to a fixed capacity, and the program loops over the entries in use. `tiny-token` checks one token at lengths 2, 7 and 15. An operation the translator does not know is refused.
 - **`exp`, `tanh` and `log`:** the C library's, so their last bits can depend on the machine. [`Arith.lean`](Serving/Arith.lean) treats each as one gate, like every float32 operation. `erf` is written as gates from a formula good to about 1e-7.
+
+## Accounting inside vLLM
+
+An accounting protocol changes what vLLM computes, and each step it gets a challenge and answers it. [`integration.py`](integration.py) puts protocols into vLLM and into its program together:
+
+```python
+model = VerityVLLM(settings, accounting=[ForcedReads(), ForcedMatmul()])
+model.program                            # fixed before anything is served
+run = model.serve(requests, challenge)   # challenge(step) is asked once the step's schedule is fixed
+run.outputs, run.responses, run.advice
+run.replay([("step", 3), ("row", 1), ("token", 0), ("forced matmul", 5)])
+```
+
+[`example.py`](example.py) does this for a tiny bfloat16 Llama with both protocols in all 18 linear layers of its body. The programs of the two protocols are the constructions' own, saved from Lean by [`Supplied.lean`](Serving/Supplied.lean). Only their gates are exchanged: the read keeps its 16-bit words, and the multiply runs on float32 numbers.
+
+- **Forced read:** vLLM keeps the layers' weights encoded, in 18 blocks. Each step decodes them all and answers a digest of each encoding. Between steps no layer holds its weights.
+- **Forced multiply:** each step's challenge makes noise, which masks both operands of every multiply. The layer answers with the masked product and takes the masks off to go on.
+- **What matches:** Lean runs the whole program. vLLM's tokens, its hidden numbers and scores, and its 5,184 answers to 5 challenges agree bit for bit. The 42 bits of advice are the sampled tokens, as without accounting, and unroll to the same circuit.
+- **Late challenges:** a challenge is an input that only its own step reads. Another challenge at step 3 changes both protocols' answers at step 3 and none before. This is tested on the run, not proved, and nothing here shows when a real challenge was sent.
+- **Replay:** a part is computed again from the closest copy of the cache vLLM kept, here one every second step. Its program is cut out of the registered one and is the constructions' own. Lean runs it on the replayed inputs and gets what vLLM answered. A changed input is caught.
+
+What this is not:
+
+- **Not secure.** The noise comes from a 16-bit generator, the read's key from a fixed seed and its digest is linear. One left mask serves every row of a step.
+- **The multiply's theorem does not carry over.** The constructions prove it for arithmetic without rounding. In float32 the masks do not cancel exactly. Here every number vLLM kept in bfloat16 came out as without accounting, but that is this run, not a guarantee.
+- **The read's theorem does.** Its words are 16 bits, as there, which is why other number formats are refused.
+- **Outside both protocols:** the embedding, the layer norms and the scores' matrix.
+- **Not expressed together with accounting:** prefix caching, speculative decoding and log probabilities.
 
 ## Any model
 
