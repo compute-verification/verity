@@ -172,4 +172,60 @@ theorem check_iff (equal : Program Op (D.sum D) (axis 1))
   rw [checkProgram_eq eval test flag ok hash leaf equal c k i hi cap row s]
   exact exactEq _ _
 
+variable {A : Type} (encode : A → D.Pos → V)
+
+/-- Run the fixed circuit on a variable-length answer. Reject malformed
+frames before packing. The default digest only fills unused indices. -/
+def checkList (equal : Program Op (D.sum D) (axis 1)) (c k i : Nat)
+    (cap : List A) (row : R.Pos → V) (path : List A) : Bool :=
+  cap.length == 2^c && i >>> k < 2^c && path.length == k &&
+    let atIndex := fun (xs : List A) (j : Nat) => (xs[j]?).map encode |>.getD (fun _ => flag false)
+    test ((checkProgram leaf hash equal c k).run eval test
+      (Sum.elim (layer (count 1 c) (atIndex cap)) (Sum.elim (address flag (c+k) i)
+        (Sum.elim row (fun (j,t) => atIndex path j.val t)))) 0)
+
+include ok in
+/-- The list verifier and the circuit agree even on dishonest answers.
+Only the encoding and local operations need proofs. No tree or honestly
+generated path is required. -/
+theorem checkList_iff [DecidableEq A] (equal : Program Op (D.sum D) (axis 1))
+    (exactEq : ∀ x y, test (equal.run eval test (Sum.elim x y) 0) = true ↔ x = y)
+    (faithful : ∀ x y, encode x = encode y → x = y)
+    (node : A → A → A)
+    (parent : ∀ x y, combine hash eval test (encode x) (encode y) = encode (node x y))
+    (c k i : Nat) (cap : List A) (row : R.Pos → V) (x : A) (path : List A)
+    (digest : leaf.run eval test row = encode x) :
+    checkList eval test flag leaf hash encode equal c k i cap row path = true ↔
+      cap.length = 2^c ∧ opensAt node cap k i x path = true := by
+  have climb_map (a : A) (j : Nat) (p : List A) :
+      climb (combine hash eval test) (encode a) j (p.map encode) = encode (climb node a j p) := by
+    induction p generalizing j a with
+    | nil => rfl
+    | cons b p ih =>
+      rw [List.map_cons,climb,climb]
+      split <;> rw [parent,ih]
+  simp only [checkList,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq,opensAt]
+  by_cases size : cap.length = 2^c
+  · by_cases hi : i >>> k < 2^c
+    · by_cases len : path.length = k
+      · subst k
+        have bound : i >>> path.length < cap.length := size.symm ▸ hi
+        have parts : List.ofFn (fun j : Fin path.length =>
+            (path[j.val]?).map encode |>.getD (fun _ => flag false)) = path.map encode := by
+          apply List.ext_getElem
+          · simp
+          intro j hj _
+          simp only [List.length_ofFn] at hj
+          simp
+        simp only [size,hi,true_and,and_self]
+        erw [check_iff eval test flag ok leaf hash equal exactEq c path.length i hi
+          (fun j => (cap[j]?).map encode |>.getD (fun _ => flag false)) row
+          (fun j => (path[j.val]?).map encode |>.getD (fun _ => flag false)),
+          digest,parts,climb_map,List.getElem?_eq_getElem bound]
+        simp only [Option.map_some,Option.getD_some,Option.some.injEq]
+        exact ⟨fun h => (faithful _ _ h).symm, fun h => congrArg encode h.symm⟩
+      · simp [len]
+    · simp [hi,List.getElem?_eq_none (show cap.length ≤ i >>> k by omega)]
+  · simp [size]
+
 end Constructions.Common.Merkle

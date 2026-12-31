@@ -359,6 +359,16 @@ that accepts two equal digests. It covers an empty path and a single root. For a
 equality. [`Word64.equal_eq`](Common/Word64.lean) proves that property for
 digests of any number of words.
 
+[`checkList_iff`](Common/MerkleCorrect.lean) extends this comparison to
+variable-length inputs. It checks the cap length, address and path length
+before packing the circuit input. [`pathsAt_program`](FlockTyped/Authentication.lean)
+then gives exactly Flock's batch decision, including empty batches, repeated
+addresses and malformed replies. It requires a faithful digest encoding,
+correct node hashing and equality, and correct leaf hashing on rows and
+salts of the specified widths. The theorem makes no assumption about how
+the prover chose the cap or answers. For byte strings the encoding premise
+requires restricting digests to their fixed width.
+
 [SHA-512](Common/Sha512.lean) and [HM96](Common/Hm96.lean) use
 [64-bit operations](Common/Word64.lean). The SHA-512 program takes whole
 64-bit words in big-endian order and pads the message itself.

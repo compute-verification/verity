@@ -1,5 +1,6 @@
 module
 
+public import constructions.Common.MerkleCorrect
 public import constructions.FlockTyped.OpeningProver
 public import constructions.Common.Consistency
 
@@ -107,5 +108,43 @@ theorem paths_table_iff (cap : List D) (possible : List Nat → Queried D → Pr
     refine ⟨t,n,?_⟩
     rintro is xs ⟨o,p,a,rfl⟩
     exact h p a
+
+open Verity.Circuit
+
+/-- The circuit checks exactly the paths accepted by the list verifier.
+The caller chooses a faithful digest representation and proves the local
+gate programs compute the hashes and equality. Packing a row only needs
+to be correct at its declared widths. The batch may be empty or malformed. -/
+theorem pathsAt_program {Op : Nat → Type} [GateCodec Op] {H R : Shape} {V : Type}
+    (eval : ∀ {n}, Op n → (Fin n → V) → V) (test : V → Bool)
+    (flag : Bool → V) (ok : ∀ b, test (flag b) = b)
+    (first : Program Op R H) (hash : Program Op (H.sum H) H)
+    (equal : Program Op (H.sum H) (Shape.axis 1))
+    (exactEq : ∀ x y, test (equal.run eval test (Sum.elim x y) 0) = true ↔ x = y)
+    (encode : D → H.Pos → V) (faithful : ∀ x y, encode x = encode y → x = y)
+    (parent : ∀ x y, Merkle.combine hash eval test (encode x) (encode y) = encode (node x y))
+    (pack : List Word → List Bool → R.Pos → V)
+    (digest : ∀ (r : List Word) (s : List Bool), r.length = width → s.length = saltBits →
+      first.run eval test (pack r s) = encode (leaf r s))
+    (cap : List D) (o : Queried D) :
+    pathsAt node leaf saltBits width lv cap pos o =
+      (cap.length == 2 ^ lv.cap && o.rows.length == pos.length && o.salts.length == pos.length &&
+        o.paths.length == pos.length &&
+        (pos.zip (o.rows.zip (o.salts.zip o.paths))).all fun (i,r,s,p) =>
+          r.length == width && s.length == saltBits &&
+            Merkle.checkList eval test flag first hash encode equal lv.cap (lv.d-lv.cap) i cap (pack r s) p) := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [pathsAt, opens_eq, Bool.and_eq_true, beq_iff_eq, List.all_eq_true]
+  apply and_congr_right
+  intro h
+  apply forall_congr'
+  rintro ⟨i,r,s,p⟩
+  apply forall_congr'
+  intro _
+  apply and_congr_right
+  intro widths
+  rw [Merkle.checkList_iff eval test flag ok first hash encode equal exactEq faithful node parent
+    _ _ _ _ _ _ _ (digest r s widths.1 widths.2)]
+  exact (and_iff_right h.1.1.1).symm
 
 end Constructions.FlockTyped
