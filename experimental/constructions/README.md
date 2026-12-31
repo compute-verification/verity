@@ -788,7 +788,10 @@ security assumption is required for functional agreement.
 
 These results concern the live message format. The native test harness,
 its cache of deserialized programs and deployed proof files have separate
-interfaces. The scalar τ commitment uses the same HM96 circuit with one padded SHA block. Message parsing and byte framing still run in Lean.
+interfaces. The scalar τ commitment uses the same HM96 circuit with one padded SHA block. The [first cap](FlockTyped/Frame.lean) uses a Boolean circuit to check its
+length prefix. Nested message parsing and byte framing still run in Lean.
+See the [security guarantees and assumptions](FlockTyped/INTERFACE.md#what-the-verifier-guarantees)
+for the live interface.
 
 The [small example](../evidence/Constructions/FlockTyped/Run.lean) serializes,
 loads, executes, unrolls and projects the arithmetic. Each of 1,526 F128

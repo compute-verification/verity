@@ -4,7 +4,7 @@ public import Proofs.Constructions.FlockTyped.DeployedOpeningHashes
 public import Proofs.Constructions.FlockTyped.MerkleHash
 public import Proofs.Flock.Verifier.Encode
 public import constructions.FlockTyped.Authentication
-public import constructions.FlockTyped.PlainSession
+public import Proofs.Constructions.FlockTyped.Verifier
 public import Proofs.Constructions.FlockTyped.SessionTablesLaw
 public import Proofs.Constructions.FlockTyped.MessageCodecs
 public import Proofs.Constructions.FlockTyped.MaskedParameters
@@ -98,15 +98,12 @@ also covers interrupted exchanges and malformed draws or replies. -/
 theorem plain_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
     (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
     (s : DecidedStatement D commit) :
-    decideBy (readSessionCoins numberCodec 128 (constraints s))
-      (readSession numberCodec 128 digestCodec 512 (constraints s)) (fun m c =>
-        (Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low
-          (constraints s) m c (schedule (constraints s).m) pathProgram).getD false) =
+    verifyPlain constraints s pathProgram =
     decideSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
       sizedNode sizedLeaf 1536 low s := by
   have same (m c) := Plain.replay_authenticate lagrange skip pinned packing omega sizedNode sizedLeaf
     1536 low (constraints s) m c (schedule (constraints s).m) pathProgram_agrees
-  simp only [same, Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low constraints s,
+  simp only [verifyPlain, Frame.plain_eq, same, Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low constraints s,
     Option.getD_some, decideSession]
 
 /-- The optimized verifier and the mathematical one give the same answer
@@ -114,21 +111,25 @@ on all challenge bits and reply lists. No prover or validity premise. -/
 theorem masked_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
     (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
     (s : DecidedStatement D commit) :
-    decideMaskedSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
-      Flock.Zk.PAD_C sizedNode sizedLeaf tauProgram 1536 innerPoint low s pathProgram
-      (tableParts packing (constraints s) (foldedRow lagrange (constraints s))) =
+    verifyMasked constraints s pathProgram tauProgram =
     decideMaskedSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
       Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s := by
-  rw [tauProgram_eq]
+  simp only [verifyMasked, Frame.masked_eq, tauProgram_eq]
   exact decideMaskedSession_tables lagrange skip pinned packing packing_facts omega sizedNode sizedLeaf 1536 low
     D commit constraints Flock.Zk.PAD_C sizedTau innerPoint s pathProgram_agrees numberCodec 128 digestCodec 512
+
+theorem native_plain_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
+    (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
+    (s : DecidedStatement D commit) :
+    verifyPlain constraints s =
+    decideSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
+      sizedNode sizedLeaf 1536 low s := by
+  simpa only [pathProgram_eq] using plain_decision D commit constraints s
 
 theorem native_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
     (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
     (s : DecidedStatement D commit) :
-    decideMaskedSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
-      Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s nativePath
-      (tableParts packing (constraints s) (foldedRow lagrange (constraints s))) =
+    verifyMasked constraints s =
     decideMaskedSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
       Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s := by
   simpa only [pathProgram_eq,tauProgram_eq] using masked_decision D commit constraints s

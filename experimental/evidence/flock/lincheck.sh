@@ -13,7 +13,7 @@ proofs=(Proofs/Constructions/MerkleExchange Proofs/Constructions/Sha512 Proofs/C
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 if [[ "${1:-}" == --channel ]]; then
-  lake build +constructions.FlockTyped.Channel +constructions.FlockTyped.MaskedConversation
+  lake build +constructions.FlockTyped.Channel +constructions.FlockTyped.Frame +verity.circuits.Traversal
   LEAN_PATH="$PWD/.lake/build/lib/lean" lean -j1 -DwarningAsError=true --run evidence/Constructions/FlockTyped/Channel.lean
   exit 0
 fi
@@ -41,7 +41,7 @@ if [[ "${1:-}" == --columns ]]; then
   exit 0
 fi
 if $masked; then
-  lake build +constructions.Common.{Hm96,MerkleCorrect} +verity.runtime.Circuit +constructions.FlockTyped.{Digests,RingSwitchTables,MaskedConversation}
+  lake build +constructions.Common.{Hm96,MerkleCorrect} +verity.runtime.Circuit +constructions.FlockTyped.{Digests,RingSwitchTables,Frame}
   lake build +constructions.FlockTyped.{MaskedIOP,Polynomial,Example.Toy} +verity.circuits.Traversal
 else
   lake build +constructions.FlockTyped.{ZerocheckResult,RingSwitchChecked} \
@@ -68,7 +68,7 @@ flock=$(realpath ../verity/protocols/proof/flock/verifier)
 files=(WordPacking RowHash Parameters Example/Draws Example/Run)
 if $masked; then
   (cd "$flock" && lake build +Flock.Zk:dynlib | tail -1)
-  files+=(MessageCodecs MaskedParameters Example/MaskedRun)
+  files+=(MessageCodecs MaskedParameters Verifier Example/MaskedRun)
 fi
 ref=$(realpath ..)
 native_package=$PWD

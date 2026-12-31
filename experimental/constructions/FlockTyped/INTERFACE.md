@@ -150,3 +150,30 @@ Concatenating live messages does not produce these files.
 and [masked](../../../security/Proofs/Constructions/FlockTyped/MaskedVerifyEqual.lean)
 decision equivalence holds under the stated setup hypotheses. These theorems
 do not supply a file encoder.
+
+## What the verifier guarantees
+
+[The two executable decisions](../../../security/Proofs/Constructions/FlockTyped/Verifier.lean)
+take the public statement, the verifier's challenge bits and one bit list per
+reply. [Agreement](../../../security/Proofs/Constructions/FlockTyped/PathProgram.lean)
+holds for every input, including malformed ones. The first cap is a whole
+message. Its length determines the only possible number of digests. The
+[header circuit](Frame.lean) checks the unary count and delimiter.
+Nested lists still use the prefix reader.
+
+[Security at this interface](../../../security/Proofs/Constructions/FlockTyped/Live.lean)
+uses the same statement relation, challenges and messages as the mathematical
+proofs. Each guarantee has its own hypotheses.
+
+| Claim | Scope |
+|---|---|
+| Plain completeness | At most 2⁻¹²² of the uniform draws fail under the statement size and layout hypotheses. |
+| Masked completeness | At most 2⁻¹²² + 4m·2⁻¹²⁸ fail. The masks need enough words and the supplied tapes must satisfy the width and shape checks. |
+| Plain knowledge soundness | For any prover, the extractor reads the recorded challenges and messages on its reruns. Missing deliveries reject. The [four-term bound](../../../security/Proofs/Constructions/FlockTyped/SoundBounds.lean) retains the algebraic error, two collision counts and a loss that depends on the number of reruns. |
+| Masked privacy | For covered statements and challenges sampled in advance, the simulator reproduces the ordered deliveries, stops and final verdict up to the leaf hiding error and the probability that all attempted completions stop. |
+
+The extractor searches every table. The theorem gives no polynomial time
+bound, and the algebraic term 2⁻²⁰⁰ alone is not the knowledge error.
+Hiding of the deployed leaf is an assumption. The privacy result gives no
+simulator runtime bound and does not cover adaptive challenge selection,
+timing or transport metadata. Masked knowledge soundness remains open.

@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.Example.Run
-public import Proofs.Constructions.FlockTyped.MaskedParameters
+public import Proofs.Constructions.FlockTyped.Verifier
 public import constructions.FlockTyped.MaskedIOP
 public import constructions.FlockTyped.RingSwitchTables
 public import constructions.FlockTyped.MaskedConversation
@@ -62,9 +62,7 @@ def runMasked (least : Nat) (check : CheckPath (ByteDigest 64) := nativePath) : 
   let some response := sent | return none
   let messages ← timed "encode replies" fun _ => maskedSessionMessages numberCodec 128 digestCodec 512 S response
   let draws := (maskedSessionDraws numberCodec 128 c).flatten
-  let verify := decideMaskedSession numberCodec 128 digestCodec 512 circuit toyCommitment (constraints toy · least)
-    lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau saltBits innerPoint low statement
-    check (tableParts packing S (foldedRow lagrange S))
+  let verify := verifyMasked (constraints toy · least) statement check
   let first :: rest := messages | throw (.userError "no cap")
   if verify draws ((first ++ [false]) :: rest) || verify draws ([] :: rest) then
     throw (.userError "accepted a malformed cap message")
