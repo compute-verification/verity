@@ -304,9 +304,10 @@ digests of any number of words.
 [SHA-512](Common/Sha512.lean) and [HM96](Common/Hm96.lean) use
 [64-bit operations](Common/Word64.lean). The SHA-512 program takes whole
 64-bit words in big-endian order and pads the message itself.
-[The round and schedule proofs](../../security/Proofs/Constructions/Sha512.lean)
-compare individual steps to the deployed code. Agreement of complete hashes
-and the HM96 row encoding is tested on examples.
+[`compress_eq`](../../security/Proofs/Constructions/Sha512.lean) proves agreement
+with the deployed compression function for any starting state and block,
+including all 80 rounds. Padding, complete hashes and the HM96 row encoding
+are tested on examples.
 
 ### One adaptive read as a program
 
