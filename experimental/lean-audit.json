@@ -19,6 +19,7 @@
   "constructions.Registration.Satisfiable",
   "constructions.Spot",
   "constructions.Wipe",
+  "constructions.examples.Accounting",
   "constructions.examples.ReadAndMultiply",
   "constructions.examples.Recursion"
  ],
@@ -57,7 +58,7 @@
   },
   "constructions.examples.ReadAndMultiply": {
    "why": "#eval prints the matrix products and the two encoded read responses. #guard checks the example runs and transcripts.",
-   "digest": "f22aa280f255e26b6ddfaa5a47434f552da5f26a016a91915969b4fe7198e040"
+   "digest": "6c62b2f5750db99a74875fee93fe74956cc9d27a3e9585ac7170744c51f9ee91"
   },
   "evidence.Constructions.Flows.Flow": {
    "why": "Proof tactics only. same_step, same_wires and evaluate simplify graph execution. Lean checks the proof terms.",

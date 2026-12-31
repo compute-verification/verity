@@ -15,6 +15,7 @@ public import constructions.PearlPlus.Complete
 public import constructions.PearlPlus.Satisfiable
 public import constructions.PearlPlus.Matches
 public import constructions.PearlPlus.MatrixWords
+public import constructions.PearlPlus.Masked
 
 /-! # Pearl+
 
@@ -24,6 +25,10 @@ Start with `Common/Matmul.lean`. Fix the arithmetic of one dot product, multiply
 then restrict the result to a tile. `noisyMatmul_tile` proves that restricting the
 operands and the original noise factors first gives the same result. The challenge
 determines the noise for the whole multiplication. Changing a draw never regenerates it.
+
+`Modular.masked` takes the two masks and the two operands as named bundles.
+`Modular.masked_eq` identifies both outputs with `noisyMatmul` given correct
+addition, subtraction and dot product programs. The noisy product is computed once.
 
 * `Toy.modular_words` connects the typed calculation modulo 2^16 to the words
   the verifier reads. `Toy.denoises` proves exact recovery for both toy samplers.

@@ -4,6 +4,30 @@ Start with [a block read and a matrix product](examples/ReadAndMultiply.lean).
 An ordinary function returns a useful value and a response. `mapResponse` changes the
 response. The interaction supplies challenges and decides what to send.
 
+## Local programs
+
+The [accounting examples](examples/Accounting.lean) use the same typed `Program` for both computations.
+In `Product.readAndMultiply` the decoded block is the right operand. For an encoding of B,
+`readAndMultiply_eq` gives the three outputs
+
+$$
+\left(AB,\ (A+L)(B+R),\ H(s,\operatorname{Encode}(k,B))\right).
+$$
+
+Matrix arithmetic here is modulo $2^{16}$. The caller supplies the masks $L,R$ and read
+challenge $s$. The two responses remain separate so each protocol can bind and check its own.
+
+| Local computation | What the program proves | Where it meets the protocol |
+|---|---|---|
+| [Masked product](PearlPlus/Masked.lean) | `masked_eq` reduces both outputs to the reference calculation given correct scalar operations. | `Product.checkedTile` identifies the two selected tiles with verifier replay on the packed operands. |
+| [Read and rekey](ForcedReads/Respond.lean) | `respond_eq` and `rekey_eq` give the codec laws. `reads_eq` lifts the response to any fixed sequence against one snapshot. | `Read.checked` relates each digest to the corresponding wire for a parsed, accepted XOR snapshot with every read opened. |
+
+For slots `[1,1,0]`, the first two calls use the same key and encoding wires. All three calls
+have separate challenge wires. A write or rekey starts a new snapshot. The protocol still
+chooses when to ask for an address and when to release the challenge. The example compares
+the recorded calls from execution and unrolling. A call count alone gives no lower bound
+on another implementation's work or memory traffic.
+
 ## Forced matrix multiplication
 
 [Matrix multiplication](Common/Matmul.lean) takes a dot product and A and B.
