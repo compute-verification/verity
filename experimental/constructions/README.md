@@ -346,6 +346,30 @@ connect these changes to the original security games.
   [The deployed knowledge proof](../../security/Proofs/Constructions/FlockTyped/DeployedKnowledgeSound.lean)
   still counts its three additional events and leaves extraction time unbounded.
 
+### What must the extractor compute?
+
+Fix the prover and the challenges used to rerun it. The reruns give a
+partially filled table of rows. The counting proof considers a short list
+containing every table whose encoding is close enough to those rows.
+[The recovery theorem](../../security/Proofs/Constructions/FlockTyped/SoundSkeleton.lean)
+uses this list in two different ways.
+
+* The proof pays for its length when bounding the chance of an error.
+* The algorithm must return **one valid opening** whenever a listed table
+  satisfies the constraints. It need never enumerate the list. The original
+  search for the first satisfying table is a corollary.
+
+This separates a combinatorial bound from the cost of finding a witness.
+For an efficient knowledge claim, give one resource-bounded extractor for
+the statement family. When proving the bound separately at each statement,
+pin the local extractor to that algorithm with
+[`KnowledgeSound.uniform_iff`](../security/Proofs/Argument.lean). If the
+cost condition allows every answer that ignores the prover, an extractor
+could simply choose an existing witness. With the empty error event allowed,
+`KnowledgeSound.ignoring_iff` proves that this gives exactly ordinary
+soundness on false statements. The deployed exhaustive search has no
+running-time guarantee.
+
 Changing the interaction requires a further argument. Each prover against
 the new endpoint must induce a prover in the typed conversation, consistently
 across reruns. In particular, revealing a challenge early could help a prover
@@ -433,8 +457,16 @@ From `experimental/`, run `bash evidence/flock/lincheck.sh` with one option.
 The [small example](../evidence/Constructions/FlockTyped/Run.lean) serializes,
 loads, executes, unrolls and projects the arithmetic. Each of 1,526 F128
 deliveries and 34 extension-field deliveries is compared against the typed
-protocol, refused once and resumed. An extension element is one atomic
-delivery. The test changes the cap, sibling, salt, claim, lane count, path
+protocol, refused once and resumed. Only completed deliveries enter
+the [phase readers](FlockTyped/Conversation.lean). In these three front
+phases, successive prover messages are separated by a verifier challenge,
+so each uninterrupted group of prover fields forms one message. This
+framing would need to change for consecutive prover messages.
+
+The opening starts from the resulting claims. Each projected fold supplies
+the next table to the matrix encoder. The same transcript goes to the direct
+reader and both Merkle implementations. The ordinary prover supplies test
+expectations only in `--plain`. An extension element is one atomic delivery. The test changes the cap, sibling, salt, claim, lane count, path
 length, salt length, level count and final word separately and requires
 each changed response to fail.
 

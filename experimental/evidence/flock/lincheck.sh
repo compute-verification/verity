@@ -11,7 +11,7 @@ proofs=(Proofs/Constructions/MerkleExchange Proofs/Constructions/Sha512 Proofs/C
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 lake build +constructions.FlockTyped.{ZerocheckResult,RingSwitchChecked} \
-  +constructions.FlockTyped.{Compile,Authentication,Read,OpeningProgram,EncodingProgram,Example.Toy} +constructions.FlockTyped.LincheckChecked +verity.circuits.Traversal \
+  +constructions.FlockTyped.{Compile,Authentication,Read,Conversation,OpeningProgram,EncodingProgram,Example.Toy} +constructions.FlockTyped.LincheckChecked +verity.circuits.Traversal \
   +constructions.Common.{Commit,MerkleExchange,Hm96} +verity.runtime.Circuit +security.Proofs.Structured +security.Proofs.Rendezvous
 (cd "$base" && lake build +Base.Hash | tail -1)
 export LEAN_PATH="$work:$PWD/.lake/build/lib/lean:$base/.lake/build/lib/lean"

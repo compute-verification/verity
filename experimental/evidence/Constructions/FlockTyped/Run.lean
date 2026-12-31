@@ -1,4 +1,5 @@
 import evidence.Constructions.FlockTyped.Hash
+import constructions.FlockTyped.Conversation
 import constructions.FlockTyped.OpeningProgram
 import constructions.FlockTyped.EncodingProgram
 import constructions.Common.MerkleExchange
@@ -14,7 +15,9 @@ import verity.runtime.Circuit
 projected endpoints. All values here are deterministic test inputs. -/
 set_option autoImplicit false
 namespace FlockTest
-open Verity Verity.Circuit Constructions.FlockTyped Linear Arithmetic
+open Verity Verity.Circuit
+open Constructions.FlockTyped hiding prover verifier
+open Constructions.FlockTyped.Linear Constructions.FlockTyped.Arithmetic
 open Flock (F128)
 open Constructions.FlockTyped.Deployed (packing hmNode hmLeaf omega low pinned skip)
 
@@ -26,7 +29,8 @@ def tokenOp {E : Type} [Zero E] [Add E] [Mul E] {n} (g : Gate n) (x : Fin n → 
 
 -- Refuse every field delivery once and resume from the returned endpoints.
 def checkDeliveries {E : Type} [BEq E] {A : Nat → Type} (peers : ∀ l, Endpoint Nat E (A l))
-    (expected : List (Nat × E)) : IO (A prover × A verifier) := do
+    (expected : List (Nat × E)) : IO (A prover × A verifier × List (Nat × E)) := do
+  let mut log := []
   let mut waiting := peers
   for (sender,value) in expected do
     let (refused,stopped) := Endpoint.executePrefix waiting [sender] (fun _ => false)
@@ -34,10 +38,11 @@ def checkDeliveries {E : Type} [BEq E] {A : Nat → Type} (peers : ∀ l, Endpoi
     let some (e,next) := Endpoint.step? stopped sender | throw (.userError "failed to resume")
     unless e.src == sender && e.dst == (if sender == prover then verifier else prover) && e.value == value do
       throw (.userError "unexpected delivery")
+    log := (e.src,e.value) :: log
     waiting := next
   let ([],some (a,b)) := Endpoint.connect prover verifier (waiting prover) (waiting verifier)
     | throw (.userError "phase endpoints did not finish")
-  return (a,b)
+  return (a,b,log.reverse)
 
 open Constructions.Common in
 /-- An additive tree isolates delivery order. The low address bit is the
@@ -62,7 +67,7 @@ def checkAdaptive : IO Unit := do
         (prover,rows[index ^^^ 1]!),(prover,if high = 0 then 15 else 13+offset)]
       let output ← Hash.traced code input
       let peers := Program.endpoints net Word64.eval (· != 0) input
-      let (_,v) ← checkDeliveries peers expect
+      let (_,v,_) ← checkDeliveries peers expect
       unless output (.inl 0) == rows[index]! && output (.inr 0) == 1 &&
           v ⟨.inl 0,rfl⟩ == rows[index]! && v ⟨.inr 0,rfl⟩ == 1 do
         throw (.userError "adaptive opening mismatch")
@@ -135,7 +140,7 @@ def check (n : Nat) (connect : Bool) : IO Unit := do
     let some net := p.project? some (source n) target | throw (.userError "placement failed")
     unless connect do return
     let peers := Program.endpoints net Arithmetic.eval (fun _ => false) x
-    let (a,b) ← checkDeliveries peers (roundMessages messages r)
+    let (a,b,_) ← checkDeliveries peers (roundMessages messages r)
     unless b ⟨.inr 0,rfl⟩ == y &&
         (List.ofFn (Tables 64).order.name).all (fun i => a ⟨.inl i,rfl⟩ == want (.inl i)) do
       throw (.userError "projected outputs differ")
@@ -182,11 +187,11 @@ def checkVerifier : IO Unit := do
 
 def duplex {E : Type} [Zero E] [Add E] [Mul E] [BEq E] [Inhabited E] {I O : Shape} (src : Arithmetic.Circuit I O) (x : I.Pos → E) (want : O.Pos → E)
     (tags : List Nat) (input : I.Pos → Nat) (output : O.Pos → Nat) (expected : List (Nat × E)) :
-    IO (O.Pos → E) := do
+    IO ((O.Pos → E) × List (Nat × E)) := do
   replay src x want tags fun p => do
     let some net := p.project? some input output | throw (.userError "phase did not project")
     let peers := Program.endpoints net Arithmetic.eval (fun _ => false) x
-    let (a,b) ← checkDeliveries peers expected
+    let (a,b,log) ← checkDeliveries peers expected
     let y (i : O.Pos) :=
       if h : output i = prover then a ⟨i,h⟩ else
       if h : output i = verifier then b ⟨i,h⟩ else panic! "unknown party"
@@ -195,7 +200,16 @@ def duplex {E : Type} [Zero E] [Add E] [Mul E] [BEq E] [Inhabited E] {I O : Shap
     unless t.toList == List.ofFn (want ∘ ports.name) do throw (.userError "phase peer outputs differ")
     IO.println s!"{expected.length} deliveries, every refusal and resumption passed"
     (← IO.getStdout).flush
-    return fun i => t[ports.index i]
+    return ((fun i => t[ports.index i]),log)
+
+/-- Each prover turn of these three phases is a maximal run of field deliveries.
+Only completed deliveries enter the phase reader. No reference reply is an input. -/
+def received {R C : Type} (phase : Codec F128 → Phase R C) (log : List (Nat × F128)) : IO R := do
+  let field := (Constructions.FlockTyped.Format.word.map packing.pack packing.bit).codec
+  let messages := (log.splitBy fun a b => a.1 == b.1).filterMap fun group =>
+    if group.head?.any (·.1 == prover) then some (group.flatMap fun x => field.encode x.2) else none
+  let some r := (phase field).reply.all messages | throw (.userError "malformed projected reply")
+  return r
 
 local notation "scale" => Flock.den6Inv
 
@@ -212,9 +226,10 @@ def checkLinear (S : Constraints) (z : Table S) (pe ve : Evaluations F128 F128 S
   let x := inputsFor nodes scale S ve z ch tables
   let expected := [(verifier,ch.α),(verifier,ch.β)] ++ roundMessages msg.rounds ch.rounds ++
     (List.ofFn fun i => (prover,msg.row i)) ++ [(verifier,ch.last)]
-  let y ← duplex (checked S) x want ([prover,verifier] ++ calls (S.kLog-6) ++ [verifier,prover])
+  let (y,log) ← duplex (checked S) x want ([prover,verifier] ++ calls (S.kLog-6) ++ [verifier,prover])
     (sessionSource _) sessionTarget expected
-  return (msg,claimOf S ch pe (y ∘ Sum.inl), claimOf S ch ve (y ∘ Sum.inr ∘ Sum.inl),
+  let reply ← received (lincheckPhase · 128 S) log
+  return (reply,claimOf S ch pe (y ∘ Sum.inl), claimOf S ch ve (y ∘ Sum.inr ∘ Sum.inl),
     Plain.sides (y ∘ Sum.inr ∘ Sum.inr))
 
 def checkPhase : IO Unit := do
@@ -246,8 +261,9 @@ def checkZero (S : Constraints) (z : Table S)
   let expected := (List.ofFn fun i => (verifier,ch.outer i)) ++
     (List.ofFn fun i => (prover,m.rowAB i)) ++ (List.ofFn fun i => (prover,m.rowC i)) ++
     [(verifier,ch.z)] ++ roundMessages m.rounds ch.ρ ++ [(prover,m.a),(prover,m.b)]
-  let y ← duplex (Zerocheck.session n) x want tags (Zerocheck.source n) (Zerocheck.target n) expected
-  return (m,Zerocheck.proverResult S y,Zerocheck.verifierResult pinned S ch y)
+  let (y,log) ← duplex (Zerocheck.session n) x want tags (Zerocheck.source n) (Zerocheck.target n) expected
+  let reply ← received (zerocheckPhase · 128 S) log
+  return (reply,Zerocheck.proverResult S y,Zerocheck.verifierResult pinned S ch y)
 
 def checkSwitch (S : Constraints) (z : Table S) (pc vc : Fin S.claims → Claim F128 F128 S)
     (ch : RingSwitchCoins F128 S) : IO (Batched F128 F128 S × RingSwitchResponse F128 S) := do
@@ -260,18 +276,19 @@ def checkSwitch (S : Constraints) (z : Table S) (pc vc : Fin S.claims → Claim 
     (List.ofFn fun v => (prover,m.slices i v)) ++ (List.ofFn fun j => (verifier,ch.points i j))) ++
     (List.ofFn fun i => (verifier,ch.batch i))
   let d := 2^(S.m-7)
-  let y ← duplex (Switch.exchange S.claims d) (Switch.inputs S z pc vc ch) want
+  let (y,log) ← duplex (Switch.exchange S.claims d) (Switch.inputs S z pc vc ch) want
     (calls S.claims ++ [prover]) (Switch.source _ _) (Switch.target _) expected
   let issued := Switch.issued S y
   let sent : Batched F128 F128 S :=
     ⟨switchTotal packing S (Switch.sent S y) issued, switchBasis packing S pc issued⟩
+  let reply ← received (ringSwitchPhase · 128 S) log
   let received := Switch.received S y
   unless Switch.equations S vc y == checks && checks.all (fun (a,b) => a == b) &&
       sent.total == out.total && sent.basis == out.basis &&
       switchTotal packing S received ch == batch.total && switchBasis packing S vc ch == batch.basis &&
       batch.basis == sent.basis && batch.total == sent.total do
     throw (.userError "ring switch disagrees")
-  return (sent,received)
+  return (sent,reply)
 
 def checkFront : IO Unit := do
   -- Cross the seven pinned coordinates without materializing a 2^14-bit witness.
@@ -319,66 +336,65 @@ def checkSharing : IO Unit := do
     throw (.userError "repeated lane update disagrees")
   IO.println "64 shared lane updates matched."
 
-def sendCoefficients (f : Front F128) (expected : Said F128) : IO (Said F128) := do
-  let y ← duplex (Lanes.send (f.size/2)) (Lanes.inputs (S := Pair) f (Lanes.coefficients (0,0)))
+def sendCoefficients (f : Front F128) : IO (Said F128) := do
+  let expected := f.message
+  let (y,_) ← duplex (Lanes.send (f.size/2)) (Lanes.inputs (S := Pair) f (Lanes.coefficients (0,0)))
     (Lanes.coefficients expected) [prover] (fun _ => prover) (fun _ => verifier)
     [(prover,expected.1),(prover,expected.2)]
   return (y (.inl 0),y (.inr 0))
 
 -- The challenge travels once, then the two local tables are folded.
 -- After the last challenge of a nonterminal level the result is split.
-def exchangeLanes (split : Bool) (start : Front F128) (rs : List (Wide F128)) (ms : List (Said F128)) :
-    IO (List (Said F128)) := do
-  unless ms.length == rs.length do throw (.userError "wrong number of lane messages")
+def exchangeLanes (split : Bool) (start : Front F128) (rs : List (Wide F128)) :
+    IO (Front F128 × List (Said F128)) := do
   let mut f := start
   let mut sent := #[]
-  for ((r,m),j) in (rs.zip ms).zipIdx do
+  for (r,j) in rs.zipIdx do
     let half := f.halve r
     let h := f.size / 2
     let want : (Shape.batch h Scalar Pair).Pos → Wide F128 :=
       Sum.elim (scalar r) fun (i,k) => pair (half.word i.val) (half.weight i.val) k
-    let y ← duplex (Lanes.receive h) (Lanes.inputs (S := Scalar) f (scalar r))
+    let (y,_) ← duplex (Lanes.receive h) (Lanes.inputs (S := Scalar) f (scalar r))
       want [prover] (Sum.elim (fun _ => verifier) (fun _ => prover)) (fun _ => prover) [(verifier,r)]
     let entry := fun (i : Nat) (k : Pair.Pos) => if hi : i < h then y (.inr (⟨i,hi⟩,k)) else 0
     let next : Front F128 := ⟨h,fun i => entry i (.inl 0),fun i => entry i (.inr 0)⟩
     f := if split && j + 1 == rs.length then next.split else next
-    sent := sent.push (← sendCoefficients f m)
-  return sent.toList
+    sent := sent.push (← sendCoefficients f)
+  return (f,sent.toList)
 
--- The reduced schedule has exactly one intermediate cap. Reconstruct
--- the next front independently to check both the split and the batching.
-def checkOpening (S : Constraints) (w : Witness S) (state : Memo F128 × Committed ByteArray)
-    (b : Batched F128 F128 S) (c : OpeningCoins F128) :
-    IO (Openings ByteArray × OpeningResponse ByteArray F128) := do
-  let some (rows,answer) := Lanes.prove omega hmNode hmLeaf low saltWidth packing S w b c levels state
-    | throw (.userError "opening programs failed to load")
-  let [a] := answer.folds | throw (.userError "expected one split")
-  let [ch] := c.folds | throw (.userError "expected one split challenge vector")
-  let f := (firstFront S state.1.fn b c).1
-  let first ← sendCoefficients f answer.first
-  let rounds ← exchangeLanes true f ch.rounds a.rounds
-  let ((g,_),_) := foldLevel omega hmNode hmLeaf low saltWidth packing.bit levels 0 w.tape state.2 f ch
-  let last ← exchangeLanes false g c.rounds answer.last
-  return (rows,{answer with first, folds := [{a with rounds}], last})
+/-- Consume the actual folded tables, including across level boundaries.
+The IOP uses no digests, salts or authentication paths. -/
+def checkOpening (S : Constraints) (table : Memo F128)
+    (b : Batched F128 F128 S) (c : OpeningCoins F128) : IO (OpeningResponse IOP.Row F128) := do
+  let (start,value) := firstFront S table.fn b c
+  let first ← sendCoefficients start
+  let mut f := start
+  let mut folds := #[]
+  for (l,ch) in IOP.rounds levels c do
+    let (next,ms) ← exchangeLanes true f ch.rounds
+    let (g,reply) := IOP.closeLevel omega low encodeTable levels l ch next ms
+    folds := folds.push reply
+    f := g
+  let (last,ms) ← exchangeLanes false f c.rounds
+  return ⟨value,first,folds.toList,ms,(List.range (2 * last.size)).map (splitOf last.word)⟩
 
-def projected (S : Constraints) (w : Witness S) (state : Memo F128 × Committed ByteArray)
+def projected (S : Constraints) (z : Table S) (table : Memo F128)
     (samples : Option ((Zerocheck.Samples (S.m-6)).Pos → F128))
     (links : Fin (2 * S.regions.length) → Claim F128 F128 S) (c : RepetitionCoins F128 S) :
-    IO (Openings ByteArray × RepetitionResponse ByteArray F128 F128 S) := do
+    IO (RepetitionResponse IOP.Row F128 F128 S) := do
   let (batch,zr,lr,sr) ← match samples with
     | none =>
-      let ((b,_),zr,lr,sr) := honestFront (directWeights scale) skip pinned packing S w.table links c
+      let ((b,_),zr,lr,sr) := honestFront (directWeights scale) skip pinned packing S z links c
       pure (b,zr,lr,sr)
     | some samples => do
-      let (zr,pe,ve,v) ← checkZero S w.table samples c.zerocheck
+      let (zr,pe,ve,v) ← checkZero S z samples c.zerocheck
       unless v.claim == v.a * v.b do throw (.userError "zerocheck equation failed")
-      let (lr,pa,va,l,r) ← checkLinear S w.table pe ve c.lincheck
+      let (lr,pa,va,l,r) ← checkLinear S z pe ve c.lincheck
       unless l == r do throw (.userError "linear equation failed")
       let claims := fun a (ev : Evaluations F128 F128 S) => gather a (ev.cClaim (directWeights scale)) links
-      let (batch,sr) ← checkSwitch S w.table (claims pa pe) (claims va ve) c.ringSwitch
+      let (batch,sr) ← checkSwitch S z (claims pa pe) (claims va ve) c.ringSwitch
       pure (batch,zr,lr,sr)
-  let (rows,answer) ← checkOpening S w state batch c.opening
-  return (rows,⟨zr,lr,sr,answer⟩)
+  return ⟨zr,lr,sr,← checkOpening S table batch c.opening⟩
 
 /-- Exercise the shared table interface independently of the Flock layout. -/
 def checkBatches : IO Unit := do
@@ -400,44 +416,44 @@ def checkPlain (skipFront runHash : Bool) : IO Unit := do
   let z : Table S := fun o i =>
     i.val == 0 || i.val == (if o.val == 0 then 4 else 65) || i.val == 128 + o.val % 2
   let w : Witness S := ⟨z,Example.tape levels saltWidth⟩
-  let (state,cap) := prepareOpening omega hmNode hmLeaf saltWidth packing.pack packing.bit S w levels
-  IO.println s!"Committed {2^S.m} bits, {cap.length} cap digests."
+  let table := memo (2 ^ (S.m - 7)) (packed packing.pack w)
+  let initial := encodeTable (levels.getD 0 noLevel) table.fn
   let samples ← if skipFront then pure none else some <$> sampleTables S z
   let c := Example.sessionCoins S levels
   let links := link S c.points
-  let (left,a) ← projected S (w.repetition saltWidth 0 levels) state samples links c.first
-  let (right,b) ← projected S (w.repetition saltWidth 1 levels) state samples links c.second
-  let m : SessionResponse ByteArray F128 F128 S := ⟨cap,a,b,left,right⟩
-  let verdict := fun msg => Plain.replay (directWeights scale) skip pinned packing omega hmNode hmLeaf saltWidth low S msg c levels
-  unless verdict m == some true do throw (.userError "honest plain session failed")
-  let transcript := IOP.prove (directWeights scale) skip pinned packing omega low S z c levels
+  let first ← projected S z table samples links c.first
+  let second ← projected S z table samples links c.second
+  let transcript : IOP.Transcript F128 S := ⟨initial,first,second⟩
   let ideal := fun t => IOP.accepts (directWeights scale) skip pinned packing omega low S t c levels
-  let compiled := IOP.compile hmNode hmLeaf saltWidth low w.tape c transcript levels
   let authenticated := IOP.authenticated hmNode hmLeaf saltWidth levels w.tape
   unless ideal transcript &&
-      IOP.accepts (directWeights scale) skip pinned packing omega low S transcript c levels authenticated &&
-      verdict compiled == some true && compiled.root == cap do
-    throw (.userError "direct reads or compiled replay failed")
+      IOP.accepts (directWeights scale) skip pinned packing omega low S transcript c levels authenticated do
+    throw (.userError "direct or authenticated reads failed")
   if ideal {transcript with initial := transcript.initial.tail} ||
       ideal {transcript with initial := transcript.initial.map (fun _ => [])} then
     throw (.userError "invalid oracle dimensions accepted")
-  IO.println "Pure IOP, compiled replay and projected session agree."
-  if runHash then
-    Hash.vectors
-    let encoded := IOP.prove (directWeights scale) skip pinned packing omega low S z c levels encodeTable
-    let same := fun (x y : IOP.Codeword) => x.map Hash.bytes == y.map Hash.bytes
-    let sameFolds := fun (x y : OpeningResponse IOP.Row F128) =>
-      x.folds.length == y.folds.length && (x.folds.zip y.folds).all fun (a,b) => same a.cap b.cap
-    unless same encoded.initial transcript.initial && sameFolds encoded.first.opening transcript.first.opening &&
-        sameFolds encoded.second.opening transcript.second.opening && ideal encoded do
-      throw (.userError "encoded tables differ")
-    IO.println "All codewords reproduced by the serialized matrix program."
-    let generated ← Hash.session low saltWidth levels w.tape c encoded
-    unless generated.root == cap && generated.first.opening.folds.map (·.cap) == a.opening.folds.map (·.cap) &&
-        generated.second.opening.folds.map (·.cap) == b.opening.folds.map (·.cap) &&
-        Hash.sameAnswers left generated.openings.1 && Hash.sameAnswers right generated.openings.2 &&
-        verdict generated == some true do throw (.userError "program-generated response failed replay or differed")
-    IO.println "Replayed the program-generated caps, rows, salts and paths."
+  let compiled := IOP.compile hmNode hmLeaf saltWidth low w.tape c transcript levels
+  let m ← if runHash then do
+      Hash.vectors
+      Hash.session low saltWidth levels w.tape c transcript
+    else pure compiled
+  let ⟨cap,a,b,left,right⟩ := m
+  let verdict := fun msg => Plain.replay (directWeights scale) skip pinned packing omega hmNode hmLeaf saltWidth low S msg c levels
+  unless verdict m == some true do throw (.userError "projected plain session failed")
+  -- The ordinary prover is solely a comparison, never the source of a reply.
+  let ref := IOP.prove (directWeights scale) skip pinned packing omega low S z c levels
+  let same := fun (x y : IOP.Codeword) => x.map Hash.bytes == y.map Hash.bytes
+  let sameOpening := fun (x y : OpeningResponse IOP.Row F128) =>
+    x.value == y.value && x.first == y.first && x.last == y.last && x.word == y.word &&
+    x.folds.length == y.folds.length && (x.folds.zip y.folds).all fun (u,v) =>
+      same u.cap v.cap && u.rounds == v.rounds && u.samples == v.samples && u.batch == v.batch
+  unless same initial ref.initial && sameOpening first.opening ref.first.opening &&
+      sameOpening second.opening ref.second.opening do throw (.userError "IOP opening mismatch")
+  unless cap == compiled.root && a.opening.folds.map (·.cap) == compiled.first.opening.folds.map (·.cap) &&
+      b.opening.folds.map (·.cap) == compiled.second.opening.folds.map (·.cap) &&
+      Hash.sameAnswers left compiled.openings.1 && Hash.sameAnswers right compiled.openings.2 &&
+      verdict compiled == some true do throw (.userError "compiled openings differ")
+  IO.println "Replayed both repetitions from the IOP tables and delivered replies."
   let o :: os := right | throw (.userError "missing answers")
   let (s :: path) :: ps := o.paths | throw (.userError "missing authentication path")
   let salt :: salts := o.salts | throw (.userError "missing salt")
