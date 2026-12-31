@@ -410,4 +410,79 @@ theorem withLength_read (p : Program BoolGate (buffer n) O) (m : Message) (fit :
   rw [withLength_eq p m fit, read_eq]
   split <;> rfl
 
+/-- Each set digit of the count advances the buffer by that many fields.
+The low digits run first, so each branch only rewires the buffer. -/
+def skipFields (n w : Nat) : (k : Nat) → Program BoolGate (result (buffer n) k) (buffer n)
+  | 0 => .ret (.id _)
+  | k+1 =>
+    .let (skipFields n w k) (.right _ (.id _))
+      (.branch (.inl (.inl 0)) (.ret (.right _ (shift n (2^k * w)))) (.ret (.right _ (.id _))))
+
+theorem skipFields_eq (w k : Nat) (out : (result (buffer n) k).Pos → Bool)
+    (m : Message) (fit : m.length ≤ n)
+    (h : (unpack (buffer n) k out).2 = input n m.length m) :
+    (skipFields n w k).run @BoolGate.eval id out =
+      let rest := m.drop ((unpack (buffer n) k out).1 * w)
+      input n rest.length rest := by
+  induction k with
+  | zero =>
+    erw [skipFields, Program.run_ret, Program.inputs_id]
+    simpa [unpack] using h
+  | succ k ih =>
+    simp only [unpack] at h ⊢
+    erw [skipFields, Program.run_let, Program.inputs_right, Program.inputs_id,
+      Program.run_branch, Program.run_ret, Program.run_ret]
+    simp only [Program.inputs_right, Program.inputs_id, Sum.elim_inr, id_eq]
+    erw [ih _ h, Sum.elim_inl]
+    split
+    · rw [shift_eq _ _ _ (by simp; omega) (by simp; omega)]
+      simp only [List.length_drop, List.drop_drop, Nat.sub_sub, Nat.add_mul]
+      rw [Nat.add_comm (2^k * w)]
+    · simp
+
+/-- Keep the delimiter in front of the data while advancing by the payload
+size. One final delivery check covers both empty and nonempty lists. -/
+def withFields (w : Nat) (p : Program BoolGate (buffer n) O) :=
+  afterOnes (n := n) (.ret (.id _)) ≫
+    .let (skipFields n w (n.log2+1) ≫ delimiter p) (.id _) (.ret (.id _))
+
+abbrev fieldsOutput (n : Nat) (O : Shape) :=
+  (result (buffer n) (n.log2+1)).sum ((Bit).sum O)
+
+def decodeFields (n w : Nat) (O : Shape) (out : (fieldsOutput n O).Pos → Bool) :
+    Option (Nat × Message × (O.Pos → Bool)) :=
+  let (c, data) := unpack (buffer n) (n.log2+1) (out ∘ Sum.inl)
+  if out (.inr (.inl 0)) then none
+  else some (c, ((contents n data).drop 1).take (c*w), out ∘ Sum.inr ∘ Sum.inr)
+
+theorem withFields_read (w : Nat) (p : Program BoolGate (buffer n) O)
+    (m : Message) (fit : m.length ≤ n) :
+    decodeFields n w O ((withFields w p).run @BoolGate.eval id (input n m.length m)) =
+      (read m).bind fun (c, body) =>
+        if c*w ≤ body.length then
+          let rest := body.drop (c*w)
+          some (c, body.take (c*w), p.run @BoolGate.eval id (input n rest.length rest))
+        else none := by
+  have h := afterOnes_eq (O := buffer n) (.ret (.id _)) m fit
+  rw [Program.run_ret, Program.inputs_id] at h
+  have size : (m.drop (ones m)).length ≤ n := by simp; omega
+  have skip := skipFields_eq w _ _ _ size (congrArg Prod.snd h)
+  simp only [h] at skip
+  unfold withFields
+  rw [Program.run_seq, Program.run_let, Program.inputs_id, Program.run_ret, Program.inputs_id,
+    Program.run_seq, skip, delimiter_eq _ _ (by simp; omega)]
+  unfold decodeFields
+  simp only [Function.comp_def, Sum.elim_inl, Sum.elim_inr, decide_eq_true_eq]
+  erw [h, read_eq]
+  simp only [contents]
+  rw [unpad _ size]
+  simp only [List.length_drop, List.drop_drop]
+  by_cases valid : ones m < m.length
+  · rw [ite_eq_left valid]
+    simp only [Option.bind_some, List.length_drop, List.drop_drop, Nat.sub_sub]
+    rw [show ones m + ones m * w + 1 = ones m + 1 + ones m * w by omega]
+    split <;> split <;> first | rfl | omega
+  · rw [ite_eq_right valid, ite_eq_left (by omega)]
+    rfl
+
 end Constructions.FlockTyped.Frame

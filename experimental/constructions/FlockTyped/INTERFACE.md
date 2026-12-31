@@ -204,8 +204,21 @@ zero. A delivered 128-bit all-zero field passes this length check.
 `Frame.field_eq` proves the complete output buffer for any capacity that
 fits the message. `Format.fixed_read` also accounts for rejection by the
 field codec. Native execution uses a single list split by `Format.fixed_eq`.
-The orchestration of nested reads, conversion to lists and interpretation
-of field values still happen in Lean.
+
+For lists of fixed-width elements, `Frame.withFields w p` uses the count
+inside the circuit. It keeps the original buffer starting at the delimiter
+and advances a copy by $c w$ bits, using one conditional shift per count
+digit. A one-bit read then checks delivery and passes the suffix to `p`.
+For an empty payload this checks the delimiter itself. For a nonempty
+payload it checks the last required bit. Either way missing bits reject.
+
+`Frame.withFields_read` proves agreement with reading the count, taking
+the requested payload and running the next circuit. The count delimits
+the payload within the retained buffer. Converting that view to a list
+and interpreting the field values still happen in Lean. For the salts
+in both modes, `Format.list_bit_read` proves that the circuit agrees
+with `Format.list Format.bit` before any following circuit. The generic
+`Format.list` reader still uses the element-by-element path.
 
 [Security at this interface](../../../security/Proofs/Constructions/FlockTyped/Live.lean)
 uses the same statement relation, challenges and messages as the mathematical

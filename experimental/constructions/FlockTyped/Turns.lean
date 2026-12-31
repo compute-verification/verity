@@ -159,6 +159,38 @@ def list (f : Format X) : Format (List X) where
 
 def bit : Format Bool := fixed Codec.bit 1
 
+private theorem count_bits (c : Nat) (m : Message) :
+    readCount bit c m = if c ≤ m.length then some (m.take c, m.drop c) else none := by
+  induction c generalizing m with
+  | zero => simp [readCount]
+  | succ c ih =>
+    cases m with
+    | nil => simp [readCount, bit, fixed_read]
+    | cons b m =>
+      rw [readCount, bit, fixed_read]
+      simp only [List.length_cons, Nat.succ_le_succ_iff, Nat.zero_le, ↓reduceIte,
+        List.take_succ_cons, List.take_zero, List.drop_succ_cons, List.drop_zero,
+        Codec.bit, List.head?_cons, Option.map_some, Option.bind_some]
+      erw [ih]
+      split <;> rfl
+
+/-- Replacing a length-prefixed bit list (for example a Merkle salt)
+preserves its value, rejection and the input of any following circuit. -/
+theorem list_bit_read {n : Nat} {O : Circuit.Shape}
+    (p : Circuit.Program Circuit.BoolGate (Frame.buffer n) O)
+    (m : Message) (fit : m.length ≤ n) :
+    (Frame.decodeFields n 1 O ((Frame.withFields 1 p).run @Circuit.BoolGate.eval id
+      (Frame.input n m.length m))).map (fun (_, bits, y) => (bits, y)) =
+      ((list bit).read m).map fun (bits, rest) =>
+        (bits, p.run @Circuit.BoolGate.eval id (Frame.input n rest.length rest)) := by
+  rw [Frame.withFields_read _ _ _ fit]
+  simp only [list, Nat.mul_one, count_bits]
+  cases Frame.read m with
+  | none => rfl
+  | some pair =>
+    simp only [Option.bind_some]
+    split <;> rfl
+
 def word : Format Word := vector bit 128
 
 end Format

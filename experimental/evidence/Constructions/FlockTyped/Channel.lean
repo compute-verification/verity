@@ -85,6 +85,19 @@ private def checkNested (xs : Message) (padding w : Nat) : IO Unit := do
     pure (a,b,zs.take w,zs.drop w)
   unless got == expected do throw (.userError "nested length and field")
 
+private def checkFields (xs : Message) (padding w : Nat) : IO Unit := do
+  let n := xs.length + padding
+  let p := Frame.withFields w (Frame.field n 1)
+  let (_, out) ← runFrame p (Frame.input n xs.length xs) (2 * (n.log2 + 1))
+  let got := (Frame.decodeFields n w (Frame.fieldOutput n 1) out).map fun (c, data, rest) =>
+    (c, data, Frame.unpackField (n := n) 1 rest)
+  let expected := do
+    let (c, body) ← Format.readLengthTR xs
+    guard (c*w ≤ body.length)
+    let tail := body.drop (c*w)
+    pure (c, body.take (c*w), if tail.isEmpty then none else some (tail.splitAt 1))
+  unless got == expected do throw (.userError s!"list of width {w}, length {xs.length}")
+
 private def checkField (xs : Message) (padding w : Nat) : IO Unit := do
   let n := xs.length + padding
   let (_, out) ← runFrame (Frame.field n w) (Frame.input n xs.length xs) 0
@@ -102,7 +115,13 @@ private def checkFrames : IO Unit := do
   for xs in [[], [true,true], [true,false,true], [true,false,true,false],
       [false,false,false], [true,true,false,true,false,true,false,true]] do
     checkPrefix xs 4
-    for w in [0,1,2] do checkNested xs 4 w
+    for w in [0,1,2] do
+      checkNested xs 4 w
+      checkFields xs 4 w
+  for c in [0,1,3,5] do
+    for w in [1,3] do
+      for bits in [c*w-1,c*w,c*w+2] do
+        checkFields (List.replicate c true ++ false :: List.replicate bits true) 3 w
   for w in [0,1,2,7,8,128,512] do
     checkField [] 0 w
     checkField (List.replicate (w-1) false) 4 w
