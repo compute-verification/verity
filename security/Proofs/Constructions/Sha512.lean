@@ -3,9 +3,9 @@ module
 public import Base.Hash
 public import constructions.Common.Sha512
 
-/-! The SHA-512 program agrees with the deployed compression function on
-every block, including all 80 rounds and the final addition. Padding and
-iteration over blocks are separate from this statement. -/
+/-! SHA-512 on whole big-endian words. For every byte array whose size
+is a multiple of eight, the program gives the deployed digest. The proof
+compares the compression, padding and scan over blocks separately. -/
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.Common.Sha512
@@ -194,5 +194,221 @@ theorem compress_eq (h : Array UInt64) (data : ByteArray) (off : Nat) :
   rw [add,final_eq]
   have val (n : Nat) [NeZero n] (i : Nat) : (OfNat.ofNat i : Fin n).val = i % n := rfl
   simp -index only [s,w,Flock.Sha512.compressW,addState,registers,val,Nat.reduceMod]
+
+/-! ## From the byte padding loop to padded words -/
+
+open Flock.Sha512 (padOnto word get!_eq size_foldl_push)
+
+theorem get_push (d : ByteArray) (a : UInt8) (i : Nat) (hi : i ≤ d.size) :
+    (d.push a).get! i = if i < d.size then d.get! i else a := by
+  rw [get!_eq,get!_eq,ByteArray.data_push]
+  have lt : i < (d.data.push a).size := by simp; omega
+  rw [getElem!_pos (d.data.push a) i lt]
+  split
+  · rename_i h
+    rw [Array.getElem_push_lt (show i < d.data.size from h),getElem!_pos d.data i (show i < d.data.size from h)]
+  · have e : i = d.data.size := by simp; omega
+    subst i
+    rw [Array.getElem_push_eq]
+
+theorem get_fill (d : ByteArray) (f : Nat → UInt8) (i n : Nat) (hi : i < d.size + n) :
+    ((List.range' 0 n).foldl (fun b j => b.push (f j)) d).get! i =
+      if i < d.size then d.get! i else f (i-d.size) := by
+  induction n with
+  | zero =>
+    simp only [Nat.add_zero] at hi
+    simp [hi]
+  | succ n ih =>
+    rw [List.range'_1_concat,List.foldl_append,List.foldl_cons,List.foldl_nil,Nat.zero_add,get_push]
+    · rw [size_foldl_push,List.length_range']
+      by_cases h : i < d.size + n
+      · rw [ite_eq_left h,ih h]
+      · rw [ite_eq_right h,ite_eq_right (by omega),show i-d.size=n by omega]
+    · rw [size_foldl_push,List.length_range']
+      omega
+
+theorem padded_size {n : Nat} (d : ByteArray) (len : d.size = 8*n) :
+    (padOnto d d.size).size = 128 * blocks n := by
+  rw [Flock.Sha512.padOnto_eq, size_foldl_push, size_foldl_push (fun _ => 0),
+    ByteArray.size_push,List.length_range',List.length_range']
+  unfold blocks
+  omega
+
+theorem padded_byte {n : Nat} (d : ByteArray) (len : d.size = 8*n) (j : Nat)
+    (bound : j < 128 * blocks n) :
+    (padOnto d d.size).get! j =
+      if j < 8*n then d.get! j else if j = 8*n then 128
+      else if j < 128*blocks n - 16 then 0
+      else (((n * 64) >>> (8 * (128*blocks n - 1 - j))) % 256).toUInt8 := by
+  have e : 8*n + 1 + (112 + 128 - (8*n + 1) % 128) % 128 = 128*blocks n - 16 := by
+    unfold blocks
+    omega
+  have enough : 8*n + 8 ≤ 128*blocks n - 16 := by unfold blocks; omega
+  rw [Flock.Sha512.padOnto_eq,get_fill]
+  · rw [size_foldl_push (fun _ => 0),List.length_range',ByteArray.size_push,len,e]
+    split
+    · rw [get_fill _ (fun _ => 0)]
+      · rw [ByteArray.size_push,len]
+        split
+        · rw [get_push _ _ _ (by omega),len]
+          split <;> first | rfl | (rw [ite_eq_left (by omega)])
+        · rw [ite_eq_right (by omega),ite_eq_right (by omega)]
+      · rw [ByteArray.size_push,len,e]
+        assumption
+    · rw [ite_eq_right (by omega),ite_eq_right (by omega),
+        show 15 - (j - (128 * blocks n - 16)) = 128 * blocks n - 1 - j by omega,
+        show 8 * n * 8 = n * 64 by omega]
+  · rw [size_foldl_push (fun _ => 0),List.length_range',ByteArray.size_push,len,e]
+    omega
+
+theorem pushByte (x : Nat) :
+    ((x >>> 8).toUInt64 <<< 8 ||| (x % 256).toUInt8.toUInt64) = x.toUInt64 := by
+  apply UInt64.toNat_inj.mp
+  apply Nat.eq_of_testBit_eq
+  intro i
+  simp [UInt64.toNat_shiftLeft]
+  simp only [show 256 = 2^8 by decide, show 18446744073709551616 = 2^64 by decide,
+    Nat.testBit_mod_two_pow, Nat.testBit_shiftLeft, Nat.testBit_shiftRight]
+  by_cases h : i < 8
+  · simp [h, show i < 64 by omega] <;> omega
+  · by_cases g : i < 64
+    · simp [h,g,show i-8 < 64 by omega, show 8+(i-8) = i by omega] <;> omega
+    · simp [h,g]
+
+theorem word_of_length (d : ByteArray) (off x : Nat)
+    (h : ∀ i < 8, d.get! (off+i) = ((x >>> (8 * (7-i))) % 256).toUInt8) :
+    Flock.Sha512.word d off = x.toUInt64 := by
+  let y := x % 2^64
+  have get (i : Nat) (hi : i < 8) :
+      d.get! (off+i) = ((y >>> (8 * (7-i))) % 256).toUInt8 := by
+    rw [h i hi]
+    congr 1
+    apply Nat.eq_of_testBit_eq
+    intro j
+    simp only [show 256 = 2^8 by decide, Nat.testBit_mod_two_pow, Nat.testBit_shiftRight,y]
+    by_cases lt : j < 8
+    · simp [lt,show 8 * (7 - i) + j < 64 by omega]
+    · simp [lt]
+  have hi : (y >>> 64).toUInt64 = 0 := by
+    rw [Nat.shiftRight_eq_div_pow, Nat.div_eq_of_lt (Nat.mod_lt x (by decide))]
+    rfl
+  have next (i : Nat) :
+      ((y >>> (i+8)).toUInt64 <<< 8 ||| ((y >>> i) % 256).toUInt8.toUInt64) = (y >>> i).toUInt64 := by
+    rw [Nat.shiftRight_add, pushByte]
+  unfold Flock.Sha512.word
+  rw [get 0 (by decide), get 1 (by decide), get 2 (by decide), get 3 (by decide),
+      get 4 (by decide), get 5 (by decide), get 6 (by decide), get 7 (by decide)]
+  have first := next 56
+  rw [show 56+8=64 by rfl,hi] at first
+  simp only [Nat.reduceSub,Nat.reduceMul]
+  rw [first, next 48, next 40, next 32, next 24, next 16, next 8, next 0, Nat.shiftRight_zero]
+  apply UInt64.toNat_inj.mp
+  simp [y]
+
+/-- Every padded word, including both halves of the bit count. -/
+theorem padded_word {n : Nat} (d : ByteArray) (len : d.size = 8*n) (j : Nat)
+    (bound : j < 16*blocks n) :
+    word (padOnto d d.size) (8*j) =
+      if j < n then word d (8*j) else if j = n then 0x8000000000000000
+      else if j+2 = 16*blocks n then ((n * 64) >>> 64).toUInt64
+      else if j+1 = 16*blocks n then (n * 64).toUInt64 else 0 := by
+  have enough : n + 3 ≤ 16*blocks n := by unfold blocks; omega
+  split
+  · apply Flock.Sha512.word_congr
+    intro i hi
+    rw [padded_byte d len _ (by omega), ite_eq_left (by omega)]
+  split
+  · subst j
+    have h (i : Nat) (hi : i < 8) :
+        (padOnto d d.size).get! (8*n+i) = if i = 0 then 128 else 0 := by
+      rw [padded_byte d len _ (by omega),ite_eq_right (by omega),ite_eq_left (show 8*n+i < 128*blocks n-16 by omega)]
+      simp
+    unfold word
+    rw [h 0 (by decide), h 1 (by decide), h 2 (by decide), h 3 (by decide),
+        h 4 (by decide), h 5 (by decide), h 6 (by decide), h 7 (by decide)]
+    rfl
+  split
+  · apply word_of_length
+    intro i hi
+    rw [padded_byte d len _ (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+      ← Nat.shiftRight_add,show 8 * (128 * blocks n - 1 - (8*j+i)) = 64 + 8 * (7-i) by omega]
+  split
+  · apply word_of_length
+    intro i hi
+    rw [padded_byte d len _ (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+      show 128 * blocks n - 1 - (8*j+i) = 7 - i by omega]
+  · apply word_of_length _ _ 0
+    intro i hi
+    rw [padded_byte d len _ (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega)]
+    simp
+
+/-! ## Iteration over blocks -/
+
+def wordsAt (data : ByteArray) (off : Nat) (i : Fin 16) :=
+  Flock.Sha512.word data (off + 8 * i.val)
+
+theorem compress_state (s : Fin 8 → UInt64) (data : ByteArray) (off : Nat) :
+    array (run (compress keys) (Sum.elim s (wordsAt data off))) =
+      Flock.Sha512.compress (array s) data off := by
+  have e : (fun i : Fin 8 => (array s)[i.val]!) = s := by
+    funext i
+    match i with
+    | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ | ⟨3,_⟩ | ⟨4,_⟩ | ⟨5,_⟩ | ⟨6,_⟩ | ⟨7,_⟩ => rfl
+  have h := compress_eq (array s) data off
+  dsimp only at h
+  rw [e] at h
+  exact h
+
+def stream (data : ByteArray) (n : Nat) (p : Fin n × Fin 16) :=
+  wordsAt data (128 * p.1.val) p.2
+
+/-- The scan uses each block once, in order, from the supplied state. -/
+theorem blocks_eq (data : ByteArray) (n : Nat) (s : Fin 8 → UInt64) :
+    array (run (.scan n (absorb keys)) (Sum.elim s (stream data n)) ∘ Sum.inl) =
+      Flock.Sha512.blocks (array s) data 0 n := by
+  let item := fun i => wordsAt data (128 * i)
+  let f := fun x i => run (compress keys) (Sum.elim x (item i))
+  have body (x : Fin 8 → UInt64) (b : Nat) :
+      run (absorb keys) (Sum.elim x (item b)) ∘ Sum.inl = f x b := by
+    simp only [absorb,run,Program.run_let,Program.run_ret,Program.inputs_pair,Program.inputs_left,
+      Program.inputs_right,Program.inputs_id,Sum.elim_comp_inl,Sum.elim_inl,Sum.elim_inr,f]
+  have h := Program.run_scan_foldl (eval := @eval) (test := (· != 0)) (absorb keys)
+    id item f body (List.range' 0 n) s
+  have cast (m : Nat) (e : m = (List.range' 0 n).length) :
+      run (.scan m (absorb keys)) (Sum.elim s (stream data m)) ∘ Sum.inl =
+        (List.range' 0 n).foldl f s := by
+    subst m
+    simp only [List.get_eq_getElem,List.getElem_range',Nat.zero_add,Nat.one_mul] at h
+    exact h
+  have step (x : Fin 8 → UInt64) (b : Nat) :
+      Flock.Sha512.compress (array x) data (128 * b) = array (f x b) :=
+    (compress_state x data (128 * b)).symm
+  rw [cast _ List.length_range'.symm,← List.foldl_hom (g₂ := fun a i => Flock.Sha512.compress a data (128 * i)) array step, Flock.Sha512.foldl_blocks]
+
+theorem pad_eq {n : Nat} (d : ByteArray) (len : d.size = 8*n) :
+    run (pad n) (fun i : Fin n => word d (8 * i.val)) = stream (padOnto d d.size) (blocks n) := by
+  simp only [pad, run, Program.run_let, Program.run_ret,Program.feed]
+  simp only [← run.eq_def, constants_eq]
+  funext p
+  obtain ⟨b,i⟩ := p
+  simp only [Function.comp_apply,Wiring.get_ofFn,stream,wordsAt]
+  rw [show 128*b.val+8*i.val = 8*(b.val*16+i.val) by omega, padded_word d len _ (by omega)]
+  repeat' first | rfl | split
+
+def initial (i : Fin 8) := Flock.Sha512.iv[i.val]!
+
+/-- Agreement with the deployed SHA-512 digest for every input supported by
+the program. This includes the empty message and the extra padding block
+when fewer than three words remain. -/
+theorem hash_eq {n : Nat} (d : ByteArray) (len : d.size = 8*n) :
+    Flock.Sha512.digestOf (array (run (hash keys initial n) (fun i : Fin n => word d (8 * i.val)))) = Flock.Sha512.hash d := by
+  rw [Flock.Sha512.hash_eq_blocks,padded_size d len, Nat.mul_div_cancel_left _ (by decide)]
+  unfold hash run
+  erw [Program.run_let,Program.run_let,Program.run_let,Program.run_ret]
+  simp only [Shape.batch,Program.inputs_pair,Program.inputs_left,Program.inputs_right,Program.inputs_id,
+    Sum.elim_inl,Sum.elim_inr]
+  simp only [← run.eq_def, constants_eq,pad_eq d len]
+  have e := blocks_eq (padOnto d d.size) (blocks n) initial
+  exact congrArg Flock.Sha512.digestOf e
 
 end Constructions.Common.Sha512
