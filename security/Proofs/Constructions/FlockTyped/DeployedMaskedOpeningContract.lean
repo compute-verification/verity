@@ -1,5 +1,7 @@
 module
 
+-- The deployed schedule computes its levels with a range loop.
+import all Init.Data.Range.Basic
 public import Proofs.Constructions.FlockTyped.DeployedMaskedFrontContract
 public import Proofs.Constructions.FlockTyped.VerifyCounts
 public import Proofs.Constructions.FlockTyped.DeployedHiddenLevel

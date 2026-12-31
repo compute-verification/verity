@@ -1,5 +1,6 @@
 module
 
+import all Init.Data.Range.Basic
 public import Proofs.Constructions.FlockTyped.DeployedOpeningConverseLoop
 public import Flock.ZkLigerito
 public import constructions.FlockTyped.OpeningHidden
