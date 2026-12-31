@@ -178,7 +178,7 @@ def scanStep : Program BitOp Pair Pair :=
 #guard Id.run do
   let n := 10^12
   let some p := readBack (Program.scan n scanStep) | return false
-  let .ok index := p.inspect | return false
+  let .ok index := p.buildIndex | return false
   let some last := index.calls.get? (n-1) | return false
   return index.gates.count == n && index.calls.count == n && last.tag == 7 &&
     last.start == n-1 && last.stop == n && last.path[0]? == some (n-1)
@@ -194,7 +194,7 @@ def scanStep : Program BitOp Pair Pair :=
 
 #guard Id.run do
   let some p := readBack (nested 64) | return false
-  let .error .branch := p.inspect | return false
+  let .error .branch := p.buildIndex | return false
   return (p.unroll [] (true :: List.replicate 63 false)).isNone &&
     (p.unroll [] (List.replicate 63 false)).isNone &&
     (p.unroll [] (List.replicate 65 false)).isNone
@@ -231,7 +231,7 @@ def doubled : Nat → Program Op One One
 -- path, and the definition for the gate is stored just once.
 #guard Id.run do
   let some p := readBack ((doubled 40).expand invertNext) | return false
-  let .ok l := p.inspect | return false
+  let .ok l := p.buildIndex | return false
   let some last := l.calls.get? (l.calls.count-1) | return false
   let some first := l.calls.get? 0 | return false
   return p.definitions < 100 && l.gates.count == 2^40 && l.calls.count == 2^41 &&

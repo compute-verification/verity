@@ -180,11 +180,11 @@ def CircuitIndex.indexBody (select : Tag → Bool) (slot : Option Nat) :
   | _, _, .annotate name body, a =>
     CircuitIndex.annotate select name a.1 a.2.1 (indexBody select (some 0) body a.2.2) slot
 
-def Program.inspect (p : I ⟶ O) (select : Tag → Bool := fun _ => true)
+def Program.buildIndex (p : I ⟶ O) (select : Tag → Bool := fun _ => true)
     (a : Orders p := by deriveOrders) := CircuitIndex.indexBody select none p a
 
 def Program.calls [BEq Tag] (p : I ⟶ O) (name : Tag) (a : Orders p := by deriveOrders) :
     Except Unsupported (Family (Call Tag (Wire I))) :=
-  return (← inspect p (· == name) a).calls
+  return (← buildIndex p (· == name) a).calls
 
 end Verity.Dataflow

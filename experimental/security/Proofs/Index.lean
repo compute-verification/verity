@@ -264,8 +264,8 @@ variable [BEq Tag]
 
 /-- Every successful static index describes precisely the gates observed
     during direct evaluation, and points to the resulting output bits. -/
-theorem Program.inspect_correct (p : I ⟶ O) (select : Tag → Bool) (a : Orders p)
-    {l : CircuitIndex I O Tag} (h : inspect p select a = .ok l) (x : I → Bool) :
+theorem Program.buildIndex_correct (p : I ⟶ O) (select : Tag → Bool) (a : Orders p)
+    {l : CircuitIndex I O Tag} (h : buildIndex p select a = .ok l) (x : I → Bool) :
     (recordGates p x).2.toList = List.ofFn l.gates.get ∧
     ∀ i, (recordGates p x).1 i = (l.output i, evalBits p x i) := by
   obtain ⟨out, log⟩ := (CircuitIndex.fromIndex select none p a h).1 (fun i => (Sum.inl i, x i)) #[]
@@ -279,16 +279,16 @@ theorem Program.inspect_correct (p : I ⟶ O) (select : Tag → Bool) (a : Order
 /-- A query by natural number agrees with direct recording, including
     out-of-range indices. No enumeration is needed to answer it. -/
 theorem Program.gate_correct (p : I ⟶ O) (select : Tag → Bool) (a : Orders p)
-    {l : CircuitIndex I O Tag} (h : inspect p select a = .ok l) (x : I → Bool) (i : Nat) :
+    {l : CircuitIndex I O Tag} (h : buildIndex p select a = .ok l) (x : I → Bool) (i : Nat) :
     l.gates.get? i = (recordGates p x).2[i]? := by
-  rw [← Array.getElem?_toList, (inspect_correct p select a h x).1, List.getElem?_ofFn]
+  rw [← Array.getElem?_toList, (buildIndex_correct p select a h x).1, List.getElem?_ofFn]
   rfl
 
 /-- The query index counts exactly the selected static calls. -/
 theorem Program.calls_count (p : I ⟶ O) (name : Tag) (a : Orders p)
     {cs : Family (Call Tag (Wire I))} (h : calls p name a = .ok cs) : cs.count = p.count name := by
   unfold calls at h
-  cases eq : inspect p (· == name) a <;> rw [eq] at h
+  cases eq : buildIndex p (· == name) a <;> rw [eq] at h
   · contradiction
   cases h
   exact (CircuitIndex.fromIndex _ _ _ _ eq).2 name rfl

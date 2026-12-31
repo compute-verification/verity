@@ -70,7 +70,7 @@ theorem checked {d : Nat} {key : Bool} {x : Verity.Transfer.Reads.Draw n m}
 -- Inputs 0..3 are the two (key, encoding) pairs. Inputs 4..6 are challenges.
 #guard Id.run do
   let a : Fin 3 → Fin 2 := fun i => #v[1,1,0][i]
-  let .ok index := (batch a).inspect | return false
+  let .ok index := (batch a).buildIndex | return false
   let wire : CircuitIndex.Wire (Wires ((Fin 2 → Bool × Bool) × (Fin 3 → Bool))) → Nat :=
     Sum.elim (fun i => (Numbering.index i).val) (7 + ·)
   let expected : List Verity.Call := index.calls.toList.map fun c =>

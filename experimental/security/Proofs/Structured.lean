@@ -30,13 +30,13 @@ theorem assigned_iff {p : Program Op I O} {ports : List O.Pos} {a : Word}
   exact Verity.Program.assigned_iff built i
 
 /-- The index keeps the same input coordinates and numeric tags. -/
-theorem inspect_correct (p : Program BitOp I O) (select : Nat → Bool)
-    {l : Dataflow.CircuitIndex I.Pos O.Pos Nat} (h : p.inspect select = .ok l)
+theorem buildIndex_correct (p : Program BitOp I O) (select : Nat → Bool)
+    {l : Dataflow.CircuitIndex I.Pos O.Pos Nat} (h : p.buildIndex select = .ok l)
     (x : I.Pos → Bool) :
     (Dataflow.recordGates p.graph x).2.toList = List.ofFn l.gates.get ∧
     ∀ i, (Dataflow.recordGates p.graph x).1 i = (l.output i,p.graph.evalBits x i) := by
-  rw [inspect_eq] at h
-  exact Dataflow.Program.inspect_correct p.graph select p.orders h x
+  rw [buildIndex_eq] at h
+  exact Dataflow.Program.buildIndex_correct p.graph select p.orders h x
 
 open Dataflow.Projection Endpoint
 

@@ -418,7 +418,7 @@ private theorem atSlot_cache (f : Option Nat → Dataflow.CircuitIndex.Answer I.
 private def index (select : Nat → Bool) : Build BitOp Cached where
   prim g :=
     let p := Body.prim g
-    let a := p.graph.inspect select p.orders
+    let a := p.graph.buildIndex select p.orders
     cache fun _ => a
   ret w := cache fun _ => .ok ⟨.empty,.empty,Sum.inl ∘ w.get⟩
   bind p w q :=
@@ -433,11 +433,11 @@ private def index (select : Nat → Bool) : Build BitOp Cached where
     cache (Dataflow.CircuitIndex.annotate select t i.order o.order a)
 
 /-- Index a static circuit without expanding scans or shared calls. -/
-def inspect (p : Program BitOp I O) (select : Nat → Bool := fun _ => true) :=
+def buildIndex (p : Program BitOp I O) (select : Nat → Bool := fun _ => true) :=
   (p.foldRows (index select)).atSlot none
 
-theorem inspect_eq (p : Program BitOp I O) (select : Nat → Bool) :
-    p.inspect select = p.graph.inspect select p.orders := by
+theorem buildIndex_eq (p : Program BitOp I O) (select : Nat → Bool) :
+    p.buildIndex select = p.graph.buildIndex select p.orders := by
   let R := fun {a b} (u : Body BitOp a b) (v : Cached a b) =>
     v.atSlot = fun i => Dataflow.CircuitIndex.indexBody select i u.graph u.orders
   suffices R p.body (p.foldRows (index select)) from congrFun this none
@@ -458,7 +458,7 @@ theorem inspect_eq (p : Program BitOp I O) (select : Nat → Bool) :
 
 def calls (p : Program BitOp I O) (tag : Nat) :
     Except Dataflow.CircuitIndex.Unsupported (Family (Call Nat (Dataflow.CircuitIndex.Wire I.Pos))) :=
-  return (← p.inspect (· == tag)).calls
+  return (← p.buildIndex (· == tag)).calls
 
 /-- Interpret the selected annotations as placements. -/
 def project? {L : Type} [DecidableEq L] (p : Program Op I O)

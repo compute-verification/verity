@@ -91,7 +91,7 @@ def secondProduct : Except Unsupported (Option (Call String (Wire (Batch Row 96 
    recorder follows Core's branch choice and records only executed gates. -/
 private def agrees [DecidableEq I] [ord : Numbering O] (p : I ⟶ O) (x : I → Bool)
     (a : Orders p := by deriveOrders) : Bool := Id.run do
-  let .ok plan := inspect p (a := a) | return false
+  let .ok plan := buildIndex p (a := a) | return false
   let (y,t) := recordGates p x
   if t.toList != plan.gates.toList then return false
   let out := evalBits p x
@@ -114,7 +114,7 @@ private def checkCalls (n : Nat) : Bool := Id.run do
   let tag := fun name : String => if name == "layer" then 0 else if name == "matmul" then 1 else 2
   let input := fun i : Batch Row n Weights => (⟨(Numbering.index i).val % 2, by omega⟩ : Fin 2)
   let wire : Wire (Batch Row n Weights) → Nat := Sum.elim (Fin.val ∘ input) (2 + ·)
-  let .ok index := inspect (network n) | return false
+  let .ok index := buildIndex (network n) | return false
   let expected : List Call := index.calls.toList.map fun c =>
     ⟨tag c.tag,c.path,2+c.start,2+c.stop,c.inputs.map wire,c.outputs.map wire⟩
   let body := Verity.Program.recordAnnotations tag (network n)
@@ -130,7 +130,7 @@ private def checkCalls (n : Nat) : Bool := Id.run do
 private def cache : Bool := Id.run do
   let p : (Fin 256 × Fin 80 × Fin 131072) ⟶ (Fin 256 × Fin 80 × Fin 131072) :=
     named "turn" (.ret fun (q,l,i) => (q+1,l,i))
-  let .ok index := inspect p | return false
+  let .ok index := buildIndex p | return false
   let some c := index.calls.get? 0 | return false
   let order : Numbering (Fin 256 × Fin 80 × Fin 131072) := inferInstance
   let n := order.size
@@ -170,9 +170,9 @@ private def checkCall : Bool := Id.run do
 /-- The two activation wires each enter two column computations. Selecting
     both layers and their children visits the same computed gates twice. -/
 private def checkBoundaries : Bool := Id.run do
-  let .ok products := inspect (network 96) (· == "matmul") | return false
-  let .ok layers := inspect (network 96) (· == "layer") | return false
-  let .ok both := inspect (network 96) (fun s => s == "layer" || s == "matmul") | return false
+  let .ok products := buildIndex (network 96) (· == "matmul") | return false
+  let .ok layers := buildIndex (network 96) (· == "layer") | return false
+  let .ok both := buildIndex (network 96) (fun s => s == "layer" || s == "matmul") | return false
   let some reads := products.reads? 145 | return false
   return products.tiles && layers.tiles && !both.tiles &&
     reads == [.inr 866, .inl (.inr (72,1,0,0)), .inr 869, .inl (.inr (72,1,1,0)),
@@ -181,7 +181,7 @@ private def checkBoundaries : Bool := Id.run do
 #guard checkBoundaries
 
 private def checkLarge (n : Nat) : Bool := Id.run do
-  let .ok p := inspect (network n) (· == "matmul") | return false
+  let .ok p := buildIndex (network n) (· == "matmul") | return false
   if n == 0 then return p.calls.count == 0 && p.gates.count == 0 && (p.calls.get? 0).isNone
   let some c := p.calls.get? (2*n - 1) | return false
   return p.gates.count == 12*n && p.calls.count == 2*n &&
@@ -197,7 +197,7 @@ theorem products (n : Nat) : (network n).count "matmul" = n * 2 := by
 
 /-- Querying only multiplications counts both uses in every layer. -/
 def counts (n : Nat) : Except Unsupported (Nat × Nat) := do
-  let p ← inspect (network n) (· == "matmul")
+  let p ← buildIndex (network n) (· == "matmul")
   return (p.calls.count, p.gates.count)
 
 theorem network_counts (n : Nat) : counts n = .ok (n * 2, n * 12) := by
@@ -226,7 +226,7 @@ theorem same_values (x : Row → Bool) : evalBits shared x = evalBits twice x :=
 def optional : Row ⟶ Row := branch 0 twice (ret id)
 #guard (recordGates optional (fun _ => false)).2.size == 0
 #guard (recordGates optional (fun _ => true)).2.size == 2
-#guard match inspect optional with | .error .branch => true | _ => false
+#guard match buildIndex optional with | .error .branch => true | _ => false
 
 /-- Running a program never enumerates its outputs, even at branch joins. -/
 example (x : Nat → Bool) : evalBits (named "shift" (.branch 0 (.ret id) (.ret Nat.succ))) x =

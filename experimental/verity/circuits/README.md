@@ -41,7 +41,6 @@ Named wiring selects [slices](Shape.lean) of bundles. The explicit fallback `Wir
 | `p.project? location src dst` | `location` selects placement tags. On success, `project_correct` gives the ordered deliveries and local outputs of each endpoint. |
 | `p.execute eval ports x` | Return the realized circuit and trace with the selected outputs in order. |
 | `p.unroll ports advice` | Recover the circuit and the partial trace on tested wires. |
-| `p.inspect` | `inspect_eq` gives the same NAND index as indexing the underlying graph. |
 | `p.serialize` | `deserialize_serialize` recovers the entire program at the expected operation family and shapes. |
 
 ## Executing and unrolling a program
@@ -62,9 +61,16 @@ interval `[start, stop)` and two ordered [families](../Family.lean) of wires.
 A call that only permutes wires has an empty interval and can still have
 billions of outputs.
 
-On a branch-free NAND program, `p.inspect` returns the index and
-`p.calls 7` selects the matching calls. Both return an error for a
-branch. An empty family means indexing succeeded and found no matches.
+To look up a call before execution, use `p.calls 7` to select calls with tag 7.
+For repeated queries over gates, calls and outputs, build the index once
+with `p.buildIndex`. Both work on branch-free NAND programs. For example,
+the [read batch](../../constructions/examples/ReadCircuit.lean) looks up the
+millionth read without running the previous reads.
+
+Indexing is optional. Execution, unrolling and serialization work independently.
+A branch yields `.error .branch`. Use the calls recorded by `execute` or
+`unroll` for a particular path. An empty family means a successful query
+found no matches. `buildIndex_eq` gives the same index as the underlying graph.
 The [proofs](../../security/Proofs/Index.lean) compare the index with direct
 evaluation and gate recording.
 
@@ -93,9 +99,7 @@ Full equality can visit every position. Use indexed lookups for wide calls.
 
 ### Binary format, version 2
 
-Version 2 records shapes. Version 1 recorded widths alone. Rebuild old fixtures from their source programs with the intended shapes. The reader rejects version 1.
-
-Write the version, operation family ID, definition count and definitions in order. All numbers use [`Program.number`](ProgramCode.lean). Zero is a single zero bit. For a positive integer, subtract one, write a one bit and the low bit of the difference, then encode the difference divided by two, rounding down. Fill each byte from its least significant bit. Zero-fill the last byte. A complete extra byte is invalid.
+Write the version (2), operation family ID, definition count and definitions in order. All numbers use [`Program.number`](ProgramCode.lean). Zero is a single zero bit. For a positive integer, subtract one, write a one bit and the low bit of the difference, then encode the difference divided by two, rounding down. Fill each byte from its least significant bit. Zero-fill the last byte. A complete extra byte is invalid.
 
 Shape codes use prefix order. An axis is a zero bit followed by its length as a number. A sum starts with the bits 1, 0 and a product with 1, 1. Both continue with the left and right shape codes.
 
