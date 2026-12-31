@@ -176,7 +176,7 @@ end Verity.SPOT
 namespace Verity.Security
 open SPOT
 variable {A R B : Type} {n : B → Nat} {s : SamplingDesign A R n}
-  {first : List A} {second : List R} {harmful : (B → Bool) → Prop} {ε : ErrorRate}
+  {first : List A} {second : List R} {condition : (B → Bool) → Prop} {ε : ErrorRate}
 
 /-- For each first challenge, lose at least one child per incorrect
     selected parent. Sum the resulting counts before rounding the bound. -/
@@ -184,15 +184,15 @@ theorem Coverage.withoutReplacement (N k : Nat) (valid : ε.valid = true)
     (positive : 0 < first.length * second.length) (possible : 0 < choose N k)
     (size : ∀ a ∈ first, (pool n (s.stageOne a)).length = N)
     (law : ∀ a ∈ first, UniformSubset s a second k)
-    (risk : ∀ M, harmful M →
+    (risk : ∀ M, condition M →
       (first.map fun a => choose (N - (s.stageOne a).countP M) k).sum * ε.denominator ≤
         first.length * choose N k * ε.numerator) :
-    Coverage s first second harmful ε := by
+    Coverage s first second condition ε := by
   let pairs := fun l : List A => l.flatMap fun a => second.map (Prod.mk a)
   have len : (pairs first).length = first.length * second.length := by
     simp [pairs,List.length_flatMap,List.map_const',List.sum_replicate_nat]
   refine ⟨valid,len.symm ▸ positive,?_⟩
-  intro M harm bad forced
+  intro M meets bad forced
   let ok := fun w : A × R => Selected s w (fun b j => ¬bad w.1 b j)
   let ways := fun a => choose (N - (s.stageOne a).countP M) k
   have sum (l : List A) (sub : ∀ a ∈ l, a ∈ first) :
@@ -216,6 +216,6 @@ theorem Coverage.withoutReplacement (N k : Nat) (valid : ε.valid = true)
       Nat.mul_le_mul_right _ (sum first fun _ h => h)
     _ = (first.map ways).sum * ε.denominator * second.length := by ac_rfl
     _ ≤ first.length * choose N k * ε.numerator * second.length :=
-      Nat.mul_le_mul_right _ (risk M harm)
+      Nat.mul_le_mul_right _ (risk M meets)
     _ = _ := by ac_rfl
 end Verity.Security

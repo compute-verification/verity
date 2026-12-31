@@ -1,6 +1,10 @@
+module
+
 import constructions.ForcedReads.Complete
 import constructions.ForcedReads.Synchronous
 import verity.protocols.Encoding
+meta import constructions.ForcedReads.Complete
+meta import constructions.ForcedReads.Synchronous
 
 /-! Run the fixed forced-read example or a live synchronous bandwidth accounting schedule. -/
 set_option autoImplicit false
@@ -126,7 +130,7 @@ private def live (o : Options) (period : Nat) : IO UInt32 := do
   IO.println "Each key, read challenge and sample is drawn on its turn."
   -- The cursor labels verifier draws for display. It never supplies credit.
   let cursor ← IO.mkRef (closed d.events, 1, 0)
-  let result ← Synchronous.run S d d.distinct witness fun width => do
+  let result ← Synchronous.run S d d.distinctSlotBits witness fun width => do
     let (e :: rest, p, i) ← cursor.get | throw (IO.userError "Unexpected challenge")
     let bits ← fresh width
     let n := unword bits
@@ -175,7 +179,7 @@ private def parse : List String → Options → Option Options
     | _ => none
   | _, _ => none
 
-def main (args : List String) : IO UInt32 := do
+public def main (args : List String) : IO UInt32 := do
   if args == ["--help"] then
     IO.println usage
     return 0

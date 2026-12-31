@@ -370,7 +370,7 @@ $$
 
 The protocol designer proves the implication. At runtime the verifier checks the policy and the proofs. For example, when $d$ hides the circuit, the proof can require that its opening contain a minimum number of distinct, eligible positions. An empty declaration then fails even if every local correctness check holds.
 
-**Which private values must agree?** Suppose SPOT and PoUW both refer to a vector of outputs. Write $z$ for the data they must share, including which outputs those are and their values. Each check can prove its own relation
+**Which private values must agree?** Suppose SPOT and compute accounting both refer to a vector of outputs. Write $z$ for the data they must share, including which outputs those are and their values. Each check can prove its own relation
 
 $$
 R_i(C,d)\iff \exists z,\ \mathrm{Opens}(d,z)\land Q_i(C,z).
@@ -442,8 +442,8 @@ $$
 
 | Given | Conclusion |
 |---|---|
-| At most $k$ bits can arrive | **PoUW** requires more than $c$ gates. |
-| At most $c$ gates can run by the deadline | **PoUB** requires more than $k$ incoming bits. |
+| At most $k$ bits can arrive | [Work](Proofs/Accounting/Tradeoff.lean) exceeds $c$ gates. |
+| At most $c$ gates can run by the deadline | [Incoming traffic](Proofs/Accounting/Tradeoff.lean) exceeds $k$ bits. |
 
 Each row needs its own upper bound. Excluding one pair alone cannot tell us which resource exceeded its budget. The [two-period example](Proofs/HARDWARE.md#when-can-a-transfer-replace-computation) shows both possibilities and how keeping the actual $R$ strengthens the result when the sender lacks the challenge.
 
@@ -455,7 +455,32 @@ A **transfer theorem** takes a property of the declared computation and evidence
 
 #### Complexity of the declared function
 
-**How many gates does it take to compute the selected outputs of $f$ together, given the available bits?** Both [forced reads and forced matmuls](Proofs/Examples/Transfer/Declared.lean) give bounds on this cost.
+Start with the declared functions $(f_i)_{i\in I}$, one index per occurrence. Two reads of the same slot have different indices. Organize [results](Proofs/Examples/Transfer/Declared.lean) by two independent choices.
+
+1. **Grouping.** Which evaluations must one implementation produce together? For $S\subseteq I$ the joint function is $f_S=(f_i)_{i\in S}$. A result can cover a family of such sets, for example every selection of reads touching exactly $d$ slots.
+2. **Complexity measure.** Which resource is counted, in what units, and which other budgets are fixed? One result can constrain several budgets simultaneously.
+
+| Grouping | Gate count | Retained information | Communication |
+|---|---|---|---|
+| [Two masked products sharing a weight](#two-multiplications-sharing-a-weight) | Four NANDs necessary at fixed operands for success above $3/4$ | The bound survives arbitrary preprocessing of the operands | With challenges fixed, two one-input blocks suffice |
+| [Any fixed subset of XOR reads](#two-reads-sharing-an-encoding) | One XOR per selected occurrence | Without deliveries, one bit per distinct selected slot | For a covering schedule, bits fixed before the challenges can replace saved bits one for one |
+| [One XOR read per slot in order](Proofs/Examples/Transfer/Reads.lean) | $w$ gates and $r$ incoming bits satisfy $w+r\ge n$ | $b$ saved bits satisfy $b+r\ge n$ | The two inequalities together are exact for $n$ slots when incoming bits can depend on challenges |
+
+Read each entry with its hypotheses. The XOR rows use independent uniform key and challenge bits and require joint correctness on a strict majority of draws. The decoder gets the incoming bits all at once. [Communication between circuit blocks](Definitions/Communication.lean) and bits supplied to a decoder have different definitions. A [hardware model](Proofs/HARDWARE.md) is needed to interpret either as physical traffic.
+
+When adding a result, link its Lean statement under the relevant grouping and measure. Specify the available inputs, timing, gate basis and success condition. In particular, a cycle can select a group of reads, impose a limit on the state carried into those reads, or do both.
+
+**Combining results.** Across groupings, study $f_{S\cup T}$ directly. For exact circuit cost with the same inputs and free output selection,
+
+$$
+\max\{\mathrm{Cost}(f_S),\mathrm{Cost}(f_T)\}
+\le \mathrm{Cost}(f_{S\cup T})
+\le \mathrm{Cost}(f_S)+\mathrm{Cost}(f_T).
+$$
+
+Projection gives the lower bound and running both circuits gives the upper bound. Shared work can make the upper bound loose. Across measures, intersect necessary constraints on the **same implementation in the same experiment**. Separate minima may require different implementations. To show a budget tuple is attainable, exhibit one implementation meeting every limit. When the correct set varies with the draw, a [separate argument](#what-the-other-proofs-supply) must handle that variation.
+
+##### Work and retained bits
 
 Fix the gate basis. Let $S$ select output positions and $E$ be a set of input and challenge pairs $u=(x,\sigma)$. Write $X(u)$ for the free wires and $h(u)$ for what is known when $b$ extra bits are chosen. A pair $(c,b)$ is feasible for $f_S=(f_i)_{i\in S}$ when
 
@@ -546,7 +571,7 @@ $$
 f_j = s_j \oplus (B_{a_j} \oplus \sigma).
 $$
 
-[Snapshot](../constructions/ForcedReads/Snapshot.lean) uses transparent commitments and opens every read. The verifier counts each distinct slot once. The [live demo](../evidence/ForcedReads.lean) still uses independent slot keys and permits writes.
+[Snapshot](../constructions/ForcedReads/Snapshot.lean) uses transparent commitments and opens every read. The verifier counts each distinct slot once. The [live demo](../evidence/ForcedReadsDemo.lean) still uses independent slot keys and permits writes.
 
 One circuit emits the addresses and receipts of all $m$ reads. It sees the public seed, both constants, $b$ arbitrary bits saved after encoding and the entire challenge vector. We count $w$ gates, with free wiring. Commitments, preparation and openings are outside this cost. In both experiments we assume the outputs match the addresses and digests in the observed transcripts. The verifier supplies the receipt equations and credit count. Refusals count as failures.
 
@@ -587,6 +612,51 @@ The addresses tell us which bits the receipts reveal. Given the saved bits and c
 The gate threshold is sharp for one credit. Save the address of a zero encoding if there is one. Repeat that address and return each challenge unchanged. This costs zero gates for the address and receipt wires and succeeds except on the all-one encoding. [Chosen.zeroGates](Proofs/Examples/Transfer/Chosen.lean) uses enough saved bits to name one slot.
 
 For any fixed key vector, XOR permutes the set of plaintext snapshots ([Snapshot.plaintexts](../constructions/ForcedReads/Snapshot.lean)). This argument needs variation in the data. For example, [Snapshot.twoSlots](../constructions/ForcedReads/Snapshot.lean) earns one credit by returning the challenge unchanged on three of four snapshots per seed. On the single snapshot $(0,1)$ it succeeds for every shared seed and challenge.
+
+#### Storage and work with a public seed
+
+Fix the data before drawing the seed. For read $j$ the prover names slot $a_j$ before seeing $s_j$ and sends $y_j$ before the next challenge. Let $M$ be the incorrect read indices and $D(S)$ the number of distinct slots named at indices in $S$.
+
+$$
+D(M^c)=|\{i\mid\exists j,\ a_j=i\ \land\ y_j=f_j(i)\}|.
+$$
+
+The declared receipt $f_j(i)$ depends on the seed, data and challenge. A slot with one correct response counts once even if another response for it is wrong. The set $M^c$ can change with the draw.
+
+[Reads.WorkBound](Definitions/Reads.lean) states one point on the tradeoff. For every allowed address policy and one joint circuit for addresses and responses with $b$ saved bits,
+
+$$
+w<L \quad\Longrightarrow\quad \Pr[D(M^c)\ge k]\le\delta.
+$$
+
+Use faithful bit representations for slots and receipts. [Prepared](Definitions/Complexity.lean) allows an arbitrary $b$-bit string per seed, shared across all continuations. The circuit can see all challenges at once. Live timing constrains its output functions. The comparison charges shared gates once. A lower bound here also applies to a circuit that actually produces those outputs in order.
+
+**An exact example.** [PairedSeed.frontier](Proofs/Examples/Transfer/PairedSeed.lean) uses a single uniform public seed $(u,v)$ of $r+n$ bits and independent uniform challenge bits. Fix a map $p:[n]\to[r]$ and a schedule of $m$ reads covering all $n$ slots, including repeats. For a fixed snapshot $B$,
+
+$$
+f_j(i)=s_j\oplus B_i\oplus u_{p(i)}\oplus v_i.
+$$
+
+Require **every receipt** to be correct together on strictly more than half the draws. With repeated reads this is stronger than earning credit for all $n$ slots. With binary AND and XOR gates and free wiring, the least online work over all pre-seed choices of $B$ is
+
+$$
+w_{\min}(b)=m+\max(0,n-b).
+$$
+
+The lower bound holds for every $B$ and every gate basis of fan-in two, including NAND. The [same counting argument](Proofs/Examples/Transfer/Reads.lean) also applies to stacked reads. It uses two properties of the encoding. Complementing $u$ flips every encoded bit, and the encodings together with $u$ determine $v$. Thus we can reuse one bit of $u$ across *all* slots or use a separate bit per slot. The seed still needs one independent bit of $v$ per slot.
+
+At $B=0$, save up to $b$ pair parities, compute each missing parity once and use one XOR per read. This succeeds on every draw. The matching upper bound counts XOR as one gate.
+
+Why distinguish receipts from slots? [Read one slot twice](Proofs/Examples/Transfer/SampledReads.lean) and answer zero both times. For either encoded bit, three of the four challenge pairs earn credit for the slot. Only one makes both receipts correct. This takes zero gates and zero saved bits.
+
+**Sampling.** [Reads.sampledSlots](Proofs/Transfer/ReadSampling.lean) samples $t\ge 1$ times uniformly with replacement from $q$ distinct slots fixed before sampling. If $D(M^c)<k\le q$, at most $k-1$ pool positions can pass exact checks. Allowing an exceptional event of probability $\varepsilon_v$ for binding or verification, [Reads.WorkBound.acceptance](Proofs/Transfer/ReadSampling.lean) gives
+
+$$
+w<L \quad\Longrightarrow\quad
+\Pr[\mathrm{accept}]\le\delta+\left(\frac{k-1}{q}\right)^t+\varepsilon_v.
+$$
+
+[PairedSeed.sampled](Proofs/Examples/Transfer/SampledReads.lean) proves this for one read per slot in order, $q=k=n$, $\delta=1/2$ and exact local checks. With two slots, one saved bit and two checks, a two-gate circuit passes with probability at most $3/4$. Three gates suffice for perfect answers at zero data. The general sampler allows the pool to depend on the transcript. A concrete complexity bound for adaptive addresses, a short seed or a different receipt function needs its own proof or explicit assumption. The connection to a physical memory link remains separate.
 
 #### Stacked reads
 
@@ -849,13 +919,13 @@ $$
 
 The [partition](../verity/circuits/Partition.lean) assigns each gate in scope to one parent and one child within it. The children are disjoint and their union is the parent. [Lean proves](Proofs/Protocols/SPOT.lean) that the parent is locally correct exactly when the additional values can be chosen to make every child locally correct. An incorrect parent forces at least one incorrect child even if the prover chooses the new values after the first challenge. A missing parent value must stay missing or cause rejection.
 
-**What does the verifier need from sampling?** Fix the declaration, partition, sampling design and stage-one inputs and outputs before issuing the first challenge. Let $M$ be the set of incorrect stage-one blocks. The protocol using SPOT specifies which sets $M$ are **harmful**. For instance, compute accounting asks whether too few candidate bits still have locally correct prerequisites.
+**What does the verifier need from sampling?** Fix the declaration, partition, sampling design and stage-one inputs and outputs before issuing the first challenge. Let $M$ be the set of incorrect stage-one blocks. The application supplies a predicate $P(M)$ on such sets. For instance, compute accounting asks whether too few candidate bits still have locally correct prerequisites.
 
 A [sampling design](../verity/protocols/proof/Sampling.lean) first selects a list of parents $s_1(a)$, then a single ordered list $s_2(a,r)$ of pairs $(b,j)$ with $b\in s_1(a)$ and $j$ a child of $b$. It may also refuse. The second choice can allocate a fixed number of checks across all the chosen parents.
 
 The [coverage condition](Definitions/Protocols/SPOT.lean) uses the **same** $s_2$ as the protocol. In the finite experiment $a$ and $r$ are independent uniform entries of two lists. Repeated entries give weight. These lists specify the probabilities in the theorem. A sampler can compute its selections directly from bits.
 
-For each selected parent $b$, let $M_b(a)$ be the set of its incorrect children. These sets can depend on $a$ and must be fixed before $r$. Each selected $b\in M$ must have $M_b(a)\ne\varnothing$. Coverage at error $\epsilon$ requires that for every harmful $M$ and every such choice of the incorrect children,
+For each selected parent $b$, let $M_b(a)$ be the set of its incorrect children. These sets can depend on $a$ and must be fixed before $r$. Each selected $b\in M$ must have $M_b(a)\ne\varnothing$. Coverage at error $\epsilon$ requires that for every $M$ satisfying $P(M)$ and every such choice of the incorrect children,
 
 $$
 \Pr_{a,r}\!\left[s_2(a,r)\text{ succeeds and }\forall (b,j)\in s_2(a,r),\ j\notin M_b(a)\right]\le\epsilon.
@@ -868,13 +938,13 @@ A successful empty sample contributes its entire probability to this event. A re
 1. **Infiltration.** For a fixed $M$, treat $O_M$ as inputs. The inputs of $S\setminus O_M$ lie in $\mathrm{in}(S)\cup(S\cap O_M)$, giving at most $|S\cap O_M|$ extra bits. Maximize this width over the allowed sets $M$ to bound infiltration. The bound alone says nothing about the cost of specifying the positions to $F$.
 2. **Exfiltration.** Fix the primary inputs. If $M$ ranges over $\mathcal A$, at most $\sum_{M\in\mathcal A}2^{|O_M|}$ declared output tuples are possible. Take the base-two logarithm for a bound in bits. The choice of $M$ can convey information. [Two one-bit blocks](Proofs/Examples/SPOT.lean) can give three outputs, 00, 10 and 01, even when only one block may be incorrect.
 
-For either bound, use $M\notin\mathcal A$ as the harm condition and justify coverage for the chosen design. The output bound assumes a full partition and specified outputs. It does not limit what the honest outputs reveal about varying inputs. Applying it to an observer requires linking the entire observation to these outputs. For network traffic this includes any visible routes, lengths and timing.
+For either bound, use $M\notin\mathcal A$ as the condition on masks and justify coverage for the chosen design. The output bound assumes a full partition and specified outputs. It does not limit what the honest outputs reveal about varying inputs. Applying it to an observer requires linking the entire observation to these outputs. For network traffic this includes any visible routes, lengths and timing.
 
-**Why use the joint sample?** Suppose both parents are incorrect, each with two children. Choose a parent uniformly and check both its children. One must be incorrect. Now choose a child index uniformly and check that index in both parents. If only child zero is incorrect in both, choosing index one overlooks both errors. [Lean proves](Proofs/Examples/SPOT.lean) that every child has probability $1/2$ under both rules, yet only the first gives zero error for this harm condition.
+**Why use the joint sample?** Suppose both parents are incorrect, each with two children. Choose a parent uniformly and check both its children. One must be incorrect. Now choose a child index uniformly and check that index in both parents. If only child zero is incorrect in both, choosing index one overlooks both errors. [Lean proves](Proofs/Examples/SPOT.lean) that every child has probability $1/2$ under both rules, yet only the first gives zero error for this condition.
 
 #### What follows from acceptance?
 
-Fix a declaration with harmful $M$ and fix the prover's tape. Suppose the design has coverage error $\epsilon$. For each sample, assume [`BaseSound`](Proofs/Protocols/SPOTSoundness.lean). For every fixed false request, the probability of reaching and accepting it is at most $\epsilon_{\mathrm{base}}$ over the base verifier's fresh coins. This includes any effects of earlier requests. Then [`Coverage.sound`](Proofs/Protocols/SPOTSoundness.lean) proves, in finite counts,
+Fix a declaration with $P(M)$ true and fix the prover's tape. Suppose the design has coverage error $\epsilon$. For each sample, assume [`BaseSound`](Proofs/Protocols/SPOTSoundness.lean). For every fixed false request, the probability of reaching and accepting it is at most $\epsilon_{\mathrm{base}}$ over the base verifier's fresh coins. This includes any effects of earlier requests. Then [`Coverage.sound`](Proofs/Protocols/SPOTSoundness.lean) proves, in finite counts,
 
 $$
 \Pr[\text{SPOT accepts}] \le \epsilon + (1-\epsilon)\epsilon_{\mathrm{base}}.
@@ -892,7 +962,7 @@ Three facts connect the formula to the verifier.
 
 **From one declaration to a period.** Fix everything available before the first challenge, including the declaration and prover tape. The intermediate reply may depend on the first challenge. The base proofs may depend on both. Count all fresh choices, including aborts and refusals.
 
-Now let the prefix vary. [`Normalize.period_bound`](Proofs/Protocols/Normalize.lean) lifts a uniform bound for every policy-approved harmful prefix to the probability that the period accepts a harmful declaration. If at most $L$ of $N$ fresh choices accept for each such prefix, at most $HL$ of the $HN$ runs accept a harmful declaration across $H$ prefixes. No independence between sibling checks is required.
+Now let the prefix vary. [`Normalize.period_bound`](Proofs/Protocols/Normalize.lean) lifts a uniform bound for every policy-approved prefix satisfying $P(M)$ to the probability that the period accepts such a declaration. If at most $L$ of $N$ fresh choices accept for each such prefix, at most $HL$ of the $HN$ runs accept such a declaration across $H$ prefixes. No independence between sibling checks is required.
 
 The construction must identify the declaration and active messages in the real run with those of the experiment, including the timing of the prover's choices. [`Tight.period_upper`](Proofs/Examples/SPOT.lean) applies the result at $L=3$ and $N=4$ under that explicit premise. Connecting local correctness to work in $C$ requires a separate resource argument.
 
@@ -929,7 +999,7 @@ The [weighted example](../evidence/Examples/Rounds/Batch.lean) fixes one incorre
 
 The verifier can sample two public random strings without knowing how many blocks there are. The prover must show that **the same design** meets the public coverage target and selects the blocks actually proved. The [grouped family](#compute-accounting-with-spot) gives one way to prove coverage once for every valid private choice.
 
-1. **Before $a$**, the first message $d$ must bind the private data $x$ used here. These include the circuit, partition, stage-one inputs and outputs, and rule for interpreting both challenges. In compute accounting they also include the nominated positions and their prerequisites. Together they fix $M(x)$ and which sets are harmful.
+1. **Before $a$**, the first message $d$ must bind the private data $x$ used here. These include the circuit, partition, stage-one inputs and outputs, and rule for interpreting both challenges. In compute accounting they also include the nominated positions and their prerequisites. Together they fix $M(x)$ and the predicate on these sets.
 2. **After $a$ and before $r$**, a second message binds the additional inputs and outputs for the selected parents. They may depend on $a$.
 3. **After $r$**, the proof must establish eligibility of $x$ and local correctness for the [children selected](Definitions/Protocols/SPOT.lean) by $(a,r)$ under that rule. An opening can be learned at this point if its value was already fixed at the required time.
 
@@ -943,7 +1013,7 @@ The proof assumes unique [openings](Definitions/Protocols/Commitment.lean) for t
 
 **What can still change?** After seeing $a$, the prover can choose a permutation of the second challenges that preserves their probabilities. [`Coverage.permute_second`](Proofs/Protocols/Sampling.lean) proves this for a single permutation applied to the entire selection. Choosing the permutation after seeing $r$ can defeat coverage.
 
-### 4. PoUW
+### 4. Compute accounting and transfer
 
 **Which declared values occur in the actual computation?** Let $Z$ be an ordered tuple of bits in the prover's computation and $\hat Z$ the corresponding declared bits. For example, a Pearl+ argument might identify particular inputs of an actual hash query. The construction must specify the positions, the query and its deadline. A matching digest alone leaves that identification open.
 
@@ -953,28 +1023,28 @@ The proof assumes unique [openings](Definitions/Protocols/Commitment.lean) for t
 
 #### Compute accounting with SPOT
 
-**What the verifier requires.** The parent fixes one declaration, commitments to shared values and $n$ candidate bits. For each position $i$, let $D(i)$ list the stage-one blocks whose local correctness the PoUW argument needs. The verifier must establish this correspondence directly or via a proof. If $M$ is the set of incorrect stage-one blocks, the surviving positions are
+**What the verifier requires.** The parent fixes one declaration, commitments to shared values and $n$ candidate bits. For each position $i$, let $D(i)$ list the stage-one blocks whose local correctness the argument requires. The verifier must establish this correspondence directly or via a proof. If $M$ is the set of incorrect stage-one blocks, the surviving positions are
 
 $$
 J(M)=\{i\mid D(i)\cap M=\varnothing\}.
 $$
 
-This set appears only in the analysis. A shared prerequisite can affect many positions. Several incorrect prerequisites of one position remove it only once.
+The [batch filter](../verity/protocols/accounting/compute/Batch.lean) implements this rule on a list, preserving order and multiplicity. The verifier need not learn $M$. A shared prerequisite can affect many positions. Several incorrect prerequisites of one position remove it only once.
 
-**What counts as harm?** The [public target](../verity/protocols/accounting/compute/Compute.lean) specifies a minimum $m$ and a sampling error limit $\epsilon$. Here $M$ is [harmful](Properties/Compute.lean) exactly when $|J(M)|<m$.
+**Which masks does coverage address?** The [public threshold](../verity/protocols/accounting/compute/Compute.lean) specifies a minimum $m$ and a sampling error limit $\epsilon$. Here $P(M)$ holds exactly when $|J(M)|<m$.
 
 **A restricted family for private declarations.** Fix $n$ distinct position labels, $g\ge 1$ groups, $1\le m\le n$ and $\epsilon$ publicly. The prover can choose a different partition for each declaration. In each stage-one block, assign **every** stage-two block to one of the $g$ groups. Group sizes may vary, and a group may be empty. The [constructor](../verity/protocols/accounting/compute/Compute.lean) takes a total function from children to group indices.
 
 1. The verifier samples a uniform position $i$. Select all the stage-one blocks in $D(i)$.
 2. Once their additional inputs and outputs are fixed, the verifier samples an independent uniform group $r$. In every selected block, check **all** children assigned to $r$.
 
-A lost position has an incorrect prerequisite. Whatever the intermediate reply, at least one of its children must be incorrect. Its group rules out at least one pair $(i,r)$. Different lost positions rule out distinct pairs even when they share the same prerequisite. A harmful declaration loses at least $n-m+1$ positions, so [`Batch.grouped_coverage`](Proofs/Accounting/Compute/Sampling.lean) reduces the sampling test for the entire family to
+A lost position has an incorrect prerequisite. Whatever the intermediate reply, at least one of its children must be incorrect. Its group rules out at least one pair $(i,r)$. Different lost positions rule out distinct pairs even when they share the same prerequisite. A declaration below the threshold loses at least $n-m+1$ positions, so [`Batch.grouped_coverage`](Proofs/Accounting/Compute/Sampling.lean) reduces the sampling test for the entire family to
 
 $$
 ng-(n-m+1)\le\lfloor\epsilon ng\rfloor.
 $$
 
-The verifier can [check this inequality](../verity/protocols/accounting/compute/Compute.lean) once, before any private input. It needs only $n,m,g$ and $\epsilon$. With $n=4$, $m=3$ and $g=4$, at most 14 of 16 pairs can give a positive verdict on a harmful declaration if the selected checks are exact. Doubling $g$ gives the weaker bound $30/32$. More groups can shrink each proof while increasing the probability that an incorrect child goes unchecked.
+The verifier can [check this inequality](../verity/protocols/accounting/compute/Compute.lean) once, before any private input. It needs only $n,m,g$ and $\epsilon$. With $n=4$, $m=3$ and $g=4$, at most 14 of 16 pairs can give a positive verdict on a declaration below the threshold if the selected checks are exact. Doubling $g$ gives the weaker bound $30/32$. More groups can shrink each proof while increasing the probability that an incorrect child goes unchecked.
 
 **What must still be verified for each declaration?** The private proof must connect the public labels to the intended distinct positions, establish their required blocks, and justify the partition and the consistency of shared inputs and outputs. It must use the same fixed group assignment to prove the entire selection for the verifier's actual challenges. If the schedule reserves a fixed number of proof slots, the selected blocks must fit. Truncating a group invalidates the bound. The [ideal checker](../evidence/README.md#private-declarations) illustrates these obligations for four chains.
 
@@ -988,9 +1058,9 @@ The sum counts detections for the positions hardest to check. The grouped family
 
 **How tight is this test?** Suppose four positions all require the same block, with one child, and three positions must survive. The formula allows two of four samples to go undetected. In fact either all four positions survive or all four are lost. Every sample checks the same child, so the sampling error is zero. [Other designs](../evidence/README.md#one-schedule-for-different-declarations) can establish coverage directly when the sufficient test is too conservative.
 
-**What compute accounting adds.** Fix one unrolled Boolean circuit $C$ across $\Omega$. Let $X$ supply its raw inputs and $\tau$ its entire evaluated trace. In Lean, `given` pads unused input slots with zero. The tuple $Z$ is part of the security analysis. No extra message is sent. Two premises remain.
+**Transfer to the actual circuit.** Fix one unrolled Boolean circuit $C$ across $\Omega$. Let $X$ supply its raw inputs and $\tau$ its entire evaluated trace. In Lean, [`Replay.available`](Proofs/Accounting/Compute/Conditional.lean) pads unused input slots with zero. The tuple $Z$ is part of the security analysis. No extra message is sent. Two premises remain.
 
-1. **PoUW correspondence.** For every $i\in J(M)$, $\hat Z_i(x)=Z_i(x)$ for every $x\in\Omega$.
+1. **Agreement.** For every $i\in J(M)$, $\hat Z_i(x)=Z_i(x)$ for every $x\in\Omega$.
 2. **Cost with all values supplied.** One circuit recovers the trace throughout $\Omega$ with $(X,Z)\xrightarrow{c,0}\tau$.
 
 Then the [accounting theorem](Proofs/Accounting/Compute/Sampling.lean) gives
@@ -999,11 +1069,13 @@ $$
 (X,\hat Z_{J(M)})\xrightarrow{c+n-m,\,0}\tau
 $$
 
-except with bounded error. Specifically, the probability of $b=1$ together with failure of this arrow is at most $\epsilon$ plus the SPOT and PoUW errors. No independence between these errors is needed. For a target of $u$ gates it suffices to choose $m$ so that $c+(n-m)\le u$.
+except with bounded error. Specifically, the probability of $b=1$ together with failure of this arrow is at most $\epsilon$ plus the sampling and agreement errors. No independence between these errors is needed. For a target of $u$ gates it suffices to choose $m$ so that $c+(n-m)\le u$.
 
-**Where to follow the proof.** [`Compute.coverage_of_build`](Proofs/Accounting/Compute/Sampling.lean) derives coverage from a successful construction of the compute check. [`Coverage.two_stage`](Proofs/Protocols/SPOT.lean) applies it to the partition and the local correctness guarantee of the sampled proofs. [`Compute.accounting`](Proofs/Accounting/Compute/Sampling.lean) takes that conclusion and the two premises above. Only the first step depends on this particular numerical test.
+**Where to follow the proof.** [`Compute.coverage_of_build`](Proofs/Accounting/Compute/Sampling.lean) derives coverage from a successful construction of the compute check. [`Coverage.two_stage`](Proofs/Protocols/SPOT.lean) applies it to the partition and the local correctness guarantee of the sampled proofs. [`Compute.trace_recovery`](Proofs/Accounting/Compute/Recovery.lean) takes the resulting sampling inequality and the two premises above. [`trace_recovery_of_matches`](Proofs/Accounting/Compute/Recovery.lean) instead uses fixed computed sources and distinctness on the same input family. Neither transfer requires a particular sampler.
 
-**One public budget for private declarations.** The grouped family fixes $n$ publicly. The general theorem also permits the number of positions $n$ and the cost $c$ to depend on the private opening, provided coverage holds for the same public challenge distribution. [`Compute.private_accounting`](Proofs/Accounting/Compute/Sampling.lean) requires $c(x)+\max(0,n(x)-m)\le u$ for every eligible opening of $d$. With the SPOT bound above and the PoUW premises for that same opening, the conclusion uses the public budget $u$. Binding lets us charge the sampling error once, regardless of how many declarations the prover could have chosen. The surviving values supplied to the reconstruction circuit still depend on $x$.
+[Pearl+](../constructions/PearlPlus/Accounting.lean) supplies the sampling inequality directly for a fixed first challenge. A tile survives if the same prover can open it within the bound on some listed second challenge. The counted event requires acceptance **and** zero over-bound draws. Identifying actual wires still needs a separate argument.
+
+**One public budget for private declarations.** The grouped family fixes $n$ publicly. The general theorem also permits the number of positions $n$ and the cost $c$ to depend on the private opening, provided coverage holds for the same public challenge distribution. [`Compute.trace_recovery_of_opening`](Proofs/Accounting/Compute/Recovery.lean) requires $c(x)+\max(0,n(x)-m)\le u$ for every eligible opening of $d$. With the SPOT bound above and the agreement and recovery premises for that same opening, the conclusion uses the public budget $u$. Binding lets us charge the sampling error once, regardless of how many declarations the prover could have chosen. The surviving values supplied to the reconstruction circuit still depend on $x$.
 
 **Why one gate per lost bit?** Each distinct function in the full trace must appear on an available wire or at a computed gate. Conversely, evaluating the earliest producer of each missing function suffices. Removing one bit can leave at most one more function to compute. [Lean proves](Proofs/Complexity/Trace.lean) this for the full trace with all raw inputs available. A single output bit alone may take many gates to compute.
 

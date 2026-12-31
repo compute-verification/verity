@@ -186,15 +186,15 @@ def relation (s : CircuitStatement two padded) (a : Opening) : Prop := s.Holds e
 abbrev plan : SPOT.Table Unit (Fin 2) Unit :=
   ⟨[()], List.finRange 2, fun _ => [()], fun _ => 2, fun _ r _ => [r]⟩
 
-/-- The block incorrect is the harm. -/
-abbrev harm (M : Unit → Bool) : Prop := M () = true
+/-- Count misses when the single parent is incorrect. -/
+abbrev parentIncorrect (M : Unit → Bool) : Prop := M () = true
 
 theorem selected (w : Unit × Fin 2) (j : plan.Child) : j ∈ plan.selected w ↔ j = ⟨(), w.2⟩ := by
   simp [SPOT.Table.selected]
 
 /-- At most half of the pairs miss an incorrect block. -/
-theorem coverage : Coverage plan.design plan.first plan.second harm ⟨1, 2⟩ :=
-  Coverage.of_counts plan harm ⟨1, 2⟩ rfl (by decide) fun M h => by
+theorem coverage : Coverage plan.design plan.first plan.second parentIncorrect ⟨1, 2⟩ :=
+  Coverage.of_counts plan parentIncorrect ⟨1, 2⟩ rfl (by decide) fun M h => by
     have lost : (plan.first.filter fun a => !(plan.stageOne a).all fun b => !M b) = [()] := by
       simp [show M () = true from h]
     unfold SPOT.Table.undetected
@@ -345,7 +345,7 @@ theorem sound (P : SpotProver) :
   obtain ⟨E, fast, bounded⟩ := two_stage_sound coverage (Reveal.sound relation) design ()
     (fun _ _ => rfl) P (trials := [((), ())]) (ε := fun _ _ => 0) (fun _ _ _ _ _ h => h)
     (reading P.first P.second) (listed P.first P.second) (tables P.first P.second)
-  have bounded : (extracted P E).Bounded harm ⟨1, 2⟩ [((), ())] (one P.first) (later P.second)
+  have bounded : (extracted P E).Bounded parentIncorrect ⟨1, 2⟩ [((), ())] (one P.first) (later P.second)
       (accepted P) 0 := bounded
   obtain ⟨explained, survive⟩ := bounded.of_binding (binding (extracted P E) (single _ _) _)
   exact ⟨E, fast, Nat.le_zero.mp explained, survive.imp (fun safe bad => safe (decide_eq_true bad)) id⟩
@@ -407,11 +407,11 @@ def wrong : Bits 2 × Bits 2 := (bit true, bit false)
     verdict, under one trial. -/
 abbrev Conclusion (ε : ErrorRate) (late : Unit → List (Entry two.Gate 2)) (x : Extracted plan Unit two assign padded eval)
     (accepted : (Unit × Fin 2) × Unit → Prop) : Prop :=
-  x.Bounded harm ε [()] (one wrong) late accepted (x.lost [()] accepted)
+  x.Bounded parentIncorrect ε [()] (one wrong) late accepted (x.lost [()] accepted)
 
 /-- `two_stage_extracted` proves it from coverage, listed ports and
     tables over the wrong commitments. -/
-theorem conclusion {ε : ErrorRate} (covered : Coverage plan.design plan.first plan.second harm ε)
+theorem conclusion {ε : ErrorRate} (covered : Coverage plan.design plan.first plan.second parentIncorrect ε)
     (x : Extracted plan Unit two assign padded eval) (ported : Ported plan two assign x.ports)
     (T : Tables plan two assign x.ports) (stageOne : T.one = one wrong)
     (accepted : (Unit × Fin 2) × Unit → Prop) : Conclusion ε T.two x accepted := by
@@ -527,10 +527,10 @@ def stopped : Extracted plan Unit two assign padded eval :=
         | ⟨1, _⟩ => exact commits g1 _
       | ⟨1, _⟩ => cases hv
 
-/-- The design does not cover the harm at error rate zero: one of its
+/-- A zero miss rate is impossible here because one of its
     two pairs misses an incorrect second child. That accepted run refutes
     the conclusion. Every other hypothesis holds as for `sound`. -/
-theorem without_coverage : ¬Coverage plan.design plan.first plan.second harm ⟨0, 1⟩ ∧
+theorem without_coverage : ¬Coverage plan.design plan.first plan.second parentIncorrect ⟨0, 1⟩ ∧
     ¬Conclusion ⟨0, 1⟩ (later fun _ => bit false) stopped (fun u => u.1.2.val = 0) := by
   refine ⟨fun ⟨_, _, covered⟩ => ?_, refute _ _ _ _ (fun w j => single wrong (fun _ => bit false) w j)
     (layout_input (true, false, false) rfl List.mem_cons_self)
@@ -649,7 +649,7 @@ theorem without_knowledge (E : CircuitStatement two padded → Unit → Extracto
     let accepted := fun u : (Unit × Fin 2) × (Unit × Unit) => Sampled.accepts design (fun _ (_ : Unit) => True) ()
       (Sampled.run design (fun (_ _ : Unit) _ => ()) ⟨wrong, fun _ => bit false, fun _ _ _ => ()⟩
         (Sampled.verifier (fun _ : Unit => ()) (u.1.1, u.1.2, u.2.1)) ())
-    ¬y.Bounded harm ⟨1, 2⟩ [((), ())] (one wrong) (later fun _ => bit false) accepted 0 := by
+    ¬y.Bounded parentIncorrect ⟨1, 2⟩ [((), ())] (one wrong) (later fun _ => bit false) accepted 0 := by
   intro y accepted bounded
   obtain ⟨explained, -⟩ := bounded.of_binding (binding y (single wrong fun _ => bit false) _)
   refine absurd (List.countP_eq_zero.mp (Nat.le_zero.mp explained) (((), 1), ((), ())) (by decide)) ?_

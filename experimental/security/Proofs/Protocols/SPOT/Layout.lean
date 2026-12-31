@@ -193,9 +193,9 @@ theorem coverage {m : Nat} (some : 0 < m) (few : m ≤ L.blocks*L.children) :
   have size : L.design.first.length * L.design.second.length = L.blocks*L.children := by simp [design]
   refine Coverage.of_lower_bound _ _ _ (by simp [ErrorRate.valid]; omega) (by rw [size]; omega) (fun _ => 1)
     (fun _ _ _ k => List.countP_pos_iff.mpr ⟨k, List.mem_finRange k,
-      List.elem_eq_true_of_mem (List.mem_singleton_self (a := (k : Fin L.children)))⟩) fun M harm => ?_
+      List.elem_eq_true_of_mem (List.mem_singleton_self (a := (k : Fin L.children)))⟩) fun M meets => ?_
   rw [size, sum_const, Nat.mul_one, ErrorRate.allowance, Nat.mul_div_cancel_left _ (by omega)]
-  simp only [bad] at harm
+  simp only [bad] at meets
   simp only [design, List.all_cons, List.all_nil, Bool.and_true, Bool.not_not]
   omega
 

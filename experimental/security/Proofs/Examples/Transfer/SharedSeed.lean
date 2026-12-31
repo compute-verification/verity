@@ -18,13 +18,10 @@ variable {n m d b w k : Nat} {B : Bits n} {E : Bits 1 × Bits m → Prop}
 /-- The seed, challenges and both literals are available for free. -/
 def visible (x : Bits 1 × Bits m) := withConstants (fun y : Bits 1 × Bits m => Sum.elim y.1 y.2) x
 
-def receipt (B : Bits n) (a : Bits 1 × Bits m → Fin m → Fin n) (x : Bits 1 × Bits m) : Bits m :=
-  fun j => x.2 j ^^ (B (a x j) ^^ x.1 0)
+def receipts (B : Bits n) (a : Bits 1 × Bits m → Fin m → Fin n) (x : Bits 1 × Bits m) : Bits m :=
+  xorReceipts (fun i => B i ^^ x.1 0) (a x) x.2
 
-/-- On successful runs each address is fixed before its challenge.
-    Earlier challenges can affect every later address. -/
-def Live (E : Bits 1 × Bits m → Prop) (a : Bits 1 × Bits m → Fin m → Fin n) :=
-  ∀ x y, E x → E y → x.1 = y.1 → ∀ j, (∀ i, i < j → x.2 i = y.2 i) → a x j = a y j
+export Reads (Live)
 
 def matching (B : Bits n) (σ : Bool) := (List.finRange n).filter (fun i => B i == σ)
 
@@ -36,13 +33,13 @@ def cost (B : Bits n) (k m : Nat) (σ : Bool) :=
 
 section Lower
 variable (live : Live E addr) (many : Majority E)
-  (run : Complexity.Prepared eval E Prod.fst visible (receipt B addr) w b)
+  (run : Complexity.Prepared eval E Prod.fst visible (receipts B addr) w b)
 
 include live many in
 private theorem flip (B : Bits n) (j : Fin m) :
     ∃ x y, E x ∧ E y ∧ x.1 = y.1 ∧ (∀ i, i ≠ j → x.2 i = y.2 i) ∧
-      (∀ i, i < j → receipt B addr x i = receipt B addr y i) ∧
-      receipt B addr x j ≠ receipt B addr y j := by
+      (∀ i, i < j → receipts B addr x i = receipts B addr y i) ∧
+      receipts B addr x j ≠ receipts B addr y j := by
   let f (x : Bits 1 × Bits m) : Bits 1 × Bits m := (x.1,fun i => if i = j then !x.2 i else x.2 i)
   obtain ⟨x,hx,hy⟩ := overlap (uniform 1 m) many f (by
     intro x
@@ -52,9 +49,9 @@ private theorem flip (B : Bits n) (j : Fin m) :
   have prior (i) (h : i ≤ j) : addr x i = addr (f x) i :=
     live x _ hx hy rfl i (fun l hl => same l (by omega))
   refine ⟨x,f x,hx,hy,rfl,same,fun i h => ?_,?_⟩
-  · unfold receipt
+  · unfold receipts xorReceipts
     rw [prior i (by omega),same i (by omega)]
-  · simp [receipt,prior j (Nat.le_refl _),f]
+  · simp [receipts,xorReceipts,prior j (Nat.le_refl _),f]
 
 include live many run in
 /-- Count positions, even when different runs witness their nonzero
@@ -68,7 +65,7 @@ theorem positions {p : Fin m → Bool}
   · apply ((List.pairwise_lt_finRange m).filter p).imp
     intro i j h
     obtain ⟨x,y,hx,hy,_,_,same,ne⟩ := flip live many B j
-    by_cases eq : receipt B addr x i = receipt B addr x j
+    by_cases eq : receipts B addr x i = receipts B addr x j
     · exact ⟨y,hy,fun bad => ne (eq.symm.trans ((same i h).trans bad))⟩
     exact ⟨x,hx,eq⟩
   rintro j hj ⟨i,eq⟩
@@ -82,8 +79,8 @@ theorem positions {p : Fin m → Bool}
   · by_cases h : i = j
     · subst i
       obtain ⟨z,hz,diff⟩ := used j (List.mem_filter.mp hj).2
-      have he : z.2 j = receipt B addr z j := eq z hz
-      unfold receipt at he
+      have he : z.2 j = receipts B addr z j := eq z hz
+      simp only [receipts,xorReceipts] at he
       revert diff he
       cases z.2 j <;> cases B (addr z j) <;> cases z.1 0 <;> simp
     exact same i h
@@ -250,7 +247,7 @@ private theorem circuit (name : Fin n → Bits d) (B : Bits n) (a : Bool → Fin
     (free : ∀ σ j, j ∉ js → B (a σ j) = σ) :
     let policy := fun x : Bits 1 × Bits m => a (x.1 0)
     Complexity.Prepared Binary.eval (fun _ => True) Prod.fst visible
-      (Chosen.outputs name policy (receipt B policy)) w 1 := by
+      (Chosen.outputs name policy (receipts B policy)) w 1 := by
   let s (j : Fin m) : Pin m := .inr (.inr (.inr j))
   let u (j : Fin m) : Pin m := pin (fun σ => B (a σ j) ^^ σ)
   have layer := Complexity.binaryLayer Binary.eval .add (s ∘ js.get) (u ∘ js.get)
@@ -268,7 +265,7 @@ private theorem circuit (name : Fin n → Bits d) (B : Bits n) (a : Bool → Fin
     · simp [wire,h,Binary.eval,List.get_eq_getElem,List.getElem_idxOf h,u,unary]
       rfl
     · have eq := free (x.1 0) j (mt List.idxOf_lt_length_iff.mpr h)
-      simp [wire,h,Chosen.outputs,Complexity.joint,receipt,eq,s,visible,withConstants]
+      simp [wire,h,Chosen.outputs,Complexity.joint,receipts,xorReceipts,eq,s,visible,withConstants]
 
 /-- Price a specified schedule at each seed. Count the union of the
     positions needing an XOR, since the same gate can serve either seed. -/
@@ -276,13 +273,13 @@ theorem scheduled (name : Fin n → Bits d) (B : Bits n) (a : Bool → Fin m →
     (space : 1 ≤ b) (many : Majority E) (w : Nat) :
     let policy := fun x : Bits 1 × Bits m => a (x.1 0)
     Complexity.Prepared Binary.eval E Prod.fst visible
-      (Chosen.outputs name policy (receipt B policy)) w b ↔
+      (Chosen.outputs name policy (receipts B policy)) w b ↔
       ((List.finRange m).filter fun j => B (a false j) || !B (a true j)).length ≤ w := by
   let policy := fun x : Bits 1 × Bits m => a (x.1 0)
   let js := (List.finRange m).filter fun j => B (a false j) || !B (a true j)
   constructor
   · rintro ⟨z,fit⟩
-    have run : Complexity.Prepared Binary.eval E Prod.fst visible (receipt B policy) w b :=
+    have run : Complexity.Prepared Binary.eval E Prod.fst visible (receipts B policy) w b :=
       ⟨z,fit.readout Sum.inr (Nat.le_refl _) (fun _ _ => rfl)⟩
     have live : Live E policy := fun x y _ _ same _ _ => by simp [policy,same]
     apply positions live many run
@@ -310,7 +307,7 @@ theorem attainable (name : Fin n → Bits d) (pos : 0 < n) (slots : k ≤ n) (re
     let policy := fun x : Bits 1 × Bits m => a (x.1 0)
     (∀ σ, k ≤ Chosen.distinct (a σ)) ∧
     Complexity.Prepared Binary.eval (fun _ => True) Prod.fst visible
-      (Chosen.outputs name policy (receipt B policy)) w 1 := by
+      (Chosen.outputs name policy (receipts B policy)) w 1 := by
   have spec (σ) := plan_spec pos slots reads σ (budget σ)
   refine ⟨fun σ => (spec σ).1,circuit name B _ ((List.finRange m).take w) (by simp; omega) ?_⟩
   intro σ j h
@@ -327,7 +324,7 @@ theorem frontier (name : Fin n → Bits d) (pos : 0 < n) (slots : k ≤ n) (read
       Majority E ∧ Live E addr ∧
       (∀ x, E x → k ≤ Chosen.distinct (addr x)) ∧
       Complexity.Prepared Binary.eval E Prod.fst visible
-        (Chosen.outputs name addr (receipt B addr)) w b) ↔
+        (Chosen.outputs name addr (receipts B addr)) w b) ↔
     ∀ σ, cost B k m σ ≤ w := by
   constructor
   · rintro ⟨E,addr,many,live,credit,save,fit⟩

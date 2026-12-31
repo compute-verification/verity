@@ -36,7 +36,7 @@ namespace Matmul
 open PearlPlus Verity.Dataflow Verity.Dataflow.Program
 
 private def layout (S : Scheme) (ticketBits openingBits : Nat)
-    (g : Protocol (Send Ask "prover" "verifier" PoUWReply) (Fin 1) (Fin 5)) :
+    (g : Protocol (Send Ask "prover" "verifier" TicketReply) (Fin 1) (Fin 5)) :
     Protocol (Send Ask "prover" "verifier") (Fin 1) Unit :=
   Protocol.fixed g (test S) fun
       | .ticket => ticketBits
@@ -131,8 +131,8 @@ open PearlPlus Verity.Dataflow Verity.Dataflow.Program
 
 -- Add a local input to the ticket. Both replies now read two wires, yet
 -- still use different widths. No new message or challenge is introduced.
-private def extraInput {n : Nat} (op : Send Ask "prover" "verifier" PoUWReply n) :
-    Protocol (Send Ask "prover" "verifier" PoUWReply) (Fin n) Unit :=
+private def extraInput {n : Nat} (op : Send Ask "prover" "verifier" TicketReply n) :
+    Protocol (Send Ask "prover" "verifier" TicketReply) (Fin n) Unit :=
   match op with
   | .reply .ticket req _ f =>
     .letOp (.compute (n := 0) (K := Unit) fun _ => .pure fun _ => []) Fin.elim0 <|

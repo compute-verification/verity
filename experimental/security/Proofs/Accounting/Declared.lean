@@ -192,7 +192,6 @@ theorem declared_by_advice {A I : Type} {E : W → Prop} {advice : W → A}
   rw [Nat.zero_add] at localBound
   exact localBound.map id (fun w hw => by dsimp; rw [hw.2])
 
-open PoUW
 variable {Op : Nat → Type} {C : CircuitDescription Op} {L : Type} {E : W → Prop}
     (p : Placement C L) (devices : L → Prop) (ticks : Std.Rco Nat)
     (eval : ∀ {i}, Op i → Bits i → Bool) (x : W → C.Trace)

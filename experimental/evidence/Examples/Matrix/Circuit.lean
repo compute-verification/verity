@@ -2,11 +2,11 @@ module
 
 public import evidence.Examples.Matrix.Pearl
 public import verity.protocols.policy.Inference
-public import verity.protocols.accounting.compute.PoUW
+public import verity.protocols.accounting.compute.Nominations
 public import verity.circuits.Repeat
 meta import evidence.Examples.Matrix.Pearl
 meta import verity.protocols.policy.Inference
-meta import verity.protocols.accounting.compute.PoUW
+meta import verity.protocols.accounting.compute.Nominations
 meta import verity.circuits.Repeat
 
 @[expose] public section
@@ -50,7 +50,7 @@ def circuit : CircuitDescription Op :=
 /-- The circuit is fixed for this construction. A nomination names a
     pair of projections of the designated operation, in port order. -/
 def validTiles (ts : List (Fin 4)) : Bool :=
-  PoUW.checkNominations circuit (fun path q => match path with
+  Compute.checkNominations circuit (fun path q => match path with
     | [i] => if h : i < 4 then
         let t := (⟨i,h⟩ : Fin 4)
         let ins := List.ofFn (source t)

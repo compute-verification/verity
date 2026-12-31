@@ -15,6 +15,23 @@ open Verity Program Classical
 variable {W I J : Type} {X : W → I → Bool} {T : W → J → Bool} {E : W → Prop} {pulse : J → W → Prop}
   {C : CircuitDescription BitOp} {feed : C.Gate → I} {pin : J → C.Gate}
 
+/-- Repeating a probe index gives the smaller patterns. If an input
+    agrees with a lit output, `high` separates them on a second draw. -/
+theorem Probes.toTests (p : Probes X T E pulse) : Tests X T E pulse := by
+  refine ⟨?_,?_,?_,p.raw⟩
+  · intro i a
+    obtain ⟨w,hw,_,on,_⟩ := p.light i i i i
+    by_cases eq : T w i = X w a
+    · obtain ⟨z,hz,off,_,hi⟩ := p.high i i a ⟨w,hw,eq.symm.trans on⟩
+      exact ⟨z,hz,by rw [off,hi]; decide⟩
+    · exact ⟨w,hw,eq⟩
+  · intro i j
+    obtain ⟨w,hw,hi,hj,_⟩ := p.dark i j i
+    exact ⟨w,hw,hi,hj⟩
+  · intro i j k
+    obtain ⟨w,hw,hpulse,hi,hj,hk,_⟩ := p.light i j k i
+    exact ⟨w,hw,hpulse,hi,hj,hk⟩
+
 /-- A zero on this wire forces exactly one of the checked outputs high. -/
 def Own (pulse : J → W → Prop) (E : W → Prop) (T : W → J → Bool) (i : J) (v : W → Bool) :=
   (∀ w, E w → v w = false → T w i = true) ∧

@@ -65,7 +65,7 @@ private theorem payer (i : J) (p : C.Gate) (edge : p ∈ C.sources (a.parent i))
     (stable : steady p) :
     ∃ b, a.Spare b ∧ ¬steady b ∧ a.Pays b p := by
   obtain ⟨w,hw,_,lo⟩ := (a.own i).2.1
-  obtain ⟨z,hz,off,_⟩ := tests.off i i
+  obtain ⟨z,hz,off,_⟩ := tests.toTests.off i i
   have zero := (a.up hz off).1
   have pair : ∃ b, b ∈ C.sources (a.parent i) ∧
       (∀ q ∈ C.sources (a.parent i), q = p ∨ q = b) ∧
@@ -103,7 +103,7 @@ private theorem payer (i : J) (p : C.Gate) (edge : p ∈ C.sources (a.parent i))
     contradiction
   · exact fun j eq => a.no_feedback ok i j (eq ▸ hb)
   intro j eq
-  obtain ⟨y,hy,h₁,h₂⟩ := tests.off i j
+  obtain ⟨y,hy,h₁,h₂⟩ := tests.toTests.off i j
   have := (a.up hy h₁).1
   rw [comp y hy,eq,(a.up hy h₂).1] at this
   contradiction

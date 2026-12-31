@@ -2,40 +2,14 @@ module
 
 public import verity.Projection
 public import verity.protocols.Composition
-public import verity.circuits.Query
 
 @[expose] public section
-
-namespace Verity.PoUW
-variable {Op : Nat → Type} (d : CircuitDescription Op)
-  (recognise : List Nat → SubcircuitDescription d.Gate → Bool)
-  (paths : List (List Nat))
-
-/-- The construction decides which queried subcircuits are eligible.
-    Output lists identify nominations in these constructions.
-    Distinct nominations alone never justify adding resource credits. -/
-def checkNominations : Bool :=
-  let outputs := paths.map fun p => do
-    let subcircuit ← d.query p
-    if !subcircuit.outputs.isEmpty && recognise p subcircuit then some subcircuit.outputs else none
-  outputs.all Option.isSome && decide outputs.Nodup
-
-theorem nominated (ok : checkNominations d recognise paths = true) (p : List Nat) (mem : p ∈ paths) :
-    ∃ subcircuit, d.query p = some subcircuit ∧ subcircuit.outputs ≠ [] ∧ recognise p subcircuit = true := by
-  have h := List.all_eq_true.mp (Bool.and_eq_true_iff.mp ok).1 _ (List.mem_map_of_mem mem)
-  cases e : d.query p with
-  | none => simp [e] at h
-  | some subcircuit =>
-    refine ⟨subcircuit,rfl,?_⟩
-    cases o : subcircuit.outputs <;> cases r : recognise p subcircuit <;> simp [e,o,r] at h ⊢
-
-end Verity.PoUW
 
 namespace Rounds
 variable {I : Inputs} {X : Type}
 
 /-- A prover sends its ticket before learning which entries to open. -/
-inductive PoUWReply | ticket | opening
+inductive TicketReply | ticket | opening
 
 open Verity Verity.Dataflow
 
@@ -46,12 +20,12 @@ def ticketAndOpening {k : Nat}
     (p v : Party) (witness : I p X) (salt sample : I v Message × Nat)
     (form : X → Message → Option Message)
     (opening : X → Message → Message → Option Message) :
-    Program (Instruction (Send I p v PoUWReply) WireFn) Party (Fin (k+1)) (Fin 5) :=
-  let issue (q : I v Message × Nat) : Send I p v PoUWReply (k/2+1) :=
+    Program (Instruction (Send I p v TicketReply) WireFn) Party (Fin (k+1)) (Fin 5) :=
+  let issue (q : I v Message × Nat) : Send I p v TicketReply (k/2+1) :=
     .verifier q
-  let ticket : Send I p v PoUWReply 1 :=
+  let ticket : Send I p v TicketReply 1 :=
     .prover .ticket witness fun x args => form x (args 0)
-  let reveal : Send I p v PoUWReply 2 :=
+  let reveal : Send I p v TicketReply 2 :=
     .prover .opening witness fun x args => opening x (args 0) (args 1)
   .let (issue salt).placed (Fin.cases 0 fun i => ⟨i.val + 1, by omega⟩) <|
   .let (ticket.placedWithInput) (fun _ => .inr ()) <|
@@ -62,7 +36,7 @@ def ticketAndOpening {k : Nat}
   .ret #v[.inl (.inl (.inl (.inl 0))), .inl (.inl (.inl (.inr ()))),
     .inl (.inr (.inl 0)), .inl (.inr (.inr ())), .inr ()].get
 
-def pouw (p v : Party) (witness : I p X) (salt sample : I v Message × Nat)
+def liveTicketAndOpening (p v : Party) (witness : I p X) (salt sample : I v Message × Nat)
     (form : X → Message → Option Message)
     (opening : X → Message → Message → Option Message)
     (check : List Message → Bool) : Protocol (Local I) (Fin 1) Unit :=

@@ -23,7 +23,7 @@ A [computation](../../verity/circuits/Description.lean) pairs a circuit $C$ with
 
 For the declared circuit $\hat C$, the [SPOT argument](../README.md#3-spot) uses a partial assignment $\hat\tau$ of values fixed at a given stage. The verifier may see only commitments to these values.
 
-[Coverage](Protocols/SPOT.lean) bounds the probability that sampling succeeds and checks no incorrect child by $\epsilon$ whenever the set of incorrect stage-one blocks is harmful. This includes every possible choice of incorrect children made before the second challenge. The consumer defines harm. In [compute accounting](../Properties/Compute.lean), too few positions retain all their prerequisites. [Selected](Protocols/SPOT.lean) requires a successful selection and the stated property at every selected index. A [private declaration](../README.md#private-sampling-designs) must connect these two claims to the same design.
+[Coverage](Protocols/SPOT.lean) bounds the probability that sampling succeeds and checks no incorrect child by $\epsilon$ whenever the set of incorrect stage-one blocks satisfies the supplied condition. This includes every possible choice of incorrect children made before the second challenge. [Compute accounting](../Proofs/Accounting/Compute/Sampling.lean) uses the condition that too few positions retain all their prerequisites. [Selected](Protocols/SPOT.lean) requires a successful selection and the stated property at every selected index. A [private declaration](../README.md#private-sampling-designs) must connect these two claims to the same design.
 
 ### How evaluating $F(x)$ induces $C$
 
@@ -142,6 +142,8 @@ $$
 
 Choosing $z$ costs no gates. One string must work for all continuations of the same history. Revealing more information before the choice can only help. Taking $h$ to be the whole run recovers the unrestricted arrow. See [stacked reads](../README.md#stacked-reads) for a case where the timing changes the exact cost.
 
+[Reads.WorkBound](Reads.lean) uses the seed as the history. It bounds the probability that a circuit with $b$ saved bits and fewer than $L$ gates answers correctly for at least $k$ distinct slots. The [public seed example](../README.md#storage-and-work-with-a-public-seed) derives one such bound and combines it with sampling.
+
 For the same public inputs at each challenge, $b$ bits can select at most $2^b$ different response functions ([profiles](../Proofs/Complexity/Prepared.lean)). For exact agreement, a surjective change of variables in the history preserves both budgets when the public inputs and answers are transported along it ([reindex](../Proofs/Complexity/Prepared.lean)). For example, once the seeds are known, a seed-dependent bijection can replace unrestricted plaintexts by encodings. Stacked encodings need not range over all bit strings at a fixed seed.
 
 Write `inputs ⟶[eval, E, c] f` when no extra bits are supplied. The equivalence with the explicit zero budget is `no_message`. Write `inputs ↛[eval, E, c, k] f` for the negation.
@@ -160,7 +162,7 @@ For a [worked example](../Proofs/Examples/Tradeoff.lean), suppose the receiver k
 | [SPOT](Protocols/SPOT.lean) and its child argument | Each sampled block must compute its specified outputs from its specified inputs. The stage-two blocks partition each selected stage-one block and reuse its inputs and outputs. The set of incorrect blocks must be fixed before each challenge. |
 | [Correspondence](Correspondence.lean) | Materialization on one run, common sources across inputs and distinct bit functions. |
 | [Commitments](Protocols/Commitment.lean) | Binding fixes a value. Charging resources additionally requires locating actual inputs and receipts across runs and justifying a cost. |
-| [PoUW](Protocols/PoUW.lean) | Positions and their prerequisite blocks. |
+| [Compute accounting](Protocols/Compute.lean) | Positions whose prerequisites hold throughout a family of runs. |
 | [PoUS](Protocols/PoUS.lean) | The memory attester checks the response to an address challenge and measures its timing. Inferring prior storage requires a bound on what the prover can fetch before the deadline. |
 | [PoUB](Protocols/PoUB.lean) | The starting cache, other inputs and arrivals suffice to compute the required function by the receipt deadline. A lower bound on extra bits or receiver work requires a separate cost argument. |
 | [Network accounting](Protocols/Network.lean) | A directed link carries the specified bits at a tick. Extending this to all ingress requires coverage of every incoming route. |

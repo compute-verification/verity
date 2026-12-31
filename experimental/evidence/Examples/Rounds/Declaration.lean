@@ -35,14 +35,14 @@ def design (adjacent : Bool) (d : Message) : SPOT.Table Nat Nat Nat :=
   ⟨List.range 4,List.range 8,fun i => [i],fun i => 2^(power d i).val,
     fun _ r i => select adjacent (power d i) r⟩
 
-def target : Compute.Target := ⟨3,⟨7,8⟩⟩
+def threshold : Compute.Threshold := ⟨3,⟨7,8⟩⟩
 
-def maxPositive (d : Message) := Compute.maxPositive (design false d) target.minSurvivors
+def maxUndetected (d : Message) := Compute.maxUndetected (design false d) threshold.minSurvivors
 
-def again (d : Message) : Bool := maxPositive d > target.error.allowance 32
+def again (d : Message) : Bool := maxUndetected d > threshold.error.allowance 32
 
 def policy (d : Message) :=
-  d.length == 12 && maxPositive d * maxPositive d ≤ target.error.allowance (32*32)
+  d.length == 12 && maxUndetected d * maxUndetected d ≤ threshold.error.allowance (32*32)
 
 structure Witness where
   declaration : Message
@@ -133,7 +133,7 @@ private def wrapped : Except String (Rounds.Protocol (Rounds.Local Input) (Fin 0
   argument |> recurse Input.blind (fun _ m _ => m) (discloseGraph "P" "V")
 
 private def paired := finish start fun xs =>
-  xs.head?.any (fun d => d.length == 12 && Compute.sufficient (design true d) target) &&
+  xs.head?.any (fun d => d.length == 12 && Compute.checkCoverage (design true d) threshold) &&
   verify true xs
 
 private def supply (x : Witness) (r s : Nat) : Provider Input (Except String) :=
@@ -190,8 +190,8 @@ private def checkDesigns (adjacent : Bool) : IO Unit := do
         positives := positives + s.second.countP fun b =>
           verify adjacent [x.declaration,a,t,bits 3 b]
       worst := max worst positives
-    unless worst == Compute.maxPositive s target.minSurvivors &&
-        (worst ≤ 28) == Compute.sufficient s target do throw (IO.userError "layout bound")
+    unless worst == Compute.maxUndetected s threshold.minSurvivors &&
+        (worst ≤ 28) == Compute.checkCoverage s threshold do throw (IO.userError "layout bound")
     if worst ≤ 28 then supported := supported + 1
     else if !adjacent && policy d then repeated := repeated + 1
   if adjacent then
@@ -215,7 +215,7 @@ private def allocations : List (List Nat) := Id.run do
 private def checkWeights : IO Unit := do
   let masks := (List.range 16).filter fun x => (bits 4 x).count true ≥ 2
   let together := fun (x y : List Nat) => (List.zipWith (· * ·) x y).foldl max 0
-  let cap := target.error.allowance (32*32)
+  let cap := threshold.error.allowance (32*32)
   let mut one := 0
   let mut second := 0
   let mut both := 0
@@ -225,7 +225,7 @@ private def checkWeights : IO Unit := do
       ({s with first := xs} : SPOT.Table Nat Nat Nat).undetected mask.testBit
     let rows := allocations.map row
     let uniform := row s.first
-    if rows.any (fun x => x.foldl max 0 ≤ target.error.allowance 32) then one := one + 1
+    if rows.any (fun x => x.foldl max 0 ≤ threshold.error.allowance 32) then one := one + 1
     if rows.any (fun y => together uniform y ≤ cap) then second := second + 1
     if rows.any (fun x => rows.any fun y => together x y ≤ cap) then both := both + 1
     if (List.range 4).map s.children == [2,2,8,8] then
@@ -262,7 +262,7 @@ def exercise : IO Unit := do
     let raw := inner changed.declaration
     unless (raw.project "V").length == (if again changed.declaration then 5 else 3) do
       throw (IO.userError "selected schedule")
-    let bound := Compute.maxPositive (design true changed.declaration) target.minSurvivors
+    let bound := Compute.maxUndetected (design true changed.declaration) threshold.minSurvivors
     unless seeds.all (fun r => run paired honest r 0) &&
         seeds.countP (fun r => run paired changed r 0) == bound do
       throw (IO.userError "compiled adjacent design")

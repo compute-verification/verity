@@ -253,7 +253,7 @@ inductive Input : Inputs where
   | second : Input "V" Message
 
 abbrev Arg := Fin 1 → Protocol (Send Input "P" "V") (Fin 1) (Fin 1)
-private def target : Compute.Target := ⟨1,⟨3,4⟩⟩
+private def threshold : Compute.Threshold := ⟨1,⟨3,4⟩⟩
 -- Isolate sampling. The work protocol has no effect on this test.
 private def work (_ : List Unit) := policyCheck (I := Input) "V" (fun _ => true)
 private def recognise (_ : Message) (_ : Verity.SPOT.Table Unit Bool (Fin 1)) := true
@@ -262,11 +262,11 @@ private abbrev proof (arg : Arg) := spot Input.work (Input.first,0) (Input.secon
   (fun _ => some table.sampler) (Table.lookup table.first) (Table.lookup table.second) encode 1 arg
 
 private theorem built (arg : Arg) : ∃ g,
-    computeWithSpot table target work recognise Input.work (Input.first,0) (Input.second,2)
+    computeWithSpot table threshold work recognise Input.work (Input.first,0) (Input.second,2)
       0 commit encode 1 arg = .ok (proof arg,g) := by
-  have ok : (computeAccounting "V" work recognise table target).toOption.isSome := by decide +kernel
+  have ok : (computeAccounting "V" work recognise table threshold).toOption.isSome := by decide +kernel
   unfold computeWithSpot
-  cases e : computeAccounting "V" work recognise table target with
+  cases e : computeAccounting "V" work recognise table threshold with
   | error _ => rw [e] at ok; contradiction
   | ok g => exact ⟨g,rfl⟩
 

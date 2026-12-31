@@ -115,19 +115,7 @@ theorem local_probes :
         · simp [last,e,h₁,h₂]
         · simp [last,off v hv e]
       exact ⟨w,hw,aux i (by simp),aux j (by simp),by simpa [bank,Complexity.joint,first,h₁,h₂] using h⟩
-  refine ⟨⟨?_,?_,?_,?_⟩,dark,light,high⟩
-  · intro i k
-    obtain ⟨w,hw,_,on,_⟩ := light i i i i
-    by_cases eq : last u w i = bank w k
-    · obtain ⟨z,hz,h,_,h'⟩ := high i i k ⟨w,hw,eq.symm.trans on⟩
-      exact ⟨z,hz,by rw [h]; exact Bool.false_ne_true ∘ (·.trans h')⟩
-    · exact ⟨w,hw,eq⟩
-  · intro i j
-    obtain ⟨w,hw,hi,hj,_⟩ := dark i j i
-    exact ⟨w,hw,hi,hj⟩
-  · intro i j k
-    obtain ⟨w,hw,p,hi,hj,hk,_⟩ := light i j k i
-    exact ⟨w,hw,p,hi,hj,hk⟩
+  refine ⟨?_,dark,light,high⟩
   · rintro i (k|⟨p,r⟩) ⟨w,hw,on,zero⟩
     · obtain ⟨z,hz,keep,a,_⟩ := clear i i k w hw
       exact ⟨z,hz,keep.trans zero,by simp [last,a]⟩

@@ -2,6 +2,7 @@ module
 
 public import security.Definitions.Models.Inference
 public import security.Proofs.Accounting.Compute.Bound
+public import security.Proofs.Accounting.Compute.Recovery
 public import security.Proofs.Accounting.Memory
 public import security.Proofs.Accounting.Residual
 public import security.Proofs.Argument
@@ -43,6 +44,7 @@ public import security.Proofs.Examples.Transfer.RowChoices
 public import security.Proofs.Examples.Transfer.RowInspections
 public import security.Proofs.Examples.Transfer.SampledExample
 public import security.Proofs.Examples.Transfer.SampledProducts
+public import security.Proofs.Examples.Transfer.SampledReads
 public import security.Proofs.Examples.Transfer.SampledXor
 public import security.Proofs.Examples.Transfer.SharedGates
 public import security.Proofs.Examples.Transfer.Skip

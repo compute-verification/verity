@@ -63,10 +63,10 @@ theorem uniform_error {rs : List (Leaf m d → Bool)} (coins : Uniform rs)
       obtain ⟨j,_,rfl⟩ := List.mem_map.mp hv
       exact (forced z hz j).trans (forced w hw j).symm)
     rwa [List.length_map,List.length_finRange] at bound
-  have bound := bound_by_cover (ws := rs) (den := 2^k) (num := 1) (h := 1)
+  have bound := count_by_cover (ws := rs) (den := 2^k) (num := 1 * rs.length) (h := 1)
     (List.finRange m) (fun r => ∃ i, bad i r) bad
     (by rintro r ⟨i,h⟩; exact hits_of_witness (List.mem_finRange i) h)
     (fun i _ => each i)
-  rwa [Nat.one_mul,List.length_finRange,Nat.mul_one] at bound
+  rwa [Nat.one_mul,List.length_finRange,Nat.one_mul] at bound
 
 end Verity.Transfer.NandChain

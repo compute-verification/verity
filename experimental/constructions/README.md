@@ -113,7 +113,7 @@ The [read circuit](../security/Proofs/Examples/Transfer/Reads.lean) and [matrix 
 
 ## Composing with recursion
 
-[Pearl+](PearlPlus/Protocol.lean) uses one [placed graph](../verity/protocols/accounting/compute/PoUW.lean).
+[Pearl+](PearlPlus/Protocol.lean) uses one [placed graph](../verity/protocols/accounting/compute/Ticket.lean).
 The declaration registers B. The first challenge reaches the prover, who chooses
 the calls and commits their digests in a ticket. The verifier must receive the
 ticket before releasing the sampling challenge.
@@ -154,7 +154,7 @@ table only points. "ONE" is a statement about one execution, "COUNT" a count ove
 | Library | Implements | Headline | Hypotheses of the headline | Deployed check |
 |---|---|---|---|---|
 | `Spot` | SPOT, any number of stages, over any base argument | `headline` (COUNT); `stage_calls` (ONE) | the leaf interface `Extracted`, the design's `Coverage`, and checks on the layout (`Refined`, `Ported`, `Tables`); breaks returned, counted by the finders `findBreak` (one run) and `findPairBreak` (pairs of runs) | joined to Flock in `security/Proofs/Constructions/Flock/Spot/` |
-| `PearlPlus` | proof of useful work | `headline` (COUNT over both challenges); `point` at 44 draws; `satisfiable` at η = 0 | primitive idealized: the sample, error η (`Within`) | `PearlPlus/Refines.lean` `refines_declared` (any number of passes; break of this run returned), `PearlPlus/RefinesProver.lean` `deployed_sound` and `deployed_count` (any prover of the deployed graph, its runs in scope that return no break) |
+| `PearlPlus` | forced matrix products | `headline` (COUNT over both challenges); `point` at 44 draws; `satisfiable` at η = 0 | primitive idealized: the sample, error η (`Within`) | `PearlPlus/Refines.lean` `refines_declared` (any number of passes; break of this run returned), `PearlPlus/RefinesProver.lean` `deployed_sound` and `deployed_count` (any prover of the deployed graph, its runs in scope that return no break) |
 | `PoUB` | proof of useful bandwidth | `headline` (COUNT over the attester's coins); `point` with no hypothesis left | primitive idealized: the sampler (`Fair`, proved for the digit sampler and for the deployed one) | `PoUB/RefinesDecoded.lean` `refines_decoded`, `PoUB/RefinesSampler.lean` `samplerFair`, `deployed_headline`; `PoUB/RefinesProver.lean` `bridge`, `PoUB/RefinesPooled.lean` `deployed_point` (any prover of the deployed session), `pooled_count`, `credited_point` |
 | `ForcedReads` | forced memory reads with resealing | `headline_rules` (COUNT over every memory and each pass's coins, the verifier crediting from the declared schedule); `point`, `figure_3_05`, `figure_11` its values; `complete` (ONE, completeness at every size); `satisfiable` (its hypotheses hold together) | primitives idealized: the codec (`decodable`) and H, each with its error; hardware bound (`hard`, `work`, `count`); enforced by the protocol: the declared schedule, `expire`; break returned, bounded by the finder's success κ (`findBreak`); no assumption: `writer` | none: a new construction |
 | `PoUS` | proof of useful space | `headline_runs` (COUNT over runs of the graph: memories and addresses), through `joins` (ONE) from `headline`, about the devices alone; `point` | primitive idealized: the codec; hardware bound (bits retained, bits obtained before the deadline); break returned, bounded by the finder's success κ (`findBreak`). Not established for the deployed codec: see the entry | `PoUS/Refines.lean` `refines` |

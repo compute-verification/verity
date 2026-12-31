@@ -1,6 +1,6 @@
 module
 
-public import security.Proofs.Accounting.Compute.Block
+public import security.Proofs.Accounting.Producers
 public import security.Proofs.Complexity.Subtract
 public import security.Proofs.Accounting.Probes
 
@@ -79,13 +79,13 @@ theorem resources_of_materialization
   have located := match_inputs inside nonempty seen
   exact Accounting.resources ⟨_,q.receiver devices ticks legal x localWire located⟩ hard
 
-/-- PoUW. The limit covers every way the block can import answers. -/
-theorem PoUW.work (run : A ⟶[eval, E, w, r] Z)
+/-- The limit covers every way the block can import answers. -/
+theorem Accounting.work_of_import_limit (run : A ⟶[eval, E, w, r] Z)
     (hard : A ↛[eval, E, c, k] Z) (imports : r ≤ k) : c < w :=
   (Accounting.resources run hard).resolve_right (Nat.not_lt_of_ge imports)
 
-/-- PoUB. Allow all computation that can finish by the deadline. -/
-theorem PoUB.traffic (run : A ⟶[eval, E, w, r] Z)
+/-- Allow all computation that can finish by the deadline. -/
+theorem Accounting.traffic_of_work_limit (run : A ⟶[eval, E, w, r] Z)
     (hard : A ↛[eval, E, c, k] Z) (work : w ≤ c) : k < r :=
   (Accounting.resources run hard).resolve_left (Nat.not_lt_of_ge work)
 

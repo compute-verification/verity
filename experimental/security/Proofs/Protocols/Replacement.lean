@@ -89,20 +89,20 @@ open Security
 
 /-- Exact coverage cost. Repeated indices keep their multiplicities. -/
 theorem replacement (n : B → Nat) (ids : List B) (positive : 0 < ids.length)
-    (k : Nat) (harmful : (B → Bool) → Prop) {ε : ErrorRate}
+    (k : Nat) (condition : (B → Bool) → Prop) {ε : ErrorRate}
     (valid : ε.valid = true)
-    (risk : ∀ M, harmful M →
+    (risk : ∀ M, condition M →
       (ids.length-ids.countP M)^k * ε.denominator ≤ ids.length^k * ε.numerator) :
-    Coverage (allChildren n) (draws ids k) [()] harmful ε := by
+    Coverage (allChildren n) (draws ids k) [()] condition ε := by
   classical
   have len : ((draws ids k).flatMap fun a => [()].map (Prod.mk a)).length = ids.length^k := by
     simp [List.length_flatMap,List.map_const',List.sum_replicate_nat,draws_length]
   refine ⟨valid,by rw [len]; exact Nat.pow_pos positive,?_⟩
-  intro M harm bad forced
+  intro M meets bad forced
   have pos := Nat.lt_of_le_of_lt (Nat.zero_le _) (show ε.numerator < ε.denominator from
     of_decide_eq_true valid)
   rw [len,ErrorRate.allowance,Nat.le_div_iff_mul_le pos]
-  refine Nat.le_trans (Nat.mul_le_mul_right _ ?_) (risk M harm)
+  refine Nat.le_trans (Nat.mul_le_mul_right _ ?_) (risk M meets)
   let p (b : B) := !(M b)
   have c : ids.length - ids.countP M = ids.countP p := by
     have h := List.length_eq_countP_add_countP M (l := ids)

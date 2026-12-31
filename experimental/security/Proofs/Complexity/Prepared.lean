@@ -173,4 +173,19 @@ theorem profiles {A S : Type} {valid : A → Prop}
   simpa only [joint,Function.comp_apply,early a s ha,fixed a s ha] using
     (ok (sample a s) (domain a s ha)).symm
 
+/-- A decoder working on E defines a candidate on every input. Conversely
+    the agreement event of a total candidate is itself an allowed E. -/
+theorem agreement_iff (ws : List R) (num den : Nat) :
+    (∀ E : R → Prop, Prepared eval E prior X Y w b →
+      hits ws E * den ≤ num * ws.length) ↔
+    (∀ y : R → J → Bool, Prepared eval (fun _ => True) prior X y w b →
+      hits ws (fun w => y w = Y w) * den ≤ num * ws.length) := by
+  constructor
+  · rintro bound y ⟨save,C,cost,feed,read,ok⟩
+    exact bound _ ⟨save,C,cost,feed,read,fun w eq => (ok w trivial).trans eq⟩
+  · rintro bound E ⟨save,C,cost,feed,read,ok⟩
+    let y := fun w => C.evaluate eval (joint (save ∘ prior) X w ∘ feed) ∘ read
+    exact Nat.le_trans (Nat.mul_le_mul_right _ (hits.mono ws ok))
+      (bound y ⟨save,C,cost,feed,read,fun _ _ => rfl⟩)
+
 end Verity.Complexity.Prepared

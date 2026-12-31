@@ -10,7 +10,8 @@ public import verity.protocols.Encoding
 public import verity.protocols.Verity
 public import verity.protocols.accounting.Attestation
 public import verity.protocols.accounting.compute.Compute
-public import verity.protocols.accounting.compute.PoUW
+public import verity.protocols.accounting.compute.Nominations
+public import verity.protocols.accounting.compute.Ticket
 public import verity.protocols.accounting.memory.PoUB
 public import verity.protocols.accounting.memory.PoUS
 public import verity.protocols.policy.Inference

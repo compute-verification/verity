@@ -105,8 +105,8 @@ end Reading
     are `PortLayout.coverage`, `PortLayout.ported_ports` and
     `PortLayout.tables`. The base argument's side supplies `base`,
     `counted` and `read`. -/
-theorem two_stage_sound {s : SPOT.Table A R B} {harmful : (B → Bool) → Prop} {δ : ErrorRate}
-    (coverage : Coverage s.design s.first s.second harmful δ) {D : CircuitDescription Op} {assign : D.Gate → Option s.Child}
+theorem two_stage_sound {s : SPOT.Table A R B} {condition : (B → Bool) → Prop} {δ : ErrorRate}
+    (coverage : Coverage s.design s.first s.second condition δ) {D : CircuitDescription Op} {assign : D.Gate → Option s.Child}
     {eval : ∀ {n}, Op n → Bits n → Bool} {commit : Commitment Blind width}
     {relation : Statement → Witness → Prop} {baseVerifier : Coins → V} {baseRun : P → V → Statement → T}
     {ok : Statement → T → Prop} {efficient : (Statement → Seed → Extractor Coins T Witness) → Prop}
@@ -125,7 +125,7 @@ theorem two_stage_sound {s : SPOT.Table A R B} {harmful : (B → Bool) → Prop}
         baseRun (p.base w.1 w.2 j) (baseVerifier c) (d.statement x p.first w.1 (p.second w.1) w.2 j)
       let accepted := fun u : (A × R) × (Coins × Seed) =>
         accepts d ok x (run d baseRun p (verifier baseVerifier (u.1.1, u.1.2, u.2.1)) x)
-      y.Bounded harmful δ trials tables.one tables.two accepted
+      y.Bounded condition δ trials tables.one tables.two accepted
         (s.pairs.map fun w => ((s.selected w).map fun j => ε w j).sum).sum := by
   obtain ⟨E, fast, sound⟩ := base
   refine ⟨E, fast, ?_⟩

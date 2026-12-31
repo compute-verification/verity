@@ -1,6 +1,6 @@
 module
 
-public import security.Proofs.Protocols.PoUW
+public import security.Proofs.Protocols.Compute
 public import evidence.Proofs.Accounting.Network
 public import evidence.Proofs.Accounting.Fixed
 

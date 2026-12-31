@@ -72,10 +72,10 @@ and their sizes after the first challenge.
 
 ## Sampling
 
-For one prover and first challenge, a tile is wrong if no listed sample gives an
-accepted opening within the work bound (`OpenedTile.holds`). Different tiles may use
+For one prover and first challenge, a tile is excluded if no listed sample gives an
+accepted opening within the work bound (`CanOpenWithinBound.holds`). Different tiles may use
 different samples. If x draws exceed the bound, `headline` counts accepted runs where
-wrong tiles hold at least num x / den of the tickets. It uses `small` to bound `miss`
+excluded tiles hold at least num x / den of the tickets. It uses `small` to bound `miss`
 by cap / den^t and adds η sources per first challenge under `Within`.
 
 At 44 draws with none over the bound, `point` gives 1/100 for a tenth of the tickets,
@@ -97,7 +97,7 @@ See `sample_not_uniform` and `within_all` for the limits of these bounds.
   the deployed honest prover remains open.
 * `deployed_sound` specializes the count. `deployed_count` uses `lift` for a fixed
   prover, in-scope runs, `Fits`, no returned collision and `WithinAt`.
-* `accounting_spot` supplies the sampling premise of `Verity.Compute.accounting`.
+* `sampling_bound` supplies the sampling premise of `Verity.Compute.trace_recovery`.
   The circuit premises remain separate. `matches_operands` requires fixed wiring
   and the same first draw for each selected tile across accepted runs.
   `Toy.instance_matches` illustrates it. `saving_operands` applies to that family

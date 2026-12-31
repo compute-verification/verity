@@ -2,17 +2,14 @@ module
 
 public import verity.circuits.Evaluation
 public import security.Proofs.Complexity
-public import security.Proofs.Protocols.PoUW
-meta import verity.circuits.Evaluation
-meta import security.Proofs.Complexity
-meta import security.Proofs.Protocols.PoUW
+public import security.Proofs.Correspondence
 
 @[expose] public section
 
 /- One circuit covering the periods being priced. Positions can refer to
    different periods. Replacing a gate requires one fixed source over
    the whole set of runs, including all variation of the public salts. -/
-namespace Verity.PoUW
+namespace Verity.Replay
 open CircuitDescription
 variable {Op : Nat → Type} {Run Pos : Type} (C : CircuitDescription Op)
   (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool)
@@ -42,16 +39,16 @@ def supplied (r : List (C.Gate × Pos)) (x : C.Trace) (v : Pos → Bool) : C.Tra
     | some p => v p
     | none => x g
 
-def replay (r : List (C.Gate × Pos)) (x : C.Trace) (v : Pos → Bool) : C.Trace :=
+def run (r : List (C.Gate × Pos)) (x : C.Trace) (v : Pos → Bool) : C.Trace :=
   evaluate (substitute C r) eval (supplied C r x v)
 
 /-- No computed value is available in the original input. -/
 def inputs (x : C.Trace) : C.Trace := fun g => if C.computed g then false else x g
 
-theorem replay_eq (r : List (C.Gate × Pos)) (x : C.Trace) (v : Pos → Bool)
+theorem run_eq (r : List (C.Gate × Pos)) (x : C.Trace) (v : Pos → Bool)
     (honest : ∀ g, C.correctAt eval x g)
     (agrees : ∀ p ∈ r, x p.1 = v p.2) :
-    replay C eval r (inputs C x) v = x := by
+    run C eval r (inputs C x) v = x := by
   apply evaluate_eq (substitute C r) eval
   · intro g
     change C.Gate at g
@@ -72,16 +69,16 @@ theorem replay_eq (r : List (C.Gate × Pos)) (x : C.Trace) (v : Pos → Bool)
 
 /-- Choose distinct gates in the supplied list. Each position may use a different
     source, but the positions and the rewiring are fixed on the same E. -/
-theorem joint (E : Run → Prop) (x : Run → C.Trace) (v : Run → Pos → Bool)
+theorem of_matches (E : Run → Prop) (x : Run → C.Trace) (v : Run → Pos → Bool)
     (honest : ∀ w, E w → ∀ g, C.correctAt eval (x w) g)
     (ops : List C.Gate) (positions : List Pos)
     (supply : Matches E x v (· ∈ ops) (· ∈ positions))
     (distinct : DistinctOn E v positions) :
     ∃ r : List (C.Gate × Pos), r.map Prod.snd = positions ∧
       (r.map Prod.fst).Nodup ∧ (∀ p ∈ r, p.1 ∈ ops) ∧
-      ∀ w, E w → replay C eval r (inputs C (x w)) (v w) = x w := by
+      ∀ w, E w → run C eval r (inputs C (x w)) (v w) = x w := by
   obtain ⟨r,eq,unique,ok⟩ := supply.assign distinct
-  refine ⟨r,eq,unique,fun p h => (ok p h).1,fun w h => replay_eq C eval r (x w) (v w) (honest w h)
+  refine ⟨r,eq,unique,fun p h => (ok p h).1,fun w h => run_eq C eval r (x w) (v w) (honest w h)
     (fun p hp => (ok p hp).2 w h)⟩
 
 /-- Charge the same rewiring against any collection containing its
@@ -105,33 +102,20 @@ theorem charge (ops : List C.Gate) (once : ops.Nodup) (r : List (C.Gate × Pos))
     obtain ⟨p,h,rfl⟩ := List.mem_map.mp used
     exact inside p h
   simpa only [List.length_append,List.length_map] using nodup.length_le_of_subset subset
-end Verity.PoUW
-
-namespace Verity.PoUW
-variable {Op : Nat → Type} {Run Pos Block : Type}
-
-/-- A conditional bound for one family of runs. A position can stand for
-    one recoverable bit in any period. The caller must justify the block
-    dependencies, source coverage and separation across the entire family. -/
-theorem residual (C : CircuitDescription Op) (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool)
-    (E : Run → Prop) (x : Run → C.Trace) (v : Run → Pos → Bool)
-    (valid : ∀ w, E w → ∀ g, C.correctAt eval (x w) g)
-    (positions : List Pos) (needs : Pos → List Block) (excluded : Block → Bool)
-    (good : Run → Block → Prop)
-    (clear : ∀ b, excluded b = false → ∀ w, E w → good w b)
-    (work : Matches E x v (· ∈ C.computedGates) (eligible E positions needs good))
-    (distinct : DistinctOn E v (credited positions needs excluded)) :
-    ∃ r : List (C.Gate × Pos),
-      r.map Prod.snd = credited positions needs excluded ∧
+/-- Supply distinct positions from fixed computed gates. One rewiring
+    replays every trace on E and removes one gate per supplied position. -/
+theorem residual_of_matches (E : Run → Prop) (x : Run → C.Trace) (v : Run → Pos → Bool)
+    (valid : ∀ w, E w → ∀ g, C.correctAt eval (x w) g) (positions : List Pos)
+    (matched : Matches E x v (· ∈ C.computedGates) (· ∈ positions))
+    (distinct : DistinctOn E v positions) :
+    ∃ r : List (C.Gate × Pos), r.map Prod.snd = positions ∧
       (C.computedGates.filter fun g => (r.lookup g).isNone).length +
-        (credited positions needs excluded).length ≤ C.computedGates.length ∧
-      ∀ w, E w → replay C eval r (inputs C (x w)) (v w) = x w := by
-  obtain ⟨r,used,unique,inside,ok⟩ := joint C eval E x v valid C.computedGates
-    (credited positions needs excluded) (work.after_exclusions excluded clear) distinct
+        positions.length ≤ C.computedGates.length ∧
+      ∀ w, E w → run C eval r (inputs C (x w)) (v w) = x w := by
+  obtain ⟨r,used,unique,inside,ok⟩ := of_matches C eval E x v valid C.computedGates
+    positions matched distinct
   refine ⟨r,used,?_,ok⟩
   rw [← used,List.length_map]
   exact charge C _ ((List.nodup_finRange _).filter _) r unique inside
 
--- Two excluded prerequisites of the same bit cost one candidate.
-#guard credited [0,1,2] (fun p => if p == 0 then [0,1] else [2]) (· < 2) == [1,2]
-end Verity.PoUW
+end Verity.Replay

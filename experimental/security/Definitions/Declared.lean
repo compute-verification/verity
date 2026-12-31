@@ -81,11 +81,12 @@ structure Tests (X : W → I → Bool) (T : W → J → Bool) (E : W → Prop)
     (j = i ∨ T w j = false) ∧ (k = i ∨ T w k = false)
   raw : ∀ i a, (∃ w, E w ∧ pulse i w ∧ X w a = false) → ∃ w, E w ∧ X w a = false ∧ T w i = false
 
-/-- Each of these tests on products of distinct pairs of bits uses at
+/-- These four conditions imply `Tests`. Each test on products of distinct pairs of bits uses at
 most five coordinates. No assumption about independence of the outputs. -/
 structure Probes (X : W → I → Bool) (T : W → J → Bool) (E : W → Prop)
     (pulse : J → W → Prop := fun _ _ => True) : Prop
-    extends Tests X T E pulse where
+    where
+  raw : ∀ i a, (∃ w, E w ∧ pulse i w ∧ X w a = false) → ∃ w, E w ∧ X w a = false ∧ T w i = false
   dark : ∀ i j k, ∃ w, E w ∧ T w i = false ∧ T w j = false ∧ T w k = false
   light : ∀ i j k l, ∃ w, E w ∧ pulse i w ∧ T w i = true ∧ (j = i ∨ T w j = false) ∧
     (k = i ∨ T w k = false) ∧ (l = i ∨ T w l = false)

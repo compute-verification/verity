@@ -23,8 +23,8 @@ def sampler (x : Message) :=
   batch.grouped 4 (fun i => 2^(power x.tail i).val) fun _ k =>
     ⟨(if x.headD false then k.val / 2 else k.val) % 4, Nat.mod_lt _ (by decide)⟩
 
--- The target is fixed before the prover supplies any private input.
-#guard Compute.groupedSufficient 4 4 target && !Compute.groupedSufficient 4 8 target
+-- The threshold is fixed before the prover supplies any private input.
+#guard Compute.checkGroupedCoverage 4 4 threshold && !Compute.checkGroupedCoverage 4 8 threshold
 
 def eligible (x : Message) := x.length == 13
 

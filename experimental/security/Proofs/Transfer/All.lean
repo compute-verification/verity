@@ -6,6 +6,7 @@ public import security.Proofs.Transfer.Dataflow
 public import security.Proofs.Transfer.Joint
 public import security.Proofs.Transfer.Columns
 public import security.Proofs.Transfer.Sampling
+public import security.Proofs.Transfer.ReadSampling
 public import security.Proofs.Transfer.Batch
 public import security.Proofs.Transfer.Offsets
 public import security.Proofs.Transfer.Choices

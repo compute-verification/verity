@@ -40,10 +40,10 @@ theorem eligible (a : Fin m → Fin n) :
     simp [hj,guard]
 
 theorem distinct (a : Fin m → Fin n) :
-    ((schedule n m).distinct [List.ofFn (Fin.val ∘ a)]).countP id = Chosen.distinct a := by
+    ((schedule n m).distinctSlotBits [List.ofFn (Fin.val ∘ a)]).countP id = Chosen.distinct a := by
   have range : List.range n = (List.finRange n).map Fin.val := by
     apply List.ext_getElem <;> simp
-  simp only [Schedule.distinct,schedule,List.flatMap_cons,List.flatMap_nil,List.append_nil,range,
+  simp only [Schedule.distinctSlotBits,schedule,List.flatMap_cons,List.flatMap_nil,List.append_nil,range,
     List.countP_map,Chosen.distinct]
   apply List.countP_congr
   intro i _
@@ -88,12 +88,12 @@ private theorem xor_cancel (u key s y : Bool) (h : y.toNat =
     both the count and the entire vector of masked answers. -/
 theorem checked {key : Bool} {x : Reads.Draw n m} {a : Fin m → Fin n} {y : Bits m}
     {ms : List Message} {bits : Message} (seen : Observed d key x a y ms)
-    (ok : verdict (scheme d) (schedule n m) (schedule n m).distinct ms = true :: bits) :
+    (ok : verdict (scheme d) (schedule n m) (schedule n m).distinctSlotBits ms = true :: bits) :
     bits.countP id = Chosen.distinct a ∧ ∀ j, y j = (x.2 j ^^ x.1 (a j)) := by
   obtain ⟨names,v,coin,ws,parsed,reads⟩ := seen
-  obtain ⟨pass,rs,got,rfl⟩ := Synchronous.checked ok
+  obtain ⟨pass,rs,got,rfl⟩ := Synchronous.verdict_spec ok
   constructor
-  · unfold checkedReads at got
+  · unfold eligibleReadsAfterCheck at got
     simp only [names,pass] at got
     cases had : (schedule n m).admissible (scheme d) <;>
       simp [had,eligible,guard,failure] at got
@@ -129,7 +129,7 @@ theorem names_unique (room : n ≤ 2^d) : Function.Injective (name (n := n) d) :
 
 private theorem credited {key : Bool} {x : Reads.Draw n m} {a : Fin m → Fin n} {y : Bits m}
     (accepted : ∃ ms bits, Observed d key x a y ms ∧
-      verdict (scheme d) (schedule n m) (schedule n m).distinct ms = true :: bits ∧
+      verdict (scheme d) (schedule n m) (schedule n m).distinctSlotBits ms = true :: bits ∧
       k ≤ bits.countP id) :
     k ≤ Chosen.distinct a ∧ ∀ j, y j = (x.2 j ^^ x.1 (a j)) := by
   obtain ⟨ms,bits,seen,ok,enough⟩ := accepted
@@ -144,7 +144,7 @@ theorem bounds {Op : Nat → Type} {eval : ∀ {p}, Op p → Bits p → Bool}
     {addr : Reads.Draw n m → Fin m → Fin n} {sent : Reads.Draw n m → Bits m}
     (pos : 0 < n) (room : n ≤ 2^d)
     (accepted : ∀ x, E x → ∃ ms bits, Observed d key x (addr x) (sent x) ms ∧
-      verdict (scheme d) (schedule n m) (schedule n m).distinct ms = true :: bits ∧
+      verdict (scheme d) (schedule n m) (schedule n m).distinctSlotBits ms = true :: bits ∧
       k ≤ bits.countP id)
     (run : Complexity.Prepared eval E Prod.fst Chosen.visible
       (Chosen.outputs (name d) addr sent) w b) :
@@ -152,7 +152,7 @@ theorem bounds {Op : Nat → Type} {eval : ∀ {p}, Op p → Bits p → Bool}
     (Reads.Majority E →
       k ≤ b ∧ (∀ a, (∀ x, E x → addr x = a) → m ≤ w)) ∧
     ((Reads.draws n m).length < hits (Reads.draws n m) E + 2^m → m ≤ w) := by
-  have fact (x) (hx : E x) : k ≤ Chosen.distinct (addr x) ∧ sent x = Chosen.receipt addr x := by
+  have fact (x) (hx : E x) : k ≤ Chosen.distinct (addr x) ∧ sent x = Chosen.receipts addr x := by
     obtain ⟨num,digests⟩ := credited (accepted x hx)
     exact ⟨num,funext digests⟩
   have credit := fun x hx => (fact x hx).1
@@ -162,7 +162,7 @@ theorem bounds {Op : Nat → Type} {eval : ∀ {p}, Op p → Bits p → Bool}
     refine ⟨save,fit.readout id (Nat.le_refl _) ?_⟩
     intro x hx
     simp only [Chosen.answers,Chosen.outputs,Complexity.joint,(fact x hx).2,Function.comp_id]
-  have digests : Complexity.Prepared eval E Prod.fst Chosen.visible (Chosen.receipt addr) w b :=
+  have digests : Complexity.Prepared eval E Prod.fst Chosen.visible (Chosen.receipts addr) w b :=
     ⟨save,fit.readout Sum.inr (Nat.le_refl _) (fun x hx => (fact x hx).2)⟩
   exact ⟨Chosen.count (names_unique room) credit joint,
     fun many => ⟨Chosen.saved (names_unique room) credit joint many,
@@ -185,7 +185,7 @@ theorem shared {Op : Nat → Type} {eval : ∀ {p}, Op p → Bits p → Bool}
     {addr : Bits 1 × Bits m → Fin m → Fin n} {sent : Bits 1 × Bits m → Bits m}
     (accepted : ∀ x, E x → ∃ ms bits,
       Observed d (x.1 0) (fun i => B i ^^ x.1 0,x.2) (addr x) (sent x) ms ∧
-      verdict (scheme d) (schedule n m) (schedule n m).distinct ms = true :: bits ∧
+      verdict (scheme d) (schedule n m) (schedule n m).distinctSlotBits ms = true :: bits ∧
       k ≤ bits.countP id)
     (live : SharedSeed.Live E addr)
     (run : Complexity.Prepared eval E Prod.fst SharedSeed.visible
@@ -196,7 +196,7 @@ theorem shared {Op : Nat → Type} {eval : ∀ {p}, Op p → Bits p → Bool}
   have fact := fun x hx => credited (accepted x hx)
   obtain ⟨save,fit⟩ := run
   have digests : Complexity.Prepared eval E Prod.fst SharedSeed.visible
-      (SharedSeed.receipt B addr) w b :=
+      (SharedSeed.receipts B addr) w b :=
     ⟨save,fit.readout Sum.inr (Nat.le_refl _) (fun x hx => funext (fact x hx).2)⟩
   exact ⟨SharedSeed.necessary live many digests (fun x hx => (fact x hx).1),
     SharedSeed.fixed live many digests⟩
@@ -220,7 +220,7 @@ theorem trial_observed (u v key s : Bool) :
 /-- The verifier credits one slot on three of four plaintext snapshots
     at either key and either challenge. In the remaining case it rejects. -/
 theorem twoSlots (u v key s : Bool) :
-    verdict (scheme 1) (schedule 2 1) (schedule 2 1).distinct (trial u v key s) =
+    verdict (scheme 1) (schedule 2 1) (schedule 2 1).distinctSlotBits (trial u v key s) =
       if u = key then [true,true,false] else
       if v = key then [true,false,true] else [false] := by
   cases u <;> cases v <;> cases key <;> cases s <;> decide

@@ -3,7 +3,7 @@ module
 public import security.Proofs.Protocols.Replacement
 public import security.Proofs.Transfer.Cover
 
-/-! From two-stage coverage to a bound on accepted harmful error sets.
+/-! From two-stage coverage to a bound on acceptance on selected error sets.
     A separate comparison handles the tolerable sets. -/
 
 @[expose] public section
@@ -12,14 +12,14 @@ namespace Verity.Transfer
 open Verity Security Classical
 
 variable {A R B W : Type} {n : B → Nat} {sampler : SPOT.SamplingDesign A R n}
-  {first : List A} {second : List R} {harmful : (B → Bool) → Prop} {ε : ErrorRate}
+  {first : List A} {second : List R} {condition : (B → Bool) → Prop} {ε : ErrorRate}
   {ws : List W} {err scale : Nat}
 
 /-- Which parents are incorrect is fixed before either draw. Incorrect
     children may depend on stage one. The exceptional event may depend on
     both draws, and is measured over the entire experiment. -/
 theorem sampled {accept : W → A × R → Prop}
-    (coverage : Coverage sampler first second harmful ε)
+    (coverage : Coverage sampler first second condition ε)
     (M : W → B → Bool) (bad : W → A → (b : B) → Fin (n b) → Prop)
     (forced : ∀ w, ∀ a ∈ first, ∀ b ∈ sampler.stageOne a,
       M w b = true → ∃ k, bad w a b k)
@@ -29,13 +29,13 @@ theorem sampled {accept : W → A × R → Prop}
     (error : scale * hits (pairs ws (pairs first second)) (fun p => exception p.1 p.2)
       ≤ err * (pairs ws (pairs first second)).length) :
     AcceptedOutside ws (pairs first second) accept (fun _ => id)
-      (fun _ w => ¬harmful (M w)) (ε.numerator*scale + err*ε.denominator)
+      (fun _ w => ¬condition (M w)) (ε.numerator*scale + err*ε.denominator)
       (ε.denominator*scale) := by
   let zs := pairs first second
-  let safe (p : W × A × R) := accept p.1 p.2 ∧ ¬exception p.1 p.2 ∧ harmful (M p.1)
+  let safe (p : W × A × R) := accept p.1 p.2 ∧ ¬exception p.1 p.2 ∧ condition (M p.1)
   have test (w : W) :
       ε.denominator * hits zs (fun z => safe (w,z)) ≤ ε.numerator * zs.length := by
-    by_cases h : harmful (M w)
+    by_cases h : condition (M w)
     · have ct : hits zs (fun z => safe (w,z)) ≤ ε.allowance zs.length :=
         Nat.le_trans (hits.mono _ (fun z ok => checked w z ok.1 ok.2.1))
           (coverage.2.2 _ h (bad w) (forced w))

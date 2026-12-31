@@ -3,9 +3,9 @@ module
 public import constructions.Spot.Instance
 
 /-! The hypotheses of `headline` hold together where a block is incorrect. At `Tree` every gate is
-    an input, so no block is ever incorrect and the theorem's bound is never read (`Tree.never_harmful`).
+    an input, so no block is ever incorrect and the theorem's bound is never read (`Tree.no_initial_error`).
     Here the same tree is over eight gates that compute the constant true, and the trace the prover
-    commits is false at gate 2: the start is harmful, the prover is accepted wherever gate 2 is not
+    commits is false at gate 2: the initial mask meets the condition, the prover is accepted wherever gate 2 is not
     drawn, 7 of 8 sequences of challenges, and the bound is 7. -/
 
 @[expose] public section
@@ -14,8 +14,8 @@ namespace Constructions.Spot.Tree
 open Verity Verity.Security Common
 
 /-- With input gates alone every block is locally correct, whatever is committed: at `Tree` the
-    conclusion's first branch, that the start is not harmful, always holds. -/
-theorem never_harmful (ref : List Bool → List (List Bool) → Entry D.Gate 1 → Option (List Bool)) :
+    conclusion's first branch, that the start falls outside the condition, always holds. -/
+theorem no_initial_error (ref : List Bool → List (List Bool) → Entry D.Gate 1 → Option (List Bool)) :
     ¬∃ c, bad table ref coins blocks (fun _ _ => false) [] [c] := fun ⟨_, wrong⟩ =>
   wrong ⟨_, fun _ _ => rfl, fun _ _ => trivial⟩
 
@@ -108,9 +108,9 @@ theorem strays_none : ∀ (rest : List (List Bool)) (h : List Bool) (u : List Bo
     | .inl ⟨e, _, d⟩ => follows e h _ u d
     | .inr ⟨_, _, s⟩ => strays_none rest _ u s
 
-/-- **The start is harmful**: the block of the first depth that holds gate 2 is incorrect at the trace the
+/-- **The initial mask meets the condition**: the block of the first depth that holds gate 2 is incorrect at the trace the
     declaration's entries fix. -/
-theorem harmful : ∃ c, bad table ref Tree.coins blocks eval [] [c] := by
+theorem initial_error : ∃ c, bad table ref Tree.coins blocks eval [] [c] := by
   refine ⟨false, fun ⟨t, reads, right⟩ => ?_⟩
   have inside : blocks.gates [false] (2 : Fin 8) := by show [false] <+: Tree.bits 2; decide
   have edge : D.boundary (blocks.gates [false]) (2 : Fin 8) := .inr ⟨inside, .inl ⟨(2 : Fin 8), rfl⟩⟩
@@ -131,7 +131,7 @@ end Constructions.Spot.Marked
 namespace Constructions.Spot
 open Verity Verity.Security Common Marked
 
-/-- **The hypotheses of `headline` hold together from a harmful start.** Three stages, coverage 1/8. The
+/-- **The hypotheses of `headline` hold together when the initial mask meets the condition.** Three stages, coverage 1/8. The
     prover commits one incorrect gate and is accepted on 7 of the 8 runs; the bound,
     n·trials + lost + twofold + β, is 7, so it is reached and is below the number of runs. -/
 theorem satisfiable :
@@ -144,7 +144,7 @@ theorem satisfiable :
       hits (joint Tree.coins [()]) (extracted.twofold Tree.design table) +
       hits (joint Tree.coins [()]) (Strays table (extracted.value Tree.design) ref Tree.coins []) = 7 ∧
     (joint Tree.coins [()]).length = 8 := by
-  refine ⟨⟨Tree.coverage, Tree.refined, tables, ported, few⟩, harmful, ?_, ?_, rfl⟩
+  refine ⟨⟨Tree.coverage, Tree.refined, tables, ported, few⟩, initial_error, ?_, ?_, rfl⟩
   · refine (hits.columns (vectors Tree.coins) [()] accepted).trans ?_
     rw [List.map_singleton, List.sum_singleton, hits.count _ (fun r => decide (r ≠ marked)) fun r => by simp [accepted]]
     decide

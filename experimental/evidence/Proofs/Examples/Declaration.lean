@@ -77,9 +77,9 @@ theorem padded_iff (d : Message) (t u : Option Message) (a c : Bits 2) (b e : Bi
 theorem uniform {H : Type} (histories : List H) (d : H → Message)
     (first : H → Nat → Prop) (failure : H → Nat × Nat → Prop)
     (requires : ∀ h p, failure h p → policy (d h) = true ∧ first h p.1)
-    (before : ∀ h, policy (d h) = true → hits (List.range 32) (first h) ≤ maxPositive (d h))
+    (before : ∀ h, policy (d h) = true → hits (List.range 32) (first h) ≤ maxUndetected (d h))
     (after : ∀ h r, first h r → again (d h) = true →
-        hits (List.range 32) (fun s => failure h (r,s)) ≤ maxPositive (d h)) :
+        hits (List.range 32) (fun s => failure h (r,s)) ≤ maxUndetected (d h)) :
     hits (histories.flatMap fun h =>
       ((List.range 32).flatMap fun r => (List.range 32).map (Prod.mk r)).map (Prod.mk h))
       (fun x => failure x.1 x.2) ≤ histories.length * 896 := by
@@ -91,7 +91,7 @@ theorem uniform {H : Type} (histories : List H) (d : H → Message)
   by_cases extra : again (d h) = true
   · refine Nat.le_trans (hits.sequential _ _ _ _ initial prior (fun r hr => after h r hr extra)) ?_
     exact of_decide_eq_true (Bool.and_eq_true_iff.mp ok).2
-  · have small : maxPositive (d h) ≤ 28 := by simpa [again,target,ErrorRate.allowance] using extra
+  · have small : maxUndetected (d h) ≤ 28 := by simpa [again,threshold,ErrorRate.allowance] using extra
     refine Nat.le_trans (hits.sequential _ _ _ _ initial prior (l := 32) ?_)
       (Nat.mul_le_mul_right 32 small)
     intro r _
@@ -156,14 +156,14 @@ private theorem cost (d : Message) (a : Nat) (adjacent : Bool) :
     List.flatMap_cons,List.flatMap_nil,List.append_nil] using! all (power d a)
 
 private theorem upper (d : Message) (adjacent : Bool) :
-    Compute.maxPositive (design adjacent d) 3 ≤ (if adjacent then 28 else 30) := by
+    Compute.maxUndetected (design adjacent d) 3 ≤ (if adjacent then 28 else 30) := by
   let counts := ((List.range 4).map (SPOT.Table.minDetections (design adjacent d)))
   have perm := List.mergeSort_perm counts (fun a b => decide (a ≤ b))
   have size : counts.mergeSort.length = 4 := perm.length_eq.trans (by simp [counts])
   have low (x) (hx : x ∈ counts.mergeSort) : (if adjacent then 2 else 1) ≤ x := by
     obtain ⟨i,_,rfl⟩ := List.mem_map.mp (perm.mem_iff.mp hx)
     exact cost d i adjacent
-  unfold Compute.maxPositive
+  unfold Compute.maxUndetected
   rw [Compute.sortedCounts_eq]
   change 32 - (counts.mergeSort.take 2).sum ≤ _
   generalize counts.mergeSort = xs at size low ⊢
@@ -176,30 +176,30 @@ private theorem upper (d : Message) (adjacent : Bool) :
 
 theorem adjacentCoverage (d : Message) :
     Coverage (design true d).design (design true d).first (design true d).second
-      ((Compute.nominations (design true d)).harmful target) target.error := by
-  apply Compute.sufficient_sound (design true d) target
-  unfold Compute.sufficient
+      (fun M => ((Compute.Batch.ofTable (design true d)).survivors M).length < threshold.minSurvivors) threshold.error := by
+  apply Compute.coverage_of_check (design true d) threshold
+  unfold Compute.checkCoverage
   rw [Bool.and_eq_true_iff,decide_eq_true_eq]
   refine ⟨?_,?_,by decide,?_,?_⟩
-  · simp [design,target,ErrorRate.valid,Nat.two_pow_pos]
+  · simp [design,threshold,ErrorRate.valid,Nat.two_pow_pos]
     exact decide_eq_true List.nodup_range
   · simp [design]
-  · simp [design,target]
-  · simpa [design,target,ErrorRate.allowance] using upper d true
+  · simp [design,threshold]
+  · simpa [design,threshold,ErrorRate.allowance] using upper d true
 
 theorem singleCoverage (d : Message) :
     Coverage (design false d).design (design false d).first (design false d).second
-      ((Compute.nominations (design false d)).harmful target)
-      ⟨maxPositive d,32⟩ := by
-  apply Compute.sufficient_sound (design false d) {target with error := ⟨maxPositive d,32⟩}
+      (fun M => ((Compute.Batch.ofTable (design false d)).survivors M).length < threshold.minSurvivors)
+      ⟨maxUndetected d,32⟩ := by
+  apply Compute.coverage_of_check (design false d) {threshold with error := ⟨maxUndetected d,32⟩}
   refine Bool.and_eq_true_iff.mpr ⟨?_,decide_eq_true ⟨?_,?_,?_,?_⟩⟩
-  · have small : maxPositive d < 32 := Nat.lt_of_le_of_lt (upper d false) (by change 30 < 32; decide)
+  · have small : maxUndetected d < 32 := Nat.lt_of_le_of_lt (upper d false) (by change 30 < 32; decide)
     simp [design,ErrorRate.valid,small,Nat.two_pow_pos]
     exact decide_eq_true List.nodup_range
   · simp [design]
-  · simp [target]
-  · simp [design,target]
-  · change maxPositive d ≤ 32 * maxPositive d / 32
+  · simp [threshold]
+  · simp [design,threshold]
+  · change maxUndetected d ≤ 32 * maxUndetected d / 32
     omega
 
 -- Four chains of length eight. The last two outputs are incorrect.

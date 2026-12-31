@@ -13,7 +13,7 @@ public import security.Proofs.Examples.Salted
    below computes precisely those bits, with no claim about serving,
    commitment, or proof costs. -/
 namespace Verity.Example.SharedWork
-open Salted PoUW Binary
+open Salted Replay Binary
 
 /-- Both periods have four products with right operand one.
     The first period's chosen product returns the original left operand. -/
@@ -160,11 +160,9 @@ theorem required_work :
 theorem two :
     ∃ r : List (source.Gate × Position),
       (source.computedGates.filter fun g => (r.lookup g).isNone).length = 0 ∧
-      ∀ w, replay source eval r (inputs source (actual w)) (value w) = actual w := by
-  obtain ⟨r,_,bound,ok⟩ := residual source eval (fun _ => True) actual value
-    (fun w _ => valid w) ([(false,0),(true,0)] : List Position)
-    (fun p => [p]) (fun _ => false) (fun w p => ¬ M (period w p.1) p.2)
-    (fun _ _ w _ => localOK w _ _) (fun p _ => supplied p trivial) distinct
+      ∀ w, Replay.run source eval r (inputs source (actual w)) (value w) = actual w := by
+  obtain ⟨r,_,bound,ok⟩ := residual_of_matches source eval (fun _ => True) actual value
+    (fun w _ => valid w) [(false,0),(true,0)] (fun p _ => supplied p trivial) distinct
   have count : source.computedGates.length = 2 := by decide
   change (source.computedGates.filter fun g => (r.lookup g).isNone).length + 2 ≤ source.computedGates.length at bound
   exact ⟨r,by omega,fun w => ok w trivial⟩

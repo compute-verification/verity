@@ -153,7 +153,7 @@ def bad (h : List C) (b : B) : Prop :=
 /-- ONE execution, no assumption. A selected incorrect block has an incorrect child, whatever the
     tables and references: Core's `refinement_iff`, once for each depth. -/
 theorem forced {d : Design C B} {stages : Nat} (refined : Refined d K stages) :
-    Forced d K.kid stages (bad table ref coins K eval) := by
+    PropagatesErrors d K.kid stages (bad table ref coins K eval) := by
   intro h c S short sel b hb isBad
   obtain ⟨cover, apart⟩ := refined h c S short sel b hb
   refine Classical.byContradiction fun none => isBad ?_
@@ -424,7 +424,7 @@ variable {d : Design C B} {K : Blocks D B} {commit : Commitment Blind width}
   {eval : ∀ {n}, Op n → Bits n → Bool} {x : Extracted Q K commit eval C}
   {table : List C → List (Entry D.Gate width)}
   {ref : List C → List (List C) → Entry D.Gate width → Option (List Bool)} {coins : List (List C)}
-  {harmful : (B → Prop) → Prop} {n : Nat}
+  {condition : (B → Prop) → Prop} {n : Nat}
 
 /-- **SPOT over a sequence of stages, for a circuit.** COUNT over the runs: every sequence of
     challenges under every trial. Any prover and any base argument: `accepted` is any event and
@@ -433,9 +433,9 @@ variable {d : Design C B} {K : Blocks D B} {commit : Commitment Blind width}
     and on which the finder `findPairBreak` returns a collision; the runs accepted with a selected block
     unexplained are at most those accepted with extraction failed, those on which the finder `findBreak`
     returns a collision, and β; and either the
-    blocks incorrect at the reference trace of the declaration's entries are not harmful, or the
+    blocks incorrect at the reference trace of the declaration's entries fall outside the condition, or the
     accepted runs are at most n for each trial and the same three terms. -/
-theorem headline (coverage : Coverage d K.kid coins harmful n) (refined : Refined d K coins.length)
+theorem headline (coverage : Coverage d K.kid coins condition n) (refined : Refined d K coins.length)
     (T : Tables d K x table coins) (ported : Ported d K x coins) (trials : List Q)
     (few : Few table (x.value d) trials ref coins) (accepted : List C × Q → Prop) :
     let β := hits (joint coins trials) (Strays table (x.value d) ref coins [])
@@ -445,7 +445,7 @@ theorem headline (coverage : Coverage d K.kid coins harmful n) (refined : Refine
         hits (twice (extend s.1.1 s.1.2 trials)) (Finder.Finds (x.findPairBreak d s.2))).sum ∧
       hits (joint coins trials) (fun u => accepted u ∧ Unexplained d K x table ref coins u.1) ≤
         lost + twofold + β ∧
-      (¬harmful (bad table ref coins K eval []) ∨
+      (¬condition (bad table ref coins K eval []) ∨
         hits (joint coins trials) accepted ≤ n * trials.length + lost + twofold + β) := by
   intro β lost twofold
   have each : ∀ u ∈ joint coins trials, accepted u → ¬x.lost d u → ¬x.twofold d table u →

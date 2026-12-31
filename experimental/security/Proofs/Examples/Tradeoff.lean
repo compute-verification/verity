@@ -226,7 +226,7 @@ theorem alternatives :
     (salts ⟶[eval, (fun _ => True), 2, 1] target) ∧
     (salts ⟶[eval, (fun _ => True), 1, 2] target) := by
   have hard := receipt.2.2
-  exact ⟨fun _ _ run => ⟨PoUW.work run hard,PoUB.traffic run hard⟩,
+  exact ⟨fun _ _ run => ⟨Accounting.work_of_import_limit run hard,Accounting.traffic_of_work_limit run hard⟩,
     attainable 0,attainable 1⟩
 
 /-- The exact joint price across all eight inputs. More than two
@@ -278,12 +278,12 @@ theorem hardware (cache : Bool) (ops space : Device → Nat) (link : Device → 
   · have need : salts ↛[eval, (fun _ => True), 2 * ops .chip, 0] target := by
       intro small
       exact Nat.not_succ_le_zero 0 (information.at_every_budget small)
-    have bound := PoUB.traffic run need (Nat.le_refl _)
+    have bound := Accounting.traffic_of_work_limit run need (Nat.le_refl _)
     omega
   · intro cap
     have need : salts ↛[eval, (fun _ => True), 0, 2] target :=
       fun small => (by decide : ¬ 3 ≤ 0 + 2) (price small)
-    have bound := PoUW.work run need (by omega)
+    have bound := Accounting.work_of_import_limit run need (by omega)
     omega
 
 end Verity.Example.SharedWork

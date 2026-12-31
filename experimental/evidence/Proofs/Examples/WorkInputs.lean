@@ -168,7 +168,7 @@ def isolate (i : Fin 4) : Store.Data := fun j =>
   bits (if j == Pearl.inputs i 0 || j == Pearl.inputs i 2 then 1 else 0)
 
 /-- The four commitments have different addresses. With these operands
-the four low bits are all one, independently of the PoUW salt. -/
+the four low bits are all one, independently of the product salt. -/
 theorem fixed : ∀ i, low data i = true := by decide +kernel
 
 theorem salt_only : ¬ DistinctOn (fun _ : Bits 8 => True) (fun _ => low data) batch.positions := by

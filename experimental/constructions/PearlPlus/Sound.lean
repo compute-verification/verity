@@ -84,7 +84,7 @@ def transcript (log : Log) : List (Party × Option Message) :=
     first reply and entire delivered prefix, even when either side stops. -/
 theorem projected_eq {X : Type} (witness : Ask "prover" X) (commit : X → Message → Option Message)
     (open_ : X → Message → Message → Option Message) (check : List Message → Bool) :
-    let g := Rounds.pouw "prover" "verifier" witness (.salt "verifier", saltBits) (.sample "verifier", sampleBits)
+    let g := Rounds.liveTicketAndOpening "prover" "verifier" witness (.salt "verifier", saltBits) (.sample "verifier", sampleBits)
       commit open_ check
     let projected := run (ticketAndOpening "prover" "verifier" witness
       (.salt "verifier", saltBits) (.sample "verifier", sampleBits) commit open_) σ check d c1 c2
@@ -96,7 +96,7 @@ theorem projected_eq {X : Type} (witness : Ask "prover" X) (commit : X → Messa
   have h := run_eq saltBits sampleBits σ check d c1 c2 witness commit open_
   rw [h.1,h.2]
   simp only [Strategy.answers, Answers.ofLog, outcome, outcomeOf, Strategy.play, interactFlow,
-    Rounds.pouw, Protocol.live, ticketAndOpening, Send.placed, Send.placedWithInput,
+    Rounds.liveTicketAndOpening, Protocol.live, ticketAndOpening, Send.placed, Send.placedWithInput,
     Verity.Dataflow.place, Verity.Dataflow.Program.filterMapAnnotations, Verity.Dataflow.Program.expand,
     Verity.Dataflow.Program.withInput, Verity.Dataflow.Program.implement,
     Verity.Dataflow.Program.mapActions, Send.prover, Send.verifier, Send.native, Send.lower, Local.issue,

@@ -1,7 +1,7 @@
 module
 
 public import constructions.Common.Words
-public import verity.protocols.accounting.compute.PoUW
+public import verity.protocols.accounting.compute.Ticket
 
 /-! Pearl+ messages, check and placed program. Only the verifier receives the declaration. -/
 

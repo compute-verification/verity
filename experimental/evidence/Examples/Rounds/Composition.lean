@@ -3,12 +3,12 @@ module
 public import verity.protocols.Verity
 public import verity.protocols.proof.Recursion
 public import verity.protocols.proof.SPOT
-public import verity.protocols.accounting.compute.PoUW
+public import verity.protocols.accounting.compute.Ticket
 public import evidence.Reference.Recursion
 meta import verity.protocols.Verity
 meta import verity.protocols.proof.Recursion
 meta import verity.protocols.proof.SPOT
-meta import verity.protocols.accounting.compute.PoUW
+meta import verity.protocols.accounting.compute.Ticket
 meta import evidence.Reference.Recursion
 
 @[expose] public section
@@ -95,7 +95,7 @@ private def prior : RoundList Data :=
 -- Supply the same private bit again for opening. An inconsistent opening
 -- changes the verdict even though both rounds ran normally.
 private def work : Protocol (Local Data) (Fin 1) Unit :=
-  pouw "P" "V" .bit (.bit,1) (.bit,1) (fun x _ => some x) (fun x _ _ => some x)
+  liveTicketAndOpening "P" "V" .bit (.bit,1) (.bit,1) (fun x _ => some x) (fun x _ _ => some x)
     (fun xs => xs[2]? == xs[4]?)
 
 #guard

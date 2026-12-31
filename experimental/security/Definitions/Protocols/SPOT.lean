@@ -59,10 +59,10 @@ def Selected (s : SPOT.SamplingDesign A R n) (w : A × R)
     all challenges with multiplicity. No executable sampler traverses
     this product. The incorrect children may depend on a but not r. -/
 def Coverage (s : SPOT.SamplingDesign A R n) (first : List A) (second : List R)
-    (harmful : (B → Bool) → Prop) (ε : ErrorRate) : Prop :=
+    (condition : (B → Bool) → Prop) (ε : ErrorRate) : Prop :=
   let pairs := first.flatMap fun a => second.map (Prod.mk a)
   ε.valid = true ∧ 0 < pairs.length ∧
-  ∀ M, harmful M →
+  ∀ M, condition M →
   ∀ bad : A → (b : B) → Fin (n b) → Prop,
     (∀ a ∈ first, ∀ b ∈ s.stageOne a, M b = true → ∃ k, bad a b k) →
     hits pairs (fun w => Selected s w (fun b k => ¬bad w.1 b k)) ≤ ε.allowance pairs.length
