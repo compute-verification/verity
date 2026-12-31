@@ -370,6 +370,10 @@ public import Proofs.Constructions.FlockTyped.DeployedOpeningSound
 public import Proofs.Constructions.FlockTyped.DeployedErrors
 public import Proofs.Constructions.FlockTyped.PadError
 public import Proofs.Constructions.FlockTyped.MaskedSuffixError
+public import Proofs.Constructions.FlockTyped.MaskedQueryError
+public import Proofs.Constructions.FlockTyped.MaskedEarlyError
+public import Proofs.Constructions.FlockTyped.MaskedError
+public import Proofs.Constructions.FlockTyped.RecordedProbability
 public import Proofs.Constructions.FlockTyped.DeployedKnowledgeSound
 public import Proofs.Constructions.FlockTyped.DeployedEndpoint
 public import Proofs.Constructions.FlockTyped.StatementOut
@@ -648,6 +652,10 @@ named counts not all proved. A line is a group of files, what it proves, and its
   `Deployed.opening_sound_deployed`, `Deployed.conversation_sound_exhaustive_deployed`).
 * `PadError` bounds the inner equations by 2^-114 per repetition (`sessionPadCost_le`).
 * `MaskedSuffixError` bounds the levels after level zero by 2^-98 (`masked_suffix_error`).
+* `MaskedQueryError` uses the padded radius at level zero (`masked_handover_error`).
+* `MaskedEarlyError` bounds the initial batch, front checks and link (`masked_early_error`).
+* `MaskedError` combines the algebraic contributions for either repetition (`masked_algebra_error`).
+* `RecordedProbability` separates algebraic error from missing and conflicting openings (`recordedWithin.probability`).
 * `DeployedErrors`: the deployed errors at most 2^-200 of the tuples, from each block's share
   (`Deployed.errors_small_of`, `Deployed.errors_small`).
 * `DeployedLevels`: the deployed levels good as the model's, the deployed radius within the model's and the lists

@@ -299,9 +299,9 @@ of distinct field challenges and a bounds the number of matches of a
 far word. The count uses `everyInner` from completeness. The final
 openings can depend on every challenge.
 
-The full knowledge proof still needs to average over the live session
-and reruns, account for the collision finders and instantiate the code
-parameters.
+[The knowledge bound](#knowledge-error-on-recorded-messages) averages
+over live sessions and reruns with the deployed code parameters.
+It counts each collision experiment separately.
 
 [Blinding at level zero](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenSound.lean)
 adds two random multiples of committed words. With the pads fixed, the
@@ -319,8 +319,8 @@ sends no message after the last lane challenge. It still computes
 exactly the ordinary final lane claim. For one fixed candidate front
 and two fixed masking words, the chance that an incorrect starting sum
 becomes correct after n lanes and blinding is at most (2n + 1)/Q.
-This counts the uniform lane and blinding challenges. It does not yet
-bound the number of candidates or the effect of the subsequent queries.
+The [first batch estimate](../../../security/Proofs/Constructions/FlockTyped/MaskedEarlyError.lean)
+accounts for the list of candidates. Subsequent queries are counted separately.
 
 [The query count](../../../security/Proofs/Constructions/FlockTyped/OpeningQueryCount.lean)
 depends only on a row width and a value fixed at each position before
@@ -411,8 +411,7 @@ the form Y₀(z₀) and Y₁(z₀, β₀, z₁), where β₀ is the first batch.
 `hidden_level_order` uses these same functions for the claim actually
 computed by the verifier across all continuations. This uses the
 prescribed point length, since a missing coordinate would
-read the fallback batch. Relating the fixed rows to authenticated
-openings and counting over complete sessions remain necessary.
+read the fallback batch.
 
 [Row order and width](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenRows.lean)
 follow from the masked verifier's own path checks and agreement with
@@ -711,6 +710,12 @@ $$
   + \Pr[\text{root row collision found}].
 $$
 
+For $25 \le m \le 35$ and at most 1,024 regions, Lean proves
+[$(A+B)/N \le 2^{-96}$](../../../security/Proofs/Constructions/FlockTyped/MaskedError.lean).
+The [probability theorem](../../../security/Proofs/Constructions/FlockTyped/RecordedProbability.lean)
+adds the costs of missing openings and collisions to this algebraic error.
+The estimate applies to either repetition. Squaring it would require a separate argument.
+
 * $P$ bounds passing sessions with [missing or conflicting pad openings](../../../security/Proofs/Constructions/FlockTyped/PadRecovery.lean).
   For $M$ column positions, choose any positive numbers $u,v$ of
   comparison runs. The bound is
@@ -733,7 +738,10 @@ $$
 * $A$ is the sum of the [blinded fold bound](../../../security/Proofs/Constructions/FlockTyped/MaskedSuffixCount.lean)
   and [initial padding, front and link bounds](../../../security/Proofs/Constructions/FlockTyped/MaskedCosts.lean).
   For $25 \le m \le 35$, [the levels after level zero](../../../security/Proofs/Constructions/FlockTyped/MaskedSuffixError.lean)
-  contribute at most $2^{-98}$ to $A/N$. This leaves the first level and the initial checks to bound.
+  contribute at most $2^{-98}$ to $A/N$. Including [level zero](../../../security/Proofs/Constructions/FlockTyped/MaskedQueryError.lean)
+  brings this to at most $2^{-97}$. With at most 1,024 regions,
+  [the initial checks](../../../security/Proofs/Constructions/FlockTyped/MaskedEarlyError.lean)
+  contribute at most another $2^{-103}$.
 * The first level has $2^{d_0}$ row positions. For the later levels,
   choose any positive number $n_i$ of comparison runs per cap $i$
   across both repetitions. Each comparison keeps the challenges through
@@ -761,8 +769,8 @@ keeps the recovered word fixed for each root. [Averaging](../../../security/Proo
 then charges the shared root once. Neither step assumes independence
 between repetitions. The theorem requires a well-shaped default reply,
 used to complete partial histories in the proof. A numerical security
-claim still needs bounds on collision probabilities,
-choices of rerun counts, and an evaluation of $A$. The list search has no efficiency guarantee.
+claim still needs bounds on collision probabilities
+and choices of rerun counts. The list search has no efficiency guarantee.
 
 ### The final equation
 
@@ -777,8 +785,8 @@ last word actually sent. There is no probability loss at this step.
 [The masked instance](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenLast.lean)
 uses the masked query counts, including the different first level.
 It requires neither an honest prover nor an assumption about the hash.
-The remaining probabilistic argument must still connect the recovered
-first-level claim through the intervening levels to this equation.
+[The suffix count](../../../security/Proofs/Constructions/FlockTyped/MaskedSuffixCount.lean)
+connects the blinded first-level claim through the intervening levels to this equation.
 
 [The final query test](../../../security/Proofs/Constructions/FlockTyped/OpeningTerminal.lean)
 uses a fixed claim, weight, lane challenges, recovered word and final

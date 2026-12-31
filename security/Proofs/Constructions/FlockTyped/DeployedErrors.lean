@@ -386,63 +386,46 @@ theorem queryUp_check : ∀ m < 36, 22 ≤ m → ∀ l < 7, l ≤ lastIndex m �
 theorem alpha_check : ∀ m < 36, ∀ l < 7, Nat.log2 ((levelOf m l).queries - 1) + 1 ≤ 9 := by
   decide +kernel
 
-/-- The positions the deployed radius leaves out, against the model's `√ρ + η`. -/
-theorem outside_radAt (S : Constraints) (l : Nat) :
-    (((2 ^ (levelOf S.m l).d - (radAt S l + 1) : ℕ)) : ℝ) ≤
-      (2 : ℝ) ^ (levelOf S.m l).d * (Real.sqrt (modelLevel (levelOf S.m l)).rate + FlockSoundness.Accounting.eta) := by
-  have hfl := Nat.lt_floor_add_one ((2 : ℝ) ^ (levelOf S.m l).d * (modelLevel (levelOf S.m l)).radius)
-  have hrad : (radAt S l : ℝ) = (⌊(2 : ℝ) ^ (levelOf S.m l).d * (modelLevel (levelOf S.m l)).radius⌋₊ : ℝ) := rfl
-  unfold FlockSoundness.Accounting.Level.radius at hfl hrad
-  have hs := Real.sqrt_nonneg (modelLevel (levelOf S.m l)).rate
-  have he : (0 : ℝ) ≤ FlockSoundness.Accounting.eta := by unfold FlockSoundness.Accounting.eta; norm_num
-  by_cases h : radAt S l + 1 ≤ 2 ^ (levelOf S.m l).d
-  · rw [Nat.cast_sub h]
+theorem outside_radius (d : ℕ) (r : ℝ) (pos : 0 ≤ r) :
+    ((2 ^ d - (⌊(2 : ℝ) ^ d * (1 - r - FlockSoundness.Accounting.eta)⌋₊ + 1) : ℕ) : ℝ) ≤
+      2 ^ d * (r + FlockSoundness.Accounting.eta) := by
+  have he : 0 ≤ FlockSoundness.Accounting.eta := by unfold FlockSoundness.Accounting.eta; norm_num
+  have h := Nat.lt_floor_add_one ((2 : ℝ) ^ d * (1 - r - FlockSoundness.Accounting.eta))
+  by_cases le : ⌊(2 : ℝ) ^ d * (1 - r - FlockSoundness.Accounting.eta)⌋₊ + 1 ≤ 2 ^ d
+  · rw [Nat.cast_sub le]
     push_cast
-    rw [hrad]
     nlinarith
   · rw [Nat.sub_eq_zero_of_le (by omega)]
     push_cast
     positivity
 
-/-- **queries**: level l's queries' count against their draws, at L ≤ 12800 tables listed. -/
-theorem queries_share_at (S : Constraints) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35) (l : Nat) (hl : l ≤ lastIndex S.m)
-    (Lt : Nat) (hLt : Lt ≤ 12800) :
-    queriesBound S (radAt S) (2 ^ 128) Lt l * 2 ^ 103 ≤ (2 ^ 128) ^ (slotCount S l + alphaCount S l + 1) := by
-  have hl7 : l < 7 := by have := lastIndex_le S.m; omega
-  have ok := (levels_good S.m h1 h2 l hl).1
-  have check := queryUp_check S.m (by omega) h1 l hl7 hl
-  have hq := FlockSoundness.Accounting.queryError_le _ ok.2.1
-  have hK9 : alphaCount S l ≤ 9 := alpha_check S.m (by omega) l hl7
-  have hx := outside_radAt S l
-  obtain ⟨K, hK⟩ : ∃ K, alphaCount S l = K + 1 := ⟨_, rfl⟩
-  rw [hK] at hK9 ⊢
-  unfold queriesBound
-  rw [hK, slotCount_eq]
-  set Q := (levelOf S.m l).queries
-  set d := (levelOf S.m l).d
-  set x := 2 ^ d - (radAt S l + 1)
-  set u := (FlockSoundness.Accounting.queryUp (modelLevel (levelOf S.m l)) : ℝ)
+/-- The positions the deployed radius leaves out, against the model's `√ρ + η`. -/
+theorem outside_radAt (S : Constraints) (l : Nat) :
+    (((2 ^ (levelOf S.m l).d - (radAt S l + 1) : ℕ)) : ℝ) ≤
+      (2 : ℝ) ^ (levelOf S.m l).d * (Real.sqrt (modelLevel (levelOf S.m l)).rate + FlockSoundness.Accounting.eta) := by
+  exact outside_radius _ _ (Real.sqrt_nonneg _)
+
+/-- The query calculation depends on the fraction of positions outside the
+decoding radius. Both the ordinary and padded schedules use this estimate. -/
+theorem query_share (d Q K x Lt : ℕ) (r u : ℝ)
+    (hx : (x : ℝ) ≤ 2 ^ d * r) (hq : r ^ Q ≤ u)
+    (hu : u * 2 ^ 103 * 2048 ≤ 2047)
+    (hLt : Lt ≤ 12800) (hK9 : K + 1 ≤ 9) :
+    let N : ℕ := 2 ^ 128
+    (((N * x) ^ Q / (2 ^ d) ^ Q * N ^ (K + 1) +
+        N ^ Q * ((K + 1) * N ^ (K + 1 - 1))) * N +
+      (1 + Lt) * N ^ (Q + (K + 1))) * 2 ^ 103 ≤ N ^ (Q + (K + 1) + 1) := by
+  dsimp only
   have hd : (0 : ℝ) < 2 ^ d := by positivity
   have hT : ((((2 ^ 128 * x) ^ Q / (2 ^ d) ^ Q : ℕ)) : ℝ) ≤ ((2 : ℝ) ^ 128) ^ Q * u := by
     calc ((((2 ^ 128 * x) ^ Q / (2 ^ d) ^ Q : ℕ)) : ℝ) ≤ (((2 ^ 128 * x) ^ Q : ℕ) : ℝ) / (((2 ^ d) ^ Q : ℕ) : ℝ) :=
           Nat.cast_div_le
       _ = ((2 : ℝ) ^ 128) ^ Q * ((x : ℝ) / 2 ^ d) ^ Q := by push_cast; rw [div_pow, mul_pow]; ring
-      _ ≤ ((2 : ℝ) ^ 128) ^ Q * (Real.sqrt (modelLevel (levelOf S.m l)).rate +
-          FlockSoundness.Accounting.eta) ^ Q := by
+      _ ≤ ((2 : ℝ) ^ 128) ^ Q * r ^ Q := by
         gcongr
         rw [div_le_iff₀ hd]; linarith
       _ ≤ ((2 : ℝ) ^ 128) ^ Q * u := by
         gcongr
-        exact hq
-  have hu : u * 2 ^ 103 * 2048 ≤ 2047 := by
-    have h := (Rat.cast_le (K := ℝ)).mpr check
-    push_cast at h
-    exact h
-  have hu0 : 0 ≤ u := by
-    have := FlockSoundness.Accounting.queryError_le _ ok.2.1
-    refine le_trans ?_ this
-    unfold FlockSoundness.Accounting.Level.queryError FlockSoundness.Accounting.eta
-    positivity
   have hLr : (Lt : ℝ) ≤ 12800 := by exact_mod_cast hLt
   have hKr : (K : ℝ) ≤ 8 := by exact_mod_cast (by omega : K ≤ 8)
   set T : ℝ := (((2 ^ 128 * x) ^ Q / (2 ^ d) ^ Q : ℕ) : ℝ) with hTdef
@@ -462,6 +445,30 @@ theorem queries_share_at (S : Constraints) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35) (
     _ = (N ^ Q * N ^ K * N) * ((u * N + (K + 1) + (1 + Lt)) * 2 ^ 103) := by ring
     _ ≤ (N ^ Q * N ^ K * N) * N := by gcongr
     _ = N ^ (Q + (K + 1) + 1) := by ring
+
+/-- **queries**: level l's queries' count against their draws, at L ≤ 12800 tables listed. -/
+theorem queries_share_at (S : Constraints) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35) (l : Nat) (hl : l ≤ lastIndex S.m)
+    (Lt : Nat) (hLt : Lt ≤ 12800) :
+    queriesBound S (radAt S) (2 ^ 128) Lt l * 2 ^ 103 ≤ (2 ^ 128) ^ (slotCount S l + alphaCount S l + 1) := by
+  have hl7 : l < 7 := by have := lastIndex_le S.m; omega
+  have ok := (levels_good S.m h1 h2 l hl).1
+  have check := queryUp_check S.m (by omega) h1 l hl7 hl
+  have hq := FlockSoundness.Accounting.queryError_le _ ok.2.1
+  have hK9 : alphaCount S l ≤ 9 := alpha_check S.m (by omega) l hl7
+  have hx := outside_radAt S l
+  obtain ⟨K, hK⟩ : ∃ K, alphaCount S l = K + 1 := ⟨_, rfl⟩
+  rw [hK] at hK9 ⊢
+  unfold queriesBound
+  rw [hK, slotCount_eq]
+  set Q := (levelOf S.m l).queries
+  set d := (levelOf S.m l).d
+  set x := 2 ^ d - (radAt S l + 1)
+  set u := (FlockSoundness.Accounting.queryUp (modelLevel (levelOf S.m l)) : ℝ)
+  have hu : u * 2 ^ 103 * 2048 ≤ 2047 := by
+    have h := (Rat.cast_le (K := ℝ)).mpr check
+    push_cast at h
+    exact h
+  exact query_share d Q K x Lt _ u hx hq hu hLt hK9
 
 /-! ## The deployed errors are small -/
 
