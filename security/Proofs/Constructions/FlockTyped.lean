@@ -243,6 +243,9 @@ public import Proofs.Constructions.FlockTyped.OpeningQueryBlock
 public import Proofs.Constructions.FlockTyped.OpeningQueryWeight
 public import Proofs.Constructions.FlockTyped.OpeningQueryCount
 public import Proofs.Constructions.FlockTyped.OpeningHiddenQueries
+public import Proofs.Constructions.FlockTyped.OpeningHiddenBatch
+public import Proofs.Constructions.FlockTyped.OpeningSamplePrefix
+public import Proofs.Constructions.FlockTyped.OpeningHiddenStep
 public import Proofs.Constructions.FlockTyped.OpeningHiddenDecode
 public import Proofs.Constructions.FlockTyped.OpeningHiddenMisses
 public import Proofs.Constructions.FlockTyped.OpeningHiddenCandidate
@@ -425,6 +428,8 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `OpeningHiddenMisses`: size of the candidate list and the count of both fold exceptions.
 * `OpeningHiddenCandidate`, `OpeningHiddenBound`: count false claims across the entire list (`hidden_fold_bound`).
 * `OpeningHiddenSample`, `OpeningHiddenStart`: include the first batching challenge (`hidden_start_bound`).
+* `OpeningSamplePrefix`: two samples isolate at most one candidate on the claim (`sample_prefix`).
+* `OpeningHiddenBatch`, `OpeningHiddenStep`: the masked first level after blinding (`hidden_samples_queries`).
 * `Counts/Strata`, `Counts/Fibers`, `OpeningQueryBlock`, `OpeningQueryWeight`, `OpeningQueries`: the queries' count at a
   level, at fixed coins before them (`queries_block`, `hits_far`, `next_claim`, `queries_prefix`, `hits_strata_miss`,
   `hits_fiber`).

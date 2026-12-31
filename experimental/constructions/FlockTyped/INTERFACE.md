@@ -332,3 +332,28 @@ unmasked value before batching. For each candidate that fails the original
 claim, equality after batching is an affine equation with nonzero constant
 term, so at most one challenge works. The same estimate holds for every
 point. Combining this with later levels and session extraction remains open.
+
+### From the blinded claim to the next level
+
+Fix a list of candidate tables before drawing the two sample points.
+Assume every listed table on the blinded claim disagrees with the
+corrected rows at more positions than the decoding radius allows.
+
+1. [Two samples](../../../security/Proofs/Constructions/FlockTyped/OpeningSamplePrefix.lean)
+   give two facts outside the sampling error. A listed table on the new
+   claim was already on the old claim. Any two such tables agree on
+   every entry read by the verifier. The prover may choose the second
+   answer after seeing the first batching challenge.
+2. [The verifier](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenBatch.lean)
+   adds the blind contribution before those samples and the ordinary
+   row contribution afterwards. Moving the first addition past the
+   samples combines the contributions under one query challenge.
+3. [The query count](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenBatch.lean)
+   charges the unique remaining table for escaping the row tests.
+   Each other table can match at most one batching challenge.
+
+[The combined bound](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenStep.lean)
+counts both stages on the product of the actual draw lists. It assumes
+fixed rows and a fixed list. Applying it to a live session still requires
+relating those rows to authenticated openings and deriving the two
+answer functions from the session order.
