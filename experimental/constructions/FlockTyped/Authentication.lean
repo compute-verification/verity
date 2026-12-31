@@ -1,6 +1,7 @@
 module
 
 public import constructions.FlockTyped.OpeningProver
+public import constructions.Common.Consistency
 
 /-! The Flock wire layout adds widths and separates the three columns of
 a Merkle answer. Neither change affects authentication. -/
@@ -68,5 +69,43 @@ theorem pathsAt_publish [Inhabited D] (rows : List (List Word)) (salts : List (L
     List.getElem?_eq_getElem (show i < rows.length by omega),
     List.getElem?_eq_getElem (show i < salts.length by omega),Option.getD_some]
   exact ⟨hw _ (List.getElem_mem _), hs _ (List.getElem_mem _)⟩
+
+theorem pathsAt_width (cap : List D) (o : Queried D)
+    (pass : pathsAt node leaf saltBits width lv cap pos o = true) :
+    o.rows.all (·.length == width) = true := by
+  simp only [pathsAt,Bool.and_eq_true,beq_iff_eq,List.all_eq_true] at pass
+  obtain ⟨⟨⟨⟨_,hr⟩,hs⟩,hp⟩,all⟩ := pass
+  rw [List.all_eq_true]
+  intro row mem
+  obtain ⟨i,hi,rfl⟩ := List.getElem_of_mem mem
+  have h := List.getElem_mem (l := pos.zip (o.rows.zip (o.salts.zip o.paths))) (n := i) (by simp; omega)
+  have ok := all _ h
+  simp only [List.getElem_zip,opens,Bool.and_eq_true] at ok
+  exact ok.1.1.1
+
+/-- A fixed cap and history admit one ideal table exactly when the
+successful responses still possible from that history agree on each
+address. The verifier may request the same address multiple times. -/
+theorem paths_table_iff (cap : List D) (possible : List Nat → Queried D → Prop)
+    (valid : ∀ ⦃is o⦄, possible is o → ∀ i ∈ is, i < 2^lv.d) :
+    Oracle.Consistent (fun is xs => ∃ o, possible is o ∧
+      pathsAt node leaf saltBits width lv cap is o = true ∧ o.rows = xs) ↔
+    ∃ t : List (List Word), t.length = 2^lv.d ∧
+      ∀ ⦃is o⦄, possible is o → pathsAt node leaf saltBits width lv cap is o = true →
+        Oracle.query lv.d t is = some o.rows := by
+  let batches := fun is xs => ∃ o, possible is o ∧
+    pathsAt node leaf saltBits width lv cap is o = true ∧ o.rows = xs
+  have shape : ∀ ⦃is xs⦄, batches is xs → xs.length = is.length ∧ ∀ i ∈ is, i < 2^lv.d := by
+    rintro is xs ⟨o,h,pass,rfl⟩
+    simp only [pathsAt,Bool.and_eq_true,beq_iff_eq] at pass
+    exact ⟨pass.1.1.1.2,valid h⟩
+  rw [Oracle.consistent_iff lv.d batches shape]
+  constructor
+  · rintro ⟨t,n,h⟩
+    exact ⟨t,n,fun _ o p a => h ⟨o,p,a,rfl⟩⟩
+  · rintro ⟨t,n,h⟩
+    refine ⟨t,n,?_⟩
+    rintro is xs ⟨o,p,a,rfl⟩
+    exact h p a
 
 end Constructions.FlockTyped

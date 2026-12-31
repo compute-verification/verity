@@ -6,6 +6,7 @@ public import constructions.FlockTyped.ZerocheckResult
 public import constructions.FlockTyped.RingSwitchChecked
 public import constructions.FlockTyped.Compile
 public import constructions.FlockTyped.Authentication
+public import constructions.FlockTyped.Read
 public import constructions.FlockTyped.OpeningProgram
 public import constructions.FlockTyped.EncodingProgram
 public import constructions.FlockTyped.Masked

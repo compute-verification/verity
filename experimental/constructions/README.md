@@ -308,6 +308,43 @@ digests of any number of words.
 compare individual steps to the deployed code. Agreement of complete hashes
 and the HM96 row encoding is tested on examples.
 
+### When can we replace a commitment by a table?
+
+Fix the history when the prover sends the cap. Include its state and
+everything that has happened so far. Consider **all** continuations still
+possible, including different future challenges. Collect the requests and
+rows from every batch that passes the opening check.
+
+**One table explains all these reads if and only if every occurrence of
+the same address has the same row.** This includes repeated addresses
+within a batch. The proof picks the unique observed value at each address
+and fills unobserved addresses arbitrarily. Conversely, a table has only
+one value at each address. No assumption about how queries are sampled
+enters the argument.
+
+Checking one transcript at a time would be too weak. Suppose either of
+two challenges asks for row 7. The prover could return one row after
+the first challenge and a different row after the second. Each run alone
+would fit a table. No single table could have been fixed beforehand.
+
+| What Lean proves | Where |
+| --- | --- |
+| The exact condition for arbitrary batches with correct lengths and in-range addresses | [`Oracle.consistent_iff`](Common/Consistency.lean) |
+| The same condition for arbitrary possible Merkle responses under one cap | [`Merkle.table_iff`](Common/Consistency.lean) |
+| The condition for Flock’s actual path check, including its row and salt widths | [`paths_table_iff`](FlockTyped/Authentication.lean) |
+| Correct rows of the right width at every requested level give the same complete read | [`IOP.read_of_queries`](FlockTyped/Read.lean) |
+| If the serialized verifier accepts and the tables give those reads, the IOP accepts with the same challenges and algebraic messages | [`IOP.accepts_of_replay`](FlockTyped/Read.lean) |
+
+The last implication holds for arbitrary prover messages on the standard
+schedule. It requires a single initial table shared by both repetitions.
+The theorem takes the read equalities as premises. To transfer a soundness
+bound one must also show that the chosen tables can be fixed at the times
+of the respective commitments, except for an explicitly bounded event.
+The existence proof gives no efficient extractor. Computational binding
+alone does not assert consistency over all possible continuations of an
+unbounded prover. Failed openings yield no rows. This argument transfers
+acceptance and makes no claim about the privacy of failures.
+
 ### Flock with serialized sumchecks
 
 [Plain.flock_eq](FlockTyped/PlainSession.lean) proves that replay returns the same decision as

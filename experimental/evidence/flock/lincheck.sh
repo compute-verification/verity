@@ -11,7 +11,7 @@ proofs=(Proofs/Constructions/Sha512 Proofs/Constructions/FlockTyped/{LincheckPro
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 lake build +constructions.FlockTyped.{ZerocheckResult,RingSwitchChecked} \
-  +constructions.FlockTyped.{Compile,Authentication,OpeningProgram,EncodingProgram,Example.Toy} +constructions.FlockTyped.LincheckChecked +verity.circuits.Traversal \
+  +constructions.FlockTyped.{Compile,Authentication,Read,OpeningProgram,EncodingProgram,Example.Toy} +constructions.FlockTyped.LincheckChecked +verity.circuits.Traversal \
   +constructions.Common.{Commit,MerkleCorrect,Hm96} +verity.runtime.Circuit +security.Proofs.Structured +security.Proofs.Rendezvous
 (cd "$base" && lake build +Base.Hash | tail -1)
 export LEAN_PATH="$work:$PWD/.lake/build/lib/lean:$base/.lake/build/lib/lean"
@@ -20,10 +20,10 @@ for proof in "${proofs[@]}"; do
   (cd ../security && lean -j1 -DwarningAsError=true -Dbackward.proofsInPublic=true \
     -o "$work/$proof.olean" "$proof.lean")
 done
-./audit.sh verity.runtime.Circuit constructions.Common.{Merkle,Commit,Oracle,MerkleQueries,MerkleLookup,MerkleCorrect,MerkleProgram,Word64,Hm96,Sha512} constructions.FlockTyped.{Values,OpeningPaths,Opening,OpeningProver,Session,OpeningVerifier,OpeningProgram,EncodingProgram} \
+./audit.sh verity.runtime.Circuit constructions.Common.{Merkle,Commit,Oracle,Consistency,MerkleQueries,MerkleLookup,MerkleCorrect,MerkleProgram,Word64,Hm96,Sha512} constructions.FlockTyped.{Values,OpeningPaths,Opening,OpeningProver,Session,OpeningVerifier,OpeningProgram,EncodingProgram} \
   constructions.FlockTyped.{Arithmetic,LincheckProgram,LincheckCircuitLaw,LincheckRound,LincheckRounds,LincheckResult} \
   constructions.FlockTyped.{LincheckProduct,LincheckSession,LincheckMatrix,LincheckWitness,LincheckSkip,LincheckChecked} \
-  constructions.FlockTyped.{ZerocheckProgram,ZerocheckVerifier,PlainVerifier,PlainFront,PlainSession,IOP,Compile,Authentication} \
+  constructions.FlockTyped.{ZerocheckProgram,ZerocheckVerifier,PlainVerifier,PlainFront,PlainSession,IOP,Compile,Authentication,Read} \
   constructions.FlockTyped.{ZerocheckSession,ZerocheckRounds,ZerocheckRows,ZerocheckChecked,ZerocheckResult,RingSwitchProgram,RingSwitchChecked} \
   "${proofs[@]//\//.}"
 if [[ "${1:-}" == --proofs-only ]]; then exit 0; fi
