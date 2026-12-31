@@ -14,6 +14,11 @@ def main : IO Unit := do
   let some check := load (Merkle.checkProgram (Hm96.leaf Hm96.parameters 4) FlockTest.Hash.node
     (Word64.equal 8) 0 k) | throw (.userError "cannot reload the pad verifier")
   let p := Example.pads (padCount S) 1536 4000
+  let some scalar := load (Hm96.shortLeaf Hm96.parameters) | throw (.userError "cannot reload the scalar verifier")
+  let tau := Example.coin 4000 0
+  let x := Flock.Zk.TAU_TAG ++ tau.toBytes
+  let out ← traced scalar (Sum.elim (Hm96.big (Flock.Sha512.padOnto x x.size)) (Hm96.big (saltOf p.tauSalt)))
+  unless unpack out == hmTau (packing.bit tau) p.tauSalt do throw (.userError "wrong scalar commitment")
   let (cap,answer) := IOP.compilePads hmNode hmLeaf packing innerPoint {p with h := closePads S p.h}
   let [root] := cap | throw (.userError "expected one pads root")
   let last := 2^k - 1

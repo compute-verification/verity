@@ -529,4 +529,14 @@ theorem words_injective {n : Nat} (x y : ByteArray) (hx : x.size = 8*n) (hy : y.
     exact h
   cases x; cases y; cases eq; rfl
 
+theorem short_hash (x : ByteArray) (h : x.size < 112) :
+    Flock.Sha512.digestOf (array (run (compress keys)
+      (Sum.elim initial (wordsAt (Flock.Sha512.padOnto x x.size) 0)))) = Flock.Sha512.hash x := by
+  have len : (Flock.Sha512.padOnto x x.size).size = 128 := by
+    rw [Flock.Sha512.padOnto_eq,Flock.Sha512.size_foldl_push,Flock.Sha512.size_foldl_push (fun _ => 0),
+      ByteArray.size_push,List.length_range',List.length_range']
+    omega
+  rw [Flock.Sha512.hash_eq_blocks,len,compress_state]
+  rfl
+
 end Constructions.Common.Sha512

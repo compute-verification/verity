@@ -116,10 +116,9 @@ theorem data_words (x y : ByteArray) (hx : x.size = 64) (h : leafPrefix.size = 1
   rw [record_append Block _ _ _ h,record_append Digest Digest x y hx] at e
   exact e
 
-/-- The HM96 leaf program agrees with the deployed hash for every whole-word
-row and every 192-byte salt. -/
-theorem leaf_words (n : Nat) (x s : ByteArray) (hx : x.size = 8*n) (hs : s.size = 192) :
-    run (leaf parameters n) (Sum.elim (big x) (big s)) =
+theorem leafWith_words {n : Nat} (first : Code (axis n) Digest) (row : Fin n → UInt64)
+    (x s : ByteArray) (hx : run first row = big (n := 8) (Flock.Sha512.hash x)) (hs : s.size = 192) :
+    run (leafWith parameters first) (Sum.elim row (big s)) =
       big (n := 8) (Flock.Hm96.Default512.leaf (Flock.Sha512.hash x) s) := by
   have salt := size_saltPrefix
   have tag : leafPrefix.size = 128 := by
@@ -128,14 +127,34 @@ theorem leaf_words (n : Nat) (x s : ByteArray) (hx : x.size = 8*n) (hs : s.size 
       show (Flock.Sha512.hash Flock.Hm96.Default512.key).size = 64 from Array.size_ofFn,
       show Flock.Hm96.sha512.leafTag.size = 27 by decide +kernel]
     rfl
-  rw [leaf_run]
+  rw [leafWith_run]
   dsimp only
   let b := xorBytes (Flock.Sha512.hash x) (Flock.Hm96.Default512.mask s)
   let c := Flock.Sha512.hash (saltPrefix ++ s)
   have hb : b.size = 64 := by simp [b,xorBytes,ByteArray.size]
   have hc : c.size = 64 := by exact Array.size_ofFn
-  rw [hash_words n x hx,mask_words,xor_words,tag_words s salt,hash_words 40 _ (by simp [salt,hs]),
+  rw [hx,mask_words,xor_words,tag_words s salt,hash_words 40 _ (by simp [salt,hs]),
     data_words b c hb tag,hash_words 32 _ (by simp [tag,hb,hc])]
+  rfl
+
+/-- The HM96 leaf program agrees with the deployed hash for every whole-word
+row and every 192-byte salt. -/
+theorem leaf_words (n : Nat) (x s : ByteArray) (hx : x.size = 8*n) (hs : s.size = 192) :
+    run (leaf parameters n) (Sum.elim (big x) (big s)) =
+      big (n := 8) (Flock.Hm96.Default512.leaf (Flock.Sha512.hash x) s) := by
+  exact leafWith_words _ _ x s (hash_words n x hx) hs
+
+theorem shortLeaf_words (x s : ByteArray) (hx : x.size < 112) (hs : s.size = 192) :
+    run (shortLeaf parameters) (Sum.elim (wordsAt (Flock.Sha512.padOnto x x.size) 0) (big s)) =
+      big (n := 8) (Flock.Hm96.Default512.leaf (Flock.Sha512.hash x) s) := by
+  unfold shortLeaf
+  apply leafWith_words _ _ x s _ hs
+  funext i
+  unfold big
+  rw [← short_hash x hx,digest_word]
+  simp only [run,Program.run_let,Program.run_ret,Program.inputs_pair,Program.inputs_id,Program.inputs_left,
+    Program.inputs_right,Sum.elim_inl,Sum.elim_inr]
+  simp only [← run.eq_def,constants_eq]
   rfl
 
 end Constructions.Common.Hm96

@@ -7,6 +7,7 @@ public import constructions.FlockTyped.Authentication
 public import Proofs.Constructions.FlockTyped.SessionTablesLaw
 public import Proofs.Constructions.FlockTyped.MessageCodecs
 public import Proofs.Constructions.FlockTyped.MaskedParameters
+import all Init.Data.String.Defs
 
 /-! Instantiate the path verifier on exactly the digests the message reader returns. -/
 @[expose] public section
@@ -59,17 +60,49 @@ theorem pathProgram_agrees : CheckPath.Agrees sizedNode sizedLeaf 1536 pathProgr
 
 open Verity Verity.Security
 
+/-- The scalar commitment hashes a short tagged string. Its framing
+prepares a single SHA block. A bad salt length already fails before
+this function is called, so retain the specification there. -/
+def tauProgram (t : Word) (salt : List Bool) : ByteDigest 64 :=
+  if salt.length = 1536 then
+    let x := Flock.Zk.TAU_TAG ++ (packing.pack t).toBytes
+    let block := Sha512.wordsAt (Flock.Sha512.padOnto x x.size) 0
+    let words := run (Hm96.shortLeaf Hm96.parameters) (Sum.elim block (Hm96.big (saltOf salt)))
+    ⟨Flock.Sha512.digestOf (Sha512.array words), Array.size_ofFn⟩
+  else sizedTau t salt
+
+@[csimp] theorem tauProgram_eq : tauProgram = sizedTau := by
+  funext t salt
+  unfold tauProgram
+  split
+  · rename_i h
+    let x := Flock.Zk.TAU_TAG ++ (packing.pack t).toBytes
+    have hx : x.size < 112 := by
+      unfold x
+      rw [ByteArray.size_append, Flock.F128.toBytes_size,
+        show Flock.Zk.TAU_TAG.size = 23 by decide +kernel]
+      decide
+    have hs : (saltOf salt).size = 192 := by simp [saltOf,ByteArray.size,h]
+    apply Subtype.ext
+    apply Sha512.words_injective (n := 8) _ _ (by exact Array.size_ofFn) (sizedTau t salt).property
+    funext i
+    dsimp only
+    rw [Sha512.digest_word,Hm96.shortLeaf_words x _ hx hs]
+    rfl
+  · rfl
+
 /-- The optimized verifier and the mathematical one give the same answer
 on all challenge bits and reply lists. No prover or validity premise. -/
 theorem masked_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
     (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
     (s : DecidedStatement D commit) :
     decideMaskedSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
-      Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s pathProgram
+      Flock.Zk.PAD_C sizedNode sizedLeaf tauProgram 1536 innerPoint low s pathProgram
       (tableParts packing (constraints s) (foldedRow lagrange (constraints s))) =
     decideMaskedSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
-      Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s :=
-  decideMaskedSession_tables lagrange skip pinned packing packing_facts omega sizedNode sizedLeaf 1536 low
+      Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s := by
+  rw [tauProgram_eq]
+  exact decideMaskedSession_tables lagrange skip pinned packing packing_facts omega sizedNode sizedLeaf 1536 low
     D commit constraints Flock.Zk.PAD_C sizedTau innerPoint s pathProgram_agrees numberCodec 128 digestCodec 512
 
 theorem native_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
@@ -80,6 +113,6 @@ theorem native_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : Ci
       (tableParts packing (constraints s) (foldedRow lagrange (constraints s))) =
     decideMaskedSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
       Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s := by
-  rw [← pathProgram_eq,masked_decision]
+  simpa only [pathProgram_eq,tauProgram_eq] using masked_decision D commit constraints s
 
 end Constructions.FlockTyped.Deployed

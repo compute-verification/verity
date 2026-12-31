@@ -90,9 +90,11 @@ structure Params where
   saltPrefix : Fin 16 → UInt64
   leafPrefix : Fin 16 → UInt64
 
-def leaf (p : Params) (n : Nat) : Code ((axis n).sum Salt) Digest :=
+/-- HM96 uses the same salt and final digest computation for any
+fixed input format. Only the initial hash changes. -/
+def leafWith (p : Params) {n : Nat} (first : Code (axis n) Digest) : Code ((axis n).sum Salt) Digest :=
   program (row,salt) do
-    let x ← hash p.k p.iv n row
+    let x ← first row
     let m ← mask p.key salt
     let b ← each 8 Word64.xor (x,m)
     let tag ← constants _ 16 p.saltPrefix row
@@ -103,5 +105,15 @@ def leaf (p : Params) (n : Nat) : Code ((axis n).sum Salt) Digest :=
       Code (Block.sum (Digest.sum Digest)) (axis 32)) (domain,b,c)
     let result ← hash p.k p.iv 32 data
     return result
+
+def leaf (p : Params) (n : Nat) : Code ((axis n).sum Salt) Digest :=
+  leafWith p (hash p.k p.iv n)
+
+/-- A short message, already framed as one padded SHA block. -/
+def shortLeaf (p : Params) : Code (Block.sum Salt) Digest :=
+  leafWith p (program block do
+    let h ← constants _ 8 p.iv block
+    let x ← compress p.k (h,block)
+    return x)
 
 end Constructions.Common.Hm96
