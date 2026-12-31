@@ -188,8 +188,9 @@ def prepare(run):
 def with_model(run, weights):
     """The case for a program that holds the model too. Its advice is the tokens vLLM sampled, and nothing else.
     They come in the order of the program's tests, which is the order vLLM's rows sampled them."""
-    bits = (max(max(t) for t in run["prompts"] + run["outputs"])).bit_length()
+    bits = (run["vocab"] - 1).bit_length()
     said = {a["request"]: iter(o) for a, o in zip(load(run)[0], run["outputs"])}
+    sampled = [[bool(s["emitted"].get(r)) for r, _, _ in s["rows"]] for s in load(run)[1]]
     order = [next(said[r]) for s in load(run)[1] for r, _, _ in s["rows"] if s["emitted"].get(r)]
     rings = []
     for p, o in zip(run["prompts"], run["outputs"]):
@@ -198,8 +199,9 @@ def with_model(run, weights):
         rings += ring[at:] + ring[:at]
     return {"inputs": [*weights, *prepare(run)["inputs"]], "unknown": len(weights), "outputs": rings,
             "advice": "".join(word(t, bits) for t in order),
-            # vLLM's hidden states, in the order of the program's calls: pass, token, layer.
-            "layers": [layer[t] for layers in run["hidden"] for t in range(len(layers[0])) for layer in layers]}
+            # What vLLM's model made, in the order of the program's calls. It also scores rows that sample nothing.
+            "made": [["token", [x for p in run["made"] for x in p["hidden"]]],
+                     ["scores", [x for p, row in zip(run["made"], sampled, strict=True) for x, y in zip(p["scores"], row, strict=True) if y]]]}
 
 
 def rows(calls):

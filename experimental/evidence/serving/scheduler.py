@@ -2,16 +2,16 @@
 
 Written against vLLM d9105ea8: `Scheduler.schedule`, `GPUModelRunner._update_states` and `InputBatch.condense`.
 Every request may run in any step. Tests on wires decide what happens. The model is a parameter: `Opaque` makes each
-kernel one gate, and `llama.py` supplies real arithmetic.
+kernel one gate, and `from_torch.Model` is any model vLLM loaded.
 """
 import dataclasses
 from frontend import (Array, Family, Wire, array, build, concat, cond, fill, gate, loop, named, record, rotate, scan,
-                      shape, unless, when)
+                      unless, when)
 
 # `Gates.lean` holds the same tables.
 FAMILY = Family(1001, ["flag", "const", "ceilDiv", "bit", "and", "add", "sub", "min", "lt", "eq",
                      "embed", "kv", "attn0", "attn", "mlp", "sample"],
-              ["step", "arrivals", "running", "waiting", "place", "preempt", "row", "token", "layer", "attention"])
+              ["step", "arrivals", "running", "waiting", "place", "preempt", "row", "token", "layer", "attention", "scores"])
 
 
 @dataclasses.dataclass(frozen=True)
@@ -57,7 +57,7 @@ class Request:
     seated: Wire
     returning: Wire   # it has had a row before
     tokens: Array     # the next token to compute comes first
-    cache: Array      # by layer, the newest entry first
+    cache: tuple      # as the model lays it out
 
 
 @record
@@ -78,12 +78,6 @@ class Pool:
 class Row:
     full: Wire
     holder: Wire
-
-
-@record
-class Weights:
-    shared: tuple
-    layers: Array
 
 
 @record
@@ -134,18 +128,23 @@ def learn_count(n, width, zero):
 
 class Opaque:
     """A model whose kernels are single gates. It shows which operations ran and what they read."""
-    hidden, shared, own = 1, (), ()
+    hidden, weights = 1, ()
 
     def __init__(self, c):
-        self.width, self.cache = c.width, array(c.positions)
+        self.width, self.cache = c.width, array(c.layers, array(c.positions))
 
-    def embed(self, shared, token):
-        return gate("embed", token)
+    def forward(self, w, token, position, count, cache):
+        def body(s, entries):
+            x, position, count = s
+            x, entries = named("layer")(self.layer)(x, position, count, entries)
+            return (x, position, count), entries
+        (x, *_), cache = scan(body, (gate("embed", token), position, count), cache)
+        return x, cache
 
-    def sample(self, shared, x, zero, one):
+    def sample(self, w, x, zero, one):
         return gate("sample", x)
 
-    def layer(self, shared, own, x, position, count, entries):
+    def layer(self, x, position, count, entries):
         entries = concat(fill(array(1), gate("kv", x, position)), entries[:-1])
         return gate("mlp", self.attention(x, count, entries), x), entries
 
@@ -163,30 +162,24 @@ class Opaque:
 
 def program(c, model):
     """The program for these settings. Its inputs are the requests, who has arrived by each step, and any weights."""
-    layer = named("layer")(model.layer)
-
     @named("token")
     def token(r, one, w):
-        """One position of a request through every layer."""
-        def body(s, entries):
-            x, position, count, w = s
-            x, entries = layer(w.shared, w.layers[0], x, position, count, entries)
-            return (x, position, count, Weights(w.shared, rotate(w.layers, 1))), entries
-        x, count = model.embed(w.shared, r.tokens[0]), gate("add", r.computed, one)
-        (x, *_), r.cache = scan(body, (x, r.computed, count, w), r.cache)
+        """One position of a request through the model."""
+        count = gate("add", r.computed, one)
+        x, r.cache = model.forward(w, r.tokens[0], r.computed, count, r.cache)
         r.computed, r.tokens = count, rotate(r.tokens, 1)
-        return r, x
+        return x, r
 
     @named("row")
     def row(pool, r, w):
         """Compute the granted tokens, then sample if they reach the last known one."""
         def one(s):
-            r, x, one, w = s
+            x, r, one, w = s
             return *token(r, one, w), one, w
 
         def sample(s):
             pool, r, x, w = s
-            r.tokens[0] = model.sample(w.shared, x, pool.zero, pool.one)
+            r.tokens[0] = model.sample(w, x, pool.zero, pool.one)
             r.known = gate("add", r.known, pool.one)
             stopped = learn(gate("eq", r.tokens[0], r.stop))
             ended = gate("lt", pool.zero, gate("add", stopped, gate("eq", r.known, r.limit)))
@@ -197,7 +190,7 @@ def program(c, model):
             pool.freed, pool.left = gate("add", pool.freed, r.held), gate("add", pool.left, pool.one)
             r.done, r.run, r.held = pool.one, pool.zero, pool.zero
             return pool, r
-        r, x, _, w = times(r.todo, c.width, one, (r, fill(model.hidden, pool.zero), pool.one, w))
+        x, r, _, w = times(r.todo, c.width, one, (fill(model.hidden, pool.zero), r, pool.one, w))
         return when(gate("eq", r.computed, r.known), sample, (pool, r, x, w))[:2]
 
     # The scheduler.
@@ -424,14 +417,14 @@ def program(c, model):
         return e
 
     def main(asked, arrived, *weights):
-        w, = weights or (Weights((), Array(c.layers, shape(()), Wire(None, ()))),)
+        w, = weights or ((),)
         zero, one, free = flag(False), flag(True), const(c.blocks)
         pool = Pool(free, *[zero] * 8, one)
 
         def start(zero, a):
             z = [zero] * 5
             return zero, Request(*z, a.length, a.limit, a.stop, *[zero] * 4, a.prompt,
-                                 fill(array(c.layers, model.cache), zero))
+                                 fill(model.cache, zero))
         _, requests = scan(start, zero, asked)
         rows = fill(array(c.requests, Row(1, 1)), zero)
         (e, _), _ = scan(lambda s, here: ((step(s[0], here, s[1]), s[1]), ()), (Engine(pool, requests, rows), w), arrived)

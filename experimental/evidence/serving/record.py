@@ -21,16 +21,17 @@ SCENARIOS = {
     "chunked": dict(reqs=[(17, 4, 0), (4, 9, 0), (12, 3, 1), (6, 5, 4)], budget=8, seqs=4, blocks=64, threshold=0),
     "capped": dict(reqs=[(6, 5, 0), (8, 7, 0), (5, 4, 0), (4, 6, 1), (7, 3, 2)], budget=16, seqs=2, blocks=64, threshold=6),
     "preempt": dict(reqs=[(28, 12, 0), (30, 12, 0), (25, 14, 0), (20, 16, 1)], budget=128, seqs=4, blocks=4, threshold=0),
-    # Small enough to compute every number of the model in Lean. It runs with the kernels of `fixed_order.py`.
-    "tiny": dict(reqs=[(5, 3, 0), (3, 4, 1)], budget=4, seqs=2, blocks=8, threshold=0, hidden=16, heads=2, positions=16, fixed=True),
+    # Small enough to compute every number of the model in Lean. It runs with the kernels of `fixed_order.py`. The first
+    # layer has nothing to add to its input, so a loop needs three.
+    "tiny": dict(reqs=[(5, 3, 0), (3, 4, 1)], budget=4, seqs=2, blocks=8, threshold=0, hidden=16, heads=2, positions=16, layers=3, fixed=True),
 }
 # The CPU attention kernel takes blocks in multiples of 32 and heads of 32 or more.
 POSITIONS, BLOCK = 64, 32
 
 
-def model(hidden=64, heads=2, positions=POSITIONS, **_):
+def model(hidden=64, heads=2, positions=POSITIONS, layers=LAYERS, **_):
     torch.manual_seed(0)
-    cfg = LlamaConfig(vocab_size=VOCAB, hidden_size=hidden, intermediate_size=hidden, num_hidden_layers=LAYERS,
+    cfg = LlamaConfig(vocab_size=VOCAB, hidden_size=hidden, intermediate_size=hidden, num_hidden_layers=layers,
                       num_attention_heads=heads, num_key_value_heads=1, max_position_embeddings=positions,
                       bos_token_id=1, eos_token_id=EOS, pad_token_id=0, tie_word_embeddings=False, initializer_range=0.5)
     return LlamaForCausalLM(cfg).to(torch.float32)
@@ -82,12 +83,12 @@ def main(name, out):
         step += 1
     sched = trace.sched
     run = {"vllm": vllm.__version__, "torch": torch.__version__, "scenario": name, "trace": trace.records,
-           "requests": len(prompts), "positions": positions, "layers": LAYERS, "budget": sc["budget"],
+           "requests": len(prompts), "positions": positions, "layers": sc.get("layers", LAYERS), "vocab": VOCAB, "budget": sc["budget"],
            "max_running": sc["seqs"], "blocks": sc["blocks"], "block_size": BLOCK, "threshold": sc["threshold"],
            "prompts": prompts, "outputs": [outputs[f"r{i}"] for i in range(len(prompts))], "eos": sc.get("eos", EOS),
            "header_blocks": sched.cache_config.num_gpu_blocks}
     if passes is not None:
-        run["hidden"] = passes
+        run["made"] = passes
     json.dump(run, open(out, "w"))
     steps = [r for r in trace.records if r["kind"] == "step"]
     print(name, "steps", len(steps), "tokens", sum(s["T"] for s in steps), "preempted",

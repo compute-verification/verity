@@ -3,7 +3,7 @@
 `install` replaces the kernels vLLM calls into C++ for: linear layers, the rotary embedding, attention and its cache
 write. The first two become PyTorch code already in vLLM or PyTorch. `attend` is ours. The norm is vLLM's, called on the
 sum of its two inputs. `InOrder` then runs the few
-operations whose order PyTorch leaves open as float32 loops. `llama.py` traces these same functions, and
+operations whose order PyTorch leaves open as float32 loops. `model.py` traces these same functions, and
 `from_torch.py` translates the trace separately, so vLLM's numbers check the program's.
 """
 import ctypes
@@ -54,7 +54,7 @@ def along(f):
 EXACT = {"add.Tensor", "sub.Tensor", "mul.Tensor", "pow.Tensor_Scalar", "embedding.default", "index_select.default",
          "_to_copy.default", "copy_.default", "empty.memory_format", "arange.start_step", "cat.default", "split.Tensor", "split_with_sizes.default",
          "slice.Tensor", "select.int", "view.default", "_unsafe_view.default", "alias.default", "detach.default", "t.default",
-         "transpose.int", "permute.default", "unsqueeze.default", "_assert_tensor_metadata.default",
+         "transpose.int", "permute.default", "unsqueeze.default", "_assert_tensor_metadata.default", "lift_fresh.default",
          # vLLM's two attention operations call `update` and `forward` below. The second is in order itself.
          "vllm.unified_kv_cache_update.default", "vllm.unified_attention_with_output.default"}
 
@@ -195,21 +195,18 @@ def install():
 
 
 def watch(model):
-    """Run a loaded model's passes in order. Returns the hidden state after each layer, as float32 bits: one list per
-    pass, of layers, of tokens. vLLM adds a layer's two results at the start of the next, so they are added here."""
-    passes = []
+    """Run a loaded model's passes in order. Returns the bits of what it made: for each pass, each token's hidden state
+    from `forward`, and the scores of each row `compute_logits` was asked for."""
+    passes, kept = [], lambda t: t.numpy().view(np.uint32).tolist()
 
-    def after(layer, _, out):
-        passes[-1].append((out[0] + out[1]).numpy().view(np.uint32).tolist())
-    for layer in model.model.layers:
-        layer.register_forward_hook(after)
-
-    def wrap(f, new):
+    def wrap(f, name):
         def run(*args, **kwargs):
-            if new:
-                passes.append([])
+            if name == "hidden":
+                passes.append({"hidden": [], "scores": []})
             with InOrder():
-                return f(*args, **kwargs)
+                out = f(*args, **kwargs)
+            passes[-1][name] += kept(out)
+            return out
         return run
-    model.forward, model.compute_logits = wrap(model.forward, True), wrap(model.compute_logits, False)
+    model.forward, model.compute_logits = wrap(model.forward, "hidden"), wrap(model.compute_logits, "scores")
     return passes

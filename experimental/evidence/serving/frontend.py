@@ -278,6 +278,15 @@ def scan(f, state, items):
                        ("sum", flat(carry), ("prod", ("axis", len(items)), flat(made))))
 
 
+def scan_with(f, shared, state, items):
+    """As scan, for a body that also reads values it cannot change: f(shared, state, item)."""
+    def body(s, x):
+        state, out = f(*s, x)
+        return (s[0], state), out
+    (_, state), out = scan(body, (shared, state), items)
+    return state, out
+
+
 def loop(n, f, state):
     nothing = Array(n, ("record", tuple, ()), Wire(None, ()))
     return scan(lambda s, _: (f(s), ()), state, nothing)[0]

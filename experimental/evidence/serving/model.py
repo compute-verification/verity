@@ -1,10 +1,12 @@
-"""One token through any model vLLM loaded, as a graph.
+"""Any model vLLM loaded, as two graphs: one token to its hidden state, and a hidden state to scores.
 
-`export` asks nothing of the model but what vLLM asks: `forward` on token numbers and positions, then `compute_logits`.
-Every attention layer reads its cache from an input, newest entry first, and hands back this token's entry. Weights, tables
-and other buffers become inputs of the graph.
+`export` asks nothing of the model but what vLLM asks: `forward` on token numbers and positions, and `compute_logits`.
+Every attention layer reads its cache from an input, newest entry first, and hands back the cache with this token's entry
+in front. Weights, tables and other buffers become inputs of the graphs.
+
+    model.py RECORDED DIR    write the program for a recorded run, as `record.py` is run
 """
-import contextlib, types
+import contextlib, sys, types
 import torch
 import fixed_order
 
@@ -24,9 +26,9 @@ def entry(m):
 def attention(m, cache, keep):
     """What an attention layer does for one token, given the older entries."""
     def with_old(*new):
-        new = [t.reshape(shape) for t, shape in zip(new, entry(m))]
-        keep(new)
-        return [torch.cat([n[:, None], c], 1) for n, c in zip(new, cache)]
+        joined = [torch.cat([t.reshape(heads, 1, width), c], 1) for t, (heads, width), c in zip(new, entry(m), cache)]
+        keep(joined)
+        return joined
 
     def usual(q, key, value, *_, **__):
         return fixed_order.attend(q.view(m.num_heads, m.head_size), *with_old(key, value), m.impl.scale,
@@ -48,7 +50,7 @@ def attention(m, cache, keep):
 
 
 class OneToken(torch.nn.Module):
-    """(token, position, each layer's two caches) to (scores, each layer's two new entries)."""
+    """(token, position, each layer's two caches) to (hidden state, each layer's two caches afterwards)."""
     def __init__(self, model):
         super().__init__()
         self.model = model
@@ -69,44 +71,101 @@ class OneToken(torch.nn.Module):
             m.forward = attention(m, caches[k], keep(k))
         try:
             with override_forward_context(context):
-                scores = self.model.compute_logits(self.model.forward(input_ids=token, positions=position))
+                hidden = self.model.forward(input_ids=token, positions=position)
         finally:
             for m in layers:
                 del m.forward
         assert len(new) == len(layers), "a layer not used"
-        return scores, [new[k] for k in range(len(layers))]
+        assert isinstance(hidden, torch.Tensor), "more than one hidden state"
+        return hidden, [new[k] for k in range(len(layers))]
+
+
+class Scores(torch.nn.Module):
+    def __init__(self, model):
+        super().__init__()
+        self.model = model
+
+    def forward(self, hidden):
+        return self.model.compute_logits(hidden)
 
 
 @contextlib.contextmanager
 def plain(model):
-    """vLLM's parameters as ordinary tensors, which the exporter accepts."""
+    """vLLM's parameters as ordinary tensors, which the exporter accepts. A shared one stays shared."""
+    made = {}
     with torch.inference_mode(False), torch.no_grad():
         for m in model.modules():
             for held in (m._parameters, m._buffers):
                 for k, p in held.items():
-                    if p is not None:
-                        held[k] = torch.nn.Parameter(p.data.clone(), requires_grad=False) if held is m._parameters else p.clone()
+                    if p is not None and id(p) not in made:
+                        made[id(p)] = p, torch.nn.Parameter(p.data.clone(), requires_grad=False) if held is m._parameters else p.clone()
+                    held[k] = None if p is None else made[id(p)][1]
         yield
 
 
-def replay(model, graph, tokens):
-    """The scores after each token, one token at a time. The graph needs two cached entries, so the module does the first two."""
-    caches, out, one = [[torch.zeros(h, 0, w) for h, w in entry(m)] for m in attentions(model)], [], OneToken(model)
+def empty(model):
+    return [[torch.zeros(heads, 0, width) for heads, width in entry(m)] for m in attentions(model)]
+
+
+def replay(model, traces, tokens):
+    """The hidden state and scores after each token, one token at a time. A trace needs two cached entries, so the module
+    does the first two tokens."""
+    forward, scores = (t.module() for t in traces)
+    caches, out, one = empty(model), [], OneToken(model)
     with torch.no_grad():
         for n, token in enumerate(tokens):
-            scores, new = (one if n < 2 else graph)(torch.tensor([token]), torch.tensor([n]), caches)
-            caches = [[torch.cat([e[:, None], c], 1) for e, c in zip(*pair)] for pair in zip(new, caches)]
-            out.append(scores[0])
+            hidden, caches = (one if n < 2 else forward)(torch.tensor([token]), torch.tensor([n]), caches)
+            out.append((hidden[0], scores(hidden)[0]))
     return out
 
 
 def export(model, capacity):
+    """The two traces."""
     layers = attentions(model)
     for m in layers:
         window = getattr(m.impl, "sliding_window", None)
         assert window in (-1, None) or window >= capacity, "a sliding window"
     n = torch.export.Dim("n", min=2, max=capacity - 1)
-    caches = [[torch.randn(heads, 7, width) for heads, width in entry(m)] for m in layers]
+    given = torch.tensor([5]), torch.tensor([7]), [[torch.randn(heads, 7, width) for heads, width in entry(m)] for m in layers]
     with plain(model):
-        return torch.export.export(OneToken(model), (torch.tensor([5]), torch.tensor([7]), caches), strict=False,
-                                   dynamic_shapes=(None, None, [[{1: n}, {1: n}] for _ in layers])).run_decompositions()
+        hidden, _ = OneToken(model)(*given)
+        forward = torch.export.export(OneToken(model), given, strict=False,
+                                      dynamic_shapes=(None, None, [[{1: n}, {1: n}] for _ in layers]))
+        scores = torch.export.export(Scores(model), (hidden,), strict=False)
+        return forward.run_decompositions(), scores.run_decompositions()
+
+
+def main(recorded, folder):
+    """The files `check.py` needs for a recorded run of a model: the program, its weights, and one token at several
+    cache lengths."""
+    import json, case, from_torch, record
+    run = json.load(open(recorded))
+    c = case.config(run)
+
+    def write_all(model):
+        traces = export(model, c.positions)
+        ours = from_torch.Model(c.positions, *traces)
+        name = f"{folder}/{run['scenario']}"
+        open(f"{name}.bin", "wb").write(from_torch.serving(c, ours))
+        ours.numbers.astype("<u4").tofile(f"{name}.weights")
+        open(f"{name}-token.bin", "wb").write(from_torch.one_token(ours))
+        json.dump(list(token_cases(model, traces[0], ours)), open(f"{name}-token.json", "w"))
+    record.engine(record.SCENARIOS[run["scenario"]]).apply_model(write_all)
+
+
+def token_cases(model, forward, ours):
+    """One token after 2, 7 and as many cached entries as fit. The weights are left out."""
+    import from_torch
+    torch.manual_seed(0)
+    flat = lambda ts: [b for t in ts for b in from_torch.bits(t).tolist()]
+    for n in (2, 7, ours.capacity - 1):
+        old = [[torch.randn(heads, n, width) for heads, width in entry(m)] for m in attentions(model)]
+        with fixed_order.InOrder(), torch.no_grad():
+            hidden, new = forward.module()(torch.tensor([5]), torch.tensor([n]), old)
+        full = lambda pairs: flat(torch.cat([t, torch.zeros(len(t), ours.capacity - t.shape[1], t.shape[2])], 1)
+                                  for t in ours.in_order([t for pair in pairs for t in pair]))
+        yield {"inputs": [*full(old), 5, n], "outputs": [*flat([hidden]), *full(new)]}
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])
