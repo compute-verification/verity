@@ -6,6 +6,16 @@ A [circuit](Description.lean) lists gates in dependency order. Each gate receive
 
 Use [`Verity.Circuit.Program Op I O`](Structured.lean) for a finite dataflow graph with input shape $I$ and output shape $O$. An axis names a range of positions. A sum separates two bundles. A product gives coordinates within an array, with the right coordinate varying fastest. Shape equality matters even when two interfaces have the same width.
 
+Use `BoolGate` for Boolean circuits and `BoolGate.eval` to run them. Each executed gate costs one, including each constant. Inputs and wiring contribute zero gates. To share a result, bind it once and reuse its wires.
+
+| Gate | Inputs | Family 1 code |
+| --- | --- | --- |
+| `const false` | 0 | 0 |
+| `const true` | 0 | 1 |
+| `not` | 1 | 2 |
+| `and` | 2 | 3 |
+| `xor` | 2 | 4 |
+
 ```lean
 import verity.circuits.Notation
 import verity.circuits.Serialization
@@ -13,16 +23,15 @@ import verity.circuits.Traversal
 
 open Verity.Circuit
 open scoped Verity.Circuit.Program
-open Verity.Program (BitOp)
 
 abbrev Bit := Shape.axis 1
 
-def invert : Program BitOp Bit Bit :=
-  .annotate 7 (.let (.prim .nand) (.ofFn fun _ => 0) (.ret (.right Bit (.id Bit))))
+def invert : Program BoolGate Bit Bit :=
+  .annotate 7 (.prim .not)
 
 def twice := invert ≫ invert
 
-def share : Program BitOp Bit (.sum Bit Bit) :=
+def share : Program BoolGate Bit (.sum Bit Bit) :=
   program x do
     let y ← invert x
     return (y, y)
@@ -38,6 +47,8 @@ example : Program.deserialize twice.serialize = some twice :=
 Use [`Program.run_call`](Combinators.lean) once per call in a value proof. It matches an annotated call to its underlying value equation. The [projection laws](../../security/Proofs/Structured.lean) still use placement to determine which deliveries occur.
 
 Named wiring selects [slices](Shape.lean) of bundles. Use `Wiring.reshape I O h` to change coordinates given equal widths. The flat wire number stays fixed (`index_reshape`). Use `Wiring.transpose A B` to swap product coordinates. Its output at $(j,i)$ reads the input at $(i,j)$ (`get_transpose`). Each uses at most one slice and introduces no gate. Compose these as ordinary returns.
+
+To route whole records, use [`Program.bundles w k`](Combinators.lean). For a flag and a 32-bit word take `k := (Shape.axis 1).sum (.axis 32)`. At output `(j,b)`, `run_bundles` selects input `(w.get j,b)`. This uses only fixed wiring. Selection by a live value, including a public challenge, belongs in the program as a test or gates.
 
 The explicit fallback `Wiring.ofFn` enumerates the output positions. Use `Wiring.update i` to replace one position with a new wire in at most three slices. Use `Wiring.rotate` for an outer rotation of an array, which needs at most two slices. The theorem `get_rotate` identifies the source at every coordinate.
 
@@ -62,7 +73,7 @@ Choose [`scanWith`](Combinators.lean) when a loop reads a fixed input and update
 
 The [traversal](Traversal.lean) records a call only when reached. Its results agree with first recording all boundaries on the graph and then using the [reference evaluator](Program.lean). Select `[0]` for the output of `twice` or `[]` to record calls alone. Each wiring captures its input and output numberings once when building the graph. Execution and unrolling return the state after each instruction. They collect outputs and tests in one backward pass and replay call boundaries in order. The theorems `execute_eq` and `unroll_eq` compare the complete results with the reference evaluator.
 
-For a small interface of shape $O$, `List.ofFn O.order.name` selects every position. The output selection is external to the saved program.
+For a small interface of shape $O$, `List.ofFn O.order.name` selects every position. The output selection is external to the saved program. For Boolean circuit size use `d.computedGates.length` or, before execution of a static program, `index.gates.count`. The separate `d.unitWork` measure also charges for reached tests and emitted bits.
 
 Use `p.traverse` for a custom traversal, such as recovering test outcomes from compressed advice. The theorem `traverse_eq` equates it to traversing the closed program. The evaluator caches selected bundles up to 65,536 positions and looks up wider ones on demand. This threshold has no effect on the result.
 
@@ -82,9 +93,11 @@ billions of outputs.
 
 To look up a call before execution, use `p.calls 7` to select calls with tag 7.
 For repeated queries over gates, calls and outputs, build the index once
-with `p.buildIndex`. Both work on branch-free NAND programs. For example,
+with `p.buildIndex`. Both work on branch-free programs over any operation family. Each indexed gate retains its operation and ordered operands. For example,
 the [read batch](../../constructions/examples/ReadCircuit.lean) looks up the
 millionth read without running the previous reads.
+
+[Scan lookup](Jump.lean) resolves a repeated rotation of the full state with one modular offset when the body returns the corresponding slices directly, including through annotations. For other state maps that forward every state wire from the previous state, the index caches powers of two for scans longer than 32 steps with at most 4,096 state wires. Other cases follow the original dependencies. `indexScan_eq` proves the same index in all cases.
 
 Indexing is optional. Execution, unrolling and serialization work independently.
 A branch yields `.error .branch`. Use the calls recorded by `execute` or
@@ -114,7 +127,7 @@ Full equality can visit every position. Use indexed lookups for wide calls.
 
 ## Saving a program
 
-[`serialize`](Serialization.lean) takes a program. `Program.deserialize bytes` returns a program of the expected type or `none`. The reader validates every definition, including unused ones. Each operation family provides one `GateCodec` with an identifier, a numeric code at each arity and a proof that decoding recovers the operation. NAND uses family 0 and code 0 at arity 2. The evaluator is supplied separately.
+[`serialize`](Serialization.lean) takes a program. `Program.deserialize bytes` returns a program of the expected type or `none`. The reader validates every definition, including unused ones. Each operation family provides one `GateCodec` with an identifier, a numeric code at each arity and a proof that decoding recovers the operation. Boolean circuits use family 1 with the codes above. The separate NAND complexity model uses family 0 and code 0 at arity 2. The evaluator is supplied separately.
 
 ### Binary format, version 2
 

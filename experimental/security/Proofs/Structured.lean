@@ -10,7 +10,7 @@ public import security.Proofs.Rendezvous
 @[expose] public section
 set_option autoImplicit false
 namespace Verity.Circuit.Program
-open Verity.Program (BitOp Word)
+open Verity.Program (Word)
 variable {Op : Nat → Type} [GateCodec Op] {I O : Shape} {V L : Type}
 
 /-- The direct traversal recovers exactly the circuit and tested partial
@@ -31,13 +31,14 @@ theorem assigned_iff {p : Program Op I O} {ports : List O.Pos} {a : Word}
   exact Verity.Program.assigned_iff built i
 
 /-- The index keeps the same input coordinates and numeric tags. -/
-theorem buildIndex_correct (p : Program BitOp I O) (select : Nat → Bool)
-    {l : Dataflow.CircuitIndex I.Pos O.Pos Nat} (h : p.buildIndex select = .ok l)
+theorem buildIndex_correct (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool)
+    (p : Program Op I O) (select : Nat → Bool)
+    {l : Dataflow.CircuitIndex Op I.Pos O.Pos Nat} (h : p.buildIndex select = .ok l)
     (x : I.Pos → Bool) :
-    (Dataflow.recordGates p.graph x).2.toList = List.ofFn l.gates.get ∧
-    ∀ i, (Dataflow.recordGates p.graph x).1 i = (l.output i,p.graph.evalBits x i) := by
+    (Dataflow.recordGates @eval p.graph x).2.toList = List.ofFn l.gates.get ∧
+    ∀ i, (Dataflow.recordGates @eval p.graph x).1 i = (l.output i,p.graph.evalBits @eval x i) := by
   rw [buildIndex_eq] at h
-  exact Dataflow.Program.buildIndex_correct p.graph select p.orders h x
+  exact Dataflow.Program.buildIndex_correct @eval p.graph select p.orders h x
 
 open Dataflow.Projection Endpoint
 section

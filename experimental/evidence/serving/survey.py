@@ -1,0 +1,232 @@
+"""Which of vLLM's text models can be mirrored: serve each one tiny on the CPU, turn it into a program, and run it in Lean.
+
+Usage: survey.py OUT.json [ARCHITECTURE ...], with vLLM built for the CPU and `serving-model` built by Lake. The default is
+every text generation model in vLLM's registry. Each gets its own process, a random tiny configuration, and one short
+request, served with the kernels of `fixed_order.py`. A model reaches the last of these levels it can:
+
+- served: vLLM runs it
+- traced: `model.export` traces it, and the trace gives what vLLM computed
+- exact: with the scheduler, as one program run by Lean, it gives vLLM's hidden states, scores and tokens bit for bit
+
+Nothing here is specific to a model.
+"""
+import json, multiprocessing as mp, multiprocessing.connection, os, re, subprocess, sys, tempfile, time, traceback
+import record  # sets vLLM's environment
+import numpy as np
+import torch
+import case, fixed_order, from_torch, loops, model
+
+# Small values for the names configurations use. Only the names a configuration already has are set.
+SMALL = {
+    **dict.fromkeys(["vocab_size"], 64), **dict.fromkeys(["hidden_size", "n_embd", "d_model", "word_embed_proj_dim"], 16),
+    **dict.fromkeys(["num_hidden_layers", "n_layer", "num_layers", "n_layers"], 3),
+    **dict.fromkeys(["num_attention_heads", "n_head", "n_heads"], 2), **dict.fromkeys(["num_key_value_heads", "num_kv_heads"], 2),
+    **dict.fromkeys(["intermediate_size", "ffn_dim", "n_inner", "ffn_hidden_size", "moe_intermediate_size"], 16), "head_dim": 8,
+    **dict.fromkeys(["shared_expert_intermediate_size"], 16),
+    **dict.fromkeys(["max_position_embeddings", "n_positions", "seq_length"], 16), "rotary_dim": 4,
+    **dict.fromkeys(["num_experts", "num_local_experts", "n_routed_experts", "moe_num_experts"], 4),
+    **dict.fromkeys(["num_experts_per_tok", "moe_k", "moe_topk", "moe_top_k"], 2),
+    "n_shared_experts": 1, "n_group": 1, "topk_group": 1, "first_k_dense_replace": 1,
+    "q_lora_rank": 16, "kv_lora_rank": 8, "qk_nope_head_dim": 8, "qk_rope_head_dim": 8, "v_head_dim": 8,
+    "index_n_heads": 2, "index_head_dim": 8, "index_topk": 4, "pad_token_id": 0, "bos_token_id": 1, "eos_token_id": 2,
+}
+POSITIONS, PROMPT, NEW = 16, [5, 6, 7, 8, 9], 4
+
+
+class Loose(fixed_order.InOrder):
+    """Run an operation that has no stated order as PyTorch does, and note its name."""
+    missing = set()
+
+    def unknown(self, name, func, args, kwargs):
+        Loose.missing.add(name)
+        return func(*args, **kwargs)
+
+
+def kind(arch):
+    """The configuration class for an architecture, from transformers or from vLLM."""
+    from transformers import CONFIG_MAPPING
+    from transformers.models.auto.modeling_auto import MODEL_FOR_CAUSAL_LM_MAPPING_NAMES as names
+    from vllm.transformers_utils.config import _CONFIG_REGISTRY as ours
+    plain = lambda s: s.replace("_", "").lower()
+    stem = plain(re.sub("(ForCausalLM|LMHeadModel|ForConditionalGeneration|Model)$", "", arch))
+    for k, v in names.items():
+        if arch == v or arch in v:
+            return CONFIG_MAPPING[k]
+    for table in (ours, CONFIG_MAPPING):
+        for k in sorted(table):
+            if plain(k) in (stem, stem + "text"):
+                return table[k]
+    raise LookupError("no configuration known offline")
+
+
+def configuration(arch, wanted=()):
+    """Tiny, with one layer of each kind the default has. `wanted` names settings vLLM asked for that the class lacks."""
+    cls = kind(arch)
+    c = cls()
+    d = c.to_dict()
+    small = {k: v for k, v in SMALL.items() if d.get(k, getattr(c, k, None)) is not None or k in ("pad_token_id", *wanted)}
+    count = d.get("num_hidden_layers")
+    each = {k: v for k, v in d.items() if isinstance(v, list) and len(v) == count}
+    kinds = {json.dumps([v[i] for v in each.values()]): i for i in reversed(range(count or 0))}
+    kept = sorted(kinds.values()) if len(kinds) > 1 else [0] * SMALL["num_hidden_layers"]
+    d |= small | {k: [v[i] for i in kept] for k, v in each.items()}
+    if "num_hidden_layers" in small:
+        d["num_hidden_layers"] = len(kept)
+    d |= {"architectures": [arch], "torch_dtype": "float32", "model_type": c.model_type}
+    d.pop("transformers_version", None)
+    while True:  # some settings are computed from others
+        try:
+            cls.from_dict(dict(d))
+            return d
+        except AttributeError as e:
+            fixed = re.search("property '(\\w+)' of .* has no setter", str(e))
+            if not fixed or fixed[1] not in d:
+                raise
+            del d[fixed[1]]
+
+
+def recorded(passes, tokens, layers):
+    """The run as `record.py` would write it. One request runs alone, so its schedule is plain."""
+    steps = [{"kind": "step", "step": k, "rows": [["r", 0, len(PROMPT)] if k == 0 else ["r", len(PROMPT) + k - 1, 1]], "emitted": {"r": 1},
+              "finished": {"r": {"reason": "length"}} if k == NEW - 1 else {}} for k in range(NEW)]
+    arrive = {"kind": "arrive", "request": "r", "before_step": 0, "prompt_len": len(PROMPT), "sampling": {"max_tokens": NEW}}
+    return {"trace": [arrive, *steps], "requests": 2, "positions": POSITIONS, "layers": layers, "vocab": SMALL["vocab_size"],
+            "budget": POSITIONS, "max_running": 2, "blocks": 8, "block_size": record.BLOCK, "threshold": 0, "prompts": [PROMPT],
+            "outputs": [tokens], "eos": SMALL["vocab_size"], "made": passes}
+
+
+def compute(arch, run, ours):
+    """Run the scheduler and the model as one program in Lean, with vLLM's tokens and choices of experts as advice."""
+    file = f"{case.OUT}/survey-{arch}"
+    data = from_torch.serving(case.config(run), ours)
+    open(f"{file}.bin", "wb").write(data)
+    c = case.with_model(run, ours.numbers.tolist())
+    json.dump([c], open(f"{file}.json", "w"))
+    p = subprocess.run([f"{case.BIN}-model", f"{file}.bin", f"{file}.json"], capture_output=True, text=True)
+    assert p.returncode in (0, 1) and p.stdout, p.stderr[-300:]
+    r = json.loads(p.stdout)
+    return {"level": "exact" if p.returncode == 0 else "traced", "bytes": len(data), "weights": len(ours.numbers), "gates": r["gates"],
+            "tests": r["tests"], "advice": r["advice"]} | ({} if p.returncode == 0 else {"why": f"Lean disagrees: {r['wrong']} wrong tokens, "
+            f"numbers agree: {r['calls agree']}, the advice settles every test: {r['unrolls to the same circuit']}"})
+
+
+def reason(e):
+    return f"{type(e).__name__}: {str(e).strip().splitlines()[0][:200] if str(e).strip() else ''}"
+
+
+def serve(arch, wanted, note):
+    """Serve and mirror one model. `note` is told of each level reached, in case the next one never ends."""
+    from vllm import EngineArgs, LLMEngine, SamplingParams, TokensPrompt
+    fixed_order.InOrder = Loose
+    fixed_order.install()
+    with tempfile.TemporaryDirectory() as d:
+        json.dump(configuration(arch, wanted), open(f"{d}/config.json", "w"))
+        llm = LLMEngine.from_engine_args(EngineArgs(
+            model=d, skip_tokenizer_init=True, load_format="dummy", dtype="float32", max_model_len=POSITIONS, block_size=record.BLOCK,
+            max_num_batched_tokens=64, max_num_seqs=2, enable_prefix_caching=False, async_scheduling=False, enforce_eager=True,
+            num_gpu_blocks_override=9, seed=0, disable_log_stats=True))
+    Loose.missing.clear(), Loose.apart.clear()
+
+    def watch(loaded):
+        for p in loaded.parameters():
+            if p.is_floating_point():
+                p.data.mul_(300)  # vLLM's random weights are under 0.001, which would hide a wrong layer
+        plain.extend((loaded.forward, loaded.compute_logits))
+        return fixed_order.watch(loaded)
+    plain = []
+    passes, = llm.apply_model(watch)
+    llm.add_request("r", TokensPrompt(prompt_token_ids=PROMPT), SamplingParams(temperature=0.0, max_tokens=NEW, detokenize=False, ignore_eos=True))
+    while llm.has_unfinished_requests():
+        done = llm.step()
+    tokens = list(done[0].outputs[0].token_ids)
+    found = {"level": "served"}
+    if Loose.apart:  # how far the stated arithmetic is from PyTorch's
+        found["arithmetic off"] = max((off, name) for name, off in Loose.apart.items())
+
+    def mirror(m):
+        note(found)
+        m.forward, m.compute_logits = plain
+        traces = model.export(m, POSITIONS)
+        with Loose():
+            made = model.replay(m, traces, PROMPT + tokens[:-1])
+        for name, ours in (("hidden", [h for h, _ in made]), ("scores", [s for _, s in made[len(PROMPT) - 1:]])):
+            ours = torch.stack(ours).numpy()
+            theirs = np.array([x for p in passes for x in p[name]], np.uint32).view(np.float32).reshape(ours.shape)
+            found[f"{name} off"] = float(abs(ours - theirs).max() / abs(theirs).max())
+        if max(found["hidden off"], found["scores off"]) > 1e-4:
+            raise ValueError("the trace differs from what vLLM served")
+        found["level"] = "traced"
+        note(found)
+        ours = from_torch.Model(POSITIONS, *traces)
+        found["loops"] = [[len(p.copies), len(p.body)] for p in ours.body.parts if isinstance(p, loops.Loop)]
+        if Loose.missing:
+            raise NotImplementedError("no stated order for " + ", ".join(sorted(Loose.missing)))
+        found.update(compute(arch, recorded(passes, tokens, len(model.attentions(m))), ours))
+    try:
+        llm.apply_model(mirror)
+    except Exception as e:
+        traceback.print_exc()
+        found["why"] = reason(e)
+    return found
+
+
+def child(arch, wanted, pipe):
+    log = os.open(f"{os.environ.get('SURVEY_LOGS', tempfile.gettempdir())}/survey-{arch}.log", os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
+    os.dup2(log, 1), os.dup2(log, 2)
+    torch.set_num_threads(1)
+    try:
+        r = serve(arch, wanted, lambda found: pipe.send((False, found)))
+    except BaseException as e:
+        traceback.print_exc()
+        r = {"level": "not running", "why": reason(e)}
+    pipe.send((True, r))
+    pipe.close()
+    os._exit(0)
+
+
+def survey(archs, at_once=3, limit=90):
+    """Each architecture's result, as it finishes. One thread does all the forking."""
+    waiting, running = [(a, ()) for a in archs], {}
+    while waiting or running:
+        while waiting and len(running) < at_once:
+            here, there = mp.Pipe(False)
+            p = mp.get_context("fork").Process(target=child, args=(*waiting[0], there))
+            p.start()
+            there.close()
+            running[here] = waiting.pop(0), p, time.time(), {"level": "not running"}
+        ready = mp.connection.wait(running, 1)
+        for pipe, ((arch, wanted), p, start, reached) in list(running.items()):
+            took = round(time.time() - start, 1)
+            if pipe not in ready and took < limit:
+                continue
+            try:
+                done, r = pipe.recv() if pipe in ready else (True, reached | {"why": f"not finished after {limit} s"})
+            except EOFError:
+                done, r = True, reached | {"why": "the process died"}
+            if not done:
+                reached.update(r)
+                continue
+            p.kill()
+            p.join()
+            del running[pipe]
+            lacks = re.search("has no attribute '(\\w+)'", r.get("why", ""))
+            if lacks and lacks[1] in SMALL and lacks[1] not in wanted:
+                waiting.append((arch, (*wanted, lacks[1])))
+                continue
+            yield arch, r | {"seconds": took}
+
+
+def main(out, *archs):
+    import vllm, transformers  # once, before the forks
+    from vllm import LLMEngine  # noqa: F401
+    from vllm.model_executor.models import registry
+    archs = archs or list(registry._TEXT_GENERATION_MODELS)
+    found = {}
+    for arch, r in survey(archs):
+        found[arch] = r
+        print(arch, r["seconds"], r["level"], r.get("why", ""), flush=True)
+    json.dump(dict(sorted(found.items())), open(out, "w"), indent=1)
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])

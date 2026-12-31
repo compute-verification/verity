@@ -1,8 +1,9 @@
-"""Turn a PyTorch layer into a program. PyTorch's exporter traces it once, for a cache of any length.
+"""Turn a traced model into a program. PyTorch's exporter traces it once, for a cache of any length.
 
-`export` gives a short list of tensor operations. Operations that only move data become wiring. The rest become named
-calls made of scalar float32 gates, in the order stated here. One dimension may vary: the cache length, whose value is
-on a wire. A tensor with that dimension has room for `capacity` entries and holds the newest first.
+A trace is a short list of tensor operations. Operations that only move data become wiring. The rest become named
+calls made of scalar float32 gates, in the order stated here. Layers that `loops.py` finds to be copies become a loop. One
+dimension may vary: the cache length, whose value is on a wire. A tensor with that dimension has room for `capacity`
+entries and holds the newest first.
 
 An operation this file does not know is refused. The arithmetic order is ours: PyTorch does not promise one.
 Sums start at zero and run from the first entry, which in a cache is the newest. `fixed_order.py` is the same arithmetic
@@ -11,12 +12,14 @@ written separately in Python, and vLLM runs with it.
 import dataclasses, struct
 import numpy as np
 import torch
-import scheduler
-from frontend import Array, Family, Wire, array, build, concat, fill, gate, here, named, rotate, scan, write
-from scheduler import advance, times
+import loops, scheduler
+from frontend import (Array, Family, Wire, array, build, fill, gate, here, join, named, pack, rotate, scan, scan_with, shape,
+                      size, unpack, write)
+from scheduler import advance, learn_count, times
 
-FLOATS = ["fconst", "fadd", "fsub", "fmul", "fdiv", "fsqrt", "fexp", "fneg", "fmax", "flt", "select"]
-TAGS = ["add", "sub", "mul", "neg", "square", "rsqrt", "sigmoid", "mean", "matmul", "softmax"]
+FLOATS = ["fconst", "fadd", "fsub", "fmul", "fdiv", "fsqrt", "fexp", "fneg", "fmax", "flt", "select", "ftanh", "flog"]
+TAGS = ["add", "sub", "mul", "div", "neg", "pow", "abs", "clamp", "where", "compare", "rsqrt", "exp", "log", "tanh", "sigmoid", "relu",
+        "gelu", "mean", "sum", "max", "matmul", "softmax", "layer_norm", "topk", "gather", "scatter"]
 
 
 class Scalars(Family):
@@ -31,6 +34,8 @@ FAMILY = Scalars(1002, FLOATS, scheduler.FAMILY.tags + TAGS)
 
 
 def const(x):
+    if isinstance(x, bool):
+        return scheduler.flag(x)
     return gate("fconst", param=struct.unpack("<I", struct.pack("<f", x))[0])
 
 
@@ -63,6 +68,78 @@ def zip_map(f, first, *rest):
     return scan(lambda s, x: (tuple(rotate(a, 1) for a in s), f(x, *(a[0] for a in s))), rest, first)[1]
 
 
+def add(a, *more):
+    for b in more:
+        a = gate("fadd", a, b)
+    return a
+
+
+def mul(a, *more):
+    for b in more:
+        a = gate("fmul", a, b)
+    return a
+
+
+def minus(a):
+    return gate("fneg", a)
+
+
+def absolute(x, zero):
+    return gate("select", gate("flt", x, zero), minus(x), x)
+
+
+# Entry by entry. A formula's constants are listed beside it, and each is one gate however many entries there are.
+def sigmoid(x, one):
+    return gate("fdiv", one, add(one, gate("fexp", minus(x))))
+
+
+def erf(x, zero, one, p, *cs):
+    size = absolute(x, zero)
+    t, acc = gate("fdiv", one, add(one, mul(p, size))), zero
+    for c in cs:
+        acc = mul(add(acc, c), t)
+    out = gate("fsub", one, mul(acc, gate("fexp", minus(mul(size, size)))))
+    return gate("select", gate("flt", x, zero), minus(out), out)
+
+
+def gelu(x, half, one, scale, *cs):
+    return mul(half, x, add(one, erf(mul(x, scale), *cs)))
+
+
+def gelu_tanh(x, half, one, scale, cube):
+    return mul(half, x, add(one, gate("ftanh", mul(scale, add(x, mul(cube, mul(x, x, x)))))))
+
+
+FORMULAS = {
+    "rsqrt.default": ("rsqrt", lambda x, one: gate("fdiv", one, gate("fsqrt", x)), [1.0]),
+    "neg.default": ("neg", minus, []),
+    "abs.default": ("abs", absolute, [0.0]),
+    "exp.default": ("exp", lambda x: gate("fexp", x), []),
+    "log.default": ("log", lambda x: gate("flog", x), []),
+    "tanh.default": ("tanh", lambda x: gate("ftanh", x), []),
+    "sigmoid.default": ("sigmoid", sigmoid, [1.0]),
+    "relu.default": ("relu", lambda x, zero: gate("select", gate("flt", zero, x), x, zero), [0.0]),
+    "gelu.default": ("gelu", gelu, [0.5, 1.0, 0.7071067811865476, 0.0, 1.0, 0.3275911,
+                                    1.061405429, -1.453152027, 1.421413741, -0.284496736, 0.254829592]),
+    "gelu.tanh": ("gelu", gelu_tanh, [0.5, 1.0, 0.7978845608028654, 0.044715]),
+    "pow.0.5": ("pow", lambda x: gate("fsqrt", x), []),
+    "pow.2": ("pow", lambda x: mul(x, x), []),
+    "pow.3": ("pow", lambda x: mul(x, x, x), []),
+    "add.Tensor": ("add", add, []),
+    "sub.Tensor": ("sub", lambda x, y: gate("fsub", x, y), []),
+    "mul.Tensor": ("mul", mul, []),
+    "div.Tensor": ("div", lambda x, y: gate("fdiv", x, y), []),
+    "clamp.Tensor": ("clamp", lambda x, y: gate("fmax", x, y), []),
+    "where.self": ("where", lambda test, x, y: gate("select", test, x, y), []),
+    "gt.Scalar": ("compare", lambda x, y: gate("flt", y, x), []),
+    # Flags. Neither is less.
+    "eq.Scalar": ("compare", lambda x, y, no: gate("and", gate("eq", gate("flt", x, y), no), gate("eq", gate("flt", y, x), no)), [False]),
+    "bitwise_not.default": ("compare", lambda x, no: gate("eq", x, no), [False]),
+    "to.bool": ("compare", lambda x, zero, no: gate("eq", gate("and", gate("eq", gate("flt", x, zero), no),
+                                                                  gate("eq", gate("flt", zero, x), no)), no), [0.0, False]),
+}
+
+
 def total(f, zero, first, *rest):
     return scan(lambda s, x: ((gate("fadd", s[0], f(x, *(a[0] for a in s[1]))), tuple(rotate(a, 1) for a in s[1])), ()),
                 (zero, rest), first)[0][0]
@@ -90,14 +167,59 @@ def cache_map(f, zero, n, item, *arrays):
 
 
 class Translator:
-    def __init__(self, graph, capacity):
-        self.graph, self.capacity, self.env = graph, capacity, {}
+    """`env` gives the wires of each value made so far. `count` is the number of cached entries, this token's included."""
+    def __init__(self, capacity, zero, count, env):
+        self.capacity, self.zero, self.count, self.env = capacity, zero, count, env
+        self.choices = {}  # places the program computed, and the same places once learned
+
+    def run(self, parts):
+        for p in parts:
+            if isinstance(p, loops.Loop):
+                self.loop(p)
+            elif isinstance(p, loops.Layer):
+                self.layer(p)
+            else:
+                self.env[p] = self.node(p)
+
+    def get(self, nodes):
+        return tuple(self.one(self.env[n].at) for n in nodes)
+
+    def bind(self, nodes, arrays):
+        self.env |= {n: self.like(n, expand(pack(a))) for n, a in zip(nodes, arrays, strict=True)}
+
+    def within(self, zero, count, nodes, arrays):
+        inner = Translator(self.capacity, zero, count, {})
+        inner.bind(nodes, arrays)
+        return inner
+
+    def layer(self, p):
+        def body(zero, count, *reads):
+            inner = self.within(zero, count, p.reads, reads)
+            inner.run(p.nodes)
+            return inner.get(p.outs)
+        self.bind(p.outs, named("layer")(body)(self.zero, self.count, *self.get(p.reads)))
+
+    def loop(self, p):
+        """The body is the first copy. Weights and caches come as items."""
+        first, last = p.copies[0], p.copies[-1]
+
+        def body(shared, state, item):
+            zero, count, *rest = shared
+            inner = self.within(zero, count, [*p.shared, *(n for n, _ in p.carried), *p.items[0]], [*rest, *state, *item])
+            inner.run(p.body)
+            return inner.get(first[i] for _, i in p.carried), inner.get(first[i] for i in p.made)
+        items = [self.get(copy) for copy in p.items]
+        items = Array(len(items), shape(items[0]), join([pack(i) for i in items]))
+        state, made = scan_with(body, (self.zero, self.count, *self.get(p.shared)), self.get(n for n, _ in p.carried), items)
+        for k, copy in enumerate(p.copies):
+            self.bind([copy[i] for i in p.made], made[k])
+        self.bind([last[i] for _, i in p.carried], state)
 
     # Values.
     def static(self, x):
         """A shape entry or argument with the cache length replaced by its capacity."""
         if isinstance(x, torch.fx.Node):
-            return self.env[x]
+            return self.env[x] if loops.tensors(x) else self.capacity
         if isinstance(x, (list, tuple)):
             return [self.static(i) for i in x]
         return self.capacity if isinstance(x, torch.SymInt) else x
@@ -112,31 +234,44 @@ class Translator:
         """The first axis as an array of bundles."""
         return Array(at.shape[0], array(at[0].size), self.wires(at))
 
-    def like(self, node, at):
-        sizes = node.meta["val"].shape
+    def like(self, node, at, part=None):
+        sizes = (node.meta["val"] if part is None else node.meta["val"][part]).shape
         varying = [i for i, s in enumerate(sizes) if isinstance(s, torch.SymInt)]
         assert len(varying) <= 1
         return Tensor(at.reshape([self.capacity if i in varying else int(s) for i, s in enumerate(sizes)]),
                       varying[0] if varying else None)
 
+    def map(self, tag, f, *ats):
+        ats = np.broadcast_arrays(*ats)
+        return expand(named(tag)(lambda *a: zip_map(f, *a))(*map(self.one, ats)).wires).reshape(ats[0].shape)
+
     def entrywise(self, node, tag, f, *tensors):
         ats = np.broadcast_arrays(*(t.at for t in tensors))
         shape = self.like(node, np.zeros(ats[0].shape, np.int64))
         if shape.cache is None:
-            made = named(tag)(lambda *a: zip_map(f, *a))(*map(self.one, ats))
-            return self.like(node, expand(made.wires))
+            return self.like(node, self.map(tag, f, *ats))
         turned = [np.moveaxis(a, shape.cache, 0) for a in ats]
         item = array(turned[0][0].size)
         made = named(tag)(lambda zero, n, *a: cache_map(lambda *h: zip_map(f, *h), zero, n, item, *a))(
             self.zero, self.count, *map(self.rows, turned))
         return Tensor(np.moveaxis(expand(made.wires).reshape(turned[0].shape), 0, shape.cache), shape.cache)
 
-    def scalar(self, x):
-        return Tensor(expand(const(x)).reshape(())) if isinstance(x, (int, float)) else x
+    def constant(self, x):
+        return Tensor(expand(const(x)).reshape(()))
+
+    def along(self, tag, body, t, axis, *more):
+        """Run body(zero, one row, ...) on each row along an axis. Its results stand in the axis's place."""
+        assert t.cache is None
+        x = np.moveaxis(t.at, axis, -1)
+        made = [expand(pack(named(tag)(body)(self.zero, *map(self.one, (row, *more))))) for row in x.reshape(-1, x.shape[-1])]
+        return np.moveaxis(np.stack(made).reshape(*x.shape[:-1], -1), -1, axis)
 
     def matmul(self, node, a, b):
         """Batches of rows times columns. The cache may be the columns or the summed axis."""
         (batch, r, k), (_, _, c) = a.at.shape, b.at.shape
+        if a.cache is None and b.cache is None and r > c:  # the loop is over the longer of the two
+            t = self.matmul(None, Tensor(b.at.transpose(0, 2, 1)), Tensor(a.at.transpose(0, 2, 1)))
+            return self.like(node, t.transpose(0, 2, 1))
         out = np.empty((batch, r, c), np.int64)
         for i in range(batch):
             for j in range(r):
@@ -157,7 +292,7 @@ class Translator:
                     made = named("matmul")(lambda zero, x, y: scan(
                         lambda s, col: (s, dot(s[0], s[1], col)), (zero, x), y)[1])(self.zero, self.one(x), self.rows(y.T))
                 out[i, j] = expand(made.wires)
-        return self.like(node, out)
+        return self.like(node, out) if node else out
 
     @staticmethod
     def columns(zero, n, x, y):
@@ -171,6 +306,12 @@ class Translator:
         return advance(out, n, size.bit_length(), -1)
 
     def softmax(self, node, t):
+        def short(zero, x):
+            top = scan(lambda m, x: (gate("fmax", m, x), ()), x[0], x)[0]
+            es = scan(lambda m, x: (m, gate("fexp", gate("fsub", x, m))), top, x)[1]
+            return scan(lambda s, e: (s, gate("fdiv", e, s)), total(lambda e: e, zero, es), es)[1]
+        if t.cache is None:
+            return self.like(node, self.along("softmax", short, t, -1))
         assert t.cache == t.at.ndim - 1
 
         def body(zero, n, x):
@@ -193,16 +334,93 @@ class Translator:
         flat = t.at.reshape(-1, self.capacity)
         return self.like(node, np.stack([expand(named("softmax")(body)(self.zero, self.count, self.one(x)).wires) for x in flat]))
 
-    def mean(self, node, t, dims, keep):
-        assert dims == [-1] and keep and t.cache is None
-        flat, n = t.at.reshape(-1, t.at.shape[-1]), const(float(t.at.shape[-1]))
-        body = lambda zero, n, x: gate("fdiv", total(lambda x: x, zero, x), n)
-        return self.like(node, np.stack([expand(named("mean")(body)(self.zero, n, self.one(x))) for x in flat]))
+    def layer_norm(self, node, x, shape, weight, bias, eps):
+        assert len(shape) == 1
+
+        def body(zero, x, count, eps, one, *given):
+            each = lambda f, xs, *more: scan(lambda s, x: (s, f(x, *s)), more, xs)[1]
+            middle = each(lambda x, m: gate("fsub", x, m), x, gate("fdiv", total(lambda x: x, zero, x), count[0]))
+            spread = gate("fdiv", total(lambda x: mul(x, x), zero, middle), count[0])
+            scale = gate("fdiv", one[0], gate("fsqrt", add(spread, eps[0])))
+            return each(mul, middle, scale)
+        more = [self.constant(v).at for v in (float(shape[0]), eps, 1.0)]
+        out = Tensor(self.along("layer_norm", body, x, -1, *more))
+        for f, y in ((mul, weight), (add, bias)):
+            if y is not None:
+                out = Tensor(self.map("layer_norm", f, out.at, y.at))
+        return [self.like(node, out.at, 0)]  # nothing reads the other two
+
+    def topk(self, node, t, k):
+        """The k largest, the greatest first. Of equal ones, the first. No test is made: `row` learns a choice it follows."""
+        n = t.at.shape[-1]
+
+        def one_of(zero, no, one, x, taken):
+            """The largest entry not taken, where it is, and what is taken after it."""
+            def look(s, xt):
+                (best, at, here, seen, no, one), (x, taken) = s, xt
+                ahead = gate("lt", no, gate("add", gate("eq", seen, no), gate("flt", best, x)))
+                wins = gate("and", gate("eq", taken, no), ahead)
+                return (gate("select", wins, x, best), gate("select", wins, here, at), gate("add", here, one),
+                        gate("lt", no, gate("add", seen, wins)), no, one), ()
+            pairs = Array(n, shape((1, 1)), join([w for pair in zip(x, taken) for w in pair]))
+            (best, at, *_), _ = scan(look, (x[0], no, no, no, no, one), pairs)
+
+            def take(s, t):
+                at, here, no, one = s
+                return (at, gate("add", here, one), no, one), gate("lt", no, gate("add", t, gate("eq", at, here)))
+            return best, at, scan(take, (at, no, no, one), taken)[1]
+
+        def body(zero, x):
+            no, one = scheduler.flag(False), scheduler.flag(True)
+            taken, best, at = fill(array(n), no), [], []
+            for _ in range(k):
+                b, i, taken = one_of(zero, no, one, x, taken)
+                best.append(b), at.append(i)
+            return *best, *at
+        both = self.along("topk", body, t, -1)
+        self.choices |= dict.fromkeys(both[..., k:].ravel().tolist())
+        return both[..., :k], both[..., k:]
+
+    def row(self, table, at):
+        """The row of a table whose number is on a wire. A choice the program computed is learned first, bit by bit, so
+        everything after it is settled."""
+        width, at = (len(table) - 1).bit_length(), int(at)
+        if self.choices.get(at, 0) is None:
+            self.choices[at] = expand(learn_count(self.wires(np.array([at])), width, scheduler.flag(False)))
+        wire = self.wires(np.array(self.choices.get(at, at)))
+        return expand(advance(self.rows(table), wire, width)[0].wires)
+
+    def gather(self, node, t, axis, at):
+        """Entries whose places are on wires, found by comparing."""
+        def body(zero, x, *places):
+            no, one = scheduler.flag(False), scheduler.flag(True)
+
+            def look(s, x):
+                out, here, place, one = s
+                return (gate("select", gate("eq", here, place), x, out), gate("add", here, one), place, one), ()
+            return tuple(scan(look, (x[0], no, p, one), x)[0][0] for p in places[0])
+        assert t.at.size == t.at.shape[axis]
+        return self.like(node, self.along("gather", body, t, axis, at.at).reshape(at.at.shape))
+
+    def scatter(self, node, t, axis, at, value):
+        """One entry replaced, whose place is on a wire."""
+        def body(zero, x, place, value):
+            no, one = scheduler.flag(False), scheduler.flag(True)
+
+            def put(s, x):
+                here, place, value, one = s
+                return (gate("add", here, one), place, value, one), gate("select", gate("eq", here, place), value, x)
+            return scan(put, (no, place[0], value[0], one), x)[1]
+        assert t.at.size == t.at.shape[axis]
+        for i in at.at.ravel():
+            t = Tensor(self.along("scatter", body, t, axis, np.array([i]), self.constant(float(value)).at))
+        return self.like(node, t.at)
 
     def join(self, node, parts, axis):
         out = self.like(node, np.zeros([self.static(s) for s in node.meta["val"].shape], np.int64))
-        if out.cache is None:
-            return Tensor(np.concatenate([p.at for p in parts], axis))
+        if out.cache is None or out.cache != axis % out.at.ndim:
+            assert all(p.cache == out.cache for p in parts)
+            return Tensor(np.concatenate([p.at for p in parts], axis), out.cache)
         new, old = parts
         assert out.cache == axis % out.at.ndim == old.cache and new.cache is None and new.at.shape[axis] == 1
         keep = np.take(old.at, range(self.capacity - 1), axis)
@@ -212,90 +430,214 @@ class Translator:
         a = [self.static(x) for x in m.args]
         view = lambda f: self.like(m, f(a[0].at))
         op = str(m.target).removeprefix("aten.") if not callable(m.target) or isinstance(m.target, torch._ops.OpOverload) else m.target.__name__
-        fs = {"add": lambda x, y: gate("fadd", x, y), "sub": lambda x, y: gate("fsub", x, y),
-              "mul": lambda x, y: gate("fmul", x, y), "neg": lambda x: gate("fneg", x),
-              "square": lambda x: gate("fmul", x, x)}
+        val = m.meta["val"]
+        floats = isinstance(val, torch.Tensor) and val.dtype in (torch.float32, torch.bool)
         match op:
-            case "_assert_tensor_metadata.default":
-                return None
-            case "sym_size.int" | "add":  # the cache length, before or after this token
-                return self.capacity
             case "getitem":
                 return a[0][a[1]]
-            case "add.Tensor" | "sub.Tensor" | "mul.Tensor":
-                assert not m.kwargs
-                tag = op.split(".")[0]
-                return self.entrywise(m, tag, fs[tag], a[0], self.scalar(a[1]))
-            case "pow.Tensor_Scalar" if a[1] == 2:
-                return self.entrywise(m, "square", fs["square"], a[0])
-            case "neg.default":
-                return self.entrywise(m, "neg", fs["neg"], a[0])
-            case "rsqrt.default":
-                return self.entrywise(m, "rsqrt", lambda x, one: gate("fdiv", one, gate("fsqrt", x)), a[0], self.scalar(1.0))
-            case "sigmoid.default":
-                return self.entrywise(m, "sigmoid", lambda x, one: gate("fdiv", one, gate("fadd", one, gate("fexp", gate("fneg", x)))),
-                                      a[0], self.scalar(1.0))
-            case "mean.dim":
-                return self.mean(m, *a)
+            # Entry by entry.
+            case "pow.Tensor_Scalar" if a[1] in (0.5, 2, 3):
+                op, a = f"pow.{a[1]:g}", a[:1]
+            case "gelu.default" if m.kwargs:
+                op = "gelu." + m.kwargs["approximate"]
+            case "add.Tensor" if val.dtype == torch.int64 and not m.kwargs:
+                other = a[1] if isinstance(a[1], Tensor) else Tensor(expand(gate("const", param=a[1])).reshape(()))
+                return self.entrywise(m, "add", lambda x, y: gate("add", x, y), a[0], other)
+            case "_to_copy.default":
+                was, now = m.args[0].meta["val"].dtype, val.dtype
+                if now == torch.bool and was == torch.float32:
+                    op = "to.bool"
+                elif was == now or {was, now} == {torch.int64, torch.int32}:
+                    return a[0]
+        if op in FORMULAS and floats and (not m.kwargs or op.startswith(("gelu", "to."))):
+            tag, f, constants = FORMULAS[op]
+            return self.entrywise(m, tag, f, *(x if isinstance(x, Tensor) else self.constant(float(x)) for x in a),
+                                  *map(self.constant, constants))
+        match op:
+            # Along an axis.
+            case "mean.dim" | "sum.dim_IntList" if len(a[1]) == 1:
+                n = a[0].at.shape[a[1][0]]
+                body = lambda zero, x, *n: gate("fdiv", total(lambda x: x, zero, x), n[0][0]) if n else total(lambda x: x, zero, x)
+                more = [self.constant(float(n)).at] if op == "mean.dim" else []
+                return self.like(m, self.along(op.split(".")[0], body, a[0], a[1][0], *more))
+            case "amax.default" | "max.dim":
+                axis = a[1][0] if op == "amax.default" else a[1]
+                body = lambda zero, x: scan(lambda b, x: (gate("select", gate("flt", b, x), x, b), ()), x[0], x)[0]
+                best = self.along("max", body, a[0], axis)
+                if op == "amax.default":
+                    return self.like(m, best)
+                return [self.like(m, best, 0), self.like(m, self.topk(m, a[0], 1)[1], 1) if len(m.users) > 1 else None]
+            case "topk.default" if a[2:3] in ([], [-1]) and a[3:4] in ([], [True]):
+                return [self.like(m, x, i) for i, x in enumerate(self.topk(m, *a[:2]))]
             case "_softmax.default":
-                assert a[1] == -1
+                assert a[1] in (-1, a[0].at.ndim - 1)
                 return self.softmax(m, a[0])
+            case "native_layer_norm.default":
+                return self.layer_norm(m, *a)
             case "bmm.default":
                 return self.matmul(m, *a)
             case "mm.default":
                 return self.matmul(m, *(Tensor(t.at[None]) for t in a))
+            case "addmm.default":
+                return self.like(m, self.map("add", add, self.matmul(m, *(Tensor(t.at[None]) for t in a[1:])).at, a[0].at))
+            # Places on wires.
+            case "embedding.default" if a[1].at.size == 1:
+                return self.like(m, self.row(a[0].at, a[1].at.item()))
+            case "index_select.default" if a[1] == 0 and a[2].at.size == 1:
+                return self.like(m, self.row(a[0].at, a[2].at.item()))
+            case "gather.default":
+                return self.gather(m, *a)
+            case "scatter.value":
+                return self.scatter(m, *a)
+            # Constants.
+            case "full_like.default" | "scalar_tensor.default" | "empty.memory_format" | "empty_permuted.default" if floats:
+                x = a[1] if op == "full_like.default" else a[0] if op == "scalar_tensor.default" else 0  # nothing reads an empty one
+                sizes = [self.capacity if isinstance(s, torch.SymInt) else s for s in val.shape]
+                return self.like(m, np.broadcast_to(self.constant(bool(x) if val.dtype == torch.bool else float(x)).at, sizes))
+            case "arange.start_step" if floats:
+                start, stop = a[:2]
+                return self.like(m, np.array([expand(const(float(i)))[0] for i in range(start, stop)]))
+            # Data moved.
             case "permute.default":
                 return view(lambda x: x.transpose(a[1]))
-            case "view.default":
-                return view(lambda x: x.reshape(a[1]))
-            case "unsqueeze.default" | "clone.default" | "alias.default":
+            case ("view.default" | "unsqueeze.default" | "squeeze.dims" | "clone.default" | "alias.default"):
                 return view(lambda x: x)
+            case "copy.default":
+                return self.like(m, np.broadcast_to(a[1].at, a[0].at.shape))
             case "expand.default":
-                return view(lambda x: np.broadcast_to(x, [n if s == -1 else s for s, n in zip(a[1], x.shape)]))
+                return view(lambda x: np.broadcast_to(x, [self.capacity if isinstance(s, torch.SymInt) else s for s in val.shape]))
+            case "repeat.default":
+                return view(lambda x: np.tile(x, a[1]))
+            case "select.int":
+                assert a[0].cache is None
+                return view(lambda x: np.take(x, a[2], a[1]))
             case "slice.Tensor":
-                axis, start, stop = a[1:4]
+                axis, *cut = (*a[1:], *(0, 0, None, None)[len(a) - 1:])
                 assert a[0].cache != axis
-                return view(lambda x: x[(slice(None),) * axis + (slice(start, stop),)])
+                return view(lambda x: x[(slice(None),) * axis + (slice(*cut),)])
+            case "slice_scatter.default":
+                whole, part, axis, start, stop = a
+                assert whole.cache is None
+                out = whole.at.copy()
+                out[(slice(None),) * axis + (slice(start, stop),)] = part.at
+                return self.like(m, out)
+            case "constant_pad_nd.default":
+                pads = [(0, 0)] * (a[0].at.ndim - len(a[1]) // 2) + list(zip(a[1][::2], a[1][1::2]))[::-1]
+                return view(lambda x: np.pad(x, pads, constant_values=self.constant(float(a[2])).at))
             case "split_with_sizes.default":
                 assert a[0].cache is None
-                return [Tensor(x) for x in np.split(a[0].at, np.cumsum(a[1])[:-1], a[2])]
-            case "index_select.default":  # one row, whose number is on a wire
-                table, axis, row = a
-                assert axis == 0 and table.cache is None and row.at.size == 1
-                size = len(table.at)
-                return self.like(m, expand(advance(self.rows(table.at), self.wires(row.at), (size - 1).bit_length())[0].wires))
+                return [Tensor(x) for x in np.split(a[0].at, np.cumsum(a[1])[:-1], (*a, 0)[2])]
             case "cat.default":
-                return self.join(m, a[0], a[1])
-        raise NotImplementedError(f"no translation for {op}")
+                return self.join(m, a[0], (*a, 0)[1])
+        raise NotImplementedError(f"no translation for {op}" + (f" of {val.dtype}" if isinstance(val, torch.Tensor) else ""))
 
-    def run(self, inputs, count):
-        """The export's outputs. Inputs and outputs are wire numbers. The program counts this token as cached too."""
-        self.zero, self.count, inputs = const(0.0), count, iter(inputs)
-        for m in self.graph.nodes:
-            if m.op == "placeholder":
-                if m.users:
-                    self.env[m] = self.like(m, next(inputs))
-            elif m.op == "call_function":
-                self.env[m] = self.node(m)
+
+class Trace:
+    """One exported graph: its parts, the tensors it holds, the values it is given and those it returns."""
+    def __init__(self, exported):
+        named, self.given, self.held = {n.name: n for n in exported.graph.nodes}, [], {}
+        for s in exported.graph_signature.input_specs:
+            if s.target is None:
+                self.given.append(named[s.arg.name])
             else:
-                assert m.op == "output"
-                return [self.env[x].at for x in m.args[0]]
+                self.held[named[s.arg.name]] = (exported.state_dict if s.target in exported.state_dict else exported.constants)[s.target]
+        self.made = [n for n in torch.utils._pytree.tree_leaves(exported.graph.output_node().args)]
+        self.parts = list(loops.parts(exported.graph))
+
+    def order(self, nodes):
+        """These inputs as the program first reads them, so a loop finds each copy's beside the last one's."""
+        read = {}
+        for p in self.parts:
+            if isinstance(p, loops.Loop):
+                read |= dict.fromkeys([*p.shared, *(n for n, _ in p.carried), *(n for copy in p.items for n in copy)])
+            else:
+                read |= dict.fromkeys(p.reads if isinstance(p, loops.Layer) else p.all_input_nodes)
+        return [n for n in read if n in nodes]
 
 
-def sizes(exported, capacity):
-    """How many numbers each input holds. Inputs the graph never reads are left out."""
-    return [int(np.prod([capacity if isinstance(s, torch.SymInt) else s for s in m.meta["val"].shape]))
-            for m in exported.graph.nodes if m.op == "placeholder" and m.users]
+class Model:
+    """What the scheduler asks of a model, from its two traces: a token to a hidden state, and a hidden state to scores.
+    Weights, tables and other constants are inputs of the program, in one array."""
+    def __init__(self, capacity, forward, scores):
+        self.capacity, self.body, self.head = capacity, Trace(forward), Trace(scores)
+        self.hidden, self.at, numbers, place, total = array(self.size(self.body.made[0])), {}, [], {}, 0
+        for t in (self.body, self.head):
+            for n in t.order(t.held):
+                held = t.held[n]
+                if id(held) not in place:  # a table used twice is held once
+                    place[id(held)] = total
+                    numbers.append(bits(held))
+                    total += len(numbers[-1])
+                self.at[n] = place[id(held)]
+        self.numbers, self.weights = np.concatenate(numbers), array(total)
+        self.after = dict(zip(self.body.given[2:], self.body.made[1:], strict=True))
+        self.caches = self.body.order(self.after)
+        self.cache = array(sum(map(self.size, self.caches)))
+
+    def in_order(self, caches):
+        """The model's caches, layer by layer, in the order of `cache`."""
+        return [caches[self.body.given.index(n) - 2] for n in self.caches]
+
+    def size(self, node):
+        return int(np.prod([self.capacity if isinstance(s, torch.SymInt) else s for s in node.meta["val"].shape]))
+
+    def translator(self, trace, w, count, given):
+        t = Translator(self.capacity, const(0.0), count, {})
+        t.bind(given, given.values())
+        held = [n for n in trace.held if n in self.at]
+        t.bind(held, [w[self.at[n]:self.at[n] + self.size(n)] for n in held])
+        t.run(trace.parts)
+        return t
+
+    def forward(self, w, token, position, count, cache):
+        given, at = dict(zip(self.body.given, (token, position))), 0
+        for n in self.caches:
+            given[n], at = cache[at:at + self.size(n)], at + self.size(n)
+        t = self.translator(self.body, w, count, given)
+        return t.get(self.body.made[:1])[0], Array(at, 1, join([pack(a) for a in t.get(self.after[n] for n in self.caches)]))
+
+    def scores(self, w, x):
+        return self.translator(self.head, w, None, {self.head.given[0]: x}).get(self.head.made)[0]
+
+    def sample(self, w, x, zero, one):
+        """The first token with the largest score. Its bits are then learned, so later steps can depend on them."""
+        scores = named("scores")(self.scores)(w, x)
+
+        def better(s, score):
+            best, token, here, one = s
+            wins, here = gate("flt", best, score), gate("add", here, one)
+            return (gate("select", wins, score, best), gate("select", wins, here, token), here, one), ()
+        (_, token, _, _), _ = scan(better, (scores[0], zero, zero, one), scores[1:])
+        return learn_count(token, (len(scores) - 1).bit_length(), zero)
 
 
-def translate(exported, capacity):
-    """A program file. Inputs are the export's inputs in order, then the number of cached entries."""
-    each = sizes(exported, capacity)
+def bits(t):
+    """A tensor's numbers as wires hold them: the bits of a float32, or a count."""
+    a = np.ascontiguousarray(t.detach().numpy())
+    if a.dtype == np.float32:
+        return a.ravel().view(np.uint32)
+    assert a.dtype == np.int64 and (a >= 0).all() and (a < 2 ** 32).all(), f"a constant of type {a.dtype}"
+    return a.ravel().astype(np.uint32)
 
-    def main(x):
-        at = np.split(expand(x.wires)[:-1], np.cumsum(each)[:-1])
-        run = Translator(exported.graph, capacity)
-        outs = run.run(at, gate("add", x[-1], gate("const", param=1)))
-        return run.one(np.concatenate([o.ravel() for o in outs]))
-    defs = build(FAMILY, main, array(sum(each) + 1))
-    return defs, write(FAMILY, defs), sum(each) + 1
+
+def serving(c, model):
+    """The scheduler and the model as one program file. Inputs and outputs are flat: the weights, then the scheduler's inputs."""
+    parts = shape((model.weights, *scheduler.inputs(c)))
+
+    def main(flat):
+        w, asked, arrived = unpack(parts, flat.wires)
+        rings = scheduler.program(c, model)(asked, arrived, w)
+        return Array(size(shape(rings)), 1, rings.wires)
+    return write(FAMILY, build(FAMILY, main, array(size(parts))))
+
+
+def one_token(model):
+    """A program file for one token. It takes the weights, the cache, the token and its position, and gives the hidden
+    state and the cache afterwards."""
+    parts = shape((model.weights, model.cache, 1, 1))
+
+    def main(flat):
+        w, cache, token, position = unpack(parts, flat.wires)
+        x, cache = model.forward(w, token, position, gate("add", position, gate("const", param=1)), cache)
+        return Array(len(x) + len(cache), 1, join([x.wires, cache.wires]))
+    return write(FAMILY, build(FAMILY, main, array(size(parts))))

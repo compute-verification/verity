@@ -25,10 +25,10 @@ This example tests wiring and arithmetic. It assumes no security property of the
 | Local computation | What the program proves | Where it meets the protocol |
 |---|---|---|
 | [Masked product](PearlPlus/Masked.lean) | `product_eq` instantiates `masked_eq` with zero, addition, subtraction and multiplication on 16-bit words. `inner_eq` proves the scan computes each dot product. | `Toy.modular_words` identifies the opened words with the selected tile of both outputs. |
-| [Read and rekey](ForcedReads/Respond.lean) | `respond_eq` and `rekey_eq` compose the component equations. `reads_eq` preserves order and repetitions within a snapshot. | `Read.checks_iff` characterizes an opening. In the [NAND example](examples/ReadCircuit.lean), the snapshot theorem identifies each accepted digest with its circuit output when every read is opened. |
+| [Read and rekey](ForcedReads/Respond.lean) | `respond_eq` and `rekey_eq` compose the component equations. `reads_eq` preserves order and repetitions within a snapshot. | `Read.checks_iff` characterizes an opening. In the [XOR example](examples/ReadCircuit.lean), the snapshot theorem identifies each accepted digest with its circuit output when every read is opened. |
 
 Both examples serialize the program, load it with [Core's reader](../verity/circuits/README.md#saving-a-program),
-then execute and unroll it. The bit example uses NAND (family 0). The modular
+then execute and unroll it. The bit example uses two XOR gates per read (family 1). The modular
 example uses family 16 with codes 0 through 3 for zero, addition, subtraction
 and multiplication. Tag 0 marks a read, tag 1 a product entry, and tag 2 a read
 digest entry.
@@ -40,7 +40,7 @@ executing the scan. In the [matrix product](Common/MatrixProgram.lean), the same
 scan shares the right operand across rows and each row across columns. The
 transpose still lists each position of the right operand once.
 
-A program describes one implementation. Counting its word operations or NANDs
+A program describes one implementation. Counting its word operations or Boolean gates
 gives no lower bound on other implementations. Relating either count to memory
 traffic requires a hardware model.
 

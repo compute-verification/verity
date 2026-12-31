@@ -14,19 +14,20 @@ inductive Arith : Nat → Type where
   | add : Arith 2 | sub : Arith 2 | mul : Arith 2 | div : Arith 2
   | sqrt : Arith 1 | exp : Arith 1 | neg : Arith 1 | max : Arith 2
   | lt : Arith 2 | select : Arith 3
+  | tanh : Arith 1 | log : Arith 1
 
 def Arith.code : ∀ {n}, Arith n → Nat
   | _, .control op => 2 * op.code
   | _, .const b => 2 * (16 * b) + 1
   | _, .add => 3 | _, .sub => 5 | _, .mul => 7 | _, .div => 9 | _, .sqrt => 11 | _, .exp => 13 | _, .neg => 15 | _, .max => 17
-  | _, .lt => 19 | _, .select => 21
+  | _, .lt => 19 | _, .select => 21 | _, .tanh => 23 | _, .log => 25
 
 def Arith.ofCode (n c : Nat) : Option (Arith n) :=
   if c % 2 = 0 then (Op.ofCode n (c / 2)).map .control else
     match n, c with
     | 2, 3 => some .add | 2, 5 => some .sub | 2, 7 => some .mul | 2, 9 => some .div
     | 1, 11 => some .sqrt | 1, 13 => some .exp | 1, 15 => some .neg | 2, 17 => some .max
-    | 2, 19 => some .lt | 3, 21 => some .select
+    | 2, 19 => some .lt | 3, 21 => some .select | 1, 23 => some .tanh | 1, 25 => some .log
     | 0, c => if c / 2 % 16 = 0 then some (.const (c / 32)) else none
     | _, _ => none
 
@@ -46,7 +47,8 @@ instance : Circuit.GateCodec Arith where
       simp [Arith.ofCode, Arith.code, h2, h3]
     | _ => rfl
 
-/-- IEEE single precision, rounding to nearest. `exp` is the C library's, so its last bit depends on the machine. -/
+/-- IEEE single precision, rounding to nearest. `exp`, `tanh` and `log` are the C library's, so their last bits depend
+    on the machine. -/
 def Arith.eval : ∀ {n}, Arith n → (Fin n → Val) → Val :=
   let f (v : Val) : Float32 := .ofBits v.n.toUInt32
   let r (x : Float32) : Val := .data x.toBits.toNat
@@ -59,6 +61,8 @@ def Arith.eval : ∀ {n}, Arith n → (Fin n → Val) → Val :=
   | .div, x => r (f (x 0) / f (x 1))
   | .sqrt, x => r (f (x 0)).sqrt
   | .exp, x => r (f (x 0)).exp
+  | .tanh, x => r (f (x 0)).tanh
+  | .log, x => r (f (x 0)).log
   | .neg, x => r (-f (x 0))
   | .max, x => if f (x 0) < f (x 1) then x 1 else x 0
   | .lt, x => .flag (f (x 0) < f (x 1))
