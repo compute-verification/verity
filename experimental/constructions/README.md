@@ -445,6 +445,26 @@ completeness and extraction games. The statement concerns the verifier's
 own serialized programs and the default schedule. It does not address
 proof-file parsing, efficiency or when the challenges were sampled.
 
+### One prover across reruns
+
+[`Network.knowledgeSound`](../../security/Proofs/Constructions/FlockTyped/Network.lean)
+transfers knowledge soundness from a conversation to endpoint executions at a
+fixed statement. The extractor, its efficiency requirement and its error budget
+stay the same. The proof fixes one starting prover endpoint and replays it on
+the challenges received so far, even when a turn spans several deliveries.
+
+The hypothesis `Records` applies to every verifier challenge stream, including
+all extractor reruns. Every completed reply must be readable before the next challenge,
+independently of any later sends. `Records.grouped_run` proves this for one
+delivery per message. For a message split into a variable number of ports,
+`packets_framed` reduces the proof to decoding each complete reply from
+the corresponding prefix of ports. The reader can reject malformed replies. If the prover
+cannot produce the next reply, the conversation also records it as missing.
+Blocking a ready send externally requires separate treatment.
+
+The projected Flock examples still need a proof of this framing across all
+field and digest deliveries, including the transitions between phases.
+
 ### Plain Flock end to end
 
 From `experimental/`, run `bash evidence/flock/lincheck.sh` with one option.

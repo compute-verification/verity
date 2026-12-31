@@ -1,10 +1,10 @@
 module
 
 public import Proofs.Constructions.FlockTyped.HonestRun
+public import Proofs.Constructions.FlockTyped.CausalTurns
 
 /-! A prover that stops: the messages before the first move at which a stop holds (`sentBefore`) are fixed by the draws
-before each of them where the stop at each move reads only the draws by then (`sentBefore_agrees`); and the run of a
-prover that answers by its turn and refuses at a send has a message missing (`chain_stop`). -/
+before each of them where the stop at each move reads only the draws by then (`sentBefore_agrees`). -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -125,53 +125,5 @@ theorem sentBefore_lt (ts : List Move) (stop : Nat → Bool) (t : Nat) (ht : t <
     omega
   rw [all.2 t le] at hs
   cases hs
-
-/-! ## The run of a prover that refuses -/
-
-theorem actions_append : ∀ (a b : List Move) (r k : Nat),
-    actions r k (a ++ b) = actions r k a ++ actions (r + sendCount a) (k + drawCount a) b
-  | [], _, _, _ => by simp [actions, sendCount, drawCount]
-  | .send :: a, b, r, k => by
-    simp only [List.cons_append, actions, actions_append a b (r + 1) k, sendCount_send, drawCount_send, List.cons.injEq,
-      true_and]
-    congr 2; omega
-  | .draw _ :: a, b, r, k => by
-    simp only [List.cons_append, actions, actions_append a b r (k + 1), sendCount_draw, drawCount_draw, List.cons.injEq,
-      true_and]
-    congr 2; omega
-
-section stop
-variable (f : Nat → List Message → Option Message) (ms ds : List Message)
-
-/-- **A prover that refuses at a send leaves its message missing**: where it answers each send before the moves a with
-the next of ms, each draw of ds has its move's width, and it refuses at the send after a. -/
-theorem chain_stop (a b : List Move) (hm : sendCount a ≤ ms.length) (hd : drawCount a ≤ ds.length)
-    (answer : ∀ a' b', a = a' ++ .send :: b' → f (sendCount a') ([] :: weave a' ms ds) = ms[sendCount a']?)
-    (sized : ∀ a' b' bits, a = a' ++ .draw bits :: b' → (ds[drawCount a']?).map List.length = some bits)
-    (refuse : f (sendCount a) ([] :: weave a ms ds) = none) :
-    none ∈ chainMessages (a ++ .send :: b) (Strategy.turns f) ds := by
-  obtain ⟨run, del⟩ := chain_weave f a ms ds hm hd answer sized a [] [] rfl (by simp [said, weave])
-    (by simp [delivered]; rfl)
-  simp only [sendCount, drawCount, List.countP_nil] at run del
-  set h₁ := (actions 0 0 a).foldl (turn (Strategy.turns f) prover (coinInput ds) []) []
-  have reply_none : reply (Strategy.turns f) prover (coinInput ds) [] h₁
-      (fun _ => .atParty prover (.ask (.reply (sendCount a))) fun m _ => some m) = none := by
-    have args : (some ([] : Message) :: said h₁).mapM id = some ([] :: weave a ms ds) := by
-      rw [run]; exact mapM_map_some ([] :: weave a ms ds)
-    rw [reply, StateT.run, record_fst, args, Option.bind_some]
-    simp only [beq_self_eq_true, ite_true, Strategy.turns, List.getLast?_append, List.getLast?_singleton,
-      Option.some_or, Option.bind_some, List.length_append, List.length_singleton, Nat.add_sub_cancel]
-    rw [show (delivered prover h₁).length = sendCount a from del]
-    exact refuse
-  unfold chainMessages
-  rw [actions_append, List.foldl_append]
-  simp only [Nat.zero_add, actions, List.foldl_cons]
-  obtain ⟨t, eq, -⟩ := turns_append (Strategy.turns f) prover (coinInput ds) [] (actions (sendCount a + 1) (drawCount a) b)
-    (turn (Strategy.turns f) prover (coinInput ds) [] h₁ fun _ => .atParty prover (.ask (.reply (sendCount a))) fun m _ =>
-      some m)
-  rw [eq, said_append, said_turn, reply_none]
-  simp
-
-end stop
 
 end Constructions.FlockTyped

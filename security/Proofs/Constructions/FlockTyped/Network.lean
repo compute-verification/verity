@@ -1,0 +1,267 @@
+module
+
+public import Proofs.Constructions.FlockTyped.HonestRun
+public import security.Proofs.Rendezvous
+public import security.Definitions.Argument
+
+/-! Replay the replies of a fixed endpoint as one prover across all
+challenge streams. A send can occupy several consecutive deliveries. -/
+@[expose] public section
+set_option autoImplicit false
+namespace Constructions.FlockTyped
+open Verity Endpoint Rounds Rounds.Execution Common
+
+namespace Network
+variable {L V α : Type}
+
+/-- Read the next reply using just the challenges already delivered.
+Neither the log nor later challenges are arguments of the prover. -/
+def asProver (ts : List Move) (p : Endpoint L V α) (inputs : List Message → List V)
+    (read : Nat → List (L × V) → Option Message) : Strategy :=
+  Strategy.turns fun k xs => read k (repliesTo p (inputs (split ts xs.tail).2))
+
+/-- At the end of each prover turn, exactly the earlier challenges have
+arrived, and the completed sends suffice to read this reply even if the
+endpoint can immediately send more. -/
+def Framed [DecidableEq L] (l : L) (ts : List Move) (ms ds : List Message)
+    (inputs : List Message → List V) (read : Nat → List (L × V) → Option Message)
+    (log : List (Delivery L V)) : Prop :=
+  ∀ a b, ts = a ++ .send :: b →
+    ∃ t u, log = t ++ u ∧ receivedBy l t = inputs (ds.take (drawCount a)) ∧
+      ∀ more, read (sendCount a) (sentBy l t ++ more) = ms[sendCount a]?
+
+private theorem answer [DecidableEq L] {A : L → Type} {net rest : ∀ l, Endpoint L V (A l)}
+    {senders : List L} {allow : Delivery L V → Bool} {log : List (Delivery L V)}
+    {l : L} {ts : List Move} {ms ds : List Message}
+    {inputs : List Message → List V} {read : Nat → List (L × V) → Option Message}
+    (ran : executePrefix net senders allow = (log,rest))
+    (frame : Framed l ts ms ds inputs read log)
+    (hm : ms.length = sendCount ts) (hd : drawCount ts ≤ ds.length)
+    (suffix : List Move) :
+    ∀ a b, ts = a ++ .send :: b →
+      read (sendCount a) (repliesTo (net l) (inputs (split (ts ++ suffix) (weave a ms ds)).2)) =
+        ms[sendCount a]? := by
+  intro a b eq
+  obtain ⟨t,u,logeq,ins,out⟩ := frame a b eq
+  rw [logeq] at ran
+  obtain ⟨more,h⟩ := repliesTo_before ran l
+  have splitAt := split_weave_prefix a ((.send :: b) ++ suffix) ms ds
+    (by rw [hm,eq,sendCount_append,sendCount_send]; omega)
+    (by rw [eq,drawCount_append] at hd; omega)
+  rw [← List.append_assoc,← eq] at splitAt
+  simp only [splitAt,← ins,← h,out]
+
+/-- For any completed run, a single prover reproduces every response,
+including across phase boundaries. Only the schedule and framing are
+assumptions on the trace. No honest prover computation is used. -/
+theorem messages [DecidableEq L] {A : L → Type} {net rest : ∀ l, Endpoint L V (A l)}
+    {senders : List L} {allow : Delivery L V → Bool} {log : List (Delivery L V)}
+    {l : L} {ts : List Move} {ms ds : List Message}
+    {inputs : List Message → List V} {read : Nat → List (L × V) → Option Message}
+    (ran : executePrefix net senders allow = (log,rest))
+    (frame : Framed l ts ms ds inputs read log)
+    (hm : ms.length = sendCount ts) (hd : ds.length = drawCount ts)
+    (sized : ∀ a b bits, ts = a ++ .draw bits :: b → (ds[drawCount a]?).map List.length = some bits) :
+    chainMessages ts (asProver ts (net l) inputs read) ds = (weave ts ms ds).map some := by
+  refine (chain_weave (fun k xs => read k (repliesTo (net l) (inputs (split ts xs.tail).2)))
+    ts ms ds (Nat.le_of_eq hm.symm) (Nat.le_of_eq hd.symm) ?_ sized ts [] [] rfl
+    (by simp [said,weave]) (by simp [Execution.delivered]; rfl)).1
+  simpa only [List.append_nil,List.tail_cons] using answer ran frame hm (Nat.le_of_eq hd.symm) []
+
+/-- At message granularity each successful rendezvous carries one entire
+reply or challenge. Only its direction is supplied by the schedule. -/
+def grouped (ts : List Move) (ms ds : List Message) : List (Delivery Party Message) :=
+  List.zipWith (fun t x => match t with
+    | .send => ⟨prover,verifier,x⟩
+    | .draw _ => ⟨verifier,prover,x⟩) ts (weave ts ms ds)
+
+def nthReply (i : Nat) (ys : List (Party × Message)) := ys[i]?.map Prod.snd
+
+/-- Split each message into its deliveries. Both directions can use
+variable lengths. The verifier and prover need not use the same codec. -/
+def packets (p v : L) (reply challenge : Message → List V)
+    (ts : List Move) (ms ds : List Message) :=
+  (grouped ts ms ds).flatMap fun e =>
+    if e.src = prover then (reply e.value).map fun x => (⟨p,v,x⟩ : Delivery L V)
+    else (challenge e.value).map fun x => ⟨v,p,x⟩
+
+private theorem packet_prefix [DecidableEq L] (p v : L) (ne : p ≠ v) (reply challenge : Message → List V)
+    (a b : List Move) (ms ds : List Message)
+    (hm : ms.length = sendCount (a ++ b)) (hd : ds.length = drawCount (a ++ b)) :
+    ∃ t u, packets p v reply challenge (a ++ b) ms ds = t ++ u ∧
+      receivedBy p t = (ds.take (drawCount a)).flatMap challenge ∧
+      sentBy p t = ((ms.take (sendCount a)).flatMap reply).map (v,·) := by
+  have no (xs : List V) : (xs.filterMap fun _ => (none : Option V)) = [] := by simp
+  have no' (xs : List V) : (xs.filterMap fun _ => (none : Option (L × V))) = [] := by simp
+  induction a generalizing ms ds with
+  | nil => exact ⟨[],_,rfl,rfl,rfl⟩
+  | cons t a ih =>
+    cases t with
+    | send =>
+      rw [List.cons_append,sendCount_send] at hm
+      rw [List.cons_append,drawCount_send] at hd
+      cases ms with
+      | nil => simp at hm
+      | cons m ms =>
+        obtain ⟨t,u,h,ins,out⟩ := ih ms ds (Nat.succ.inj hm) hd
+        refine ⟨(reply m).map (fun x => ⟨p,v,x⟩) ++ t,u,?_,?_,?_⟩
+        · rw [List.append_assoc,← h]; rfl
+        · rw [drawCount_send,← ins]
+          simp [receivedBy,List.filterMap_append,List.filterMap_map,Function.comp_def,ne,no]
+        · rw [sendCount_send,List.take_succ_cons,List.flatMap_cons,List.map_append,← out]
+          simp [sentBy,List.filterMap_append,List.filterMap_map,Function.comp_def]
+    | draw bits =>
+      rw [List.cons_append,sendCount_draw] at hm
+      rw [List.cons_append,drawCount_draw] at hd
+      cases ds with
+      | nil => simp at hd
+      | cons d ds =>
+        obtain ⟨t,u,h,ins,out⟩ := ih ms ds hm (Nat.succ.inj hd)
+        refine ⟨(challenge d).map (fun x => ⟨v,p,x⟩) ++ t,u,?_,?_,?_⟩
+        · rw [List.append_assoc,← h]; rfl
+        · rw [drawCount_draw,List.take_succ_cons,List.flatMap_cons,← ins]
+          simp [receivedBy,List.filterMap_append,List.filterMap_map,Function.comp_def]
+        · rw [sendCount_draw,← out]
+          simp [sentBy,List.filterMap_append,List.filterMap_map,Function.comp_def,ne,no']
+
+/-- A reader that can decode each reply as soon as all of its ports
+arrive gives the framing law. No bounds on packet lengths are required. -/
+theorem packets_framed [DecidableEq L] (p v : L) (ne : p ≠ v) (reply challenge : Message → List V)
+    (ts : List Move) (ms ds : List Message) (read : Nat → List (L × V) → Option Message)
+    (hm : ms.length = sendCount ts) (hd : ds.length = drawCount ts)
+    (decode : ∀ i < ms.length, ∀ more,
+      read i ((((ms.take (i+1)).flatMap reply).map (v,·)) ++ more) = ms[i]?) :
+    Framed p ts ms ds (List.flatMap challenge) read (packets p v reply challenge ts ms ds) := by
+  intro a b eq
+  have lt : sendCount a < ms.length := by rw [hm,eq,sendCount_append,sendCount_send]; omega
+  rw [show ts = (a ++ [.send]) ++ b by simp [eq]] at hm hd ⊢
+  obtain ⟨t,u,h,ins,out⟩ := packet_prefix p v ne reply challenge (a ++ [.send]) b ms ds hm hd
+  simp only [drawCount_append,drawCount_send,sendCount_append,sendCount_send,
+    show sendCount [] = 0 from rfl,show drawCount [] = 0 from rfl,Nat.add_zero] at ins out
+  refine ⟨t,u,h,ins,?_⟩
+  rw [out]
+  exact decode _ lt
+
+private theorem singletons (ts : List Move) (ms ds : List Message) :
+    packets prover verifier (fun m => [m]) (fun m => [m]) ts ms ds = grouped ts ms ds := by
+  induction ts generalizing ms ds with
+  | nil => rfl
+  | cons t ts ih =>
+    cases t with
+    | send =>
+      cases ms with
+      | nil => rfl
+      | cons m ms => exact congrArg (List.cons (⟨prover,verifier,m⟩ : Delivery Party Message)) (ih ms ds)
+    | draw b =>
+      cases ds with
+      | nil => rfl
+      | cons d ds => exact congrArg (List.cons (⟨verifier,prover,d⟩ : Delivery Party Message)) (ih ms ds)
+
+theorem grouped_framed (ts : List Move) (ms ds : List Message)
+    (hm : ms.length = sendCount ts) (hd : ds.length = drawCount ts) :
+    Framed prover ts ms ds id nthReply (grouped ts ms ds) := by
+  have one : List.flatMap (fun m : Message => [m]) = id := by funext xs; simp
+  rw [← singletons,← one]
+  refine packets_framed _ _ (by decide) _ _ _ _ _ _ hm hd ?_
+  intro i hi more
+  rw [one,id_eq,nthReply,List.getElem?_append_left (by simp; omega)]
+  simp [List.getElem?_eq_getElem hi]
+
+/-- If the endpoint cannot supply its next reply from the challenges
+already received, the typed conversation has a missing message too.
+A scheduler refusing a ready send does not imply this premise. -/
+theorem stopped [DecidableEq L] {A : L → Type} {net rest : ∀ l, Endpoint L V (A l)}
+    {senders : List L} {allow : Delivery L V → Bool} {log : List (Delivery L V)}
+    {l : L} {ts : List Move} {ms ds : List Message}
+    {inputs : List Message → List V} {read : Nat → List (L × V) → Option Message}
+    (ran : executePrefix net senders allow = (log,rest))
+    (frame : Framed l ts ms ds inputs read log)
+    (hm : ms.length = sendCount ts) (hd : drawCount ts ≤ ds.length)
+    (sized : ∀ a b bits, ts = a ++ .draw bits :: b → (ds[drawCount a]?).map List.length = some bits)
+    (seen : receivedBy l log = inputs (ds.take (drawCount ts)))
+    (missing : read (sendCount ts) (sentBy l log ++ repliesTo (rest l) []) = none)
+    (suffix : List Move) :
+    let all := ts ++ .send :: suffix
+    (chainMessages all (asProver all (net l) inputs read) ds).mapM id = none := by
+  intro all
+  let f := fun (k : Nat) (xs : List Message) =>
+    read k (repliesTo (net l) (inputs (split all xs.tail).2))
+  have refuse : f (sendCount ts) ([] :: weave ts ms ds) = none := by
+    have h := repliesTo_prefix ran l []
+    rw [List.append_nil] at h
+    unfold f all
+    rw [List.tail_cons,split_weave_prefix ts _ ms ds (Nat.le_of_eq hm.symm) hd,← seen,h,missing]
+  have miss := chain_stop f ms ds ts suffix (Nat.le_of_eq hm.symm) hd
+    (answer ran frame hm hd _) sized refuse
+  change (chainMessages (ts ++ .send :: suffix) (Strategy.turns f) ds).mapM id = none
+  cases h : (chainMessages (ts ++ .send :: suffix) (Strategy.turns f) ds).mapM id with
+  | none => rfl
+  | some xs => rw [eq_map_some h] at miss; simp at miss
+
+/-- Evidence for one invocation, including an extractor rerun. The same
+endpoint p must start each invocation. Peers, schedules and permissions may
+vary. A failed parse and a missing reply both return none. -/
+def Records [DecidableEq L] {R : Type} {A : L → Type} (l : L) (ts : List Move)
+    (inputs : List Message → List V) (read : Nat → List (L × V) → Option Message)
+    (reader : Replies R) (p : Endpoint L V (A l)) (ds : List Message) (result : Option R) : Prop :=
+  ∃ (net rest : ∀ i, Endpoint L V (A i)) (senders : List L) (allow : Delivery L V → Bool)
+      (log : List (Delivery L V)) (ms : List Message) (pre : List Move),
+    net l = p ∧ executePrefix net senders allow = (log,rest) ∧
+    Framed l pre ms ds inputs read log ∧ ms.length = sendCount pre ∧
+    (∀ a b bits, pre = a ++ .draw bits :: b → (ds[drawCount a]?).map List.length = some bits) ∧
+    ((ts = pre ∧ ds.length = drawCount pre ∧ reader.all ms = result) ∨
+     (∃ suffix, ts = pre ++ .send :: suffix ∧ drawCount pre ≤ ds.length ∧
+       receivedBy l log = inputs (ds.take (drawCount pre)) ∧
+       read (sendCount pre) (sentBy l log ++ repliesTo (rest l) []) = none ∧ result = none))
+
+theorem Records.replay [DecidableEq L] {R : Type} {A : L → Type} {l : L} {ts : List Move}
+    {inputs : List Message → List V} {read : Nat → List (L × V) → Option Message}
+    {reader : Replies R} {p : Endpoint L V (A l)} {ds : List Message} {result : Option R}
+    (run : Records (A := A) l ts inputs read reader p ds result) :
+    ((chainMessages ts (asProver ts p inputs read) ds).mapM id).bind
+      (fun xs => reader.all (split ts xs).1) = result := by
+  obtain ⟨net,rest,senders,allow,log,ms,pre,rfl,ran,fr,hm,sized,finish⟩ := run
+  rcases finish with ⟨rfl,hd,eq⟩ | ⟨suffix,rfl,hd,seen,missing,rfl⟩
+  · rw [messages ran fr hm hd sized,mapM_map_some,Option.bind_some,split_weave _ _ _ hm hd,eq]
+  · rw [stopped ran fr hm hd sized seen missing suffix,Option.bind_none]
+
+/-- This is the reader used by both plain and masked Flock. The equality
+also covers a malformed reply that the reader rejects. -/
+theorem Records.grouped_run {A : Party → Type} {net rest : ∀ l, Endpoint Party Message (A l)}
+    {senders : List Party} {allow : Delivery Party Message → Bool}
+    {ts : List Move} {ms ds : List Message}
+    (ran : executePrefix net senders allow = (grouped ts ms ds,rest))
+    (hm : ms.length = sendCount ts) (hd : ds.length = drawCount ts)
+    (sized : ∀ a b bits, ts = a ++ .draw bits :: b → (ds[drawCount a]?).map List.length = some bits)
+    {R : Type} (reader : Replies R) :
+    Records (A := A) prover ts id nthReply reader (net prover) ds (reader.all ms) :=
+  ⟨net,rest,senders,allow,_,ms,ts,rfl,ran,grouped_framed ts ms ds hm hd,hm,sized,
+    .inl ⟨rfl,hd,rfl⟩⟩
+
+open Verity.Security
+
+/-- The same extractor, efficiency predicate and error accounting work
+for endpoint provers. The error budget may inspect the prover's whole
+response function, as it does for Flock's counted events. -/
+theorem knowledgeSound [DecidableEq L] {P C R W Seed : Type} {A : L → Type} (l : L) (ts : List Move)
+    (inputs : List Message → List V) (read : Nat → List (L × V) → Option Message)
+    (reader : Replies R) (draws : C → List Message)
+    (start : P → Endpoint L V (A l)) (play : P → C → Option R)
+    (recorded : ∀ p c, Records (A := A) l ts inputs read reader (start p) (draws c) (play p c))
+    (relation : Unit → W → Prop) (accepts : Unit → C × Option R → Prop)
+    (efficient : (Unit → Seed → Extractor C (C × Option R) W) → Prop)
+    (within : (C → Option R) → Unit → (C × Seed → Prop) → Prop) :
+    let response := fun (σ : Strategy) (c : C) =>
+      ((chainMessages ts σ (draws c)).mapM id).bind (fun xs => reader.all (split ts xs).1)
+    KnowledgeSound relation id (fun σ c _ => (c,response σ c)) accepts efficient
+      (fun σ => within (response σ)) →
+    KnowledgeSound relation id (fun p c _ => (c,play p c)) accepts efficient
+      (fun p => within (play p)) := by
+  rintro response ⟨extract,eff,sound⟩
+  refine ⟨extract,eff,fun p => ?_⟩
+  have eq : play p = response (asProver ts (start p) inputs read) :=
+    funext fun c => (recorded p c).replay.symm
+  simpa only [eq] using sound (asProver ts (start p) inputs read)
+
+end Network
+end Constructions.FlockTyped

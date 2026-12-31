@@ -13,17 +13,7 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
 
-/-! ## Counts and widths of the moves -/
-
-/-- The moves' draws. -/
-def drawCount (ts : List Move) : Nat := ts.countP Move.isDraw
-
-/-- The moves' messages. -/
-def sendCount (ts : List Move) : Nat := ts.countP fun t => !t.isDraw
-
-theorem drawCount_append (a b : List Move) : drawCount (a ++ b) = drawCount a + drawCount b := List.countP_append ..
-
-theorem sendCount_append (a b : List Move) : sendCount (a ++ b) = sendCount a + sendCount b := List.countP_append ..
+/-! ## Widths of the moves -/
 
 /-- The widths of the moves' draws, in order. -/
 def drawWidths : List Move → List Nat

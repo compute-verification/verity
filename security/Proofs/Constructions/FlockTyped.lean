@@ -161,6 +161,7 @@ public import Proofs.Constructions.FlockTyped.OpeningCausal
 public import Proofs.Constructions.FlockTyped.FrontCausal
 public import Proofs.Constructions.FlockTyped.SessionCausal
 public import Proofs.Constructions.FlockTyped.HonestRun
+public import Proofs.Constructions.FlockTyped.Network
 public import Proofs.Constructions.FlockTyped.OpeningPhaseLaw
 public import Proofs.Constructions.FlockTyped.MaskedDrawsBack
 public import Proofs.Constructions.FlockTyped.MaskedConversationLaw
@@ -300,6 +301,11 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `CausalTurns`, `OpeningLevelsAgree`, `OpeningCausal`, `FrontCausal`, `SessionCausal`: each honest message reads only the
   coins before it (`front_causal`, `opening_causal`, `session_causal`); any prover's response, filled from its moves'
   messages (`send_shape`), likewise (`Phase.fill_follows`, `Phase.fill_reads`).
+* `Network` relates a completed endpoint trace to one prover for every challenge stream.
+  `messages` allows several deliveries per turn. For one delivery per message,
+  `Records.grouped_run` discharges framing. `Records.replay` also covers a
+  failed parse or missing reply. `Network.knowledgeSound` transfers the extractor
+  when every run, including reruns, satisfies `Records`.
 * `HonestRun`, `HonestCoins`, `HonestLaw`: the honest prover's run is the honest session (`honest_law`); a
   run replayed from its messages is the run (`replay_run`).
 * `MaskedDrawsBack`, `MaskedConversationLaw`: the masked session's phase, at the deployed lengths, and the same for masked

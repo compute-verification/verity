@@ -15,18 +15,6 @@ open Verity Rounds
 def Agrees (ts : List Move) (d d' ms ms' : List Message) : Prop :=
   ∀ k, d.take (drawsBeforeSend ts k) = d'.take (drawsBeforeSend ts k) → ms[k]? = ms'[k]?
 
-theorem sendCount_send (ts : List Move) : sendCount (.send :: ts) = sendCount ts + 1 := by
-  simp [sendCount, Move.isDraw]
-
-theorem sendCount_draw (b : Nat) (ts : List Move) : sendCount (.draw b :: ts) = sendCount ts := by
-  simp [sendCount, Move.isDraw]
-
-theorem drawCount_send (ts : List Move) : drawCount (.send :: ts) = drawCount ts := by
-  simp [drawCount, Move.isDraw]
-
-theorem drawCount_draw (b : Nat) (ts : List Move) : drawCount (.draw b :: ts) = drawCount ts + 1 := by
-  simp [drawCount, List.countP_cons, Move.isDraw]
-
 theorem drawsBeforeSend_le : ∀ (ts : List Move) (k : Nat), drawsBeforeSend ts k ≤ drawCount ts
   | [], _ => Nat.le_refl _
   | .send :: _, 0 => Nat.zero_le _
@@ -50,17 +38,6 @@ theorem drawsBeforeSend_append_lt : ∀ (a b : List Move) (k : Nat), k < sendCou
     rw [sendCount_draw] at h
     simp only [List.cons_append, drawsBeforeSend]
     rw [drawsBeforeSend_append_lt a b k h]
-
-theorem drawsBeforeSend_append_ge : ∀ (a b : List Move) (j : Nat),
-    drawsBeforeSend (a ++ b) (sendCount a + j) = drawCount a + drawsBeforeSend b j
-  | [], _, _ => by simp [sendCount, drawCount]
-  | .send :: a, b, j => by
-    rw [sendCount_send, drawCount_send, show sendCount a + 1 + j = (sendCount a + j) + 1 by omega]
-    exact drawsBeforeSend_append_ge a b j
-  | .draw _ :: a, b, j => by
-    rw [sendCount_draw, drawCount_draw]
-    simp only [List.cons_append, drawsBeforeSend, drawsBeforeSend_append_ge a b j]
-    omega
 
 /-- **Agreement of two pieces**: the first piece's, and the second's once the first's draws are the same. -/
 theorem agrees_append {a b : List Move} {d₁ d₂ d₁' d₂' m₁ m₂ m₁' m₂' : List Message}

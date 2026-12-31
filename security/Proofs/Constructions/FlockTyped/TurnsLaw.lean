@@ -12,6 +12,39 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds Rounds.Execution Common
 
+/-- The moves' draws. -/
+def drawCount (ts : List Move) : Nat := ts.countP Move.isDraw
+
+/-- The moves' messages. -/
+def sendCount (ts : List Move) : Nat := ts.countP fun t => !t.isDraw
+
+theorem drawCount_append (a b : List Move) : drawCount (a ++ b) = drawCount a + drawCount b := List.countP_append ..
+
+theorem sendCount_append (a b : List Move) : sendCount (a ++ b) = sendCount a + sendCount b := List.countP_append ..
+
+theorem sendCount_send (ts : List Move) : sendCount (.send :: ts) = sendCount ts + 1 := by
+  simp [sendCount, Move.isDraw]
+
+theorem sendCount_draw (b : Nat) (ts : List Move) : sendCount (.draw b :: ts) = sendCount ts := by
+  simp [sendCount, Move.isDraw]
+
+theorem drawCount_send (ts : List Move) : drawCount (.send :: ts) = drawCount ts := by
+  simp [drawCount, Move.isDraw]
+
+theorem drawCount_draw (b : Nat) (ts : List Move) : drawCount (.draw b :: ts) = drawCount ts + 1 := by
+  simp [drawCount, List.countP_cons, Move.isDraw]
+
+theorem drawsBeforeSend_append_ge : ∀ (a b : List Move) (j : Nat),
+    drawsBeforeSend (a ++ b) (sendCount a + j) = drawCount a + drawsBeforeSend b j
+  | [], _, _ => by simp [sendCount, drawCount]
+  | .send :: a, b, j => by
+    rw [sendCount_send, drawCount_send, show sendCount a + 1 + j = (sendCount a + j) + 1 by omega]
+    exact drawsBeforeSend_append_ge a b j
+  | .draw _ :: a, b, j => by
+    rw [sendCount_draw, drawCount_draw]
+    simp only [List.cons_append, drawsBeforeSend, drawsBeforeSend_append_ge a b j]
+    omega
+
 /-- Each turn of another party than the prover among the first m moves is a draw, of an index below the draws among
 them. -/
 theorem actions_draw : ∀ (ts : List Move) (r k m : Nat) (pre : List (∀ n, Local Ask n)) (a : ∀ n, Local Ask n),
