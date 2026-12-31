@@ -412,6 +412,13 @@ its checks pass and no queried position is missing or gives a collision
 (`hidden_rows_recovered`). This statement is conditional on the supplied
 rerun pools. It does not assume that the prover used an honest encoding.
 
+[The exact agreement test](../../../security/Proofs/Constructions/FlockTyped/OpeningAgreement.lean)
+uses the same disagreement event as the probability bound. Once the
+paths verify, every row agrees with the recovered word if and only if
+each queried position was saved and no row yields a collision. Positive
+row width matters because an unsaved position defaults to an empty
+list. All Flock widths are positive, including at the last query.
+
 [The level-zero bound for the live prover](../../../security/Proofs/Constructions/FlockTyped/MaskedPool.lean)
 uses the actual parser. A refusal or failed parse contributes no rows.
 Both repetitions share the same first cap even across different link

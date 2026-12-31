@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.FlockTyped.OpeningRecovery
+public import Proofs.Constructions.FlockTyped.OpeningAgreement
 public import Proofs.Constructions.FlockTyped.OpeningCarried
 public import constructions.FlockTyped.OpeningHidden
 
@@ -58,17 +58,15 @@ theorem hidden_rows_recovered {F Digest : Type} [Field F] [Extension F] [Decidab
     let caps := fun l => (cap :: r.folds.map (·.cap)).getD l []
     let shape := fun l => sch.getD l noLevel
     let words := fun l => recoveredWord node leaf saltBits (caps l) (shape l) (width l (shape l)) (pool l)
-    (∀ e ∈ entries levels o, savedRow node leaf saltBits e.cap e.lv (width e.level e.lv)
-      (pool e.level) e.pos ≠ none) →
-    (∀ e ∈ entries levels o, rowBreak node leaf saltBits e.cap e.lv (width e.level e.lv)
-      (pool e.level) e = none) →
+    (∀ l < sch.length, ¬ rowDisagrees node leaf saltBits (shape l) (width l (shape l)) l
+      (pool l) (entries levels o)) →
     ∀ l < sch.length,
       let lv := shape l
       let q := if l < sch.length - 1 then (foldCoinsAt k.opening l).query else k.opening.query
       let pos := positions low lv q.queries
       (o.getD l ⟨[], [], []⟩).rows = pos.map (words l) ∧
         ∀ p ∈ pos, (words l p).length = width l lv := by
-  intro sch width folds levels caps shape words seen same l hl
+  intro sch width folds levels caps shape words agree l hl
   obtain ⟨paths, atLevel⟩ := hidden_rows_words ω pack low padding node leaf saltBits S rep cap b r k o bit
   have unchanged : folds.map (·.cap) = r.folds.map (·.cap) := by
     unfold folds
@@ -78,7 +76,10 @@ theorem hidden_rows_recovered {F Digest : Type} [Field F] [Extension F] [Decidab
     obtain ⟨_, lv, cp⟩ := checked_entry low sch cap folds k.opening o mem
     rw [unchanged] at cp
     exact ⟨cp, lv⟩
-  have rows := rowsOn_recovered node leaf saltBits width levels caps shape o pool paths fixed seen same
+  have ok := (verified_rows_iff node leaf saltBits low sch cap folds k.opening o pool width
+    (fun _ _ => Nat.add_pos_left (by positivity) _) paths).mp agree
+  have rows := rowsOn_recovered node leaf saltBits width levels caps shape o pool paths fixed
+    (fun e h => (ok e h).1) (fun e h => (ok e h).2)
   have eq : wordAt (words 0) words l = words l := by
     unfold wordAt
     split
