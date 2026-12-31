@@ -238,6 +238,16 @@ inputs of a hash collision. [The close case](../../../security/Proofs/Constructi
 uses this saved τ in the actual verifier. It allows even adversarial
 column selection because closeness is already assumed in this case.
 
-The full knowledge proof must still establish the challenge order and
-reruns for the live conversation, instantiate the code parameters, account
-for the collision finders and prove soundness of the hidden opening.
+[Challenge order](../../../security/Proofs/Constructions/FlockTyped/MaskedStrategy.lean)
+holds for any prover in the raw conversation. For either repetition, fix
+the earlier challenges. The covered messages and repeated value are fixed
+before ε, the two scalars before the batching challenges, the digest before
+β and the response before the column queries. Final openings can depend
+on all queries. To reason about all draws together, `Phase.sent` fills
+missing or malformed replies with a fixed well-shaped default.
+`masked_sent_reads` proves agreement whenever the real parser succeeds.
+This proof device leaves the verifier's rejection behavior unchanged.
+
+The full knowledge proof still needs to apply the count to live session
+draws, account for reruns and collision finders, instantiate the code
+parameters and establish soundness of the hidden opening.
