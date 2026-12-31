@@ -32,6 +32,26 @@ theorem take_zip {α β : Type} (a : List α) (b : List β) (k : Nat) : (a.zip b
   List.take_zipWith
 
 omit [Inv E] in
+/-- With an arbitrary initial claim, only earlier folds and opened
+rows affect the state. Salts and authentication paths may vary. -/
+theorem beforeLevel_congr (sch : List Level) (initial : Wide E × Said E)
+    (r r' : OpeningResponse Digest E) (c c' : OpeningCoins E)
+    (o o' : Openings Digest) (k : Nat)
+    (folds : r.folds.take k = r'.folds.take k) (point : c.point = c'.point) (batch : c.batch = c'.batch)
+    (cfolds : c.folds.take k = c'.folds.take k)
+    (rows : ∀ j < k, (o.getD j ⟨[], [], []⟩).rows = (o'.getD j ⟨[], [], []⟩).rows) :
+    beforeLevel packing low sch initial r c o k = beforeLevel packing low sch initial r' c' o' k := by
+  unfold beforeLevel
+  rw [take_zip, take_zip, take_zip, take_zip, folds, cfolds, point, batch]
+  refine List.foldl_ext _ _ _ fun st x hx => ?_
+  obtain ⟨j, f, fc⟩ := x
+  have hj : j < k := by
+    have := (List.of_mem_zip hx).1
+    rw [List.take_range] at this
+    exact Nat.lt_of_lt_of_le (List.mem_range.mp this) (Nat.min_le_left _ _)
+  exact congrArg Prod.fst (level_rows packing low j _ f fc _ _ (rows j hj) st)
+
+omit [Inv E] in
 /-- **The state before level k reads** the batched claim, the value, the first message, the levels below k's messages
     and coins, the point, the batch, and the rows of the levels below k. -/
 theorem carriedAt_congr (S : Constraints) (b : Batched E E S) (r r' : OpeningResponse Digest E) (c c' : OpeningCoins E)
@@ -40,15 +60,9 @@ theorem carriedAt_congr (S : Constraints) (b : Batched E E S) (r r' : OpeningRes
     (cfolds : c.folds.take k = c'.folds.take k)
     (rows : ∀ j < k, (o.getD j ⟨[], [], []⟩).rows = (o'.getD j ⟨[], [], []⟩).rows) :
     carriedAt packing low S b r c o k = carriedAt packing low S b r' c' o' k := by
-  unfold carriedAt beforeLevel
-  rw [take_zip, take_zip, take_zip, take_zip, folds, cfolds, value, first, point, batch]
-  refine List.foldl_ext _ _ _ fun st x hx => ?_
-  obtain ⟨j, f, fc⟩ := x
-  have hj : j < k := by
-    have := (List.of_mem_zip hx).1
-    rw [List.take_range] at this
-    exact Nat.lt_of_lt_of_le (List.mem_range.mp this) (Nat.min_le_left _ _)
-  exact congrArg Prod.fst (level_rows packing low j _ f fc _ _ (rows j hj) st)
+  unfold carriedAt
+  rw [value, first, point, batch]
+  exact beforeLevel_congr packing low _ _ r r' c c' o o' k folds point batch cfolds rows
 
 /-- Where a fold rule holds of a list's entries from index i on, it holds of each entry there. -/
 theorem all_zipIdx_drop {α : Type} (xs : List α) (P : α → Nat → Bool) (i : Nat)

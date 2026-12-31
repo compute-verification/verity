@@ -70,10 +70,12 @@ theorem sampled_size (samples : List (List F × F)) (f : Front F) : (f.sampled s
   | cons zb zs ih => exact ih _
 
 omit [CharP F 2] in
-/-- **The weight's size before level l**, at coins of the schedule's lengths: 2^(lanes + cols) of the level's. -/
-theorem weightAt_size (S : Constraints) (b : Batched F F S) (c : OpeningCoins F) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35)
-    (hfit : c.Fit S) : ∀ l ≤ lastIndex S.m,
-      (weightAt ω low S b c l).size = 2 ^ ((levelOf S.m l).lanes + (levelOf S.m l).cols)
+/-- Only the number of lane challenges affects the size. The query
+schedule may change the weights arbitrarily. -/
+theorem weightAt_size_of_rounds (S : Constraints) (b : Batched F F S) (c : OpeningCoins F) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35)
+    (atLevel : ℕ → Level)
+    (lengths : ∀ l < lastIndex S.m, (foldCoinsAt c l).rounds.length = (levelOf S.m l).lanes) : ∀ l ≤ lastIndex S.m,
+      (weightAt ω low S b c l atLevel).size = 2 ^ ((levelOf S.m l).lanes + (levelOf S.m l).cols)
   | 0, _ => by
     have hs := schedule_shape S.m h1 h2
     rw [show levelOf S.m 0 = levelAt S.m 0 from schedule_getD S.m 0 (by omega)]
@@ -83,22 +85,29 @@ theorem weightAt_size (S : Constraints) (b : Batched F F S) (c : OpeningCoins F)
     have hs := schedule_shape S.m h1 h2
     have hR : lastIndex S.m = levelsAt S.m - 1 := by simp [lastIndex, schedule]
     have hl' : l < lastIndex S.m := by omega
-    have ih := weightAt_size S b c h1 h2 hfit l (by omega)
-    have hlen : (foldCoinsAt c l).rounds.length = (levelOf S.m l).lanes := by
-      have hc : l < c.folds.length := by rw [hfit.2.1]; simp only [schedule, List.length_map, List.length_range]; omega
-      have := (hfit.2.2.1 l hc).1
-      simpa [foldCoinsAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hc, levelOf] using this
+    have ih := weightAt_size_of_rounds S b c h1 h2 atLevel lengths l (by omega)
+    have hlen := lengths l hl'
     rw [show levelOf S.m l = levelAt S.m l from schedule_getD S.m l (by omega)] at ih hlen
     rw [show levelOf S.m (l + 1) = levelAt S.m (l + 1) from schedule_getD S.m (l + 1) (by omega)]
     have hne : (foldCoinsAt c l).rounds ≠ [] := by
       intro h; rw [h] at hlen; simp [levelAt] at hlen; split at hlen <;> omega
-    show (((weightAt ω low S b c l).rounds true _).1.sampled _).size = _
+    show (((weightAt ω low S b c l atLevel).rounds true _).1.sampled _).size = _
     rw [sampled_size, (rounds_halves _ _).2 hne]
     simp only [Front.split, halveAll_size, ih, hlen, pow_add, Nat.mul_div_cancel_left _ (Nat.two_pow_pos _)]
     simp only [levelAt, Nat.add_one_ne_zero, ↓reduceIte]
     rw [← pow_succ', ← pow_add]
     congr 1
     omega
+
+omit [CharP F 2] in
+/-- **The weight's size before level l**, at coins of the schedule's lengths: 2^(lanes + cols) of the level's. -/
+theorem weightAt_size (S : Constraints) (b : Batched F F S) (c : OpeningCoins F) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35)
+    (hfit : c.Fit S) : ∀ l ≤ lastIndex S.m,
+      (weightAt ω low S b c l).size = 2 ^ ((levelOf S.m l).lanes + (levelOf S.m l).cols) :=
+  weightAt_size_of_rounds ω low S b c h1 h2 (levelOf S.m) fun l hl => by
+    have hc : l < c.folds.length := by rw [hfit.2.1]; exact hl
+    have := (hfit.2.2.1 l hc).1
+    simpa [foldCoinsAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hc, levelOf] using this
 
 omit [CharP F 2] in
 /-- The next table's front after level l's samples has the next table's size, 2^(cols + 1). -/
@@ -116,6 +125,18 @@ theorem sampledFront_size (S : Constraints) (b : Batched F F S) (c : OpeningCoin
   congr 1; omega
 
 omit [CharP F 2] in
+/-- Folding once per lane leaves exactly the columns, with the same
+weight for every choice of table. -/
+theorem folded_shape (lv : Level) (W : Front F) (rs : List (Wide F))
+    (size : W.size = 2 ^ (lv.lanes + lv.cols)) (len : rs.length = lv.lanes) (g : ℕ → F) :
+    (foldedAt W rs g).size = 2 ^ lv.cols ∧
+      (foldedAt W rs g).weight = (W.rounds false rs).1.weight := by
+  refine ⟨?_, by rw [foldedAt, rounds_weight, rounds_weight]; rfl⟩
+  rw [foldedAt, (rounds_halves _ _).1, halveAll_size, len]
+  show W.size / 2 ^ lv.lanes = _
+  rw [size, pow_add, Nat.mul_div_cancel_left _ (Nat.two_pow_pos _)]
+
+omit [CharP F 2] in
 /-- A table folded at the last level's lane coins has the last word's size and the folded weight. -/
 theorem foldedLast (S : Constraints) (b : Batched F F S) (c : OpeningCoins F) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35)
     (hfit : c.Fit S) (g : ℕ → F) :
@@ -124,14 +145,9 @@ theorem foldedLast (S : Constraints) (b : Batched F F S) (c : OpeningCoins F) (h
         ((weightAt ω low S b c (lastIndex S.m)).rounds false c.rounds).1.weight := by
   have hs := schedule_shape S.m h1 h2
   have hR : lastIndex S.m = levelsAt S.m - 1 := by simp [lastIndex, schedule]
-  refine ⟨?_, by rw [foldedAt, rounds_weight, rounds_weight]; rfl⟩
-  have h := weightAt_size ω low S b c h1 h2 hfit (lastIndex S.m) le_rfl
-  rw [show levelOf S.m (lastIndex S.m) = levelAt S.m (lastIndex S.m) from
-    schedule_getD S.m _ (by omega)] at h ⊢
-  rw [foldedAt, (rounds_halves _ _).1, halveAll_size, hfit.2.2.2.1]
-  show (weightAt ω low S b c (lastIndex S.m)).size / 2 ^ 4 = _
-  rw [h]
-  simp only [levelAt, show lastIndex S.m ≠ 0 by omega, ↓reduceIte, pow_add, Nat.mul_div_cancel_left _ (by norm_num : 0 < 2 ^ 4)]
+  apply folded_shape _ _ _ (weightAt_size ω low S b c h1 h2 hfit _ le_rfl) _ g
+  rw [show levelOf S.m (lastIndex S.m) = levelAt S.m (lastIndex S.m) from schedule_getD S.m _ (by omega)]
+  simpa only [levelAt, show lastIndex S.m ≠ 0 by omega, ↓reduceIte] using hfit.2.2.2.1
 
 end level
 

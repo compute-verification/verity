@@ -240,6 +240,11 @@ public import Proofs.Constructions.FlockTyped.OpeningFoldSplit
 public import Proofs.Constructions.FlockTyped.OpeningSound
 public import Proofs.Constructions.FlockTyped.OpeningLastLevel
 public import Proofs.Constructions.FlockTyped.OpeningHiddenLast
+public import Proofs.Constructions.FlockTyped.OpeningTerminal
+public import Proofs.Constructions.FlockTyped.OpeningHiddenTerminal
+public import Proofs.Constructions.FlockTyped.OpeningTerminalBound
+public import Proofs.Constructions.FlockTyped.OpeningTerminalOrder
+public import Proofs.Constructions.FlockTyped.OpeningTerminalPool
 public import Proofs.Constructions.FlockTyped.OpeningSuffix
 public import Proofs.Constructions.FlockTyped.OpeningSuffixOrder
 public import Proofs.Constructions.FlockTyped.OpeningSuffixClaim
@@ -458,6 +463,11 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `OpeningSuffixOrder`: the remaining phases and the cap before sampling (`hidden_fold_order`, `fold_cap_order`).
 * `OpeningSuffixClaim`: the actual verifier claim across all continuations (`suffix_level_order`).
 * `OpeningHiddenLast`: both modes share the proof of the final equation (`checkFrom_last`).
+* `OpeningTerminal` bounds the final query test for a fixed prior claim and words (`terminal_count`).
+* `OpeningHiddenTerminal` derives that test from authenticated masked rows (`hidden_terminal`).
+* `OpeningTerminalBound` counts masked query blocks across all continuations of a prefix (`hidden_queries_last`).
+* `OpeningTerminalOrder` fixes the opening response, weight and claim from earlier rows (`hidden_terminal_fixed`).
+* `OpeningTerminalPool` applies the final query bound to successful masked verifier runs (`hidden_terminal_pool`).
 * `OpeningHiddenRows`: authenticated rows in query order, including the extra words at level zero.
 * `OpeningLayout`: one list of checked caps and query positions for both modes (`checkedLevels`).
 * `OpeningRecovery`: lost positions and a collision finder for any verified row width (`rowsOn_recovered`).

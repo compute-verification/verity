@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Constructions.FlockTyped.OpeningTerminal
 public import Proofs.Constructions.FlockTyped.OpeningQueryOrder
 
 /-! The last level's queries' count (`lastQueries_sound`, the skeleton's `LastQueries`): the coins split into the last
@@ -44,14 +45,6 @@ def LastOrder (S : Constraints) {Bf : Type} (run : Run (E := F) (Digest := Diges
           (c.rep w)).1 (c.rep w).opening (lastIndex S.m) = W ∧
         wordAt w₀ (fun l => words l (before w l c)) (lastIndex S.m) = word ∧
         (fun i => (m.rep w).opening.word.getD i 0) = u
-
-/-- A count is at most b where it is at most b at each draw of the event. -/
-theorem hits_of_some {α : Type} (xs : List α) (P : α → Prop) (b : ℕ) (h : ∀ x ∈ xs, P x → hits xs P ≤ b) :
-    hits xs P ≤ b := by
-  by_cases ex : ∃ x ∈ xs, P x
-  · obtain ⟨x, hx, e⟩ := ex
-    exact h x hx e
-  · exact (Nat.le_of_eq (hits.zero _ fun x hx e => ex ⟨x, hx, e⟩)).trans (Nat.zero_le _)
 
 end sound
 
@@ -104,8 +97,8 @@ theorem lastQueries_sound (S : Constraints) {Bf : Type} (run : Run (E := F) (Dig
       (c₁.rep w).opening h1 h2 hfit₁ g
     rw [fW, ro₁] at this
     exact this
-  have main := lastQueries_prefix packing ω low elements nodup S rad word W p.opening.rounds A u hfold hoff hfolded
-    uniform K (slots_le S (lastIndex S.m))
+  have main := terminal_count packing ω low elements nodup S rad word W p.opening.rounds A u hfold hoff hfolded
+    uniform
   refine le_trans (hits.mono_mem _ fun r hr e => ?_) main
   obtain ⟨c, ag, m, hm, o, bit, rows, -, notLast⟩ := e
   obtain ⟨hA, hW, hword, hu⟩ := fixed r hr c m o ag hm bit rows
@@ -128,14 +121,7 @@ theorem lastQueries_sound (S : Constraints) {Bf : Type} (run : Run (E := F) (Dig
           (o.getD (lastIndex S.m) ⟨[], [], []⟩).rows) * (c.rep w).opening.query.batch := by
     simp only [claimLast, claimLanes, laneMessages, laneCoins, lt_irrefl, ↓reduceIte, query]
   rw [hc, hA, hrows, ro, hq, hW, hu] at notLast
-  have hpos := positions_length low (levelOf S.m (lastIndex S.m)) fun i : Fin Q => r ⟨i.val, by omega⟩
-  refine ⟨fun j hj => hlanes _ ?_, notLast⟩
-  have hj' : j < (positions low (levelOf S.m (lastIndex S.m)) (toQueryCoins Q K r).queries).length := by
-    rw [show (toQueryCoins Q K r).queries = List.ofFn fun i : Fin Q => r ⟨i.val, by omega⟩ from rfl, hpos]; exact hj
-  show (positions low (levelOf S.m (lastIndex S.m)) (toQueryCoins Q K r).queries).getD j 0 ∈
-    positions low (levelOf S.m (lastIndex S.m)) (toQueryCoins Q K r).queries
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj', Option.getD_some]
-  exact List.getElem_mem hj'
+  exact ⟨hlanes, notLast⟩
 
 end count
 

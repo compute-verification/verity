@@ -570,3 +570,34 @@ uses the masked query counts, including the different first level.
 It requires neither an honest prover nor an assumption about the hash.
 The remaining probabilistic argument must still connect the recovered
 first-level claim through the intervening levels to this equation.
+
+[The final query test](../../../security/Proofs/Constructions/FlockTyped/OpeningTerminal.lean)
+uses a fixed claim, weight, lane challenges, recovered word and final
+word. Its bound assumes the fold condition, exclusion of nearby folds
+from the claim, the folded dimensions and weights, and uniform low bits.
+[The masked verifier](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenTerminal.lean)
+implies this same test whenever the authenticated rows agree with the
+recovery pools. Truncating the first level's extra columns leaves the
+last level untouched. The test includes the width of every requested row.
+
+[For a fixed masked prefix](../../../security/Proofs/Constructions/FlockTyped/OpeningTerminalBound.lean),
+count a query block once if any continuation passes this test. If there
+is a success, use its terminal word. Every other success has the same
+word by message order. This avoids assuming that the prover answers
+every query. Only the lane counts determine the folded dimensions, so
+the extra queries in the first masked level do not change the bound.
+
+[The prefix proof](../../../security/Proofs/Constructions/FlockTyped/OpeningTerminalOrder.lean)
+fixes the entire masked opening response before the final queries on
+well-shaped runs. With the same batched input and earlier rows, the
+weight and claim are then fixed too. Salts and paths can vary.
+
+[The combined bound](../../../security/Proofs/Constructions/FlockTyped/OpeningTerminalPool.lean)
+takes any family of successful masked runs sharing that prefix and
+one recovery pool per cap. Agreement with those pools forces the earlier
+rows to match, because both the earlier positions and their recovered
+words match. Thus the final query error is at most
+`queriesBound S rad elements.length 1 (lastIndex S.m)` blocks even if
+several successful runs share a block. The family can be empty. To get
+the session bound, the remaining argument must group runs by prefix
+and add the errors from the earlier levels and row recovery.

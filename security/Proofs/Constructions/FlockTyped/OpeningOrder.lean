@@ -335,8 +335,8 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E
   (ω : Nat → E) {Digest : Type} (low : E → Nat)
 
 /-- **The weight before level l's lanes reads only the batched claim, the point, the batch and the levels below l.** -/
-theorem weightAt_congr (S : Constraints) (b : Batched E E S) (c c' : OpeningCoins E) (point : c.point = c'.point)
-    (batch : c.batch = c'.batch) : ∀ l, c.folds.take l = c'.folds.take l → weightAt ω low S b c l = weightAt ω low S b c' l
+theorem weightAt_congr (atLevel : ℕ → Level) (S : Constraints) (b : Batched E E S) (c c' : OpeningCoins E) (point : c.point = c'.point)
+    (batch : c.batch = c'.batch) : ∀ l, c.folds.take l = c'.folds.take l → weightAt ω low S b c l atLevel = weightAt ω low S b c' l atLevel
   | 0, _ => by simp only [weightAt, firstFront, point, batch]
   | l + 1, folds => by
     have below : c.folds.take l = c'.folds.take l := by
@@ -346,7 +346,7 @@ theorem weightAt_congr (S : Constraints) (b : Batched E E S) (c c' : OpeningCoin
       have := congrArg (fun L => L[l]?) folds
       simp only [List.getElem?_take_of_lt (Nat.lt_succ_self l)] at this
       simp [foldCoinsAt, List.getD_eq_getElem?_getD, this]
-    simp only [weightAt, weightAt_congr S b c c' point batch l below, at_]
+    simp only [weightAt, weightAt_congr atLevel S b c c' point batch l below, at_]
 
 omit [Extension E] in
 /-- **The front's claim out reads only the front's messages and coins.** -/
@@ -508,7 +508,7 @@ theorem weight_fixed [Extension E] (lagrange : E → Fin 64 → E) (skip : SkipD
   obtain ⟨fz, fl, fr⟩ := front_fixed coin numberBits digest digestBits D commit constraints s σ w c c' pts first fit hz hl
     hr m m' hm hm'
   rw [front_congr lagrange skip pinned packing links (m.rep w) (m'.rep w) (c.rep w) (c'.rep w) fz fl fr hz hl hr]
-  exact weightAt_congr ω low _ _ _ _ point batch l folds
+  exact weightAt_congr ω low (levelOf _) _ _ _ _ point batch l folds
 
 end bridge
 
