@@ -275,3 +275,12 @@ their constant terms different. On a square of Q distinct challenges per
 coordinate they agree on at most Q pairs, even if the prover chooses the
 blinded sum and padding afterwards. This is per candidate, before any
 conditioning on the independence check.
+
+[The first fold](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenFold.lean)
+combines that count with the ordinary lane bound. The masked prover
+sends no message after the last lane challenge. It still computes
+exactly the ordinary final lane claim. For one fixed candidate front
+and two fixed masking words, the chance that an incorrect starting sum
+becomes correct after n lanes and blinding is at most (2n + 1)/Q.
+This counts the uniform lane and blinding challenges. It does not yet
+bound the number of candidates or the effect of the subsequent queries.
