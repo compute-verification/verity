@@ -120,44 +120,62 @@ theorem packets_append (p v : L) (reply challenge : Message → List V)
   unfold packets
   rw [grouped_append _ _ _ _ _ _ hm hd,List.flatMap_append]
 
+/-- A complete segment of a two-party exchange supplies exactly the two
+streams of payloads, in order, including empty messages. -/
+theorem packets_io [DecidableEq L] (p v : L) (ne : p ≠ v) (reply challenge : Message → List V)
+    (a : List Move) (ms ds : List Message)
+    (hm : ms.length = sendCount a) (hd : ds.length = drawCount a) :
+    receivedBy p (packets p v reply challenge a ms ds) = ds.flatMap challenge ∧
+    sentBy p (packets p v reply challenge a ms ds) = (ms.flatMap reply).map (v,·) := by
+  have no (xs : List V) : (xs.filterMap fun _ => (none : Option V)) = [] := by simp
+  have no' (xs : List V) : (xs.filterMap fun _ => (none : Option (L × V))) = [] := by simp
+  induction a generalizing ms ds with
+  | nil =>
+    simp [sendCount,drawCount] at hm hd
+    subst ms ds
+    exact ⟨rfl,rfl⟩
+  | cons t a ih =>
+    cases t with
+    | send =>
+      rw [sendCount_send] at hm
+      rw [drawCount_send] at hd
+      cases ms with
+      | nil => simp at hm
+      | cons m ms =>
+        obtain ⟨ins,out⟩ := ih ms ds (Nat.succ.inj hm) hd
+        simp only [packets,grouped,weave,List.zipWith_cons_cons,List.flatMap_cons] at ins out ⊢
+        constructor
+        · rw [← ins]
+          simp [receivedBy,List.filterMap_append,List.filterMap_map,Function.comp_def,ne,no]
+        · rw [List.map_append,← out]
+          simp [sentBy,List.filterMap_append,List.filterMap_map,Function.comp_def]
+    | draw bits =>
+      rw [sendCount_draw] at hm
+      rw [drawCount_draw] at hd
+      cases ds with
+      | nil => simp at hd
+      | cons d ds =>
+        obtain ⟨ins,out⟩ := ih ms ds hm (Nat.succ.inj hd)
+        simp only [packets,grouped,weave,List.zipWith_cons_cons,List.flatMap_cons] at ins out ⊢
+        constructor
+        · rw [← ins]
+          simp [receivedBy,List.filterMap_append,List.filterMap_map,Function.comp_def,verifier,prover]
+        · rw [← out]
+          simp [sentBy,List.filterMap_append,List.filterMap_map,Function.comp_def,verifier,prover,ne,no']
+
 private theorem packet_prefix [DecidableEq L] (p v : L) (ne : p ≠ v) (reply challenge : Message → List V)
     (a b : List Move) (ms ds : List Message)
     (hm : ms.length = sendCount (a ++ b)) (hd : ds.length = drawCount (a ++ b)) :
     ∃ t u, packets p v reply challenge (a ++ b) ms ds = t ++ u ∧
       receivedBy p t = (ds.take (drawCount a)).flatMap challenge ∧
       sentBy p t = ((ms.take (sendCount a)).flatMap reply).map (v,·) := by
-  have no (xs : List V) : (xs.filterMap fun _ => (none : Option V)) = [] := by simp
-  have no' (xs : List V) : (xs.filterMap fun _ => (none : Option (L × V))) = [] := by simp
-  induction a generalizing ms ds with
-  | nil => exact ⟨[],_,rfl,rfl,rfl⟩
-  | cons t a ih =>
-    cases t with
-    | send =>
-      rw [List.cons_append,sendCount_send] at hm
-      rw [List.cons_append,drawCount_send] at hd
-      cases ms with
-      | nil => simp at hm
-      | cons m ms =>
-        obtain ⟨t,u,h,ins,out⟩ := ih ms ds (Nat.succ.inj hm) hd
-        refine ⟨(reply m).map (fun x => ⟨p,v,x⟩) ++ t,u,?_,?_,?_⟩
-        · rw [List.append_assoc,← h]; rfl
-        · rw [drawCount_send,← ins]
-          simp [receivedBy,List.filterMap_append,List.filterMap_map,Function.comp_def,ne,no]
-        · rw [sendCount_send,List.take_succ_cons,List.flatMap_cons,List.map_append,← out]
-          simp [sentBy,List.filterMap_append,List.filterMap_map,Function.comp_def]
-    | draw bits =>
-      rw [List.cons_append,sendCount_draw] at hm
-      rw [List.cons_append,drawCount_draw] at hd
-      cases ds with
-      | nil => simp at hd
-      | cons d ds =>
-        obtain ⟨t,u,h,ins,out⟩ := ih ms ds hm (Nat.succ.inj hd)
-        refine ⟨(challenge d).map (fun x => ⟨v,p,x⟩) ++ t,u,?_,?_,?_⟩
-        · rw [List.append_assoc,← h]; rfl
-        · rw [drawCount_draw,List.take_succ_cons,List.flatMap_cons,← ins]
-          simp [receivedBy,List.filterMap_append,List.filterMap_map,Function.comp_def]
-        · rw [sendCount_draw,← out]
-          simp [sentBy,List.filterMap_append,List.filterMap_map,Function.comp_def,ne,no']
+  have hm' : (ms.take (sendCount a)).length = sendCount a := by
+    rw [List.length_take,hm,sendCount_append,Nat.min_eq_left (by omega)]
+  have hd' : (ds.take (drawCount a)).length = drawCount a := by
+    rw [List.length_take,hd,drawCount_append,Nat.min_eq_left (by omega)]
+  have h := packets_append p v reply challenge a b _ _ (ms.drop (sendCount a)) (ds.drop (drawCount a)) hm' hd'
+  rw [List.take_append_drop,List.take_append_drop] at h
+  exact ⟨_,_,h,packets_io p v ne reply challenge a _ _ hm' hd'⟩
 
 /-- A reader that can decode each reply as soon as all of its ports
 arrive gives the framing law. No bounds on packet lengths are required. -/

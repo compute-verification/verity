@@ -19,23 +19,89 @@ def readFields (encode : List E → Message) : List Nat → Nat → List (L × E
   | n :: ns,k+1,xs => readFields encode ns k (xs.drop n)
 
 theorem readFields_prefix (v : L) (encode : List E → Message) (xs : List (List E))
-    (i : Nat) (hi : i < xs.length) (more : List (L × E)) :
-    readFields encode (xs.map List.length) i
+    (i : Nat) (hi : i < xs.length) (more : List (L × E)) (future : List Nat) :
+    readFields encode (xs.map List.length ++ future) i
       (((xs.take (i+1)).flatten.map (v,·)) ++ more) = (xs.map encode)[i]? := by
   induction xs generalizing i with
   | nil => simp at hi
   | cons x xs ih =>
     cases i with
     | zero =>
-      simp only [List.map_cons,List.take_succ_cons,List.take_zero,List.flatten_cons,List.flatten_nil,
+      simp only [List.map_cons,List.cons_append,List.take_succ_cons,List.take_zero,List.flatten_cons,List.flatten_nil,
         List.append_nil,readFields,List.getElem?_cons_zero]
       rw [ite_eq_left (by simp), List.take_left' (by simp), List.map_map]
       simp [Function.comp_def]
     | succ i =>
-      simp only [List.map_cons,List.take_succ_cons,List.flatten_cons,List.map_append,
+      simp only [List.map_cons,List.cons_append,List.take_succ_cons,List.flatten_cons,List.map_append,
         List.append_assoc,readFields,List.getElem?_cons_succ]
       rw [List.drop_left' (by simp)]
       exact ih i (Nat.lt_of_succ_lt_succ hi)
+
+/-- Once all previous replies have been accounted for, an incomplete
+next reply is missing. The endpoint may already be offering its first bits. -/
+theorem readFields_short (v : L) (encode : List E → Message) (xs : List (List E))
+    (n : Nat) (ns : List Nat) (more : List (L × E)) (short : more.length < n) :
+    readFields encode (xs.map List.length ++ n :: ns) xs.length
+      (xs.flatten.map (v,·) ++ more) = none := by
+  induction xs with
+  | nil => simp [readFields,Nat.not_le.mpr short]
+  | cons x xs ih =>
+    simp only [List.map_cons,List.cons_append,List.length_cons,List.flatten_cons,List.map_append,
+      List.append_assoc,readFields]
+    rw [List.drop_left' (by simp)]
+    exact ih
+
+section bits
+variable [DecidableEq L] (p v : L) (ne : p ≠ v)
+include ne
+
+/-- A fixed list of bit lengths handles mixed payloads, including digests,
+field elements and paths. Only the lengths are fixed. The contents can be arbitrary. -/
+theorem bits_framed (ts : List Move) (ms ds : List Message) (future : List Nat)
+    (hm : ms.length = sendCount ts) (hd : drawCount ts ≤ ds.length) :
+    Framed p ts ms ds (List.flatMap id) (readFields id (ms.map List.length ++ future))
+      (packets p v id id ts ms (ds.take (drawCount ts))) := by
+  have count : (ds.take (drawCount ts)).length = drawCount ts := by simp [hd]
+  have frame := packets_framed p v ne id id ts ms _ (readFields id (ms.map List.length ++ future)) hm count
+    (by
+      intro i hi more
+      simpa using readFields_prefix v id ms i hi more future)
+  intro a b h
+  have le : drawCount a ≤ drawCount ts := by rw [h,drawCount_append]; omega
+  simpa only [List.take_take,Nat.min_eq_left le] using frame a b h
+
+variable {R : Type} {A : L → Type} {net rest : ∀ l, Endpoint L Bool (A l)}
+  {senders : List L} {allow : Delivery L Bool → Bool} {ms ds : List Message}
+
+/-- The reader consumes the same bit lengths across all invocations.
+Malformed message contents are left to the ordinary response parser. -/
+theorem Records.bits {ts : List Move} (sizes : List Nat) (shape : ms.map List.length = sizes)
+    (ran : executePrefix net senders allow = (packets p v id id ts ms ds,rest))
+    (hm : ms.length = sendCount ts) (hd : ds.length = drawCount ts)
+    (sized : ∀ a b bits, ts = a ++ .draw bits :: b → (ds[drawCount a]?).map List.length = some bits)
+    (reader : Replies R) :
+    Records (A := A) p ts (List.flatMap id) (readFields id sizes) reader (net p) ds (reader.all ms) := by
+  refine ⟨net,rest,senders,allow,_,ms,ts,rfl,ran,?_,hm,sized,.inl ⟨rfl,hd,rfl⟩⟩
+  simpa only [shape,List.append_nil,← hd,List.take_length] using bits_framed p v ne ts ms ds [] hm (Nat.le_of_eq hd.symm)
+
+/-- Stop just before the incomplete reply. Count even the bits the prover
+can still send without another challenge. No later challenge is supplied. -/
+theorem Records.short {pre : List Move} (suffix : List Move) (sizes : List Nat)
+    (n : Nat) (ns : List Nat) (shape : ms.map List.length ++ n :: ns = sizes)
+    (ran : executePrefix net senders allow = (packets p v id id pre ms (ds.take (drawCount pre)),rest))
+    (hm : ms.length = sendCount pre) (hd : drawCount pre ≤ ds.length)
+    (sized : ∀ a b bits, pre = a ++ .draw bits :: b → (ds[drawCount a]?).map List.length = some bits)
+    (short : (repliesTo (rest p) []).length < n) (reader : Replies R) :
+    Records (A := A) p (pre ++ .send :: suffix) (List.flatMap id) (readFields id sizes)
+      reader (net p) ds none := by
+  subst sizes
+  obtain ⟨ins,out⟩ := packets_io p v ne id id pre ms (ds.take (drawCount pre)) hm (by simp [hd])
+  refine ⟨net,rest,senders,allow,_,ms,pre,rfl,ran,bits_framed p v ne pre ms ds _ hm hd,hm,sized,
+    .inr ⟨suffix,rfl,hd,ins,?_,rfl⟩⟩
+  rw [out,← hm,List.flatMap_id]
+  exact readFields_short v id ms n ns _ short
+
+end bits
 
 def pack (c : Codec E) (xs : List E) : Message := xs.flatMap c.encode
 
@@ -78,7 +144,7 @@ theorem fields_framed [DecidableEq L] (p v : L) (ne : p ≠ v)
   rw [← List.map_take,List.flatMap_map]
   have eq : (fun x => unpack c bits (pack c x)) = id := funext (unpack_pack c bits pos width back)
   rw [eq,List.flatMap_id]
-  exact readFields_prefix v (pack c) ms i hi more
+  simpa only [List.append_nil] using readFields_prefix v (pack c) ms i hi more []
 
 theorem pack_vector (c : Codec E) (bits n : Nat) (f : Fin n → E) :
     (Format.vector (Format.number c bits) n).write f = pack c (List.ofFn f) := by

@@ -465,6 +465,16 @@ the corresponding prefix of ports. The reader can reject malformed replies. If t
 cannot produce the next reply, the conversation also records it as missing.
 Blocking a ready send externally requires separate treatment.
 
+For a stream of bits, [`Records.bits`](../../security/Proofs/Constructions/FlockTyped/FieldDelivery.lean)
+uses one public list of reply lengths across all reruns. Consecutive replies
+may have different widths or be empty. The bits can encode fields, digests,
+paths or malformed values. The usual parser determines the result.
+`Records.short` covers a missing reply. Take the execution prefix ending just
+before that reply. If all bits the prover can still send without another
+challenge fall short of the required width, replay returns `none`. This test
+distinguishes missing bits from a temporary delivery pause. Both results
+assume the indicated order of deliveries and correctly sized challenges.
+
 [`front_framed`](../../security/Proofs/Constructions/FlockTyped/FieldDelivery.lean)
 proves that the [field deliveries](FlockTyped/FieldMessages.lean) of zerocheck,
 lincheck and ring switch give exactly the messages and challenges of
