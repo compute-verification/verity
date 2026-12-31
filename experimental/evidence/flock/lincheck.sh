@@ -9,7 +9,7 @@ cd "$(dirname "$0")/../.."
 masked=false
 if [[ "${1:-}" == --masked* || "${1:-}" == --columns ]]; then masked=true; fi
 base=$(realpath ../verity/circuits/base)
-proofs=(Proofs/Constructions/MerkleExchange Proofs/Constructions/Sha512 Proofs/Constructions/Hm96 Proofs/Constructions/FlockTyped/{TurnsLaw,HonestRun,Network,LincheckProgram,FrontProjection,ZeroDelivery,SwitchDelivery,FieldDelivery,OpeningDelivery,Replay})
+proofs=(Proofs/Constructions/MerkleExchange Proofs/Constructions/Sha512 Proofs/Constructions/Hm96 Proofs/Constructions/FlockTyped/{TurnsLaw,HonestRun,Reruns,Network,LincheckProgram,FrontProjection,ZeroDelivery,SwitchDelivery,FieldDelivery,OpeningDelivery,Replay})
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 if $masked; then

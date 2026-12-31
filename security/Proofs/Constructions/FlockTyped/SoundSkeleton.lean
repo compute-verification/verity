@@ -1,6 +1,7 @@
 module
 
 public import constructions.FlockTyped.Session
+public import Proofs.Constructions.FlockTyped.Reruns
 public import constructions.Common.Count
 public import Proofs.Constructions.FlockTyped.Counts.Rounds
 public import Mathlib.Analysis.SpecialFunctions.Exp
@@ -108,14 +109,6 @@ def OpeningSound [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (E
           (fun l => words l (before w l c)) (link S c₀.points) (m.rep w) (c.rep w)) ≤ bound
 
 /-! ## The composition: the headline from the front's, the link's and the opening's counts -/
-
-theorem extract_rerunAll {C T W : Type} (oracle : C → T) : ∀ (cs : List C) (f : List T → Option W),
-    (rerunAll cs f).extract oracle = f (cs.map oracle)
-  | [], _ => rfl
-  | c :: cs, f => by
-    simp only [rerunAll, Extractor.extract]
-    rw [extract_rerunAll oracle cs]
-    rfl
 
 /-- Every entry of openings whose paths verify climbs to its cap. -/
 theorem entries_open [DecidableEq Digest] (levels : List (Level × List Digest × List Nat)) (o : Openings Digest)

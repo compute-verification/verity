@@ -465,6 +465,15 @@ the corresponding prefix of ports. The reader can reject malformed replies. If t
 cannot produce the next reply, the conversation also records it as missing.
 Blocking a ready send externally requires separate treatment.
 
+When the game and extractor use only supported challenges, `knowledgeSoundOn`
+requires records only on those challenges. The error bound must be unchanged
+by changing replies and failure events outside its support. The extractor
+must give the same result on supported seeds when its oracles agree on
+supported challenges. For [Flock’s extractor](../../security/Proofs/Constructions/FlockTyped/Reruns.lean),
+`extractor_congr` proves this as soon as every challenge sequence in the seed
+is supported. The transfer must retain that property of the chosen extractor.
+An existence theorem with an unrestricted extractor alone does not imply it.
+
 For a stream of bits, [`Records.bits`](../../security/Proofs/Constructions/FlockTyped/FieldDelivery.lean)
 uses one public list of reply lengths across all reruns. Consecutive replies
 may have different widths or be empty. The bits can encode fields, digests,

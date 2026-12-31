@@ -293,6 +293,38 @@ theorem Records.grouped_run {A : Party → Type} {net rest : ∀ l, Endpoint Par
 
 open Verity.Security
 
+/-- Transfer on the actual challenge and seed support. Oracle agreement is
+only required there. The extractor must respect that agreement on supported
+seeds, and the bound may inspect the prover's replies on that same support. -/
+theorem knowledgeSoundOn [DecidableEq L] {P C R W Seed : Type} {A : L → Type} (l : L) (ts : List Move)
+    (inputs : List Message → List V) (read : Nat → List (L × V) → Option Message)
+    (reader : Replies R) (draws : C → List Message)
+    (start : P → Endpoint L V (A l)) (play : P → C → Option R)
+    (valid : C → Prop) (seeds : Seed → Prop)
+    (recorded : ∀ p c, valid c → Records (A := A) l ts inputs read reader (start p) (draws c) (play p c))
+    (relation : Unit → W → Prop) (accepts : Unit → C × Option R → Prop)
+    (efficient : (Unit → Seed → Extractor C (C × Option R) W) → Prop)
+    (within : (C → Option R) → Unit → (C × Seed → Prop) → Prop)
+    (localBound : ∀ (f g : C → Option R) (x : Unit) (bad bad' : C × Seed → Prop), (∀ c, valid c → f c = g c) →
+      (∀ r : C × Seed, valid r.1 → seeds r.2 → (bad r ↔ bad' r)) → within f x bad → within g x bad')
+    (localExtract : ∀ E, efficient E → ∀ x seed, seeds seed → ∀ f g : C → C × Option R,
+      (∀ c, valid c → f c = g c) → (E x seed).extract f = (E x seed).extract g) :
+    let response := fun (σ : Strategy) (c : C) =>
+      ((chainMessages ts σ (draws c)).mapM id).bind (fun xs => reader.all (split ts xs).1)
+    KnowledgeSound relation id (fun σ c _ => (c,response σ c)) accepts efficient
+      (fun σ => within (response σ)) →
+    KnowledgeSound relation id (fun p c _ => (c,play p c)) accepts efficient
+      (fun p => within (play p)) := by
+  rintro response ⟨extract,eff,sound⟩
+  refine ⟨extract,eff,fun p x => ?_⟩
+  let σ := asProver ts (start p) inputs read
+  have eq : ∀ c, valid c → response σ c = play p c := fun c h => (recorded p c h).replay
+  refine localBound _ _ _ _ _ eq ?_ (sound σ x)
+  intro r hc hs
+  have same := localExtract extract eff x r.2 hs (fun c => (c,response σ c)) (fun c => (c,play p c))
+    (fun c h => congrArg (c,·) (eq c h))
+  simp only [id_eq,eq r.1 hc,same]
+
 /-- The same extractor, efficiency predicate and error accounting work
 for endpoint provers. The error budget may inspect the prover's whole
 response function, as it does for Flock's counted events. -/
@@ -310,11 +342,14 @@ theorem knowledgeSound [DecidableEq L] {P C R W Seed : Type} {A : L → Type} (l
       (fun σ => within (response σ)) →
     KnowledgeSound relation id (fun p c _ => (c,play p c)) accepts efficient
       (fun p => within (play p)) := by
-  rintro response ⟨extract,eff,sound⟩
-  refine ⟨extract,eff,fun p => ?_⟩
-  have eq : play p = response (asProver ts (start p) inputs read) :=
-    funext fun c => (recorded p c).replay.symm
-  simpa only [eq] using sound (asProver ts (start p) inputs read)
+  apply knowledgeSoundOn (A := A) l ts inputs read reader draws start play (fun _ => True)
+    (fun _ => True) (fun p c _ => recorded p c) relation accepts efficient within
+  · intro f g x bad bad' eq events
+    rw [show f = g from funext fun c => eq c trivial,
+      show bad = bad' from funext fun r => propext (events r trivial trivial)]
+    exact id
+  · intro E _ x seed _ f g eq
+    rw [show f = g from funext fun c => eq c trivial]
 
 end Network
 end Constructions.FlockTyped
