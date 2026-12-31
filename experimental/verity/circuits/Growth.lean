@@ -79,9 +79,7 @@ private def appendCalls (d e : CircuitDescription Op) {m : Nat} (pins : Fin m �
   let offset := fun i => d.size + (i - m)
   let wire := fun i => if h : i < m then (pins ⟨i,h⟩).val else offset i
   (d.calls.map fun c => { c with path := 0 :: c.path }) ++
-    (e.calls.map fun c => { c with
-      path := 1 :: c.path, start := offset c.start,
-      stop := offset c.stop, inputs := c.inputs.map wire, outputs := c.outputs.map wire })
+    (e.calls.map fun c => c.reindex offset wire (some 1))
 
 /-- Feed a prefix of inputs from existing gates, without copying their values.
     A query on the second circuit cannot claim an old source as its operation. -/

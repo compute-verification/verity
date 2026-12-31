@@ -448,7 +448,7 @@ The verifier samples after the prover fixes the report. The private answer may d
 
 ### How much randomness does this proof use?
 
-The only distributional step is [the restriction argument](Density.lean). Each time a pattern is too rare, fixing another assignment increases the density of good draws. After $d+1$ such steps we would have fixed at most $k(d+1)$ bits and exceeded the maximum mass of one assignment. Thus uniformity on that many coordinates suffices. More generally, [`PatternBound`](../../Definitions/Transfer.lean) allows each pattern up to a factor $f$ above its uniform probability. Multiply the left side of the density inequality by $f$.
+The only distributional step is [the restriction argument](Density.lean). Each time a pattern is too rare, fixing another assignment increases the density of good draws. After $d+1$ such steps we would have fixed at most $k(d+1)$ bits and exceeded the maximum mass of one assignment. Thus uniformity on that many coordinates suffices. More generally, [`PatternBound`](../../Definitions/Declared.lean) allows each pattern up to a factor $f$ above its uniform probability. Multiply the left side of the density inequality by $f$.
 
 | Mask source | Negated product | Ordinary product |
 | --- | ---: | ---: |

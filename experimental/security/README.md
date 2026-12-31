@@ -238,11 +238,11 @@ This explains why a condition on uncompiled source syntax alone cannot character
 
 The table follows the intermediate values inside `recurse`. Both `normalize inner` and `recurse blinding commit outer inner` derive the same schedule. [`Normalize.graph_iff`](Proofs/Protocols/Normalize.lean) applies to the fixed graph. [`transfer_recurse`](Proofs/Protocols/Transfer.lean) applies to the recursive graph and charges the errors for obtaining a checked opening and relating it to the original replies.
 
-Start with the [two-node example](../evidence/Proofs/Examples/Privacy.lean) and the [interaction rule](../verity/README.md#from-a-computation-to-an-interaction). Follow one of two independent arguments through the same program.
+Start with the [two-node example](../evidence/Proofs/Examples/Privacy.lean) and the [gate expansion rule](../verity/README.md#implementing-an-operation). Follow one of two independent arguments through the same program.
 
 | Program | Availability and privacy | Acceptance |
 |---|---|---|
-| One operation | [`TotalMove`](Properties/Slots.lean) checks the provider and width on every input. A challenged computation needs a live send request. | [`replay_challenged_eq`](Proofs/Protocols/Normalize.lean) reads the expected challenge and response, checks both widths and verifies the response. |
+| One operation | [`TotalReply`](Properties/Slots.lean) requires each reply to succeed at the declared width on every input. A challenged computation needs a live send request. | [`replay_challenged_eq`](Proofs/Protocols/Normalize.lean) reads the expected challenge and response, checks both widths and verifies the response. |
 | `g.expand (implement rule)` | [`TotalReplies.expand`](Proofs/Protocols/Replies.lean) lifts local availability to the graph. | [`replay_expand`](Proofs/Protocols/Normalize.lean) lifts an operation’s verifier semantics to the graph, including the unused transcript suffix. |
 | `fixed := Normalize.schedule inner` | [`TotalReplies.normalize`](Proofs/Protocols/Replies.lean) implies totality on reached histories. [`total_stop`](Proofs/Protocols/Stopping.lean) makes stopping public. | [`replay_iff`](Proofs/Protocols/Normalize.lean) identifies a canonical accepting transcript with accepting replay of its active projection. |
 | `hidden ← fixed.conceal blinding commit` | [`private_conceal`](Proofs/Protocols/Slots.lean) simulates the prefix for each adaptive auditor. It needs no acceptance premise. | [`ready_conceal`](Proofs/Protocols/Slots.lean) uses perfect source replay to obtain a true statement on a well-formed delivery. It needs no hiding premise. |
@@ -294,7 +294,7 @@ For ordinary soundness, [`Online.preserves`](Proofs/Protocols/Online.lean) needs
 
 1. The outer proof accepts but the extractor fails to supply a checked opening of the actual public statement.
 2. The opening disagrees with one padded prover that produces replies online from the earlier transcript. This is where binding, extraction, and the link to the issued challenges matter. A consistent opening found after the last challenge does not by itself give an efficient online prover.
-3. The source verifier accepts the projected exchange with a fixed private padding tape. [`transfer`](Proofs/Protocols/Padding.lean) supplies one such tape across the entire challenge experiment. Charge this tape and the simulation work to the source prover.
+3. The source verifier accepts the projected exchange with a fixed private padding tape. [`Normalized.simulate_padded`](Proofs/Protocols/Padding.lean) supplies one such tape across the entire challenge experiment. Charge this tape and the simulation work to the source prover.
 
 Use the same challenge law in the inner soundness bound. [`publicCoins`](Proofs/Protocols/Recursion.lean) transfers uniformity conditional on the full earlier history, including unused challenges. The privacy auditor can choose its answers freely.
 
