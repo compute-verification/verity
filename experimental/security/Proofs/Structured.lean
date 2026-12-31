@@ -52,27 +52,64 @@ def Projectable (location : Nat → Option L) (p : Program Op I O) :=
 
 variable {location : Nat → Option L}
 
-theorem Projectable.let {p : Program Op A B} {w : Wiring I A}
-    {q : Program Op (I.sum B) O} (hp : Projectable location p) (hq : Projectable location q) :
-    Projectable location (.let p w q) := by
-  intro s
-  specialize hp (s ∘ w.get)
-  obtain ⟨⟨mid, first⟩, h⟩ := Option.isSome_iff_exists.mp hp
+private theorem build_let {I A B O L : Type} [DecidableEq L] {G : Type → Type → Type _}
+    {p : Dataflow.Program G L A B} {q : Dataflow.Program G L (I ⊕ B) O}
+    {w : A → I} {d : p.Orders} {e : q.Orders}
+    (hp : ∀ s, (Dataflow.Projection.build p d s none).isSome = true)
+    (hq : ∀ s, (Dataflow.Projection.build q e s none).isSome = true) (s : I → L) :
+    (Dataflow.Projection.build (.let p w q) (d,e) s none).isSome = true := by
+  obtain ⟨⟨mid, first⟩, h⟩ := Option.isSome_iff_exists.mp (hp (s ∘ w))
   obtain ⟨⟨dst, rest⟩, k⟩ := Option.isSome_iff_exists.mp (hq (Sum.elim s mid))
-  let a := expose (p.graph.filterMapAnnotations location)
-    (Dataflow.Program.Orders.filterMap location p.graph p.orders)
-  let b := expose (q.graph.filterMapAnnotations location)
-    (Dataflow.Program.Orders.filterMap location q.graph q.orders)
-  change (Dataflow.Projection.build (.let a.1 w.get b.1) (a.2,b.2) s none).isSome = true
-  erw [Dataflow.Projection.build]
-  erw [h]
+  erw [Dataflow.Projection.build,h]
   simp only [Option.bind_eq_bind, Option.bind_some]
   erw [k]
   rfl
 
+private theorem scan_build {L S X Y : Type} [DecidableEq L] {G : Type → Type → Type _}
+    (p : Dataflow.Program G L (S ⊕ X) (S ⊕ Y)) (d : p.Orders)
+    (h : ∀ s, (Dataflow.Projection.build p d s none).isSome = true)
+    (n k i : Nat) (le : i+k ≤ n) (s : Dataflow.Batch S k X → L) :
+    (Dataflow.Projection.build (Dataflow.Program.scanIndexed.go (fun _ : Fin n => p) k i le)
+      (orderedScanIndexed.go n p d k i le) s none).isSome = true := by
+  induction k generalizing i with
+  | zero => rfl
+  | succ k ih =>
+    refine build_let (p := p) (d := d) h ?_ s
+    intro u
+    refine build_let (p := Dataflow.Program.scanIndexed.go (fun _ : Fin n => p) k (i+1) (by omega))
+      (d := orderedScanIndexed.go n p d k (i+1) (by omega)) (ih (i+1) (by omega)) ?_ u
+    intro t
+    rfl
+
+theorem Projectable.let {p : Program Op A B} {w : Wiring I A}
+    {q : Program Op (I.sum B) O} (hp : Projectable location p) (hq : Projectable location q) :
+    Projectable location (.let p w q) := by
+  let a := expose (p.graph.filterMapAnnotations location)
+    (Dataflow.Program.Orders.filterMap location p.graph p.orders)
+  let b := expose (q.graph.filterMapAnnotations location)
+    (Dataflow.Program.Orders.filterMap location q.graph q.orders)
+  exact build_let (p := a.1) (q := b.1) (w := w.get) (d := a.2) (e := b.2) hp hq
+
 theorem Projectable.ret {w : Wiring I O} : Projectable (Op := Op) location (.ret w) := by
   intro s
   rfl
+
+variable {S X Y : Shape}
+
+/-- Expanding a scan preserves projectability for every iteration count. -/
+theorem Projectable.scan {p : Program Op (S.sum X) (S.sum Y)}
+    (hp : Projectable location p) (n : Nat) : Projectable location (.scan n p) := by
+  intro s
+  let e := expose (p.graph.filterMapAnnotations location)
+    (Dataflow.Program.Orders.filterMap location p.graph p.orders)
+  exact scan_build e.1 e.2 hp n n 0 (by simp) s
+
+/-- Sharing the same inputs across a batch needs no additional placement. -/
+theorem Projectable.mapWith {p : Program Op (S.sum X) Y}
+    (hp : Projectable location p) (n : Nat) : Projectable location (p.mapWith n) := by
+  apply Projectable.let
+  · exact Projectable.scan (Projectable.let hp Projectable.ret) n
+  exact Projectable.let Projectable.ret Projectable.ret
 
 /-- A local body can be placed at its owner for every assignment of its inputs. -/
 theorem Projectable.annotate (p : Program Op I O) {tag : Nat} {owner : L}

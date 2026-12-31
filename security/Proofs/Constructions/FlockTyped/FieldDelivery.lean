@@ -80,7 +80,7 @@ theorem fields_framed [DecidableEq L] (p v : L) (ne : p ≠ v)
   rw [eq,List.flatMap_id]
   exact readFields_prefix v (pack c) ms i hi more
 
-theorem pack_vector(c : Codec E) (bits n : Nat) (f : Fin n → E) :
+theorem pack_vector (c : Codec E) (bits n : Nat) (f : Fin n → E) :
     (Format.vector (Format.number c bits) n).write f = pack c (List.ofFn f) := by
   induction n with
   | zero => simp [Format.vector,Format.writeVector,pack]

@@ -470,9 +470,12 @@ fixed field width for which decoding inverts encoding. In particular, the last
 two zerocheck fields and the first two lincheck challenges meet at the right
 boundary. Reply lengths depend only on public constraints.
 
-The tests compare the projected programs with these lists. Lincheck also has
-a projection proof. Zerocheck and ring switch still need that proof, and the
-opening phase still needs framing across fields and digests. Applying the
+Lean proves that [zerocheck and ring switch](../../security/Proofs/Constructions/FlockTyped/FrontProjection.lean)
+and [lincheck](../../security/Proofs/Constructions/FlockTyped/LincheckProgram.lean)
+project for all public sizes. The tests compare the resulting deliveries with
+these lists. Lincheck also has a proof of the exact delivery order. That proof
+remains open for zerocheck and ring switch, as does framing across fields and
+digests in the opening phase. Applying the
 extractor requires the corresponding result for arbitrary prover endpoints.
 
 ### Plain Flock end to end
