@@ -7,11 +7,23 @@ case "$*" in
 esac
 cd "$(dirname "$0")/../.."
 masked=false
-if [[ "${1:-}" == --masked* || "${1:-}" == --columns ]]; then masked=true; fi
+if [[ "${1:-}" == --masked* ]]; then masked=true; fi
 base=$(realpath ../verity/circuits/base)
 proofs=(Proofs/Constructions/MerkleExchange Proofs/Constructions/Sha512 Proofs/Constructions/Hm96 Proofs/Constructions/FlockTyped/{TurnsLaw,HonestRun,Reruns,Network,LincheckProgram,FrontProjection,ZeroDelivery,SwitchDelivery,FieldDelivery,OpeningDelivery,Replay})
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+if [[ "${1:-}" == --columns ]]; then
+  lake build +constructions.FlockTyped.MaskedCompile +verity.circuits.Traversal
+  (cd "$base" && lake build +Base.Field | tail -1)
+  export LEAN_PATH="$work:$PWD/.lake/build/lib/lean:$base/.lake/build/lib/lean"
+  draws=Proofs/Constructions/FlockTyped/Example/Draws
+  arithmetic=evidence/Constructions/FlockTyped/Arithmetic
+  mkdir -p "$work/$(dirname "$draws")" "$work/$(dirname "$arithmetic")"
+  (cd ../security && lean -j1 -DwarningAsError=true -Dbackward.proofsInPublic=true -o "$work/$draws.olean" "$draws.lean")
+  lean -j1 -DwarningAsError=true -o "$work/$arithmetic.olean" "$arithmetic.lean"
+  lean -j1 -DwarningAsError=true --run evidence/Constructions/FlockTyped/Columns.lean
+  exit 0
+fi
 if $masked; then
   lake build +constructions.FlockTyped.{MaskedIOP,Polynomial,Example.Toy} +verity.circuits.Traversal
 else
@@ -51,7 +63,6 @@ export LEAN_PATH="$work:$PWD/.lake/build/lib/lean:$base/.lake/build/lib/lean:$co
     compile "Proofs/Constructions/FlockTyped/$file" -Dbackward.proofsInPublic=true
   done
 )
-compile evidence/Constructions/FlockTyped/Arithmetic
 if $masked; then
   ./audit.sh constructions.Common.Oracle constructions.FlockTyped.{IOP,Compile,MaskedCompile,MaskedIOP,Polynomial} \
     Proofs.Constructions.FlockTyped.{MaskedParameters,Example.MaskedRun}
@@ -60,6 +71,7 @@ if $masked; then
   "$work/run" "$@"
   exit 0
 fi
+compile evidence/Constructions/FlockTyped/Arithmetic
 compile evidence/Constructions/FlockTyped/Hash
 compile evidence/Constructions/FlockTyped/Run -s 262144
 link_run evidence.Constructions.FlockTyped.Run

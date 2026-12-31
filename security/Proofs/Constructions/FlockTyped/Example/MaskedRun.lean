@@ -16,9 +16,6 @@ open _root_.Flock (F128)
 
 local instance : Zero F128 := ⟨F128.zero⟩
 
-/-- `count` bits of the fixed stream from its word `start`. -/
-def streamBits (start count : Nat) : List Bool := (List.range count).map fun i => stream (start + i) &&& 1 == 1
-
 /-- A masked repetition's coins: `run`'s, the opening's at the masked schedule, the pair's and the inner argument's. -/
 def maskedCoins (S : Constraints) (tag : Nat) : MaskedCoins F128 S where
   plain := { Example.repetitionCoins S tag with opening := Example.openingCoins S (tag + 100) (hiddenSchedule S.m) }
@@ -27,15 +24,6 @@ def maskedCoins (S : Constraints) (tag : Nat) : MaskedCoins F128 S where
 
 def maskedSessionCoins (S : Constraints) : MaskedSessionCoins F128 S :=
   ⟨fun p j => coin 0 (100 * p + j), maskedCoins S 1000, maskedCoins S 2000⟩
-
-/-- A repetition's pads, every salt of `saltBits` bits. -/
-def pads (k saltBits tag : Nat) : Pads F128 k where
-  h i := coin tag i
-  hPad i := coin (tag + 1) i
-  μ i := coin (tag + 2) i
-  μPad i := coin (tag + 3) i
-  salts j := streamBits ((tag + 4) * 2 ^ 32 + j * saltBits) saltBits
-  tauSalt := streamBits ((tag + 5) * 2 ^ 32) saltBits
 
 /-- What the masked prover draws: the leaves' salts for both repetitions, the mask slot's bits, level 0's blinds and
     each repetition's pads. -/
