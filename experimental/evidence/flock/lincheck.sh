@@ -56,7 +56,7 @@ else
   ./audit.sh verity.runtime.Circuit constructions.Common.{Merkle,Commit,Oracle,Consistency,MerkleQueries,MerkleLookup,MerkleCorrect,MerkleExchange,MerkleProgram,Word64,Hm96,Sha512} constructions.FlockTyped.{Values,OpeningPaths,Opening,OpeningProver,Session,OpeningVerifier,OpeningProgram,EncodingProgram} \
     constructions.FlockTyped.{Arithmetic,FieldMessages,LincheckProgram,LincheckCircuitLaw,LincheckRound,LincheckRounds,LincheckResult} \
     constructions.FlockTyped.{LincheckProduct,LincheckSession,LincheckMatrix,LincheckWitness,LincheckSkip,LincheckChecked} \
-    constructions.FlockTyped.{ZerocheckProgram,ZerocheckVerifier,PlainVerifier,PlainFront,PlainSession,IOP,Compile,MaskedCompile,MaskedIOP,InnerProgram,Polynomial,Authentication,Read} \
+    constructions.FlockTyped.{ZerocheckProgram,ZerocheckVerifier,PlainVerifier,PlainFront,PlainSession,IOP,Compile,MaskedCompile,MaskedIOP,BatchProgram,Inner,InnerProgram,Polynomial,Authentication,Read} \
     constructions.FlockTyped.{ZerocheckSession,ZerocheckRounds,ZerocheckRows,ZerocheckChecked,ZerocheckResult,RingSwitchProgram,RingSwitchChecked} \
     "${proofs[@]//\//.}"
   if [[ "${1:-}" == --proofs-only ]]; then exit 0; fi
@@ -80,7 +80,7 @@ export LEAN_PATH="$work:$PWD/.lake/build/lib/lean:$base/.lake/build/lib/lean:$co
   done
 )
 if $masked; then
-  ./audit.sh constructions.Common.Oracle constructions.FlockTyped.{IOP,Compile,MaskedCompile,MaskedIOP,InnerProgram,Polynomial} \
+  ./audit.sh constructions.Common.Oracle constructions.FlockTyped.{IOP,Compile,MaskedCompile,MaskedIOP,BatchProgram,Inner,InnerProgram,Polynomial} \
     Proofs.Constructions.FlockTyped.{MaskedParameters,Example.MaskedRun}
   compile evidence/Constructions/FlockTyped/Masked
   link_run evidence.Constructions.FlockTyped.Masked

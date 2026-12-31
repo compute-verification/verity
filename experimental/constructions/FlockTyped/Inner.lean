@@ -1,8 +1,6 @@
 module
 
-public import constructions.FlockTyped.Pads
-public import constructions.FlockTyped.OpeningProver
-public import constructions.FlockTyped.InnerProgram
+public import constructions.FlockTyped.BatchProgram
 
 /-! Masked Flock's inner argument, one more phase and one more check. The prover has committed its pads h, beside a
 mask μ, each row padded by 192 symbols and encoded at rate 1/8, a column a leaf under its salt, as the pads' root. It
@@ -75,6 +73,10 @@ def withPadding (v : Fin k → E) (pad : Fin innerPadding → E) : List E := Lis
 /-- **The batched row**: Σ γ_i·(l_i + r_i), each row l_i = r_i a form that is zero where it holds. -/
 def batchRows (rows : List (Equation (Affine E k))) (γ : List E) : Affine E k :=
   (rows.zip γ).foldl (fun acc (e, g) => acc + (e.1 + e.2) * g) 0
+
+@[csimp] theorem batchRows_eq : @batchRows = @Batching.combine := by
+  funext E add mul zero k rows γ
+  exact (Batching.combine_eq rows γ).symm
 
 variable {S : Constraints}
 

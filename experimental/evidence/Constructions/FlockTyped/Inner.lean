@@ -3,6 +3,16 @@ import constructions.FlockTyped.Inner
 open Constructions.FlockTyped
 
 def main : IO Unit := do
+  -- Each coordinate has different values. A short challenge list and
+  -- an extra challenge exercise the same zip boundary as the verifier.
+  let x : Affine Nat 2 := ⟨1, fun i => 2 + i.val⟩
+  let y : Affine Nat 2 := ⟨4, fun i => 5 + i.val⟩
+  let z : Affine Nat 2 := ⟨7, fun i => 8 + i.val⟩
+  let rows := [(x,y),(z,x)]
+  for (γ,expected) in [([], [0,0,0]), ([2], [10,14,18]), ([2,3], [34,44,54]), ([2,3,5], [34,44,54])] do
+    let r := batchRows rows γ
+    unless r.const :: List.ofFn r.coeff == expected do
+      throw (IO.userError "batched affine row disagrees")
   -- Real dimensions and full verifier control flow. The constant hash
   -- isolates arithmetic and lengths from commitment security.
   let S : Constraints := ⟨14,11,by decide,fun _ => [],fun _ => [],0,[]⟩

@@ -309,7 +309,16 @@ inputs. At the protocol lengths, `runSides` serializes the joint circuit,
 reloads it and evaluates it. Other sizes use the original equations so
 that a wrong length cannot request a larger circuit. The Boolean check
 rejects them. This covers the inner equations of both repetitions.
-Batching, authentication and the masked front still use typed functions.
+Authentication and the masked front still use typed functions.
+
+[Row batching](FlockTyped/BatchProgram.lean) uses one scan over the
+equations paired with their challenges. Each step shares the challenge g
+across the constant and all k coefficients. For each coordinate it adds
+the left and right values, then uses the opening's multiply-accumulate
+circuit to update the sum by (left + right) * g. The order is exact.
+`batchRows_eq` proves that compiling, reloading and running the scan gives
+the original affine form even when one list ends early. The length check
+remains separate.
 
 ### Committing to a table in Circuit.Program
 
