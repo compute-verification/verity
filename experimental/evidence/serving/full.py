@@ -1,9 +1,11 @@
 """Write the program for a model at its real size, from its published configuration alone.
 
-Usage: full.py CONFIG.json OUT.bin, with vLLM built for the CPU. vLLM builds its own model class with tensors that have a
+Usage: full.py CONFIG.json OUT.bin [POSITIONS], with vLLM built for the CPU. When OUT is a folder, the program goes into it
+as a dataset entry (`verity_program.dataset`), named after the configuration. vLLM builds its own model class with tensors that have a
 shape and no numbers, so this needs no weights and no GPU. The program is the scheduler and the model, as in `survey.py`.
 """
 import json, sys, tempfile, time
+from pathlib import Path
 import record  # sets vLLM's environment
 import torch
 from torch._subclasses.fake_tensor import FakeTensorMode
@@ -51,11 +53,21 @@ def main(config, out, positions=None):
     ours = from_torch.Model(positions, *traces)
     c = scheduler.Config(steps=10 ** 6, requests=256, positions=positions, layers=len(model.attentions(m)), budget=8192,
                          max_running=256, blocks=32768, block_size=16, threshold=0)
-    data = from_torch.serving(c, ours)
+    defs = from_torch.serving_program(c, ours)
+    data = from_torch.write(from_torch.FAMILY, defs)
     lap("write")
-    open(out, "wb").write(data)
-    print(json.dumps({"config": config.split("/")[-1], "architecture": published["architectures"][0], "positions": positions,
-                      "weights": sum(t.numel() for t in ours.tables), "bytes": len(data), "seconds": clock}))
+    name = config.split("/")[-1].removesuffix(".config.json").removesuffix(".json")
+    about = {"config": config.split("/")[-1], "architecture": published["architectures"][0], "positions": positions,
+             "weights": sum(t.numel() for t in ours.tables), "bytes": len(data), "seconds": clock}
+    if Path(out).is_dir():
+        from verity_program import dataset
+        dataset.save(out, f"inference/{name}", from_torch.FAMILY, defs, kind="inference", source="vLLM d9105ea on CPU, traced",
+                     settings={"architecture": about["architecture"], "positions": positions, "requests": c.requests,
+                               "budget": c.budget, "weights": about["weights"]},
+                     check="written")
+    else:
+        open(out, "wb").write(data)
+    print(json.dumps(about))
 
 
 if __name__ == "__main__":

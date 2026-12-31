@@ -3,8 +3,10 @@ from collections import Counter
 from .gates import PRICES
 
 
-def measure(family, defs):
-    """How often each gate runs in the whole program, and in the calls of each name (the calls inside them included)."""
+def measure(family, defs, branches=False):
+    """How often each gate runs in the whole program, and in the calls of each name (the calls inside them included).
+
+    A branch's count depends on the run. With `branches`, it is the larger arm's, so the total is an upper bound."""
     gates, calls = [], []
     for form, *f in defs:
         g, c = Counter(), {}
@@ -28,7 +30,9 @@ def measure(family, defs):
         elif form == "scan":
             also(f[1], f[0])
         elif form == "branch":
-            raise NotImplementedError("the count of a branch depends on the run")
+            if not branches:
+                raise NotImplementedError("the count of a branch depends on the run")
+            also(max(f[1:], key=lambda d: sum(gates[d].values())))
         gates.append(g), calls.append(c)
     return gates[-1], calls[-1]
 

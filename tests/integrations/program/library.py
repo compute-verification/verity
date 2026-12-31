@@ -19,7 +19,6 @@ from pathlib import Path
 ROOT = Path(__file__).parents[3]
 RUNNER = ROOT / "experimental/.lake/build/bin/program-values"
 LIMIT, CASES = 150_000, 3
-FOUND = {}
 FORK = mp.get_context("fork")
 sys.path[:0] = [
     str(ROOT / p)
@@ -49,7 +48,13 @@ def check(name, recorded):
     from verity_program.count import measure
     from verity_program.frontend import write
 
-    fn = FOUND.get(name) or targets.definition(name)
+    try:
+        fn = targets.definition(name)
+    except KeyError:  # made on demand, such as a constant or one bit of a word
+        from verity.circuits.codec import lookup_primitive
+        from verity.circuits.defs import REGISTRY
+
+        fn = lookup_primitive(REGISTRY, name)
     family, defs = library.translate(fn)
     data, gates, size = write(family, defs), measure(family, defs)[0], nodes(defs)
     row = dict(ands=gates["and"], gates=gates["and"] + gates["xor"] + gates["not"], nodes=size, bytes=len(data))
@@ -102,9 +107,7 @@ def main(path, seconds=60):
     warnings.simplefilter("ignore")
     targets.load_registries()
     targets.preload()
-    suite = targets.suite()  # once, before the workers fork
-    targets.suite = lambda: suite
-    FOUND.update(targets.REACHED, **suite)
+    targets.suite = dict  # building the whole catalog takes too long: an id only the catalog makes is named as not found
     gc.freeze()
     path = Path(path)
     pins = {k: v["and"] for k, v in sidecars.load_pins()["definitions"].items() if "and" in v}

@@ -390,3 +390,58 @@ def labels(s, at=""):
         return [l for i in range(s[1]) for l in labels(s[2], f"{at}[{i}]")]
     names = range(len(s[2])) if s[1] is tuple else [f.name for f in dataclasses.fields(s[1])]
     return [l for k, t in zip(names, s[2]) for l in labels(t, f"{at}.{k}" if at else str(k))]
+
+
+def read(data):
+    """The family number and definitions of a program file: the inverse of `write`."""
+    bits = [b >> j & 1 for b in data for j in range(8)]
+    at = 0
+
+    def bit():
+        nonlocal at
+        at += 1
+        return bits[at - 1]
+
+    def number():
+        n, scale = 0, 1
+        while bit():
+            n += scale * (1 + bit())
+            scale *= 2
+        return n
+
+    def wires():
+        out = []
+        for _ in range(number()):
+            first, count = number(), number()
+            if count:
+                out.append((first, count, number()))
+            else:
+                count, stride, repeat, step = number(), number(), number(), number()
+                out.append((first, count, stride, repeat, step))
+        return tuple(out)
+
+    def interface():
+        # Prefix order, read without recursion: a long body's interface is deep.
+        stack, done = [], None
+        while True:
+            if bit():
+                stack.append(["prod" if bit() else "sum"])
+                continue
+            done = ("axis", number())
+            while stack:
+                stack[-1].append(done)
+                if len(stack[-1]) < 3:
+                    break
+                done = tuple(stack.pop())
+            else:
+                return done
+    version, family, count = number(), number(), number()
+    if version != 2:
+        raise ValueError(f"program file version {version}, not 2")
+    fields = {0: ("n", "n"), 1: ("i", "i", "w"), 2: ("n", "w", "n"), 3: ("n", "n", "n"), 4: ("n", "n"), 5: ("n", "n")}
+    forms = ["prim", "ret", "let", "branch", "scan", "annotate"]
+    defs = []
+    for _ in range(count):
+        tag = number()
+        defs.append((forms[tag], *({"n": number, "i": interface, "w": wires}[f]() for f in fields[tag])))
+    return family, defs

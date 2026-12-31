@@ -620,13 +620,18 @@ def bits(t):
 
 def serving(c, model):
     """The scheduler and the model as one program file. Inputs and outputs are flat: the weights, then the scheduler's inputs."""
+    return write(FAMILY, serving_program(c, model))
+
+
+def serving_program(c, model):
+    """The definitions `serving` writes."""
     parts = shape((model.weights, *scheduler.inputs(c)))
 
     def main(flat):
         w, asked, arrived = unpack(parts, flat.wires)
         rings = scheduler.program(c, model)(asked, arrived, w)
         return Array(size(shape(rings)), 1, rings.wires)
-    return write(FAMILY, build(FAMILY, main, array(size(parts))))
+    return build(FAMILY, main, array(size(parts)))
 
 
 def one_token(model):
