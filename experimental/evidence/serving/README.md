@@ -64,7 +64,7 @@ The recorded run `processed` has three greedy requests. The first asks for at le
 
 ## bfloat16
 
-A model served in bfloat16 holds each bfloat16 as the float32 it equals. Each operation that makes a bfloat16, but for those that only move numbers, rounds each entry to the nearest bfloat16, ties to even, as PyTorch's CPU kernels do; a conversion to float32 is free. The stated kernels in `fixed_order.py` compute on a bfloat16 as a float32 and round their result once. The recorded run `bf16` is `sampled` served in bfloat16: its 48 outputs and every layer's numbers match bit for bit, with 306871 gates. Its tokens happen to be those of the float32 run, but the float32 program's layer numbers disagree with vLLM's, and that is caught. `SURVEY_DTYPE=bfloat16` runs the survey in bfloat16.
+A model served in bfloat16 holds each bfloat16 as the float32 it equals. Each operation that makes a bfloat16, but for those that only move numbers, rounds each entry to the nearest bfloat16, ties to even, as PyTorch's CPU kernels do; a conversion to float32 is free. The stated kernels in `fixed_order.py` compute on a bfloat16 as a float32 and round their result once. The recorded run `bf16` is `sampled` served in bfloat16: its 48 outputs and every layer's numbers match bit for bit, with 306871 gates. Its tokens happen to be those of the float32 run, but the float32 program's layer numbers disagree with vLLM's, and that is caught. `SURVEY_DTYPE=bfloat16` runs the survey in bfloat16: [`recorded/models-bf16.json`](recorded/models-bf16.json) has it for the 74 names exact or traced in float32. All 70 that are exact in float32 are exact in bfloat16; the other 4 stay traced.
 
 ## Parallel sampling
 
