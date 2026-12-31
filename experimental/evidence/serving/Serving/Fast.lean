@@ -1,7 +1,7 @@
 module
 
-public import evidence.serving.Serve
-public import evidence.serving.Decode
+public import Serving.Serve
+public import Serving.Decode
 
 /-! Core's `execute` and `unroll` on the serving program, with a table of registers at each step.
     Without it a read walks back through every wire map since the run began.

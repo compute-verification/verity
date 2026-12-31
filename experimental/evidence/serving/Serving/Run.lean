@@ -1,7 +1,7 @@
 module
 
-public import evidence.serving.Stops
-public import evidence.serving.Fast
+public import Serving.Stops
+public import Serving.Fast
 public import Lean.Data.Json
 
 /-! Rebuild a recorded vLLM run with Core's `unroll`, then check it against Core's `execute`.

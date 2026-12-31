@@ -88,18 +88,23 @@ srcDir = "evidence"
 root = "ForcedReadsDemo"
 
 # vLLM's scheduler and token loop as one program, compared with recorded runs.
+# Keep the Serving modules separate from the evidence library in security/Proofs.
 [[lean_lib]]
 name = "Serving"
-globs = ["evidence.serving.+"]
+srcDir = "evidence/serving"
+globs = ["Serving", "Serving.+"]
 
 [[lean_exe]]
 name = "serving"
-root = "evidence.serving.Run"
+srcDir = "evidence/serving"
+root = "Serving.Run"
 
 [[lean_exe]]
 name = "serving-ops"
-root = "evidence.serving.OpsRun"
+srcDir = "evidence/serving"
+root = "Serving.OpsRun"
 
 [[lean_exe]]
 name = "serving-scale"
-root = "evidence.serving.Scale"
+srcDir = "evidence/serving"
+root = "Serving.Scale"

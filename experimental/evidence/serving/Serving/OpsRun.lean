@@ -1,5 +1,5 @@
 module
-public import evidence.serving.Ops
+public import Serving.Ops
 public section
 open Verity Verity.Serving.Ops Verity.Dataflow
 def show' (c : Cost) : String := s!"nodes={c.nodes} gates={c.gates} tests={c.tests} outputs={c.outputs}"

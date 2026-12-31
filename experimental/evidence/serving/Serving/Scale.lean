@@ -1,5 +1,5 @@
 module
-public import evidence.serving.Serve
+public import Serving.Serve
 public section
 open Verity.Serving Verity.Dataflow
 /-- Wire selections in the tree, and how many of them. -/
