@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.OpeningQueryWeight
-public import Proofs.Constructions.FlockTyped.DeployedSession
+public import Proofs.Constructions.FlockTyped.Parameters
 
 /-! The deployed coins: every number of F128 once (`coinList`), whose low bits, read by `low`, are uniform below 2^t
 for every t ≤ 64 (`coinList_uniform`), so below 2^d at every level of the schedule (`coinList_uniformAt`). -/
@@ -72,13 +72,19 @@ theorem coinList_uniform : ∀ t ≤ 64, ∀ v < 2 ^ t,
     pow_add, hsplit]
   ring
 
+theorem levelOf_prop (P : Level → Prop) (m l : Nat) (h0 : P noLevel) (h : ∀ j < levelsAt m, P (levelAt m j)) :
+    P (levelOf m l) := by
+  by_cases hl : l < levelsAt m
+  · rw [levelOf, schedule_getD m l hl]; exact h l hl
+  · rw [levelOf, List.getD, List.getElem?_eq_none (by simp [schedule]; omega)]
+    exact h0
+
 /-- Every level's rows of a schedule at m ≤ 35 number at most 2^64. -/
 theorem levelOf_d_le (m l : ℕ) (hm : m ≤ 35) : (levelOf m l).d ≤ 64 := by
   have h7 : levelsAt m ≤ 7 := by unfold levelsAt; split_ifs <;> omega
-  by_cases hl : l < levelsAt m
-  · rw [levelOf, schedule_getD m l hl]
-    simp only [levelAt, Level.d]; split_ifs <;> omega
-  · rw [levelOf, List.getD_eq_default _ _ (by simp [schedule]; omega)]; simp [Level.d]
+  apply levelOf_prop (fun lv => lv.d ≤ 64) m l (by simp [Level.d])
+  intro j hj
+  simp only [levelAt, Level.d]; split_ifs <;> omega
 
 /-- **The deployed coins' low bits are uniform** below 2^d, d any level's of a schedule at m ≤ 35. -/
 theorem coinList_uniformAt (m l : ℕ) (hm : m ≤ 35) : ∀ t ≤ (levelOf m l).d, ∀ v < 2 ^ t,

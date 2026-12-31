@@ -36,23 +36,15 @@ theorem knowledge_sound_deployed (s : DecidedStatement D commit) (least : Nat) (
     let points := draws (draws coinList (24 + S.blocksLog)) 2
     let coins := runCoins D commit (circuitOf C · least) s coinList
     let respond := response coin numberBits digest digestBits D commit (circuitOf C · least) s
-    let draws := seededDraws points coins (seqs (sessions points coins) reruns)
     KnowledgeSound (Statement := Unit) (Prover := Strategy)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
       (fun σ c _ => ((c, respond σ c) : RunTranscript (E := F128) (Digest := Digest) S))
       (fun _ t => t.2.any fun m => flock (lagrange := lagrange) (skip := skip) (pinned := pinned)
         (packing := packing) (ω := omega) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D)
-        (commit := commit) (constraints := (circuitOf C · least)) s m t.1) (fun _ => True)
-      (fun σ _ event => (hits draws event : ℝ) ≤
-        (2 : ℝ) ^ (-200 : ℤ) * (points.length * coins.length ^ 2 * (seqs (sessions points coins) reruns).length) +
-        reruns * (sessions points coins).length ^ (reruns - 1) *
-          (hits (Transfer.pairs (sessions points coins) (sessions points coins))
-            (fun w => (collide lagrange skip pinned packing omega node leaf saltBits low S false (w.1, respond σ w.1)
-              (w.2, respond σ w.2)).isSome) : ℝ) +
-        (2 : ℝ) ^ ((schedule S.m).getD 0 noLevel).d / (Real.exp 1 * reruns) * draws.length +
-        (seqs (sessions points coins) reruns).length *
-          unboundBound lagrange skip pinned packing omega node leaf saltBits low S (respond σ)
-            (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1))) (sessions points coins)) := by
+        (commit := commit) (constraints := (circuitOf C · least)) s m t.1) UsesSeed
+      (fun σ => withinBound lagrange skip pinned packing omega node leaf saltBits low S
+        (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1)))
+        points coins reruns (respond σ)) := by
   obtain ⟨h1, h2⟩ := m_range C s least large small narrow
   have numbers : Numbers (errors (circuitOf C s least))
       (draws (draws coinList (24 + (circuitOf C s least).blocksLog)) 2).length
@@ -64,7 +56,7 @@ theorem knowledge_sound_deployed (s : DecidedStatement D commit) (least : Nat) (
     exact errors_small _ h1 h2
       (by simp only [Constructions.FlockTyped.constraints, List.length_map, List.length_finRange]; exact ports) _
   exact conversation_knowledge_sound_bounded coin numberBits digest digestBits D RowOp.eval commit (circuitOf C · least)
-    lagrange skip pinned packing omega node leaf saltBits low s _ _ reruns _ (fun _ => True) _
+    lagrange skip pinned packing omega node leaf saltBits low s _ _ reruns _ UsesSeed _
     (fit_repetitionProduct _ _ _) some (by omega)
     (conversation_sound_exhaustive_deployed C coin numberBits digest digestBits node leaf saltBits s least large small
       narrow _) numbers

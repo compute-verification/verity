@@ -236,12 +236,6 @@ theorem errors_small_of (S : Constraints) (small : S.m ≤ 35)
 
 /-! ## The blocks' shares -/
 
-theorem levelOf_prop (P : Level → Prop) (m l : Nat) (h0 : P noLevel) (h : ∀ j < levelsAt m, P (levelAt m j)) :
-    P (levelOf m l) := by
-  by_cases hl : l < levelsAt m
-  · rw [levelOf, schedule_getD m l hl]; exact h l hl
-  · rw [levelOf, List.getD_eq_default _ _ (by rw [length_schedule]; omega)]; exact h0
-
 theorem levelOf_rate_le (m l : Nat) : (levelOf m l).rate ≤ 7 :=
   levelOf_prop (fun lv => lv.rate ≤ 7) m l (by simp) fun j hj => by
     have := levelsAt_le m; simp only [levelAt]; split_ifs <;> omega

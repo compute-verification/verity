@@ -496,6 +496,12 @@ specializes the transfer to Flock. The verifier and all reruns draw from
 `sessions points coins`. Each pair counted in the error bound also comes
 from this list, even when we filter pairs by a common prefix. Consequently
 `withinBound_onSupport` proves that all four error terms survive replay.
+[`Deployed.endpoint_knowledge_sound`](../../security/Proofs/Constructions/FlockTyped/DeployedEndpoint.lean)
+applies this result to the reloaded verifier. The deployed challenge
+distribution already satisfies the schedule's length constraints. The
+prover endpoint is fixed before drawing challenges. Its replies can vary
+with the challenges it has received. A missing result rejects.
+
 The remaining implementation obligation is `Records` for the whole session
 on that list, including refusals. Testing an honest run cannot discharge it.
 
