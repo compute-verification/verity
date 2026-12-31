@@ -20,6 +20,15 @@ def sameSessionPrefix {S : Constraints} (second : Bool) (l : ℕ) (a b : MaskedS
   a.points = b.points ∧ (second = true → a.first = b.first) ∧ front c = front d ∧
     sameCapPrefix l c.opening d.opening
 
+omit [OfNat F 0] in
+/-- The selected repetition of a parsed live session. -/
+def laterEntries {S : Constraints} (low : F → ℕ) (second : Bool)
+    (c : MaskedSessionCoins F S) (reply : Option (MaskedSessionResponse Digest F S)) : List (Entry Digest) :=
+  match reply with
+  | none => []
+  | some r => maskedRepEntries low r.root (if second then c.second else c.first)
+      (if second then r.second else r.first) (if second then r.openings.2 else r.openings.1)
+
 /-- Fix the challenges up to a cap and rerun the remaining session.
 The probability of seeing any new verified row of the next word is
 bounded by its number of positions divided by e times the rerun count.
@@ -33,25 +42,24 @@ theorem hits_masked_later [DecidableEq Digest] {Op : Nat → Type} {Blind : Type
     (shape : (maskedSessionPhase coin bits digest width (constraints s)).Shaped d)
     (low : F → ℕ) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
     (saltBits : ℕ) (second : Bool) (l : ℕ) (valid : l < levelsAt (constraints s).m - 1)
-    (draws : List (MaskedSessionCoins F (constraints s))) (fit : ∀ c ∈ draws, c.Fit)
-    (fixed : ∀ c ∈ draws, ∀ a ∈ draws, sameSessionPrefix second l c a)
+    {X : Type} (draws : List X) (session : X → MaskedSessionCoins F (constraints s))
+    (fit : ∀ c ∈ draws, (session c).Fit)
+    (fixed : ∀ c ∈ draws, ∀ a ∈ draws, sameSessionPrefix second l (session c) (session a))
     (n : ℕ) (pos : 0 < n) :
     let lv := (hiddenSchedule (constraints s).m).getD (l + 1) noLevel
     let size := 2 ^ lv.lanes
     let run := maskedRunResponse coin bits digest width D commit constraints s σ
-    let k := fun c : MaskedSessionCoins F (constraints s) => if second then c.second else c.first
-    let u := fun r : MaskedSessionResponse Digest F (constraints s) => if second then r.second else r.first
-    let answers := fun c => match run c with
-      | none => []
-      | some r => maskedRepEntries low r.root (k c) (u r) (if second then r.openings.2 else r.openings.1)
+    let answers := fun x => laterEntries low second (session x) (run (session x))
     let trials := Transfer.pairs draws (seqs draws n)
     (hits trials (fun x => ∃ e ∈ answers x.1, e.level = l + 1 ∧
       opens node leaf saltBits e.cap lv.cap lv.d size e.pos e.row e.salt e.path = true ∧
       savedRow node leaf saltBits e.cap lv size (x.2.flatMap answers) e.pos = none) : ℝ) ≤
       ((2 ^ lv.d : ℕ) : ℝ) / (Real.exp 1 * n) * trials.length := by
-  intro lv size run k u answers trials
+  intro lv size run answers trials
+  let k := fun x => if second then (session x).second else (session x).first
+  let u := fun r : MaskedSessionResponse Digest F (constraints s) => if second then r.second else r.first
   let phase := maskedSessionPhase coin bits digest width (constraints s)
-  let sent := phase.sent d σ
+  let sent := fun x => phase.sent d σ (session x)
   let cap := fun c => ((u (sent c)).covered.opening.folds.map (·.cap)).getD l []
   have fk : ∀ c ∈ draws, (k c).Fit := by
     intro c hc
@@ -68,17 +76,17 @@ theorem hits_masked_later [DecidableEq Digest] {Op : Nat → Type} {Blind : Type
   refine hits_at_cap node leaf saltBits lv size (l + 1) draws n pos answers cap ?_ ?_
   · intro c hc a ha
     obtain ⟨points, prior, front, same⟩ := fixed c hc a ha
-    have order := (masked_opening_order coin bits digest width σ d second c a
+    have order := (masked_opening_order coin bits digest width σ d second (session c) (session a)
       (fit c hc) (fit a ha) points prior front).2.2
     exact hidden_cap_order coin bits digest width (k c).opening (k a).opening _ _
       (fk c hc).1 (fk a ha).1 (su c) (su a) order l valid same
   · intro c hc e mem level
-    unfold answers at mem
-    cases h : run c with
+    unfold answers laterEntries at mem
+    cases h : run (session c) with
     | none => rw [h] at mem; exact False.elim (List.not_mem_nil mem)
     | some r =>
       rw [h] at mem
-      have eq : sent c = r := masked_sent_reads coin bits digest width D commit constraints s σ c d r shape h
+      have eq : sent c = r := masked_sent_reads coin bits digest width D commit constraints s σ (session c) d r shape h
       rw [← eq] at mem
       have info := masked_rep_entry low (sent c).root (k c) (u (sent c))
         (if second then (sent c).openings.2 else (sent c).openings.1) (fk c hc) (su c) e mem

@@ -261,6 +261,8 @@ public import Proofs.Constructions.FlockTyped.MaskedCap
 public import Proofs.Constructions.FlockTyped.MaskedLaterRows
 public import Proofs.Constructions.FlockTyped.OpeningCapDraws
 public import Proofs.Constructions.FlockTyped.MaskedCapDraws
+public import Proofs.Constructions.FlockTyped.OpeningPrefixRows
+public import Proofs.Constructions.FlockTyped.MaskedPrefixRows
 public import Proofs.Constructions.FlockTyped.OpeningHiddenDecode
 public import Proofs.Constructions.FlockTyped.OpeningHiddenMisses
 public import Proofs.Constructions.FlockTyped.OpeningHiddenCandidate
@@ -458,6 +460,7 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `MaskedCap`: the challenges fixing each later cap (`hidden_cap_order`).
 * `MaskedLaterRows`: missing rows after each cap in either repetition (`hits_masked_later`).
 * `OpeningCapDraws`, `MaskedCapDraws`: the actual session draws split at any later cap (`masked_session_at_cap`).
+* `OpeningPrefixRows`, `MaskedPrefixRows`: agreement on the actual draws and the collision finder (`masked_rows_at_cap`, `findRowCollision_iff`).
 * `Counts/Strata`, `Counts/Fibers`, `OpeningQueryBlock`, `OpeningQueryWeight`, `OpeningQueries`: the queries' count at a
   level, at fixed coins before them (`queries_block`, `hits_far`, `next_claim`, `queries_prefix`, `hits_strata_miss`,
   `hits_fiber`).

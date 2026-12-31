@@ -451,8 +451,24 @@ split exactly at the cap, preserving their order. For
 move the independently drawn blinding pair into the prefix. This
 permutes the enumeration while preserving multiplicities. In the first
 repetition the second repetition belongs to the continuation. In the
-second repetition the first belongs to the prefix. The remaining task
-is to combine the per-level counts and account for the collisions.
+second repetition the first belongs to the prefix. Reading the prefix
+back from a session gives the original prefix. Two sessions give the
+same prefix if and only if their challenges through the cap agree.
+
+[The live bound](../../../security/Proofs/Constructions/FlockTyped/MaskedPrefixRows.lean)
+applies to any prover on a nonempty challenge list of this form. The
+split is chosen before the prover. For each later level and repetition,
+the comparison pool may depend on the prover and the prefix. It is
+fixed across all continuations. The bound above now counts disagreement
+on the original session draws.
+
+[The collision finder](../../../security/Proofs/Constructions/FlockTyped/OpeningPrefixRows.lean)
+uses independent reruns with the same prefix. It checks fresh entries
+at the specified level and returns a pair of distinct inputs with equal
+leaf or node hashes if two verified rows disagree. It has no access to
+the comparison pool chosen in the proof. This gives an explicit event
+to charge. A small bound on that event still needs a security assumption
+and a cost analysis. The counts so far are per level and repetition.
 
 ### Intermediate levels
 

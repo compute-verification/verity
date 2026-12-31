@@ -53,18 +53,21 @@ theorem opening_at_cap (valid : l < sch.length - 1) :
     List.flatMap_map, List.map_map, Function.comp_def, joinAtCap]
   rfl
 
-/-- Changing the suffix leaves exactly the challenges used by
-`hidden_cap_order` unchanged, for any fixed blinding pair. -/
-theorem joined_cap_prefix [OfNat F 0] (pair : Wide F × Wide F)
+/-- Read the challenges already drawn when the cap is sent. -/
+def openingPrefix [OfNat F 0] (c : OpeningCoins F) :=
+  (c.point, c.batch, c.folds.take l, (foldCoinsAt c l).rounds)
+
+/-- The prefix is recoverable from the actual challenges. It cannot
+encode any extra information about the continuation. -/
+theorem joined_cap_prefix [OfNat F 0]
     (x : List F × F × List (FoldCoins F) × List (Wide F)) (hx : x ∈ beforeCap elements sch S l)
-    (y z : List (List F × F) × QueryCoins F × List (FoldCoins F) × List (Wide F) × QueryCoins F) :
-    sameCapPrefix l ⟨joinAtCap x y, pair⟩ ⟨joinAtCap x z, pair⟩ := by
+    (y : List (List F × F) × QueryCoins F × List (FoldCoins F) × List (Wide F) × QueryCoins F) :
+    openingPrefix l (joinAtCap x y) = x := by
   simp only [beforeCap, List.mem_flatMap, List.mem_map] at hx
   obtain ⟨p, _, b, _, fs, hfs, rs, _, rfl⟩ := hx
   have len : fs.length = l := by simpa using length_of_mem_vectors hfs
-  refine ⟨rfl, rfl, rfl, ?_, ?_⟩
-  · simp only [joinAtCap, ← len, List.take_left]
-  · simp only [foldCoinsAt, joinAtCap, List.getD_eq_getElem?_getD, List.getElem?_append,
-      len, lt_self_iff_false, ↓reduceIte, Nat.sub_self, List.getElem?_cons_zero, Option.getD_some]
+  simp only [openingPrefix, joinAtCap, foldCoinsAt, ← len, List.take_left,
+    List.getD_eq_getElem?_getD, List.getElem?_append, lt_self_iff_false, ↓reduceIte,
+    Nat.sub_self, List.getElem?_cons_zero, Option.getD_some]
 
 end Constructions.FlockTyped
