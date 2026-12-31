@@ -231,14 +231,14 @@ takes its name.
 
 ### Flock before and after commitments
 
-[The IOP](FlockTyped/IOP.lean) publishes one codeword before the two
-repetitions. At each fold it publishes the next codeword and queries the
+[The IOP](FlockTyped/IOP.lean) fixes one codeword before the two
+repetitions. At each fold it fixes the next codeword and queries the
 previous one. The last query reads the last codeword. The verifier derives
 the addresses from its challenges. Only the requested rows enter the
 algebra. The prover needs neither a hash function nor a salt tape.
 
 [The Merkle transform](Common/Oracle.lean) works on one table of any row
-type. For a table of height `d`, choose a path length `k ≤ d`. Publish
+type. For a table of height `d`, choose a path length `k ≤ d`. Send
 the cap of `2^(d-k)` digests and retain the function that answers requests.
 The verifier takes an ordered list of addresses and returns the rows or
 fails. A repeated address still contributes twice to a weighted sum.
@@ -247,8 +247,8 @@ Three equalities explain how the implementations fit together.
 
 | Lean theorem | What stays the same |
 | --- | --- |
-| `Merkle.query_eq` and [`IOP.accepts_authenticated`](FlockTyped/Compile.lean) | Replacing direct reads by an honest publisher and the Merkle verifier preserves every IOP decision. A malformed table size or out-of-range address still fails. |
-| [`IOP.compile_prove`](FlockTyped/Compile.lean) | For every witness, tape and challenge vector on the default schedule, compiling the prover's publications gives exactly `session`, including the caps, rows, salts and ordered paths. |
+| `Merkle.query_eq` and [`IOP.accepts_authenticated`](FlockTyped/Compile.lean) | Replacing direct reads by correctly generated openings and the Merkle verifier preserves every IOP decision. A malformed table size or out-of-range address still fails. |
+| [`IOP.compile_prove`](FlockTyped/Compile.lean) | For every witness, tape and challenge vector on the default schedule, committing to the prover's tables gives exactly `session`, including the caps, rows, salts and ordered paths. |
 | [`Plain.flock_eq`](FlockTyped/PlainSession.lean) | Replaying the serialized verifier gives the typed decision for every committed response, including dishonest ones. |
 
 Flock supplies the schedule, salt allocation and wire layout.
@@ -266,9 +266,47 @@ available would require a separate argument.
 
 The equalities use no cryptographic assumptions. They do not establish
 that an arbitrary sender is bound to a table, that the caps hide anything,
-or that the prover runs within a resource bound. The compiler acts on typed
-publications. The algebraic verifier and the committed wire verifier have
-separate specifications, compared end to end in the tests below.
+or that the prover runs within a resource bound. The algebraic verifier and
+the committed wire verifier have separate specifications, compared end to
+end in the tests below.
+
+### Encoding a Flock table
+
+[The encoder](FlockTyped/EncodingProgram.lean) computes a matrix product.
+The left matrix contains the public evaluation weights, one row per point.
+Each column on the right is one lane of the prover’s table. The dot product
+adds terms in increasing order, multiplying the table entry by its weight.
+`Encoding.prove_eq` proves that replacing the encoder at every level of
+both repetitions preserves the whole IOP transcript.
+
+### Committing to a table in Circuit.Program
+
+[Three programs](Common/MerkleQueries.lean) work for any fixed row and
+digest shapes. The caller supplies the leaf hash, node hash and equality
+test. For a table with 2^(c+k) rows the prover sends 2^c digests.
+
+1. `prepare` computes the digests and retains the tree for later requests.
+2. `answerProgram` reads a (c+k)-bit address and returns the row and k siblings.
+3. `checkProgram` uses the low k bits to order each pair and the high c
+   bits to select the expected digest. Only address bits control branches.
+
+[`checkProgram_eq`](Common/MerkleLookup.lean) proves the last step for
+any row and path, including incorrect ones. [The tree and path laws](Common/MerkleProgram.lean)
+relate the underlying computations to the list definitions.
+[`read_after_commit`](Common/MerkleCorrect.lean) composes all three programs.
+For any in-range address the returned row equals the original row and
+the check passes. The proof uses only correct flag decoding and a comparison
+that accepts two equal digests. It covers an empty path and a single root. For any supplied answer,
+`check_iff` gives the exact condition for passing when the comparison tests
+equality. [`Word64.equal_eq`](Common/Word64.lean) proves that property for
+digests of any number of words.
+
+[SHA-512](Common/Sha512.lean) and [HM96](Common/Hm96.lean) use
+[64-bit operations](Common/Word64.lean). The SHA-512 program takes whole
+64-bit words in big-endian order and pads the message itself.
+[The round and schedule proofs](../../security/Proofs/Constructions/Sha512.lean)
+compare individual steps to the deployed code. Agreement of complete hashes
+and the HM96 row encoding is tested on examples.
 
 ### Flock with serialized sumchecks
 
@@ -301,7 +339,8 @@ From `experimental/`, run `bash evidence/flock/lincheck.sh` with one option.
 | --- | --- |
 | `--proofs-only` | Build and audit the arithmetic, projection and replay proofs without Mathlib. |
 | `--opening` | Use the typed front and project the opening exchanges for both repetitions. |
-| `--plain` | Project all four phases on a 2,048-bit table and compare both repetitions to the IOP and its Merkle compilation. |
+| `--hash` | Run `--opening` with serialized encoding, SHA-512, HM96, tree construction, queries and checks. Replay the resulting messages. |
+| `--plain` | Include `--hash` and project all four phases on a 2,048-bit table and compare both repetitions to the IOP and its Merkle compilation. |
 | `--full` | Encode a [seven-gate statement](FlockTyped/Example/Toy.lean) with two ports, compare direct IOP reads, compiled replay and the fused prover on 2²² bits using the deployed schedule. |
 
 The [small example](../evidence/Constructions/FlockTyped/Run.lean) serializes,
@@ -327,8 +366,9 @@ of a four-leaf tree.
 Both examples use deterministic draws and the deployed salted row hash.
 The small test uses five and three queries on two levels and carries no
 security bound. The [full example](../../security/Proofs/Constructions/FlockTyped/Example/Run.lean)
-uses a toy port commitment. Tree hashing, opening queries, level transitions
-and session orchestration remain typed Lean code. Neither run reads a
+uses a toy port commitment and the reference hash functions. The small
+test still uses Lean for the public basis, byte packing, level transitions and orchestration. The
+hash programs and arithmetic programs have separate wire types. Neither run reads a
 deployed proof file.
 
 ### Plain Flock through the opening claim

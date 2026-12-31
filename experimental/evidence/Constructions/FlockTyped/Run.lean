@@ -1,4 +1,6 @@
+import evidence.Constructions.FlockTyped.Hash
 import constructions.FlockTyped.OpeningProgram
+import constructions.FlockTyped.EncodingProgram
 import Proofs.Constructions.FlockTyped.Example.Run
 import constructions.FlockTyped.LincheckChecked
 import constructions.FlockTyped.ZerocheckSession
@@ -39,26 +41,44 @@ def checkDeliveries {E : Type} [BEq E] {A : Nat → Type} (peers : ∀ l, Endpoi
 def roundMessages {n : Nat} (q : Fin n → F128 × F128) (r : Fin n → F128) :=
   (List.finRange n).flatMap fun i => [(prover,(q i).1),(prover,(q i).2),(verifier,r i)]
 
-def persisted {E : Type} [Zero E] [Add E] [Mul E] {α : Type} {I O : Shape} (src : Arithmetic.Circuit I O) (tags : List Nat)
-    (use : Arithmetic.Circuit I O → ((I.Pos → E) → IO (O.Pos → E)) → IO α) : IO α := do
+def loadArithmetic {E : Type} [Zero E] [Add E] [Mul E] {I O : Shape}
+    (src : Arithmetic.Circuit I O) (tags : List Nat) :
+    Except String (Arithmetic.Circuit I O × Nat × Nat × ((I.Pos → E) → Except String (O.Pos → E))) := do
   let bytes := src.serialize
   let some p := Program.deserialize (Op := Gate) (I := I) (O := O) bytes
-    | throw (.userError "invalid program")
+    | throw "invalid program"
   let ports := List.ofFn O.order.name
-  let some ⟨d,_⟩ := p.unroll ports [] | throw (.userError "unrolling failed")
-  unless d.calls.map (·.tag) == tags do throw (.userError "call order mismatch")
-  IO.println s!"Loaded {bytes.size} bytes, {d.size} gates and inputs."
-  (← IO.getStdout).flush
-  use p fun x => do
-    let some t := p.execute tokenOp ports (Sum.inr ∘ x) | throw (.userError "execution failed")
+  let some ⟨d,_⟩ := p.unroll ports [] | throw "unrolling failed"
+  unless d.calls.map (·.tag) == tags do throw "call order mismatch"
+  return (p,bytes.size,d.size,fun x => do
+    let some t := p.execute tokenOp ports (Sum.inr ∘ x) | throw "execution failed"
     unless t.advice? == some [] && d.calls == t.circuit.calls && d.size == t.circuit.size do
-      throw (.userError "trace or calls differ")
+      throw "trace or calls differ"
     if h : O.order.size = t.circuit.outputCount then
       let ys ← Vector.ofFnM fun i : Fin O.order.size => do
-        let .inr v := t.trace (t.circuit.output (Fin.cast h i)) | throw (.userError "flag as result")
+        let .inr v := t.trace (t.circuit.output (Fin.cast h i)) | throw "flag as result"
         pure v
       return fun i => ys[O.order.index i]
-    else throw (.userError "wrong number of output ports")
+    else throw "wrong number of output ports")
+
+def persisted {E : Type} [Zero E] [Add E] [Mul E] {α : Type} {I O : Shape} (src : Arithmetic.Circuit I O) (tags : List Nat)
+    (use : Arithmetic.Circuit I O → ((I.Pos → E) → IO (O.Pos → E)) → IO α) : IO α := do
+  match loadArithmetic (E := E) src tags with
+  | .error err => throw (.userError err)
+  | .ok (p,size,count,execute) =>
+    IO.println s!"Loaded {size} bytes, {count} gates and inputs."
+    (← IO.getStdout).flush
+    use p fun x => IO.ofExcept (execute x)
+
+/-- Use the serialized matrix program for the first table and every fold.
+An invalid program yields an empty table, which the IOP verifier rejects. -/
+def encodeTable (lv : Level) (g : Nat → F128) : IOP.Codeword :=
+  match loadArithmetic (E := F128) (Encoding.encode lv) [] with
+  | .error _ => []
+  | .ok (_,_,_,execute) =>
+    match execute (Encoding.inputs omega lv g) with
+    | .error _ => []
+    | .ok y => List.ofFn (Encoding.readRow packing.bit lv y)
 
 def replay {E : Type} [Zero E] [Add E] [Mul E] [BEq E] {α : Type} {I O : Shape} (src : Arithmetic.Circuit I O) (x : I.Pos → E) (want : O.Pos → E)
     (tags : List Nat) (use : Arithmetic.Circuit I O → IO α) : IO α :=
@@ -77,10 +97,10 @@ def check (n : Nat) (connect : Bool) : IO Unit := do
   let claim : F128 := ⟨29,11⟩
   let r := fun i : Fin n => F128.mk (31+i.val).toUInt64 13
   let x := Linear.input n c z claim r
-  let (messages,row) := lincheckTables r c z
+  let (messages,resultRow) := lincheckTables r c z
   let y := lincheckRounds r claim messages
   let want : output.Pos → F128 := Sum.elim
-    (Sum.elim (fun i => lincheckFold n r c i.val) row) (fun _ => y)
+    (Sum.elim (fun i => lincheckFold n r c i.val) resultRow) (fun _ => y)
   replay (Linear.rounds n) x want (calls n) fun p => do
     let some net := p.project? some (source n) target | throw (.userError "placement failed")
     unless connect do return
@@ -345,7 +365,7 @@ def checkBatches : IO Unit := do
         (test is ((4,s,0 :: p) :: rest)).isNone && (test [4] (send [4])).isNone do
       throw (.userError s!"batch verification at depth {k}")
 
-def checkPlain (skipFront : Bool) : IO Unit := do
+def checkPlain (skipFront runHash : Bool) : IO Unit := do
   let S := constraints
   let z : Table S := fun o i =>
     i.val == 0 || i.val == (if o.val == 0 then 4 else 65) || i.val == 128 + o.val % 2
@@ -372,6 +392,22 @@ def checkPlain (skipFront : Bool) : IO Unit := do
       ideal {transcript with initial := transcript.initial.map (fun _ => [])} then
     throw (.userError "invalid oracle dimensions accepted")
   IO.println "Pure IOP, compiled replay and projected session agree."
+  if runHash then
+    Hash.vectors
+    let encoded := IOP.prove (directWeights scale) skip pinned packing omega low S z c levels encodeTable
+    let same := fun (x y : IOP.Codeword) => x.map Hash.bytes == y.map Hash.bytes
+    let sameFolds := fun (x y : OpeningResponse IOP.Row F128) =>
+      x.folds.length == y.folds.length && (x.folds.zip y.folds).all fun (a,b) => same a.cap b.cap
+    unless same encoded.initial transcript.initial && sameFolds encoded.first.opening transcript.first.opening &&
+        sameFolds encoded.second.opening transcript.second.opening && ideal encoded do
+      throw (.userError "encoded tables differ")
+    IO.println "All codewords reproduced by the serialized matrix program."
+    let generated ← Hash.session low saltWidth levels w.tape c encoded
+    unless generated.root == cap && generated.first.opening.folds.map (·.cap) == a.opening.folds.map (·.cap) &&
+        generated.second.opening.folds.map (·.cap) == b.opening.folds.map (·.cap) &&
+        Hash.sameAnswers left generated.openings.1 && Hash.sameAnswers right generated.openings.2 &&
+        verdict generated == some true do throw (.userError "program-generated response failed replay or differed")
+    IO.println "Replayed the program-generated caps, rows, salts and paths."
   let o :: os := right | throw (.userError "missing answers")
   let (s :: path) :: ps := o.paths | throw (.userError "missing authentication path")
   let salt :: salts := o.salts | throw (.userError "missing salt")
@@ -399,7 +435,8 @@ def main (args : List String) : IO Unit := do
     let ok ← Constructions.FlockTyped.Example.run 22 FlockTest.saltWidth
     unless ok do throw (.userError "full plain session failed")
     return ← IO.println "Full plain session and replay accepted."
-  if args.contains "--plain" || args.contains "--opening" then return ← FlockTest.checkPlain (args.contains "--opening")
+  if args.contains "--plain" || args.contains "--opening" || args.contains "--hash" then
+    return ← FlockTest.checkPlain (!args.contains "--plain") (!args.contains "--opening")
   if args.contains "--front" then return ← FlockTest.checkFront
   FlockTest.checkVerifier
   for n in [0,1,2] do FlockTest.check n (n < 2 || args.contains "--extended")

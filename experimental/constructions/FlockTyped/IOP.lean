@@ -3,9 +3,9 @@ module
 public import constructions.FlockTyped.Session
 public import constructions.Common.Oracle
 
-/-! Flock before authentication. A publication is an encoded table.
+/-! Flock before authentication. The prover fixes a table at each level.
 The verifier computes the query addresses from its own challenges. There
-is no prover-supplied answer separate from the published table. -/
+is no prover-supplied answer separate from the table. -/
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped.IOP
@@ -13,7 +13,7 @@ namespace Constructions.FlockTyped.IOP
 abbrev Row := List Word
 abbrev Codeword := List Row
 
-/-- In the existing message layout the publication field of each fold
+/-- In the existing message layout each fold’s table field
 (`cap`) holds the next codeword. The initial codeword is shared. -/
 structure Transcript (E : Type) (S : Constraints) where
   initial : Codeword
@@ -27,12 +27,12 @@ variable {E : Type} [Zero E] [Add E] [Mul E] [OfNat E 1] [Inv E] [Extension E]
 def encode (lv : Level) (g : Nat → E) : Codeword :=
   (List.range (2^lv.d)).map (codeRow ω packing.bit lv g)
 
-/-- Fold the current table, publish the next one, then batch the two
+/-- Fold the current table, fix the next one, then batch the two
 samples and the consistency claim. The new table precedes those challenges. -/
-def step (sch : List Level) (f : Front E) (x : Nat × FoldCoins E) : Front E × Fold Row E :=
+def step (encodeTable : Level → (Nat → E) → Codeword) (sch : List Level) (f : Front E) (x : Nat × FoldCoins E) : Front E × Fold Row E :=
   let (l,c) := x
   let (next,ms) := f.rounds true c.rounds
-  let table := encode packing ω (sch.getD (l+1) noLevel) next.table
+  let table := encodeTable (sch.getD (l+1) noLevel) next.table
   let (g,ys) := c.samples.foldl (fun (g,ys) (z,β) =>
     let (weight,y) := sample g.table z
     ((g.join weight β).tabled,ys ++ [(y,Front.message {g with weight})])) (next,[])
@@ -43,27 +43,28 @@ def step (sch : List Level) (f : Front E) (x : Nat × FoldCoins E) : Front E × 
 def rounds (sch : List Level) (c : OpeningCoins E) :=
   (List.range (sch.length - 1)).zip c.folds
 
-def openTable (sch : List Level) (S : Constraints) (table : Memo E)
+def openTable (encodeTable : Level → (Nat → E) → Codeword) (sch : List Level) (S : Constraints) (table : Memo E)
     (b : Batched E E S) (c : OpeningCoins E) : OpeningResponse Row E :=
   let (start,value) := firstFront S table.fn b c
   let (f,folds) := (rounds sch c).foldl (fun (s,ys) x =>
-    let (t,y) := step packing ω low sch s x
+    let (t,y) := step ω low encodeTable sch s x
     (t,ys ++ [y])) (start,[])
   let (last,ms) := f.rounds false c.rounds
   ⟨value,start.message,folds,ms,(List.range (2 * last.size)).map (splitOf last.word)⟩
 
-def respond (sch : List Level) (S : Constraints) (z : Table S) (table : Memo E)
+def respond (encodeTable : Level → (Nat → E) → Codeword) (sch : List Level) (S : Constraints) (z : Table S) (table : Memo E)
     (links : Fin (2 * S.regions.length) → Claim E E S) (c : RepetitionCoins E S) :
     RepetitionResponse Row E E S :=
   let ((b,_),zr,lr,sr) := honestFront lagrange skip pinned packing S z links c
-  ⟨zr,lr,sr,openTable packing ω low sch S table b c.opening⟩
+  ⟨zr,lr,sr,openTable ω low encodeTable sch S table b c.opening⟩
 
 /-- Fix the first table before either repetition. No salts or hashes are inputs. -/
 def prove (S : Constraints) (z : Table S) (c : SessionCoins E S)
-    (sch : List Level := schedule S.m) : Transcript E S :=
+    (sch : List Level := schedule S.m)
+    (encodeTable : Level → (Nat → E) → Codeword := encode packing ω) : Transcript E S :=
   let table := memo (2 ^ (S.m - 7)) (packed packing.pack (S := S) ⟨z,[]⟩)
-  let initial := encode packing ω (sch.getD 0 noLevel) table.fn
-  let play := respond lagrange skip pinned packing ω low sch S z table (link S c.points)
+  let initial := encodeTable (sch.getD 0 noLevel) table.fn
+  let play := respond lagrange skip pinned packing ω low encodeTable sch S z table (link S c.points)
   ⟨initial,play c.first,play c.second⟩
 
 /-- The final query uses the last level. Every earlier query uses the

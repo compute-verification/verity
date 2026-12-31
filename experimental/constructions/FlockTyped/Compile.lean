@@ -79,12 +79,12 @@ theorem accepts_authenticated [DecidableEq D] [DecidableEq E] (S : Constraints)
 theorem fuse (sch : List Level) (tape : List Bool) (f : Front E) (tree : Committed D)
     (c : OpeningCoins E) :
     let pureRun := (rounds sch c).foldl (fun (s,ys) x =>
-      let (t,y) := step packing ω low sch s x
+      let (t,y) := step ω low (encode packing ω) sch s x
       (t,ys ++ [y])) (f,[])
     (pureRun.1,((rounds sch c).zip pureRun.2).foldl
       (fun acc (x,m) => consume node leaf saltBits low sch tape acc x m) (tree,[],[])) =
       levelsFrom ω node leaf low saltBits packing.bit sch tape f tree c.folds := by
-  have h := fuse_rounds (step packing ω low sch) (consume node leaf saltBits low sch tape)
+  have h := fuse_rounds (step ω low (encode packing ω) sch) (consume node leaf saltBits low sch tape)
     f (tree,[],[]) (rounds sch c)
   refine h.trans ?_
   unfold levelsFrom rounds
@@ -92,7 +92,7 @@ theorem fuse (sch : List Level) (tape : List Bool) (f : Front E) (tree : Committ
 
 theorem compile_openTable (sch : List Level) (S : Constraints) (table : Memo E) (tree : Committed D)
     (w : Witness S) (b : Batched E E S) (c : OpeningCoins E) :
-    compileOpening node leaf saltBits low sch w.tape tree c (openTable packing ω low sch S table b c) =
+    compileOpening node leaf saltBits low sch w.tape tree c (openTable ω low (encode packing ω) sch S table b c) =
       opening ω node leaf low saltBits packing.pack packing.bit S w b c sch (table,tree) := by
   have h := fuse node leaf saltBits low packing ω sch w.tape (firstFront S table.fn b c).1 tree c
   dsimp only at h
@@ -101,7 +101,7 @@ theorem compile_openTable (sch : List Level) (S : Constraints) (table : Memo E) 
 theorem compile_respond (S : Constraints) (z : Table S) (tape : List Bool) (table : Memo E)
     (tree : Committed D) (links : Fin (2*S.regions.length) → Claim E E S) (c : RepetitionCoins E S) :
     compileRepetition node leaf saltBits low (schedule S.m) tape tree c
-      (respond lagrange skip pinned packing ω low (schedule S.m) S z table links c) =
+      (respond lagrange skip pinned packing ω low (encode packing ω) (schedule S.m) S z table links c) =
       repetition lagrange skip pinned packing ω node leaf saltBits low S ⟨z,tape⟩ links c (table,tree) := by
   have h := compile_openTable node leaf saltBits low packing ω (schedule S.m) S table tree ⟨z,tape⟩
   simp only [compileRepetition, respond, repetition, h]

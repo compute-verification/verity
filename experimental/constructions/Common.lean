@@ -4,6 +4,9 @@ public import constructions.Common.Words
 public import constructions.Common.Chain
 public import constructions.Common.Count
 public import constructions.Common.Commit
+public import constructions.Common.Oracle
+public import constructions.Common.MerkleCorrect
+public import constructions.Common.Hm96
 public import constructions.Common.Break
 public import constructions.Common.Matmul
 public import constructions.Common.MatrixProgram
@@ -33,6 +36,9 @@ its construction.
 - [Merkle.lean](Common/Merkle.lean) builds a binary tree from leaf digests and stops at a public cap.
   After k pairings the prover sends k siblings per opening. `opensAt_siblings` proves the path reaches
   cap entry `i >>> k`. A single root and Flock's multiple roots use the same construction.
+- [Oracle.lean](Common/Oracle.lean) replaces table reads by checked Merkle openings.
+  [MerkleQueries.lean](Common/MerkleQueries.lean) builds, answers and checks them as finite programs.
+  [Sha512.lean](Common/Sha512.lean) and [Hm96.lean](Common/Hm96.lean) supply word programs for hashing.
 - `Commit.lean`: a commitment opened at a position (`Positional`), with a Merkle tree and a toy, and an
   attester's signature (`Signature`).
 - `Break.lean`: a break returned as data (`Collision`, `Collision.between` two openings, `Forgery`), its `Finder`, and how often it succeeds

@@ -7,6 +7,7 @@ public import constructions.FlockTyped.RingSwitchChecked
 public import constructions.FlockTyped.Compile
 public import constructions.FlockTyped.Authentication
 public import constructions.FlockTyped.OpeningProgram
+public import constructions.FlockTyped.EncodingProgram
 public import constructions.FlockTyped.Masked
 public import constructions.FlockTyped.OpeningProver
 public import constructions.FlockTyped.Hidden

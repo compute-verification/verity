@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Constructions.Binding
+public import Proofs.Constructions.Sha512
 
 /-!
 # The constructions

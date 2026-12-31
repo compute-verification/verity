@@ -2,25 +2,25 @@
 # Incremental F128 checks. --plain continues through both openings and verifier replay.
 set -euo pipefail
 case "$*" in
-  ""|--proofs-only|--extended|--front|--opening|--plain|--full) ;;
-  *) echo "Usage: $0 [--proofs-only|--extended|--front|--opening|--plain|--full]" >&2; exit 2 ;;
+  ""|--proofs-only|--extended|--front|--opening|--hash|--plain|--full) ;;
+  *) echo "Usage: $0 [--proofs-only|--extended|--front|--opening|--hash|--plain|--full]" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/../.."
 base=$(realpath ../verity/circuits/base)
-proofs=(Proofs/Constructions/FlockTyped/{LincheckProgram,OpeningDelivery})
+proofs=(Proofs/Constructions/Sha512 Proofs/Constructions/FlockTyped/{LincheckProgram,OpeningDelivery})
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 lake build +constructions.FlockTyped.{ZerocheckResult,RingSwitchChecked} \
-  +constructions.FlockTyped.{Compile,Authentication,OpeningProgram,Example.Toy} +constructions.FlockTyped.LincheckChecked +verity.circuits.Traversal \
-  +constructions.Common.Commit +verity.runtime.Circuit +security.Proofs.Structured +security.Proofs.Rendezvous
-# Both projection proofs use only experimental imports.
-export LEAN_PATH="$work:$PWD/.lake/build/lib/lean"
+  +constructions.FlockTyped.{Compile,Authentication,OpeningProgram,EncodingProgram,Example.Toy} +constructions.FlockTyped.LincheckChecked +verity.circuits.Traversal \
+  +constructions.Common.{Commit,MerkleCorrect,Hm96} +verity.runtime.Circuit +security.Proofs.Structured +security.Proofs.Rendezvous
+(cd "$base" && lake build +Base.Hash | tail -1)
+export LEAN_PATH="$work:$PWD/.lake/build/lib/lean:$base/.lake/build/lib/lean"
 for proof in "${proofs[@]}"; do
   mkdir -p "$work/$(dirname "$proof")"
   (cd ../security && lean -j1 -DwarningAsError=true -Dbackward.proofsInPublic=true \
     -o "$work/$proof.olean" "$proof.lean")
 done
-./audit.sh verity.runtime.Circuit constructions.Common.{Merkle,Commit,Oracle} constructions.FlockTyped.{Values,OpeningPaths,Opening,OpeningProver,Session,OpeningVerifier,OpeningProgram} \
+./audit.sh verity.runtime.Circuit constructions.Common.{Merkle,Commit,Oracle,MerkleQueries,MerkleLookup,MerkleCorrect,MerkleProgram,Word64,Hm96,Sha512} constructions.FlockTyped.{Values,OpeningPaths,Opening,OpeningProver,Session,OpeningVerifier,OpeningProgram,EncodingProgram} \
   constructions.FlockTyped.{Arithmetic,LincheckProgram,LincheckCircuitLaw,LincheckRound,LincheckRounds,LincheckResult} \
   constructions.FlockTyped.{LincheckProduct,LincheckSession,LincheckMatrix,LincheckWitness,LincheckSkip,LincheckChecked} \
   constructions.FlockTyped.{ZerocheckProgram,ZerocheckVerifier,PlainVerifier,PlainFront,PlainSession,IOP,Compile,Authentication} \
@@ -40,6 +40,7 @@ export LEAN_PATH="$work:$PWD/.lake/build/lib/lean:$base/.lake/build/lib/lean:$co
     compile "Proofs/Constructions/FlockTyped/$file" -Dbackward.proofsInPublic=true
   done
 )
+compile evidence/Constructions/FlockTyped/Hash
 compile evidence/Constructions/FlockTyped/Run -s 262144
 link_run evidence.Constructions.FlockTyped.Run
 "$work/run" "$@"
