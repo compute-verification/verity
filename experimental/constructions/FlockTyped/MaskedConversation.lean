@@ -48,10 +48,10 @@ def hiddenOpeningPhase (m : Nat) : Phase (HiddenResponse Digest E E) (HiddenCoin
       m)
     (fun (_, value, _, first, (_, lanes), (e0, e1), _, _, ((rounds, blinded, padding, after, cap), samples, _, _,
     batch, _),
-        folds, (_, head), (tail, word), _) =>
+        folds, (_, head), (tail, finalWord), _) =>
       ⟨value, first, List.ofFn lanes, ⟨e0, e1, blinded, padding⟩, after, ⟨rounds, cap, List.ofFn samples, batch⟩ ::
       folds,
-        List.ofFn head ++ tail, word⟩)
+        List.ofFn head ++ tail, finalWord⟩)
     (fun o => let f := o.folds.headD ⟨[], [], [], o.first⟩
       ((), o.value, (), o.first, ((), fun i => o.lanes.getD i.val o.first), (o.handOver.e0, o.handOver.e1), (), (),
         ((f.rounds, o.handOver.blinded, o.handOver.padding, o.after, f.cap), fun i => f.samples.getD i.val (o.value,
