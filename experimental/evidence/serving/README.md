@@ -40,20 +40,6 @@ The mirror should not need code for each model. [`model.py`](model.py) traces wh
 
 These traces are not programs yet. `from_torch.py` translates only the operations Llama uses.
 
-## Checking a run in blocks
-
-The point of the program is to check a real run without repeating it. [`serving-replay`](Serving/ReplayRun.lean) does that for `tiny`. The verifier has the program, the inputs, the weights, the 42 bits of advice and vLLM's record. It never executes the whole model.
-
-1. The advice gives the circuit. Each layer on one token is a block, and so is each choice of token: 33 in all. The verifier computes the 725 gates of the scheduler itself.
-2. The record is 839 numbers from vLLM's memory: for each layer and token, the hidden state, key and value, and then the sampled tokens. Later blocks read 679 of them.
-3. A block of at most 4,043 gates is recomputed from the record and compared with it.
-
-[`replay_sound`](Serving/Replay.lean) proves that when every block passes, the record belongs to the program's one execution on those inputs. So a false record has a block that fails. The check changes one number and recomputes everything after it honestly, and exactly one block fails: the one that made the number. A changed weight fails every block whose result depends on it.
-
-Core already proves the Boolean case, for any sampled blocks, as [`common_completion`](../../security/Proofs/Protocols/SPOT.lean). `replay_sound` is needed only because these wires carry numbers. It should go once Core's theorem covers other wire values.
-
-What this leaves out: commitments to the record and the weights, choosing which blocks to replay, and the bound that gives. Those are [Core's protocols](../../verity/README.md). The unrolled circuit is still held in memory, and here all blocks are replayed.
-
 ## Run it
 
 From `experimental/`, with Lean 4.34.0 and Python 3:
@@ -62,7 +48,7 @@ From `experimental/`, with Lean 4.34.0 and Python 3:
 bash evidence/serving/run.sh
 ```
 
-It builds the runner, audits the theorems' axioms, compares every recorded run, tries every one-bit change to its stop positions, and checks that wrong settings, advice, traces and files are rejected. It also runs the model and the replay above, with their negative cases. Allow a minute on four cores.
+It builds the runner, audits the theorems' axioms, compares every recorded run, tries every one-bit change to its stop positions, and checks that wrong settings, advice, traces and files are rejected. It also runs the model above and its negative cases. Allow a minute on four cores.
 
 `serving-ops` measures single operations over NAND, such as reading one row of a table or stopping early, and checks their results. `state.py` measures how much earlier state one step reads.
 

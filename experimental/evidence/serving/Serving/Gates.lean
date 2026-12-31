@@ -66,7 +66,7 @@ instance : Circuit.GateCodec Op where
     | _ => rfl
 
 /-- The names behind a saved program's annotation numbers. -/
-def tags : List String := ["step", "arrivals", "running", "waiting", "place", "preempt", "row", "token", "layer", "attention", "sample"]
+def tags : List String := ["step", "arrivals", "running", "waiting", "place", "preempt", "row", "token", "layer", "attention"]
 
 /-! An exact stand-in for the model. An opaque value carries the tokens it was computed from,
     so a sample is a function of its request's prefix, as greedy decoding requires. -/

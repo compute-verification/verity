@@ -87,7 +87,7 @@ def main(name, out):
            "prompts": prompts, "outputs": [outputs[f"r{i}"] for i in range(len(prompts))], "eos": sc.get("eos", EOS),
            "header_blocks": sched.cache_config.num_gpu_blocks}
     if passes is not None:
-        run["made"] = passes
+        run["hidden"] = passes
     json.dump(run, open(out, "w"))
     steps = [r for r in trace.records if r["kind"] == "step"]
     print(name, "steps", len(steps), "tokens", sum(s["T"] for s in steps), "preempted",

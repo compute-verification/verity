@@ -30,8 +30,7 @@
   "evidence": "The security/Proofs package builds and audits the evidence library with the deployed verifiers. The command-line fixtures run separately, including Exchange via check.sh --legacy.",
   "Serving.Run": "Standalone serving entry point. The executables declare independent main functions. evidence/serving/run.sh builds them separately and the audit roots include their libraries.",
   "Serving.OpsRun": "Standalone serving-ops entry point. The executables declare independent main functions. evidence/serving/run.sh builds them separately and the audit roots include their libraries.",
-  "Serving.ModelRun": "Standalone serving-model entry point. The executables declare independent main functions. evidence/serving/run.sh builds them separately and the audit roots include their libraries.",
-  "Serving.ReplayRun": "Standalone serving-replay entry point. The executables declare independent main functions. evidence/serving/run.sh builds them separately and the audit roots include their libraries."
+  "Serving.ModelRun": "Standalone serving-model entry point. The executables declare independent main functions. evidence/serving/run.sh builds them separately and the audit roots include their libraries."
  },
  "compile_time": {
   "constructions.Flock.Inlined": {

@@ -195,25 +195,14 @@ def install():
 
 
 def watch(model):
-    """Run a loaded model's passes in order. Returns what each layer made, as float32 bits: one list per pass, of
-    layers, of tokens. For a token: its hidden state, key and value. vLLM adds a layer's two results at the start of
-    the next, so they are added here."""
-    passes, bits = [], lambda t: t.flatten(1).numpy().view(np.uint32).tolist()
+    """Run a loaded model's passes in order. Returns the hidden state after each layer, as float32 bits: one list per
+    pass, of layers, of tokens. vLLM adds a layer's two results at the start of the next, so they are added here."""
+    passes = []
 
     def after(layer, _, out):
-        passes[-1].append([list(made) for made in zip(bits(out[0] + out[1]), *layer.cached)])
-
-    def keep(layer):
-        impl = layer.self_attn.attn.impl
-        update = impl.do_kv_cache_update
-
-        def run(owner, key, value, *rest):
-            layer.cached = bits(key), bits(value)
-            return update(owner, key, value, *rest)
-        impl.do_kv_cache_update = run
+        passes[-1].append((out[0] + out[1]).numpy().view(np.uint32).tolist())
     for layer in model.model.layers:
         layer.register_forward_hook(after)
-        keep(layer)
 
     def wrap(f, new):
         def run(*args, **kwargs):

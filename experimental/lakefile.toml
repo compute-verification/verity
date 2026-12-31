@@ -108,8 +108,3 @@ root = "Serving.OpsRun"
 name = "serving-model"
 srcDir = "evidence/serving"
 root = "Serving.ModelRun"
-
-[[lean_exe]]
-name = "serving-replay"
-srcDir = "evidence/serving"
-root = "Serving.ReplayRun"
