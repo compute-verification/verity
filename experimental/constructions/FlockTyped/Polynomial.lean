@@ -151,7 +151,7 @@ def mixInputs (β : E) (zs : List (E × E)) : (batch zs.length Scalar Pair).Pos 
 
 def combined (β : E) (h μ : List E) : List E :=
   let zs := h.zip μ
-  let out := run (combine zs.length) (mixInputs β zs)
+  collect (M := Id) (combine zs.length) (mixInputs β zs) fun out =>
   List.ofFn fun i : Fin zs.length => out (i,0)
 
 theorem combine_eq (β : E) (zs : List (E × E)) (i : Fin zs.length) :
@@ -164,6 +164,7 @@ theorem combined_eq (β : E) (h μ : List E) :
     combined β h μ = List.zipWith (fun u v => u + β * v) h μ := by
   unfold combined
   dsimp only
+  rw [collect_eq]
   simp only [combine_eq β (h.zip μ)]
   apply List.ext_getElem <;> simp
 

@@ -20,8 +20,9 @@ variable {E D : Type} [Inhabited D] (node : D → D → D) (leaf : Row → List 
 def inner {S : Constraints} (p : Pads E (padCount S)) (c : E)
     (rows : List (Equation (Affine E (padCount S)))) (ch : InnerCoins E) : InnerResponse E E :=
   let (ρ,σ,l) := innerBatch p rows ch
-  let τ := padDot l.coeff (List.ofFn p.μ)
-  let y := List.zipWith (fun u v => u + ch.β * v) (withPadding p.h p.hPad) (withPadding p.μ p.μPad)
+  let τ := Arithmetic.collect (M := Id) (Linear.product (padCount S))
+    (Polynomial.rowInputs l.coeff (List.ofFn p.μ)) (fun out => out 0)
+  let y := Polynomial.combined ch.β (withPadding p.h p.hPad) (withPadding p.μ p.μPad)
   ⟨c + p.h (Slot.c : Slot S).index,ρ,σ,τ,y⟩
 
 omit [Inv E] [Extension E] [DecidableEq E] in
@@ -29,17 +30,17 @@ omit [Inv E] [Extension E] [DecidableEq E] in
 The separate refusal test for a zero challenge still applies. -/
 theorem inner_polynomial {S : Constraints} (p : Pads E (padCount S)) (c : E)
     (rows : List (Equation (Affine E (padCount S)))) (ch : InnerCoins E) :
-    Polynomial.combined ch.β (withPadding p.h p.hPad) (withPadding p.μ p.μPad) =
-      (inner p c rows ch).y :=
+    (inner p c rows ch).y = List.zipWith (fun u v => u + ch.β * v)
+      (withPadding p.h p.hPad) (withPadding p.μ p.μPad) :=
   Polynomial.combined_eq ..
 
 omit [Inv E] [Extension E] [DecidableEq E] in
+/-- The value committed before β depends only on the batched row and μ. -/
 theorem inner_tau {S : Constraints} (p : Pads E (padCount S)) (c : E)
     (rows : List (Equation (Affine E (padCount S)))) (ch : InnerCoins E) :
-    let l := (innerBatch p rows ch).2.2
-    Arithmetic.run (Linear.product (padCount S)) (Polynomial.rowInputs l.coeff (List.ofFn p.μ)) =
-      Linear.scalar (inner p c rows ch).sealed :=
-  Polynomial.product_padDot _ _
+    (inner p c rows ch).sealed = padDot (innerBatch p rows ch).2.2.coeff (List.ofFn p.μ) := by
+  simp only [inner,Arithmetic.collect_eq,Polynomial.product_padDot]
+  rfl
 
 omit [Inhabited D] [Inv E] [Extension E] in
 /-- The complete equation list on arbitrary replies. The Boolean check
@@ -85,7 +86,7 @@ theorem compile_inner {S : Constraints} (p : Pads E (padCount S)) (c : E)
   have hr := congrArg Prod.fst h
   have ha := congrArg Prod.snd h
   dsimp only at hr ha
-  simp only [compileInner,hr,ha,List.map_map]
+  simp only [compileInner,hr,ha,List.map_map,inner_tau,inner_polynomial]
   rfl
 
 /-- Private state for one repetition. Only the compiled messages and openings

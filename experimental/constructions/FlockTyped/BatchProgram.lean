@@ -74,7 +74,7 @@ theorem step_eq (a : Affine E k) (e : Equation (Affine E k) × E) :
 def combine (rows : List (Equation (Affine E k))) (γ : List E) : Affine E k :=
   let xs := rows.zip γ
   let p := Program.scan xs.length (step k)
-  Polynomial.collect (M := Id) ((reload p).getD p)
+  collect (M := Id) p
     (Sum.elim (state 0) fun (i,j) => row (xs.get i) j) fun out =>
       ⟨out (.inl (0,0)), fun i => out (.inl (i.succ,0))⟩
 
@@ -83,7 +83,9 @@ theorem combine_eq (rows : List (Equation (Affine E k))) (γ : List E) :
   let xs := rows.zip γ
   have h := Program.run_scan_foldl (eval := @eval E _ _ _) (test := fun _ => false)
     (step k) state row (fun a e => a + (e.1.1 + e.1.2) * e.2) step_eq xs 0
-  simp only [combine, reload, Program.deserialize_serialize, Option.getD_some]
+  unfold combine
+  dsimp only
+  erw [collect_eq]
   exact congrArg (fun f => (⟨f (0,0),fun i => f (i.succ,0)⟩ : Affine E k)) h
 
 end Constructions.FlockTyped.Batching

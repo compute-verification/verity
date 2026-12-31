@@ -83,24 +83,12 @@ theorem innerEquations_eq (point : Nat → E) (a : Fin k → E) (y : List E)
   simp only [Program.run_ret,Program.inputs_pair,Program.inputs_left,Program.inputs_right,
     Program.inputs_id,Sum.elim_inl,Sum.elim_inr]
 
-/-- Consume the outputs together. Keeping the effect abstract prevents
-the compiler from repeating the entire scan at each output position. -/
-@[noinline, nospecialize] def collect {M : Type → Type} [Monad M] {I O : Shape} {A : Type}
-    (p : Circuit I O) (x : I.Pos → E) (read : (O.Pos → E) → A) : M A := do
-  let out ← Program.runGates Arithmetic.eval (fun _ => false) p x
-  return read out
-
-theorem collect_eq {I O : Shape} {A : Type} (p : Circuit I O) (x : I.Pos → E) (read : (O.Pos → E) → A) :
-    collect (M := Id) p x read = read (run p x) := by
-  rw [Arithmetic.run,Program.run_eq_evaluate]
-  rfl
-
 /-- A single program supplies the entire inner equation list when Y
 contains all row coefficients. This includes any values at those positions. -/
 def innerSides (point : Nat → E) (a : Fin k → E) (y : List E)
     (h : k ≤ y.reverse.length) (β t τ : E) (qs : List (Nat × E × E)) : List (E × E) :=
   let p := innerEquations h qs.length
-  collect (M := Id) ((reload p).getD p)
+  collect (M := Id) p
     (Sum.elim a (Sum.elim (pairValues (t,τ)) (equationInputs point y β qs))) fun out =>
   (out (.inl (.inl 0)),out (.inl (.inr 0))) ::
     List.ofFn fun i : Fin qs.length => (out (.inr (i,.inl 0)),out (.inr (i,.inr 0)))
@@ -109,7 +97,8 @@ theorem innerSides_eq (point : Nat → E) (a : Fin k → E) (y : List E)
     (h : k ≤ y.reverse.length) (β t τ : E) (qs : List (Nat × E × E)) :
     innerSides point a y h β t τ qs =
       (padDot a y,t + β*τ) :: qs.map fun (i,u,v) => (codeAt y (point i),u + β*v) := by
-  simp only [innerSides,reload,Program.deserialize_serialize,Option.getD_some]
+  unfold innerSides
+  dsimp only
   rw [collect_eq,innerEquations_eq point a y h β t τ qs]
   simp only [Sum.elim_inl,Sum.elim_inr,pairValues]
   congr 1

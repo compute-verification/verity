@@ -2,7 +2,6 @@ module
 
 public import constructions.FlockTyped.OpeningProver
 public import constructions.FlockTyped.LincheckCircuitLaw
-public import verity.circuits.Serialization
 
 /-! The opening's lane scan and terminal inner product use the same three
 arithmetic gates as the sumchecks, evaluated in the quadratic extension.
@@ -11,9 +10,6 @@ One wire carries a pair of base field elements. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity.Circuit
-
-def Arithmetic.reload {I O : Shape} (p : Arithmetic.Circuit I O) : Option (Arithmetic.Circuit I O) :=
-  Program.deserialize p.serialize
 
 namespace Lanes
 open Arithmetic Linear

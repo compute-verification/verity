@@ -1,4 +1,4 @@
-import constructions.FlockTyped.Inner
+import constructions.FlockTyped.MaskedIOP
 
 open Constructions.FlockTyped
 
@@ -17,6 +17,15 @@ def main : IO Unit := do
   -- isolates arithmetic and lengths from commitment security.
   let S : Constraints := ⟨14,11,by decide,fun _ => [],fun _ => [],0,[]⟩
   let n := padCount S + innerPadding
+  -- Only the first row contributes to τ. Changing β must change Y
+  -- across both the unpadded and padded coordinates while preserving τ.
+  let p : Pads Nat (padCount S) := ⟨fun i => i.val, fun _ => 11, fun _ => 3, fun _ => 5, fun _ => [], []⟩
+  let a : Affine Nat (padCount S) := ⟨0, fun _ => 2⟩
+  for β in [1,7] do
+    let reply := IOP.inner (S := S) p 0 [(a,0)] ⟨0,[4,0,0,0],β,[]⟩
+    unless reply.sealed == 24 * padCount S && reply.y ==
+        (List.range (padCount S)).map (fun i => i + β * 3) ++ List.replicate innerPadding (11 + β * 5) do
+      throw (IO.userError "masked prover's τ or Y disagrees")
   let r : InnerResponse Nat Bool := ⟨0,0,0,false,List.replicate n 1⟩
   let c : InnerCoins Nat := ⟨0,[0,0,0],1,List.replicate innerQueries 0⟩
   let o : InnerOpenings Nat Bool := ⟨0,[],List.replicate innerQueries (n,0),
@@ -29,4 +38,4 @@ def main : IO Unit := do
   for ys in [[],r.y.drop 1,1 :: r.y] do
     if (check { r with y := ys } c o).2 then throw (IO.userError "invalid Y length")
   if (check r c { o with columns := o.columns.drop 1 }).2 then throw (IO.userError "missing column")
-  IO.println s!"Checked {es.length} inner equations and four malformed lengths."
+  IO.println s!"Checked two prover challenges, {es.length} inner equations and four malformed lengths."

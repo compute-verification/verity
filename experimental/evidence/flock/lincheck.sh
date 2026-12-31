@@ -18,7 +18,7 @@ if [[ "${1:-}" == --channel ]]; then
   exit 0
 fi
 if [[ "${1:-}" == --inner ]]; then
-  lake build +constructions.FlockTyped.Inner
+  lake build +constructions.FlockTyped.MaskedIOP
   ref=$(realpath ..)
   native_package=$PWD
   . evidence/native.sh

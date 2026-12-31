@@ -303,6 +303,14 @@ list. On malformed replies the row reads missing coefficients as zero and
 the columns use the paired prefix of requests and answers. The separate
 Boolean check still enforces lengths, authentication and nonzero β.
 
+The [masked prover](FlockTyped/MaskedIOP.lean) runs two programs here.
+First it computes τ with lincheck’s dot product on the unpadded mask.
+After β it maps the same operation used for opened columns over the
+padded rows to produce Y. Keeping the programs separate makes the
+challenge boundary explicit. [`Arithmetic.collect`](FlockTyped/Arithmetic.lean)
+reloads each circuit and reads all its outputs from one evaluation.
+Row batching and the verifier use the same function.
+
 The executable verifier uses [`Polynomial.sides_eq`](FlockTyped/Inner.lean).
 This Lean compiler rewrite proves equality of the two functions on all
 inputs. At the protocol lengths, `runSides` serializes the joint circuit,
