@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Constructions.FlockTyped.PrefixRead
 public import Proofs.Constructions.FlockTyped.Network
 public import Proofs.Constructions.FlockTyped.PhaseLaw
 
@@ -24,6 +25,50 @@ def readers {R C : Type} : Phase R C → List (Message → Option Message)
 
 def Closed (read : Message → Option Message) (m : Message) : Prop :=
   ∀ tail, read (m ++ tail) = some tail
+
+/-- A successful parse of precisely this message suffices. The encoder
+and its image play no role. -/
+theorem Stable.closed {R C : Type} {p : Phase R C} (h : p.Stable) :
+    ∀ f ∈ p.readers, ∀ m, f m = some [] → Closed f m := by
+  induction p with
+  | send f =>
+    intro g hg m ok tail
+    simp only [readers,List.mem_singleton] at hg
+    subst g
+    obtain ⟨⟨x,t⟩,hx,e⟩ := Option.map_eq_some_iff.mp ok
+    change t = [] at e
+    subst t
+    change Format.Stable f.read at h
+    exact congrArg (Option.map Prod.snd) (h m x [] hx tail)
+  | draw => simp [readers]
+  | append p q hp hq =>
+    intro f hf
+    rcases List.mem_append.mp hf with a | a
+    · exact hp h.1 f a
+    · exact hq h.2 f a
+  | via p _ _ _ _ _ _ ih => exact ih h
+  | each n p ih =>
+    intro f hf
+    obtain ⟨fs,mem,a⟩ := List.mem_flatten.mp hf
+    rw [(List.mem_replicate.mp mem).2] at a
+    exact ih h f a
+  | list xs p ih =>
+    intro f hf
+    obtain ⟨x,hx,a⟩ := List.mem_flatMap.mp hf
+    exact ih x (h x hx) f a
+
+theorem Stable.closed_prefix {R C : Type} {p : Phase R C} (h : p.Stable)
+    {fs later : List (Message → Option Message)} {ms : List Message}
+    (split : p.readers = fs ++ later) (ok : List.Forall₂ (fun f m => f m = some []) fs ms) :
+    List.Forall₂ Closed fs ms := by
+  have all : ∀ f ∈ fs, ∀ m, f m = some [] → Closed f m := by
+    intro f hf
+    exact h.closed f (by rw [split]; exact List.mem_append_left _ hf)
+  clear split
+  induction ok with
+  | nil => exact .nil
+  | cons a _ ih => exact .cons (all _ (by simp) _ a) (ih fun f hf => all f (List.mem_cons_of_mem _ hf))
+
 
 theorem readers_messages {R C : Type} (p : Phase R C) (b : p.Backs True) (r : R) (s : p.Shaped r) :
     List.Forall₂ Closed p.readers (p.messages r) := by
@@ -96,15 +141,59 @@ theorem readBits_none {fs : List (Message → Option Message)} {ms : List Messag
 variable {L : Type} [DecidableEq L] (p v : L) (ne : p ≠ v)
 include ne
 
-theorem phase_framed {R C : Type} (phase : Phase R C) (b : phase.Backs True)
-    (r : R) (s : phase.Shaped r) (c : C) (fit : phase.Fits c) :
-    Framed p phase.turns (phase.messages r) (phase.draws c) (List.flatMap id)
-      (fun i ys => readBits phase.readers i (ys.map Prod.snd))
-      (packets p v id id phase.turns (phase.messages r) (phase.draws c)) := by
-  refine packets_framed p v ne id id _ _ _ _ (phase.length_messages r s) (phase.length_draws c fit) ?_
+/-- Keep an endpoint delivery atomic. Its encoding is used solely by
+the reader. Only replies in this run have to round-trip. -/
+theorem packets_closed {V : Type} (reply challenge : Message → List V) (encode : List V → Message)
+    (append : ∀ x y, encode (x ++ y) = encode x ++ encode y) (empty : encode [] = [])
+    {ts : List Move} {ms ds : List Message} {fs : List (Message → Option Message)}
+    (hm : ms.length = sendCount ts) (hd : ds.length = drawCount ts)
+    (closed : List.Forall₂ Phase.Closed fs ms) (back : ∀ m ∈ ms, encode (reply m) = m) :
+    Framed p ts ms ds (List.flatMap challenge)
+      (fun i ys => readBits fs i (encode (ys.map Prod.snd))) (packets p v reply challenge ts ms ds) := by
+  have join : ∀ xs : List Message, (∀ m ∈ xs, encode (reply m) = m) →
+      encode (xs.flatMap reply) = xs.flatten := by
+    intro xs
+    induction xs with
+    | nil => exact fun _ => empty
+    | cons x xs ih =>
+      intro h
+      rw [List.flatMap_cons,append,h x (by simp),ih (fun m e => h m (List.mem_cons_of_mem _ e)),List.flatten_cons]
+  refine packets_framed p v ne reply challenge _ _ _ _ hm hd ?_
   intro i hi more
-  simpa [List.map_map,Function.comp_def] using
-    readBits_prefix (phase.readers_messages b r s) [] i hi (more.map Prod.snd)
+  have h := join (ms.take (i+1)) (fun m e => back m (List.mem_of_mem_take e))
+  simp only [List.map_append,List.map_map,Function.comp_def,append]
+  simpa [h] using readBits_prefix closed [] i hi (encode (more.map Prod.snd))
+
+/-- The log consists of values. Encoding them to find message
+boundaries does not introduce intermediate delivery steps. -/
+theorem Records.encoded {V R C : Type} {sends : Prop} {A : L → Type}
+    {net rest : ∀ l, Endpoint L V (A l)} {senders : List L} {allow : Delivery L V → Bool}
+    (reply challenge : Message → List V) (encode : List V → Message)
+    (append : ∀ x y, encode (x ++ y) = encode x ++ encode y) (empty : encode [] = [])
+    (phase : Phase R C) (b : phase.Backs sends) (c : C) (fit : phase.Fits c)
+    {ms : List Message} (hm : ms.length = sendCount phase.turns)
+    (closed : List.Forall₂ Phase.Closed phase.readers ms) (back : ∀ m ∈ ms, encode (reply m) = m)
+    (ran : executePrefix net senders allow =
+      (Network.packets p v reply challenge phase.turns ms (phase.draws c),rest)) :
+    Records (A := A) p phase.turns (List.flatMap challenge)
+      (fun i ys => readBits phase.readers i (encode (ys.map Prod.snd))) phase.reply (net p) (phase.draws c)
+      (phase.reply.all ms) :=
+  ⟨net,rest,senders,allow,_,_,_,rfl,ran,
+    packets_closed p v ne reply challenge encode append empty hm (phase.length_draws c fit) closed back,
+    hm,widths_at (phase.widths b c fit),.inl ⟨rfl,phase.length_draws c fit,rfl⟩⟩
+
+/-- The raw messages may be noncanonical. Test each one with its own
+reader and use the ordinary parser for the final result. -/
+theorem Records.parsed {R C : Type} {sends : Prop} {A : L → Type} {net rest : ∀ l, Endpoint L Bool (A l)}
+    {senders : List L} {allow : Delivery L Bool → Bool} {ms : List Message}
+    (phase : Phase R C) (b : phase.Backs sends) (stable : phase.Stable) (c : C) (fit : phase.Fits c)
+    (hm : ms.length = sendCount phase.turns)
+    (ok : List.Forall₂ (fun f m => f m = some []) phase.readers ms)
+    (ran : executePrefix net senders allow = (packets p v id id phase.turns ms (phase.draws c),rest)) :
+    Records (A := A) p phase.turns (List.flatMap id)
+      (fun i ys => readBits phase.readers i (ys.map Prod.snd)) phase.reply (net p) (phase.draws c)
+      (phase.reply.all ms) :=
+  Records.encoded p v ne id id id (fun _ _ => rfl) rfl phase b c fit hm (stable.closed_prefix (List.append_nil _).symm ok) (fun _ _ => rfl) ran
 
 /-- Any well-shaped response, sent bit by bit. This uses no honesty
 hypothesis on the endpoint. The reader depends only on the phase. -/
@@ -114,15 +203,15 @@ theorem Records.phase {R C : Type} {A : L → Type} {net rest : ∀ l, Endpoint 
     (ran : executePrefix net senders allow =
       (packets p v id id phase.turns (phase.messages r) (phase.draws c),rest)) :
     Records (A := A) p phase.turns (List.flatMap id)
-      (fun i ys => readBits phase.readers i (ys.map Prod.snd)) phase.reply (net p) (phase.draws c) (some r) :=
-  ⟨net,rest,senders,allow,_,_,_,rfl,ran,phase_framed p v ne phase b r s c fit,phase.length_messages r s,
-    widths_at (phase.widths b c fit),.inl ⟨rfl,phase.length_draws c fit,(phase.replied b r s).all⟩⟩
+      (fun i ys => readBits phase.readers i (ys.map Prod.snd)) phase.reply (net p) (phase.draws c) (some r) := by
+    rw [← (phase.replied b r s).all]
+    exact Records.encoded p v ne id id id (fun _ _ => rfl) rfl phase b c fit (phase.length_messages r s) (phase.readers_messages b r s) (fun _ _ => rfl) ran
 
 /-- A failed parse, including a truncated length prefix. The failure test
 includes all bits the endpoint can offer without a subsequent challenge. -/
-theorem Records.unreadable {R C : Type} {A : L → Type} {net rest : ∀ l, Endpoint L Bool (A l)}
+theorem Records.unreadable {R C : Type} {sends : Prop} {A : L → Type} {net rest : ∀ l, Endpoint L Bool (A l)}
     {senders : List L} {allow : Delivery L Bool → Bool} {ms : List Message}
-    (phase : Phase R C) (b : phase.Backs True) (c : C) (fit : phase.Fits c)
+    (phase : Phase R C) (b : phase.Backs sends) (c : C) (fit : phase.Fits c)
     (pre post : List Move) (turn : phase.turns = pre ++ .send :: post)
     (fs : List (Message → Option Message)) (next : Message → Option Message)
     (later : List (Message → Option Message)) (split : phase.readers = fs ++ next :: later)

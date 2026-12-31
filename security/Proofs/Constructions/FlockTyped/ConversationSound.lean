@@ -144,7 +144,7 @@ theorem searchDecoder_few (S : Constraints) (radius list : Nat)
 
 /-- **Flock's soundness on its conversation, for any prover, with an extractor whose running time is not bounded**:
     `conversation_knowledge_sound_front` at the decoder that searches every table (`searchDecoder`), the extractor's
-    cost unconstrained (`efficient := fun _ => True`) and the link's count `link_sound`'s at link points drawn from
+    output determined by the replies on its seed and the link points drawn from
     `elements`. It is NOT knowledge soundness with an efficient extractor: the witness is extracted by a search over
     every table. That needs an efficient list decoder for the code within the radius, which stays the hypothesis `cheap`
     of `conversation_knowledge_sound`. Hypotheses by kind. Of the statement: `decodes`. Of the parameters: `hm`, `none`,
@@ -173,11 +173,13 @@ theorem conversation_sound_exhaustive (s : DecidedStatement D commit) (radius li
     ConversationKnowledgeSoundness coin numberBits digest digestBits D eval commit constraints lagrange skip pinned
       packing ω node leaf saltBits low s (draws (draws elements (24 + (constraints s).blocksLog)) 2)
       ((Transfer.pairs (frontCoinDraws elements (constraints s)) openings).map fun (t, oc) => frontCoins oc t) seeds
-      (fun _ => True) e list :=
+      UsesSeed e list :=
   conversation_knowledge_sound_front coin numberBits digest digestBits D eval commit constraints decode lagrange skip
     pinned packing ω node leaf saltBits low s (fun s => searchDecoder packing ω (constraints s) radius) radius list
-    _ elements openings seeds (fun _ => True) e decodes hm none indep d W O V P facts
-    (searchDecoder_complete packing ω _ radius) (searchDecoder_few packing ω _ radius list size) trivial nodup fit front
+    _ elements openings seeds UsesSeed e decodes hm none indep d W O V P facts
+    (searchDecoder_complete packing ω _ radius) (searchDecoder_few packing ω _ radius list size)
+    (extractor_usesSeed lagrange skip pinned packing ω node leaf saltBits low (constraints s)
+      (searchDecoder packing ω (constraints s) radius) (decode s)) nodup fit front
     (fun z fails => (link_sound elements nodup (constraints s) z fails).trans link) openingSound
 
 end front

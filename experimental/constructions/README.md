@@ -470,9 +470,17 @@ requires records only on those challenges. The error bound must be unchanged
 by changing replies and failure events outside its support. The extractor
 must give the same result on supported seeds when its oracles agree on
 supported challenges. For [Flock’s extractor](../../security/Proofs/Constructions/FlockTyped/Reruns.lean),
-`extractor_congr` proves this as soon as every challenge sequence in the seed
-is supported. The transfer must retain that property of the chosen extractor.
-An existence theorem with an unrestricted extractor alone does not imply it.
+`extractor_usesSeed` establishes this via `UsesSeed.onSupport`. The conversation
+theorem retains `UsesSeed` for the same extractor.
+This restricts which replies affect its result. Search time remains unbounded.
+
+[Network.sessionKnowledgeSound](../../security/Proofs/Constructions/FlockTyped/EndpointSound.lean)
+specializes the transfer to Flock. The verifier and all reruns draw from
+`sessions points coins`. Each pair counted in the error bound also comes
+from this list, even when we filter pairs by a common prefix. Consequently
+`withinBound_onSupport` proves that all four error terms survive replay.
+The remaining implementation obligation is `Records` for the whole session
+on that list, including refusals. Testing an honest run cannot discharge it.
 
 For a stream of bits, [`Records.bits`](../../security/Proofs/Constructions/FlockTyped/FieldDelivery.lean)
 uses one public list of reply lengths across all reruns. Consecutive replies
@@ -495,8 +503,19 @@ the reader before the prover or challenges are chosen.
 This theorem assumes an execution delivering the bits of a well-shaped
 response in turn order with fitting challenges. The response may be false.
 The format hypotheses are `sessionPhase_backs` and `maskedSessionPhase_backs`
-with round-tripping field and digest codecs. For a malformed or truncated
-reply, `Records.unreadable` applies when earlier messages parsed with their
+with round-tripping field and digest codecs.
+
+`Records.encoded` also covers a message delivered in larger units.
+The parser sees the concatenation of their encodings. The execution
+still delivers each unit atomically. The encoding must preserve
+concatenation and recover the reply bits on this run.
+
+For arbitrary raw replies, `Records.parsed` checks only that each reader
+consumes its entire message. [PrefixRead](../../security/Proofs/Constructions/FlockTyped/PrefixRead.lean)
+proves that appending bits cannot change a successful read, for every
+reply format in both sessions. This includes encodings the honest prover
+never emits. The challenge widths still have to match the schedule.
+For a malformed or truncated reply, `Records.unreadable` applies when earlier messages parsed with their
 correct boundaries and the next reader fails on all the remaining bits the
 prover can supply without another challenge. A successful parse of a shorter
 value instead gives a different boundary. The theorems do not establish that
