@@ -93,8 +93,7 @@ def compute(name, program, cases):
     """Run a program that holds the model's arithmetic. One result for each case."""
     source = f"{OUT}/{name}.json"
     json.dump(cases, open(source, "w"))
-    p = subprocess.run([BIN + "-model", f"{HERE}/recorded/{program}.bin", source], capture_output=True, text=True,
-                       env={**os.environ, "LEAN_STACK_SIZE_KB": "4000000"})  # the evaluator is not tail recursive
+    p = subprocess.run([BIN + "-model", f"{HERE}/recorded/{program}.bin", source], capture_output=True, text=True)
     out = [json.loads(l) for l in p.stdout.splitlines()]
     assert len(out) == len(cases) and p.returncode in (0, 1), p.stderr
     good = [r["wrong"] == 0 and r["unrolls to the same circuit"] for r in out]

@@ -309,10 +309,12 @@ def write(family, defs):
         bits.append(0)
 
     def wires(runs):
-        number(len(runs))
-        for run in runs:
-            for n in run:
+        slices = rows(runs)
+        number(len(slices))
+        for first, count, stride, repeat, step in slices:
+            for n in (first, count, stride) if repeat == 1 else (first, 0, count, stride, repeat, step):
                 number(n)
+
     def interface(s):
         if s[0] == "axis":
             bits.append(0)
@@ -329,6 +331,19 @@ def write(family, defs):
             number(x) if isinstance(x, int) else interface(x) if x and isinstance(x[0], str) else wires(x)
     bits += [0] * (-len(bits) % 8)
     return bytes(sum(b << j for j, b in enumerate(bits[i:i + 8])) for i in range(0, len(bits), 8))
+
+
+def rows(runs):
+    """Runs of one length and stride at regular starts, as (first, count, stride, rows, row stride). A transpose is one."""
+    out = []
+    for a, n, d in runs:
+        if out and out[-1][1:3] == (n, d):
+            first, _, _, k, step = out[-1]
+            if a - first == k * step if k > 1 else a >= first:
+                out[-1] = (first, n, d, k + 1, step if k > 1 else a - first)
+                continue
+        out.append((a, n, d, 1, 0))
+    return out
 
 
 def labels(s, at=""):

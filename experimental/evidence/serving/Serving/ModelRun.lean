@@ -25,6 +25,11 @@ def value (j : Json) : Val :=
   | .bool b => .flag b
   | j => .data (j.getNat?.toOption.getD 0)
 
+/-- What can be compared quickly. `main` compares the decisions, and then `Program.execute_iff` gives the rest. -/
+def alike (c d : CircuitDescription Arith) : Bool :=
+  c.size == d.size && c.tests.map Fin.val == d.tests.map Fin.val && c.calls == d.calls &&
+    List.ofFn (Fin.val ∘ c.output) == List.ofFn (Fin.val ∘ d.output)
+
 def main (args : List String) : IO UInt32 := do
   let [file, cases] := args | throw (.userError "usage: serving-model program.bin cases.json")
   let j ← IO.ofExcept (Json.parse (← IO.FS.readFile cases))
@@ -44,12 +49,12 @@ def main (args : List String) : IO UInt32 := do
     -- The decoder is given no weights. Core's unrolling checks the word it makes.
     let word := lengthened (walkCircuit p ports Arith.known fromBits
       (fun i => if i.val < c.unknown then none else some (input i.val)) (c.advice.toList.map (· == '1')))
-    let same := match word.bind (p.unroll ports) with
-      | some ⟨d, _⟩ => d.size == run.circuit.size && d.tests.map Fin.val == run.circuit.tests.map Fin.val
-      | none => false
-    ok := ok && wrong == 0 && x.size == first.inputs.size && c.outputs.size == first.outputs.size && same
+    -- The word must be the decisions this execution made, so that it unrolls to this circuit.
+    let decided := word.isSome && run.advice? == word
+    let unrolled := decided && (word.bind (p.unroll ports)).any fun ⟨d, _⟩ => alike d run.circuit
+    ok := ok && wrong == 0 && x.size == first.inputs.size && c.outputs.size == first.outputs.size && unrolled
     IO.println <| Json.compress <| Json.mkObj [("outputs", toJson out.length), ("wrong", toJson wrong),
       ("gates", toJson (run.circuit.size - x.size)), ("tests", toJson run.circuit.tests.length),
-      ("advice", toJson c.advice.length), ("unrolls to the same circuit", toJson same),
+      ("advice", toJson c.advice.length), ("unrolls to the same circuit", toJson unrolled),
       ("calls", toJson ((run.circuit.calls.filter (·.tag < Serving.tags.length)).map fun c => (c.tag, c.path)))]
   return if ok then 0 else 1
