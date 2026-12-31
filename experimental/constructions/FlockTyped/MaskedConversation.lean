@@ -16,170 +16,117 @@ variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec D
 local notation "num" => Format.number coin numberBits
 local notation "dig" => Format.fixed digest digestBits
 
-/-! ## The turns, in the deployed order -/
+/-! ## The phases, in the deployed order -/
 
-/-- Masked level 0's level: Flock's, at the masked queries. -/
-def hiddenLevel (m : Nat) : Level := { levelAt m 0 with queries := hiddenQueries m }
+section phases
+variable {E Digest : Type} (coin : Codec E) (bits : Nat) (digest : Codec Digest) (digestBits : Nat)
 
-/-- The masked opening: its point; level 0's value, batching coin and first message; level 0's lanes; the pair's
-sums, then the pair's two coins; level 0's close at the masked queries; each later level's lanes and close. -/
-def hiddenOpeningTurns (m bits : Nat) : List Move :=
-  [.draw ((m - 7) * bits), .send, .draw bits, .send] ++ laneTurns m 0 bits ++ [.send, .draw (2 * bits), .draw (2 * bits)] ++
-    closeTurns (hiddenQueries m) (levelAt m 1).cols bits ++
-    ((List.range' 1 (levelsAt m - 2)).flatMap fun l => laneTurns m l bits ++ foldTurns m l bits) ++
-    laneTurns m (levelsAt m - 1) bits ++ lastTurns m bits
-
-/-- The inner argument: the repeated c, then ε; ρ and σ, then the batching coins; τ's commitment, then β; Y, then the
-column coins. -/
-def innerTurns (bits : Nat) : List Move :=
-  [.send, .draw bits, .send, .draw (10 * bits), .send, .draw bits, .send, .draw (innerQueries * bits)]
-
-/-- A masked repetition: its pads' root, Flock's front, the masked opening, the inner argument. -/
-def maskedRepetitionTurns (S : Constraints) (bits : Nat) : List Move :=
-  [.send] ++ frontTurns S bits ++ hiddenOpeningTurns S.m bits ++ innerTurns bits
-
-/-- **The masked session's turns**: the cap, the link points, both repetitions, then what both owe. -/
-def maskedSessionTurns (S : Constraints) (bits : Nat) : List Move :=
-  [.send, .draw (2 * (24 + S.blocksLog) * bits)] ++ maskedRepetitionTurns S bits ++ maskedRepetitionTurns S bits ++
-    [.send, .send]
-
-/-! ## The messages -/
-
-section messages
-variable [Add E] [Mul E] [OfNat E 0]
-
-def Format.handOver (n : Format E) : Format (Wide E × Wide E) := n.wide.pair n.wide
-
-/-- Level 0's close: its lane messages after the hand-over, the blinded word's claim, the padding's combination, the
-blinded word's message and the next table's cap. -/
-def Format.close0 (n : Format E) (d : Format Digest) :
-    Format (List (Said E) × Wide E × List (Wide E) × Said E × List Digest) :=
-  (Format.list n.said).pair (n.wide.pair ((Format.list n.wide).pair (n.said.pair (Format.list d))))
-
+/-- What a repetition owes until after the session's last coin. -/
 def Format.maskedOpenings (n : Format E) (d : Format Digest) : Format (MaskedOpenings Digest E) :=
   ((Format.list (Format.queried d)).pair (n.pair ((Format.list Format.bit).pair ((Format.list (n.pair n)).pair
     ((Format.list (Format.list Format.bit)).pair (Format.list (Format.list d))))))).map
     (fun p => ⟨p.1, ⟨p.2.1, p.2.2.1, p.2.2.2.1, p.2.2.2.2.1, p.2.2.2.2.2⟩⟩)
     fun o => (o.table, o.inner.τ, o.inner.salt, o.inner.columns, o.inner.salts, o.inner.paths)
 
-def hiddenOpeningMessages (m : Nat) (o : HiddenResponse Digest E E) : List Message :=
-  let f₀ := o.folds.headD ⟨[], [], [], (⟨0, 0⟩, ⟨0, 0⟩)⟩
-  [(num).write o.value, (num).said.write o.first] ++ o.lanes.map (num).said.write ++
-    [(Format.handOver num).write (o.handOver.e0, o.handOver.e1),
-      (Format.close0 num dig).write (f₀.rounds, o.handOver.blinded, o.handOver.padding, o.after, f₀.cap)] ++
-    f₀.samples.map ((num).pair (num).said).write ++ [(num).said.write f₀.batch] ++
-    (o.folds.tail.zipIdx.flatMap fun (f, l) => foldMessages coin numberBits digest digestBits m (l + 1) f) ++
-    (o.last.take (lanesAt m (levelsAt m - 1) - 1)).map (num).said.write ++
-    [((Format.list (num).said).pair (Format.list num)).write (o.last.drop (lanesAt m (levelsAt m - 1) - 1), o.word)]
+/-- **The masked opening**: its point; level 0's value, batching coin and first message; level 0's lanes; the pair's
+sums, then the pair's two coins; level 0's close at the masked queries, its message the lane messages after the
+hand-over, the blinded word's claim, the padding's combination, the blinded word's message and the next table's cap;
+then Flock's levels from level 1 on. -/
+def hiddenOpeningPhase (m : Nat) : Phase (HiddenResponse Digest E E) (HiddenCoins E) :=
+  let n := Format.number coin bits
+  let k := lanesAt m (levelsAt m - 1)
+  .via (.append (.draw ((m - 7) * bits) (.vector n (m - 7))) <| .append (.send n) <| .append (.draw bits n) <|
+      .append (.send n.said) <| .append (lanesPhase coin bits (lanesAt m 0)) <| .append (.send (n.wide.pair n.wide)) <|
+      .append (.draw (2 * bits) n.wide) <| .append (.draw (2 * bits) n.wide) <|
+      .append (closePhase coin bits ((Format.list n.said).pair (n.wide.pair ((Format.list n.wide).pair
+        (n.said.pair (.list (.fixed digest digestBits)))))) (hiddenQueries m) (levelAt m 1).cols) <|
+      .append (.list (List.range' 1 (levelsAt m - 2)) (foldPhase coin bits digest digestBits m)) <| lastPhase coin bits
+      m)
+    (fun (_, value, _, first, (_, lanes), (e0, e1), _, _, ((rounds, blinded, padding, after, cap), samples, _, _,
+    batch, _),
+        folds, (_, head), (tail, word), _) =>
+      ⟨value, first, List.ofFn lanes, ⟨e0, e1, blinded, padding⟩, after, ⟨rounds, cap, List.ofFn samples, batch⟩ ::
+      folds,
+        List.ofFn head ++ tail, word⟩)
+    (fun o => let f := o.folds.headD ⟨[], [], [], o.first⟩
+      ((), o.value, (), o.first, ((), fun i => o.lanes.getD i.val o.first), (o.handOver.e0, o.handOver.e1), (), (),
+        ((f.rounds, o.handOver.blinded, o.handOver.padding, o.after, f.cap), fun i => f.samples.getD i.val (o.value,
+        o.first),
+          (), (), f.batch, ()),
+        o.folds.tail, ((), fun i => o.last.getD i.val o.first), (o.last.drop (k - 1), o.word), (), (), ()))
+    (fun (point, _, batch, _, (lane, lanes), _, ρ₀, ρ₁, (_, samples, queries, alpha, _, β), folds, (last, lasts), _,
+        lastQueries, lastAlpha, lastβ) =>
+      ⟨⟨List.ofFn point, batch, ⟨lane :: List.ofFn lanes, List.ofFn samples, List.ofFn queries, List.ofFn alpha, β⟩ ::
+      folds,
+        last :: List.ofFn lasts, List.ofFn lastQueries, List.ofFn lastAlpha, lastβ⟩, (ρ₀, ρ₁)⟩)
+    (fun ⟨c, ρ₀, ρ₁⟩ => let β := c.batch
+      let f := c.folds.headD ⟨[], [], ⟨[], [], β⟩⟩
+      (fun i => c.point.getD i.val β, (), β, (),
+        (f.rounds.getD 0 ⟨β, β⟩, fun i => f.rounds.getD (i.val + 1) ⟨β, β⟩), (), ρ₀, ρ₁,
+        ((), fun i => f.samples.getD i.val ([], β), fun i => f.query.queries.getD i.val β,
+          fun i => f.query.alpha.getD i.val β, (), f.query.batch),
+        c.folds.tail, (c.rounds.getD 0 ⟨β, β⟩, fun i => c.rounds.getD (i.val + 1) ⟨β, β⟩), (),
+        fun i => c.query.queries.getD i.val β, fun i => c.query.alpha.getD i.val β, c.query.batch))
+    (reply := fun x => by simp only [List.headD_cons, List.tail_cons, getD_ofFn_append, getD_ofFn, drop_ofFn_append])
+    (coins := fun x => by simp only [List.headD_cons, List.tail_cons, getD_ofFn, getD_cons, List.getD_cons_zero])
 
-def innerMessages (r : InnerResponse E Digest) : List Message :=
-  [(num).write r.c, ((num).pair num).write (r.ρ, r.σ), (dig).write r.sealed, (Format.list num).write r.y]
+/-- **The inner argument**: the repeated c, then ε; ρ and σ, then the batching coins; τ's commitment, then β; Y, then
+the column coins. -/
+def innerPhase : Phase (InnerResponse E Digest) (InnerCoins E) :=
+  let n := Format.number coin bits
+  .via (.append (.send n) <| .append (.draw bits n) <| .append (.send (n.pair n)) <|
+      .append (.draw (10 * bits) (.vector n 10)) <| .append (.send (.fixed digest digestBits)) <| .append (.draw bits
+      n) <|
+      .append (.send (.list n)) <| .draw (innerQueries * bits) (.vector n innerQueries))
+    (fun (c, _, (ρ, σ), _, sealed, _, y, _) => ⟨c, ρ, σ, sealed, y⟩)
+    (fun r => (r.c, (), (r.ρ, r.σ), (), r.sealed, (), r.y, ()))
+    (fun (_, ε, _, batch, _, β, _, columns) => ⟨ε, List.ofFn batch, β, List.ofFn columns⟩)
+    (fun c => ((), c.sacrifice, (), fun i => c.batch.getD i.val c.β, (), c.β, (), fun i => c.columns.getD i.val c.β))
+    (coins := fun x => by simp only [getD_ofFn])
 
-def maskedRepetitionMessages (S : Constraints) (r : MaskedResponse Digest E S) : List Message :=
-  [(dig).write r.pads] ++ frontMessages coin numberBits S r.covered.zerocheck r.covered.lincheck r.covered.ringSwitch ++
-    hiddenOpeningMessages coin numberBits digest digestBits S.m r.covered.opening ++ innerMessages coin numberBits digest digestBits r.inner
+/-- **A masked repetition**: its pads' root, Flock's front, the masked opening, the inner argument. -/
+def maskedRepetitionPhase (S : Constraints) : Phase (MaskedResponse Digest E S) (MaskedCoins E S) :=
+  .via (.append (.send (.fixed digest digestBits)) <| .append (frontPhase coin bits S) <|
+      .append (hiddenOpeningPhase coin bits digest digestBits S.m) <| innerPhase coin bits digest digestBits)
+    (fun (pads, (z, l, rs), opening, inner) => ⟨pads, ⟨z, l, rs, opening⟩, inner⟩)
+    (fun r => (r.pads, (r.covered.zerocheck, r.covered.lincheck, r.covered.ringSwitch), r.covered.opening, r.inner))
+    (fun (_, (z, l, rs), h, inner) => ⟨⟨z, l, rs, h.opening⟩, h.pair, inner⟩)
+    (fun c => ((), (c.plain.zerocheck, c.plain.lincheck, c.plain.ringSwitch), c.opening, c.inner))
+
+/-- **The masked session**: the cap, the link points, both repetitions, then what both owe. -/
+def maskedSessionPhase (S : Constraints) : Phase (MaskedSessionResponse Digest E S) (MaskedSessionCoins E S) :=
+  .via (twicePhase coin bits digest digestBits S (maskedRepetitionPhase coin bits digest digestBits S)
+      (.maskedOpenings (.number coin bits) (.fixed digest digestBits)))
+    (fun (root, _, first, second, o₁, o₂) => ⟨root, first, second, (o₁, o₂)⟩)
+    (fun r => (r.root, (), r.first, r.second, r.openings.1, r.openings.2))
+    (fun (_, points, first, second, _) => ⟨points, first, second⟩) (fun c => ((), c.points, c.first, c.second, (), ()))
+
+end phases
+
+/-! ## The turns, the messages, the draws and the readers -/
+
+def maskedRepetitionTurns (S : Constraints) (bits : Nat) : List Move :=
+  (maskedRepetitionPhase .nothing bits .nothing 0 S).turns
+
+/-- **The masked session's turns.** -/
+def maskedSessionTurns (S : Constraints) (bits : Nat) : List Move := (maskedSessionPhase .nothing bits .nothing 0
+    S).turns
 
 /-- **The masked response, one message a turn.** -/
 def maskedSessionMessages (S : Constraints) (r : MaskedSessionResponse Digest E S) : List Message :=
-  [(Format.list dig).write r.root] ++ maskedRepetitionMessages coin numberBits digest digestBits S r.first ++
-    maskedRepetitionMessages coin numberBits digest digestBits S r.second ++
-    [(Format.maskedOpenings num dig).write r.openings.1, (Format.maskedOpenings num dig).write r.openings.2]
+  (maskedSessionPhase coin numberBits digest digestBits S).messages r
 
-def readHiddenOpening (m : Nat) : Replies (HiddenResponse Digest E E) := do
-  let value ← Replies.next num
-  let first ← Replies.next (num).said
-  let lanes ← listM (Replies.next (num).said) (lanesAt m 0 - 1)
-  let (e0, e1) ← Replies.next (Format.handOver num)
-  let (rounds₀, blinded, padding, after, cap₀) ← Replies.next (Format.close0 num dig)
-  let s₀ ← Replies.next ((num).pair (num).said)
-  let s₁ ← Replies.next ((num).pair (num).said)
-  let batch₀ ← Replies.next (num).said
-  let folds ← (List.range' 1 (levelsAt m - 2)).mapM (readFold coin numberBits digest digestBits m)
-  let head ← listM (Replies.next (num).said) (lanesAt m (levelsAt m - 1) - 1)
-  let (tail, word) ← Replies.next ((Format.list (num).said).pair (Format.list num))
-  pure ⟨value, first, lanes, ⟨e0, e1, blinded, padding⟩, after, ⟨rounds₀, cap₀, [s₀, s₁], batch₀⟩ :: folds,
-    head ++ tail, word⟩
-
-def readInner : Replies (InnerResponse E Digest) := do
-  let c ← Replies.next num
-  let (ρ, σ) ← Replies.next ((num).pair num)
-  let sealed ← Replies.next dig
-  let y ← Replies.next (Format.list num)
-  pure ⟨c, ρ, σ, sealed, y⟩
-
-def readMaskedRepetition (S : Constraints) : Replies (MaskedResponse Digest E S) := do
-  let pads ← Replies.next dig
-  let (z, l, rs) ← readFront coin numberBits S
-  let opening ← readHiddenOpening coin numberBits digest digestBits S.m
-  let inner ← readInner coin numberBits digest digestBits
-  pure ⟨pads, ⟨z, l, rs, opening⟩, inner⟩
-
-/-- **The masked response read back from the messages**, in the order `maskedSessionMessages` writes them. -/
-def readMaskedSession (S : Constraints) : Replies (MaskedSessionResponse Digest E S) := do
-  let root ← Replies.next (Format.list dig)
-  let first ← readMaskedRepetition coin numberBits digest digestBits S
-  let second ← readMaskedRepetition coin numberBits digest digestBits S
-  let o₁ ← Replies.next (Format.maskedOpenings num dig)
-  let o₂ ← Replies.next (Format.maskedOpenings num dig)
-  pure ⟨root, first, second, (o₁, o₂)⟩
-
-end messages
-
-/-! ## The draws -/
-
-/-- The masked opening's draws: Flock's, the pair's two after level 0's lanes. -/
-def hiddenOpeningDraws (c : HiddenCoins E) : List Message :=
-  let f₀ := c.opening.folds.headD ⟨[], [], ⟨[], [], c.opening.batch⟩⟩
-  [(Format.count num c.opening.point.length).write c.opening.point, (num).write c.opening.batch] ++
-    f₀.rounds.map (num).wide.write ++ [(num).wide.write c.pair.1, (num).wide.write c.pair.2] ++
-    tailDraws coin numberBits f₀.samples f₀.query ++
-    c.opening.folds.tail.flatMap (foldDraws coin numberBits) ++
-    c.opening.rounds.map (num).wide.write ++ queryDraws coin numberBits c.opening.query
-
-def innerDraws (c : InnerCoins E) : List Message :=
-  [(num).write c.sacrifice, (Format.count num c.batch.length).write c.batch, (num).write c.β,
-    (Format.count num c.columns.length).write c.columns]
-
-def maskedRepetitionDraws {S : Constraints} (c : MaskedCoins E S) : List Message :=
-  frontDraws coin numberBits c.plain ++ hiddenOpeningDraws coin numberBits c.opening ++ innerDraws coin numberBits c.inner
+/-- **The masked response read back from the messages.** -/
+def readMaskedSession (S : Constraints) : Replies (MaskedSessionResponse Digest E S) :=
+  (maskedSessionPhase coin numberBits digest digestBits S).reply
 
 /-- **The masked coins, one message a draw.** -/
 def maskedSessionDraws {S : Constraints} (c : MaskedSessionCoins E S) : List Message :=
-  [(Format.vector (Format.vector num (24 + S.blocksLog)) 2).write c.points] ++
-    maskedRepetitionDraws coin numberBits c.first ++ maskedRepetitionDraws coin numberBits c.second
-
-def readHiddenOpeningCoins (m : Nat) : Draws (HiddenCoins E) := do
-  let point ← Draws.next (Format.count num (m - 7))
-  let batch ← Draws.next num
-  let lanes₀ ← listM (Draws.next (num).wide) (lanesAt m 0)
-  let ρ₀ ← Draws.next (num).wide
-  let ρ₁ ← Draws.next (num).wide
-  let (samples₀, query₀) ← readTail coin numberBits (hiddenLevel m) (levelAt m 1).cols
-  let folds ← (List.range' 1 (levelsAt m - 2)).mapM (readFoldCoins coin numberBits m)
-  let rounds ← listM (Draws.next (num).wide) (lanesAt m (levelsAt m - 1))
-  let query ← readQuery coin numberBits (levelAt m (levelsAt m - 1))
-  pure ⟨⟨point, batch, ⟨lanes₀, samples₀, query₀⟩ :: folds, rounds, query⟩, (ρ₀, ρ₁)⟩
-
-def readInnerCoins : Draws (InnerCoins E) := do
-  let sacrifice ← Draws.next num
-  let batch ← Draws.next (Format.count num 10)
-  let β ← Draws.next num
-  let columns ← Draws.next (Format.count num innerQueries)
-  pure ⟨sacrifice, batch, β, columns⟩
-
-def readMaskedRepetitionCoins (S : Constraints) : Draws (MaskedCoins E S) := do
-  let (zc, lc, rc) ← readFrontCoins coin numberBits S
-  let h ← readHiddenOpeningCoins coin numberBits S.m
-  let inner ← readInnerCoins coin numberBits
-  pure ⟨⟨zc, lc, rc, h.opening⟩, h.pair, inner⟩
+  (maskedSessionPhase coin numberBits .nothing 0 S).draws c
 
 /-- **The masked coins read back from everything drawn.** -/
-def readMaskedSessionCoins (S : Constraints) : Draws (MaskedSessionCoins E S) := do
-  let points ← Draws.next (Format.vector (Format.vector num (24 + S.blocksLog)) 2)
-  let first ← readMaskedRepetitionCoins coin numberBits S
-  let second ← readMaskedRepetitionCoins coin numberBits S
-  pure ⟨points, first, second⟩
-
+def readMaskedSessionCoins (S : Constraints) : Draws (MaskedSessionCoins E S) :=
+  (maskedSessionPhase coin numberBits .nothing 0 S).coins
 
 /-! ## The conversation at a statement -/
 
@@ -244,16 +191,18 @@ def completeMaskedCoins (S : Constraints) (q : Message) : MaskedSessionCoins E S
 section stops
 variable {S : Constraints}
 
-/-- The move, in a masked repetition's moves, of the lincheck's last coin: the rank test's points are drawn before it,
-and the ring switch's slices follow it. -/
-def rankMove (S : Constraints) : Nat := 1 + (2 * (S.m - 6) + 2 * (S.kLog - 6) + 7)
+/-- The move, in a masked repetition's moves, of the lincheck's last coin: the rank test's points are drawn before it.
+-/
+def rankMove (S : Constraints) (bits : Nat) : Nat :=
+  (zerocheckPhase .nothing bits S).turns.length + (lincheckPhase .nothing bits S).turns.length
 
 /-- The move of the pair's second coin. -/
-def pairMove (S : Constraints) (bits : Nat) : Nat := 1 + (frontTurns S bits).length + (2 * lanesAt S.m 0 + 5)
+def pairMove (S : Constraints) (bits : Nat) : Nat :=
+  (frontTurns S bits).length + (lanesPhase .nothing bits (lanesAt S.m 0)).turns.length + 7
 
 /-- The move of β. -/
 def betaMove (S : Constraints) (bits : Nat) : Nat :=
-  1 + (frontTurns S bits).length + (hiddenOpeningTurns S.m bits).length + 5
+  (frontTurns S bits).length + (hiddenOpeningPhase .nothing bits .nothing 0 S.m).turns.length + 6
 
 /-- **Whether a masked repetition's prover stops at its move t**, `earlier` the earlier repetitions' coins: at the
 outer coins where one is 1, at the lincheck's last coin where the rank test fails, at the pair's second coin where
@@ -261,7 +210,7 @@ the pair is dependent, at β where it is zero. Each reads only the coins drawn b
 def MaskedCoins.stopsAt (sl : MaskSlot) (bits : Nat) (earlier : List (MaskedCoins E S)) (c : MaskedCoins E S)
     (t : Nat) : Bool :=
   (t == 1 && (List.finRange (S.m - 13)).any fun i => decide (c.plain.zerocheck.outer i = 1)) ||
-    (t == rankMove S && !maskRanked packing pinned S sl (earlier ++ [c])) ||
+    (t == rankMove S bits && !maskRanked packing pinned S sl (earlier ++ [c])) ||
     (t == pairMove S bits && !independent c.pair) || (t == betaMove S bits && decide (c.inner.β = 0))
 
 /-- **Whether the masked prover stops at move t** of the session: at its repetitions' stops. -/

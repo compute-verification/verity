@@ -26,11 +26,6 @@ theorem opening_view (S : Constraints) (w : Witness S) (b : Batched E E S) (c : 
       ⟨ff.2, ff.1.message, lv.2.2.1, r.2, (List.range (2 * r.1.size)).map (splitOf r.1.word)⟩ := by
   simp only [opening, openingLevels, lastLevel, memo_fn]
 
-omit [Inv E] [Extension E] in
-theorem firstFront_congr (S : Constraints) (g : Nat → E) (b : Batched E E S) {c c' : OpeningCoins E}
-    (hp : c.point = c'.point) (hb : c.batch = c'.batch) : firstFront S g b c = firstFront S g b c' := by
-  simp only [firstFront, hp, hb]
-
 omit [Inv E] in
 /-- A round's message reads the coins to it, where more rounds follow. -/
 theorem Front.rounds_before (split : Bool) : ∀ (f : Front E) (rs rs' : List (Wide E)) (k : Nat), rs.length = rs'.length →
@@ -74,35 +69,22 @@ theorem lanes_get (split : Bool) (f : Front E) {n : Nat} {a a' : Wide E} (r r' :
   rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, this, List.getElem?_eq_getElem lt]
   rfl
 
-/-- **A level's messages follow its coins**, from one front and commitment. -/
-theorem foldLevel_follows (m l : Nat) (sch : List Level) (tape : List Bool) (cm : Committed Digest) (f : Front E)
-    (c c' : FoldCoins E) (fit : FoldFits m l c) (fit' : FoldFits m l c') :
-    (foldPhase coin numberBits digest digestBits m l).Follows c c'
-      (foldLevel ω node leaf low saltBits unpack sch l tape cm f c).2.1
-      (foldLevel ω node leaf low saltBits unpack sch l tape cm f c').2.1 := by
-  obtain ⟨rs, ss, ⟨qs, al, qb⟩⟩ := c
-  obtain ⟨rs', ss', ⟨qs', al', qb'⟩⟩ := c'
-  obtain ⟨fr, fs, fz, fq, fa⟩ := fit
-  obtain ⟨fr', fs', fz', fq', fa'⟩ := fit'
-  dsimp only at fr fs fz fq fa fr' fs' fz' fq' fa'
-  rw [← Nat.sub_add_cancel (lanesAt_pos m l)] at fr fr'
-  match ss, ss', fs, fs' with
-  | [(z₀, β₀), (z₁, β₁)], [(z₀', β₀'), (z₁', β₁')], _, _ =>
-  obtain ⟨a, r, rfl⟩ := exists_cons_ofFn fr
-  obtain ⟨a', r', rfl⟩ := exists_cons_ofFn fr'
-  obtain ⟨z₀, rfl⟩ := exists_ofFn (fz (z₀, β₀) (by simp))
-  obtain ⟨z₀', rfl⟩ := exists_ofFn (fz' (z₀', β₀') (by simp))
-  obtain ⟨z₁, rfl⟩ := exists_ofFn (fz (z₁, β₁) (by simp))
-  obtain ⟨z₁', rfl⟩ := exists_ofFn (fz' (z₁', β₁') (by simp))
-  obtain ⟨qs, rfl⟩ := exists_ofFn fq
-  obtain ⟨qs', rfl⟩ := exists_ofFn fq'
-  obtain ⟨al, rfl⟩ := exists_ofFn fa
-  obtain ⟨al', rfl⟩ := exists_ofFn fa'
-  simp only [phase, foldLevel_two, true_and, and_true, implies_true, forall_const, getD_ofFn,
-    List.getD_cons_zero, getD_cons]
-  refine ⟨fun e i h => lanes_get _ _ _ _ _ _ i e h, fun e => ?_⟩
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj e
-  refine ⟨rfl, ⟨fun i h => ?_, fun e => ?_⟩⟩
+/-- **A level's close follows its coins**, after the same lanes, front and commitment. -/
+theorem close_follows {T : Type} (fm : Format T) {q zcols : Nat} (l : Nat) (sch : List Level) (tape : List Bool)
+    (cm : Committed Digest) (f : Front E) (rs : List (Wide E)) {t t' : T} (d d' : List E × E) (x x' : E × Said E)
+    (z₀ z₁ z₀' z₁' : Fin (zcols + 4) → E) (β₀ β₁ β₀' β₁' : E) (qs qs' : Fin q → E)
+    (al al' : Fin (Nat.log2 (q - 1) + 1) → E) (qb qb' : E) (ht : t = t') :
+    let r := fun ss q => (foldLevel ω node leaf low saltBits unpack sch l tape cm f ⟨rs, ss, q⟩).2.1
+    let a := r [(List.ofFn z₀, β₀), (List.ofFn z₁, β₁)] ⟨List.ofFn qs, List.ofFn al, qb⟩
+    let a' := r [(List.ofFn z₀', β₀'), (List.ofFn z₁', β₁')] ⟨List.ofFn qs', List.ofFn al', qb'⟩
+    (closePhase coin numberBits fm q zcols).Follows
+      ((), fun i => [(List.ofFn z₀, β₀), (List.ofFn z₁, β₁)].getD i.val d, qs, al, (), qb)
+      ((), fun i => [(List.ofFn z₀', β₀'), (List.ofFn z₁', β₁')].getD i.val d', qs', al', (), qb')
+      (t, fun i => a.samples.getD i.val x, (), (), a.batch, ()) (t', fun i => a'.samples.getD i.val x', (), (),
+      a'.batch, ()) := by
+  subst ht
+  simp only [closePhase, samplePhase, Phase.Follows, foldLevel_two, true_and, and_true, implies_true, forall_const]
+  refine ⟨fun i h => ?_, fun e => ?_⟩
   · match i with
     | 0 =>
       intro e
@@ -124,6 +106,54 @@ theorem foldLevel_follows (m l : Nat) (sch : List Level) (tape : List Bool) (cm 
     rintro rfl rfl
     rfl
 
+/-- **A level's messages follow its coins**, from one front and commitment. -/
+theorem foldLevel_follows (m l : Nat) (sch : List Level) (tape : List Bool) (cm : Committed Digest) (f : Front E)
+    (c c' : FoldCoins E) (fit : FoldFits m l c) (fit' : FoldFits m l c') :
+    (foldPhase coin numberBits digest digestBits m l).Follows c c'
+      (foldLevel ω node leaf low saltBits unpack sch l tape cm f c).2.1
+      (foldLevel ω node leaf low saltBits unpack sch l tape cm f c').2.1 := by
+  obtain ⟨a, r, z₀, z₁, β₀, β₁, qs, al, qb, rfl⟩ := foldFits_ofFn (lanesAt_pos m l) fit
+  obtain ⟨a', r', z₀', z₁', β₀', β₁', qs', al', qb', rfl⟩ := foldFits_ofFn (lanesAt_pos m l) fit'
+  simp only [foldPhase, lanesPhase, Phase.rounds, Phase.Follows, true_and, implies_true, getD_ofFn,
+    List.getD_cons_zero, getD_cons]
+  refine ⟨fun e i h => ?_, fun e => ?_⟩
+  · simp only [foldLevel_two]
+    exact ⟨lanes_get _ _ _ _ _ _ i e h, trivial⟩
+  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj e
+    exact close_follows ω node leaf low saltBits unpack coin numberBits _ l sch tape cm f _ _ _ _ _ z₀ z₁ z₀' z₁' _ _ _
+        _ _ _ _ _
+      _ _ (by simp only [foldLevel_two])
+
+/-- **The levels' messages follow their coins**, n levels from level k, from one front and commitment. -/
+theorem folds_follow (m : Nat) (sch : List Level) (tape : List Bool) (k n : Nat)
+    (f : Front E) (cm : Committed Digest) (fs fs' : List (FoldCoins E)) (fits : ∀ i (h : i < fs.length), FoldFits m (k
+    + i) fs[i])
+    (fits' : ∀ i (h : i < fs'.length), FoldFits m (k + i) fs'[i]) :
+    let run := fun fs => (((List.range' k n).zip fs).foldl (levelStep ω node leaf low saltBits unpack sch tape)
+      (f, cm, [], [])).2.2.1
+    ∀ i, fs.take i = fs'.take i → ∀ x c c' r r', (List.range' k n)[i]? = some x → fs[i]? = some c → fs'[i]? = some c' →
+      (run fs)[i]? = some r → (run fs')[i]? = some r' →
+      (foldPhase coin numberBits digest digestBits m x).Follows c c' r r' := by
+  intro run i same x c c' r r' hx hc hc' hr hr'
+  obtain ⟨hi, rfl⟩ : i < n ∧ x = k + i := by
+    obtain ⟨h, e⟩ := List.getElem?_eq_some_iff.mp hx
+    exact ⟨by simpa using h, by simpa using e.symm⟩
+  have get : ∀ {fs : List (FoldCoins E)} {a : FoldCoins E}, fs[i]? = some a →
+      ((List.range' k n).zip fs)[i]? = some (k + i, a) := fun h => by simp [List.getElem?_zip_eq_some, hi, h]
+  have at_ := fun fs => levelStep_get ω node leaf low saltBits unpack sch tape ((List.range' k n).zip fs) (f, cm, [],
+      []) i
+  have tk : ∀ (r : List Nat) (fs : List (FoldCoins E)), (r.zip fs).take i = (r.take i).zip (fs.take i) :=
+    fun _ _ => List.take_zipWith
+  have e := (at_ fs).symm.trans ((congrArg _ (Nat.zero_add i)).trans hr)
+  have e' := (at_ fs').symm.trans ((congrArg _ (Nat.zero_add i)).trans hr')
+  rw [get hc, Option.map_some, Option.some.injEq] at e
+  rw [get hc', Option.map_some, Option.some.injEq, tk, ← same, ← tk] at e'
+  obtain ⟨lt, rfl⟩ := List.getElem?_eq_some_iff.mp hc
+  obtain ⟨lt', rfl⟩ := List.getElem?_eq_some_iff.mp hc'
+  rw [← e, ← e']
+  exact foldLevel_follows ω node leaf low saltBits unpack coin numberBits digest digestBits _ _ _ _ _ _ _ _ (fits i lt)
+    (fits' i lt')
+
 /-- **The honest opening's messages follow its coins.** -/
 theorem opening_follows (S : Constraints) (w : Witness S) (b : Batched E E S) (c c' : OpeningCoins E) (fit : c.Fit S)
     (fit' : c'.Fit S) :
@@ -140,32 +170,18 @@ theorem opening_follows (S : Constraints) (w : Witness S) (b : Batched E E S) (c
   obtain ⟨point, rfl⟩ := exists_ofFn fp
   obtain ⟨point', rfl⟩ := exists_ofFn fp'
   rw [opening_view, opening_view]
-  simp only [openingPhase, lanesPhase, Phase.rounds, Phase.Follows, levelsFrom_eq, length_schedule, true_and, and_true,
+  simp only [openingPhase, lastPhase, lanesPhase, Phase.rounds, Phase.Follows, levelsFrom_eq, length_schedule,
+      true_and, and_true,
     implies_true, forall_const, getD_ofFn, getD_cons, List.getD_cons_zero]
   refine fun e => ?_
   obtain rfl := e
   refine ⟨rfl, fun e => ?_⟩
   obtain rfl := e
-  refine ⟨rfl, fun i same x c c' m m' hx hc hc' hm hm' => ?_, fun e => ?_⟩
-  · have hi : i < levelsAt S.m - 1 := by simpa using (List.getElem?_eq_some_iff.mp hx).1
-    obtain rfl : i = x := by simpa [hi] using hx
-    have get : ∀ {fs : List (FoldCoins E)} {a : FoldCoins E}, fs[i]? = some a →
-        ((List.range (levelsAt S.m - 1)).zip fs)[i]? = some (i, a) := fun h => by simp [List.getElem?_zip_eq_some, hi, h]
-    have at_ := fun fs => levelStep_get ω node leaf low saltBits unpack (schedule S.m) w.tape
-      ((List.range (levelsAt S.m - 1)).zip fs) (firstFront S (packed pack w) b ⟨List.ofFn point, batch, [], [], q⟩ |>.1,
-        (commitLevel ω node leaf unpack ((schedule S.m).getD 0 noLevel) (packed pack w)
-          (saltsAt saltBits (schedule S.m) w.tape 0)).1, [], []) i
-    have tk : ∀ (r : List Nat) (fs : List (FoldCoins E)), (r.zip fs).take i = (r.take i).zip (fs.take i) :=
-      fun _ _ => List.take_zipWith
-    have e := (at_ folds).symm.trans ((congrArg _ (Nat.zero_add i)).trans hm)
-    have e' := (at_ folds').symm.trans ((congrArg _ (Nat.zero_add i)).trans hm')
-    rw [get hc, Option.map_some, Option.some.injEq] at e
-    rw [get hc', Option.map_some, Option.some.injEq, tk, ← same, ← tk] at e'
-    obtain ⟨lt, rfl⟩ := List.getElem?_eq_some_iff.mp hc
-    obtain ⟨lt', rfl⟩ := List.getElem?_eq_some_iff.mp hc'
-    rw [← e, ← e']
-    exact foldLevel_follows ω node leaf low saltBits unpack coin numberBits digest digestBits _ _ _ _ _ _ _ _ (fits i lt)
-      (fits' i lt')
+  refine ⟨rfl, ?_, fun e => ?_⟩
+  · rw [List.range_eq_range']
+    exact folds_follow ω node leaf low saltBits unpack coin numberBits digest digestBits S.m (schedule S.m) w.tape
+      0 _ (firstFront S (packed pack w) b ⟨List.ofFn point, batch, [], [], q⟩).1 _ folds folds'
+      (fun i h => by simpa using fits i h) (fun i h => by simpa using fits' i h)
   · obtain rfl := e
     refine ⟨fun e i h => lanes_get _ _ _ _ _ _ i e h, fun e => ?_⟩
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj e

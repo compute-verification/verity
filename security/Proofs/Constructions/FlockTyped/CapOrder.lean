@@ -44,10 +44,10 @@ theorem fill_cap (m l : Nat) (hl : l < levelsAt m - 1) (get : Nat → Option Mes
   have hx : (List.range (levelsAt m - 1))[l]? = some l := by simp [hl]
   have hz : (zeroOpening m : OpeningResponse Digest E).folds[l]? = some ⟨List.replicate (lanesAt m l - 1) (⟨0, 0⟩, ⟨0, 0⟩),
       [], List.replicate 2 (0, (⟨0, 0⟩, ⟨0, 0⟩)), (⟨0, 0⟩, ⟨0, 0⟩)⟩ := by simp [zeroOpening, hl]
-  simp only [openingPhase, Phase.fill]
+  simp only [openingPhase, lastPhase, Phase.fill]
   rw [List.getD_eq_getElem?_getD, Phase.fillList_get _ _ _ _ _ l hx hz, Option.getD_some, before]
   generalize (List.map (fun l => sendCount (foldPhase coin numberBits digest digestBits m l).turns) _).sum = N
-  simp only [foldPhase, Phase.fill, lanes]
+  simp only [foldPhase, closePhase, Phase.fill, lanes]
   simp [Phase.turns, Phase.onto, sendCount, Move.isDraw]
   congr 4; omega
 
@@ -87,7 +87,7 @@ theorem cap_fixed (w : Fin 2) (j : Nat) (hj : j < levelsAt (constraints s).m - 1
   obtain ⟨Ys, shape⟩ := shape_closeSend numberBits _ j hj
   obtain ⟨P, Q, eq, len, -⟩ := session_rep numberBits (constraints s) w
   have slot : (sessionTurns (constraints s) numberBits)[closeMove (constraints s) numberBits w j]? = some .send := by
-    rw [closeMove_eq, ← len, eq, repetitionTurns, shape]; simp [Nat.add_assoc]
+    rw [closeMove_eq, ← len, eq, repetitionTurns_eq, shape]; simp [Nat.add_assoc]
   set T := closeMove (constraints s) numberBits w j
   have send : drawsIn (sessionTurns (constraints s) numberBits) (T + 1) = drawsIn (sessionTurns (constraints s) numberBits) T := by
     unfold drawsIn

@@ -37,20 +37,6 @@ theorem lincheckTables_before {n : Nat} (r r' : Fin n → E) (c z : Nat → E) (
 end
 
 section
-variable {E : Type} (coin : Codec E) (numberBits : Nat)
-  (long : ∀ e, (coin.encode e).length = numberBits) (back : ∀ e, coin.decode (coin.encode e) = some e)
-include long back
-
-local notation "num" => Format.number coin numberBits
-
-theorem vector_inj {n : Nat} {v v' : Fin n → E} (h : (Format.vector num n).write v = (Format.vector num n).write v') :
-    v = v' :=
-  Reads.inj (reads_next_vector _ (reads_number coin numberBits long back) n v)
-    (reads_next_vector _ (reads_number coin numberBits long back) n v') h
-
-end
-
-section
 variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] (coin : Codec E) (numberBits : Nat)
   (long : ∀ e, (coin.encode e).length = numberBits) (back : ∀ e, coin.decode (coin.encode e) = some e)
   (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E)
@@ -87,7 +73,7 @@ theorem front_agrees (S : Constraints) (z : Table S) (links : Fin (2 * S.regions
       let f := honestFront lagrange skip pinned packing S z links c
       frontMessages coin numberBits S f.2.1 f.2.2.1 f.2.2.2
     Agrees (frontTurns S numberBits) (frontDraws coin numberBits c) (frontDraws coin numberBits c') (msgs c) (msgs c') :=
-  Phase.agrees _ (front_backs coin numberBits long back S) (front_fits ..) (front_fits ..)
+  Phase.agrees _ (front_backs coin numberBits long back False S) (front_fits ..) (front_fits ..)
     (front_shaped ..) (front_shaped ..) (front_follows coin numberBits lagrange skip pinned packing S z links c c')
 
 omit long back in

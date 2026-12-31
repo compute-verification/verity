@@ -101,27 +101,36 @@ theorem response_reads (s : DecidedStatement D commit) (σ : Strategy) (c : Sess
     rw [split_sendsIn ts ms T len hT, sent, List.getElem?_map]
     cases ms[T]? <;> rfl
 
+omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] [DecidableEq Digest] in
+/-- **A session's order**, for any prover, of the repetition p: the cap is the same whatever the coins, and the messages
+to the end of the first repetition where the link points and its coins are. -/
+theorem twicePhase_order {R C O : Type} (S : Constraints) (p : Phase R C) (owed : Format O) (σ : Strategy) (v v' : LinkPoints E S)
+    (x x' y y' : C) (fit : p.Fits x) :
+    let q := twicePhase coin numberBits digest digestBits S p owed
+    (chainMessages q.turns σ (q.draws ((), v, x, y, (), ()))).take 1 =
+      (chainMessages q.turns σ (q.draws ((), v', x', y', (), ()))).take 1 ∧
+    (v = v' → x = x' → (chainMessages q.turns σ (q.draws ((), v, x, y, (), ()))).take (2 + p.turns.length) =
+      (chainMessages q.turns σ (q.draws ((), v', x', y', (), ()))).take (2 + p.turns.length)) := by
+  intro q
+  have turns : q.turns = _ := twicePhase_turns ..
+  rw [turns]
+  refine ⟨order_law _ σ _ _ 0 (by simp [drawsIn, Move.isDraw]), ?_⟩
+  rintro rfl rfl
+  rw [show 2 + p.turns.length = ([Move.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++ p.turns).length by simp; omega]
+  refine prefix_order _ _ σ _ _ ?_
+  have draws : ∀ y, q.draws ((), v, x, y, (), ()) =
+      ((Format.vector (Format.vector (Format.number coin numberBits) (24 + S.blocksLog)) 2).write v :: p.draws x) ++ p.draws y :=
+    fun y => by simp [q, twicePhase, Phase.draws]
+  have n : drawCount ([Move.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++ p.turns) =
+      ((Format.vector (Format.vector (Format.number coin numberBits) (24 + S.blocksLog)) 2).write v :: p.draws x).length := by
+    rw [drawCount_append, List.length_cons, p.length_draws x fit, Nat.add_comm]; rfl
+  rw [n, draws, draws, List.take_left, List.take_left]
+
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
 /-- **The session's order** (`SessionOrder`). -/
-theorem session_order : SessionOrder (E := E) coin numberBits := by
-  intro S σ c c' fc fc'
-  constructor
-  · refine order_law _ σ _ _ 0 ?_
-    have : drawsIn (sessionTurns S numberBits) 1 = 0 := by simp [sessionTurns, drawsIn, Move.isDraw]
-    rw [this]; rfl
-  · intro hp hf
-    have shape : sessionTurns S numberBits =
-        ([Move.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++ repetitionTurns S numberBits) ++
-          (repetitionTurns S numberBits ++ [.send, .send]) := by simp [sessionTurns]
-    have len : 2 + (repetitionTurns S numberBits).length =
-        ([Move.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++ repetitionTurns S numberBits).length := by
-      simp; omega
-    rw [len, shape]
-    refine prefix_order _ _ σ _ _ ?_
-    rw [drawCount_append, drawCount_repetition coin numberBits S c.first fc.1]
-    simp only [drawCount, Move.isDraw, List.countP_cons, List.countP_nil, sessionDraws, ← hp, ← hf]
-    rw [Nat.add_comm]
-    simp [List.take_succ_cons]
+theorem session_order : SessionOrder (E := E) coin numberBits := fun S σ c c' fit _ =>
+  twicePhase_order coin numberBits .nothing 0 S (repetitionPhase coin numberBits .nothing 0 S) _ σ c.points c'.points _ _ _ _
+    ((repetitionPhase_fits ..).mpr fit.1)
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
 /-- **The messages before move t are fixed by the coins before it**, for any prover. -/

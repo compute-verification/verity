@@ -1,166 +1,145 @@
 import Proofs.Constructions.FlockTyped.OpeningPhaseLaw
 
-/-! The coins read back from what is drawn: each reader of `Conversation.lean` reads the values its writer writes, in
-front of anything (`Reads`), so `readSessionCoins` reads every coin of the schedule's lengths back from its draws
-(`readSessionCoins_back`). -/
+/-! **The session's laws**, `Phase`'s at `sessionPhase`: the coins it reads back are those of the schedule's lengths
+(`sessionPhase_fits`), the responses those of its shape (`sessionPhase_shaped`); so the response reads back from its
+messages (`readSession_back`) and the coins from their draws (`readSessionCoins_back`), as many as the moves draw
+(`draws_back`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
 
 section reads
-variable {X Y : Type}
+variable {X : Type}
 
-theorem reads_listM (r : Draws X) (w : X → Message) (back : ∀ x, Reads r (w x) x) :
-    ∀ (xs : List X), Reads (listM r xs.length) (xs.map w).flatten xs
-  | [] => reads_pure _
-  | x :: xs => fun rest => by
-    have tail := reads_listM r w back xs rest
-    have first := back x ((xs.map w).flatten ++ rest)
-    simp only [listM, List.length_cons, StateT.run_bind, List.map_cons, List.flatten_cons, List.append_assoc, first,
-      tail, StateT.run_pure, Option.bind_eq_bind, Option.bind_some]
-    rfl
+theorem Reads.all {r : Draws X} {m : Message} {x : X} (a : Reads r m x) : r.all m = some x := by
+  have h := a []
+  rw [List.append_nil] at h
+  unfold Draws.all
+  rw [show r m = some (x, []) from h]
 
-theorem reads_mapM {F : Type} (body : Nat → Draws F) (w : F → Message) :
-    ∀ (fs : List F) (k : Nat), (∀ i (h : i < fs.length), Reads (body (k + i)) (w fs[i]) fs[i]) →
-      Reads ((List.range' k fs.length).mapM body) (fs.flatMap w) fs
-  | [], _, _ => reads_pure _
-  | f :: fs, k, each => fun rest' => by
-    have first := each 0 (by simp) ((fs.flatMap w) ++ rest')
-    simp only [Nat.add_zero, List.getElem_cons_zero] at first
-    have tail := reads_mapM body w fs (k + 1) (fun i h => by
-      have := each (i + 1) (by simp; omega)
-      simpa [Nat.add_assoc, Nat.add_comm 1] using this) rest'
-    simp only [List.length_cons, List.range'_succ, List.mapM_cons, List.flatMap_cons, StateT.run_bind,
-      List.append_assoc, first, tail, StateT.run_pure, Option.bind_eq_bind, Option.bind_some]
-    rfl
+/-- A level's answers read back. -/
+theorem reads_queried {Digest : Type} (digest : Codec Digest) (digestBits : Nat)
+    (rd : ∀ d, Reads (Draws.next (Format.fixed digest digestBits)) ((Format.fixed digest digestBits).write d) d)
+    (q : Queried Digest) : Reads (Draws.next (Format.queried (.fixed digest digestBits)))
+      ((Format.queried (.fixed digest digestBits)).write q) q :=
+  reads_map (f := (Format.list (Format.list Format.word)).pair
+      ((Format.list (Format.list Format.bit)).pair (Format.list (Format.list (.fixed digest digestBits)))))
+    (fun p => (⟨p.1, p.2.1, p.2.2⟩ : Queried Digest)) (fun q => (q.rows, q.salts, q.paths)) rfl
+    (reads_pair (reads_list _ (reads_list _ reads_word) _)
+      (reads_pair (reads_list _ (reads_list _ reads_bit) _) (reads_list _ (reads_list _ rd) _)))
 
 end reads
 
-section formats
-variable {E : Type} (coin : Codec E) (numberBits : Nat)
-  (long : ∀ e, (coin.encode e).length = numberBits) (back : ∀ e, coin.decode (coin.encode e) = some e)
+/-! ## The session's laws -/
+
+section session
+variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
+local notation "num" => Format.number coin numberBits
+local notation "dig" => Format.fixed digest digestBits
+
+/-- A session's turns: the cap and the link points, then the repetition's twice, then the two openings. -/
+theorem twicePhase_turns {R C O : Type} (S : Constraints) (p : Phase R C) (owed : Format O) :
+    (twicePhase coin numberBits digest digestBits S p owed).turns =
+      ([.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++ p.turns) ++ (p.turns ++ [.send, .send]) := by
+  simp only [twicePhase, Phase.turns_append, Phase.turns_send, Phase.turns_draw, List.cons_append, List.nil_append]
+
+theorem sessionTurns_eq (S : Constraints) (bits : Nat) : sessionTurns S bits =
+    ([.send, .draw (2 * (24 + S.blocksLog) * bits)] ++ repetitionTurns S bits) ++
+      (repetitionTurns S bits ++ [.send, .send]) :=
+  twicePhase_turns ..
+
+theorem repetitionTurns_eq (S : Constraints) (bits : Nat) : repetitionTurns S bits = frontTurns S bits ++ openingTurns S.m bits :=
+  Phase.turns_append _ _
+
+theorem sessionDraws_eq {S : Constraints} (c : SessionCoins E S) : sessionDraws coin numberBits c =
+    (Format.vector (Format.vector num (24 + S.blocksLog)) 2).write c.points ::
+      (repetitionDraws coin numberBits c.first ++ repetitionDraws coin numberBits c.second) := by
+  simp only [sessionDraws, sessionPhase, twicePhase, Phase.draws, List.nil_append, List.cons_append, List.append_nil]
+  rfl
+
+theorem repetitionPhase_fits (S : Constraints) (c : RepetitionCoins E S) :
+    (repetitionPhase coin numberBits digest digestBits S).Fits c ↔ c.opening.Fit S := by
+  simp only [repetitionPhase, Phase.Fits, front_fits, openingPhase_fits, true_and, and_true]
+
+theorem repetitionPhase_shaped (S : Constraints) (r : RepetitionResponse Digest E E S) :
+    (repetitionPhase coin numberBits digest digestBits S).Shaped r ↔ r.opening.Shaped S.m := by
+  simp only [repetitionPhase, Phase.Shaped, front_shaped, openingPhase_shaped, true_and, and_true]
+
+/-- **The coins the session reads back** are those whose openings' have the schedule's lengths. -/
+theorem sessionPhase_fits (S : Constraints) (c : SessionCoins E S) :
+    (sessionPhase coin numberBits digest digestBits S).Fits c ↔ c.Fit := by
+  simp only [sessionPhase, twicePhase, Phase.Fits, repetitionPhase_fits, true_and, and_true, SessionCoins.Fit]
+
+/-- **The responses the session reads back** are those whose openings have the schedule's shape. -/
+theorem sessionPhase_shaped (S : Constraints) (r : SessionResponse Digest E E S) :
+    (sessionPhase coin numberBits digest digestBits S).Shaped r ↔
+      r.first.opening.Shaped S.m ∧ r.second.opening.Shaped S.m := by
+  simp only [sessionPhase, twicePhase, Phase.Shaped, repetitionPhase_shaped, true_and, and_true]
+
+section back
+variable (long : ∀ e, (coin.encode e).length = numberBits) (back : ∀ e, coin.decode (coin.encode e) = some e)
 include long back
 
-theorem reads_query (lv : Level) (q : QueryCoins E) (fq : q.queries.length = lv.queries)
-    (fa : q.alpha.length = Nat.log2 (lv.queries - 1) + 1) :
-    Reads (readQuery coin numberBits lv) (queryDraws coin numberBits q).flatten q := fun rest => by
-  simp only [readQuery, queryDraws, List.flatten_cons, List.flatten_nil, List.append_nil, List.append_assoc,
-    StateT.run_bind, reads_count coin numberBits long back _ _ fq, reads_count coin numberBits long back _ _ fa,
-    reads_number' coin numberBits long back, Option.bind_eq_bind, Option.bind_some, StateT.run_pure]
-  rfl
+/-- A session's formats read back what they write, where its repetition's do and what each owes does. -/
+theorem twicePhase_backs {R C O : Type} {sends : Prop} (dback : sends → ∀ d, Reads (Draws.next dig) ((dig).write d) d)
+    (S : Constraints) (p : Phase R C) (b : p.Backs sends) (owed : Format O)
+    (o : sends → ∀ x, Reads (Draws.next owed) (owed.write x) x) :
+    (twicePhase coin numberBits digest digestBits S p owed).Backs sends :=
+  ⟨fun h => reads_list _ (dback h), fun v => ⟨reads_next_vector _ (reads_next_vector _ (reads_number coin numberBits long back) _) 2 v,
+    (length_writeVector _ _ (length_vector coin numberBits long _) 2 v).trans (Nat.mul_assoc ..).symm⟩, b, b, o, o⟩
 
-theorem reads_tail (lv : Level) (zcols : Nat) (samples : List (List E × E)) (q : QueryCoins E)
-    (fs : samples.length = 2) (fz : ∀ zb ∈ samples, zb.1.length = zcols + 4) (fq : q.queries.length = lv.queries)
-    (fa : q.alpha.length = Nat.log2 (lv.queries - 1) + 1) :
-    Reads (readTail coin numberBits lv zcols) (tailDraws coin numberBits samples q).flatten (samples, q) := fun rest => by
-  match samples, fs with
-  | [(z₀, β₀), (z₁, β₁)], _ =>
-    have h₀ := fz (z₀, β₀) (by simp)
-    have h₁ := fz (z₁, β₁) (by simp)
-    have qq := reads_query coin numberBits long back lv q fq fa
-    simp only [Reads] at qq
-    simp only [readTail, tailDraws, List.flatten_append, List.flatMap_cons, List.flatMap_nil, List.flatten_cons,
-      List.flatten_nil, List.append_nil, List.append_assoc, StateT.run_bind,
-      reads_count coin numberBits long back _ _ h₀, reads_count coin numberBits long back _ _ h₁,
-      reads_number' coin numberBits long back, qq, Option.bind_eq_bind, Option.bind_some, StateT.run_pure]
-    rfl
+/-- **The session's formats read back what they write.** -/
+theorem sessionPhase_backs (sends : Prop) (dback : sends → ∀ d, Reads (Draws.next dig) ((dig).write d) d) (S : Constraints) :
+    (sessionPhase coin numberBits digest digestBits S).Backs sends :=
+  twicePhase_backs coin numberBits digest digestBits long back dback S (repetitionPhase coin numberBits digest digestBits S)
+    ⟨front_backs coin numberBits long back sends S, openingPhase_backs coin numberBits digest digestBits long back sends dback S.m⟩
+    _ fun h => reads_list _ (reads_queried digest digestBits (dback h))
 
-theorem reads_fold (m l : Nat) (f : FoldCoins E) (fr : f.rounds.length = lanesAt m l) (fs : f.samples.length = 2)
-    (fz : ∀ zb ∈ f.samples, zb.1.length = (levelAt m (l + 1)).cols + 4)
-    (fq : f.query.queries.length = (levelAt m l).queries)
-    (fa : f.query.alpha.length = Nat.log2 ((levelAt m l).queries - 1) + 1) :
-    Reads (readFoldCoins coin numberBits m l)
-      (foldDraws coin numberBits f).flatten f := fun rest => by
-  obtain ⟨rounds, samples, query⟩ := f
-  have rr := reads_listM _ _ (reads_wide coin numberBits long back) rounds
-  rw [fr] at rr
-  have tt := reads_tail coin numberBits long back (levelAt m l) _ samples query fs fz fq fa
-  simp only [Reads] at rr tt
-  simp only [readFoldCoins, foldDraws, List.flatten_append, List.append_assoc, StateT.run_bind, rr, tt,
-    Option.bind_eq_bind, Option.bind_some, StateT.run_pure]
-  rfl
-
-omit long back in
-theorem flatten_flatMap' {F : Type} (l : List F) (g : F → List Message) :
-    (l.flatMap g).flatten = l.flatMap fun x => (g x).flatten := by
-  induction l with
-  | nil => rfl
-  | cons x l ih => simp [List.flatMap_cons, List.flatten_append, ih]
-
-theorem reads_repetition (S : Constraints) (c : RepetitionCoins E S) (fit : c.opening.Fit S) :
-    Reads (readRepetitionCoins coin numberBits S) (repetitionDraws coin numberBits c).flatten c := fun rest => by
-  have fr := reads_front coin numberBits long back S c
-  have op := reads_opening coin numberBits long back S c.opening fit
-  simp only [Reads] at fr op
-  simp only [readRepetitionCoins, repetitionDraws, List.flatten_append, List.append_assoc, StateT.run_bind, fr, op,
-    Option.bind_eq_bind, Option.bind_some, StateT.run_pure]
-  rfl
+/-- **The response read back from its messages**, where both openings have the schedule's shape. -/
+theorem readSession_back (longDigest : ∀ d, (digest.encode d).length = digestBits)
+    (backDigest : ∀ d, digest.decode (digest.encode d) = some d) (S : Constraints) (r : SessionResponse Digest E E S)
+    (s₁ : r.first.opening.Shaped S.m) (s₂ : r.second.opening.Shaped S.m) :
+    (readSession coin numberBits digest digestBits S).all (sessionMessages coin numberBits digest digestBits S r) = some r :=
+  (Phase.replied _ (sessionPhase_backs coin numberBits digest digestBits long back True
+    (fun _ => reads_number digest digestBits longDigest backDigest) S) _ ((sessionPhase_shaped ..).mpr ⟨s₁, s₂⟩)).all
 
 /-- **The coins read back from their draws.** -/
 theorem readSessionCoins_back (S : Constraints) (c : SessionCoins E S) (fit : c.Fit) :
-    (readSessionCoins coin numberBits S).all (sessionDraws coin numberBits c).flatten = some c := by
-  have points := reads_next_vector _ (reads_next_vector _ (reads_number coin numberBits long back) (24 + S.blocksLog))
-    2 c.points
-  have r₁ := reads_repetition coin numberBits long back S c.first fit.1
-  have r₂ := reads_repetition coin numberBits long back S c.second fit.2
-  simp only [Reads] at points r₁ r₂
-  have r₂' := r₂ []
-  rw [List.append_nil] at r₂'
-  have run : (readSessionCoins coin numberBits S).run ((sessionDraws coin numberBits c).flatten ++ []) = some (c, []) := by
-    simp only [readSessionCoins, sessionDraws, List.flatten_append, List.flatten_cons, List.flatten_nil,
-      List.append_nil, List.append_assoc, StateT.run_bind, points, r₁, r₂', Option.bind_eq_bind, Option.bind_some,
-      StateT.run_pure]
-    rfl
-  rw [List.append_nil] at run
-  unfold Draws.all
-  rw [show (readSessionCoins coin numberBits S) (sessionDraws coin numberBits c).flatten = some (c, []) from run]
+    (readSessionCoins coin numberBits S).all (sessionDraws coin numberBits c).flatten = some c :=
+  Reads.all (Phase.drawn _ (sessionPhase_backs coin numberBits .nothing 0 long back False nofun S) _
+    ((sessionPhase_fits ..).mpr fit))
 
-end formats
+/-- **Every draw has its move's width**, for coins of the schedule's lengths. -/
+theorem sessionDraws_widths (S : Constraints) (c : SessionCoins E S) (fit : c.Fit) :
+    (sessionDraws coin numberBits c).map List.length = drawWidths (sessionTurns S numberBits) :=
+  Phase.widths _ (sessionPhase_backs coin numberBits .nothing 0 long back False nofun S) _
+    ((sessionPhase_fits ..).mpr fit)
+
+end back
+
+/-- **The coins mix**: for coins of the schedule's lengths, the draws of one up to any draw and the other's from it
+are the draws of coins of the schedule's lengths. -/
+theorem mixes_session (S : Constraints) : Mixes (sessionDraws coin numberBits) (SessionCoins.Fit (E := E) (S := S)) := by
+  have h := (sessionPhase coin numberBits .nothing 0 S).mixes
+  rwa [show Phase.Fits _ = SessionCoins.Fit (E := E) (S := S) from funext fun c => propext (sessionPhase_fits ..)] at h
+
+end session
 
 /-! ## As many draws as the moves draw -/
 
 theorem drawsIn_length (ts : List Move) : drawsIn ts ts.length = drawCount ts := by
   simp only [drawsIn, drawCount, List.take_length]
 
-theorem drawCount_flatMap {X : Type} (xs : List X) (g : X → List Move) :
-    drawCount (xs.flatMap g) = (xs.map fun x => drawCount (g x)).sum := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih => simp [List.flatMap_cons, drawCount_append, ih]
-
 variable {E : Type} (coin : Codec E) (numberBits : Nat)
 
-theorem length_tailDraws (ss : List (List E × E)) (q : QueryCoins E) :
-    (tailDraws coin numberBits ss q).length = 2 * ss.length + 3 := by
-  have samples : ∀ ss : List (List E × E), (ss.flatMap fun (z, β) =>
-      [(Format.count (Format.number coin numberBits) z.length).write z, (Format.number coin numberBits).write β]).length =
-      2 * ss.length := fun ss => by
-    induction ss with
-    | nil => rfl
-    | cons s ss ih' => simp [List.flatMap_cons, ih']; omega
-  simp only [tailDraws, List.length_append, samples, queryDraws, List.length_cons, List.length_nil]
-
-theorem length_foldsDraws (fs : List (FoldCoins E)) : (fs.flatMap (foldDraws coin numberBits)).length =
-    (fs.map fun f => f.rounds.length + 2 * f.samples.length + 3).sum := by
-  induction fs with
-  | nil => rfl
-  | cons f fs ih =>
-    rw [List.flatMap_cons, List.length_append, ih, List.map_cons, List.sum_cons]
-    simp only [foldDraws, List.length_append, List.length_map, length_tailDraws]
-    omega
-
 theorem drawCount_repetition (S : Constraints) (r : RepetitionCoins E S) (fit : r.opening.Fit S) :
-    drawCount (repetitionTurns S numberBits) = (repetitionDraws coin numberBits r).length := by
-  simp only [repetitionTurns, drawCount_append, repetitionDraws, List.length_append,
-    length_frontDraws coin numberBits S r numberBits, length_openingDraws coin numberBits S r.opening fit]
+    drawCount (repetitionTurns S numberBits) = (repetitionDraws coin numberBits r).length :=
+  (Phase.length_draws (repetitionPhase coin numberBits .nothing 0 S) r ((repetitionPhase_fits ..).mpr fit)).symm
 
 theorem draws_back (S : Constraints) (c : SessionCoins E S) (fit : c.Fit) :
-    drawsIn (sessionTurns S numberBits) (sessionTurns S numberBits).length = (sessionDraws coin numberBits c).length := by
-  rw [drawsIn_length]
-  have e₁ := drawCount_repetition coin numberBits S _ fit.1
-  have e₂ := drawCount_repetition coin numberBits S _ fit.2
-  simp only [sessionTurns, drawCount_append, sessionDraws, List.length_append, ← e₁, ← e₂]
-  simp [drawCount, Move.isDraw, List.countP_cons]
+    drawsIn (sessionTurns S numberBits) (sessionTurns S numberBits).length = (sessionDraws coin numberBits c).length :=
+  (drawsIn_length _).trans (Phase.length_draws (sessionPhase coin numberBits .nothing 0 S) c
+    ((sessionPhase_fits ..).mpr fit)).symm
 
 /-- The draws among a prefix of the moves are its own. -/
 theorem drawsIn_prefix (a b : List Move) : drawsIn (a ++ b) a.length = drawCount a := by

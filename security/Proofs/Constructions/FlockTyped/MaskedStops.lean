@@ -3,8 +3,8 @@ import Proofs.Constructions.FlockTyped.StopRun
 import Proofs.Constructions.FlockTyped.MaskedSessionLaw
 
 /-! Where the masked prover stops (`MaskedSessionCoins.stopsAt`): at each move the stop reads only the coins drawn by
-then (`stopsAt_fixed`), it stops at some move exactly where the coins stop it (`stopsAt_iff`), and that move is one of
-the session's. -/
+then (`stopsAt_fixed`), as a phase's draws by a move fix the coins drawn by it (`Phase.sameBy`); it stops at some move
+exactly where the coins stop it (`stopsAt_iff`), and that move is one of the session's. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
@@ -20,275 +20,167 @@ theorem take_split {X : Type} {a a' b b' : List X} {n j : Nat} (ha : a.length = 
     List.take_of_length_le (show a'.length ≤ n + j by omega), ha, ha', Nat.add_sub_cancel_left] at h
   exact List.append_inj h (by omega)
 
+namespace Phase
+variable {R C : Type}
 
-theorem drawsIn_append_le (a b : List Move) {n : Nat} (le : n ≤ a.length) : drawsIn (a ++ b) n = drawsIn a n := by
-  simp only [drawsIn, List.take_append_of_le_length le]
+/-- Two coins are the same in what the phase draws in its first n moves; a repeated phase's, once it has ended. -/
+def SameBy {R C : Type} : Phase R C → Nat → C → C → Prop
+  | .send _, _, _, _ => True
+  | .draw .., n, c, c' => 1 ≤ n → c = c'
+  | .append p q, n, c, c' =>
+    p.SameBy n c.1 c'.1 ∧ (p.turns.length ≤ n → c.1 = c'.1 ∧ q.SameBy (n - p.turns.length) c.2 c'.2)
+  | .each k p, n, c, c' => (each k p).turns.length ≤ n → c = c'
+  | .list xs p, n, c, c' => (list xs p).turns.length ≤ n → c = c'
+  | .via p _ _ _ c₀ .., n, c, c' => p.SameBy n (c₀ c) (c₀ c')
 
-theorem drawsIn_ge (a b : List Move) {n : Nat} (le : a.length ≤ n) : drawCount a ≤ drawsIn (a ++ b) n := by
-  obtain ⟨j, rfl⟩ : ∃ j, n = a.length + j := ⟨n - a.length, by omega⟩
-  rw [drawsIn_append]; omega
+theorem same_of_draws {sends : Prop} (p : Phase R C) (b : p.Backs sends) {c c' : C} (f : p.Fits c) (f' : p.Fits c')
+    (h : p.draws c = p.draws c') : c = c' :=
+  Reads.inj (p.drawn b _ f) (p.drawn b _ f') (congrArg _ h)
 
-theorem take_left_of_take {X : Type} {a a' b b' : List X} {K : Nat} (len : a.length = a'.length)
-    (h : (a ++ b).take K = (a' ++ b').take K) : a.take K = a'.take K := by
-  by_cases le : K ≤ a.length
-  · rwa [List.take_append_of_le_length le, List.take_append_of_le_length (by omega)] at h
-  · rw [List.take_append, List.take_append, List.take_of_length_le (l := a) (by omega),
-      List.take_of_length_le (l := a') (by omega)] at h
-    rw [(List.append_inj h len).1]
+theorem same_of_ended {sends : Prop} (p : Phase R C) (b : p.Backs sends) {c c' : C} (f : p.Fits c) (f' : p.Fits c') (n
+    : Nat)
+    (h : (p.draws c).take (drawsIn p.turns n) = (p.draws c').take (drawsIn p.turns n)) (le : p.turns.length ≤ n) : c =
+    c' :=
+  p.same_of_draws b f f' (by
+    have e : drawsIn p.turns n = drawCount p.turns := by rw [drawsIn, List.take_of_length_le le]; rfl
+    rwa [e, List.take_of_length_le (length_draws p _ f).le, List.take_of_length_le (length_draws p _ f').le] at h)
+
+/-- **The draws of a phase's first n moves fix the coins drawn in them.** -/
+theorem sameBy {sends : Prop} (p : Phase R C) (b : p.Backs sends) {c c' : C} (f : p.Fits c) (f' : p.Fits c') (n : Nat)
+    (h : (p.draws c).take (drawsIn p.turns n) = (p.draws c').take (drawsIn p.turns n)) : p.SameBy n c c' := by
+  induction p generalizing n with
+  | send => trivial
+  | draw => exact same_of_ended _ b f f' n h
+  | each => exact same_of_ended _ b f f' n h
+  | list => exact same_of_ended _ b f f' n h
+  | via _ _ _ _ _ _ _ hp => exact hp b f.1 f'.1 n h
+  | append p q hp hq =>
+    simp only [turns_append, draws] at h
+    by_cases le : p.turns.length ≤ n
+    · obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le le
+      rw [drawsIn_append] at h
+      obtain ⟨e, h⟩ := take_split (length_draws p _ f.1) (length_draws p _ f'.1) h
+      refine ⟨hp b.1 f.1 f'.1 _ (by rw [e]), fun _ => ⟨p.same_of_draws b.1 f.1 f'.1 e, ?_⟩⟩
+      rw [Nat.add_sub_cancel_left]
+      exact hq b.2 f.2 f'.2 j h
+    · have few : drawsIn p.turns n ≤ drawCount p.turns := List.Sublist.countP_le (List.take_sublist _ _)
+      have e : drawsIn (p.turns ++ q.turns) n = drawsIn p.turns n := by
+        simp only [drawsIn, List.take_append_of_le_length (show n ≤ p.turns.length by omega)]
+      rw [e, List.take_append_of_le_length (by rwa [length_draws p _ f.1]),
+        List.take_append_of_le_length (by rwa [length_draws p _ f'.1])] at h
+      exact ⟨hp b.1 f.1 f'.1 n h, fun le' => absurd le' le⟩
+
+variable {R' C' : Type} {q : Phase R' C'} {n : Nat}
+
+theorem SameBy.next {p : Phase R C} {c c' : C × C'} (h : (append p q).SameBy (p.turns.length + n) c c') :
+    c.1 = c'.1 ∧ q.SameBy n c.2 c'.2 := by
+  have := h.2 (Nat.le_add_right _ _)
+  rwa [Nat.add_sub_cancel_left] at this
+
+theorem SameBy.send {f : Format R} {c c' : Unit × C'} (h : (append (.send f) q).SameBy (n + 1) c c') :
+    q.SameBy n c.2 c'.2 := (h.2 (Nat.le_add_left 1 n)).2
+
+theorem SameBy.draw {bits : Nat} {f : Format C} {c c' : C × C'} (h : (append (.draw bits f) q).SameBy (n + 1) c c') :
+    c.1 = c'.1 ∧ q.SameBy n c.2 c'.2 := h.2 (Nat.le_add_left 1 n)
+
+end Phase
 
 section stops
-variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] (coin : Codec E)
-  (numberBits : Nat)
-  (long : ∀ e, (coin.encode e).length = numberBits) (back : ∀ e, coin.decode (coin.encode e) = some e)
+variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [DecidableEq E] (coin : Codec E) (numberBits : Nat)
   (pinned : Fin 7 → E) (packing : Packing E) (sl : MaskSlot)
 
-local notation "num" => Format.number coin numberBits
-
-theorem drawsIn_split (P Q : List Move) (n : Nat) (h : n = P.length) : drawsIn (P ++ Q) n = drawCount P := by
-  subst h
-  simpa [drawsIn] using drawsIn_append P Q 0
-
-theorem length_laneTurns (m l bits : Nat) : (laneTurns m l bits).length = 2 * lanesAt m l - 1 := by
-  have := lanesAt_pos m l
-  simp only [laneTurns, List.length_cons, rounds, List.length_flatten, List.map_replicate, List.sum_replicate,
-    List.length_cons, List.length_nil, smul_eq_mul]
-  omega
-
-theorem drawsIn_outer (S : Constraints) (bits : Nat) : drawsIn (maskedRepetitionTurns S bits) 2 = 1 := by
-  simp [drawsIn, maskedRepetitionTurns, frontTurns, frontPhase, phase, Move.isDraw]
-
-/-- The zerocheck's and the lincheck's moves, whose draws end at the rank test. -/
-abbrev rankTurns (S : Constraints) (bits : Nat) : List Move :=
-  (zerocheckPhase Codec.nothing bits S).turns ++ (lincheckPhase Codec.nothing bits S).turns
-
-theorem drawsIn_rank (S : Constraints) (bits : Nat) :
-    drawsIn (maskedRepetitionTurns S bits) (rankMove S + 1) = drawCount (rankTurns S bits) := by
-  have e : maskedRepetitionTurns S bits = ([.send] ++ rankTurns S bits) ++
-      ((ringSwitchPhase Codec.nothing bits S).turns ++ hiddenOpeningTurns S.m bits ++ innerTurns bits) := by
-    simp only [maskedRepetitionTurns, frontTurns, frontPhase, Phase.turns_append, List.append_assoc]
-  rw [e, drawsIn_split _ _ _ (by simp [rankMove, phase, length_rounds]; omega), drawCount_append]
-  simp [drawCount, Move.isDraw]
-
-theorem drawsIn_pair (S : Constraints) (bits : Nat) :
-    drawsIn (maskedRepetitionTurns S bits) (pairMove S bits + 1) = drawCount (frontTurns S bits) + (lanesAt S.m 0 + 4) := by
-  have e : maskedRepetitionTurns S bits =
-      ([.send] ++ frontTurns S bits ++ ([.draw ((S.m - 7) * bits), .send, .draw bits, .send] ++ laneTurns S.m 0 bits ++
-        [.send, .draw (2 * bits), .draw (2 * bits)])) ++
-      ((closeTurns (hiddenQueries S.m) (levelAt S.m 1).cols bits ++
-        ((List.range' 1 (levelsAt S.m - 2)).flatMap fun l => laneTurns S.m l bits ++ foldTurns S.m l bits) ++
-        laneTurns S.m (levelsAt S.m - 1) bits ++ lastTurns S.m bits) ++ innerTurns bits) := by
-    simp [maskedRepetitionTurns, hiddenOpeningTurns]
-  have := lanesAt_pos S.m 0
-  rw [e, drawsIn_split _ _ _ (by simp [pairMove, length_laneTurns]; omega)]
-  simp only [drawCount_append, drawCount_laneTurns]
-  simp [drawCount, Move.isDraw, List.countP_cons, List.countP_nil]
-  omega
-
-theorem drawsIn_beta (S : Constraints) (bits : Nat) :
-    drawsIn (maskedRepetitionTurns S bits) (betaMove S bits + 1) =
-      drawCount (frontTurns S bits) + drawCount (hiddenOpeningTurns S.m bits) + 3 := by
-  have e : maskedRepetitionTurns S bits =
-      ([.send] ++ frontTurns S bits ++ hiddenOpeningTurns S.m bits ++
-        [.send, .draw bits, .send, .draw (10 * bits), .send, .draw bits]) ++ [.send, .draw (innerQueries * bits)] := by
-    simp [maskedRepetitionTurns, innerTurns]
-  rw [e, drawsIn_split _ _ _ (by simp [betaMove]; omega)]
-  simp only [drawCount_append]
-  simp [drawCount, Move.isDraw, List.countP_cons, List.countP_nil]
-
-include long back
-
-omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
-/-- **What the draws up to the lincheck's last coin fix**: the zerocheck's coins and the lincheck's. -/
-theorem rank_coins_fixed {S : Constraints} (c c' : RepetitionCoins E S)
-    (h : (frontDraws coin numberBits c).take (drawCount (rankTurns S numberBits)) =
-      (frontDraws coin numberBits c').take (drawCount (rankTurns S numberBits))) :
-    c.zerocheck = c'.zerocheck ∧ c.lincheck = c'.lincheck := by
-  have b := front_backs coin numberBits long back S
-  have lz := fun c : RepetitionCoins E S => Phase.length_draws (zerocheckPhase coin numberBits S) c.zerocheck
-    (by simp [phase])
-  have ll := fun c : RepetitionCoins E S => Phase.length_draws (lincheckPhase coin numberBits S) c.lincheck
-    (by simp [phase])
-  obtain ⟨ez, el⟩ := take_split (lz c) (lz c') (by rw [← drawCount_append]; exact h)
-  change ((lincheckPhase coin numberBits S).draws c.lincheck ++ _).take
-      (drawCount (lincheckPhase coin numberBits S).turns) =
-    ((lincheckPhase coin numberBits S).draws c'.lincheck ++ _).take
-      (drawCount (lincheckPhase coin numberBits S).turns) at el
-  rw [← ll c, List.take_left, ll c, ← ll c', List.take_left] at el
-  exact ⟨Reads.inj (Phase.drawn _ b.1 _ (by simp [phase])) (Phase.drawn _ b.1 _ (by simp [phase])) (congrArg _ ez),
-    Reads.inj (Phase.drawn _ b.2.1 _ (by simp [phase])) (Phase.drawn _ b.2.1 _ (by simp [phase])) (congrArg _ el)⟩
-
-omit [Inv E] [Extension E] in
-/-- **A masked repetition's stop at move u is fixed by the draws by it.** -/
-theorem MaskedCoins.stopsAt_fixed {S : Constraints} (earlier : List (MaskedCoins E S)) (c c' : MaskedCoins E S)
-    (fit : c.Fit) (fit' : c'.Fit) (u : Nat)
-    (h : (maskedRepetitionDraws coin numberBits c).take (drawsIn (maskedRepetitionTurns S numberBits) (u + 1)) =
-      (maskedRepetitionDraws coin numberBits c').take (drawsIn (maskedRepetitionTurns S numberBits) (u + 1))) :
+/-- **A masked repetition's stop at move u reads only the coins drawn by it.** -/
+theorem MaskedCoins.stopsAt_fixed {S : Constraints} (earlier : List (MaskedCoins E S)) (c c' : MaskedCoins E S) (u :
+    Nat)
+    (h : (maskedRepetitionPhase coin numberBits .nothing 0 S).SameBy (u + 1) c c') :
     c.stopsAt pinned packing sl numberBits earlier u = c'.stopsAt pinned packing sl numberBits earlier u := by
-  have dr : ∀ c : MaskedCoins E S, maskedRepetitionDraws coin numberBits c =
-      frontDraws coin numberBits c.plain ++ (hiddenOpeningDraws coin numberBits c.opening ++ innerDraws coin numberBits c.inner) :=
-    fun c => by simp [maskedRepetitionDraws]
-  have lf : ∀ c : MaskedCoins E S, (frontDraws coin numberBits c.plain).length = drawCount (frontTurns S numberBits) :=
-    fun c => length_frontDraws coin numberBits S c.plain numberBits
-  have cf : drawCount (frontTurns S numberBits) =
-      drawCount (rankTurns S numberBits) + drawCount (ringSwitchPhase Codec.nothing numberBits S).turns := by
-    rw [← drawCount_append, rankTurns, List.append_assoc, frontTurns, frontPhase, Phase.turns_append,
-      Phase.turns_append]
+  have h := Phase.SameBy.send h
   have A : (u == 1 && (List.finRange (S.m - 13)).any fun i => decide (c.plain.zerocheck.outer i = 1)) =
       (u == 1 && (List.finRange (S.m - 13)).any fun i => decide (c'.plain.zerocheck.outer i = 1)) := by
     by_cases hu : u = 1
     · subst hu
-      rw [drawsIn_outer, dr, dr] at h
-      dsimp only [frontDraws, frontPhase, phase] at h
-      simp only [List.take_succ_cons, List.take_zero, List.cons.injEq, and_true] at h
-      rw [vector_inj coin numberBits long back h]
+      rw [show c.plain.zerocheck.outer = c'.plain.zerocheck.outer from h.1.1.1 (Nat.le_refl 1)]
     · simp only [beq_false_of_ne hu, Bool.false_and]
-  have B : (u == rankMove S && !maskRanked packing pinned S sl (earlier ++ [c])) =
-      (u == rankMove S && !maskRanked packing pinned S sl (earlier ++ [c'])) := by
-    by_cases hu : u = rankMove S
+  have B : (u == rankMove S numberBits && !maskRanked packing pinned S sl (earlier ++ [c])) =
+      (u == rankMove S numberBits && !maskRanked packing pinned S sl (earlier ++ [c'])) := by
+    by_cases hu : u = rankMove S numberBits
     · subst hu
-      rw [drawsIn_rank, dr, dr, List.take_append_of_le_length (by rw [lf, cf]; omega),
-        List.take_append_of_le_length (by rw [lf, cf]; omega)] at h
-      obtain ⟨e₁, e₂⟩ := rank_coins_fixed coin numberBits long back c.plain c'.plain h
-      have mp : c.maskPoints pinned = c'.maskPoints pinned := by simp only [MaskedCoins.maskPoints, e₁, e₂]
+      obtain ⟨e₁, h⟩ := Phase.SameBy.next (p := zerocheckPhase coin numberBits S) h.1
+      have e₂ := (h.2 (Nat.le_refl _)).1
+      have mp : c.maskPoints pinned = c'.maskPoints pinned := by
+        simp only [MaskedCoins.maskPoints, show c.plain.zerocheck = c'.plain.zerocheck from e₁,
+          show c.plain.lincheck = c'.plain.lincheck from e₂]
       simp only [maskRanked, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, mp]
     · simp only [beq_false_of_ne hu, Bool.false_and]
   have C : (u == pairMove S numberBits && !independent c.pair) = (u == pairMove S numberBits && !independent c'.pair) := by
     by_cases hu : u = pairMove S numberBits
     · subst hu
-      rw [drawsIn_pair, dr, dr] at h
-      obtain ⟨-, h⟩ := take_split (lf c) (lf c') h
-      obtain ⟨f₀, fs, e, -, g₁, -⟩ := hiddenFit_levels (k := c.opening) fit.1
-      obtain ⟨f₀', fs', e', -, g₁', -⟩ := hiddenFit_levels (k := c'.opening) fit'.1
-      have hd : ∀ (k : HiddenCoins E) (f : FoldCoins E) (fs : List (FoldCoins E)) (rest : List Message),
-          k.opening.folds = f :: fs → hiddenOpeningDraws coin numberBits k ++ rest =
-            ([(Format.count num k.opening.point.length).write k.opening.point, (num).write k.opening.batch] ++
-              f.rounds.map (num).wide.write ++ [(num).wide.write k.pair.1, (num).wide.write k.pair.2]) ++
-            ((tailDraws coin numberBits f.samples f.query ++ fs.flatMap (foldDraws coin numberBits) ++
-              k.opening.rounds.map (num).wide.write ++ queryDraws coin numberBits k.opening.query) ++
-              rest) := fun k f fs rest e => by
-        simp [hiddenOpeningDraws, e]
-      rw [hd _ _ _ _ e, hd _ _ _ _ e', List.take_left' (by simp [g₁]), List.take_left' (by simp [g₁'])] at h
-      obtain ⟨-, h⟩ := List.append_inj h (by simp [g₁, g₁'])
-      simp only [List.cons.injEq, and_true] at h
-      obtain ⟨p₁, p₂⟩ := h
-      have pr : c.pair = c'.pair :=
-        Prod.ext (wide_inj coin numberBits long back p₁) (wide_inj coin numberBits long back p₂)
-      rw [pr]
+      rw [pairMove, Nat.add_assoc, show ∀ k, k + 7 = k + 3 + 4 from fun _ => rfl] at h
+      have h := (Phase.SameBy.next (p := frontPhase coin numberBits S) h).2.1
+      have h := (Phase.SameBy.send (Phase.SameBy.draw (Phase.SameBy.send (Phase.SameBy.draw h).2)).2)
+      obtain ⟨e₀, h⟩ := Phase.SameBy.draw (Phase.SameBy.send (Phase.SameBy.next (p := lanesPhase coin numberBits _)
+      h).2)
+      rw [show c.pair = c'.pair from Prod.ext e₀ (h.1 (Nat.le_refl 1))]
     · simp only [beq_false_of_ne hu, Bool.false_and]
   have D : (u == betaMove S numberBits && decide (c.inner.β = 0)) =
       (u == betaMove S numberBits && decide (c'.inner.β = 0)) := by
     by_cases hu : u = betaMove S numberBits
     · subst hu
-      have lh : ∀ c : MaskedCoins E S, c.Fit → (frontDraws coin numberBits c.plain ++
-          hiddenOpeningDraws coin numberBits c.opening).length =
-            drawCount (frontTurns S numberBits) + drawCount (hiddenOpeningTurns S.m numberBits) := fun c f => by
-        rw [List.length_append, lf, length_hiddenOpeningDraws coin numberBits S _ f.1, drawCount_hiddenOpening]
-      rw [drawsIn_beta, dr, dr, ← List.append_assoc, ← List.append_assoc] at h
-      obtain ⟨-, h⟩ := take_split (lh c fit) (lh c' fit') h
-      simp only [innerDraws, List.take_succ_cons, List.take_zero, List.cons.injEq] at h
-      rw [number_inj coin numberBits long back h.2.2.1]
+      rw [betaMove, Nat.add_assoc] at h
+      have h := (Phase.SameBy.next (p := hiddenOpeningPhase coin numberBits .nothing 0 S.m)
+        (Phase.SameBy.next (p := frontPhase coin numberBits S) h).2).2
+      have h := Phase.SameBy.send (Phase.SameBy.draw (Phase.SameBy.send (Phase.SameBy.draw (Phase.SameBy.send h)).2)).2
+      rw [show c.inner.β = c'.inner.β from h.1 (Nat.le_refl 1)]
     · simp only [beq_false_of_ne hu, Bool.false_and]
   simp only [MaskedCoins.stopsAt]
   rw [A, B, C, D]
 
-
-omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
-/-- A repetition's draws taken past their end fix its coins. -/
-theorem maskedRepetition_of_take {S : Constraints} (c c' : MaskedCoins E S) (fit : c.Fit) (fit' : c'.Fit) {j : Nat}
-    (le : drawCount (maskedRepetitionTurns S numberBits) ≤ j)
-    (h : (maskedRepetitionDraws coin numberBits c).take j = (maskedRepetitionDraws coin numberBits c').take j) : c = c' := by
-  have l := (drawCount_maskedRepetition coin numberBits S numberBits c fit.1).symm
-  have l' := (drawCount_maskedRepetition coin numberBits S numberBits c' fit'.1).symm
-  rw [List.take_of_length_le (by omega), List.take_of_length_le (by omega)] at h
-  exact Reads.inj (reads_maskedRepetition coin numberBits long back S c fit)
-    (reads_maskedRepetition coin numberBits long back S c' fit') (congrArg List.flatten h)
-
-
-
-omit [Inv E] [Extension E] in
-/-- **A repetition's stop, from the draws by it at any later point of its draws.** -/
-theorem stopsAt_of_take {S : Constraints} (earlier : List (MaskedCoins E S)) (c c' : MaskedCoins E S) (fit : c.Fit)
-    (fit' : c'.Fit) (u : Nat) (rest : List Move)
-    (h : (maskedRepetitionDraws coin numberBits c).take (drawsIn (maskedRepetitionTurns S numberBits ++ rest) (u + 1)) =
-      (maskedRepetitionDraws coin numberBits c').take (drawsIn (maskedRepetitionTurns S numberBits ++ rest) (u + 1))) :
-    c.stopsAt pinned packing sl numberBits earlier u = c'.stopsAt pinned packing sl numberBits earlier u := by
-  by_cases le : u + 1 ≤ (maskedRepetitionTurns S numberBits).length
-  · rw [drawsIn_append_le _ _ le] at h
-    exact MaskedCoins.stopsAt_fixed coin numberBits long back pinned packing sl earlier c c' fit fit' u h
-  · rw [maskedRepetition_of_take coin numberBits long back c c' fit fit' (drawsIn_ge _ _ (by omega)) h]
-
-omit [Inv E] [Extension E] in
 /-- **The masked prover's stop at move t is fixed by the draws by it.** -/
-theorem MaskedSessionCoins.stopsAt_fixed {S : Constraints} (c c' : MaskedSessionCoins E S) (fit : c.Fit) (fit' : c'.Fit)
-    (t : Nat) (h : (maskedSessionDraws coin numberBits c).take (drawsIn (maskedSessionTurns S numberBits) (t + 1)) =
+theorem MaskedSessionCoins.stopsAt_fixed (long : ∀ e, (coin.encode e).length = numberBits)
+    (back : ∀ e, coin.decode (coin.encode e) = some e) {S : Constraints} (c c' : MaskedSessionCoins E S) (fit : c.Fit)
+    (fit' : c'.Fit) (t : Nat)
+    (h : (maskedSessionDraws coin numberBits c).take (drawsIn (maskedSessionTurns S numberBits) (t + 1)) =
       (maskedSessionDraws coin numberBits c').take (drawsIn (maskedSessionTurns S numberBits) (t + 1))) :
     c.stopsAt pinned packing sl numberBits t = c'.stopsAt pinned packing sl numberBits t := by
-  set R := (maskedRepetitionTurns S numberBits).length
-  have turns : maskedSessionTurns S numberBits = [.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++
-      (maskedRepetitionTurns S numberBits ++ (maskedRepetitionTurns S numberBits ++ [.send, .send])) := by
-    simp [maskedSessionTurns]
-  have draws : ∀ c : MaskedSessionCoins E S, maskedSessionDraws coin numberBits c =
-      [(Format.vector (Format.vector num (24 + S.blocksLog)) 2).write c.points] ++
-        (maskedRepetitionDraws coin numberBits c.first ++ maskedRepetitionDraws coin numberBits c.second) :=
-    fun c => by simp [maskedSessionDraws]
-  have lr := fun (r : MaskedCoins E S) (f : r.Fit) => (drawCount_maskedRepetition coin numberBits S numberBits r f.1).symm
-  have first : 2 ≤ t → (maskedRepetitionDraws coin numberBits c.first ++ maskedRepetitionDraws coin numberBits c.second).take
-      (drawsIn (maskedRepetitionTurns S numberBits ++ (maskedRepetitionTurns S numberBits ++ [.send, .send])) (t - 2 + 1)) =
-      (maskedRepetitionDraws coin numberBits c'.first ++ maskedRepetitionDraws coin numberBits c'.second).take
-      (drawsIn (maskedRepetitionTurns S numberBits ++ (maskedRepetitionTurns S numberBits ++ [.send, .send])) (t - 2 + 1)) := by
-    intro two
-    rw [turns, show t + 1 = [Move.send, .draw (2 * (24 + S.blocksLog) * numberBits)].length + (t - 2 + 1) by simp; omega,
-      drawsIn_append, draws, draws] at h
-    exact (take_split (by simp [drawCount, Move.isDraw]) (by simp [drawCount, Move.isDraw]) h).2
-  have P1 : (decide (2 ≤ t) && c.first.stopsAt pinned packing sl numberBits [] (t - 2)) =
-      (decide (2 ≤ t) && c'.first.stopsAt pinned packing sl numberBits [] (t - 2)) := by
-    by_cases two : 2 ≤ t
-    · rw [stopsAt_of_take coin numberBits long back pinned packing sl [] c.first c'.first fit.1 fit'.1 (t - 2) _
-        (take_left_of_take (by rw [lr _ fit.1, lr _ fit'.1]) (first two))]
-    · simp only [decide_eq_false two, Bool.false_and]
-  have P2 : (decide (2 + R ≤ t) && c.second.stopsAt pinned packing sl numberBits [c.first] (t - (2 + R))) =
-      (decide (2 + R ≤ t) && c'.second.stopsAt pinned packing sl numberBits [c'.first] (t - (2 + R))) := by
-    by_cases far : 2 + R ≤ t
-    · have turns' : maskedSessionTurns S numberBits = ([.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++
-          maskedRepetitionTurns S numberBits) ++ (maskedRepetitionTurns S numberBits ++ [.send, .send]) := by
-        simp [maskedSessionTurns]
-      have draws' : ∀ c : MaskedSessionCoins E S, maskedSessionDraws coin numberBits c =
-          ([(Format.vector (Format.vector num (24 + S.blocksLog)) 2).write c.points] ++
-            maskedRepetitionDraws coin numberBits c.first) ++ maskedRepetitionDraws coin numberBits c.second :=
-        fun c => by simp [maskedSessionDraws]
-      have ln : ∀ c : MaskedSessionCoins E S, c.Fit →
-          ([(Format.vector (Format.vector num (24 + S.blocksLog)) 2).write c.points] ++
-            maskedRepetitionDraws coin numberBits c.first).length =
-          drawCount ([Move.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++ maskedRepetitionTurns S numberBits) :=
-        fun c f => by
-          rw [List.length_append, lr _ f.1, drawCount_append]
-          simp [drawCount, Move.isDraw]
-      rw [turns', show t + 1 = ([Move.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++
-          maskedRepetitionTurns S numberBits).length + (t - (2 + R) + 1) by simp [R]; omega, drawsIn_append, draws',
-        draws'] at h
-      obtain ⟨e, h⟩ := take_split (ln c fit) (ln c' fit') h
-      obtain ⟨-, e⟩ := List.append_inj e rfl
-      have : c.first = c'.first := Reads.inj (reads_maskedRepetition coin numberBits long back S _ fit.1)
-        (reads_maskedRepetition coin numberBits long back S _ fit'.1) (congrArg List.flatten e)
-      rw [this, stopsAt_of_take coin numberBits long back pinned packing sl [c'.first] c.second c'.second fit.2 fit'.2
-        (t - (2 + R)) _ h]
+  have h := Phase.sameBy (maskedSessionPhase coin numberBits .nothing 0 S)
+    (maskedSessionPhase_backs coin numberBits .nothing 0 long back False nofun S) ((maskedSessionPhase_fits ..).mpr fit)
+    ((maskedSessionPhase_fits ..).mpr fit') (t + 1) h
+  match t, h with
+  | 0, _ | 1, _ => simp [MaskedSessionCoins.stopsAt, show ∀ n, ¬ 2 + n ≤ 1 by omega]
+  | t + 2, h =>
+    obtain ⟨one, two⟩ := (Phase.SameBy.draw (Phase.SameBy.send h)).2
+    simp only [MaskedSessionCoins.stopsAt, Nat.add_sub_cancel]
+    refine congrArg₂ or (congrArg _ (MaskedCoins.stopsAt_fixed coin numberBits pinned packing sl [] _ _ t one)) ?_
+    by_cases far : 2 + (maskedRepetitionTurns S numberBits).length ≤ t + 2
+    · obtain ⟨e, h, -⟩ := two (show (maskedRepetitionTurns S numberBits).length ≤ t + 1 by omega)
+      rw [show c.first = c'.first from e]
+      refine congrArg _ (MaskedCoins.stopsAt_fixed coin numberBits pinned packing sl [c'.first] _ _ _ ?_)
+      rw [show t + 2 - (2 + (maskedRepetitionTurns S numberBits).length) + 1 =
+        t + 1 - (maskedRepetitionTurns S numberBits).length by omega]
+      exact h
     · simp only [decide_eq_false far, Bool.false_and]
-  simp only [MaskedSessionCoins.stopsAt]
-  rw [P1, P2]
-
 
 end stops
 
 theorem stopMoves_lt (S : Constraints) (bits : Nat) :
-    1 < (maskedRepetitionTurns S bits).length ∧ rankMove S < (maskedRepetitionTurns S bits).length ∧
+    1 < (maskedRepetitionTurns S bits).length ∧ rankMove S bits < (maskedRepetitionTurns S bits).length ∧
       pairMove S bits < (maskedRepetitionTurns S bits).length ∧ betaMove S bits < (maskedRepetitionTurns S bits).length := by
-  have h : 4 + (2 * lanesAt S.m 0 - 1) + 3 + 11 ≤ (hiddenOpeningTurns S.m bits).length := by
-    simp [hiddenOpeningTurns, length_laneTurns, closeTurns]; omega
-  have f : 2 * (S.m - 6) + 2 * (S.kLog - 6) + 9 ≤ (frontTurns S bits).length := by
-    simp [frontTurns, frontPhase, phase, length_rounds]; omega
-  have := lanesAt_pos S.m 0
-  simp only [maskedRepetitionTurns, List.length_append, innerTurns, List.length_cons, List.length_nil,
-    rankMove, pairMove, betaMove]
+  have h : (lanesPhase Codec.nothing bits (lanesAt S.m 0)).turns.length + 8 ≤
+      (hiddenOpeningPhase Codec.nothing bits Codec.nothing 0 S.m).turns.length := by
+    simp only [hiddenOpeningPhase, closePhase, Phase.turns_via, Phase.turns_append, Phase.turns_send, Phase.turns_draw,
+      List.length_append, List.length_singleton]
+    omega
+  have f : (zerocheckPhase Codec.nothing bits S).turns.length + (lincheckPhase Codec.nothing bits S).turns.length ≤
+      (frontTurns S bits).length := by
+    simp only [frontTurns, frontPhase, Phase.turns_append, List.length_append]; omega
+  have r : (maskedRepetitionTurns S bits).length = 1 + (frontTurns S bits).length +
+      (hiddenOpeningPhase Codec.nothing bits Codec.nothing 0 S.m).turns.length + 8 := by
+    rw [show maskedRepetitionTurns S bits = (Phase.append (.send (Format.fixed Codec.nothing 0)) (.append
+      (frontPhase .nothing bits S) (.append (hiddenOpeningPhase .nothing bits .nothing 0 S.m)
+        (innerPhase .nothing bits .nothing 0)))).turns from rfl]
+    simp only [Phase.turns_append, Phase.turns_send, List.length_append, List.length_singleton, frontTurns,
+      show (innerPhase Codec.nothing bits Codec.nothing 0).turns.length = 8 from rfl, Nat.add_assoc]
+  simp only [r, rankMove, pairMove, betaMove]
   omega
 
 section moves
@@ -312,7 +204,7 @@ theorem MaskedCoins.stopsAt_of_stopsAfter {S : Constraints} (earlier : List (Mas
   obtain ⟨l₁, l₂, l₃, l₄⟩ := stopMoves_lt S numberBits
   simp only [MaskedCoins.stopsAfter, MaskedCoins.stops, MaskedCoins.degenerate, Bool.or_eq_true] at h
   rcases h with h | (h | h) | h
-  · exact ⟨rankMove S, l₂, by simp [MaskedCoins.stopsAt, h]⟩
+  · exact ⟨rankMove S numberBits, l₂, by simp [MaskedCoins.stopsAt, h]⟩
   · exact ⟨1, l₁, by simp [MaskedCoins.stopsAt, h]⟩
   · exact ⟨pairMove S numberBits, l₃, by simp [MaskedCoins.stopsAt, h]⟩
   · exact ⟨betaMove S numberBits, l₄, by simp [MaskedCoins.stopsAt, h]⟩
@@ -322,7 +214,8 @@ theorem stopsAt_iff {S : Constraints} (c : MaskedSessionCoins E S) :
     (∃ t < (maskedSessionTurns S numberBits).length, c.stopsAt pinned packing sl numberBits t = true) ↔
       c.stops packing pinned sl = true := by
   have len : (maskedSessionTurns S numberBits).length = 2 + (maskedRepetitionTurns S numberBits).length +
-      (maskedRepetitionTurns S numberBits).length + 2 := by simp [maskedSessionTurns]; omega
+      (maskedRepetitionTurns S numberBits).length + 2 := by
+    simp [maskedSessionTurns_eq]; omega
   rw [stops_staged, Bool.or_eq_true]
   constructor
   · rintro ⟨t, -, h⟩
