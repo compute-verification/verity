@@ -10,7 +10,7 @@ request, served with the kernels of `fixed_order.py`. A model reaches the last o
 
 Nothing here is specific to a model.
 """
-import contextlib, json, multiprocessing as mp, multiprocessing.connection, os, re, signal, subprocess, sys, tempfile, time, traceback
+import contextlib, json, pathlib, multiprocessing as mp, multiprocessing.connection, os, re, signal, subprocess, sys, tempfile, time, traceback
 import record  # sets vLLM's environment
 import numpy as np
 import torch
@@ -78,11 +78,38 @@ def shrink(d, wanted):
     return d
 
 
+PUBLISHED = pathlib.Path(__file__).with_name("configs")
+
+
+def published(arch):
+    """A model's published configuration, from `configs/`, and its class. Only its sizes are shrunk."""
+    from transformers import CONFIG_MAPPING, PretrainedConfig
+    from vllm.transformers_utils.config import _CONFIG_REGISTRY as ours
+    d = json.load(open(PUBLISHED / f"{arch}.json"))
+    t = d.get("model_type")
+    cls = ours.get(t) or (CONFIG_MAPPING[t] if t in CONFIG_MAPPING else None)
+    if isinstance(cls, str) or cls is None:
+        # Its class ships only as the model's own code, which is never run here. A plain class holds the published
+        # settings instead, so vLLM's model reads them as it would.
+        from transformers import AutoConfig
+        if not t:
+            raise LookupError("the published configuration names no model type")
+        cls = type(f"Published{arch}Config", (PretrainedConfig,), {"model_type": t})
+        AutoConfig.register(t, cls, exist_ok=True)
+    return cls, {k: v for k, v in d.items() if k not in ("auto_map", "quantization_config")}
+
+
 def configuration(arch, wanted=()):
-    """A tiny one. `wanted` names settings vLLM asked for that the class lacks."""
-    cls = kind(arch)
-    c = cls()
-    d = c.to_dict()
+    """A tiny one. `wanted` names settings vLLM asked for that the class lacks. The class's defaults are the start, or
+    the published configuration where `configs/` has one."""
+    if (PUBLISHED / f"{arch}.json").exists():
+        cls, d = published(arch)
+        c = cls.from_dict(dict(d))
+        d = c.to_dict()
+    else:
+        cls = kind(arch)
+        c = cls()
+        d = c.to_dict()
     d |= {k: v for k in SMALL if k not in d and isinstance(v := vars(type(c)).get(k), int)}  # defaults the class keeps to itself
     d.pop("per_layer_config", None)  # sizes that differ by layer
     d = shrink(d, wanted)

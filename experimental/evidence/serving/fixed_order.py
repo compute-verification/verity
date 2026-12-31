@@ -219,7 +219,8 @@ ACTIVATIONS = {"silu": gated(torch.nn.functional.silu), "gelu": gated(torch.nn.f
 
 def experts(x, w13, w2, bias13, bias2, share, ids, act, isa, shared_already=False):
     """The chosen experts' gated layers, added up in the router's order. Each token reads only its own experts."""
-    if not torch.compiler.is_exporting():
+    from torch._subclasses.fake_tensor import FakeTensor
+    if not torch.compiler.is_exporting() and not isinstance(ids, FakeTensor):  # a full-size build has no numbers
         CHOSEN.append((len(w13), ids.tolist()))
     def layer(w, bias, at, x):
         x = torch.bmm(w.index_select(0, at), x)
