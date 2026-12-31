@@ -6,9 +6,10 @@ import Proofs.Core.Game.StatClose
 
 /-! **Masked Flock's one statement of zero knowledge** (`Simulation`, Core's `SHVZK`) holds
 (`masked_flock_simulation`): the prover's window and the simulator's are uniform (`PMF.uniformOfFintype`), and the
-honest masked session and the simulator are `StatClose` at one ε for every coins of the deployed lengths, the bound of
+honest masked session and the simulator are `StatClose` at one ε for all coins of the deployed lengths, the bound of
 `masked_flock_zk` taken at its largest over the coins. At the deployed parameters (`Deployed.masked_flock_simulation`)
-the codes separate and the encoding is correct, and ε is 2·(2^40 + 2·2^13)·δ. -/
+the codes separate and the encoding is correct, and ε is 2·(2^40 + 2·2^13)·δ. `Covered` can hold
+(`covered_witness`). -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Common Game
@@ -107,5 +108,35 @@ theorem masked_flock_simulation {δ : ℝ≥0∞} (hide : LeafHides leaf saltBit
   exact mul_le_mul_left (mul_le_mul_right (Nat.cast_le.mpr hn) 2) δ
 
 end Deployed
+
+/-- Constraints of identity rows at m = 25, every B row the pin, and no region. -/
+def coveredConstraints : Constraints where
+  kLog := 10
+  blocksLog := 15
+  six := by norm_num
+  rowsA c := [c]
+  rowsB _ := [0]
+  pin := 0
+  regions := []
+
+/-- **`Covered` can hold**: at `coveredConstraints`, with the slot of 128 bits at 128. -/
+theorem covered_witness {Op : ℕ → Type} {Blind : Type} {width : ℕ} (D : CircuitDescription Op)
+    (commit : Commitment Blind width) (s : DecidedStatement D commit) :
+    Covered D commit (fun _ => coveredConstraints) (fun _ => ⟨128, 7⟩) s := by
+  unfold Covered coveredConstraints
+  dsimp only
+  refine ⟨fun _ h => (List.not_mem_nil h).elim, ⟨by norm_num, le_refl _, by norm_num, by norm_num⟩,
+    ⟨fun c _ => ⟨fun j => ?_, fun j => ?_⟩, fun i c hc hi => ⟨?_, ?_⟩, by simp [MaskSlot.has],
+      fun _ h => (List.not_mem_nil h).elim⟩, by norm_num [Constraints.m], by norm_num [Constraints.m]⟩
+  · by_cases e : j = c
+    · simp [Constraints.A, rowBit, e]
+    · simp [Constraints.A, rowBit, e, Ne.symm e]
+  · by_cases e : j = 0
+    · simp [Constraints.B, rowBit, e]
+    · simp [Constraints.B, rowBit, e, Ne.symm e]
+  · have : c ≠ i := fun e => by rw [e] at hc; simp [hc] at hi
+    simp [Constraints.A, rowBit, Ne.symm this]
+  · have : c ≠ 0 := fun e => by rw [e] at hc; simp [MaskSlot.has] at hc
+    simp [Constraints.B, rowBit, Ne.symm this]
 
 end Constructions.FlockTyped

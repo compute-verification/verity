@@ -407,5 +407,5 @@ named counts not all proved. A line is a group of files, what it proves, and its
 ## Zero knowledge
 * `Zk*`: masked Flock's session and its simulator through the zero-knowledge core's one table (`masked_flock_zk`).
 * `ZkSimulation`: `Simulation` over uniform windows, `StatClose` at one ε for all coins (`masked_flock_simulation`,
-  `Deployed.masked_flock_simulation`).
+  `Deployed.masked_flock_simulation`); a covered statement (`covered_witness`).
 -/
