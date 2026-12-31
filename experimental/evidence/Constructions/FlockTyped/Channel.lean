@@ -48,22 +48,42 @@ private def runFrame {I O : Circuit.Shape} (p : Circuit.Program Circuit.BoolGate
   else throw (.userError "frame output width")
 
 private def checkHeader (xs : List Bool) (missing : Bool) (expected : List Bool) : IO Unit := do
-  let (size, out) ← runFrame (Frame.header xs.length) (Frame.wires xs) 0
+  let (size, out) ← runFrame (Frame.header xs.length) (Frame.scanBits xs.length true xs) 0
   unless size == 2 * xs.length + 1 && out (.inl 0) == missing &&
       (List.ofFn fun i => out (.inr (i,0))) == expected do
     throw (.userError "header result")
 
-private def checkPrefix (xs : List Bool) : IO Unit := do
-  let n := xs.length
-  let k := n.log2 + 1
-  let (_, out) ← runFrame (Frame.parse n) (Frame.wires xs) k
-  let missing := out (.inl 0)
-  match Format.readLengthTR xs with
-  | none => unless missing do throw (.userError "missing delimiter")
-  | some (c,m) =>
-    let (value,data) := Frame.unpack n k (out ∘ Sum.inr)
-    unless !missing && value == c && List.ofFn data == m ++ List.replicate (c+1) false do
-      throw (.userError "length or suffix")
+private def checkPrefix (xs : Message) (padding := 0) : IO Unit := do
+  let n := xs.length + padding
+  let p := Frame.withLength (n := n) (.ret (.id _))
+  let (_, out) ← runFrame p (Frame.input n xs.length xs) (n.log2 + 1)
+  let decoded := Frame.decode n (Frame.buffer n) out
+  unless (decoded.map fun (c,x) => (c, Frame.contents n x)) == Format.readLengthTR xs do
+    throw (.userError "length or suffix")
+  if let some (_,rest) := decoded then
+    let bits := List.ofFn fun i => rest (Frame.raw (n := n) i)
+    let tail := Frame.contents n rest
+    unless bits == tail ++ List.replicate (n - tail.length) false do
+      throw (.userError "suffix padding")
+
+/-- Two headers and one field in one serialized program. No intermediate
+list or trusted length is supplied by the host. -/
+private def checkNested (xs : Message) (padding w : Nat) : IO Unit := do
+  let n := xs.length + padding
+  let O := Frame.fieldOutput n w
+  let inner := Frame.withLength (Frame.field n w)
+  let (_, out) ← runFrame (Frame.withLength inner) (Frame.input n xs.length xs) (2 * (n.log2 + 1))
+  let got := do
+    let (a, rest) ← Frame.decode n (Frame.result ((Circuit.Shape.axis 1).sum O) (n.log2+1)) out
+    let (b, field) ← Frame.decode n O rest
+    let (value, tail) ← Frame.unpackField (n := n) w field
+    pure (a,b,value,tail)
+  let expected := do
+    let (a, ys) ← Format.readLengthTR xs
+    let (b, zs) ← Format.readLengthTR ys
+    guard (w ≤ zs.length)
+    pure (a,b,zs.take w,zs.drop w)
+  unless got == expected do throw (.userError "nested length and field")
 
 private def checkField (xs : Message) (padding w : Nat) : IO Unit := do
   let n := xs.length + padding
@@ -79,6 +99,10 @@ private def checkField (xs : Message) (padding w : Nat) : IO Unit := do
       throw (.userError "field consumed padding")
 
 private def checkFrames : IO Unit := do
+  for xs in [[], [true,true], [true,false,true], [true,false,true,false],
+      [false,false,false], [true,true,false,true,false,true,false,true]] do
+    checkPrefix xs 4
+    for w in [0,1,2] do checkNested xs 4 w
   for w in [0,1,2,7,8,128,512] do
     checkField [] 0 w
     checkField (List.replicate (w-1) false) 4 w

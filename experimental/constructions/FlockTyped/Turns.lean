@@ -141,7 +141,7 @@ def readLengthTR (m : Message) := readLengthAcc m 0
 
 theorem frame_read (m : Message) : Frame.read m = readLength m := by
   induction m with
-  | nil => rfl
+  | nil => exact Frame.read_nil
   | cons b m ih =>
     cases b
     · exact Frame.read_stop m

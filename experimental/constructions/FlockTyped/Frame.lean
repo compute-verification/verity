@@ -4,9 +4,9 @@ public import verity.protocols.Message
 public import verity.circuits.Combinators
 public import verity.circuits.Serialization
 
-/-! A unary length ends at the first zero. A scan marks the leading ones
-and reports whether the delimiter is missing. The same circuit handles
-a whole reply and a list followed by other fields. -/
+/-! Field and length readers share a buffer of delivered bits. A scan
+marks the leading ones. A one-bit field read checks that the following
+zero belongs to the message. The continuation consumes the suffix. -/
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Frame
@@ -24,53 +24,11 @@ def step : Program BoolGate ((Bit).sum Bit) ((Bit).sum Bit) :=
 def header (n : Nat) : Program BoolGate (batch n Bit Bit) (batch n Bit Bit) :=
   Program.scan n step
 
-/-- The first output signals an unterminated header. The others form
-the unary count, padded with zeros through the end of the input. -/
-def scanFrom (live : Fin 1 → Bool) (m : Message) : Bool × Message :=
-  let out := (header m.length).run @BoolGate.eval id
-    (Sum.elim live fun (i,_) => m.get i)
-  (out (.inl 0), List.ofFn fun i => out (.inr (i,0)))
-
-def marks (live : Bool) := scanFrom (fun _ => live)
-
-theorem marks_cons (live b : Bool) (m : Message) :
-    marks live (b :: m) =
-      let tail := marks (live && b) m
-      (tail.1, (live && b) :: tail.2) := by
-  have body : step.run @BoolGate.eval id (Sum.elim (fun _ => live) fun _ => b) =
-      fun _ => live && b := by
-    funext i
-    cases i <;> simp only [step, Program.run_let, Program.run_ret, Program.inputs_pair,
-      Program.inputs_left, Program.inputs_right, Program.inputs_id] <;>
-      simp [Program.binary, Program.run_seq, Program.run_ret, Program.feed, Program.run_prim, BoolGate.eval]
-  let first := step.run @BoolGate.eval id (Sum.elim (fun _ => live) fun _ => b)
-  let tail := scanFrom (first ∘ Sum.inl) m
-  unfold marks scanFrom
-  simp only [List.length_cons, List.ofFn_succ]
-  change (tail.1, first (.inr 0) :: tail.2) = _
-  unfold tail first
-  rw [body]
-  rfl
-
-private theorem closed (m : Message) :
-    (marks false m).1 = false ∧ (marks false m).2.count true = 0 := by
-  induction m with
-  | nil => decide
-  | cons b m ih => simp [marks_cons, ih]
-
-/-! A prefix of c ones has bit 2^k - 1 set exactly when c ≥ 2^k.
-Read that digit and, if set, skip 2^k positions in both the mask and
-the message. The remaining count fits in k bits. -/
-
 abbrev buffer (n : Nat) := (Bit).sum ((axis n).sum (axis n))
-
-def result (n : Nat) : Nat → Shape
-  | 0 => axis n
-  | k + 1 => (Bit).sum (result n k)
 
 variable {n : Nat}
 
-/-- The first wire is zero for every terminated header. -/
+/-- The first wire is a verifier-supplied zero for out-of-range reads. -/
 def source (side : Fin n → (buffer n).Pos) (i : Nat) : (buffer n).Pos :=
   if h : i < n then side ⟨i,h⟩ else .inl 0
 
@@ -80,21 +38,6 @@ def raw (i : Fin n) : (buffer n).Pos := .inr (.inr i)
 def shift (n d : Nat) : Wiring (buffer n) (buffer n) :=
   .ofFn (Sum.elim Sum.inl (Sum.elim (fun i => source flag (d + i.val))
     (fun i => source raw (d + i.val))))
-
-def probe (n k : Nat) : (buffer n).Pos := source flag (2 ^ k - 1)
-
-def locate (n : Nat) : (k : Nat) → Program BoolGate (buffer n) (result n k)
-  | 0 => .ret (.ofFn fun i : Fin n => source raw (1 + i.val))
-  | k + 1 =>
-    let move := Program.branch (probe n k) (.ret (shift n (2 ^ k))) (.ret (.id _))
-    .let (move ≫ locate n k) (.id _) (.ret (.append
-      (.ofFn fun _ => .inl (probe n k)) (.right _ (.id _))))
-
-def unpack (n : Nat) : (k : Nat) → ((result n k).Pos → Bool) → Nat × Bits n
-  | 0, out => (0,out)
-  | k + 1, out =>
-    let (count, data) := unpack n k (out ∘ Sum.inr)
-    ((if out (.inl 0) then 2 ^ k else 0) + count, data)
 
 def padded (n : Nat) (m : Message) : Bits n := fun i => m[i.val]?.getD false
 
@@ -130,151 +73,6 @@ theorem shift_eq (c d : Nat) (m : Message) (fit : c ≤ n) (size : m.length ≤ 
   | .inr (.inr i) =>
     rw [Sum.elim_inr, Sum.elim_inr, raw_eq c m size]
     simp [input, padded, List.getElem?_drop]
-
-theorem locate_eq (k c : Nat) (m : Message) (fit : c ≤ n) (size : m.length ≤ n)
-    (bound : c < 2 ^ k) :
-    unpack n k ((locate n k).run @BoolGate.eval id (input n c m)) =
-      (c, padded n (m.drop (c + 1))) := by
-  induction k generalizing c m with
-  | zero =>
-    have : c = 0 := by simp at bound; exact bound
-    subst c
-    rw [locate, Program.run_ret]
-    refine Prod.ext rfl ?_
-    funext i
-    change input n 0 m ((Wiring.ofFn (I := buffer n) (O := axis n)
-      fun j => source raw (1 + j.val)).get i) = _
-    erw [Wiring.get_ofFn, raw_eq _ _ size]
-    simp [padded, Nat.add_comm]
-  | succ k ih =>
-    rw [Nat.pow_succ] at bound
-    have test : input n c m (probe n k) = decide (2 ^ k ≤ c) := by
-      unfold probe
-      rw [flag_eq _ _ fit]
-      have := Nat.two_pow_pos k
-      simp [show 2 ^ k - 1 < c ↔ 2 ^ k ≤ c by omega]
-    erw [locate, Program.run_let, Program.inputs_id, Program.run_ret, Program.inputs_pair,
-      Program.inputs_right, Program.inputs_id, Program.run_seq, Program.run_branch]
-    simp only [unpack, Program.feed, Function.comp_def, Wiring.get_ofFn,
-      Sum.elim_inl, Sum.elim_inr, test, id_eq]
-    by_cases h : 2 ^ k ≤ c
-    · simp only [h, decide_true, ↓reduceIte, Program.run_ret, shift_eq c _ m fit size]
-      erw [ih (c - 2 ^ k) (m.drop (2 ^ k)) (by omega) (by simp; omega) (by omega)]
-      simp only [List.drop_drop]
-      rw [show 2 ^ k + (c - 2 ^ k + 1) = c + 1 by omega, Nat.add_sub_of_le h]
-    · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte, Program.run_ret, Program.inputs_id,
-        Nat.zero_add]
-      exact ih c m fit size (by omega)
-
-abbrev stream (n : Nat) := batch n Bit Bit
-
-def join (n : Nat) : Wiring ((stream n).sum (stream n)) (buffer n) :=
-  .ofFn (Sum.elim (fun i => .inr (.inl i)) (Sum.elim
-    (fun i => .inr (.inr (i,0))) (fun i => .inl (.inr (i,0)))))
-
-/-- First port set to true, followed by the message. Outputs are a
-missing-delimiter flag, a binary length and the left-aligned suffix. -/
-def parse (n : Nat) : Program BoolGate (stream n) ((Bit).sum (result n (n.log2 + 1))) :=
-  .let (header n) (.id _) <|
-    .let (locate n (n.log2 + 1)) (join n) <|
-      .ret (.append (.ofFn fun i => .inl (.inr (.inl i))) (.right _ (.id _)))
-
-def wires (m : Message) : (stream m.length).Pos → Bool :=
-  Sum.elim (fun _ => true) fun (i,_) => m.get i
-
-private theorem mask_bit (m : Message) (live : Bool) (i : Nat) :
-    let bits := (marks live m).2
-    bits[i]?.getD false = decide (i < bits.count true) := by
-  induction m generalizing live i with
-  | nil => simp [marks, scanFrom]
-  | cons b m ih =>
-    dsimp only
-    rw [marks_cons]
-    cases i with
-    | zero =>
-      cases e : live && b <;> simp [(closed m).2]
-    | succ i =>
-      cases e : live && b
-      · simpa [(closed m).2] using ih false i
-      · simpa using ih true i
-
-private theorem join_eq (m : Message) (ok : (marks true m).1 = false) :
-    Program.feed (join m.length)
-      (Sum.elim (wires m) ((header m.length).run @BoolGate.eval id (wires m))) =
-      input m.length ((marks true m).2.count true) m := by
-  funext i
-  unfold Program.feed join
-  erw [Function.comp_apply, Wiring.get_ofFn]
-  match i with
-  | .inl i =>
-    have hi : i = (0 : Fin 1) := Subsingleton.elim _ _
-    subst i
-    exact ok
-  | .inr (.inl i) =>
-    have b := mask_bit m true i.val
-    dsimp only [marks, scanFrom] at b
-    rw [List.getElem?_ofFn, dite_eq_left i.isLt] at b
-    exact b
-  | .inr (.inr i) =>
-    simp [input, wires, padded, i.isLt]
-    rfl
-
-private theorem take_padded (m : Message) (fit : m.length ≤ n) :
-    (List.ofFn (padded n m)).take m.length = m := by
-  apply List.ext_getElem
-  · simp [Nat.min_eq_left fit]
-  · intro i h j
-    simp [padded, j]
-
-def read (m : Message) : Option (Nat × Message) :=
-  let out := (parse m.length).run @BoolGate.eval id (wires m)
-  if out (.inl 0) then none else
-    let (c, data) := unpack m.length (m.length.log2 + 1) (out ∘ Sum.inr)
-    some (c, (List.ofFn data).take (m.length - (c + 1)))
-
-theorem read_eq (m : Message) :
-    read m = if (marks true m).1 then none else
-      let c := (marks true m).2.count true
-      some (c, m.drop (c + 1)) := by
-  unfold read parse
-  erw [Program.run_let, Program.inputs_id, Program.run_let, Program.run_ret, Program.inputs_pair,
-    Program.inputs_right, Program.inputs_id]
-  let h := (header m.length).run @BoolGate.eval id (wires m)
-  let x := Program.feed (join m.length) (Sum.elim (wires m) h)
-  let y := (locate m.length (m.length.log2 + 1)).run @BoolGate.eval id x
-  have head : Program.feed (Wiring.ofFn (I := ((stream m.length).sum (stream m.length)).sum
-      (result m.length (m.length.log2 + 1))) (O := Bit) fun i => .inl (.inr (.inl i)))
-      (Sum.elim (Sum.elim (wires m) h) y) 0 = (marks true m).1 := by
-    unfold Program.feed
-    erw [Function.comp_apply, Wiring.get_ofFn]
-    rfl
-  dsimp only
-  erw [Sum.elim_inl, head]
-  cases ok : (marks true m).1 with
-  | true => rfl
-  | false =>
-    have fit : (marks true m).2.count true ≤ m.length := by
-      have len : (marks true m).2.length = m.length := by simp [marks, scanFrom]
-      exact Nat.le_trans (List.count_le_length ..) (Nat.le_of_eq len)
-    have run := locate_eq (m.length.log2 + 1) _ m fit (Nat.le_refl _)
-      (Nat.lt_of_le_of_lt fit Nat.lt_log2_self)
-    have eq : x = _ := join_eq m ok
-    rw [← eq] at run
-    erw [run]
-    have trim := take_padded (m.drop ((marks true m).2.count true + 1))
-      (n := m.length) (by simp)
-    rw [List.length_drop] at trim
-    simp only [trim]
-
-theorem read_nil : read [] = none := by rfl
-
-theorem read_stop (m : Message) : read (false :: m) = some (0, m) := by
-  simp [read_eq, marks_cons, (closed m).1, (closed m).2]
-
-theorem read_more (m : Message) :
-    read (true :: m) = (read m).map fun (n, rest) => (n + 1, rest) := by
-  simp only [read_eq, marks_cons, Bool.true_and, List.count_cons_self, List.drop_succ_cons]
-  split <;> rfl
 
 /-! For field reads the mask marks the delivered bits. The same shift
 advances both data and mask, so padding can never extend the message. -/
@@ -321,11 +119,13 @@ theorem field_eq (w : Nat) (m : Message) (fit : m.length ≤ n) :
     · simp [h, Nat.not_lt.mpr h]
     · simp [h, Nat.lt_succ_of_le (Nat.le_of_not_gt h)]
 
+def contents (n : Nat) (x : (buffer n).Pos → Bool) : Message :=
+  (List.finRange n).filterMap fun i => if x (flag i) then some (x (raw i)) else none
+
 def unpackField (w : Nat) (out : (fieldOutput n w).Pos → Bool) : Option (Message × Message) :=
   if out (.inl 0) then none else
     let rest := out ∘ Sum.inr ∘ Sum.inr
-    some (List.ofFn (out ∘ Sum.inr ∘ Sum.inl),
-      (List.finRange n).filterMap fun i => if rest (flag i) then some (rest (raw i)) else none)
+    some (List.ofFn (out ∘ Sum.inr ∘ Sum.inl), contents n rest)
 
 private theorem unpad (m : Message) (fit : m.length ≤ n) :
     ((List.finRange n).filterMap fun i =>
@@ -360,12 +160,254 @@ theorem unpackField_eq (w : Nat) (m : Message) (fit : m.length ≤ n) :
       · intro i hi _
         simp at hi
         simp [padded, Nat.lt_of_lt_of_le hi h]
-    simp only [unpackField, Sum.elim_inl, decide_eq_true_eq, Nat.not_lt.mpr h, ↓reduceIte, h]
+    simp only [unpackField, contents, Sum.elim_inl, decide_eq_true_eq, Nat.not_lt.mpr h, ↓reduceIte, h]
     erw [e, unpad (n := n) (m.drop w) (by simp; omega)]
   · simp [unpackField, h, Nat.lt_of_not_ge h]
 
 theorem splitField_eq (w : Nat) (m : Message) :
     splitField w m = if w ≤ m.length then some (m.take w, m.drop w) else none :=
   unpackField_eq w m (Nat.le_refl _)
+
+abbrev stream (n : Nat) := batch n Bit Bit
+
+def ones (m : Message) : Nat := (m.takeWhile id).length
+
+theorem ones_le (m : Message) : ones m ≤ m.length := (List.takeWhile_prefix id).length_le
+
+private theorem step_eq (live b : Bool) :
+    step.run @BoolGate.eval id (Sum.elim (fun _ => live) fun _ => b) = fun _ => live && b := by
+  funext i
+  cases i <;> simp only [step, Program.run_let, Program.run_ret, Program.inputs_pair,
+    Program.inputs_left, Program.inputs_right, Program.inputs_id] <;>
+    simp [Program.binary, Program.run_seq, Program.run_ret, Program.feed, Program.run_prim, BoolGate.eval]
+
+def scanBits (n : Nat) (live : Bool) (m : Message) : (stream n).Pos → Bool :=
+  Sum.elim (fun _ => live) fun (i,_) => padded n m i
+
+theorem header_eq (n : Nat) (live : Bool) (m : Message) (i : Fin n) :
+    (header n).run @BoolGate.eval id (scanBits n live m) (.inr (i,0)) =
+      (live && decide (i.val < ones m)) := by
+  induction n generalizing live m with
+  | zero => exact Fin.elim0 i
+  | succ n ih =>
+    let b := m[0]?.getD false
+    let first := step.run @BoolGate.eval id (Sum.elim (fun _ => live) fun _ => b)
+    have tail : (fun j : Fin n => padded (n+1) m j.succ) = padded n m.tail := by
+      funext j
+      cases m <;> simp [padded]
+    have eq : (fun j : Fin 1 => first (.inl j)) = fun _ => live && b := by
+      unfold first
+      rw [step_eq]
+    cases i using Fin.cases with
+    | zero =>
+      change first (.inr 0) = _
+      unfold first
+      rw [step_eq]
+      cases m with
+      | nil => simp [b, ones]
+      | cons a m => cases a <;> simp [b, ones]
+    | succ i =>
+      change (header n).run @BoolGate.eval id
+        (Sum.elim (fun j => first (.inl j)) fun (j,_) => padded (n+1) m j.succ) (.inr (i,0)) = _
+      rw [eq]
+      have inputEq : (fun p : Fin n × Fin 1 => padded (n+1) m p.1.succ) =
+          fun p => padded n m.tail p.1 := by funext p; exact congrFun tail _
+      erw [inputEq, ih (live && b) m.tail i]
+      cases m with
+      | nil => simp [b, ones]
+      | cons a m => cases a <;> simp [b, ones] <;> rfl
+
+/-! A prefix of c ones has bit 2^k - 1 set exactly when c ≥ 2^k.
+Read that digit and, if set, skip 2^k positions in both the mask and
+the message. The remaining count fits in k bits. -/
+
+/-- Search moves the prefix mask and the delivery mask in lockstep.
+The second buffer always carries the remaining message. -/
+abbrev search (n : Nat) := (buffer n).sum (buffer n)
+
+def advance (n d : Nat) : Wiring (search n) (search n) :=
+  ((shift n d).left _).append ((shift n d).right _)
+
+def start (n c : Nat) (m : Message) : (search n).Pos → Bool :=
+  Sum.elim (input n c m) (input n m.length m)
+
+theorem advance_eq (c d : Nat) (m : Message) (fit : c ≤ n) (size : m.length ≤ n) :
+    Program.feed (advance n d) (start n c m) = start n (c-d) (m.drop d) := by
+  unfold advance start
+  rw [Program.inputs_pair, Program.inputs_left, Program.inputs_right]
+  simp only [Sum.elim_inl, Sum.elim_inr, shift_eq c d m fit size, shift_eq _ d m size size,
+    List.length_drop]
+
+def probe (n k : Nat) : (search n).Pos := .inl (source flag (2 ^ k - 1))
+
+def result (O : Shape) : Nat → Shape
+  | 0 => O
+  | k+1 => (Bit).sum (result O k)
+
+variable {O : Shape}
+
+def locate (p : Program BoolGate (buffer n) O) : (k : Nat) → Program BoolGate (search n) (result O k)
+  | 0 => .ret (.right _ (.id _)) ≫ p
+  | k+1 =>
+    let move := Program.branch (probe n k) (.ret (advance n (2 ^ k))) (.ret (.id _))
+    .let (move ≫ locate p k) (.id _) (.ret (.append
+      (.ofFn fun _ => .inl (probe n k)) (.right _ (.id _))))
+
+def unpack (O : Shape) : (k : Nat) → ((result O k).Pos → Bool) →
+    Nat × (O.Pos → Bool)
+  | 0, out => (0,out)
+  | k+1, out =>
+    let (count, data) := unpack O k (out ∘ Sum.inr)
+    ((if out (.inl 0) then 2 ^ k else 0) + count, data)
+
+theorem locate_eq (p : Program BoolGate (buffer n) O) (k c : Nat) (m : Message) (fit : c ≤ n) (size : m.length ≤ n)
+    (bound : c < 2 ^ k) :
+    unpack O k ((locate p k).run @BoolGate.eval id (start n c m)) =
+      (c, p.run @BoolGate.eval id (input n (m.drop c).length (m.drop c))) := by
+  induction k generalizing c m with
+  | zero =>
+    have : c = 0 := by simp at bound; exact bound
+    subst c
+    erw [locate, Program.run_seq, Program.run_ret, Program.inputs_right, Program.inputs_id]
+    rfl
+  | succ k ih =>
+    rw [Nat.pow_succ] at bound
+    have test : start n c m (probe n k) = decide (2 ^ k ≤ c) := by
+      unfold probe start
+      rw [Sum.elim_inl]
+      rw [flag_eq _ _ fit]
+      have := Nat.two_pow_pos k
+      simp [show 2 ^ k - 1 < c ↔ 2 ^ k ≤ c by omega]
+    rw [locate, Program.run_let, Program.inputs_id]
+    erw [Program.run_ret, Program.inputs_pair,
+      Program.inputs_right, Program.inputs_id]
+    rw [Program.run_seq, Program.run_branch]
+    simp only [unpack, Program.feed, Function.comp_def, Wiring.get_ofFn,
+      Sum.elim_inl, Sum.elim_inr, test, id_eq]
+    by_cases h : 2 ^ k ≤ c
+    · simp only [h, decide_true, ↓reduceIte, Program.run_ret, advance_eq c _ m fit size]
+      erw [ih (c - 2 ^ k) (m.drop (2 ^ k)) (by omega) (by simp; omega) (by omega)]
+      simp only [List.drop_drop]
+      rw [Nat.add_sub_of_le h]
+    · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte, Program.run_ret, Program.inputs_id,
+        Nat.zero_add]
+      exact ih c m fit size (by omega)
+
+def prepare (n : Nat) : Program BoolGate (buffer n) (stream n) :=
+  .let (.prim (.const true)) (.ofFn Fin.elim0)
+    (.ret (.ofFn (Sum.elim Sum.inr fun p => .inl (raw p.1))))
+
+def join (n : Nat) : Wiring ((buffer n).sum (stream n)) (search n) :=
+  .append (.ofFn (Sum.elim (fun i => .inl (.inl i)) (Sum.elim
+    (fun i => .inr (.inr (i,0))) (fun i => .inl (raw i))))) (.left _ (.id _))
+
+/-- Stop before the delimiter. Use `withLength` to require and consume it. -/
+def afterOnes (p : Program BoolGate (buffer n) O) : Program BoolGate (buffer n) (result O (n.log2+1)) :=
+  .let (prepare n ≫ header n) (.id _) (.ret (join n) ≫ locate p (n.log2+1))
+
+theorem prepare_eq (m : Message) :
+    (prepare n).run @BoolGate.eval id (input n m.length m) = scanBits n true m := by
+  erw [prepare, Program.run_let, Program.run_ret, Program.run_prim]
+  funext i
+  unfold Program.feed
+  erw [Function.comp_apply, Wiring.get_ofFn]
+  cases i <;> rfl
+
+theorem join_eq (m : Message) :
+    Program.feed (join n) (Sum.elim (input n m.length m)
+      ((header n).run @BoolGate.eval id (scanBits n true m))) = start n (ones m) m := by
+  erw [join, Program.inputs_pair, Program.inputs_left, Program.inputs_id]
+  unfold start
+  refine congrArg (fun f => Sum.elim f (input n m.length m)) ?_
+  funext i
+  unfold Program.feed
+  erw [Function.comp_apply, Wiring.get_ofFn]
+  match i with
+  | .inl _ => rfl
+  | .inr (.inr _) => rfl
+  | .inr (.inl i) => exact header_eq n true m i |>.trans (Bool.true_and _)
+
+theorem afterOnes_eq (p : Program BoolGate (buffer n) O) (m : Message) (size : m.length ≤ n) :
+    unpack O (n.log2 + 1) ((afterOnes p).run @BoolGate.eval id (input n m.length m)) =
+      (ones m, p.run @BoolGate.eval id
+        (input n (m.drop (ones m)).length (m.drop (ones m)))) := by
+  rw [afterOnes, Program.run_let, Program.inputs_id, Program.run_seq (prepare n) (header n), prepare_eq,
+    Program.run_seq, Program.run_ret, join_eq]
+  have fit := Nat.le_trans (ones_le m) size
+  exact locate_eq p _ _ m fit size (Nat.lt_of_le_of_lt fit Nat.lt_log2_self)
+
+/-- Consume the delimiter as a delivered bit. Its position follows the
+maximal run of ones, so the only possible delivered value is zero. -/
+def delimiter (p : Program BoolGate (buffer n) O) :
+    Program BoolGate (buffer n) ((Bit).sum O) :=
+  .let (field n 1) (.id _) <|
+    .let p (.right _ (.right _ (.right _ (.id _)))) <|
+      .ret (.append (.ofFn fun i => .inl (.inr (.inl i))) (.right _ (.id _)))
+
+theorem delimiter_eq (p : Program BoolGate (buffer n) O) (m : Message) (fit : m.length ≤ n) :
+    (delimiter p).run @BoolGate.eval id (input n m.length m) =
+      Sum.elim (fun _ => decide (m.length < 1))
+        (p.run @BoolGate.eval id (input n (m.drop 1).length (m.drop 1))) := by
+  rw [delimiter, Program.run_let, Program.inputs_id, field_eq _ _ fit, Program.run_let]
+  erw [Program.run_ret, Program.inputs_pair]
+  simp only [Program.inputs_right, Program.inputs_id, Sum.elim_inr]
+  funext i
+  cases i with
+  | inl i =>
+    unfold Program.feed
+    erw [Sum.elim_inl, Function.comp_apply, Wiring.get_ofFn]
+    rfl
+  | inr i => rfl
+
+/-- A unary length followed by any reader on the same buffer. -/
+def withLength (p : Program BoolGate (buffer n) O) := afterOnes (delimiter p)
+
+def decode (n : Nat) (O : Shape) (out : (result ((Bit).sum O) (n.log2+1)).Pos → Bool) :
+    Option (Nat × (O.Pos → Bool)) :=
+  let (c, y) := unpack ((Bit).sum O) (n.log2+1) out
+  if y (.inl 0) then none else some (c, y ∘ Sum.inr)
+
+theorem withLength_eq (p : Program BoolGate (buffer n) O) (m : Message) (fit : m.length ≤ n) :
+    decode n O ((withLength p).run @BoolGate.eval id (input n m.length m)) =
+      if ones m < m.length then
+        let rest := m.drop (ones m + 1)
+        some (ones m, p.run @BoolGate.eval id (input n rest.length rest))
+      else none := by
+  unfold withLength decode
+  rw [afterOnes_eq _ _ fit, delimiter_eq _ _ (by simp; omega)]
+  simp only [List.length_drop, List.drop_drop, Sum.elim_inl, decide_eq_true_eq]
+  split <;> split <;> first | rfl | omega
+
+def read (m : Message) : Option (Nat × Message) :=
+  let p := withLength (n := m.length) (.ret (.id _))
+  (decode m.length (buffer m.length) (p.run @BoolGate.eval id (input m.length m.length m))).map
+    fun (c, rest) => (c, contents m.length rest)
+
+theorem read_eq (m : Message) :
+    read m = if ones m < m.length then some (ones m, m.drop (ones m + 1)) else none := by
+  unfold read
+  dsimp only
+  rw [withLength_eq _ _ (Nat.le_refl _)]
+  split
+  · simp only [Option.map_some, Program.run_ret, Program.inputs_id, contents]
+    rw [unpad _ (by simp)]
+  · rfl
+
+theorem read_nil : read [] = none := by simp [read_eq]
+
+theorem read_stop (m : Message) : read (false :: m) = some (0, m) := by
+  simp [read_eq, ones]
+
+theorem read_more (m : Message) :
+    read (true :: m) = (read m).map fun (n, rest) => (n + 1, rest) := by
+  by_cases h : (m.takeWhile id).length < m.length <;> simp [read_eq, ones, h]
+
+/-- The continuation sees exactly the suffix of the ordinary list reader.
+If the delimiter was absent the result is discarded. -/
+theorem withLength_read (p : Program BoolGate (buffer n) O) (m : Message) (fit : m.length ≤ n) :
+    decode n O ((withLength p).run @BoolGate.eval id (input n m.length m)) =
+      (read m).map fun (c, rest) => (c, p.run @BoolGate.eval id (input n rest.length rest)) := by
+  rw [withLength_eq p m fit, read_eq]
+  split <;> rfl
 
 end Constructions.FlockTyped.Frame

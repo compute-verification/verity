@@ -159,29 +159,42 @@ reply. [Agreement](../../../security/Proofs/Constructions/FlockTyped/PathProgram
 holds for every input, including malformed ones.
 
 Every list, including each row, salt and authentication path, uses the same
-[prefix circuit](Frame.lean). It takes a set bit and the remaining message.
-A scan computes successive prefix ANDs. A final set bit signals a missing
-delimiter. Otherwise the scan marks exactly the leading ones.
+[prefix circuit](Frame.lean). Its input is a buffer with a zero wire, a mask
+marking delivered positions, and the data. The verifier derives the initial
+mask from the message length. Padding is zero. A scan of the data computes
+prefix ANDs, marking exactly the leading ones.
 
 The circuit reads the count from high bit to low bit. When the mask
 has a one at position $2^k-1$, at least $2^k$ leading ones remain.
 It emits a one and shifts both mask and message by $2^k$. Otherwise it
-emits a zero and keeps both in place. One final shift skips the delimiter.
+emits a zero and keeps both in place. The delivery mask moves with the
+message. A one-bit field read consumes the delimiter. For example, when
+the message is `11` and the buffer is `1100`, the first zero is padding.
+The field read fails because its position was never delivered.
 
 For example, input `11001` gives mask `11000`. The circuit returns a clear
 failure flag, count `010` and suffix `01000`. Only the first two suffix bits
 are data. The other three are padding. The branch choices reveal the count,
 which the verifier can already read from the delivered message.
 
-`Frame.locate_eq` proves the binary count and shifted suffix together.
-[The reader](Turns.lean) interprets the count and trims the padded suffix.
-`Format.frame_read` proves equality with the reference reader on every
-input. The native implementation stops at the first zero by
-`Format.readLength_eq`, avoiding a scan of later fields.
+`Frame.withLength p` runs the next circuit `p` on the remaining buffer.
+`Frame.withLength_read` proves the decoded result equals reading the count
+and running `p` on the exact suffix. Missing delimiters invalidate the
+result even though the circuit can still evaluate `p`. This is a statement
+about outputs. It does not equate traces or timing. For example,
 
-For each fixed-width field, including single bits, the verifier supplies
-a zero wire, a mask marking the delivered positions and the data. The
-mask comes from the message length. The prover cannot set it separately.
+```lean
+Frame.withLength (Frame.withLength (Frame.field n w))
+```
+
+reads two successive lengths and a field of width `w` in one program.
+[The channel tests](../../evidence/Constructions/FlockTyped/Channel.lean)
+serialize, execute and unroll that composition. In the generic list reader,
+the continuation returns the buffer to Lean, which iterates over the
+indicated elements. `Format.frame_read` proves equality with the reference
+reader on every input. The native implementation stops at the first zero
+by `Format.readLength_eq`, avoiding a scan of later fields.
+
 `Frame.field` checks the last required position and advances the mask and
 data together. Width zero always succeeds without consuming anything.
 The output buffer can feed the next read directly. For example, a 127-bit
