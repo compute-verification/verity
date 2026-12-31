@@ -3,6 +3,7 @@ module
 public import Proofs.Constructions.FlockTyped.PrefixRead
 public import Proofs.Constructions.FlockTyped.Network
 public import Proofs.Constructions.FlockTyped.PhaseLaw
+public import Mathlib.Data.List.Forall2
 
 /-! Recover replies from one stream of bits. The phase already specifies
 the readers, including the length prefixes of lists. -/

@@ -2,6 +2,7 @@ module
 
 public import Proofs.Constructions.FlockTyped.HonestRun
 public import Proofs.Constructions.FlockTyped.CausalTurns
+public import Mathlib.Data.List.Basic
 
 /-! A prover that stops: the messages before the first move at which a stop holds (`sentBefore`) are fixed by the draws
 before each of them where the stop at each move reads only the draws by then (`sentBefore_agrees`). -/
@@ -38,7 +39,7 @@ theorem lt_sentBefore_iff : ∀ (ts : List Move) (stop : Nat → Bool) (k : Nat)
       | send =>
         simp only [Move.isDraw, Bool.false_eq_true, ite_false, sendCount_send]
         cases k with
-        | zero => simp
+        | zero => simp; omega
         | succ k =>
           rw [show (k + 1 < 1 + sentBefore ts fun i => stop (i + 1)) ↔ k < sentBefore ts fun i => stop (i + 1) by
             omega, ih]

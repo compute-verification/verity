@@ -1,7 +1,6 @@
 module
 
 public import constructions.FlockTyped.Conversation
-public import Mathlib
 
 /-! The formats read back what they write, in front of anything (`Reads`), and the widths of what they write. -/
 

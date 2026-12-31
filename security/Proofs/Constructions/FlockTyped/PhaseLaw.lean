@@ -3,6 +3,8 @@ module
 public import Proofs.Constructions.FlockTyped.FormatLaw
 public import Proofs.Constructions.FlockTyped.PhaseLists
 public import Proofs.Constructions.FlockTyped.TurnsLaw
+public import Mathlib.Data.Fin.Tuple.Basic
+public import Mathlib.Data.List.OfFn
 
 /-! **A phase's laws**, each proved once for every phase, by the ways a phase is made: as many messages and draws as its
 turns say; the draws of two coins mix; and the readers read back what is written, where the formats do (`Phase.Backs`).
