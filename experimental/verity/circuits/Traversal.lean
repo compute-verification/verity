@@ -13,7 +13,6 @@ namespace Visit
 open Verity
 open Verity.Program (Node Binding Code recordAnnotations)
 open Verity.Dataflow (iterateM)
-private abbrev Graph (Op : Nat → Type) (Tag : Type) := Dataflow.Program (Instruction Op GatesOnly) Tag
 variable {Op : Nat → Type} {Tag I O : Type}
   {V : Type} {m : Type → Type} [Monad m]
   (eval : ∀ {X Y}, Instruction (Node Op) Binding X Y → (X → V) → m (Y → V))
@@ -28,7 +27,7 @@ private def wrap (tag : Option Nat) (ins : Family I) (outs : Family O)
   return y
 
 private def go (tag : Tag → Nat) (path : List Nat) (slot : Option Nat) :
-    {I O : Type} → (p : Graph Op Tag I O) → p.Orders → (I → V) → m (O → V)
+    {I O : Type} → (p : Dataflow.Program (Instruction Op GatesOnly) Tag I O) → p.Orders → (I → V) → m (O → V)
   | _, _, .prim (.action op), _, x => eval (.action (.gate op)) x
   | _, _, .prim (.compute f), _, _ => nomatch f
   | _, _, .ret w, _, x => pure (x ∘ w)
@@ -66,7 +65,7 @@ private theorem run_scan {S X Y : Type} {n : Nat} (p : Code Op (S ⊕ X) (S ⊕ 
   rfl
 
 private theorem correct (tag : Tag → Nat) (path : List Nat) (slot : Option Nat)
-    (p : Graph Op Tag I O) (d : p.Orders) :
+    (p : Dataflow.Program (Instruction Op GatesOnly) Tag I O) (d : p.Orders) :
     go eval choose tag path slot p d =
       run eval choose (recordAnnotations.go tag path slot p d) := by
   induction p generalizing path slot with

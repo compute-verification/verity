@@ -85,7 +85,7 @@
   },
   "verity.Named": {
    "why": "The scoped program macro elaborates named bundles into ordinary Program terms. Lean checks all generated wiring.",
-   "digest": "dd9af444027205a0de69648cfa89b3999b5bf7db97fb23e5dc5b0bc7557107c7"
+   "digest": "fe38e7f491ac92f5bdfe359c889c7b3660c36a84a4f522e8a08bd028611e59ac"
   },
   "evidence.Constructions.Flock.Addition": {
    "why": "The executable check projects and lowers two F128 additions and compares the result and interrupted delivery prefix.",
@@ -93,7 +93,11 @@
   },
   "verity.Program": {
    "why": "The deriveOrders tactic builds order witnesses for closed programs with unit, product and typeclass instances. Lean checks the result.",
-   "digest": "ca6ebce14f45ad7239249d299558c3bcc69c5aebce63966289206e7e4474805a"
+   "digest": "8791cc3275251999df34b742b9ee984d4c2f78a10d745795d35497baf7eec1b3"
+  },
+  "verity.circuits.Structured": {
+   "why": "The scoped program macro uses the named bundle parser with Wiring selection, pairing, let and return. Lean checks the resulting circuit terms.",
+   "digest": "eb93182d73f8a9e33fc643ca54394cfbedfe20b9aef36b8bd58312c51fd45f0f"
   }
  },
  "guarantees": {},
