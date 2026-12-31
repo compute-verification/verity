@@ -56,12 +56,15 @@ def Front.table (f : Front E) : Nat → E := fun i => (f.word i).c0
 
 /-- **The lane rounds** at the coins: each folds the front, the last splitting it when asked, and the message of what
     it leaves is sent after it. -/
-def Front.rounds (split : Bool) : Front E → List (Wide E) → Front E × List (Said E)
-  | f, [] => (f, [])
-  | f, r :: rs =>
-    let g := (if split && rs.isEmpty then (f.halve r).tabled.split else f.halve r).tabled
-    let (h, ms) := Front.rounds split g rs
-    (h, g.message :: ms)
+def Front.rounds (split : Bool) (f : Front E) (challenges : List (Wide E))
+    (halve : Wide E → Front E → Front E := Front.halve)
+    (reply : Front E → Said E := Front.message) : Front E × List (Said E) :=
+  match challenges with
+  | [] => (f, [])
+  | r :: rs =>
+    let g := (if split && rs.isEmpty then (halve r f).tabled.split else halve r f).tabled
+    let (h, ms) := Front.rounds split g rs halve reply
+    (h, reply g :: ms)
 
 omit [Inv E] in
 theorem Front.rounds_cons (split : Bool) (f : Front E) (r : Wide E) (rs : List (Wide E)) : f.rounds split (r :: rs) =
@@ -207,24 +210,28 @@ variable (pack : Word → E) (unpack : E → Word)
 
 /-- **A level below the last**: its lane rounds and split, the next table's commitment, its two samples, and this level's
     queries, each batched with its message. -/
-def foldLevel (sch : List Level) (l : Nat) (tape : List Bool) (cm : Committed Digest) (f : Front E) (c : FoldCoins E) :
+def foldLevel (sch : List Level) (l : Nat) (tape : List Bool) (cm : Committed Digest) (f : Front E) (c : FoldCoins E)
+    (halve : Wide E → Front E → Front E := Front.halve)
+    (reply : Front E → Said E := Front.message) :
     (Front E × Committed Digest) × (Fold Digest E × Queried Digest) :=
   let lv := sch.getD l noLevel
-  let (f, ms) := f.rounds true c.rounds
+  let (f, ms) := f.rounds true c.rounds halve reply
   let (cm', cap) := commitLevel ω node leaf unpack (sch.getD (l + 1) noLevel) f.table (saltsAt saltBits sch tape (l + 1))
   let (f, ys) := c.samples.foldl (fun (f, ys) (z, β) =>
     let (more, y) := sample f.table z
-    ((f.join more β).tabled, ys ++ [(y, ({ f with weight := more } : Front E).message)])) (f, [])
+    ((f.join more β).tabled, ys ++ [(y, reply { f with weight := more })])) (f, [])
   let (more, o) := ask ω low lv cm c.query
-  (((f.join more c.query.batch).tabled, cm'), (⟨ms, cap, ys, ({ f with weight := more } : Front E).message⟩, o))
+  (((f.join more c.query.batch).tabled, cm'), (⟨ms, cap, ys, reply { f with weight := more }⟩, o))
 
 /-- **The levels below the last**, at the schedule `sch`, from level 0's front `f` and commitment `cm`: each level's
     rounds and split, the next commitment, samples and queries. It leaves the front, the last level's commitment, and
     the levels' messages and answers. -/
-def levelsFrom (sch : List Level) (tape : List Bool) (f : Front E) (cm : Committed Digest) (folds : List (FoldCoins E)) :
+def levelsFrom (sch : List Level) (tape : List Bool) (f : Front E) (cm : Committed Digest) (folds : List (FoldCoins E))
+    (halve : Wide E → Front E → Front E := Front.halve)
+    (reply : Front E → Said E := Front.message) :
     Front E × Committed Digest × List (Fold Digest E) × Openings Digest :=
   ((List.range (sch.length - 1)).zip folds).foldl (fun (f, cm, folds, os) (l, fc) =>
-    let ((f, cm), (fd, o)) := foldLevel ω node leaf low saltBits unpack sch l tape cm f fc
+    let ((f, cm), (fd, o)) := foldLevel ω node leaf low saltBits unpack sch l tape cm f fc halve reply
     (f, cm, folds ++ [fd], os ++ [o])) (f, cm, [], [])
 
 /-- The table the opening commits: entry y is bits 128y to 128y + 127 of the table, packed. -/
@@ -256,16 +263,20 @@ def prepareOpening (S : Constraints) (w : Witness S) (sch : List Level := schedu
     value and its front. -/
 def openingLevels (S : Constraints) (w : Witness S) (b : Batched E E S) (c : OpeningCoins E)
     (sch : List Level := schedule S.m)
-    (state : Memo E × Committed Digest := (prepareOpening ω node leaf saltBits pack unpack S w sch).1) :
+    (state : Memo E × Committed Digest := (prepareOpening ω node leaf saltBits pack unpack S w sch).1)
+    (halve : Wide E → Front E → Front E := Front.halve)
+    (reply : Front E → Said E := Front.message) :
     Front E × Committed Digest × List (Fold Digest E) × Openings Digest × E × Front E :=
   let (f₀, value) := firstFront S state.1.fn b c
-  let (f, cm, folds, os) := levelsFrom ω node leaf low saltBits unpack sch w.tape f₀ state.2 c.folds
+  let (f, cm, folds, os) := levelsFrom ω node leaf low saltBits unpack sch w.tape f₀ state.2 c.folds halve reply
   (f, cm, folds, os, value, f₀)
 
 /-- **The last level**: its lane rounds, its word, which is sent, and its queries' answers. -/
-def lastLevel (sch : List Level) (f : Front E) (cm : Committed Digest) (c : OpeningCoins E) :
+def lastLevel (sch : List Level) (f : Front E) (cm : Committed Digest) (c : OpeningCoins E)
+    (halve : Wide E → Front E → Front E := Front.halve)
+    (reply : Front E → Said E := Front.message) :
     List (Said E) × List E × Queried Digest :=
-  let (f, last) := f.rounds false c.rounds
+  let (f, last) := f.rounds false c.rounds halve reply
   let (_, o) := ask ω low (sch.getD (sch.length - 1) noLevel) cm c.query
   (last, (List.range (2 * f.size)).map (splitOf f.word), o)
 
@@ -273,11 +284,13 @@ def lastLevel (sch : List Level) (f : Front E) (cm : Committed Digest) (c : Open
     sent after every coin. -/
 def opening (S : Constraints) (w : Witness S) (b : Batched E E S) (c : OpeningCoins E)
     (sch : List Level := schedule S.m)
-    (state : Memo E × Committed Digest := (prepareOpening ω node leaf saltBits pack unpack S w sch).1) :
+    (state : Memo E × Committed Digest := (prepareOpening ω node leaf saltBits pack unpack S w sch).1)
+    (halve : Wide E → Front E → Front E := Front.halve)
+    (reply : Front E → Said E := Front.message) :
     Openings Digest × OpeningResponse Digest E :=
-  let (f, cm, folds, os, value, f₀) := openingLevels ω node leaf low saltBits pack unpack S w b c sch state
-  let (last, word, o) := lastLevel ω low sch f cm c
-  (os ++ [o], ⟨value, f₀.message, folds, last, word⟩)
+  let (f, cm, folds, os, value, f₀) := openingLevels ω node leaf low saltBits pack unpack S w b c sch state halve reply
+  let (last, word, o) := lastLevel ω low sch f cm c halve reply
+  (os ++ [o], ⟨value, reply f₀, folds, last, word⟩)
 
 /-- **The commitment** of the table: level 0's cap. -/
 def commitment (S : Constraints) (w : Witness S) : List Digest :=

@@ -1,6 +1,7 @@
 module
 
 public import verity.circuits.Combinators
+public import verity.runtime.Circuit
 
 /-! Scalar arithmetic in a finite circuit. The gate codes fix the operations.
 The evaluator supplies the field. One port carries one field element. -/

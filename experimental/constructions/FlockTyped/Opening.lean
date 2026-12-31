@@ -223,8 +223,9 @@ def query (l : Nat) (lv : Level) (fold : List (Wide E)) (o : Queried Digest) (c 
 
 /-- **A level below the last**: its lane rounds, the next table's two samples, and its queries. -/
 def level (l : Nat) (lv : Level) (f : Fold Digest A) (c : FoldCoins E) (o : Queried Digest)
-    (s : Carried E A) : Carried E A × List Nat :=
-  let claim := lanes s.claim f.rounds c.rounds
+    (s : Carried E A)
+    (advance : Wide A × Said A → List (Said A) → List (Wide E) → Wide A × Said A := fun s ms rs => lanes s ms rs) : Carried E A × List Nat :=
+  let claim := advance s.claim f.rounds c.rounds
   let s := { s with claim := claim, levels := if l = 0 then s.levels else s.levels ++ [c.rounds] }
   let s := (f.samples.zip c.samples).foldl (fun s ((y, m), (z, β)) =>
     { s with claim := join s.claim ⟨y, Sent.zero E⟩ m β, samples := s.samples ++ [⟨z, β, some l⟩] }) s
@@ -240,15 +241,17 @@ def Fold.Sends (sch : List Level) (f : Fold Digest A) (l : Nat) : Bool := f.roun
     length a phase reads against the schedule: the folds, their samples and, from level 1 on, their round messages
     (`Fold.Sends`), the last level's messages and the word; level 0's round messages are its caller's to test. -/
 def checkFrom (sch : List Level) (S : Constraints) (cap : List Digest) (basis : BasisSums E)
-    (folds : List (Fold Digest A)) (last : List (Said A)) (word : List A) (c : OpeningCoins E) (o : Openings Digest) (start : Carried E A) :
+    (folds : List (Fold Digest A)) (last : List (Said A)) (word : List A) (c : OpeningCoins E) (o : Openings Digest) (start : Carried E A)
+    (advance : Wide A × Said A → List (Said A) → List (Wide E) → Wide A × Said A := fun s ms rs => lanes s ms rs)
+    (finish : Nat → (Nat → Wide E) → List A → Wide A → List (Equation A) := lastEquation) :
     List (Equation A) × Bool × List (Level × List Digest × List Nat) :=
   let n := S.m - 7
   let ext := lastCols S.m
   let R := sch.length - 1
   let (s, caps, pos) := ((List.range R).zip (folds.zip c.folds)).foldl (fun (s, caps, pos) (l, f, fc) =>
-    let (s, p) := level pack low l (sch.getD l noLevel) f fc (o.getD l ⟨[], [], []⟩) s
+    let (s, p) := level pack low l (sch.getD l noLevel) f fc (o.getD l ⟨[], [], []⟩) s advance
     (s, caps ++ [f.cap], pos ++ [p])) (start, [cap], [])
-  let s := { s with claim := lanes s.claim last c.rounds, levels := s.levels ++ [c.rounds] }
+  let s := { s with claim := advance s.claim last c.rounds, levels := s.levels ++ [c.rounds] }
   let (s, p) := query pack low R (sch.getD R noLevel) c.rounds (o.getD R ⟨[], [], []⟩) c.query none s
   let initial := (c.folds.headD ⟨[], [], ⟨[], [], 0⟩⟩).rounds
   let parts := residualParts ω n ext initial s.levels s.samples s.cons
@@ -256,7 +259,7 @@ def checkFrom (sch : List Level) (S : Constraints) (cap : List Digest) (basis : 
   let shapes := folds.length == R && c.folds.length == R && o.length == R + 1 && last.length == 4 &&
     word.length == 2 ^ (ext + 1) && folds.all (·.samples.length == 2) &&
     (folds.zipIdx.drop 1).all fun (f, l) => f.Sends sch l
-  (lastEquation ext weight word s.claim.1, shapes, sch.zip (caps.zip (pos ++ [p])))
+  (finish ext weight word s.claim.1, shapes, sch.zip (caps.zip (pos ++ [p])))
 
 /-- **The opening's check** of a claim given by its total and its basis's sums: level 0's start, then `checkFrom` at the
     schedule. Its equations are the last one's; its bit, that every list of the response whose length a phase reads
@@ -264,9 +267,11 @@ def checkFrom (sch : List Level) (S : Constraints) (cap : List Digest) (basis : 
     its level's lanes. -/
 def checkOpeningOn [DecidableEq Digest] (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat) (S : Constraints)
     (cap : List Digest) (total : A) (basis : BasisSums E) (r : OpeningResponse Digest A) (c : OpeningCoins E)
-    (o : Openings Digest) (sch : List Level := schedule S.m) : List (Equation A) × Bool :=
+    (o : Openings Digest) (sch : List Level := schedule S.m)
+    (advance : Wide A × Said A → List (Said A) → List (Wide E) → Wide A × Said A := fun s ms rs => lanes s ms rs)
+    (finish : Nat → (Nat → Wide E) → List A → Wide A → List (Equation A) := lastEquation) : List (Equation A) × Bool :=
   let (eqs, shapes, levels) := checkFrom ω pack low sch S cap basis r.folds r.last r.word c o
-    (begin total r.value r.first c.point c.batch)
+    (begin total r.value r.first c.point c.batch) advance finish
   (eqs, shapes && opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) levels o &&
     (r.folds.zipIdx.take 1).all fun (f, l) => f.Sends sch l)
 
