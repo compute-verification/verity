@@ -516,11 +516,15 @@ consumes its entire message. [PrefixRead](../../security/Proofs/Constructions/Fl
 proves that appending bits cannot change a successful read, for every
 reply format in both sessions. This includes encodings the honest prover
 never emits. The challenge widths still have to match the schedule.
-For a malformed or truncated reply, `Records.unreadable` applies when earlier messages parsed with their
-correct boundaries and the next reader fails on all the remaining bits the
-prover can supply without another challenge. A successful parse of a shorter
-value instead gives a different boundary. The theorems do not establish that
-a particular endpoint implements the schedule.
+
+[Records.session and Records.sessionStopped](../../security/Proofs/Constructions/FlockTyped/SessionDelivery.lean)
+give the two cases for a whole plain session. Only the challenge codec
+has to round-trip on every field element. For each complete reply the
+reader must consume the observed bits exactly, and encoding the delivered
+values must recover those bits. In the stopped case the next reader must
+fail on the delivered fragment followed by every value the prover can
+still send without a new challenge. A partial delivery alone is insufficient.
+Both cases require the actual execution log to follow the schedule.
 
 [`front_framed`](../../security/Proofs/Constructions/FlockTyped/FieldDelivery.lean)
 proves that the [field deliveries](FlockTyped/FieldMessages.lean) of zerocheck,

@@ -228,22 +228,13 @@ theorem conversation_knowledge_sound_bounded (points : List (LinkPoints E (const
       pinned packing ω node leaf saltBits low s points coins (seqs (sessions points coins) reruns) efficient e list)
     (numbers : Numbers e points.length coins.length (seqs (sessions points coins) reruns).length list) :
     let S := constraints s
-    let draws := seededDraws points coins (seqs (sessions points coins) reruns)
     KnowledgeSound (Statement := Unit) (Prover := Strategy) (fun _ a => Relation D eval commit s.toCircuitStatement a) id
       (fun σ c _ => ((c, respond σ c) : RunTranscript (E := E) (Digest := Digest) S))
       (fun _ t => t.2.any fun m => flock (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing)
         (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit)
         (constraints := constraints) s m t.1) efficient
-      (fun σ _ event => (hits draws event : ℝ) ≤
-        (2 : ℝ) ^ (-200 : ℤ) * (points.length * coins.length ^ 2 * (seqs (sessions points coins) reruns).length) +
-        reruns * (sessions points coins).length ^ (reruns - 1) *
-          (hits (Transfer.pairs (sessions points coins) (sessions points coins))
-            (fun w => (collide lagrange skip pinned packing ω node leaf saltBits low S false (w.1, respond σ w.1)
-              (w.2, respond σ w.2)).isSome) : ℝ) +
-        (2 : ℝ) ^ ((schedule S.m).getD 0 noLevel).d / (Real.exp 1 * reruns) * draws.length +
-        (seqs (sessions points coins) reruns).length *
-          unboundBound lagrange skip pinned packing ω node leaf saltBits low S (respond σ) beforeCap
-            (sessions points coins)) :=
+      (fun σ => withinBound lagrange skip pinned packing ω node leaf saltBits low S beforeCap
+        points coins reruns (respond σ)) :=
   knowledge_sound_bounded lagrange skip pinned packing ω node leaf saltBits low D eval commit constraints s respond
     beforeCap points coins reruns list efficient e
     (fun σ => pluralityWords lagrange skip pinned packing ω node leaf saltBits low (constraints s) (respond σ) beforeCap

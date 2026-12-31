@@ -167,6 +167,7 @@ public import Proofs.Constructions.FlockTyped.FrontProjection
 public import Proofs.Constructions.FlockTyped.SwitchDelivery
 public import Proofs.Constructions.FlockTyped.FrontDelivery
 public import Proofs.Constructions.FlockTyped.PhaseDelivery
+public import Proofs.Constructions.FlockTyped.SessionDelivery
 public import Proofs.Constructions.FlockTyped.OpeningPhaseLaw
 public import Proofs.Constructions.FlockTyped.MaskedDrawsBack
 public import Proofs.Constructions.FlockTyped.MaskedConversationLaw
