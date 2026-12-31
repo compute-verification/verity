@@ -33,10 +33,18 @@ def Frame.queries (w n : Nat) :=
   Frame.loop (Circuit.Program.seq (part 128) (Frame.next
     (Circuit.Program.seq (part 1) (Frame.next (part w)))))
 
+def Frame.skipQueries (w : Nat) :=
+  let part (bits : Nat) := Frame.skipList (Frame.skipBlock bits)
+  Frame.skipList fun m => (part 128 m).bind fun t => (part 1 t).bind (part w)
+
+theorem Frame.advances_queries (w n : Nat) :
+    Frame.Advances (Frame.queries w n) (Frame.skipQueries w) :=
+  ((Frame.advances_block n 128).loop.seq
+    ((Frame.advances_block n 1).loop.seq (Frame.advances_block n w).loop)).loop
+
 def Format.queries (c : Codec Digest) (w : Nat) : Format (List (Queried Digest)) :=
   Format.framed (.list (.queried (.paths c w))) (Frame.queries w)
-    (fun n => ((Frame.advances_block n 128).loop.seq
-      ((Frame.advances_block n 1).loop.seq (Frame.advances_block n w).loop)).loop)
+    (Frame.advances_queries w)
     (by
       apply Format.Tracks.list
       unfold Format.queried

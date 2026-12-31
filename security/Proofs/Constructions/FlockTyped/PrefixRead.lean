@@ -11,6 +11,40 @@ open Verity Rounds
 
 variable {X Y : Type}
 
+/-- The circuit decides whether all bits were consumed. Typed decoding
+can independently reject invalid encodings within the delivered fields. -/
+theorem framed_decode (f : Format X) {r : Message → Option Message}
+    (p : ∀ n, Circuit.Program Circuit.BoolGate (Frame.buffer n) (Frame.cursor n))
+    (hp : ∀ n, Frame.Advances (p n) r) (h : Tracks f r)
+    (m : Message) {n : Nat} (fit : m.length ≤ n) :
+    (framed f p hp h).codec.decode m =
+      if (Frame.complete (p n)).run @Circuit.BoolGate.eval id (Frame.delivered n m) 0
+      then (f.read m).map Prod.fst else none := by
+  rw [framed_eq, (hp n).complete m fit]
+  unfold codec
+  cases ok : f.read m with
+  | none => simp [ok]
+  | some pair =>
+    obtain ⟨x,t⟩ := pair
+    rw [h _ _ _ ok]
+    cases t <;> simp [ok]
+
+theorem queries_decode (c : Codec X) (w : Nat) (m : Message) {n : Nat} (fit : m.length ≤ n) :
+    (queries c w).codec.decode m =
+      if (Frame.complete (Frame.queries w n)).run @Circuit.BoolGate.eval id (Frame.delivered n m) 0
+      then ((list (queried (paths c w))).read m).map Prod.fst else none := by
+  unfold queries
+  exact framed_decode _ _ _ _ m fit
+
+theorem maskedReply_decode (coin : Codec X) (bits : Nat) (digest : Codec Y) (w : Nat)
+    (m : Message) {n : Nat} (fit : m.length ≤ n) :
+    (maskedReply coin bits digest w).codec.decode m =
+      if (Frame.complete (Frame.maskedReply bits w n)).run @Circuit.BoolGate.eval id (Frame.delivered n m) 0
+      then ((maskedOpenings (.number coin bits) (.queries digest w) (.paths digest w)).read m).map Prod.fst
+      else none := by
+  unfold maskedReply
+  exact framed_decode _ _ _ _ m fit
+
 def Stable (read : Message → Option (X × Message)) : Prop :=
   ∀ m x rest, read m = some (x,rest) → ∀ tail, read (m ++ tail) = some (x,rest ++ tail)
 
@@ -152,7 +186,7 @@ theorem sessionPhase_stable {E D : Type} (coin : Codec E) (bits : Nat) (digest :
 theorem maskedSessionPhase_stable {E D : Type} (coin : Codec E) (bits : Nat) (digest : Codec D)
     (width : Nat) (S : Constraints) : (maskedSessionPhase coin bits digest width S).Stable := by
   have q := stable_list (stable_queried (stable_list (stable_list (stable_fixed digest width))))
-  simp only [maskedSessionPhase,twicePhase,maskedRepetitionPhase,frontPhase_stable,hiddenOpeningPhase,
+  simp only [maskedSessionPhase,Format.maskedReply_eq,twicePhase,maskedRepetitionPhase,frontPhase_stable,hiddenOpeningPhase,
     innerPhase,lastPhase,lanesPhase,foldPhase,closePhase,samplePhase,Phase.rounds,Phase.Stable,
     stable_said,stable_wide,Format.queries_eq,Format.paths_eq,Format.fixedList,Format.fields_eq,Format.number,q,stable_maskedOpenings,stable_fixed,
     stable_pair,stable_list,and_true,true_and,and_self,implies_true]

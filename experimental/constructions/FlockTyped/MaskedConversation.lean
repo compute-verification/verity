@@ -33,6 +33,38 @@ def Format.maskedOpenings (n : Format E) (table : Format (List (Queried Digest))
     (fun p => ⟨p.1, ⟨p.2.1, p.2.2.1, p.2.2.2.1, p.2.2.2.2.1, p.2.2.2.2.2⟩⟩)
     fun o => (o.table, o.inner.τ, o.inner.salt, o.inner.columns, o.inner.salts, o.inner.paths)
 
+open scoped Circuit.Program in
+/-- The inner opening follows the table with no intervening message boundary.
+It contains τ, its salt, pairs of field elements, salts and paths. -/
+def Frame.maskedReply (bits width n : Nat) :=
+  let columns := Frame.block n (bits + bits)
+  let salts := Frame.loop (Frame.block n 1)
+  let paths := Frame.loop (Frame.block n width)
+  Frame.queries width n ≫ Frame.next (Frame.fixed n bits ≫
+    Frame.next (Frame.block n 1 ≫ Frame.next (columns ≫ Frame.next (salts ≫ Frame.next paths))))
+
+def Format.maskedReply (coin : Codec E) (bits : Nat) (digest : Codec Digest) (w : Nat) :=
+  Format.framed (.maskedOpenings (.number coin bits) (.queries digest w) (.paths digest w))
+    (Frame.maskedReply bits w)
+    (fun n => (Frame.advances_queries w n).seq ((Frame.advances_fixed n bits).seq
+      ((Frame.advances_block n 1).seq ((Frame.advances_block n (bits+bits)).seq
+        ((Frame.advances_block n 1).loop.seq (Frame.advances_block n w).loop)))))
+    (by
+      unfold Format.maskedOpenings
+      apply Format.Tracks.map
+      have field := Format.width_number coin bits
+      have salt : Format.Tracks Format.bits (Frame.skipBlock 1) := by
+        rw [Format.bits_eq]
+        exact Format.Width.tracks (f := Format.bit) (Format.width_fixed Codec.bit 1)
+      exact (Format.tracks_framed _ _ _ _).pair (field.tracks_fixed.pair
+        (salt.pair ((field.pair field).tracks.pair
+          ((Format.tracks_blocks _ _ _).pair (Format.tracks_blocks _ _ _))))))
+
+theorem Format.maskedReply_eq (coin : Codec E) (bits : Nat) (digest : Codec Digest) (w : Nat) :
+    Format.maskedReply coin bits digest w =
+      Format.maskedOpenings (.number coin bits) (.queries digest w) (.paths digest w) := by
+  erw [Format.maskedReply, Format.framed_eq]
+
 /-- **The masked opening**: its point; level 0's value, batching coin and first message; level 0's lanes; the pair's
 sums, then the pair's two coins; level 0's close at the masked queries, its message the lane messages after the
 hand-over, the blinded word's claim, the padding's combination, the blinded word's message and the next table's cap;
@@ -101,7 +133,7 @@ def maskedRepetitionPhase (S : Constraints) : Phase (MaskedResponse Digest E S) 
 /-- **The masked session**: the cap, the link points, both repetitions, then what both owe. -/
 def maskedSessionPhase (S : Constraints) : Phase (MaskedSessionResponse Digest E S) (MaskedSessionCoins E S) :=
   .via (twicePhase coin bits digest digestBits S (maskedRepetitionPhase coin bits digest digestBits S)
-      (.maskedOpenings (.number coin bits) (.queries digest digestBits) (.paths digest digestBits)))
+      (.maskedReply coin bits digest digestBits))
     (fun (root, _, first, second, o₁, o₂) => ⟨root, first, second, (o₁, o₂)⟩)
     (fun r => (r.root, (), r.first, r.second, r.openings.1, r.openings.2))
     (fun (_, points, first, second, _) => ⟨points, first, second⟩) (fun c => ((), c.points, c.first, c.second, (), ()))

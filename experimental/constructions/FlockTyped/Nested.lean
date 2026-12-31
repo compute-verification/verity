@@ -210,4 +210,55 @@ theorem Advances.read (hp : Advances p r) (m : Message) (fit : m.length ≤ n) :
   | some rest =>
     simp only [Option.map_some, delivered, contents_input rest (bound rest h)]
 
+/-- Advance past a single field with no length header. -/
+def fixed (n w : Nat) : Program BoolGate (buffer n) (cursor n) :=
+  field n w ≫ .ret (.append (.left _ (.id _)) (.right _ (.right _ (.id _))))
+
+def skipFixed (w : Nat) (m : Message) : Option Message :=
+  if w ≤ m.length then some (m.drop w) else none
+
+theorem advances_fixed (n w : Nat) : Advances (fixed n w) (skipFixed w) := by
+  intro m fit
+  rw [fixed, delivered, Program.run_seq, field_eq _ _ fit, Program.run_ret, Program.inputs_pair,
+    Program.inputs_left, Program.inputs_right, Program.inputs_right, Program.inputs_id, Program.inputs_id]
+  simp only [Holds, remaining, skipFixed, Sum.elim_inl, Sum.elim_inr, decide_eq_true_eq]
+  by_cases h : w ≤ m.length
+  · simp [h, Nat.not_lt.mpr h, delivered, Function.comp_def]
+    omega
+  · simp [h, Nat.lt_of_not_ge h]
+
+/-- A complete reply has neither a failed read nor a remaining delivered bit. -/
+def complete (p : Program BoolGate (buffer n) (cursor n)) : Program BoolGate (buffer n) Bit :=
+  p ≫ .branch (.inl 0) (.ret (.left _ (.id _)))
+    (.ret (.ofFn fun _ => .inr (source flag 0))) ≫ .prim .not
+
+theorem Advances.complete (hp : Advances p r) (m : Message) (fit : m.length ≤ n) :
+    (Frame.complete p).run @BoolGate.eval id (delivered n m) 0 = decide (r m = some []) := by
+  obtain ⟨eq, bound⟩ := hp m fit
+  unfold Frame.complete
+  rw [Program.run_seq, Program.run_seq, Program.run_branch, Program.run_ret,
+    Program.inputs_left, Program.inputs_id, Program.run_ret, Program.run_prim]
+  generalize p.run @BoolGate.eval id (delivered n m) = s at *
+  unfold remaining at eq
+  split at eq
+  · rename_i fail
+    cases hr : r m <;> simp_all [BoolGate.eval]
+  · rename_i ok
+    cases hr : r m with
+    | none => simp [hr] at eq
+    | some t =>
+      simp only [hr, Option.map_some, Option.some.injEq] at eq
+      have first := congrFun eq (source flag 0)
+      simp only [ok, id_eq, Bool.false_eq_true, ↓reduceIte, BoolGate.eval, Program.feed, Function.comp_apply]
+      erw [Wiring.get_ofFn]
+      rw [Function.comp_apply] at first
+      rw [first]
+      cases n with
+      | zero =>
+        have ht := bound t hr
+        simp at ht
+        simp [ht, delivered, source, input]
+      | succ n =>
+        cases t <;> simp [delivered, source, input, flag]
+
 end Constructions.FlockTyped.Frame

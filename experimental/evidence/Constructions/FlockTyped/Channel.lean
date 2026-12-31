@@ -203,6 +203,32 @@ private def checkQueries : IO Unit := do
   run [true,true,false,true,false,true,false,true] 2 1 1 1
   run [true,false,false,false,true,false,true,false] 1 3 1 2
 
+/-- One-bit fields and digests isolate framing from algebraic checks.
+Truncate after each component and distinguish trailing zero from padding. -/
+private def checkMaskedReply : IO Unit := do
+  let reference := Format.maskedOpenings Format.bit (Format.queries Codec.bit 1) (Format.paths Codec.bit 1)
+  let run := fun (xs : Message) (scans digits links children : Nat) => do
+    let n := xs.length + 2
+    let k := n.log2 + 1
+    let branches := scans * n + digits * k + links + children * (1 + 2*k)
+    let (_, out) ← runFrame (Frame.complete (Frame.maskedReply 1 1 n)) (Frame.delivered n xs) branches
+    unless out 0 == (reference.codec.decode xs).isSome do
+      throw (.userError s!"masked reply framing at length {xs.length}")
+  let reply := [false,true,false,false,false,false]
+  run [] 1 1 2 0
+  run (reply.take 1) 1 1 3 0
+  run (reply.take 2) 1 3 4 0
+  run (reply.take 3) 1 5 5 0
+  run (reply.take 4) 2 6 6 0
+  run (reply.take 5) 3 7 6 0
+  run reply 3 7 6 0
+  run (reply ++ [false]) 3 7 6 0
+  let pair := [true,false,true,false]
+  let single := [true,false,true,false,true]
+  let full := reply.take 3 ++ pair ++ single ++ single
+  run full 3 7 6 2
+  run full.dropLast 3 7 6 2
+
 private def checkLists : IO Unit := do
   let twice : Codec Bool := ⟨fun b => [b,b], fun
     | [a,b] => if a == b then some a else none
@@ -228,6 +254,7 @@ def main : IO Unit := do
   checkLists
   checkLoops
   checkQueries
+  checkMaskedReply
   checkFrames
   checkLengths (Format.list Format.bit)
   checkLengths Format.bits

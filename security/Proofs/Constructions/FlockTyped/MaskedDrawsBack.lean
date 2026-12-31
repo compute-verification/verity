@@ -191,6 +191,7 @@ theorem maskedSessionPhase_backs (sends : Prop) (dback : sends → ∀ d, Reads 
       ((Format.paths digest digestBits).write xs) xs := by
     rw [Format.paths_eq]
     exact fun h => reads_list _ (reads_fixedList (dback h))
+  rw [maskedSessionPhase, Format.maskedReply_eq]
   refine twicePhase_backs coin numberBits digest digestBits long back dback S _ ?_ _ fun h o =>
     reads_map _ _ rfl (reads_pair (reads_queries digest digestBits (dback h) _) (reads_pair (n _)
       (reads_pair (reads_bits _) (reads_pair (reads_list _ (fun p => reads_pair (n p.1) (n p.2)) _)

@@ -428,6 +428,30 @@ theorem framed_eq (f : Format X) {r : Message → Option Message}
         rw [← eq]
         rfl
 
+theorem tracks_framed (f : Format X) {r : Message → Option Message}
+    (p : ∀ n, Circuit.Program Circuit.BoolGate (Frame.buffer n) (Frame.cursor n))
+    (hp : ∀ n, Frame.Advances (p n) r) (h : Tracks f r) :
+    Tracks (framed f p hp h) r := by
+  rw [framed_eq]
+  exact h
+
+theorem Width.tracks_fixed {f : Format X} {w : Nat} (h : Width f.read w) :
+    Tracks f (Frame.skipFixed w) := by
+  obtain ⟨d, hd⟩ := h
+  intro m x t ok
+  rw [hd] at ok
+  unfold Frame.skipFixed
+  split at ok
+  · rename_i fit
+    rw [ite_eq_left fit]
+    obtain ⟨_, _, eq⟩ := Option.map_eq_some_iff.mp ok
+    exact congrArg some (congrArg Prod.snd eq)
+  · contradiction
+
+theorem Width.pair {f : Format X} {g : Format Y} {w v : Nat}
+    (h : Width f.read w) (k : Width g.read v) :
+    Width (f.pair g).read (w + v) := h.join k Prod.mk
+
 def readFramed (f : Format X) {r : Message → Option Message}
     (p : ∀ n, Circuit.Program Circuit.BoolGate (Frame.buffer n) (Frame.cursor n))
     (_ : ∀ n, Frame.Advances (p n) r) (_ : Tracks f r) := f
