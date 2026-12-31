@@ -292,5 +292,15 @@ this lemma. [Masked queries](../../../security/Proofs/Constructions/FlockTyped/O
 check the width including all four extra words. Their value is the
 fold of the ordinary lanes plus the selected pair and the padding
 correction. For any fixed padding sent by the prover, the same count
-bounds agreement with a distant codeword. The proof still needs to
-relate nearby codewords to candidates fixed before the fold.
+bounds agreement with a distant codeword.
+
+[Nearby codewords](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenDecode.lean)
+are handled separately. At the deployed field, the corrected value
+equals the padded column in the Reed–Solomon proof on every correctly
+sized row. Any codeword within the stated radius therefore comes from
+a candidate on a list determined by the table, repetition and schedule,
+outside two exceptional events in the lane and extra-lane challenges.
+The theorem fixes the padding length to the schedule and allows the
+prover to choose every coefficient. It uses the earlier mathematical
+decoding lemma. Accounting for those exceptions, list size and the
+later levels of the masked opening remains necessary.

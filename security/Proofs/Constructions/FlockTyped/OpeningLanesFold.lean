@@ -129,6 +129,18 @@ theorem card_add_hits (n : ℕ) (P : ℕ → Prop) [DecidablePred P] :
     simp
   rw [e, add_comm, Finset.card_filter_add_card_filter_not, Finset.card_univ, Fintype.card_fin]
 
+/-- Convert a count of mismatched positions into the agreement
+threshold used by both decoding theorems. -/
+theorem agreement_card (d radius : ℕ) (δ : ℝ) (bad : ℕ → Prop) [DecidablePred bad]
+    (within : (radius : ℝ) ≤ 2 ^ d * δ) (near : hits (List.range (2 ^ d)) bad ≤ radius) :
+    ((Finset.univ.filter fun q : Fin (2 ^ d) => ¬bad q.val).card : ℝ) ≥
+      Fintype.card (Fin (2 ^ d)) * (1 - δ) := by
+  have total := congrArg (Nat.cast : ℕ → ℝ) (card_add_hits (2 ^ d) bad)
+  have count : (hits (List.range (2 ^ d)) bad : ℝ) ≤ radius := by exact_mod_cast near
+  rw [Fintype.card_fin]
+  push_cast at total ⊢
+  nlinarith
+
 /-! ## The deployed field's lanes as the model's -/
 
 namespace Deployed
@@ -241,14 +253,8 @@ theorem folds_of_good (S : Constraints) (rad : ℕ → ℕ) (word : ℕ → List
   let bad : ℕ → Prop := fun p =>
     (word p).length ≠ 2 ^ lv.lanes ∨ rowFold packing coins (word p) ≠ encodeAt omega lv u p
   let T : Finset (Fin (2 ^ (modelLevel lv).logLen)) := Finset.univ.filter fun q => ¬ bad q.val
-  have hT : (T.card : ℝ) ≥ Fintype.card (Fin (2 ^ (modelLevel lv).logLen)) * (1 - (modelLevel lv).radius) := by
-    have h1 : (T.card : ℝ) + hits (List.range (2 ^ lv.d)) bad = 2 ^ lv.d := by
-      exact_mod_cast card_add_hits (2 ^ lv.d) bad
-    have h2 : (hits (List.range (2 ^ lv.d)) bad : ℝ) ≤ rad l := by exact_mod_cast hu
-    rw [Fintype.card_fin]
-    push_cast
-    show (T.card : ℝ) ≥ 2 ^ lv.d * (1 - (modelLevel lv).radius)
-    nlinarith [within]
+  have hT : (T.card : ℝ) ≥ Fintype.card (Fin (2 ^ (modelLevel lv).logLen)) * (1 - (modelLevel lv).radius) :=
+    agreement_card lv.d (rad l) (modelLevel lv).radius bad within hu
   have hag : ∀ q ∈ T, foldColumn execArith (coins.map toK) (fun ℓ => laneTable word ℓ q.val) =
       encK execArith (modelLevel lv).logCols (fun c => toK (unsplit u c)) q.val := by
     intro q hq
