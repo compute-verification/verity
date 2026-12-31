@@ -24,7 +24,13 @@ def scan {S X Y : Shape} (n : Nat) (p : Circuit (S.sum X) (S.sum Y)) :
 def wires (I : Shape) : Circuit I I := .ret (.id I)
 
 def unpair (k : Nat) : Circuit (prod (axis k) Pair) (Tables k) :=
-  .ret (.ofFn (Sum.elim (fun i => (i,.inl 0)) (fun i => (i,.inr 0))))
+  Program.seq (.ret (.transpose (axis k) Pair))
+    (.ret (.reshape _ _ (by simp [Tables, Pair, Scalar, Nat.succ_mul])))
+
+/-- View the two tables as four rows, then visit one column at a time. -/
+def byColumn (h : Nat) : Circuit (Tables (h+h)) (prod (axis h) Column) :=
+  Program.seq (.ret (.reshape _ _ (by simp [Tables, Column, Pair, Scalar, Nat.succ_mul]; omega)))
+    (.ret (.transpose Column (axis h)))
 
 /-- A product of two affine factors at one and at infinity. Both
 sumchecks use these coefficients, with different weights. -/
@@ -87,8 +93,7 @@ def foldColumn : Circuit (Scalar.sum Column) (Scalar.sum Pair) :=
 
 def foldBoth (h : Nat) : Circuit ((Tables (h+h)).sum Scalar) (Tables h) :=
   program (tables,r) do
-    let rows ← (.ret (.ofFn fun (i,j) => column h i j) :
-      Circuit (Tables (h+h)) (prod (axis h) Column)) tables
+    let rows ← byColumn h tables
     let (unused, cols) ← scan h foldColumn (r,rows)
     let result ← unpair h cols
     return result

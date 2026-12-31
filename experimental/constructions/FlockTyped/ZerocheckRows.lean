@@ -55,12 +55,11 @@ theorem rows_eq (x : Fin n → E) (u v : Fin 64 → Nat → E) :
   erw [Program.run_let,Program.run_let,Program.run_ret]
   erw [Program.inputs_pair]
   simp only [Program.inputs_left,Program.inputs_right,Program.inputs_id,Sum.elim_inl,Sum.elim_inr]
-  unfold unpair
-  erw [Program.run_ret]
+  erw [← Arithmetic.run.eq_def,unpair_eq]
   funext j
   cases j with
   | inl i | inr i =>
-    simp only [Program.feed,Function.comp_apply,Wiring.get_ofFn,Sum.elim_inl,Sum.elim_inr]
+    simp only [Sum.elim_inl,Sum.elim_inr]
     erw [Program.run_mapWith]
     first
     | exact congrFun (weighted_eq n (eqAt x) (u i) (v i)) (.inl 0)

@@ -59,10 +59,10 @@ def gather : (n : Nat) → (keep : Fin n → Prop) →
   | 0, _, _ => .ret fun i => Fin.elim0 i.val
   | n+1, keep, f =>
     let all := both (f 0) (gather n (fun i => keep i.succ) (fun i => f i.succ))
-    all ≫ .ret fun i =>
-      Fin.cases (motive := fun j => keep j →
-          {_u : Unit // keep 0} ⊕ {k : Fin n // keep k.succ})
-        (fun h => .inl ⟨(), h⟩) (fun j h => .inr ⟨j, h⟩) i.val i.property
+    -- Match on the port directly. Fin.cases recurses down to zero on every lookup.
+    all ≫ .ret fun
+      | ⟨⟨0, _⟩, h⟩ => .inl ⟨(), h⟩
+      | ⟨⟨j+1, hj⟩, h⟩ => .inr ⟨⟨j, Nat.lt_of_succ_lt_succ hj⟩, h⟩
 
 variable [DecidableEq L]
 

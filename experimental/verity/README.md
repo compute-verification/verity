@@ -203,6 +203,8 @@ For example, the [matrix period](../evidence/Examples/Rounds/Period.lean) suppli
 
 For a placed program, [project](Projection.lean) first. The [endpoint runtime](runtime/Endpoint.lean) starts each location with its own inputs and matches sends with receives. The sender determines the recipient and value.
 
+For gate-only circuits, [`Program.endpoints`](runtime/Circuit.lean) evaluates each local gate once and shares its value across reads. `endpoints_eq` proves equality with the ordinary projected endpoints, including their send and receive continuations.
+
 [`runFlow`](runtime/Runtime.lean) evaluates the whole message graph for comparison. The [distributed examples](../evidence/Examples/Rounds/Parties.lean) compile it before any party requests an input. Each task runs its own projected code. A zero-capacity channel connects the two endpoints of one crossing. The task launcher waits for completion and reads the declared outputs.
 
 The examples place the initial statement, pure expressions, selectors and final results at the verifier. This is an explicit choice for these fixtures. Any argument to such an expression is disclosed to the verifier. Keep computations on private data at their owner. The compiler checks the allowed readers before sharing a selector with the parties in its arms. Invalid selectors disable both arms. A disabled edge sends nothing.

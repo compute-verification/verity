@@ -24,6 +24,48 @@ theorem columns (order : Fin h → Fin h) :
 
 variable [Zero E] [Add E] [Mul E]
 
+private theorem reshape_get {I O : Shape} {h : I.width = O.width} {j : O.Pos} {i : I.Pos}
+    (eq : (O.order.index j).val = (I.order.index i).val) :
+    (Wiring.reshape I O h).get j = i := by
+  have e := congrArg I.order.name (Fin.ext ((Wiring.index_reshape I O h j).trans eq))
+  simpa only [I.order.name_index] using e
+
+theorem byColumn_eq :
+    run (byColumn h) (tables (h+h) c z) = fun (i,j) => values h c z i.val j := by
+  funext ⟨i,j⟩
+  simp only [byColumn, run, Program.run_seq, Program.run_ret, Program.feed,
+    Function.comp_apply]
+  erw [Wiring.get_transpose]
+  suffices ∀ e, (Wiring.reshape (Tables (h+h)) (prod Column (axis h)) e).get (j,i) =
+      column h i j by
+    erw [this]
+    rcases j with (a|a) | (a|a) <;> rfl
+  intro e
+  apply reshape_get
+  rcases j with (a|a) | (a|a) <;> have ha : a = (0 : Fin 1) := Subsingleton.elim _ _ <;> subst a
+  · change h * 0 + i.val = i.val
+    simp
+  · change h * 1 + i.val = i.val + h
+    simp [Nat.add_comm]
+  · change h * 2 + i.val = h+h+i.val
+    omega
+  · change h * 3 + i.val = h+h+(i.val+h)
+    omega
+
+theorem unpair_eq (x : (prod (axis h) Pair).Pos → E) :
+    run (unpair h) x = Sum.elim (fun i => x (i,.inl 0)) (fun i => x (i,.inr 0)) := by
+  funext j
+  simp only [unpair,run,Program.run_seq,Program.run_ret,Program.feed,Function.comp_apply]
+  have e : ∀ k, (Wiring.reshape (prod Pair (axis h)) (Tables h) k).get j =
+      Sum.elim (fun i => (Sum.inl (0 : Fin 1),i)) (fun i => (Sum.inr (0 : Fin 1),i)) j := by
+    intro k
+    apply reshape_get
+    cases j with
+    | inl i => change i.val = h * 0 + i.val; simp
+    | inr i => change h + i.val = h * 1 + i.val; simp
+  erw [e]
+  cases j <;> simp only [Sum.elim_inl,Sum.elim_inr] <;> erw [Wiring.get_transpose]
+
 theorem assoc {W X Y Z : Type} (f : Y → Z) (g : X → Y) (h : W → X) :
     f ∘ (g ∘ h) = (f ∘ g) ∘ h := rfl
 
@@ -47,14 +89,14 @@ theorem message_eq :
 theorem foldBoth_eq (r : E) :
     run (foldBoth h) (Sum.elim (tables (h+h) c z) (scalar r)) =
       tables h (halveHigh h r c) (halveHigh h r z) := by
-  simp only [foldBoth, unpair, run, Program.run_let, Program.run_ret, Program.feed]
+  simp only [foldBoth, run, Program.run_let, Program.run_ret, Program.feed]
   simp -index only [← run.eq_def, Wiring.get_append, Wiring.get_left_eq, Wiring.get_right_eq, Wiring.get_id_eq, Function.comp_id, assoc,
     Sum.comp_elim, Sum.elim_comp_inl, Sum.elim_comp_inr]
-  erw [columns h c z id]
+  rw [byColumn_eq,unpair_eq]
   funext i
   cases i with
   | inl i | inr i =>
-    simp -index only [Function.comp_apply, Wiring.get_ofFn, Sum.elim_inl, Sum.elim_inr, scan]
+    simp -index only [Function.comp_apply, Sum.elim_inl, Sum.elim_inr, scan]
     erw [Arithmetic.run.eq_def]
     erw [Program.run_scan_fixed foldColumn keep]
     exact foldColumn_eq r h c z i.val _

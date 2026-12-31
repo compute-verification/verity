@@ -73,8 +73,7 @@ def quadratic (n : Nat) :
     Circuit ((Tables (2^n+2^n)).sum (Scalar.sum (axis n))) Pair :=
   program (tables,one,x) do
     let e ← equality n (one,x)
-    let columns ← (.ret (.ofFn fun (i,j) => column (2^n) i j) :
-      Circuit (Tables (2^n+2^n)) (prod (Size n) Column)) tables
+    let columns ← byColumn (2^n) tables
     let pairs ← terms.map (2^n) columns
     let uv ← unpair (2^n) pairs
     let q ← weighted n (e,uv)

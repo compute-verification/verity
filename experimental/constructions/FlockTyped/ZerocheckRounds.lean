@@ -68,9 +68,9 @@ theorem products_eq (n : Nat) (a b : Nat → E) :
   funext i
   cases i with
   | inl i | inr i =>
-    simp only [unpair,run,Program.run_ret,Program.feed,Function.comp_apply,Wiring.get_ofFn,
+    simp only [unpair_eq,
       Sum.elim_inl,Sum.elim_inr]
-    erw [Program.run_map]
+    erw [Arithmetic.run.eq_def,Program.run_map]
     erw [← Arithmetic.run.eq_def, terms_eq (2^n) (group n a) (group n b) i.val]
     simp [summand,tables,pair,scalar,group,Nat.not_lt.mpr (Nat.le_add_left _ _)]
 
@@ -92,11 +92,9 @@ theorem quadratic_eq [OfNat E 1] (n : Nat) (x : Fin n → E) (a b : Nat → E) :
   intro q
   unfold quadratic run
   refine Program.run_call (equality_eq n x) ?_
-  have hc := columns (2^n) (group n a) (group n b) id
-  simp only [id_eq] at hc
   simp only [Program.run_let,Program.run_ret,Program.feed]
   simp -index only [← run.eq_def,Wiring.get_append,Wiring.get_left_eq,Wiring.get_right_eq,
-    Wiring.get_id_eq,Function.comp_id,Linear.assoc,Sum.comp_elim,Sum.elim_comp_inl,Sum.elim_comp_inr,hc]
+    Wiring.get_id_eq,Function.comp_id,Linear.assoc,Sum.comp_elim,Sum.elim_comp_inl,Sum.elim_comp_inr,byColumn_eq]
   have hp := products_eq n a b
   dsimp only at hp
   rw [hp,weighted_eq]
