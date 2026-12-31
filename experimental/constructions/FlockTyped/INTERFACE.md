@@ -208,7 +208,15 @@ use independent uniform challenges from a set of size q.
   [shared Merkle reduction](../../../security/Proofs/Constructions/MerkleBinding.lean)
   returns either the two conflicting leaf inputs or a pair of node inputs.
 
-These counts assume the indicated values are fixed in time. A full
-knowledge proof must still connect the reruns to the live conversation,
-recover a list of candidate pad vectors before the challenges, account for
-the collision finders and prove soundness of the hidden opening.
+[Pad recovery](../../../security/Proofs/Constructions/FlockTyped/InnerRecovery.lean)
+connects the two arguments. At a radius δ within the Reed–Solomon unique
+decoding radius, any saved table determines a choice of h before ε.
+Except on at most N/q of the β draws, a response Y within δ of the
+combined table must start with h + βμ for a fixed μ. Thus a close response
+can pass with a false product or row on at most (N+3)/q of the draws.
+For a response farther away, the sampling bound above applies with d > δN.
+
+The full knowledge proof must still establish the challenge order and
+reruns for the live conversation, bind τ before β, instantiate the code
+parameters, account for the collision finders and prove soundness of the
+hidden opening.

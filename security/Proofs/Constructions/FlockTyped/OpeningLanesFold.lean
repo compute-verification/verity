@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Constructions.FlockTyped.Counts.Finite
 public import Proofs.Constructions.FlockTyped.OpeningFoldSplit
 public import Proofs.Constructions.FlockTyped.OpeningJoin
 public import Proofs.Constructions.FlockTyped.OpeningHiddenAsk
@@ -81,16 +82,6 @@ theorem hits_not_mcaGood (code : Submodule K (ι → K)) (δ : ℝ) (φ : W → 
       exact Nat.add_le_add_right hb _
 
 end count
-
-/-- A count over a list without repeats, read through an injective map, is at most the count over the type. -/
-theorem hits_le_card {W K : Type} [Fintype K] (φ : W → K) (inj : Function.Injective φ) (l : List W) (nodup : l.Nodup)
-    (P : K → Prop) [DecidablePred P] : hits l (fun e => P (φ e)) ≤ (Finset.univ.filter P).card := by
-  classical
-  rw [← hits_map φ l P]
-  have nd : (l.map φ).Nodup := nodup.map inj
-  unfold hits
-  rw [List.countP_eq_length_filter, ← List.toFinset_card_of_nodup (nd.filter _)]
-  exact Finset.card_le_card fun x hx => by simp_all
 
 /-- **One pair's misses, counted**: at a level of the model's schedule, whatever two words, the coins of a list
     without repeats, read injectively in K, at which the pair is a miss of the level's code at its radius number at
