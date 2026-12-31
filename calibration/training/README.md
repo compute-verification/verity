@@ -39,8 +39,6 @@ every entry of `attacks/` given none.
   store lacks its record, its route's code inside a sandbox with no network and no final set.
 - **The grade**: the search's score of a config, S = p × ρ, ρ the bound on its search record's own traced step. It is
   neither the Glossary's slowdown nor the slowdown lower bound.
-- **The grader** (`grader/`): a run's training step read off the Program the training-step frontend derives for it,
-  beside this package's trace of the same step.
 
 Their commands, as the search ran them:
 
@@ -54,9 +52,7 @@ python -m training_slowdown.run --config CONFIG.toml --seed 0 --split search|fin
     [--device cuda] [--threads 8] [--keep-weights] [--state DIR]      # one job
 python -m training_slowdown.run --retrace RUN_JSON --out OUT   # a record with its trace taken again
 python -m training_slowdown.capture.circuit STEP.npz    # a saved step circuit's quantities
-python -m training_slowdown.gates [--check]             # gates per multiply-add by op; --check compiles the Definitions
-python -m training_slowdown.program_reading [--size s] [--batch 2] [--ctx 1024] [--vocab 32000] [--iterations 2] \
-    [--k 65536] [--out OUT.json]                         # a step's work read off its Program, s-t20's by default
+python -m training_slowdown.gates [--check]             # gates per multiply-add by op; --check counts the saved circuits
 python -m training_slowdown.grade --config attacks/NAME.toml --starts starts.toml --records DIR --honest DIR \
     [--also NAME=DIR ...] [--out OUT] [--as-if-assumed]
 ~~~
@@ -64,11 +60,7 @@ python -m training_slowdown.grade --config attacks/NAME.toml --starts starts.tom
 Run `verity bench` from the repository's root and the `python -m` commands from this directory, each in the
 workspace's environment, which `uv sync --all-packages --extra torch-cpu` at the root makes: `uv run verity bench ...`
 and `uv run --project ../.. python -m training_slowdown.MODULE` (a bare `uv run` here makes an environment of this
-directory's own, without the workspace's packages). The grader runs from `grader/`:
-
-~~~text
-python grader.py HANDOVER --slowdown-code DIR --commit SHA [--trace STEP.products.json] --out OUT.json
-~~~
+directory's own, without the workspace's packages).
 
 The suite is
 `uv run tools/check/suites.py calibration/training`.

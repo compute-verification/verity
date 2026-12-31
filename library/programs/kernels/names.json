@@ -1,0 +1,347 @@
+{
+"Bf16ToF32_v1": {
+"circuits": {
+"Bf16ToF32_v1": 6
+},
+"calls": [
+"Bf16ToF32_v1",
+"Bf16ToF32_v2"
+]
+},
+"F32Add_v1": {
+"circuits": {
+"F32Add_v1": 1208
+},
+"calls": [
+"F32Add_v1",
+"F32Add_v3"
+]
+},
+"F32Div_v1": {
+"circuits": {
+"F32Div_v1": 4601
+},
+"calls": [
+"F32Div_v1",
+"F32Div_v3"
+]
+},
+"F32ExpRn_v1": {
+"circuits": {
+"F32ExpRn_v1": 4542
+},
+"calls": [
+"F32ExpRn_v1",
+"F32ExpRn_v2"
+]
+},
+"F32Fma_v1": {
+"circuits": {
+"F32Fma_v1": 2862
+},
+"calls": [
+"F32Fma_v1",
+"F32Fma_v3"
+]
+},
+"F32GtStrict_v1": {
+"circuits": {
+"F32GtStrict_v1": 267
+},
+"calls": [
+"F32GtStrict_v1",
+"F32GtStrict_v2"
+]
+},
+"F32LogRn_v1": {
+"circuits": {
+"F32LogRn_v1": 2641
+},
+"calls": [
+"F32LogRn_v1",
+"F32LogRn_v2"
+]
+},
+"F32MaxRef_v1": {
+"circuits": {
+"F32MaxRef_v1": 267
+},
+"calls": [
+"F32MaxRef_v1",
+"F32MaxRef_v2"
+]
+},
+"F32Mul_v1": {
+"circuits": {
+"F32Mul_v1": 1463
+},
+"calls": [
+"F32Mul_v1",
+"F32Mul_v3"
+]
+},
+"F32Neg_v1": {
+"circuits": {
+"F32Neg_v1": 9
+},
+"calls": [
+"F32Neg_v1",
+"F32Neg_v2"
+]
+},
+"F32Sqrt_v1": {
+"circuits": {
+"F32Sqrt_v1": 2255
+},
+"calls": [
+"F32Sqrt_v1",
+"F32Sqrt_v2"
+]
+},
+"F32Sub_v1": {
+"circuits": {
+"F32Sub_v1": 1200
+},
+"calls": [
+"F32Sub_v1",
+"F32Sub_v4"
+]
+},
+"F32TanhRn_v1": {
+"circuits": {
+"F32TanhRn_v1": 30859
+},
+"calls": [
+"F32TanhRn_v1",
+"F32TanhRn_v2"
+]
+},
+"F32ToBf16Rn_v1": {
+"circuits": {
+"F32ToBf16Rn_v1": 192
+},
+"calls": [
+"F32ToBf16Rn_v1",
+"F32ToBf16Rn_v2"
+]
+},
+"I32Add_v1": {
+"circuits": {
+"I32Add_v1": 171
+},
+"calls": [
+"I32Add_v1",
+"I32Add_v2"
+]
+},
+"I32Eq_v1": {
+"circuits": {
+"I32Eq_v1": 37
+},
+"calls": [
+"I32Eq_v1",
+"I32Eq_v2"
+]
+},
+"I32Le_v1": {
+"circuits": {
+"I32Le_v1": 181
+},
+"calls": [
+"I32Le_v1",
+"I32Le_v2"
+]
+},
+"SelectF32_v1": {
+"circuits": {
+"SelectF32_v1": 18
+},
+"calls": [
+"SelectF32_v1",
+"SelectF32_v2"
+]
+},
+"layers": {
+"circuits": {
+"gemm": 3319,
+"smollm2-135m": 35682,
+"smollm2-360m": 38618,
+"qwen25-1b5": 48662,
+"qwen25-7b": 52705,
+"llama3-405b": 59071
+},
+"calls": [
+"Gemm_v3{K=32,N=4,DOT=AmpereBF16TcDot16_v3}",
+"GemmCoordinate_v3{K=32,DOT=AmpereBF16TcDot16_v3}",
+"AmpereBF16TcDot16_v3",
+"F2fpBf16_v2",
+"CircuitPropertiesLayer_v1{C={f7accf8215ae},T=1}",
+"LayerPre_v3{C={f7accf8215ae},L0=False}",
+"RMSNormFusedCuda_v3{N=576,EPS=1e-05,RSQRT=RsqrtApprox_v2}",
+"RMSNormLanesCuda_v1{N=576,BLOCK=1024}",
+"RMSNormLaneCuda_v1{J=1}",
+"Bf16AddF2fp_v2",
+"RMSNormSquare_v1",
+"RMSNormWarpsCuda_v1{T=576}",
+"RMSNormWarpCuda_v1{L=32}",
+"F32Add_v3",
+"RMSNormArgCuda_v1{N=576,EPS=1e-05,NW=18}",
+"RMSNormVarEpsCuda_v2{N=576,EPS=1e-05}",
+"RsqrtApprox_v2",
+"RMSNormScaleCuda_v1",
+"RMSNormOutRowCuda_v1{N=576}",
+"RMSNormOutCuda_v1",
+"Gemm_v4{K=576,N=960}",
+"GemmCoordinate_v4{K=576}",
+"DotBf16_v4{K=576}",
+"Const32[0x00000000]_v2",
+"RoPE_v2{NHEADS=9,D=64}",
+"RoPEHead_v2{D=64}",
+"RopeOut_v2",
+"RopeOutAdd_v2",
+"RoPE_v2{NHEADS=3,D=64}",
+"Attention_v6{T=1,NH=9,KVH=3,D=64,BN=128}",
+"AttentionHead_v6{T=1,D=64,BN=128}",
+"AttnBlock_v6{D=64,NVIS=1,FIRST=True,BN=128}",
+"AttnDotStepA_v1{DOT=AmpereBF16TcDot16_v3,NV=16,FROM_ZERO=True}",
+"AttnDotStep_v1{DOT=AmpereBF16TcDot16_v3,NV=16,FROM_ZERO=True}",
+"AttnDotStepA_v1{DOT=AmpereBF16TcDot16_v3,NV=16,FROM_ZERO=False}",
+"AttnDotStep_v1{DOT=AmpereBF16TcDot16_v3,NV=16,FROM_ZERO=False}",
+"GuardNegInfZero_v2",
+"F32MulFtzConst_v1{K=1043900987}",
+"FmaSubRowF32FtzConstScalar_v1{K=1043900987}",
+"FmaSubRowF32FtzConstElement_v1{K=1043900987}",
+"MufuEx2Ftz_v2",
+"AttnDotStepA_v1{DOT=AmpereBF16TcDot16_v3,NV=1,FROM_ZERO=True}",
+"AttnDotStep_v1{DOT=AmpereBF16TcDot16_v3,NV=1,FROM_ZERO=True}",
+"F32AddFtz_v3",
+"Fa2InvSum_v2",
+"ScaleRowF32FtzBf16Scalar_v1",
+"ScaleRowF32FtzBf16Element_v1",
+"LayerPost_v3{C={f7accf8215ae}}",
+"Gemm_v4{K=576,N=576}",
+"Gemm_v4{K=576,N=3072}",
+"SiluMul_v3{I=1536}",
+"SiluMulBf16_v3",
+"Gemm_v4{K=1536,N=576}",
+"GemmCoordinate_v4{K=1536}",
+"DotBf16_v4{K=1536}",
+"CircuitPropertiesLayer_v1{C={0e56a07d5185},T=1}",
+"LayerPre_v3{C={0e56a07d5185},L0=False}",
+"RMSNormFusedCuda_v3{N=960,EPS=1e-05,RSQRT=RsqrtApprox_v2}",
+"RMSNormLanesCuda_v1{N=960,BLOCK=1024}",
+"RMSNormWarpsCuda_v1{T=960}",
+"RMSNormArgCuda_v1{N=960,EPS=1e-05,NW=30}",
+"RMSNormVarEpsCuda_v2{N=960,EPS=1e-05}",
+"RMSNormOutRowCuda_v1{N=960}",
+"Gemm_v4{K=960,N=1600}",
+"GemmCoordinate_v4{K=960}",
+"DotBf16_v4{K=960}",
+"RoPE_v2{NHEADS=15,D=64}",
+"RoPE_v2{NHEADS=5,D=64}",
+"Attention_v6{T=1,NH=15,KVH=5,D=64,BN=128}",
+"LayerPost_v3{C={0e56a07d5185}}",
+"Gemm_v4{K=960,N=960}",
+"Gemm_v4{K=960,N=5120}",
+"SiluMul_v3{I=2560}",
+"Gemm_v4{K=2560,N=960}",
+"GemmCoordinate_v4{K=2560}",
+"DotBf16_v4{K=2560}",
+"CircuitPropertiesLayer_v1{C={730263dbaaed},T=1}",
+"LayerPre_v3{C={730263dbaaed},L0=False}",
+"RMSNormFusedCuda_v3{N=1536,EPS=1e-06,RSQRT=RsqrtApprox_v2}",
+"RMSNormLanesCuda_v1{N=1536,BLOCK=1024}",
+"RMSNormLaneCuda_v1{J=2}",
+"RMSNormSquareFma_v1",
+"RMSNormWarpsCuda_v1{T=1024}",
+"RMSNormArgCuda_v1{N=1536,EPS=1e-06,NW=32}",
+"RMSNormVarEpsCuda_v2{N=1536,EPS=1e-06}",
+"RMSNormOutRowCuda_v1{N=1536}",
+"Gemm_v4{K=1536,N=2048}",
+"BiasAdd_v2{N=2048}",
+"Bf16Add_v2",
+"RoPE_v2{NHEADS=12,D=128}",
+"RoPEHead_v2{D=128}",
+"RoPE_v2{NHEADS=2,D=128}",
+"Attention_v6{T=1,NH=12,KVH=2,D=128,BN=64}",
+"AttentionHead_v6{T=1,D=128,BN=64}",
+"AttnBlock_v6{D=128,NVIS=1,FIRST=True,BN=64}",
+"F32MulFtzConst_v1{K=1040356334}",
+"FmaSubRowF32FtzConstScalar_v1{K=1040356334}",
+"FmaSubRowF32FtzConstElement_v1{K=1040356334}",
+"LayerPost_v3{C={730263dbaaed}}",
+"Gemm_v4{K=1536,N=1536}",
+"Gemm_v4{K=1536,N=17920}",
+"SiluMul_v3{I=8960}",
+"Gemm_v4{K=8960,N=1536}",
+"GemmCoordinate_v4{K=8960}",
+"DotBf16_v4{K=8960}",
+"CircuitPropertiesLayer_v1{C={ca67e8ed3dbc},T=1}",
+"LayerPre_v3{C={ca67e8ed3dbc},L0=False}",
+"RMSNormFusedCuda_v3{N=3584,EPS=1e-06,RSQRT=RsqrtApprox_v2}",
+"RMSNormLanesCuda_v1{N=3584,BLOCK=1024}",
+"RMSNormLaneCuda_v1{J=4}",
+"RMSNormLaneCuda_v1{J=3}",
+"RMSNormArgCuda_v1{N=3584,EPS=1e-06,NW=32}",
+"RMSNormVarEpsCuda_v2{N=3584,EPS=1e-06}",
+"RMSNormOutRowCuda_v1{N=3584}",
+"Gemm_v4{K=3584,N=4608}",
+"GemmCoordinate_v4{K=3584}",
+"DotBf16_v4{K=3584}",
+"BiasAdd_v2{N=4608}",
+"RoPE_v2{NHEADS=28,D=128}",
+"RoPE_v2{NHEADS=4,D=128}",
+"Attention_v6{T=1,NH=28,KVH=4,D=128,BN=64}",
+"LayerPost_v3{C={ca67e8ed3dbc}}",
+"Gemm_v4{K=3584,N=3584}",
+"Gemm_v4{K=3584,N=37888}",
+"SiluMul_v3{I=18944}",
+"Gemm_v4{K=18944,N=3584}",
+"GemmCoordinate_v4{K=18944}",
+"DotBf16_v4{K=18944}",
+"CircuitPropertiesLayer_v1{C={22e4c27403db},T=1}",
+"LayerPre_v3{C={22e4c27403db},L0=False}",
+"RMSNormFusedCuda_v3{N=16384,EPS=1e-05,RSQRT=RsqrtApprox_v2}",
+"RMSNormLanesCuda_v1{N=16384,BLOCK=1024}",
+"RMSNormLaneCuda_v1{J=16}",
+"RMSNormArgCuda_v1{N=16384,EPS=1e-05,NW=32}",
+"RMSNormVarEpsCuda_v2{N=16384,EPS=1e-05}",
+"RMSNormOutRowCuda_v1{N=16384}",
+"Gemm_v4{K=16384,N=18432}",
+"GemmCoordinate_v4{K=16384}",
+"DotBf16_v4{K=16384}",
+"RoPE_v2{NHEADS=128,D=128}",
+"RoPE_v2{NHEADS=8,D=128}",
+"Attention_v6{T=1,NH=128,KVH=8,D=128,BN=64}",
+"LayerPost_v3{C={22e4c27403db}}",
+"Gemm_v4{K=16384,N=16384}",
+"Gemm_v4{K=16384,N=106496}",
+"SiluMul_v3{I=53248}",
+"Gemm_v4{K=53248,N=16384}",
+"GemmCoordinate_v4{K=53248}",
+"DotBf16_v4{K=53248}"
+]
+},
+"prices": {
+"circuits": {
+"HopperBF16WgmmaDot16_v2": 2056,
+"BlackwellE4m3QmmaDot32_v2": 4129,
+"BlackwellE5m2QmmaDot32_v2": 6153,
+"BlackwellNvf4OmmaDot64_v2": 8310,
+"HopperTf32WgmmaDot8_v2": 10211,
+"F32Fma_v4": 12878,
+"Bf16MulBf16_v2": 13783,
+"Bf16Add_v2": 14839
+},
+"calls": [
+"HopperBF16WgmmaDot16_v2",
+"BlackwellE4m3QmmaDot32_v2",
+"BlackwellE5m2QmmaDot32_v2",
+"BlackwellNvf4OmmaDot64_v2",
+"HopperTf32WgmmaDot8_v2",
+"F32Fma_v4",
+"Bf16MulBf16_v2",
+"Bf16Add_v2"
+]
+}
+}

@@ -11,10 +11,7 @@ class Prices(unittest.TestCase):
         for op, (name, price) in gates.PRICES.items():
             if name:
                 with self.subTest(op=op):
-                    tags, defs = kernels.load(name)
-                    family = gates.bits()
-                    family.tags = tags
-                    found, _ = measure(family, defs)
+                    found, _ = measure(*kernels.load(name))
                     self.assertEqual(sum(n for g, n in found.items() if g not in ("zero", "one")), price)
 
 

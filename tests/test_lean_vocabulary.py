@@ -607,8 +607,6 @@ KNOWN: dict[str, str] = {
     "security/Properties/Poub/Remote/Line/Record.lean::Properties.Poub.Line.Record":
         "duplicate of the auditor's record chain (`Spot.Challenger.LedgerEntry`): becomes what Poub becomes (lean)",
     # benchmarks/
-    "calibration/circuit_properties/circuit_properties/ops.py::Site":
-        "homonym, an op's site in a Definition: rename (training)",
     "verity/protocols/proof/flock/prover/python/verity_flock/lowerings.py::Registry":
         "homonym, a table of benchmark lowerings: rename (compute-accounting)",
     "verity/protocols/proof/flock/prover/python/verity_flock/subcircuit_templates.py::Draw":

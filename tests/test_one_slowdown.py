@@ -27,8 +27,6 @@ SIBLINGS = {"bound_charged", "best_w", "capped"}
 ALLOWED = {
     "calibration/training/training_slowdown/calculator.py":
         ((), "the training benchmark's chooser: reads a traced step's products into the one function"),
-    "calibration/circuit_properties/circuit_properties/work.py":
-        ((), "the circuit-properties chooser: reads a Program's charged products into the one function"),
     "benchmarks/inference_only/policy.py":
         ((), "the inference-only chooser: hands the one function a session block's one forward product"),
     "benchmarks/inference_only/tied.py":
@@ -44,10 +42,6 @@ ALLOWED = {
         (("blocks_at_least",), "reference: ρ's products term is the theorem's count solved for the fewest blocks"),
     "tests/calibration/training/test_one_calculator.py":
         (("bound",), "reference: the entry point's slowdown is `bound`'s at three policies"),
-    "tests/calibration/training/test_program_reading.py":
-        ((), "compares a Program's reading with its trace's at one `F`"),
-    "tests/calibration/circuit_properties/test_work.py":
-        (("bound",), "reference: the reading's bound is `bound` at its products' sums"),
 }
 FIX = ("every slowdown the calculator's callers compute comes from its `min_cut.slowdown_of`: read your work into its `Product`s and call "
        "it, keeping only how you read the work, and add your file to `ALLOWED` in tests/test_one_slowdown.py with why "

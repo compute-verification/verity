@@ -6,7 +6,8 @@ been checked, and what it does, by gate, by named call and as a share of matrix 
 counted once, so analyzing a program never runs or expands it. A program with branches, such as vLLM's scheduler, has
 an upper bound.
 
-The program files themselves are not kept here, because they take a few seconds each to make again:
+[`kernels`](kernels) holds single circuits on bits: the float operations, and the GPU kernels and layers that calibration
+measures. The dataset's own program files are not kept here, because they take a few seconds each to make again:
 
 ~~~sh
 python library/programs/training.py library/programs          # JAX, from library/ml

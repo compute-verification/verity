@@ -2,12 +2,10 @@
 the training formalism counts |C|, c and w in.
 
     python -m training_slowdown.gates           # the table
-    python -m training_slowdown.gates --check   # recompute it from the Definitions (needs verity), exit 1 on a difference
+    python -m training_slowdown.gates --check   # count them again in the saved circuits, exit 1 on a difference
 
-Each price is one of the circuits' own Definitions (`verity.circuits.ops.boolean`, and the TF32 step's in
-`op_circuits.registry.boolean_tf32_wgmma`), at its whole gate count: AND + XOR + NOT as
-`verity.circuits.evaluation.bits.compile(D).counts` gives them, the AND count being the one its
-`<module>.circuit-check.json` pins (`test_gates` holds both). A counted MAC is one multiply and one accumulate:
+Each price is the whole gate count, AND + XOR + NOT, of a GPU operation's circuit in `library/programs/kernels`
+(`test_gates` counts them again). A counted MAC is one multiply and one accumulate:
 
 - a GEMM MAC is a tensor-core dot product's gates over its K: bf16 (and f16, which has no Definition) at
   `HopperBF16WgmmaDot16_v2` / 16, the 26-bit-adder model sm_120's BF16 pipeline shares (`ml.circuits.targets.target`);
@@ -44,28 +42,22 @@ import sys
 
 from .opnames import GATHER_NAMES, LINALG_NAMES, gemm_like
 
-#: (module, AND, XOR, NOT) per Definition, from `compile(D).counts`; the AND count is circuit-check's pin, in the
-#: sidecar `<module>.circuit-check.json` beside the module
+#: (AND, XOR, NOT) of each circuit
 DEFINITIONS = {
-    "HopperBF16WgmmaDot16_v2": ("verity.circuits.ops.boolean.gemm", 7872, 15049, 761),
-    "BlackwellE4m3QmmaDot32_v2": ("verity.circuits.ops.boolean.gemm", 9128, 17402, 1025),
-    "BlackwellE5m2QmmaDot32_v2": ("verity.circuits.ops.boolean.gemm", 8931, 17231, 1251),
-    "BlackwellNvf4OmmaDot64_v2": ("verity.circuits.ops.boolean.gemm", 6864, 13949, 616),
-    "HopperTf32WgmmaDot8_v2": ("op_circuits.registry.boolean_tf32_wgmma", 6524, 12120, 439),
-    "F32Fma_v4": ("verity.circuits.ops.boolean.elementwise", 4485, 7863, 289),
-    "Bf16MulBf16_v2": ("verity.circuits.ops.boolean.elementwise", 799, 1155, 99),
-    "Bf16Add_v2": ("verity.circuits.ops.boolean.elementwise", 717, 1061, 116),
+    "HopperBF16WgmmaDot16_v2": (7872, 15049, 761),
+    "BlackwellE4m3QmmaDot32_v2": (9128, 17402, 1025),
+    "BlackwellE5m2QmmaDot32_v2": (8931, 17231, 1251),
+    "BlackwellNvf4OmmaDot64_v2": (6864, 13949, 616),
+    "HopperTf32WgmmaDot8_v2": (6524, 12120, 439),
+    "F32Fma_v4": (4485, 7863, 289),
+    "Bf16MulBf16_v2": (799, 1155, 99),
+    "Bf16Add_v2": (717, 1061, 116),
 }
-#: the Python names of `DEFINITIONS` in their modules
-PYTHON_NAMES = {"HopperBF16WgmmaDot16_v2": "HopperBF16WgmmaDot16", "BlackwellE4m3QmmaDot32_v2": "BlackwellE4m3QmmaDot32",
-                "BlackwellE5m2QmmaDot32_v2": "BlackwellE5m2QmmaDot32", "BlackwellNvf4OmmaDot64_v2": "BlackwellNvf4OmmaDot64",
-                "HopperTf32WgmmaDot8_v2": "HopperTf32WgmmaDot8V2", "F32Fma_v4": "F32FmaV4", "Bf16MulBf16_v2": "Bf16MulBf16",
-                "Bf16Add_v2": "Bf16Add"}
 MUX_GATES_PER_BIT = 3
 
 
 def gates(name: str) -> int:
-    return sum(DEFINITIONS[name][1:])
+    return sum(DEFINITIONS[name])
 
 
 #: kind -> ((Definition, divisor), ...): a counted MAC of that kind costs the sum of each Definition's gates over its
@@ -108,7 +100,7 @@ def per_mac(kind: str, width: int = ASSUMED_BITS) -> float:
 
 def per_and(kind: str) -> float:
     """A counted MAC of `kind`'s gates (AND + XOR + NOT) over its AND gates alone."""
-    return per_mac(kind) / sum(DEFINITIONS[d][1] / k for d, k in PRICES[kind])
+    return per_mac(kind) / sum(DEFINITIONS[d][0] / k for d, k in PRICES[kind])
 
 
 #: the unit of every gate count
@@ -246,28 +238,26 @@ def table() -> list[dict]:
 
 
 def recompute() -> dict[str, tuple[int, int, int]]:
-    """Each Definition's (AND, XOR, NOT) from verity's circuits."""
-    import importlib
+    """Each circuit's (AND, XOR, NOT), counted in the saved circuits (`library/programs/kernels`)."""
+    from pathlib import Path
 
-    from verity.circuits.evaluation.bits import compile as compile_bits
+    sys.path.append(str(Path(__file__).resolve().parents[3] / "integrations/program"))
+    from verity_program import kernels
+    from verity_program.count import measure
 
-    out = {}
-    for name, (module, *_) in DEFINITIONS.items():
-        mod = importlib.import_module(module)
-        c = compile_bits(getattr(mod, PYTHON_NAMES[name])).counts
-        out[name] = (c.get("and", 0), c.get("xor", 0), c.get("not", 0))
-    return out
+    found = {name: measure(*kernels.load(name))[0] for name in DEFINITIONS}
+    return {name: tuple(int(c.get(kind, 0)) for kind in ("and", "xor", "not")) for name, c in found.items()}
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--check", action="store_true", help="recompute every Definition's counts from verity's circuits")
+    ap.add_argument("--check", action="store_true", help="count every circuit again")
     a = ap.parse_args(argv)
     if a.check:
         got = recompute()
-        bad = {n: {"table": list(DEFINITIONS[n][1:]), "circuits": list(c)} for n, c in got.items()
-               if tuple(DEFINITIONS[n][1:]) != c}
-        print(json.dumps(bad or "every Definition's counts match", indent=1))
+        bad = {n: {"table": list(DEFINITIONS[n]), "circuits": list(c)} for n, c in got.items()
+               if DEFINITIONS[n] != c}
+        print(json.dumps(bad or "every circuit's counts match", indent=1))
         return 1 if bad else 0
     for r in table():
         print(f"{r['kind']:18} {r['gates_per_mac']:12.3f}  {r['from']}")
