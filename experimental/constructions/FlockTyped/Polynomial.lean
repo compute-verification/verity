@@ -127,24 +127,14 @@ theorem table_eq (h μ xs : List E) :
   simp only [columns_eq h μ xs.get,Sum.elim_inl,Sum.elim_inr]
   apply List.ext_getElem <;> simp
 
-/-- Execute the same Horner step at every coefficient. The challenge
-is shared across both polynomials. No table of intermediate accumulators
-is needed. -/
+/-- Specialize the column circuit to two Horner folds. This eliminates
+gate dispatch inside the loop over every coefficient of every column. -/
 def foldColumns (h μ xs : List E) : List (E × E) :=
-  let p := (reload step).getD step
-  xs.map fun x =>
-    let f := fun c a => run p (Sum.elim (fun _ => x) (Sum.elim (fun _ => a) (fun _ => c))) (.inl 0)
-    (h.foldr f 0, μ.foldr f 0)
-
-theorem foldColumns_eq (h μ xs : List E) : foldColumns h μ xs = table h μ xs := by
-  have one (x c a : E) :
-      run step (Sum.elim (fun _ => x) (Sum.elim (fun _ => a) (fun _ => c))) (.inl 0) = a*x+c :=
-    congrFun (step_eq x a c) 0
-  simp only [foldColumns, reload, Program.deserialize_serialize, Option.getD_some, one, table_eq, codeAt]
+  xs.map fun x => (codeAt h x, codeAt μ x)
 
 @[csimp] theorem table_fold : @table = @foldColumns := by
   funext E zero add mul h μ xs
-  exact (foldColumns_eq h μ xs).symm
+  exact table_eq h μ xs
 
 /-- The prover combines padded coefficients and the verifier combines
 opened evaluations by exactly the same operation. -/

@@ -291,11 +291,12 @@ uses it on both the batched row and each opened column.
 
 For the pads commitment, `IOP.compilePads` supplies the Merkle compiler
 with `Polynomial.table`. The circuit maps a pair of Horner evaluations
-over the requested points. The executable reloads the Horner step once
-and folds it over each coefficient list. This avoids retaining all the
-intermediate accumulators. `table_fold` proves equality for all lists,
-and `compilePads_program` carries that equality through the root and every
-query answer.
+over the requested points. The compiler specializes that circuit to two
+Horner folds per point. `table_fold` proves equality for every input
+without any algebraic laws. `compilePads_program` carries the equality
+through the root and every query answer. The `--columns` test compares
+the specialized calculation with the deserialized circuit and checks
+the column order against the requests on F128 values.
 
 [The row circuit](FlockTyped/InnerProgram.lean) reuses lincheck's dot
 product. Only the first k coefficients of Y contribute to the row.

@@ -21,16 +21,14 @@ def main : IO Unit := do
   let μ := withPadding p.μ p.μPad
   let point := Example.coin 904
   for js in [[],[1],[4,1,4]] do
-    unless Polynomial.table h μ (js.map point) == js.map (IOP.column point p) do
-      throw (IO.userError "compiled pad columns disagree")
+    let compiled := Polynomial.table h μ (js.map point)
     let circuit := Polynomial.columns h.reverse.length μ.reverse.length js.length
     FlockTest.persisted (E := F128) circuit [] fun _ execute => do
       let y ← execute (Sum.elim (Sum.elim (Polynomial.coefficients h) (Polynomial.coefficients μ))
         (fun (i,_) => point (js.get i)))
-      for i in List.finRange js.length do
-        let (u,v) := IOP.column point p (js.get i)
-        unless y (i,.inl 0) == u && y (i,.inr 0) == v do
-          throw (IO.userError "pad column disagrees")
+      let interpreted := List.ofFn fun i : Fin js.length => (y (i,.inl 0), y (i,.inr 0))
+      unless interpreted == compiled && interpreted == js.map (IOP.column point p) do
+        throw (IO.userError "pad columns disagree")
 
   let β := Example.coin 905 0
   let pairs := h.zip μ
