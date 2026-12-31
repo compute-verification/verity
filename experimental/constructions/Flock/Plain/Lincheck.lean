@@ -42,6 +42,15 @@ def claim (x : Values E S × Row E × (Fin (S.kLog - 6) → E) × E) : PointClai
   let (ev, row, r, last) := x
   ⟨dot row (skipWeights lagrange last), lagrange last, lincheckPoint S r ev.ρ⟩
 
+/-- Cache both vectors before the ring switch reads their coordinates. -/
+def storedClaim (x : Values E S × Row E × (Fin (S.kLog - 6) → E) × E) : PointClaim E S :=
+  let c := claim lagrange x
+  {c with skip := entry (Vector.ofFn c.skip), point := entry (Vector.ofFn c.point)}
+
+@[csimp] theorem claim_stored : @claim = @storedClaim := by
+  funext E S z add mul l x
+  simp only [storedClaim, entry_ofFn]
+
 def finish [DecidableEq E] (S : Constraints) (fold : RowFold E S)
     (x : Values E S × E × Row E × Draws E S) : PointClaim E S × Bool × E :=
   let (ev, a, row, α, β, r, last) := x
