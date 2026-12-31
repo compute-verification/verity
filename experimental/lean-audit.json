@@ -79,6 +79,14 @@
    "why": "The training example prints the weight circuit as JSON for comparison with the checked-in example.",
    "digest": "d34ef7711fdf401c8ce1e9decf4ea979f9490d541c9bf0b8b1ea843cc1d9b0ce"
   },
+  "verity.Named": {
+   "why": "The scoped program macro elaborates named bundles into ordinary Program terms. Lean checks all generated wiring.",
+   "digest": "dd9af444027205a0de69648cfa89b3999b5bf7db97fb23e5dc5b0bc7557107c7"
+  },
+  "evidence.Constructions.Flock.Addition": {
+   "why": "The executable check projects and lowers two F128 additions and compares the result and interrupted delivery prefix.",
+   "digest": "0c38d948b9002a71d7812d11856f373fdc5a67f3d5f10ada96021ff8b1916195"
+  },
   "verity.Program": {
    "why": "The deriveOrders tactic builds order witnesses for closed programs with unit, product and typeclass instances. Lean checks the result.",
    "digest": "046d270b94bc2d3529611b7fb702f58bbf5a01a8d0012385ba99501752276733"

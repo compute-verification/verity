@@ -26,6 +26,29 @@ An annotation wraps one region. **Name** it for a query or **place** it for proj
 
 [Execution laws](../security/Proofs/Foundations.lean) preserve the order of effects. In particular, evaluating a scan agrees with evaluating its explicit expansion. A scan stores its body once, even when the iteration count is large. An indexed family built with `unroll` stores each step.
 
+### Named wiring
+
+Import `verity.Named` and `verity.Layout`, then `open scoped Verity.Dataflow.Named`. Inside a definition with gate basis G and annotation type Tag, use `local infixr:25 " ⟶ " => Typed G Tag`. The arrow specializes the same program to the Boolean ports of its input and output types.
+
+```lean
+def respond (decode : (Key × Enc) ⟶ Block) (hash : (Challenge × Enc) ⟶ Digest) :
+    (Key × Enc × Challenge) ⟶ (Block × Digest) :=
+  program (key, E, challenge) do
+    let B ← decode (key, E)
+    let d ← hash (challenge, E)
+    return (B, d)
+```
+
+The [read](../constructions/ForcedReads/Respond.lean) uses E twice. The [matrix product](../constructions/Common/MatrixProgram.lean) selects rows and columns for one dot product. Both proofs reduce to the laws of their component functions. A [layout](Layout.lean) fixes the order of the ports and proves that decoding recovers each encoded value.
+
+### Local replacement
+
+With a fixed placement, use [`Projection.run_stepHere_congr`](../security/Proofs/Projection.lean) to replace its body. After projection use `p.expand (LocalOp.expand lower)` and `run_local_expand`. Both laws require agreement on every incoming bit pattern and preserve the endpoint, including its continuation after each received bit. The [field addition example](../evidence/Constructions/Flock/Addition.lean) checks both laws and a refused delivery. Timing and work require separate proofs.
+
+### Storing a wire map
+
+For a known axis, [`Program.Wiring.write`](circuits/Wiring.lean) takes a source function, a bit budget and optionally a compact encoding with a proof that it denotes the function. The decoder accepts an explicit list or a closed index program and checks the selected domain. The [rotation example](../security/Proofs/Examples/Wiring.lean) checks 256 addresses once and leaves the other axes unchanged. The size budget bounds the emitted bits. Bound the cost of evaluating a supplied program separately before using the decoder on untrusted inputs.
+
 ## Message protocols
 
 A [`Protocol A X Y`](protocols/Dataflow.lean) specializes [`Program`](Program.lean) to message wires. Its gates come from [`Instruction A WireFn`](Instruction.lean). One family of gates requests a result from an implementation of `A`. The other computes a pure function of already available wires. For example, SPOT computes a list of statements once. The capacity check reads its length and each proof reads its own statement.

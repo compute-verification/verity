@@ -52,7 +52,7 @@ private theorem copied_scan {S X Y : Type} {n : Nat}
     simp only [iterateM,h,done_bind,ih]
     rfl
 
-private theorem copied (p : Program Op L I O) (x : I → V) :
+private theorem copied {Tag : Type} (p : Program Op Tag I O) (x : I → V) :
     (p.expand (Other := LocalOp L Op) fun op => .prim (.op op)).run (handle eval) test x =
       .done (p.run (m := Id) eval test x) := by
   induction p with
@@ -307,6 +307,80 @@ private theorem build_ok (g : Program Op L I O) (d : g.Orders) (src : I → L) (
     · contradiction
 
 end Projection
+
+section
+universe v
+variable {G : Type → Type → Type u} {H : Type → Type → Type v}
+variable (eval : ∀ {A B}, G A B → (A → V) → B → V)
+  (impl : ∀ {A B}, H A B → (A → V) → B → V)
+  (test : V → Bool) (r : ∀ {A B}, G A B → Program H Empty A B)
+
+/-- Equality includes continuations on *all* received inputs, even when the
+    peer deviates. The implementation law must cover all port assignments. -/
+theorem run_local_expand
+    (correct : ∀ {A B} (g : G A B) x, (r g).run (m := Id) impl test x = eval g x)
+    (p : Program (LocalOp L G) Empty I O) :
+    (p.expand (LocalOp.expand r)).run (handle impl) test = p.run (handle eval) test := by
+  rw [Program.run_expand]
+  have eq : (fun {A B} (op : LocalOp L G A B) =>
+      (LocalOp.expand r op).run (handle impl) test) = @handle L V G eval := by
+    funext A B op x
+    cases op with
+    | send | recv => rfl
+    | op g =>
+      simp only [LocalOp.expand, Projection.copied, correct, handle]
+  rw [eq]
+
+namespace Projection
+
+private theorem gather_congr {n : Nat} {keep : Fin n → Prop}
+    (p : (i : Fin n) → Program (LocalOp L G) Empty I {_u : Unit // keep i})
+    (q : (i : Fin n) → Program (LocalOp L H) Empty I {_u : Unit // keep i})
+    (h : ∀ i, (p i).run (handle eval) test = (q i).run (handle impl) test) :
+    (gather n keep p).run (handle eval) test = (gather n keep q).run (handle impl) test := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    have tail := ih (keep := fun i => keep i.succ) (fun i => p i.succ)
+      (fun i => q i.succ) (fun i => h i.succ)
+    funext x
+    simp only [gather, both, Program.run_seq, Program.run_let, Program.run_ret, h, tail]
+    rfl
+
+variable [DecidableEq L] [Numbering I]
+
+private theorem transfer_congr (src dst : I → L) (l : L) :
+    (transfer src dst l).run (handle eval) test =
+    (transfer src dst l).run (handle impl) test := by
+  unfold transfer
+  dsimp only
+  funext x
+  rw [Program.run_seq, Program.run_seq]
+  congr 1
+  · apply congrFun
+    apply gather_congr
+    intro i
+    split <;> split <;> rfl
+
+/-- Inside a fixed placement the implementation may change basis or internal
+    control flow. Equality on every input preserves the endpoint for every peer,
+    including its continuations on arbitrary incoming values. -/
+theorem run_stepHere_congr (src : I → L) (owner l : L)
+    (p : Program G L I O) (q : Program H L I O)
+    (same : p.run (m := Id) eval test = q.run (m := Id) impl test) :
+    (stepHere src owner p l).run (handle eval) test =
+    (stepHere src owner q l).run (handle impl) test := by
+  funext x
+  unfold stepHere
+  dsimp only
+  split <;> rw [Program.run_seq, Program.run_seq, transfer_congr eval impl test] <;> congr 1
+  funext y
+  simp only [Program.run_seq, Program.run_rewire, Program.run_filterMapAnnotations, copied, same]
+  rfl
+
+end Projection
+end
+
 open Projection
 
 /-- Each endpoint follows the declared deliveries and returns its outputs

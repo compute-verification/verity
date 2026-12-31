@@ -21,6 +21,16 @@ inductive LocalOp (L : Type) (Op : Type → Type → Type u) :
   | send (dest : L) : LocalOp L Op Unit Empty
   | recv (src : L) : LocalOp L Op Empty Unit
 
+universe v
+variable {G : Type → Type → Type u} {H : Type → Type → Type v}
+
+/-- A gate implementation is local. The channel operations pass through unchanged. -/
+def LocalOp.expand (r : ∀ {A B}, G A B → Program H Empty A B) :
+    ∀ {A B}, LocalOp L G A B → Program (LocalOp L H) Empty A B
+  | _, _, .send d => .prim (.send d)
+  | _, _, .recv s => .prim (.recv s)
+  | _, _, .op g => (r g).expand (fun h => .prim (.op h))
+
 namespace Projection
 open scoped Program
 
