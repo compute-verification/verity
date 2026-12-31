@@ -47,7 +47,7 @@ def test_serves_and_keeps_its_program(model: VerityVLLM) -> None:
 
 @pytest.mark.parametrize("changes", [
     {"temperature": 1.0}, {"logprobs": 2}, {"logit_bias": {3: 1.0}}, {"presence_penalty": 1.0},  # no room was made
-    {"allowed_token_ids": [4]}, {"bad_words": ["x"]}, {"stop": ["a"], "detokenize": True}, {"stop_token_ids": [8, 9, 10, 11, 12]},  # not expressed
+    {"allowed_token_ids": [4]}, {"bad_words": ["x"]}, {"stop_token_ids": [8, 9, 10, 11, 12]},  # not expressed
 ])
 def test_refuses_what_the_program_does_not_express(model: VerityVLLM, changes: dict[str, Any]) -> None:
     with pytest.raises(Refused):
@@ -57,6 +57,22 @@ def test_refuses_what_the_program_does_not_express(model: VerityVLLM, changes: d
 def test_refuses_more_requests_than_it_has_room_for(model: VerityVLLM) -> None:
     with pytest.raises(Refused):
         model.serve([ask()] * 3)
+
+
+def test_a_request_may_leave(model: VerityVLLM) -> None:
+    stays, leaves = ask(max_tokens=6), ask(max_tokens=6)
+    leaves.leaves = 2
+    run = model.serve([stays, leaves])
+    assert [len(o) for o in run.outputs] == [6, 2] and run.outputs[0][:2] == run.outputs[1]
+
+
+def test_refuses_leaving_without_room(arguments: dict[str, Any]) -> None:
+    small = VerityVLLM(arguments, Room(requests=2, leave=False))
+    leaves = ask()
+    leaves.leaves = 1
+    for request in (leaves, ask(stop=["a"], detokenize=True)):
+        with pytest.raises(Refused):
+            small.serve([request])
 
 
 def test_refuses_an_engine_setting(arguments: dict[str, Any]) -> None:

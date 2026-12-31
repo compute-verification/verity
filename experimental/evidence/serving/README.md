@@ -88,12 +88,17 @@ The recorded run `penalized` is the tiny Llama with three requests: a greedy one
 
 ## A live server
 
-`VerityVLLM.listen()` runs vLLM's own HTTP server on the engine in this process ([`live.py`](../../../adapters/vllm/verity_vllm/mirror/live.py)). [`live.py`](live.py) sends it five requests from five clients: chat and plain completions, random and greedy, sharing a prompt longer than a cache block, one with a stop token of its own, and one whose client hangs up. They made two runs of one program, which was fixed before the server listened. Lean gives every token, hidden number and score of both.
+`VerityVLLM.listen()` runs vLLM's own HTTP server on the engine in this process ([`live.py`](../../../adapters/vllm/verity_vllm/mirror/live.py)). [`live.py`](live.py) sends it six requests from six clients: chat and plain completions, random and greedy, sharing a prompt longer than a cache block, one with a stop token of its own, one with a stop string, and one whose client hangs up. They made two runs of one program, which was fixed before the server listened. Lean gives every token, hidden number and score of both.
 
 - **Runs:** the program holds a number of requests and steps. When the next request might not fit, the engine finishes what it has and starts a new run with an empty cache. Clients wait and see nothing else.
 - **Refusals:** a request the program does not express gets HTTP error 400 with the reason, and never reaches the engine.
-- **Leaving early:** the program cannot express it yet. When a client hangs up, the engine finishes the request, which vLLM alone would not do.
 - **One process:** vLLM's server usually keeps its engine in a process of its own. Here it is a thread. This changes when requests arrive, and nothing about what is computed.
+
+## Requests that leave
+
+A request may leave before it finishes, because its client hangs up or a stop string ends the reply. Only the server knows of either, so who leaves before which step is an input, like who arrives, and costs no advice. The request gives back its cache blocks, but for those another running request holds. A program has this unless `Room(leave=False)` leaves it out.
+
+In the recorded run `leaves`, one request leaves while it runs, one part way through its prompt, one while it waits, and one before the step it arrives for. A fifth takes the room they leave. Keeping the first is caught. vLLM's usual server may also drop a request in the middle of a step, and lose that step's token. Here it always leaves between steps.
 
 ## Stop tokens
 

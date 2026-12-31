@@ -57,6 +57,10 @@ SCENARIOS = {
     # second but for its least number of tokens. Each may stop on the model's own as well.
     "ends": dict(reqs=[(5, 8, 0), (3, 9, 1), (4, 6, 1)], budget=4, seqs=2, blocks=8, threshold=0, hidden=16, heads=2, positions=16, layers=3,
                  fixed=True, ends=[[9, 24], [34, 40], []], processors=[(0, {}), (5, {}), (0, {})]),
+    # As tiny, with requests that leave: the first while it runs, the second with part of its prompt computed, the third
+    # while it waits, and the fourth before the step it arrives for. The last takes the room they leave.
+    "leaves": dict(reqs=[(3, 9, 0), (9, 4, 1), (4, 4, 1), (3, 3, 2), (5, 4, 3)], budget=4, seqs=2, blocks=2, threshold=0, hidden=16, heads=2,
+                   positions=16, layers=3, fixed=True, leaves=[5, 3, 2, 2, None]),
     # As sampled, with vLLM's log probabilities: of the sampled token and the three likeliest, and the sampled one's rank.
     "logprobs": dict(reqs=[(5, 4, 0), (4, 4, 1), (3, 3, 1)], budget=8, seqs=2, blocks=8, threshold=0, hidden=16, heads=2, positions=16,
                      layers=3, fixed=True, sampling=[(0.0, None), (1.2, None), (0.0, None)], logprobs=3),
@@ -103,7 +107,7 @@ def arguments(sc, folder):
 def room(sc):
     drawn = sc.get("sampling", ())
     return Room(requests=len(sc["reqs"]), steps=sc.get("steps", 32), random=bool(drawn), cut=any(len(s) > 2 for s in drawn),
-                min_p=any(len(s) > 4 for s in drawn), penalties="penalties" in sc, processors="processors" in sc, logprobs=sc.get("logprobs", 0),
+                min_p=any(len(s) > 4 for s in drawn), penalties="penalties" in sc, leave="leaves" in sc, processors="processors" in sc, logprobs=sc.get("logprobs", 0),
                 stops=1 + max(map(len, sc.get("ends", [[]]))))  # and the model's own
 
 
@@ -124,7 +128,8 @@ def requests(sc):
         out.append(Request(prompts[k], SamplingParams(
             temperature=temperature, seed=seed, top_k=top_k, top_p=top_p, min_p=min_p, repetition_penalty=repetition, frequency_penalty=frequency,
             presence_penalty=presence, logprobs=sc.get("logprobs"), min_tokens=least, logit_bias=bias or None, max_tokens=limit, n=n,
-            detokenize=False, stop_token_ids=sc["ends"][k] if "ends" in sc else [sc.get("eos", EOS)], ignore_eos="ends" not in sc), step))
+            detokenize=False, stop_token_ids=sc["ends"][k] if "ends" in sc else [sc.get("eos", EOS)], ignore_eos="ends" not in sc), step,
+            sc["leaves"][k] if "leaves" in sc else None))
         k += n
     return out
 

@@ -42,9 +42,11 @@ def main(folder):
                     said[i] = ask(server.address, "/v1/chat/completions", leave=True, **{**chat, "max_tokens": 9}, stream=True, temperature=0, ignore_eos=True)
                 elif i == 3:  # greedy, by numbers, with a stop token
                     said[i] = ask(server.address, "/v1/completions", model=d, prompt=[5, 6, 7], temperature=0, max_tokens=8, stop_token_ids=[61])
+                elif i == 5:  # ended by a stop string, which only the server knows of
+                    said[i] = ask(server.address, "/v1/completions", model=d, prompt=[5, 6, 7], temperature=0, max_tokens=8, stop=["w40"])
                 else:
                     said[i] = ask(server.address, "/v1/chat/completions", **chat, temperature=1.2)
-            clients = [threading.Thread(target=client, args=(i,)) for i in range(5)]
+            clients = [threading.Thread(target=client, args=(i,)) for i in range(6)]
             [c.start() for c in clients], [c.join() for c in clients]
             refused = ask(server.address, "/v1/completions", model=d, prompt=[5], max_tokens=2, temperature=0, presence_penalty=1.0)
         assert model.program is program
@@ -54,8 +56,9 @@ def main(folder):
         # Every answer a client got is the text of a request's tokens.
         made = [" ".join(f"w{t}" for t in o if t > 2) for r in server.runs for o in r.outputs]
         assert all(a == "left" or any(m.startswith(a.strip()) for m in made) for a in said.values()), (said, made)
+    assert any(e["kind"] == "leave" for r in server.runs for e in r.recorded["trace"])
     for r in server.runs:
-        print([[tuple(x) for x in s["rows"]] for s in r.steps], r.outputs, len(r.advice), "bits")
+        print([(e["request"], e["before_step"]) for e in r.recorded["trace"] if e["kind"] == "leave"], [[tuple(x) for x in s["rows"]] for s in r.steps], r.outputs, len(r.advice), "bits")
     json.dump({"scenario": "live", "runs": [r.recorded for r in server.runs]}, open(f"{folder}/live.json", "w"))
     open(f"{folder}/live.bin", "wb").write(program)
     model.stored.tofile(f"{folder}/live.weights")

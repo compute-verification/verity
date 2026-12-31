@@ -23,7 +23,7 @@ class Notes:
             core.step()
         assert scheduler.reset_prefix_cache()
         fixed_order.NOISE.clear()
-        add, plan, update = scheduler.add_request, scheduler.schedule, scheduler.update_from_output
+        add, plan, update, drop = scheduler.add_request, scheduler.schedule, scheduler.update_from_output, scheduler.finish_requests
 
         def add_request(request, *a, **k):
             fresh = request.request_id not in scheduler.requests
@@ -67,7 +67,14 @@ class Notes:
                     "emitted": {name(o.request_id): len(o.new_token_ids) for o in said if o.new_token_ids},
                     "finished": {name(o.request_id): {"reason": REASONS[int(o.finish_reason)]} for o in said if o.finish_reason is not None}})
             return given
-        changed = {"add_request": add_request, "schedule": schedule, "update_from_output": update_from_output}
+
+        def finish_requests(*a, **k):
+            assert not pending, "a request left in the middle of a step"
+            out = drop(*a, **k)
+            self.records += [{"kind": "leave", "request": f"r{place[r.request_id]}", "before_step": self.steps} for r in out]
+            return out
+        changed = {"add_request": add_request, "schedule": schedule, "update_from_output": update_from_output,
+                   "finish_requests": finish_requests}
         vars(scheduler).update(changed)
         try:
             yield self

@@ -16,10 +16,12 @@ TEXT = {"detokenize", "skip_special_tokens", "spaces_between_special_tokens", "i
 
 @dataclasses.dataclass
 class Request:
-    """A prompt's tokens and vLLM's own `SamplingParams`. It arrives before engine step `step`."""
+    """A prompt's tokens and vLLM's own `SamplingParams`. It arrives before engine step `step`. If it is still there before
+    step `leaves`, it leaves."""
     prompt: list
     sampling: Any
     step: int = 0
+    leaves: int | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -34,6 +36,7 @@ class Room:
     processors: bool = False  # a least number of tokens, and logit bias
     logprobs: int = 0
     stops: int = 4  # stop tokens for each request, its end-of-text tokens among them
+    leave: bool = True  # requests may leave before they finish: a client goes away, or a stop string ends the reply
 
 
 def engine(arguments):
@@ -60,7 +63,7 @@ def settings(llm, layers, room):
            "max_running": s.max_num_seqs, "blocks": cache.num_gpu_blocks - 1,  # vLLM keeps one block back as the null block
            "block_size": cache.block_size, "threshold": s.long_prefill_token_threshold, "steps": room.steps}
     asks = {"random": room.random, "prefix": cache.enable_prefix_caching, "cut": room.cut, "min_p": room.min_p, "penalties": room.penalties,
-            "processors": room.processors, "top": room.logprobs, "ends": room.stops,
+            "processors": room.processors, "top": room.logprobs, "ends": room.stops, "leave": room.leave,
             "spec": spec and (spec.num_speculative_tokens, spec.prompt_lookup_min, spec.prompt_lookup_max)}
     return out | {k: v for k, v in asks.items() if v}
 
@@ -70,7 +73,7 @@ def check(p, room):
     from vllm import SamplingParams
     plain = SamplingParams()
     for name in p.__struct_fields__:
-        if name not in EXPRESSED | TEXT and getattr(p, name) not in (getattr(plain, name), None, []):
+        if name not in EXPRESSED | TEXT | ({"stop"} if room.leave else set()) and getattr(p, name) not in (getattr(plain, name), None, []):
             raise Refused("setting-mismatch", f"{name} is not expressed")
     drawn = p.temperature > 0
     for used, has, what in ((drawn, room.random, "random"), (drawn and (p.top_k > 0 or p.top_p < 1), room.cut, "cut"),
@@ -98,6 +101,9 @@ def serve(llm, requests):
         while k < len(requests) and requests[k].step <= step:
             llm.add_request(f"r{k}", TokensPrompt(prompt_token_ids=requests[k].prompt), requests[k].sampling)
             k += 1
+        for i, r in enumerate(requests[:k]):
+            if r.leaves == step:
+                llm.abort_request([f"r{i}"])
         llm.step()
         step += 1
 
@@ -108,6 +114,8 @@ def check_all(requests, room):
             check(r.sampling, room)
     if sum(r.sampling.n for r in requests) > room.requests:
         raise Refused("advice-malformed", f"more than {room.requests} requests")
+    if not room.leave and any(r.leaves is not None for r in requests):
+        raise Refused("setting-mismatch", "the program was made without room for requests that leave")
     if [r.step for r in requests] != sorted(r.step for r in requests):
         raise Refused("advice-malformed", "requests are given in the order they arrive")
 

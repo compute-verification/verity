@@ -34,6 +34,7 @@ class Config:
     logprobs: int = 0  # how many of the likeliest tokens' log probabilities each sample gives, or none
     processors: int = 0  # the vocabulary, for each request's own least number of tokens and logit bias; or zero
     stops: int = 1  # how many stop tokens a request may have
+    leave: bool = False  # requests may leave before they finish
     spec: tuple = ()  # n-gram drafts: the most drafts, and the shortest and longest n-gram matched; or none
 
     @property
@@ -553,6 +554,25 @@ def program(c, model):
             return (rotate(arrived, 1), zero), unless(r.seen, meet, (r, arrived[0], zero))[0]
         return scan(each, (arrived, zero), requests)[1]
 
+    @named("departures")
+    def departures(e, gone):
+        """Requests that leave between steps, as when a client goes away. One that has finished has already left."""
+        def go(e):
+            pool, r = e.pool, e.requests[0]
+            # As when a request finishes, a block another running request holds stays.
+            freed = gate("sub", r.held, shared(e, absolute(r), r.hashed[0])[3]) if c.prefix else r.held
+            pool.free, pool.running = gate("add", pool.free, freed), gate("sub", pool.running, r.run)
+            r.done, r.run, r.held = pool.one, pool.zero, pool.zero
+            e.pool, e.requests[0] = pool, r
+            return e
+
+        def visit(s):
+            e, gone = s
+            here = lambda e: unless(e.requests[0].done, go, e)
+            e = when(gone[0], lambda e: when(e.requests[0].seen, here, e), e)
+            return turn(e, 1), rotate(gone, 1)
+        return loop(c.requests, visit, (e, gone))[0]
+
     # The model runner's rows.
     def holder(e, f, *more):
         """Bring the request in the first row to the head, run f, then restore the order."""
@@ -648,12 +668,15 @@ def program(c, model):
         pool = e.pool
         pool.budget = const(c.budget)
         pool.full = pool.closed = pool.preempted = pool.freed = pool.left = pool.zero
+        arrived, gone = arrived if c.leave else (arrived, None)
         requests = arrivals(e.requests, arrived, pool.zero)
 
         def reset(zero, r):
             r.scheduled = zero
             return zero, r
         _, e.requests = scan(reset, pool.zero, requests)
+        if c.leave:
+            e = departures(e, gone)
         e = continue_running(e)
         if c.prefix:
             e = admit_cached(e)
@@ -726,7 +749,8 @@ def inputs(c):
              Drawn(array(c.positions), 1, 1, stop, 1, array(c.positions, array(c.noise))) if c.noise else Asked(array(c.positions), 1, 1, stop))
     asked = penalized(asked) if c.penalties else asked
     asked = processed(asked, c.processors) if c.processors else asked
-    return array(c.requests, asked), array(c.steps, array(c.requests))
+    # For each step, who has arrived by then and, where requests may leave, who leaves just before it.
+    return array(c.requests, asked), array(c.steps, array(2, array(c.requests)) if c.leave else array(c.requests))
 
 
 def registered(c):

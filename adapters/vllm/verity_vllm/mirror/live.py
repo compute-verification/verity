@@ -7,8 +7,8 @@ A program holds so many requests and steps. Before a request that might not fit,
 run begins, of the same program with an empty cache. A request the program does not express gets an error and never
 reaches the engine.
 
-The program has no way yet for a request to leave early. So when a client goes away, or a stop string ends a reply, the
-engine finishes that request all the same.
+When a client goes away, or a stop string ends a reply, the request leaves before the engine's next step. A program made
+without room for that (`Room.leave`) has the engine finish the request.
 """
 import asyncio, collections, contextlib, queue, socket, threading, types
 from ..errors import Refused
@@ -46,7 +46,7 @@ class Client:
         self.inbox.put(request)
 
     async def abort_requests_async(self, ids):
-        """The engine finishes them."""
+        self.inbox.put(list(ids))
 
     async def get_output_async(self):
         out = await self.outputs.get()
@@ -76,10 +76,14 @@ class Client:
     def take(self, wait):
         with contextlib.suppress(queue.Empty):
             while True:
-                request = self.inbox.get(block=wait)
+                said = self.inbox.get(block=wait)
                 wait = False
-                if request is not None:
-                    self.waiting.append(request)
+                if isinstance(said, list):  # these leave. Those that have finished are not known any more
+                    self.waiting = collections.deque(r for r in self.waiting if r.request_id not in said)
+                    if self.model.room.leave:
+                        self.core.abort_requests(said)
+                elif said is not None:
+                    self.waiting.append(said)
 
     def tell(self, out):
         self.loop.call_soon_threadsafe(self.outputs.put_nowait, out)

@@ -289,6 +289,22 @@ def ends(kind):
     return good, f"several stop tokens: {sum(map(len, run['outputs']))} tokens, greedy, bit for bit: {r['gates']} gates"
 
 
+def leaves(kind):
+    """Requests that leave while running, part way through a prompt, while waiting and on arrival."""
+    run = recorded("leaves")
+    c, w = case.with_model(run, weights("leaves")), len(weights("leaves"))
+    if kind != "real":  # the first request stays
+        q, (t, _) = run["requests"], [(r["before_step"], r) for r in run["trace"] if r["kind"] == "leave" and r["request"] == "r0"][0]
+        at = len(c["inputs"]) - 2 * q * (run["steps"] - t) + q
+        assert c["inputs"][at] is True
+        c["inputs"][at] = False
+    (good,), (r,) = compute(f"leaves-{kind}", "leaves", [c])
+    if kind != "real":
+        return not good, "a request kept after it left is caught"
+    left = sum(r["kind"] == "leave" for r in run["trace"])
+    return good, f"requests that leave: {left} of {len(run['outputs'])}, {sum(map(len, run['outputs']))} tokens, bit for bit: {r['gates']} gates"
+
+
 def live(k):
     """A run of the live server's, on the program made before it listened. The second starts with nothing cached."""
     run = recorded("live")["runs"][k]
@@ -411,7 +427,7 @@ def same(*programs):
 if __name__ == "__main__":
     a = case.prepare(recorded("chunked"))["advice"]
     k = a.rfind("0", 0, len(a) // 2)
-    jobs = [(live, 0), (live, 1)] + [(accounted, k) for k in ("real", "challenge", "encoding")] + [(tiny, k) for k in ("real", "output", "hidden number", "score", "advice", "weight")] + [
+    jobs = [(live, 0), (live, 1), (leaves, "real"), (leaves, "stay")] + [(accounted, k) for k in ("real", "challenge", "encoding")] + [(tiny, k) for k in ("real", "output", "hidden number", "score", "advice", "weight")] + [
         (sampled, k) for k in ("real", "temperature", "noise")] + [(prefix, k) for k in ("real", "prompt", "coverage")] + [(cut, k) for k in ("real", "top-k", "top-p")] + [(penalized, k) for k in ("real", "repetition", "presence")] + [(spec, k) for k in ("real", "draft", "prompt")] + [(processed, k) for k in ("real", "least", "bias")] + [(ends, k) for k in ("real", "stop", "held")] + [(logprobs, k) for k in ("real", "value")] + [(min_p, k) for k in ("real", "min-p")] + [(parallel, k) for k in ("real", "noise")] + [(bf16, k) for k in ("real", "float32")] + [(positive, n) for n in reversed(RUNS)] + [
         (reject, "token budget 7", dict(budget=7)), (reject, "chunk limit 4", dict(threshold=4)),
         (reject, "advice cut", None, a[:-1]), (reject, "advice with one bit flipped", None, a[:k] + "1" + a[k+1:])]

@@ -146,7 +146,7 @@ def configuration(arch, wanted=()):
 
 def recorded(passes, tokens, layers):
     """The run as `record.py` would write it. One request runs alone, so its schedule is plain."""
-    steps = [{"kind": "step", "step": k, "rows": [["r", 0, len(PROMPT)] if k == 0 else ["r", len(PROMPT) + k - 1, 1]], "emitted": {"r": 1},
+    steps = [{"kind": "step", "step": k, "rows": [["r", 0, len(PROMPT)] if k == 0 else ["r", len(PROMPT) + k - 1, 1]], "emitted": {"r": 1}, "preempted": [],
               "finished": {"r": {"reason": "length"}} if k == NEW - 1 else {}} for k in range(NEW)]
     arrive = {"kind": "arrive", "request": "r", "before_step": 0, "prompt_len": len(PROMPT), "sampling": {"max_tokens": NEW}}
     return {"trace": [arrive, *steps], "requests": 2, "positions": POSITIONS, "layers": layers, "vocab": SMALL["vocab_size"],

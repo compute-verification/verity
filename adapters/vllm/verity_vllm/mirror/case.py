@@ -23,7 +23,7 @@ def room(run):
 
 def config(run):
     return scheduler.Config(steps=room(run), noise=run["vocab"] if run.get("random") else 0, prefix=run.get("prefix", False), cut="cut" in run, min_p="min_p" in run, penalties="penalties" in run, spec=tuple(run.get("spec", ())), processors=run["vocab"] if "processors" in run else 0,
-                            logprobs=run.get("top", 0), stops=run.get("ends", 1), **{k: run[k] for k in (
+                            logprobs=run.get("top", 0), stops=run.get("ends", 1), leave=run.get("leave", False), **{k: run[k] for k in (
         "requests", "positions", "layers", "budget", "max_running", "blocks", "block_size", "threshold")})
 
 
@@ -85,9 +85,10 @@ def samples(run):
     return [[list(k), v] for k, v in table.items()]
 
 
-def prepare(run):
-    """The inputs and advice for the program. Unused requests are empty and never arrive."""
-    arrive, steps = load(run)
+def asked(run):
+    """The program's inputs but for any weights, and how many of them are each request's own. Unused requests are empty and
+    never arrive."""
+    arrive, _ = load(run)
     known, limit = lengths(arrive)
     q, l = run["requests"], run["positions"]
     spare, stops = [0] * (q - len(arrive)), run["stops"]
@@ -101,11 +102,23 @@ def prepare(run):
         extra = [d + [least, *map(f32, bias)] for d, (least, bias) in zip(extra, run["processors"] + [(0, [0.0] * run["vocab"])] * len(spare))]
     inputs = [x for p, n, m, stop, d in zip(run["prompts"] + [[] for _ in spare], known + spare, limit + spare, stops + [[]] * len(spare), extra)
               for x in [*p, *[0] * (l - len(p)), n, m, *held(stop), *d]]
-    inputs += [i < len(arrive) and arrive[i]["before_step"] <= t for t in range(room(run)) for i in range(q)]
+    gone = {(r["before_step"], r["request"]) for r in run["trace"] if r["kind"] == "leave"}
+    for t in range(room(run)):
+        inputs += [i < len(arrive) and arrive[i]["before_step"] <= t for i in range(q)]
+        if run.get("leave"):
+            inputs += [i < len(arrive) and (t, arrive[i]["request"]) in gone for i in range(q)]
+    return inputs, [l + 2 + run.get("ends", 1) + len(d) for d in extra]
+
+
+def prepare(run):
+    """The inputs and advice for a program whose kernels are single gates."""
+    assert not run.get("leave"), "its advice does not cover requests that leave"
+    (arrive, steps), (inputs, own) = load(run), asked(run)
+    l, spare, stops = run["positions"], [0] * (run["requests"] - len(run["prompts"])), run["stops"]
     # Ask for the last layer of the last token of the last row of the last step.
     rows = steps[-1]["rows"]
     return {**dataclasses.asdict(config(run)), "inputs": inputs,
-            "owners": [i if p < l else None for i in range(q) for p in range(l + 2 + run.get("ends", 1) + len(extra[i]))],
+            "owners": [i if p < l else None for i, n in enumerate(own) for p in range(n)],
             # The most tokens each request can generate. A stop position is at most this.
             "limits": [a["sampling"]["max_tokens"] for a in arrive] + spare,
             # The first stop token among each request's outputs, counting from one. Zero is none.
@@ -132,9 +145,13 @@ def with_model(run, weights):
                 advice.append(choice(next(said[r]), run["vocab"]))
                 scores.append(score)
         assert next(rows, None) is None
-    for p, o in zip(run["prompts"], run["outputs"]):
-        # A ring ends turned to the last token, which was sampled and never computed.
-        ring, at = [*p, *o, *[0] * (run["positions"] - len(p) - len(o))], len(p) + len(o) - 1
+    computed = {}
+    for s in load(run)[1]:
+        computed |= dict.fromkeys(s["preempted"], 0) | {r: start + n for r, start, n in s["rows"]}
+    for a, p, o in zip(load(run)[0], run["prompts"], run["outputs"]):
+        # A ring ends turned to the first token not computed: the last, which was sampled, or an earlier one if the
+        # request left. More are computed than kept when a draft is not accepted.
+        ring, at = [*p, *o, *[0] * (run["positions"] - len(p) - len(o))], min(computed.get(a["request"], 0), len(p) + len(o) - 1)
         rings += ring[at:] + ring[:at]
     rings += [0] * run["positions"] * (run["requests"] - len(run["prompts"]))
     covered = [1] if run.get("prefix") else []  # the run is one the program covers
@@ -155,7 +172,7 @@ def with_model(run, weights):
         for s in told:
             covered += [*s["answers"], *[0] * (last - len(s["said"])), *s["said"]]
         covered += [0] * (run["accounting"]["answers"] + last) * (room(run) - len(told))
-    return {"inputs": [*weights, *prepare(run)["inputs"]], "unknown": len(weights), "outputs": rings + covered,
+    return {"inputs": [*weights, *asked(run)[0]], "unknown": len(weights), "outputs": rings + covered,
             "advice": "".join(advice),
             # What vLLM's model made, in the order of the program's calls.
             "made": [["token", [x for p in run["made"] for x in p["hidden"]]], ["scores", scores]]}
