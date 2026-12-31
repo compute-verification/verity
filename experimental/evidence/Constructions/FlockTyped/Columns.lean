@@ -59,3 +59,18 @@ def main : IO Unit := do
         (Sum.elim (Linear.scalar β) (Polynomial.pairValues (t,τ))))
       unless sides (.inl 0) == padDot p.h ys && sides (.inr 0) == t + β*τ do
         throw (IO.userError "batched row disagrees")
+
+  -- The row ignores the padding. Every column sees the full Y.
+  for ys in [y,y.take 8,y ++ [x]] do
+    if h : 8 ≤ ys.reverse.length then
+      FlockTest.persisted (E := F128) (Polynomial.innerEquations h queries.length) [] fun _ execute => do
+        let sides ← execute (Sum.elim p.h (Sum.elim (Polynomial.pairValues (t,τ))
+          (Polynomial.equationInputs point ys β queries)))
+        unless sides (.inl (.inl 0)) == padDot p.h ys && sides (.inl (.inr 0)) == t + β*τ do
+          throw (IO.userError "shared row disagrees")
+        for i in List.finRange queries.length do
+          let (j,u,v) := queries.get i
+          unless sides (.inr (i,.inl 0)) == codeAt ys (point j) &&
+              sides (.inr (i,.inr 0)) == u + β*v do
+            throw (IO.userError "shared column disagrees")
+    else throw (IO.userError "unexpected short Y")

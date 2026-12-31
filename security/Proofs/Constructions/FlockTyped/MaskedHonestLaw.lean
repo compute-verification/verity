@@ -1,5 +1,6 @@
 module
 
+import constructions.Common.Count
 public import Proofs.Constructions.FlockTyped.ChannelView
 public import Proofs.Constructions.FlockTyped.MaskedStops
 public import Proofs.Constructions.FlockTyped.MaskedConversationLaw
@@ -202,6 +203,34 @@ theorem exchange_masked (s : DecidedStatement D commit) (a : Opening D (Blind :=
     ((maskedSessionPhase_fits ..).mpr fit)).trans
       (masked_honest_law coin numberBits digest digestBits D commit constraints encode slot lagrange
         skip pinned packing ω padding node leaf tauLeaf saltBits point low s a tape c codecs fit)
+
+/-- The masked endpoints preserve exactly the completeness of the
+conversation. A verifier counts a refusal as a failed trial in both runs. -/
+theorem exchange_masked_complete_iff (eval : ∀ {n}, Op n → Bits n → Bool)
+    (s : DecidedStatement D commit) (codecs : Codecs coin numberBits digest digestBits)
+    (draws : List (MaskedTape E (constraints s) × MaskedSessionCoins E (constraints s)))
+    (fits : ∀ d ∈ draws, d.2.Fit) (ε : Nat) :
+    let phase := maskedSessionPhase coin numberBits digest digestBits (constraints s)
+    Complete (Statement := Unit) (fun _ a => Relation D eval commit s.toCircuitStatement a)
+      (fun _ a t => phase.peer (maskedHonestReply coin numberBits digest digestBits D commit constraints
+        encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s a t)) id
+      (fun p c _ => (phase.exchange p c).any fun m => maskedFlock D commit constraints lagrange skip
+        pinned packing ω padding node leaf tauLeaf saltBits point low s m c)
+      (fun _ accepted => accepted = true) (fun _ _ event => hits draws event ≤ ε) ↔
+    MaskedConversationCompleteness coin numberBits digest digestBits D eval commit constraints encode slot
+      lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s draws ε := by
+  intro phase
+  unfold MaskedConversationCompleteness Complete
+  refine forall_congr' fun x => forall_congr' fun a => imp_congr_right fun _ => ?_
+  apply iff_of_eq
+  apply congrArg (fun n : Nat => n ≤ ε)
+  refine hits_congr draws fun d mem => not_congr ?_
+  dsimp only [id]
+  rw [phase.exchange_peer _ d.2
+    (maskedSessionPhase_backs coin numberBits digest digestBits codecs.long codecs.back False nofun _)
+    ((maskedSessionPhase_fits ..).mpr (fits d mem))]
+  exact (masked_run_law coin numberBits digest digestBits D commit constraints lagrange skip pinned packing
+    ω padding node leaf tauLeaf saltBits point low s _ d.2 codecs (fits d mem)).symm
 
 end run
 

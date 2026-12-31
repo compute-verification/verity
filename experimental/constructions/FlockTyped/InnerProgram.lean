@@ -37,4 +37,69 @@ theorem rowSides_eq (a : Fin k → E) (y : List E) (β t τ : E) :
   simp only [pairValues,Linear.scalar,Program.run_ret,Program.inputs_pair,Program.inputs_left,
     Program.inputs_right,Program.inputs_id,Sum.elim_inl,Sum.elim_inr]
 
+
+open Shape (axis prod batch)
+
+/-- Y enters the program once, highest degree first. The row reads its first k
+low-degree coefficients. The column checks use the whole polynomial. -/
+def unpad {k n : Nat} (h : k ≤ n) : Circuit (Coefficients n) (axis k) :=
+  .ret (.ofFn fun i => ((i.castLE h).rev,0))
+
+def innerEquations {k n : Nat} (h : k ≤ n) (q : Nat) :
+    Circuit ((axis k).sum (Pair.sum (batch q ((Coefficients n).sum Scalar) Query)))
+      (Pair.sum (prod (axis q) Pair)) :=
+  program (a,tτ,(y,β),qs) do
+    let z ← unpad h y
+    let row ← rowEquation k ((a,z),β,tτ)
+    let cols ← equations n q ((y,β),qs)
+    return (row,cols)
+
+theorem unpad_eq (y : List E) (h : k ≤ y.reverse.length) :
+    run (unpad h) (coefficients y) = fun i => y.getD i.val 0 := by
+  funext i
+  have hi : i.val < y.length := by simpa using Nat.lt_of_lt_of_le i.isLt h
+  simp only [unpad,run,Program.run_ret,Program.feed,Function.comp_apply,Wiring.get_ofFn,
+    coefficients,List.get_eq_getElem,List.getElem_reverse,Fin.val_rev,Fin.val_castLE]
+  rw [List.getD_eq_getElem?_getD,List.getElem?_eq_getElem hi,Option.getD_some]
+  congr 1
+  simp only [List.length_reverse]
+  omega
+
+theorem innerEquations_eq (point : Nat → E) (a : Fin k → E) (y : List E)
+    (h : k ≤ y.reverse.length) (β t τ : E) (qs : List (Nat × E × E)) :
+    run (innerEquations h qs.length)
+      (Sum.elim a (Sum.elim (pairValues (t,τ)) (equationInputs point y β qs))) =
+      Sum.elim (pairValues (padDot a y,t + β*τ))
+        (fun (i,j) => pairValues (codeAt y (point (qs.get i).1),(qs.get i).2.1 + β*(qs.get i).2.2) j) := by
+  have row := rowSides_eq a y β t τ
+  unfold rowSides rowInputs Linear.scalar at row
+  have cols := funext fun i : Fin qs.length × Pair.Pos => equations_eq point y β qs i.1 i.2
+  unfold innerEquations run
+  unfold equationInputs
+  simp only [Shape.batch]
+  refine Program.run_call (unpad_eq y h) ?_
+  refine Program.run_call row ?_
+  refine Program.run_call cols ?_
+  simp only [Program.run_ret,Program.inputs_pair,Program.inputs_left,Program.inputs_right,
+    Program.inputs_id,Sum.elim_inl,Sum.elim_inr]
+
+/-- A single program supplies the entire inner equation list when Y
+contains all row coefficients. This includes any values at those positions. -/
+def innerSides (point : Nat → E) (a : Fin k → E) (y : List E)
+    (h : k ≤ y.reverse.length) (β t τ : E) (qs : List (Nat × E × E)) : List (E × E) :=
+  let out := run (innerEquations h qs.length)
+    (Sum.elim a (Sum.elim (pairValues (t,τ)) (equationInputs point y β qs)))
+  (out (.inl (.inl 0)),out (.inl (.inr 0))) ::
+    List.ofFn fun i : Fin qs.length => (out (.inr (i,.inl 0)),out (.inr (i,.inr 0)))
+
+theorem innerSides_eq (point : Nat → E) (a : Fin k → E) (y : List E)
+    (h : k ≤ y.reverse.length) (β t τ : E) (qs : List (Nat × E × E)) :
+    innerSides point a y h β t τ qs =
+      (padDot a y,t + β*τ) :: qs.map fun (i,u,v) => (codeAt y (point i),u + β*v) := by
+  unfold innerSides
+  rw [innerEquations_eq point a y h β t τ qs]
+  simp only [Sum.elim_inl,Sum.elim_inr,pairValues]
+  congr 1
+  apply List.ext_getElem <;> simp
+
 end Constructions.FlockTyped.Polynomial

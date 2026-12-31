@@ -1,5 +1,6 @@
 module
 
+import constructions.Common.Count
 public import Proofs.Constructions.FlockTyped.Channel
 public import constructions.FlockTyped.PlainSession
 public import Proofs.Constructions.FlockTyped.HonestCoins
@@ -130,9 +131,8 @@ theorem exchange_complete_iff [DecidableEq E] [DecidableEq Digest]
   refine forall_congr' fun x => forall_congr' fun a => imp_congr_right fun _ => ?_
   apply iff_of_eq
   apply congrArg (fun n : Nat => n ≤ ε)
-  unfold hits
-  refine List.countP_congr fun d mem => ?_
-  simp only [decide_eq_true_eq,id_eq]
+  refine hits_congr draws fun d mem => not_congr ?_
+  dsimp only [id]
   have h := exchange_honest coin numberBits digest digestBits D commit constraints encode lagrange skip
     pinned packing ω node leaf saltBits low s a d.1 d.2 codecs (fits d mem)
   dsimp only at h

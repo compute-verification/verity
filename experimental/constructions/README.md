@@ -292,6 +292,10 @@ uses it on both the batched row and each opened column.
 [The row circuit](FlockTyped/InnerProgram.lean) reuses lincheck's dot
 product. Only the first k coefficients of Y contribute to the row.
 The columns evaluate the entire polynomial, including its padding.
+`Polynomial.innerEquations` takes Y and β once for both calculations.
+Static wiring selects the low-degree coefficients from the same input
+that feeds Horner evaluation. `IOP.checkInner_shared` proves the result
+for every Y with at least k coefficients and arbitrary query lists.
 
 [`inner_tau`, `inner_polynomial` and `checkInner_equations`](FlockTyped/MaskedIOP.lean)
 identify the circuit outputs with τ, Y and the verifier's complete equation
@@ -501,7 +505,9 @@ the typed session is complete. The list can contain repetitions.
 
 [`exchange_masked`](../../security/Proofs/Constructions/FlockTyped/MaskedHonestLaw.lean)
 also accounts for challenge-dependent refusals. A returned message still
-has to pass the verifier's checks. These reference peers can recompute
+has to pass the verifier's checks. `exchange_masked_complete_iff` transfers
+the masked conversation's completeness budget to whole-message peers
+on the same supported draws, counting every refusal. These reference peers can recompute
 the session at each turn. They provide a specification for faster peers.
 
 **What does the masked verifier see when the prover stops?** It keeps

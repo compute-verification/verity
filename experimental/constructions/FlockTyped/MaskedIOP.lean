@@ -55,6 +55,19 @@ theorem checkInner_equations [DecidableEq D] {S : Constraints} (root : D)
   simp only [Polynomial.rowSides_eq,Polynomial.checks_eq]
   rfl
 
+omit [Inhabited D] [Inv E] [Extension E] in
+/-- The single-input circuit gives exactly the verifier's equations, with
+no condition on which columns were opened or whether any check passes. -/
+theorem checkInner_shared [DecidableEq D] {S : Constraints} (root : D)
+    (rows : List (Equation (Affine E (padCount S)))) (r : InnerResponse E D)
+    (ch : InnerCoins E) (o : InnerOpenings E D) (long : padCount S ≤ r.y.reverse.length) :
+    let l := batchRows (rows ++ tripleRows (S := S) ch.sacrifice r.ρ r.σ) ch.batch
+    Polynomial.innerSides point l.coeff r.y long ch.β l.const o.τ
+      ((columnsAt (k := padCount S) low ch.columns).zip o.columns) =
+      (checkInner node leaf tauLeaf saltBits packing.bit point low root rows r ch o).1 := by
+  simp only [Polynomial.innerSides_eq]
+  rfl
+
 def compileInner {k : Nat} (p : Pads E k) (cs : List E) (r : InnerResponse E E) :
     D × InnerOpenings E D × InnerResponse E D :=
   let t := compilePads node leaf packing point p
