@@ -16,6 +16,19 @@ private def checkPolynomial : IO Unit := do
       let y ← execute (Sum.elim (fun _ => x) fun (i,_) => coeffs.get i)
       unless y 0 == codeAt cs x do throw (IO.userError "column evaluation disagrees")
 
+  let h := withPadding p.h p.hPad
+  let μ := withPadding p.μ p.μPad
+  let point := Example.coin 904
+  for js in [[],[1],[4,1,4]] do
+    let circuit := Polynomial.columns h.reverse.length μ.reverse.length js.length
+    FlockTest.persisted (E := F128) circuit [] fun _ execute => do
+      let y ← execute (Sum.elim (Sum.elim (Polynomial.coefficients h) (Polynomial.coefficients μ))
+        (fun (i,_) => point (js.get i)))
+      for i in List.finRange js.length do
+        let (u,v) := IOP.column point p (js.get i)
+        unless y (i,.inl 0) == u && y (i,.inr 0) == v do
+          throw (IO.userError "pad column disagrees")
+
 /-! Run both repetitions with a fixed test tape, the deployed hashes and
 the existing masked verifier. The smaller size exercises the code only. -/
 def main (args : List String) : IO Unit := do

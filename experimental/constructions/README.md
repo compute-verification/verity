@@ -251,6 +251,7 @@ Three equalities explain how the implementations fit together.
 | [`IOP.compile_prove`](FlockTyped/Compile.lean) | For every witness, tape and challenge vector on the default schedule, committing to the prover's tables gives exactly `session`, including the caps, rows, salts and ordered paths. |
 | [`IOP.compile_openHidden`](FlockTyped/MaskedCompile.lean) | After blinding, masked openings reuse the plain table computation and compiler. The equality includes the hand-over, caps, salts and paths, even for malformed challenge lengths. |
 | [`IOP.compilePads_eq`](FlockTyped/MaskedCompile.lean) | One tree over the pad columns supplies the same root and ordered answers as the masked prover, including repeated queries. |
+| [`IOP.compilePads_program`](FlockTyped/MaskedCompile.lean) | Computing both padded rows with one circuit preserves the Merkle root and the entire query function. The program shares its coefficient inputs across evaluation points. |
 | [`IOP.compile_proveMasked`](FlockTyped/MaskedIOP.lean) | Compiling the masked prover's private tables gives exactly `maskedSession` for every tape and challenge vector. This covers both repetitions and stops. It makes no claim about the timing of partial messages. |
 | [`Plain.flock_eq`](FlockTyped/PlainSession.lean) | Replaying the serialized verifier gives the typed decision for every committed response, including dishonest ones. |
 
@@ -567,7 +568,7 @@ From `experimental/`, run `bash evidence/flock/lincheck.sh` with one option.
 | `--hash` | Run `--opening` with serialized encoding, SHA-512, HM96, tree construction, queries and checks. Replay the resulting messages. |
 | `--plain` | Include `--hash` and project all four phases on a 2,048-bit table and compare both repetitions to the IOP and its Merkle compilation. |
 | `--full` | Encode a [seven-gate statement](FlockTyped/Example/Toy.lean) with two ports, compare direct IOP reads, compiled replay and the fused prover on 2²² bits using the deployed schedule. |
-| `--columns` | Serialize, reload, unroll and execute the [Horner circuit](FlockTyped/Polynomial.lean) on empty, constant and padded rows. `Polynomial.evaluate_eq` proves agreement with `codeAt` at every point. |
+| `--columns` | Serialize, reload, unroll and execute the [Horner circuit](FlockTyped/Polynomial.lean) on empty, constant and padded rows. Check both pad columns together at zero, one and three points, including an out-of-order repeat. |
 | `--masked` | Run the typed masked table prover, compile the commitments and verify both repetitions on the seven-gate example at 2²² bits. This size is below the completeness theorem's range. |
 | `--masked-large` | Run the same masked example at 2²⁵ bits with 1,536-bit salts. |
 

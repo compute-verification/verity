@@ -1,5 +1,6 @@
 module
 
+public import constructions.FlockTyped.Polynomial
 public import constructions.FlockTyped.Compile
 public import constructions.FlockTyped.OpeningHiddenProver
 public import constructions.FlockTyped.Inner
@@ -78,6 +79,20 @@ def compilePads (p : Pads E k) : List D × (List Nat → List (Merkle.Answer (E 
   let is := List.range (2 ^ innerDepth k)
   Merkle.compile node (fun x s => leaf [packing.bit x.1,packing.bit x.2] s)
     (innerDepth k) (is.map (column point p)) (is.map p.salts)
+
+omit [Inv E] [Extension E] [OfNat E 1] in
+/-- Computing the columns as a single circuit preserves the root and
+the whole query function, even on repeated or out-of-range requests. -/
+theorem compilePads_program (p : Pads E k) :
+    letI : Inhabited E := ⟨0⟩
+    let is := List.range (2 ^ innerDepth k)
+    let rows := Polynomial.table (withPadding p.h p.hPad) (withPadding p.μ p.μPad) (is.map point)
+    Merkle.compile node (fun x s => leaf [packing.bit x.1,packing.bit x.2] s)
+      (innerDepth k) rows (is.map p.salts) = compilePads node leaf packing point p := by
+  dsimp only
+  rw [Polynomial.table_eq,List.map_map]
+  rfl
+
 
 omit [Inv E] [Extension E] [OfNat E 1] in
 theorem compilePads_eq (p : Pads E k) (cs : List E) :

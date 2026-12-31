@@ -72,5 +72,51 @@ theorem evaluate_eq (x : E) (cs : List E) :
   · exact runZero (fun _ : Scalar.Pos => x) i
   · rfl
 
+/-- The two polynomials share each evaluation point. The coefficient
+vectors are inputs to the whole map, independent of the number of points. -/
+abbrev Coefficients (n : Nat) := prod (axis n) Scalar
+
+def column (a b : Nat) : Circuit (((Coefficients a).sum (Coefficients b)).sum Scalar) Pair :=
+  program ((h,μ),x) do
+    let u ← evaluate a (x,h)
+    let v ← evaluate b (x,μ)
+    return (u,v)
+
+def columns (a b n : Nat) := (column a b).mapWith n
+
+def coefficients (cs : List E) : (Coefficients cs.reverse.length).Pos → E :=
+  fun (i,_) => cs.reverse.get i
+
+theorem column_eq (h μ : List E) (x : E) :
+    run (column h.reverse.length μ.reverse.length)
+      (Sum.elim (Sum.elim (coefficients h) (coefficients μ)) (fun _ => x)) =
+    Sum.elim (fun _ => codeAt h x) (fun _ => codeAt μ x) := by
+  unfold column run coefficients
+  refine Program.run_call (evaluate_eq x h) ?_
+  refine Program.run_call (evaluate_eq x μ) ?_
+  simp only [Program.run_ret,Program.inputs_pair,Program.inputs_left,Program.inputs_right,
+    Program.inputs_id,Sum.elim_inl,Sum.elim_inr]
+
+theorem columns_eq (h μ : List E) {n : Nat} (x : Fin n → E) (i : Fin n) (j : Pair.Pos) :
+    run (columns h.reverse.length μ.reverse.length n)
+      (Sum.elim (Sum.elim (coefficients h) (coefficients μ)) (fun (k,_) => x k)) (i,j) =
+    Sum.elim (fun _ => codeAt h (x i)) (fun _ => codeAt μ (x i)) j := by
+  unfold columns run
+  erw [Program.run_mapWith]
+  exact congrFun (column_eq h μ (x i)) j
+
+/-- Read the circuit outputs in point order. The list of points may be
+empty and may query the same column more than once. -/
+def table (h μ xs : List E) : List (E × E) :=
+  let y := run (columns h.reverse.length μ.reverse.length xs.length)
+    (Sum.elim (Sum.elim (coefficients h) (coefficients μ)) (fun (i,_) => xs.get i))
+  List.ofFn fun i : Fin xs.length => (y (i,.inl 0),y (i,.inr 0))
+
+theorem table_eq (h μ xs : List E) :
+    table h μ xs = xs.map fun x => (codeAt h x,codeAt μ x) := by
+  unfold table
+  simp only [columns_eq h μ xs.get,Sum.elim_inl,Sum.elim_inr]
+  apply List.ext_getElem <;> simp
+
 end Polynomial
 end Constructions.FlockTyped
