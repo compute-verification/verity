@@ -409,3 +409,11 @@ therefore reads exactly the recovered rows, in query order, whenever
 its checks pass and no queried position is missing or gives a collision
 (`hidden_rows_recovered`). This statement is conditional on the supplied
 rerun pools. It does not assume that the prover used an honest encoding.
+
+[The level-zero bound for the live prover](../../../security/Proofs/Constructions/FlockTyped/MaskedPool.lean)
+uses the actual parser. A refusal or failed parse contributes no rows.
+Both repetitions share the same first cap even across different link
+points. Their verified entries go into one pool, so the missing-position
+error is charged once for the whole session. This result assumes
+well-shaped verifier challenges and an arbitrary shaped default response
+for comparing partial runs. The default supplies no entries to extraction.
