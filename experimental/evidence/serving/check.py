@@ -242,6 +242,17 @@ def parallel(kind):
                   f"others, bit for bit: {r['gates']} gates")
 
 
+def bf16(kind):
+    """bfloat16: the weights are bfloat16, and each operation that makes one rounds to it, as PyTorch does."""
+    run = recorded("bf16")
+    c = case.with_model(run, weights("bf16"))
+    (good,), (r,) = compute(f"bf16-{kind}", "bf16" if kind == "real" else "sampled", [c])
+    if kind != "real":
+        return not good, "the same run, with the program that does not round to bfloat16, is caught"
+    return good, (f"bfloat16: {sum(map(len, run['outputs']))} tokens, greedy and drawn, served in bfloat16, and every layer's "
+                  f"numbers, bit for bit: {r['gates']} gates")
+
+
 def processed(kind):
     """vLLM's least number of tokens and logit bias: the first request's stop token is kept out until it has made six,
     and the second has two tokens biased."""
@@ -311,7 +322,7 @@ if __name__ == "__main__":
     a = case.prepare(recorded("chunked"))["advice"]
     k = a.rfind("0", 0, len(a) // 2)
     jobs = [(tiny, k) for k in ("real", "output", "hidden number", "score", "advice", "weight")] + [
-        (sampled, k) for k in ("real", "temperature", "noise")] + [(prefix, k) for k in ("real", "prompt", "coverage")] + [(cut, k) for k in ("real", "top-k", "top-p")] + [(penalized, k) for k in ("real", "repetition", "presence")] + [(spec, k) for k in ("real", "draft", "prompt")] + [(processed, k) for k in ("real", "least", "bias")] + [(logprobs, k) for k in ("real", "value")] + [(min_p, k) for k in ("real", "min-p")] + [(parallel, k) for k in ("real", "noise")] + [(positive, n) for n in reversed(RUNS)] + [
+        (sampled, k) for k in ("real", "temperature", "noise")] + [(prefix, k) for k in ("real", "prompt", "coverage")] + [(cut, k) for k in ("real", "top-k", "top-p")] + [(penalized, k) for k in ("real", "repetition", "presence")] + [(spec, k) for k in ("real", "draft", "prompt")] + [(processed, k) for k in ("real", "least", "bias")] + [(logprobs, k) for k in ("real", "value")] + [(min_p, k) for k in ("real", "min-p")] + [(parallel, k) for k in ("real", "noise")] + [(bf16, k) for k in ("real", "float32")] + [(positive, n) for n in reversed(RUNS)] + [
         (reject, "token budget 7", dict(budget=7)), (reject, "chunk limit 4", dict(threshold=4)),
         (reject, "advice cut", None, a[:-1]), (reject, "advice with one bit flipped", None, a[:k] + "1" + a[k+1:])]
     with ThreadPoolExecutor(4) as pool:

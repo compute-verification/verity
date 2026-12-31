@@ -94,6 +94,7 @@ def shrink(d, wanted):
 
 
 PUBLISHED = pathlib.Path(__file__).with_name("configs")
+DTYPE = os.environ.get("SURVEY_DTYPE", "float32")  # the type vLLM serves in: float32, or bfloat16
 DEFAULTS = "the class's defaults"  # in `wanted`: start from them, though a published configuration is known
 LEVELS = ["not running", "served", "traced", "exact"]
 
@@ -129,7 +130,7 @@ def configuration(arch, wanted=()):
     d |= {k: v for k in SMALL if k not in d and isinstance(v := vars(type(c)).get(k), int)}  # defaults the class keeps to itself
     d.pop("per_layer_config", None)  # sizes that differ by layer
     d = shrink(d, wanted)
-    d |= {"architectures": [arch], "torch_dtype": "float32", "model_type": c.model_type}
+    d |= {"architectures": [arch], "torch_dtype": DTYPE, "model_type": c.model_type}
     d.pop("transformers_version", None)
     while True:  # some settings are computed from others
         try:
@@ -179,7 +180,7 @@ def serve(arch, wanted, note):
     with tempfile.TemporaryDirectory() as d:
         json.dump(configuration(arch, wanted), open(f"{d}/config.json", "w"))
         llm = LLMEngine.from_engine_args(EngineArgs(
-            model=d, skip_tokenizer_init=True, load_format="dummy", dtype="float32", max_model_len=POSITIONS, block_size=record.BLOCK,
+            model=d, skip_tokenizer_init=True, load_format="dummy", dtype=DTYPE, max_model_len=POSITIONS, block_size=record.BLOCK,
             max_num_batched_tokens=64, max_num_seqs=2, enable_prefix_caching=False, async_scheduling=False, enforce_eager=True,
             num_gpu_blocks_override=9, seed=0, disable_log_stats=True))
     Loose.missing.clear(), Loose.apart.clear()
@@ -207,7 +208,7 @@ def serve(arch, wanted, note):
         with Loose():
             made = model.replay(m, traces, PROMPT + tokens[:-1], POSITIONS, len(PROMPT))
         for name, ours in (("hidden", [h for h, _ in made]), ("scores", [s for _, s in made[len(PROMPT) - 1:]])):
-            ours = torch.stack(ours).numpy()
+            ours = torch.stack(ours).float().numpy()
             theirs = np.array([x for p in passes for x in p[name]], np.uint32).view(np.float32).reshape(ours.shape)
             found[f"{name} off"] = float(abs(ours - theirs).max() / abs(theirs).max())
             found[f"{name} off by token"] = [int((o != t).sum()) for o, t in zip(ours, theirs)]

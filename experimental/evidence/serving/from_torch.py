@@ -327,7 +327,27 @@ class Translator:
             elif isinstance(p, loops.Layer):
                 self.layer(p)
             else:
-                self.env[p] = self.node(p)
+                self.env[p] = self.rounded(p, self.node(p))
+
+    def rounded(self, m, made):
+        """A bfloat16 is held as the float32 it equals. An operation that makes one, but for moving numbers, rounds
+        each entry it made to the nearest bfloat16, ties to even, as PyTorch does."""
+        val = m.meta.get("val")
+        if op_name(m) in MOVES:
+            return made
+        if isinstance(made, list):  # several results, as of a layer norm
+            return [self.round(m, x, i) if isinstance(x, Tensor) and isinstance(v, torch.Tensor) and v.dtype == torch.bfloat16 else x
+                    for i, (x, v) in enumerate(zip(made, val))]
+        if isinstance(val, torch.Tensor) and val.dtype == torch.bfloat16 and isinstance(made, Tensor):
+            return self.round(m, made)
+        return made
+
+    def round(self, m, x, part=None):
+        f = lambda x: gate("to32", gate("to16", x))
+        if part is None:
+            return self.entrywise(m, "bf16", f, x)
+        assert x.cache is None, "a cached result among several"
+        return Tensor(self.map("bf16", f, x.at))
 
     def get(self, nodes):
         return tuple(self.one(self.env[n].at) for n in nodes)
@@ -583,7 +603,7 @@ class Translator:
         view = lambda f: self.like(m, f(a[0].at))
         op = str(m.target).removeprefix("aten.") if not callable(m.target) or isinstance(m.target, torch._ops.OpOverload) else m.target.__name__
         val = m.meta["val"]
-        floats = isinstance(val, torch.Tensor) and val.dtype in (torch.float32, torch.bool)
+        floats = isinstance(val, torch.Tensor) and val.dtype in (torch.float32, torch.bfloat16, torch.bool)
         match op:
             case "getitem":
                 return a[0][a[1]]
@@ -600,9 +620,9 @@ class Translator:
                 return self.entrywise(m, "add", lambda x, y: gate("add", x, y), a[0], other)
             case "_to_copy.default":
                 was, now = m.args[0].meta["val"].dtype, val.dtype
-                if now == torch.bool and was == torch.float32:
+                if now == torch.bool and was in (torch.float32, torch.bfloat16):
                     op = "to.bool"
-                elif was == now or {was, now} == {torch.int64, torch.int32}:
+                elif was == now or {was, now} in ({torch.int64, torch.int32}, {torch.float32, torch.bfloat16}):  # rounded after
                     return a[0]
         if op in FORMULAS and floats and (not m.kwargs or op.startswith(("gelu", "to."))):
             tag, f, constants = FORMULAS[op]
@@ -837,9 +857,21 @@ class Model:
         return (token, log_probabilities(raw, token, logprobs, zero, one)) if logprobs else token
 
 
+def op_name(m):
+    return str(m.target).removeprefix("aten.") if not callable(m.target) or isinstance(m.target, torch._ops.OpOverload) else m.target.__name__
+
+
+# Operations that only move numbers: what they make is already a bfloat16 where their inputs are.
+MOVES = {"getitem", "permute.default", "view.default", "unsqueeze.default", "squeeze.dims", "clone.default", "alias.default",
+         "copy.default", "expand.default", "repeat.default", "select.int", "slice.Tensor", "slice_scatter.default",
+         "split_with_sizes.default", "cat.default", "embedding.default", "index.Tensor", "index_select.default",
+         "gather.default", "scatter.value", "where.self"}
+
+
 def bits(t):
     """A tensor's numbers as wires hold them: the bits of a float32, or a count."""
-    a = np.ascontiguousarray(t.detach().numpy())
+    t = t.detach()
+    a = np.ascontiguousarray((t.float() if t.dtype == torch.bfloat16 else t).numpy())
     if a.dtype == np.float32:
         return a.ravel().view(np.uint32)
     assert a.dtype == np.int64 and (a >= 0).all() and (a < 2 ** 32).all(), f"a constant of type {a.dtype}"

@@ -30,6 +30,9 @@ SCENARIOS = {
     # ("CPU Generator does not use offset"), so the seeded one fits in a step.
     "sampled": dict(reqs=[(5, 4, 0), (3, 4, 1), (4, 3, 1)], budget=4, seqs=2, blocks=8, threshold=0, hidden=16, heads=2, positions=16,
                     layers=3, fixed=True, sampling=[(1.3, None), (0.8, 7), (0.0, None)]),
+    # As sampled, served in bfloat16.
+    "bf16": dict(reqs=[(5, 4, 0), (3, 4, 1), (4, 3, 1)], budget=4, seqs=2, blocks=8, threshold=0, hidden=16, heads=2, positions=16,
+                 layers=3, fixed=True, sampling=[(1.3, None), (0.8, 7), (0.0, None)], dtype="bfloat16"),
     # As sampled, with (temperature, seed, top-k, top-p) for each request: one with both, one with only top-k, one
     # with only top-p, and a greedy one.
     "cut": dict(reqs=[(5, 4, 0), (3, 4, 1), (4, 3, 1), (2, 3, 2)], budget=4, seqs=3, blocks=8, threshold=0, hidden=16, heads=2,
@@ -86,7 +89,7 @@ def engine(sc):
     with tempfile.TemporaryDirectory() as d:
         model(**sc).save_pretrained(d)
         return LLMEngine.from_engine_args(EngineArgs(
-            model=d, skip_tokenizer_init=True, dtype="float32", max_model_len=sc.get("positions", POSITIONS), block_size=BLOCK,
+            model=d, skip_tokenizer_init=True, dtype=sc.get("dtype", "float32"), max_model_len=sc.get("positions", POSITIONS), block_size=BLOCK,
             max_num_batched_tokens=sc["budget"], max_num_seqs=sc["seqs"], long_prefill_token_threshold=sc["threshold"],
             enable_prefix_caching=sc.get("prefix", False), enable_chunked_prefill=True, async_scheduling=False, enforce_eager=True,
             # vLLM keeps one block back as the null block.

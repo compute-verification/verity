@@ -189,9 +189,14 @@ class InOrder(TorchDispatchMode):
             with self:
                 return kwargs["out"].copy_(getattr(torch, name.removesuffix(".out"))(*args))
         if name in ORDERED:
-            out = ORDERED[name](*(a.detach().numpy() if isinstance(a, torch.Tensor) else a for a in args), **kwargs)
+            # A bfloat16 is computed on as a float32, and the result rounded to the nearest bfloat16, ties to even.
+            out = ORDERED[name](*(a.detach().float().numpy() if isinstance(a, torch.Tensor) and a.dtype == torch.bfloat16
+                                  else a.detach().numpy() if isinstance(a, torch.Tensor) else a for a in args), **kwargs)
+            theirs = func(*args, **kwargs)
             made = tuple(torch.from_numpy(np.array(o)) for o in (out if isinstance(out, tuple) else (out,)))
-            self.compare(name, made[0], func(*args, **kwargs))
+            made = tuple(m.to(t.dtype) if isinstance(t, torch.Tensor) and t.dtype == torch.bfloat16 else m
+                         for m, t in zip(made, theirs if isinstance(theirs, tuple) else (theirs,)))
+            self.compare(name, made[0], theirs)
             return made if isinstance(out, tuple) else made[0]
         if name in EXACT:
             return func(*args, **kwargs)
@@ -233,7 +238,7 @@ def attend(q, keys, values, scale, cap=None, slopes=None):
         scores = torch.tanh(scores * (1 / cap)) * cap
     if slopes is not None:
         age = torch.arange(keys.shape[1], dtype=torch.float32)
-        scores = scores - slopes.view(keys.shape[0], -1, 1) * age
+        scores = (scores - slopes.view(keys.shape[0], -1, 1) * age).to(scores.dtype)  # in float32, rounded once
     return torch.bmm(torch.softmax(scores, -1), values).reshape(heads, -1)
 
 
@@ -261,11 +266,11 @@ def experts(x, w13, w2, bias13, bias2, share, ids, act, isa, shared_already=Fals
     def layer(w, bias, at, x):
         x = torch.bmm(w.index_select(0, at), x)
         return x if bias is None else x + bias.index_select(0, at).unsqueeze(-1)
-    x, out = x.unsqueeze(-1), 0
+    kind, x, out = x.dtype, x.unsqueeze(-1), 0
     for k in range(ids.shape[1]):
         made = layer(w2, bias2, ids[:, k], ACTIVATIONS[act](layer(w13, bias13, ids[:, k], x))).squeeze(-1)
         out = out + (made if shared_already else made * share[:, k:k + 1])
-    return out
+    return out.to(kind)  # a float32 router's weights make the sum a float32: it is rounded once, to the model's type
 
 
 NOISE = []  # each random sample's noise rows, one list for each call
@@ -405,7 +410,7 @@ def install():
 def watch(model):
     """Run a loaded model's passes in order. Returns the bits of what it made: for each pass, each token's hidden state
     from `forward`, the scores of each row `compute_logits` was asked for, and the experts each layer chose."""
-    passes, kept = [], lambda t: t.numpy().view(np.uint32).tolist()
+    passes, kept = [], lambda t: t.float().numpy().view(np.uint32).tolist()
 
     def wrap(f, name):
         def run(*args, **kwargs):

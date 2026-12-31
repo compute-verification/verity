@@ -16,6 +16,11 @@ def attentions(model):
     return [m for m in model.modules() if isinstance(m, (Attention, MLAAttention))]
 
 
+def kind(model):
+    """The type the model computes in."""
+    return next(p.dtype for p in model.parameters() if p.is_floating_point())
+
+
 def entry(m):
     """The shapes of the two things a layer caches for a token."""
     if hasattr(m, "kv_lora_rank"):
@@ -58,7 +63,7 @@ def attention(m, cache, keep, prompt=False):
             m.impl.forward_mqa = read
             one = types.SimpleNamespace(num_actual_tokens=1, num_decodes=1, num_prefills=0, num_decode_tokens=1, decode=True)
         try:
-            return m.forward_impl(q, latent, turned, cache[0], one, output=torch.empty(output_shape or (1, m.num_heads * m.v_head_dim)))
+            return m.forward_impl(q, latent, turned, cache[0], one, output=torch.empty(output_shape or (1, m.num_heads * m.v_head_dim), dtype=q.dtype))
         finally:
             vars(m.impl).pop("forward_mha", None), vars(m.impl).pop("forward_mqa", None)
     return compressed if hasattr(m, "kv_lora_rank") else usual
@@ -119,7 +124,7 @@ def plain(model):
 
 
 def empty(model):
-    return [[torch.zeros(heads, 0, width) for heads, width in entry(m)] for m in attentions(model)]
+    return [[torch.zeros(heads, 0, width, dtype=kind(model)) for heads, width in entry(m)] for m in attentions(model)]
 
 
 def window(m, capacity):
@@ -155,7 +160,7 @@ def export(model, capacity):
     rooms = [window(m, capacity) for m in layers]
     assert min(rooms) >= 4, "a sliding window of less than four"
     dims = {room: torch.export.Dim(f"n{room}", min=2, max=room - 1) for room in rooms}
-    given = torch.tensor([5]), torch.tensor([7]), [[torch.randn(heads, min(7, room - 1), width) for heads, width in entry(m)]
+    given = torch.tensor([5]), torch.tensor([7]), [[torch.randn(heads, min(7, room - 1), width, dtype=kind(model)) for heads, width in entry(m)]
                                                        for m, room in zip(layers, rooms)]
     with plain(model):
         hidden, _ = OneToken(model)(*given)
@@ -190,10 +195,11 @@ def token_cases(model, forward, ours):
     flat = lambda ts: [b for t in ts for b in from_torch.bits(t).tolist()]
     rooms = [ours.room(n) for n in ours.caches]
     for n in (2, 7, ours.capacity - 1):
-        old = [[torch.randn(heads, min(n, window(m, ours.capacity) - 1), width) for heads, width in entry(m)] for m in attentions(model)]
+        old = [[torch.randn(heads, min(n, window(m, ours.capacity) - 1), width, dtype=kind(model)) for heads, width in entry(m)]
+               for m in attentions(model)]
         with fixed_order.InOrder(), torch.no_grad():
             hidden, new = forward.module()(torch.tensor([5]), torch.tensor([n]), old)
-        full = lambda pairs: flat(torch.cat([t[:, :room], torch.zeros(len(t), room - min(room, t.shape[1]), t.shape[2])], 1)
+        full = lambda pairs: flat(torch.cat([t[:, :room], torch.zeros(len(t), room - min(room, t.shape[1]), t.shape[2], dtype=t.dtype)], 1)
                                   for t, room in zip(ours.in_order([t for pair in pairs for t in pair]), rooms))
         yield {"inputs": [*full(old), 5, n], "outputs": [*flat([hidden]), *full(new)]}
 

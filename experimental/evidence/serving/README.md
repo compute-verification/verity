@@ -4,7 +4,7 @@ Can the new language describe vLLM's serving loop before the scheduler's decisio
 
 Python only builds the program. [`frontend.py`](../../../integrations/program/verity_program/frontend.py) turns ordinary functions of wires into definitions, and never reads, checks or runs one. [`Gates.lean`](Serving/Gates.lean) says what each gate number means.
 
-The five larger runs keep model kernels opaque, so they check which operations ran and what they read. A sixth, smaller run [computes the model too](#the-model-too). Asynchronous scheduling, priorities, speculation with a draft model and distributed execution are not expressed. [Random sampling](#random-sampling), [top-k and top-p](#top-k-and-top-p), [penalties](#penalties), [a least number of tokens and logit bias](#least-number-of-tokens-and-logit-bias), [log probabilities](#log-probabilities), [min-p](#min-p), [parallel sampling](#parallel-sampling), [prefix caching](#prefix-caching) and [n-gram speculative decoding](#speculative-decoding) are, with the tiny model.
+The five larger runs keep model kernels opaque, so they check which operations ran and what they read. A sixth, smaller run [computes the model too](#the-model-too). Asynchronous scheduling, priorities, speculation with a draft model and distributed execution are not expressed. [Random sampling](#random-sampling), [top-k and top-p](#top-k-and-top-p), [penalties](#penalties), [a least number of tokens and logit bias](#least-number-of-tokens-and-logit-bias), [log probabilities](#log-probabilities), [min-p](#min-p), [parallel sampling](#parallel-sampling), [bfloat16](#bfloat16), [prefix caching](#prefix-caching) and [n-gram speculative decoding](#speculative-decoding) are, with the tiny model.
 
 ## What is checked
 
@@ -61,6 +61,10 @@ The recorded run `penalized` is the tiny Llama with three requests: a greedy one
 ## Least number of tokens and logit bias
 
 The recorded run `processed` has three greedy requests. The first asks for at least six tokens, and would otherwise stop after four. The second has a bias of -5 for one token and 3 for another. Before penalties, the program adds each token's bias, where it has one, to its score, and while a request has made fewer tokens than its least, its stop token's score is minus infinity, as vLLM's built-in logits processors do. The 17 tokens match bit for bit, and a changed least or bias is caught. The program has 395460 gates.
+
+## bfloat16
+
+A model served in bfloat16 holds each bfloat16 as the float32 it equals. Each operation that makes a bfloat16, but for those that only move numbers, rounds each entry to the nearest bfloat16, ties to even, as PyTorch's CPU kernels do; a conversion to float32 is free. The stated kernels in `fixed_order.py` compute on a bfloat16 as a float32 and round their result once. The recorded run `bf16` is `sampled` served in bfloat16: its 48 outputs and every layer's numbers match bit for bit, with 306871 gates. Its tokens happen to be those of the float32 run, but the float32 program's layer numbers disagree with vLLM's, and that is caught. `SURVEY_DTYPE=bfloat16` runs the survey in bfloat16.
 
 ## Parallel sampling
 
