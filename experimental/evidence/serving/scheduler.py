@@ -11,7 +11,7 @@ from frontend import (Array, Family, Wire, array, build, concat, cond, fill, gat
 # `Gates.lean` holds the same tables.
 FAMILY = Family(1001, ["flag", "const", "ceilDiv", "bit", "and", "add", "sub", "min", "lt", "eq",
                      "embed", "kv", "attn0", "attn", "mlp", "sample"],
-              ["step", "arrivals", "running", "waiting", "place", "preempt", "row", "token", "layer", "attention"])
+              ["step", "arrivals", "running", "waiting", "place", "preempt", "row", "token", "layer", "attention", "sample"])
 
 
 @dataclasses.dataclass(frozen=True)
@@ -163,7 +163,7 @@ class Opaque:
 
 def program(c, model):
     """The program for these settings. Its inputs are the requests, who has arrived by each step, and any weights."""
-    layer = named("layer")(model.layer)
+    layer, sampled = named("layer")(model.layer), named("sample")(model.sample)
 
     @named("token")
     def token(r, one, w):
@@ -186,7 +186,7 @@ def program(c, model):
 
         def sample(s):
             pool, r, x, w = s
-            r.tokens[0] = model.sample(w.shared, x, pool.zero, pool.one)
+            r.tokens[0] = sampled(w.shared, x, pool.zero, pool.one)
             r.known = gate("add", r.known, pool.one)
             stopped = learn(gate("eq", r.tokens[0], r.stop))
             ended = gate("lt", pool.zero, gate("add", stopped, gate("eq", r.known, r.limit)))

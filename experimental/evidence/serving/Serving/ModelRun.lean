@@ -28,10 +28,14 @@ def value (j : Json) : Val :=
   | .bool b => .flag b
   | j => .data (j.getNat?.toOption.getD 0)
 
-/-- What can be compared quickly. `main` compares the decisions, and then `Program.execute_iff` gives the rest. -/
-def alike (c d : CircuitDescription Arith) : Bool :=
+def same (c d : CircuitDescription Arith) : Bool :=
+  let gate (c : CircuitDescription Arith) (i : Nat) : Option (Option (Nat × Nat × List Nat)) :=
+    if h : i < c.size then some <| match c.gate ⟨i,h⟩ with
+      | .input => none
+      | .apply (arity := a) op src => some (a, op.code, List.ofFn (Fin.val ∘ src))
+    else none
   c.size == d.size && c.tests.map Fin.val == d.tests.map Fin.val && c.calls == d.calls &&
-    List.ofFn (Fin.val ∘ c.output) == List.ofFn (Fin.val ∘ d.output)
+    List.ofFn (Fin.val ∘ c.output) == List.ofFn (Fin.val ∘ d.output) && (List.range c.size).all fun i => gate c i == gate d i
 
 def main (args : List String) : IO UInt32 := do
   let [file, cases] := args | throw (.userError "usage: serving-model program.bin cases.json")
@@ -56,9 +60,7 @@ def main (args : List String) : IO UInt32 := do
     -- The decoder is given no weights. Core's unrolling checks the word it makes.
     let word := lengthened (walkCircuit p ports Arith.known fromBits
       (fun i => if i.val < c.unknown then none else some (input i.val)) (c.advice.toList.map (· == '1')))
-    -- The word must be the decisions this execution made, so that it unrolls to this circuit.
-    let decided := word.isSome && run.advice? == word
-    let unrolled := decided && (word.bind (p.unroll ports)).any fun ⟨d, _⟩ => alike d run.circuit
+    let unrolled := (word.bind (p.unroll ports)).any fun ⟨d, _⟩ => same d run.circuit
     ok := ok && wrong == 0 && inside && x.size == first.inputs.size && c.outputs.size == first.outputs.size && unrolled
     IO.println <| Json.compress <| Json.mkObj [("outputs", toJson out.length), ("wrong", toJson wrong), ("layers agree", toJson inside),
       ("gates", toJson (run.circuit.size - x.size)), ("tests", toJson run.circuit.tests.length),

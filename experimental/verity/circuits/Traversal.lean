@@ -180,17 +180,71 @@ private theorem collect_eq {k : Nat} (h : History Op V k) (le : k ≤ n) (os ts 
     simp only [collect,outputs,tests,scopes, *, List.map_append,List.map_map,List.map_cons,
       List.map_nil,List.append_assoc,List.cons_append,List.nil_append,List.foldl_cons] <;> rfl
 
+-- The gates made since the start, in order, and the number of wires at the start.
+private def gates : {k : Nat} → History Op V k → List (Σ i, Gate Op i) → Nat × List (Σ i, Gate Op i)
+  | k, .start _, gs => (k,gs)
+  | _, .input (n := k) h _ _, gs => gates h (⟨k,.input⟩ :: gs)
+  | _, .apply (n := k) h op args _, gs => gates h (⟨k,.apply op args⟩ :: gs)
+  | _, .mark h _ _, gs | _, .test h _, gs | _, .emit h _, gs => gates h gs
+
+omit [GateCodec Op] in
+private theorem gates_eq (g : (i : Fin n) → Gate Op i.val) {k : Nat} (h : History Op V k) (le : k ≤ n)
+    (gs : List (Σ i, Gate Op i)) (made : ∀ x ∈ gs, ∃ lt, g ⟨x.1,lt⟩ = x.2)
+    (same : ∀ i : Fin k, g (i.castLE le) = h.gate i) :
+    (∀ x ∈ (gates h gs).2, ∃ lt, g ⟨x.1,lt⟩ = x.2) ∧ ∀ i : Fin n, i.val < (gates h gs).1 → g i = .input := by
+  induction h generalizing gs with
+  | start x => exact ⟨made,fun i lt => same ⟨i.val,lt⟩⟩
+  | mark h _ _ ih | test h _ ih | emit h _ ih => exact ih le gs made same
+  | input h _ _ ih | apply h _ _ _ ih =>
+    refine ih (Nat.le_of_succ_le le) _ ?_ fun i => ?_
+    · intro x mem
+      rcases List.mem_cons.mp mem with rfl | mem
+      · exact ⟨le,(same (Fin.last _)).trans (by simp [History.gate,snoc])⟩
+      · exact made x mem
+    · exact (same i.castSucc).trans (by simp [History.gate,snoc])
+
+/-- History.gate walks back through every later gate on each read. -/
+private def lookup (g : (i : Fin n) → Gate Op i.val) (width : Nat) (made : Array (Σ i, Gate Op i)) (i : Fin n) : Gate Op i.val :=
+  if i.val < width then .input else
+    match made[i.val - width]? with
+    | some ⟨j,x⟩ => if e : j = i.val then e ▸ x else g i
+    | none => g i
+
+-- Capture the table when building the circuit.
+@[noinline] private def pack (h : History Op V n) (t : Nat × List (Σ i, Gate Op i)) (made : Array (Σ i, Gate Op i))
+    (r : List (Fin n) × List (Fin n) × Stack) : CircuitDescription Op :=
+  ⟨n,lookup h.gate t.1 made,r.1.length,r.1.get,.empty,r.2.1,r.2.2.1.done.reverse⟩
+
 private def collected (h : History Op V n) : CircuitDescription Op :=
-  let (os,ts,s) := collect h (Nat.le_refl _) [] [] []
-  ⟨n,h.gate,os.length,os.get,.empty,ts,s.1.done.reverse⟩
+  let t := gates h []
+  pack h t t.2.toArray (collect h (Nat.le_refl _) [] [] [])
+
+omit [GateCodec Op] in
+private theorem lookup_eq (h : History Op V n) : lookup h.gate (gates h []).1 (gates h []).2.toArray = h.gate := by
+  obtain ⟨made,start⟩ := gates_eq h.gate h (Nat.le_refl _) [] (by simp) fun _ => rfl
+  funext i
+  unfold lookup
+  split
+  · next lt => exact (start i lt).symm
+  · split
+    · next j x e =>
+      split
+      · next eq =>
+        obtain ⟨_,ok⟩ := made ⟨j,x⟩ (by simpa using Array.mem_of_getElem? e)
+        cases i
+        cases eq
+        exact ok.symm
+      · rfl
+    · rfl
 
 omit [GateCodec Op] in
 private theorem collected_eq (h : History Op V n) : collected h = h.circuit := by
-  unfold collected
+  unfold collected pack
   have e := collect_eq h (Nat.le_refl _) [] [] []
   have cast : Fin.castLE (Nat.le_refl n) = id := rfl
   simp [cast] at e
-  rw [e]
+  dsimp only
+  rw [lookup_eq,e]
   rfl
 
 omit [GateCodec Op] in

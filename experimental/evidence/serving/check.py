@@ -135,10 +135,48 @@ def tiny(kind):
                             f"rows: {r['gates']} gates, {r['tests']} tests, {r['advice']} bits of advice")
 
 
+def replay(what, blocks, change=None, lies=()):
+    """vLLM's record of the tiny run, checked one block at a time. Expect these blocks to fail."""
+    c = case.with_record(recorded("tiny"), array.array("I", open(f"{HERE}/recorded/tiny.weights", "rb").read()))
+    if change:
+        change(c)
+    source = f"{OUT}/replay-{what.replace(' ', '-')}.json"
+    json.dump({**c, "lies": lies}, open(source, "w"))
+    p = subprocess.run([BIN + "-replay", f"{HERE}/recorded/tiny.bin", source], capture_output=True, text=True)
+    r = json.loads(p.stdout)
+    if lies:
+        return r["failed"] == [] and all(l["same path"] and l["block"] in l["only this value"] and l["and all that follows"] == [l["block"]]
+                                         for l in r["lies"]), f"{what}: only the block that made it fails"
+    if blocks:
+        return set(r["failed"]) == set(blocks), f"{what} fails {len(blocks)} of {len(r['gates'])} blocks"
+    own, *rest = r["gates"]
+    return r["failed"] == [] and p.returncode == 0, (
+        f"{what} passes in {len(rest)} blocks of at most {max(rest)} gates, from {r['recorded']} recorded numbers. "
+        f"The verifier computes the other {own - r['inputs']} gates")
+
+
+def replays():
+    layers = [k for k, vs in enumerate(case.with_record(recorded("tiny"), [])["record"], 1) if len(vs) > 1]
+    table, turns, end = 64 * 16, 16 * 8, 16 + 64 * 16  # what comes before the layers' weights
+
+    def token(c):
+        c["record"][10][0][1] ^= 1
+
+    def missing(c):
+        del c["record"][0][0]
+
+    def weight(c):
+        # A value's. At a first position the query does not matter: one entry gets all the attention.
+        c["inputs"][table + turns + end + (16 + 8) * 16] ^= 1 << 22
+    return [("vLLM's own record", []), ("a changed token", [0, 11], token), ("a missing number", [2], missing),
+            ("a changed weight in the first layer", layers[::2], weight),
+            ("a forged number with everything after it recomputed", [], None, [(1, 0), (7, 3), (19, 20)])]
+
+
 if __name__ == "__main__":
     a = case.prepare(recorded("chunked"))["advice"]
     k = a.rfind("0", 0, len(a) // 2)
-    jobs = [(tiny, k) for k in ("real", "output", "hidden number", "advice", "weight")] + [(positive, n) for n in reversed(RUNS)] + [
+    jobs = [(tiny, k) for k in ("real", "output", "hidden number", "advice", "weight")] + [(replay, *r) for r in replays()] + [(positive, n) for n in reversed(RUNS)] + [
         (reject, "token budget 7", dict(budget=7)), (reject, "chunk limit 4", dict(threshold=4)),
         (reject, "advice cut", None, a[:-1]), (reject, "advice with one bit flipped", None, a[:k] + "1" + a[k+1:])]
     with ThreadPoolExecutor(4) as pool:

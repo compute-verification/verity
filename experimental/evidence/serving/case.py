@@ -4,7 +4,7 @@ This file never sees the program's execution. It reads which rows vLLM ran (the 
 writes (1) the advice string in the order the program asks for it and (2) the model gates those rows
 performed. `compare` holds the unrolled circuit, and its named calls, to (2).
 """
-import contextlib, dataclasses, json, os, sys
+import contextlib, dataclasses, itertools, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import frontend, scheduler
@@ -199,7 +199,24 @@ def with_model(run, weights):
     return {"inputs": [*weights, *prepare(run)["inputs"]], "unknown": len(weights), "outputs": rings,
             "advice": "".join(word(t, bits) for t in order),
             # vLLM's hidden states, in the order of the program's calls: pass, token, layer.
-            "layers": [layer[t] for layers in run["hidden"] for t in range(len(layers[0])) for layer in layers]}
+            "layers": [layer[t][0] for layers in run["made"] for t in range(len(layers[0])) for layer in layers]}
+
+
+def with_record(run, weights):
+    """The case for checking vLLM's record in blocks: what each layer made for each token, and each sampled token."""
+    c, record = with_model(run, weights), []
+    said = {a["request"]: iter(o) for a, o in zip(load(run)[0], run["outputs"])}
+    for s, layers in zip(load(run)[1], run["made"], strict=True):
+        tokens = zip(*layers)
+        for r, _, n in s["rows"]:
+            for token in itertools.islice(tokens, n):
+                for hidden, key, value in token:
+                    # A layer call gives the hidden state, then the keys and the values, each newest first.
+                    starts = 0, len(hidden), len(hidden) + run["positions"] * len(key)
+                    record.append([[a + i, v] for a, vs in zip(starts, (hidden, key, value)) for i, v in enumerate(vs)])
+            if s["emitted"].get(r):
+                record.append([[0, next(said[r])]])
+    return {k: c[k] for k in ("inputs", "unknown", "advice")} | {"outputs": len(c["outputs"]), "record": record}
 
 
 def rows(calls):
