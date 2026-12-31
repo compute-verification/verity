@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.OpeningLanesRun
-public import Proofs.Constructions.FlockTyped.OpeningLanesCount
+public import Proofs.Constructions.FlockTyped.OpeningLaneTables
 public import Proofs.Constructions.FlockTyped.OpeningCarried
 public import Proofs.Constructions.FlockTyped.OpeningQueries
 
@@ -18,14 +18,6 @@ open Verity Verity.Security Rounds Rounds.Execution Common
 open Constructions.Common (seqs)
 
 /-! ## The draws, the fits and the near tables -/
-
-theorem seqs_draws {A : Type} (xs : List A) : ∀ n, seqs xs n = (draws xs n).map List.ofFn
-  | 0 => rfl
-  | n + 1 => by
-    rw [Constructions.Common.seqs_succ, seqs_draws xs n, draws, List.map_flatMap]
-    congr 1
-    funext a
-    simp [List.ofFn_succ, Function.comp_def]
 
 section lanes
 variable {E : Type} [OfNat E 0]
@@ -54,35 +46,6 @@ theorem fit_setLanes (S : Constraints) (l : Nat) (rc : RepetitionCoins E S) (q q
     exact ⟨a, b, c, by rw [len]; exact d, e⟩
 
 end lanes
-
-section near
-variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] (packing : Packing E) (ω : Nat → E)
-
-/-- **The near tables as a list**: where pairwise distinct tables near a word number at most L, some L of them stand
-    for all, each near table agreeing with one of them on the first N entries. -/
-theorem near_list (lv : Level) (rad : Nat) (word : Nat → List Word) (L N : Nat)
-    (bound : ∀ gs : List (Nat → E), gs.Pairwise (fun g g' => ∃ i < N, g i ≠ g' i) →
-      (∀ g ∈ gs, Near packing ω lv rad word g) → gs.length ≤ L) :
-    ∃ G : List (Nat → E), G.length ≤ L ∧ (∀ g ∈ G, Near packing ω lv rad word g) ∧
-      ∀ g, Near packing ω lv rad word g → ∃ g' ∈ G, ∀ i < N, g i = g' i := by
-  classical
-  let P := fun k => ∃ gs : List (Nat → E), gs.length = k ∧ gs.Pairwise (fun g g' => ∃ i < N, g i ≠ g' i) ∧
-    ∀ g ∈ gs, Near packing ω lv rad word g
-  have p0 : P 0 := ⟨[], rfl, List.Pairwise.nil, fun _ h => absurd h List.not_mem_nil⟩
-  obtain ⟨gs, len, pw, near⟩ := Nat.findGreatest_spec (P := P) (Nat.zero_le L) p0
-  refine ⟨gs, len ▸ Nat.findGreatest_le L, near, fun g hg => ?_⟩
-  by_contra none
-  push Not at none
-  have more : P (Nat.findGreatest P L + 1) := ⟨g :: gs, by simp [len], List.pairwise_cons.mpr
-    ⟨fun g' h => by obtain ⟨i, hi, ne⟩ := none g' h; exact ⟨i, hi, ne⟩, pw⟩,
-    fun g' h => by rcases List.mem_cons.mp h with rfl | h; exacts [hg, near g' h]⟩
-  have le : Nat.findGreatest P L + 1 ≤ L := by
-    have := bound _ more.choose_spec.2.1 more.choose_spec.2.2
-    rw [more.choose_spec.1] at this
-    exact this
-  exact Nat.findGreatest_is_greatest (Nat.lt_succ_self _) le more
-
-end near
 
 /-! ## The claim before the lanes at any prover's run -/
 
@@ -230,9 +193,6 @@ theorem lanesSum [CharP E 2] [IsDomain (Wide E)] (rad L : Nat → Nat) (elements
   let word := wordAt w₀ (fun l => words l (coinsBefore coin numberBits c₁ (closeMove (constraints s) numberBits w
     (l - 1)))) l
   let car := carriedAt packing low (constraints s) b₁ (m₁.rep w).opening (c₁.rep w).opening o₁ l
-  obtain ⟨G, hG, nearG, cover⟩ := near_list packing ω (levelOf (constraints s).m l) (rad l) word (L l)
-    (2 ^ ((levelOf (constraints s).m l).cols + (levelOf (constraints s).m l).lanes))
-    fun gs pw near => size l hl word gs pw near
   let M : (Fin n → Wide E) → Nat → Said E := fun r j =>
     if j = 0 then car.claim.2 else if j < n then
       laneMsg coin numberBits digest digestBits D commit constraints s σ w c₀ l p (List.ofFn r) (j - 1) else (0, 0)
@@ -247,14 +207,10 @@ theorem lanesSum [CharP E 2] [IsDomain (Wide E)] (rad L : Nat → Nat) (elements
       simp only [List.getElem_take, List.getElem_ofFn]
       exact agree ⟨j, by omega⟩ (by simp only; omega)
     · rfl
-  have hsize : 2 ^ n ∣ W.size := by
-    rw [weightAt_size ω low _ _ _ h1 h2 fc₁ l hl, hn]
-    exact pow_dvd_pow 2 (by omega)
   rw [seqs_draws, hits_map]
-  refine (hits.mono_mem _ fun r _ ev => ?_).trans ((hits.union _ G (fun g r => car.claim.1 ≠ (W.withTable g).inner ∧
-      lanesAfter car.claim.1 (M r) (List.ofFn r) n = (halveAll (List.ofFn r) (W.withTable g)).inner)
-    (fun _ => n * (2 * elements.length ^ (n - 1))) fun g _ =>
-      lanes_count elements nodup n (W.withTable g) hsize car.claim.1 M causal).trans ?_)
+  refine (hits.mono_mem _ fun r _ ev => ?_).trans (lanes_near_count packing ω (constraints s)
+    rad L l hl word W (weightAt_size ω low _ _ _ h1 h2 fc₁ l hl) size elements nodup n hn
+    car.claim.1 M causal)
   · obtain ⟨c, ag, m, hm, o, bit, rows, entered, g, near, eq⟩ := ev
     obtain ⟨pts, first, rep⟩ := agree_rep ag
     obtain ⟨z, li, rr, pt, bt, fo⟩ := setLanes_before (constraints s) l p (List.ofFn r)
@@ -288,26 +244,17 @@ theorem lanesSum [CharP E 2] [IsDomain (Wide E)] (rad L : Nat → Nat) (elements
     unfold Entered Doomed at entered
     rw [wd, Wf, Cf] at entered
     rw [wd] at near
-    obtain ⟨g', hg', agr⟩ := cover g near
-    refine ⟨g', hg', entered g' (nearG g' hg'), ?_⟩
+    refine ⟨entered, g, near, ?_⟩
     unfold claimLanes at eq
     have len := lanes_sent packing ω node leaf saltBits low (constraints s) _ _ _ _ _ fc bit l hl
     rw [lanes_eq_after _ _ _ len, Cf, lc, Wf] at eq
     rw [List.length_ofFn] at eq
     rw [lanesAfter_congr _ (M r) _ _ n fun j hj => ?_, eq]
-    · rw [foldedAt, (rounds_halves _ _).1]
-      refine halveAll_inner_congr _ _ _ rfl (fun i hi => ?_) rfl
-      simp only [Front.withTable, Function.comp_apply]
-      have hi' : i < W.size := hi
-      rw [weightAt_size ω low _ _ _ h1 h2 fc₁ l hl, Nat.add_comm] at hi'
-      rw [agr i hi']
     · simp only [M]
       split_ifs with h0
       · rfl
       · rw [laneMsg_response coin numberBits digest digestBits D commit constraints s σ w c₀ l p hl (j - 1) (by omega)
           fit₀ (List.ofFn r) (fitR r) c ag m hm]
-  · rw [List.map_const', List.sum_replicate, smul_eq_mul]
-    exact Nat.mul_le_mul_right _ hG
 
 end run
 

@@ -194,6 +194,27 @@ counts. A small numerical bound on collision events would require
 additional assumptions about the hash and the resources of the parties
 producing those collisions. The counts alone give no such bound.
 
+Core gives the strategy the arguments of reached turns. It omits
+separate branch and skip events. A protocol that exposes these events
+to its prover needs to account for them when using this model.
+
+For example, choose the same challenges up to a cap and two different
+queries afterward. The delivered histories through the cap coincide,
+so the strategy sends the same cap on both runs. Its answers to the
+queries can differ. This comparison works even if a strategy is too
+expensive to implement.
+
+[KnowledgeSound](../../security/Definitions/Argument.lean) quantifies
+over one extractor for all strategies at the fixed statement. It can
+rerun the same prover on chosen verifier challenges and read transcripts.
+[Plain Flock](../../../security/Proofs/Constructions/FlockTyped/Live.lean)
+instantiates the parameter called `efficient` with
+[UsesSeed](../../../security/Proofs/Constructions/FlockTyped/Reruns.lean).
+If two transcript oracles agree on every challenge sequence in the
+seed, extraction gives the same result. This bounds what information
+can affect the result. It bounds neither the number of oracle calls
+nor the work between calls.
+
 ### Reducing a masked repetition
 
 [The repetition proof](../../../security/Proofs/Constructions/FlockTyped/MaskedRepetitionSound.lean)
@@ -506,6 +527,16 @@ uses the ordinary folds at their original indices after the first query
 batch. Fixing all earlier challenges and the current lane challenges
 fixes the next cap before either sample point is drawn. This uses only
 the lane challenge count, even for malformed replies.
+
+[The lane bound](../../../security/Proofs/Constructions/FlockTyped/OpeningLanePrefix.lean)
+counts a challenge sequence once if any continuation can put a nearby
+table on the claim or fail the fold condition. Replies need agree only
+on reached histories with the same challenge prefix. We fill missing
+prefixes arbitrarily for the count. This preserves all reached claims
+with enough messages and makes no assumption that a prover always replies.
+[At the last level](../../../security/Proofs/Constructions/FlockTyped/OpeningSuffixLanes.lean)
+the prover can use every lane challenge to choose the final word. It must
+choose that word before seeing the queries.
 
 [The same count](../../../security/Proofs/Constructions/FlockTyped/OpeningSuffix.lean)
 applies in either mode after the first level. Fix the two consecutive

@@ -279,6 +279,9 @@ public import Proofs.Constructions.FlockTyped.OpeningFoldsMiss
 public import Proofs.Constructions.FlockTyped.OpeningLanesCount
 public import Proofs.Constructions.FlockTyped.OpeningLanesRun
 public import Proofs.Constructions.FlockTyped.OpeningCarried
+public import Proofs.Constructions.FlockTyped.OpeningLaneTables
+public import Proofs.Constructions.FlockTyped.OpeningLanePrefix
+public import Proofs.Constructions.FlockTyped.OpeningSuffixLanes
 public import Proofs.Constructions.FlockTyped.OpeningLanesSum
 public import Proofs.Constructions.FlockTyped.OpeningSamplesCount
 public import Proofs.Constructions.FlockTyped.OpeningSamplesRun
@@ -482,6 +485,9 @@ named counts not all proved. A line is a group of files, what it proves, and its
   check's state before a level's lanes fixed by the coins before them, and each fold's round messages, where the bit
   holds, its level's lanes (`laneMsg_causal`, `laneMsg_response`, `head_fixed`, `rows_pinned`, `carriedAt_congr`,
   `checkOpening_sends`).
+* `OpeningLaneTables` counts nearby tables for any causal replies (`lanes_near_count`).
+* `OpeningLanePrefix` extends reached histories and bounds all their continuations (`lanes_prefix`).
+* `OpeningSuffixLanes` fixes the terminal word before the final queries (`hidden_last_order`).
 * `OpeningLanesSum`: the check's lane messages number its lane coins (`lanes_sent`), and `LanesSum` at any prover's run
   (`lanesSum`).
 * `OpeningSamplesCount`, `OpeningSamplesRun`, `OpeningOutOfDomain`: a level's two samples counted over their coins,
