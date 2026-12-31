@@ -323,5 +323,12 @@ challenges determined by the committed rows, shared by all candidates.
 The prover can choose a different next table and different padding for
 each draw. [The equality of inner products](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenCandidate.lean)
 only uses entries in the level. The first-fold bound assumes fixed rows,
-fixed pads and the masked phase's order. It still needs to be combined
-with the initial sampling, subsequent levels and session extraction.
+fixed pads and the masked phase's order.
+
+[Including the first sample](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenStart.lean)
+adds at most L / |F| for a uniform batching challenge in the base field F.
+Fix any opening point of the prescribed length. The phase order fixes the
+unmasked value before batching. For each candidate that fails the original
+claim, equality after batching is an affine equation with nonzero constant
+term, so at most one challenge works. The same estimate holds for every
+point. Combining this with later levels and session extraction remains open.

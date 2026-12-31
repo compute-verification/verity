@@ -247,6 +247,8 @@ public import Proofs.Constructions.FlockTyped.OpeningHiddenDecode
 public import Proofs.Constructions.FlockTyped.OpeningHiddenMisses
 public import Proofs.Constructions.FlockTyped.OpeningHiddenCandidate
 public import Proofs.Constructions.FlockTyped.OpeningHiddenBound
+public import Proofs.Constructions.FlockTyped.OpeningHiddenSample
+public import Proofs.Constructions.FlockTyped.OpeningHiddenStart
 public import Proofs.Constructions.FlockTyped.OpeningQueries
 public import Proofs.Constructions.FlockTyped.OpeningRows
 public import Proofs.Constructions.FlockTyped.OpeningOrder
@@ -422,6 +424,7 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `OpeningHiddenDecode`: every nearby corrected word comes from a padded candidate, outside the fold exceptions.
 * `OpeningHiddenMisses`: size of the candidate list and the count of both fold exceptions.
 * `OpeningHiddenCandidate`, `OpeningHiddenBound`: count false claims across the entire list (`hidden_fold_bound`).
+* `OpeningHiddenSample`, `OpeningHiddenStart`: include the first batching challenge (`hidden_start_bound`).
 * `Counts/Strata`, `Counts/Fibers`, `OpeningQueryBlock`, `OpeningQueryWeight`, `OpeningQueries`: the queries' count at a
   level, at fixed coins before them (`queries_block`, `hits_far`, `next_claim`, `queries_prefix`, `hits_strata_miss`,
   `hits_fiber`).
