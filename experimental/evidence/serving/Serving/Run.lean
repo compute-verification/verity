@@ -1,7 +1,7 @@
 module
 
-public import evidence.serving.Stops
-public import evidence.serving.Speed
+public import Serving.Stops
+public import Serving.Speed
 public import verity.circuits.Serialization
 public import Lean.Data.Json
 

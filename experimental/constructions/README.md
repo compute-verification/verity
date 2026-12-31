@@ -9,29 +9,40 @@
 
 ## Local programs
 
-The [combined example](examples/ReadAndMultiply.lean) wires the decoded block directly
-into the right operand of the masked matrix product. For an encoding of $B$ under
-key $\sigma$, the typed `Program` returns
+The [combined example](examples/ReadAndMultiply.lean) connects the decoded block
+directly to the right operand of the masked product. For $E=\operatorname{Encode}(\sigma,B)$,
+the proof gives the following outputs for the [circuit program](../verity/circuits/README.md).
 
 $$
-\left(AB,\ (A+L)(B+R),\ H(s,\operatorname{Encode}(\sigma,B))\right).
+\left(AB,\ (A+L)(B+R),\ H(s,E)\right).
 $$
 
-Matrix arithmetic here is modulo $2^{16}$. The caller supplies the masks $L,R$ and read
-challenge $s$. The two responses remain separate so each protocol can bind and check its own.
-For values alone, Lean uses the word equations proved by `Modular.multiply_eq`.
-The graph remains available for wire inspection and direct interpretation.
+The caller supplies the masks $L,R$, key $\sigma$, encoding $E$ and challenge $s$.
+The proof needs just the equations for the decode and digest programs. In the
+worked example $E=\sigma-B$ and $H(s,E)=sE$ for a single row $s$, all modulo $2^{16}$.
+This example tests wiring and arithmetic. It assumes no security property of the digest.
 
 | Local computation | What the program proves | Where it meets the protocol |
 |---|---|---|
-| [Masked product](PearlPlus/Masked.lean) | `masked_eq` gives $AB$ and $(A+L)(B+R)$ for correct scalar operations. | `Toy.modular_words` identifies the opened words with the selected tile of both outputs. |
-| [Read and rekey](ForcedReads/Respond.lean) | `respond_eq` and `rekey_eq` identify the outputs on bits. `reads_eq` covers a fixed sequence against one snapshot. | The prover and verifier run the same wiring on words. `Read.checks_iff` characterizes acceptance of an opening. |
+| [Masked product](PearlPlus/Masked.lean) | `product_eq` instantiates `masked_eq` with zero, addition, subtraction and multiplication on 16-bit words. `inner_eq` proves the scan computes each dot product. | `Toy.modular_words` identifies the opened words with the selected tile of both outputs. |
+| [Read and rekey](ForcedReads/Respond.lean) | `respond_eq` and `rekey_eq` compose the component equations. `reads_eq` preserves order and repetitions within a snapshot. | `Read.checks_iff` characterizes an opening. In the [NAND example](examples/ReadCircuit.lean), the snapshot theorem identifies each accepted digest with its circuit output when every read is opened. |
 
-For slots `[1,1,0]`, the first two calls use the same key and encoding wires. All three calls
-have separate challenge wires. A write or rekey starts a new snapshot. The protocol still
-chooses when to ask for an address and when to release the challenge. The [read circuit](examples/ReadCircuit.lean) compares
-the static call index with execution and unrolling. A call count alone gives no lower bound
-on another implementation's work or memory traffic.
+Both examples serialize the program, load it with [Core's reader](../verity/circuits/README.md#saving-a-program),
+then execute and unroll it. The bit example uses NAND (family 0). The modular
+example uses family 16 with codes 0 through 3 for zero, addition, subtraction
+and multiplication. Tag 0 marks a read, tag 1 a product entry, and tag 2 a read
+digest entry.
+
+In the [fixed snapshot](examples/ReadCircuit.lean) with slots `[1,1,0]` the first two
+reads share key and encoding wires. Each read has its own challenge. The [shared scan](Common/Program.lean) holds
+one block fixed across a million reads. `buildIndex` locates the last call without
+executing the scan. In the [matrix product](Common/MatrixProgram.lean), the same
+scan shares the right operand across rows and each row across columns. The
+transpose still lists each position of the right operand once.
+
+A program describes one implementation. Counting its word operations or NANDs
+gives no lower bound on other implementations. Relating either count to memory
+traffic requires a hardware model.
 
 ## Forced matrix multiplication
 

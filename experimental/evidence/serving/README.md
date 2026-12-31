@@ -2,7 +2,7 @@
 
 Can the new language describe vLLM's serving loop before the scheduler's decisions are known? [`scheduler.py`](scheduler.py) writes the scheduler and token loop as one program and saves it in [Core's format](../../verity/circuits/README.md#saving-a-program). Lean loads the file with `Program.deserialize`. Advice comes from a recorded run, and the unrolled circuit is compared with the rows vLLM ran.
 
-Python only builds the program. [`frontend.py`](frontend.py) turns ordinary functions of wires into definitions, and never reads, checks or runs one. [`Gates.lean`](Gates.lean) says what each gate number means.
+Python only builds the program. [`frontend.py`](frontend.py) turns ordinary functions of wires into definitions, and never reads, checks or runs one. [`Gates.lean`](Serving/Gates.lean) says what each gate number means.
 
 Model kernels are opaque gates, so this checks which operations ran and what they read. It does not compare numerical outputs. Prefix caching, asynchronous scheduling, speculation, priorities and distributed execution are not expressed.
 
@@ -13,9 +13,9 @@ Model kernels are opaque gates, so this checks which operations ran and what the
 - **Row order:** compared in the model runner's own order, as recorded. The rule is vLLM's: a new request takes the lowest free row, and the last row fills any gap left. It costs no advice.
 - **Gate order within a row:** token by token, then layer by layer. vLLM batches tokens and runs layer by layer, so this order is our convention.
 - **Named calls:** the recorded steps, rows, tokens and layers are exactly the program's calls with those names. A layer is found in the unrolled circuit by step, row, token and layer. Core's static index refuses branches, so finding one without unrolling is not possible yet.
-- **Advice:** Core's `unroll` takes one bit per reached test. [`Decode.lean`](Decode.lean) produces that word from shorter advice by evaluating the tests that known values settle. It isn't trusted: Core checks the word, and `walk_sound` states what follows.
-- **Stop positions:** [`Stops.lean`](Stops.lean) supplies one position per request in place of one bit per generated token. That the positions recover each run's word is checked on the recorded runs, not proved in general.
-- **Speed:** Core follows the wiring back each time it reads a wire, which is too slow here. [`Speed.lean`](Speed.lean) looks up the wires of each named call and branch once, for any circuit program, and proves its results equal to Core's `execute` and `unroll`.
+- **Advice:** Core's `unroll` takes one bit per reached test. [`Decode.lean`](Serving/Decode.lean) produces that word from shorter advice by evaluating the tests that known values settle. It isn't trusted: Core checks the word, and `walk_sound` states what follows.
+- **Stop positions:** [`Stops.lean`](Serving/Stops.lean) supplies one position per request in place of one bit per generated token. That the positions recover each run's word is checked on the recorded runs, not proved in general.
+- **Speed:** Core follows the wiring back each time it reads a wire, which is too slow here. [`Speed.lean`](Serving/Speed.lean) looks up the wires of each named call and branch once, for any circuit program, and proves its results equal to Core's `execute` and `unroll`.
 - **Size:** about 4 kB for the recorded runs, and 13 kB for 256 requests, 131,072 positions, 80 layers and a million steps. The large file is loaded, not run.
 
 These runs test that the program describes vLLM. What a verifier must check about a sampled computation is a separate question.
@@ -30,7 +30,7 @@ bash evidence/serving/run.sh
 
 It builds the runner, audits the theorems' axioms, compares every recorded run, tries every one-bit change to its stop positions, and checks that wrong settings, advice, traces and files are rejected. Allow two minutes on four cores.
 
-`serving-ops` measures single operations over NAND. It still writes graphs directly, through [`Close.lean`](Close.lean), and has not moved to circuit programs. `state.py` measures how much earlier state one step reads.
+`serving-ops` measures single operations over NAND, such as reading one row of a table or stopping early, and checks their results. `state.py` measures how much earlier state one step reads.
 
 ## The recorded runs
 

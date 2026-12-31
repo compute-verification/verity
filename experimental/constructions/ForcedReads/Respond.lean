@@ -3,95 +3,75 @@ module
 public import constructions.Common.Program
 public import constructions.ForcedReads.Codec
 
+/-! The caller chooses the encoding and releases the challenge. The finite
+    read and rekey circuits take their component programs explicitly. -/
 @[expose] public section
-
-/- A local computation once a read has selected an encoding and received
-   its challenge. The enclosing protocol owns those two decisions. -/
 set_option autoImplicit false
 namespace Constructions.ForcedReads
-open Verity.Dataflow
-open scoped Verity.Dataflow.Named
-open Layout (encode)
+open Verity.Circuit Shape
+open scoped Verity.Circuit.Program
+variable {Op : Nat → Type} [GateCodec Op] {K E S B D : Shape} {V : Type}
+  {eval : ∀ {n}, Op n → (Fin n → V) → V} {test : V → Bool}
 
-universe u
-variable {G : Type → Type → Type u} {Tag : Type}
-  {I J K X Y : Type}
+def respond (decode : Program Op (sum K E) B) (hash : Program Op (sum S E) D) :
+    Program Op (sum K (sum E S)) (sum B D) :=
+  program (key, enc, challenge) do
+    let block ← decode (key, enc)
+    let digest ← hash (challenge, enc)
+    return (block, digest)
 
-/-- The ports can carry whole words in a protocol or bits in a circuit. -/
-def respond (decode : Program G Tag (I ⊕ J) X) (hash : Program G Tag (K ⊕ J) Y) :
-    Program G Tag (I ⊕ J ⊕ K) (X ⊕ Y) :=
-  program (key, E, challenge) do
-    let B ← decode (key, E)
-    let d ← hash (challenge, E)
-    return (B, d)
+def rekey (decode : Program Op (sum K E) B) (write : Program Op (sum K B) E) :
+    Program Op (sum K (sum E K)) E :=
+  program (oldKey, enc, newKey) do
+    let block ← decode (oldKey, enc)
+    let next ← write (newKey, block)
+    return next
 
-/-- Change a block's key without exposing the decoded block as an output. -/
-def rekey (decode : Program G Tag (I ⊕ J) X) (write : Program G Tag (I ⊕ X) J) :
-    Program G Tag (I ⊕ J ⊕ I) J :=
-  program (oldKey, E, newKey) do
-    let B ← decode (oldKey, E)
-    let E' ← write (newKey, B)
-    return E'
-
-variable {Key Block Enc Challenge Digest : Type}
-  [Layout Key] [Layout Block] [Layout Enc] [Layout Challenge] [Layout Digest]
-
-local infixr:25 " ⟶ " => Typed G Tag
-
-theorem respond_eq (eval : ∀ {I O}, G I O → (I → Bool) → O → Bool)
-    (C : Codec Key Block Enc) (H : Challenge → Enc → Digest)
-    (decode : (Key × Enc) ⟶ Block) (hash : (Challenge × Enc) ⟶ Digest)
-    (hd : ∀ k E, decode.run (m := Id) eval id (encode (k,E)) = encode (C.decode k E))
-    (hh : ∀ s E, hash.run (m := Id) eval id (encode (s,E)) = encode (H s E))
-    (k : Key) (E : Enc) (s : Challenge) :
-    (respond decode hash).run (m := Id) eval id (encode (k,E,s)) =
-      encode (C.decode k E, H s E) := by
+theorem respond_eq {decode : Program Op (sum K E) B} {hash : Program Op (sum S E) D}
+    {key : K.Pos → V} {enc : E.Pos → V} {s : S.Pos → V} {block : B.Pos → V} {digest : D.Pos → V}
+    (hd : decode.run @eval test (Sum.elim key enc) = block)
+    (hh : hash.run @eval test (Sum.elim s enc) = digest) :
+    (respond decode hash).run @eval test (Sum.elim key (Sum.elim enc s)) =
+      Sum.elim block digest := by
   unfold respond
-  refine Program.run_call (hd k E) ?_
-  refine Program.run_call (hh s E) ?_
-  funext i
-  cases i <;> rfl
+  refine Program.run_call hd ?_
+  refine Program.run_call hh ?_
+  rw [Program.run_ret]
+  simp only [Program.inputs_pair, Program.inputs_left, Program.inputs_right, Program.inputs_id, Sum.elim_inl, Sum.elim_inr]
 
-theorem rekey_eq (eval : ∀ {I O}, G I O → (I → Bool) → O → Bool)
-    (C : Codec Key Block Enc)
-    (decode : (Key × Enc) ⟶ Block) (write : (Key × Block) ⟶ Enc)
-    (hd : ∀ k E, decode.run (m := Id) eval id (encode (k,E)) = encode (C.decode k E))
-    (hw : ∀ k B, write.run (m := Id) eval id (encode (k,B)) = encode (C.encode k B))
-    (k : Key) (E : Enc) (k' : Key) :
-    (rekey decode write).run (m := Id) eval id (encode (k,E,k')) =
-      encode (C.encode k' (C.decode k E)) := by
+theorem rekey_eq {decode : Program Op (sum K E) B} {write : Program Op (sum K B) E}
+    {key next : K.Pos → V} {enc result : E.Pos → V} {block : B.Pos → V}
+    (hd : decode.run @eval test (Sum.elim key enc) = block)
+    (hw : write.run @eval test (Sum.elim next block) = result) :
+    (rekey decode write).run @eval test (Sum.elim key (Sum.elim enc next)) = result := by
   unfold rekey
-  refine Program.run_call (hd k E) ?_
-  refine Program.run_call (hw k' (C.decode k E)) ?_
-  rfl
+  refine Program.run_call hd ?_
+  refine Program.run_call hw ?_
+  rw [Program.run_ret]
+  simp only [Program.inputs_right, Program.inputs_id, Sum.elim_inr]
 
 variable {n m : Nat}
 
-/-- One fixed schedule against an unchanged snapshot. Repeated addresses
-    reuse the same key and encoding wires. Challenges are indexed by occurrence. -/
-def reads (slot : Fin m → Fin n) (read : (Key × Enc × Challenge) ⟶ (Block × Digest)) :
-    ((Fin n → Key × Enc) × (Fin m → Challenge)) ⟶ (Fin m → Block × Digest) :=
-  (read.map m).rewire fun (i,a) =>
+/-- Fixed addresses against one snapshot. Each occurrence has its own challenge. -/
+def reads (slot : Fin m → Fin n) (read : Program Op (sum K (sum E S)) (sum B D)) :
+    Program Op (sum (prod (axis n) (sum K E)) (prod (axis m) S)) (prod (axis m) (sum B D)) :=
+  .ret (Wiring.ofFn (O := prod (axis m) (sum K (sum E S))) fun (i,a) =>
     match a with
     | .inl k => .inl (slot i, .inl k)
     | .inr (.inl e) => .inl (slot i, .inr e)
-    | .inr (.inr s) => .inr (i,s)
+    | .inr (.inr s) => .inr (i,s)) ≫ read.map m
 
-theorem reads_eq (eval : ∀ {I O}, G I O → (I → Bool) → O → Bool)
-    (C : Codec Key Block Enc) (H : Challenge → Enc → Digest)
-    (slot : Fin m → Fin n) (read : (Key × Enc × Challenge) ⟶ (Block × Digest))
-    (hr : ∀ k E s, read.run (m := Id) eval id (encode (k,E,s)) = encode (C.decode k E, H s E))
-    (state : Fin n → Key × Enc) (s : Fin m → Challenge) :
-    (reads slot read).run (m := Id) eval id (encode (state,s)) =
-      encode (A := Fin m → Block × Digest) (fun i =>
-        let (k,E) := state (slot i)
-        (C.decode k E, H (s i) E)) := by
-  funext ⟨i,b⟩
+theorem reads_eq (slot : Fin m → Fin n) (read : Program Op (sum K (sum E S)) (sum B D))
+    (state : Fin n → (sum K E).Pos → V) (s : Fin m → S.Pos → V) (i : Fin m) (a : (sum B D).Pos) :
+    (reads slot read).run @eval test (Sum.elim (Function.uncurry state) (Function.uncurry s)) (i,a) =
+      read.run @eval test (Sum.elim (state (slot i) ∘ Sum.inl)
+        (Sum.elim (state (slot i) ∘ Sum.inr) (s i))) a := by
   unfold reads
-  rw [Program.run_rewire, Program.run_map]
-  refine Eq.trans ?_ (congrFun (hr (state (slot i)).1 (state (slot i)).2 (s i)) b)
-  apply congrArg (fun x => read.run (m := Id) eval id x b)
-  funext a
-  rcases a with k | (e | c) <;> rfl
+  rw [Program.run_seq, Program.run_map, Program.run_ret]
+  apply congrArg (fun x => read.run @eval test x a)
+  funext j
+  unfold Verity.Circuit.Program.feed
+  erw [Function.comp_apply, Wiring.get_ofFn]
+  rcases j with k | (e | c) <;> rfl
 
 end Constructions.ForcedReads

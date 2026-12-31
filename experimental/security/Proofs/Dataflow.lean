@@ -189,30 +189,27 @@ theorem expand_withInput {H : Type → Type → Type w} (p : Program G Tag I O)
     (rule : ∀ {A B}, G A B → Program H Tag A B) :
     p.withInput.expand rule = (p.expand rule).withInput := rfl
 
-private theorem no_carry (f : (Empty ⊕ X → V) → (Empty ⊕ Y → V))
-    (n : Nat) (x : Batch Empty n X → V) (i : Fin n) (y : Y) :
+/-- Each item sees the same shared wires if the step returns them unchanged. -/
+theorem iterateM_fixed (f : (S ⊕ X → V) → (S ⊕ Y → V))
+    (keep : ∀ x s, f x (.inl s) = x (.inl s))
+    (n : Nat) (x : Batch S n X → V) (i : Fin n) (y : Y) :
     iterateM (m := Id) (fun _ => f) x (.inr (i,y)) =
-      f (Sum.elim Empty.elim fun a => x (.inr (i,a))) (.inr y) := by
+      f (Sum.elim (fun s => x (.inl s)) fun a => x (.inr (i,a))) (.inr y) := by
   induction n with
   | zero => exact Fin.elim0 i
   | succ n ih =>
     cases i using Fin.cases with
-    | zero =>
-      simp only [bind_id,pure_id,iterateM,Sum.elim_inr]
-      change f (Sum.elim (fun s => x (.inl s)) fun a => x (.inr (0,a))) (.inr y) = _
-      congr 2
-      funext a
-      cases a
+    | zero => rfl
     | succ i =>
-      simp only [bind_id,pure_id,iterateM,Sum.elim_inr,ih]
+      simp only [bind_id,pure_id,iterateM,Sum.elim_inr,ih,keep,Sum.elim_inl]
       rfl
 
 /-- A uniform map is one scan. Each result depends only on its own item. -/
 theorem run_map (eval : ∀ {A B}, G A B → (A → V) → Id (B → V)) (test : V → Bool)
     (p : Program G Tag X Y) (n : Nat) (x : Fin n × X → V) (i : Fin n) (y : Y) :
     (p.map n).run eval test x (i,y) = p.run eval test (fun a => x (i,a)) y := by
-  simp only [bind_id,pure_id,map,run_seq,run_rewire,run_iterate,run_ret,
-    Function.comp_apply,Sum.elim_inr,no_carry,id_eq]
+  simp only [bind_id,pure_id,map,run_seq,run_rewire,run_iterate,run_ret,Function.comp_apply]
+  rw [iterateM_fixed _ (fun _ s => nomatch s)]
   rfl
 
 end Pure

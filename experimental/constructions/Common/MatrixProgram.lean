@@ -1,62 +1,76 @@
 module
-public import verity.Layout
-public import constructions.Common.Matmul
-public import security.Proofs.Dataflow
 
-/- Dot products determine arithmetic. Matrix multiplication adds only wiring
-   and two uniform scans. No operand is duplicated in the input interface. -/
+public import constructions.Common.Program
+public import constructions.Common.Matmul
+
+/-! Each matrix entry is a single wire. Its value type and the evaluation of
+    each scalar operation are parameters of the correctness theorems. -/
 @[expose] public section
 set_option autoImplicit false
-namespace Verity.Dataflow.Program
+namespace Verity.Circuit
+open Shape
 open Constructions.Common (Matrix)
-open Layout
-universe u
-variable {G : Type → Type → Type u} {T : Type}
-    {m k n : Nat} (eval : ∀ {X Y}, G X Y → (X → Bool) → Y → Bool)
+variable {m k n : Nat} {V : Type}
 
-variable {A B C : Type} [Layout A] [Layout B] [Layout C]
+abbrev scalar := axis 1
+abbrev vector (k : Nat) := prod (axis k) scalar
+abbrev matrix (m n : Nat) := prod (axis m) (vector n)
 
-/-- Pair corresponding entries without interleaving the two input matrices. -/
-def zipMatrix (op : Typed G T (A × B) C) :
-    Typed G T (Matrix A m n × Matrix B m n) (Matrix C m n) :=
-  ((op.map n).map m).rewire fun (i,j,a) =>
-    match a with
-    | .inl b => .inl (i,j,b)
-    | .inr b => .inr (i,j,b)
+def entries (x : Matrix V m n) : (matrix m n).Pos → V := fun (i,j,_) => x i j
+def row (x : Fin k → V) : (vector k).Pos → V := fun (i,_) => x i
 
-theorem zipMatrix_correct (op : Typed G T (A × B) C) (f : A → B → C)
-    (correct : ∀ x y, op.run (m := Id) eval id (encode (x,y)) = encode (f x y))
-    (x : Matrix A m n) (y : Matrix B m n) :
-    (zipMatrix op).run (m := Id) eval id (encode (x,y)) =
-      encode (fun i j => f (x i j) (y i j)) := by
-  funext ⟨i,j,b⟩
+namespace Program
+variable {Op : Nat → Type} [GateCodec Op]
+  {eval : ∀ {k}, Op k → (Fin k → V) → V} {test : V → Bool}
+
+def zipMatrix (op : Program Op (sum scalar scalar) scalar) :
+    Program Op (sum (matrix m n) (matrix m n)) (matrix m n) :=
+  .ret (Wiring.ofFn (O := prod (axis m) (prod (axis n) (sum scalar scalar))) fun (i,j,b) =>
+    Sum.map (fun z => (i,j,z)) (fun z => (i,j,z)) b) ≫ (op.map n).map m
+
+theorem zipMatrix_correct {op : Program Op (sum scalar scalar) scalar} (f : V → V → V)
+    (correct : ∀ x y, op.run @eval test (Sum.elim (fun _ => x) (fun _ => y)) = fun _ => f x y)
+    (x y : Matrix V m n) :
+    (zipMatrix op).run @eval test (Sum.elim (entries x) (entries y)) =
+      entries (fun i j => f (x i j) (y i j)) := by
+  funext ⟨i,j,z⟩
   unfold zipMatrix
-  rw [Program.run_rewire, Program.run_map, Program.run_map]
-  refine Eq.trans ?_ (congrFun (correct (x i j) (y i j)) b)
-  apply congrArg (fun z => op.run (m := Id) eval id z b)
-  funext a
-  cases a <;> rfl
+  rw [run_seq, run_map, run_map, run_ret]
+  refine Eq.trans ?_ (congrFun (correct (x i j) (y i j)) z)
+  apply congrArg (fun a => op.run @eval test a z)
+  funext b
+  unfold Verity.Circuit.Program.feed
+  erw [Function.comp_apply, Wiring.get_ofFn]
+  cases b <;> rfl
 
-/-- Lift one dot product to a matrix product by selecting each row and column. -/
-def matmul (dot : Typed G T ((Fin k → A) × (Fin k → B)) C) :
-    Typed G T (Matrix A m k × Matrix B k n) (Matrix C m n) :=
-  ((dot.map n).map m).rewire fun (i,j,a) =>
-    match a with
-    | .inl (l,b) => .inl (i,l,b)
-    | .inr (l,b) => .inr (l,j,b)
+/-- Share the columns across all rows, then share a row across its columns.
+    Only the transpose lists individual input positions. -/
+def matmul (dot : Program Op (sum (vector k) (vector k)) scalar) :
+    Program Op (sum (matrix m k) (matrix k n)) (matrix m n) :=
+  let cols : Wiring (matrix k n) (matrix n k) := .ofFn fun (j,l,z) => (l,j,z)
+  let byRow : Program Op (sum (matrix n k) (vector k)) (vector n) :=
+    .ret (.append (.right _ (.id _)) (.left _ (.id _))) ≫ dot.mapWith n
+  .ret (.append (.right _ cols) (.left _ (.id _))) ≫ byRow.mapWith m
 
-theorem matmul_correct (dot : Typed G T ((Fin k → A) × (Fin k → B)) C)
-    (f : (Fin k → A) → (Fin k → B) → C)
-    (correct : ∀ x y, dot.run (m := Id) eval id (encode (x,y)) = encode (f x y))
-    (x : Matrix A m k) (y : Matrix B k n) :
-    (matmul dot).run (m := Id) eval id (encode (x,y)) =
-      encode (Constructions.Common.matmul f x y) := by
-  funext ⟨i,j,b⟩
-  unfold matmul
-  rw [Program.run_rewire, Program.run_map, Program.run_map]
-  refine Eq.trans ?_ (congrFun (correct (x i) (fun l => y l j)) b)
-  apply congrArg (fun z => dot.run (m := Id) eval id z b)
-  funext a
-  cases a <;> rfl
+theorem matmul_correct {dot : Program Op (sum (vector k) (vector k)) scalar}
+    (f : (Fin k → V) → (Fin k → V) → V)
+    (correct : ∀ x y, dot.run @eval test (Sum.elim (row x) (row y)) = fun _ => f x y)
+    (x : Matrix V m k) (y : Matrix V k n) :
+    (matmul dot).run @eval test (Sum.elim (entries x) (entries y)) =
+      entries (Constructions.Common.matmul f x y) := by
+  funext ⟨i,j,z⟩
+  simp only [matmul]
+  erw [run_seq, run_mapWith, run_seq, run_mapWith]
+  erw [run_ret, run_ret]
+  simp only [inputs_pair, inputs_left, inputs_right, inputs_id, Sum.elim_inl, Sum.elim_inr]
+  refine Eq.trans ?_ (congrFun (correct (x i) (fun l => y l j)) z)
+  apply congrArg (fun a => dot.run @eval test a z)
+  funext b
+  rcases b with ⟨l,b⟩ | ⟨l,b⟩
+  · rfl
+  · unfold Verity.Circuit.Program.feed
+    erw [Sum.elim_inr, Function.comp_apply, Wiring.get_ofFn]
+    rfl
 
-end Verity.Dataflow.Program
+end Program
+end Verity.Circuit

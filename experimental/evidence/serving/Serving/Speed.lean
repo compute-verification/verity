@@ -1,6 +1,6 @@
 module
 
-public import evidence.serving.Decode
+public import Serving.Decode
 public import verity.circuits.Traversal
 import all verity.circuits.Traversal
 

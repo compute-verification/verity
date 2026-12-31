@@ -23,11 +23,12 @@ encoding E = Encode(σ, B) stays available until a write or rekey supersedes it.
 a block before its own challenge s. The local program returns (Decode(σ, E), H(s, E)).
 Only the digest travels on the read turn.
 
-The prover and verifier both evaluate the program in `Respond.lean` on words.
-The same wiring accepts bit programs for the codec and hash. `Scheme.respond_encode`
-and `Scheme.rekey_encode` state the results on encoded data. `Read.checks_iff`
-characterizes the opening check. For a fixed snapshot, `reads_eq` preserves order
-and repeats. The protocol controls when each challenge is released.
+The protocol specifies the word equations in `Scheme.respond_encode` and
+`Scheme.rekey_encode`. `Read.checks_iff` characterizes an opening. The finite
+programs in `Respond.lean` take explicit programs for decoding, encoding and
+hashing. Their correctness follows from the component equations. For a fixed
+snapshot, `reads_eq` preserves order and repeats. The protocol controls when
+each challenge is released.
 
 `passGraph` is Core's message graph for a declared sequence of passes. Pass `[events]`
 for one pass. The honest prover sends `Held.before` before each coin and uses

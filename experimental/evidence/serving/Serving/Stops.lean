@@ -1,7 +1,7 @@
 module
 
-public import evidence.serving.Gates
-public import evidence.serving.Decode
+public import Serving.Gates
+public import Serving.Decode
 
 /-! One stop position per request, in place of one bit per generated token. -/
 @[expose] public section
