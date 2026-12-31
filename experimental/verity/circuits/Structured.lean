@@ -3,6 +3,7 @@ module
 public import verity.Projection
 public import verity.circuits.Index
 public import verity.circuits.Definitions
+import all verity.circuits.Shape
 
 /-! Finite circuit programs. Each constructor builds the ordinary dataflow
     graph and proves that loading the compact definitions yields that graph. -/
@@ -41,10 +42,11 @@ namespace Body
 private def prim {n : Nat} (op : Op n) : Body Op (.axis n) (.axis 1) :=
   ⟨.let (.prim (.action op)) id (.ret fun _ => .inr ()),((),())⟩
 
-private def ret (w : Wiring I O) : Body Op I O := ⟨.ret w.get,()⟩
+private def ret (w : Wiring I O) : Body Op I O :=
+  w.withLookup fun f => ⟨.ret f,()⟩
 
 private def «let» (p : Body Op A B) (w : Wiring I A) (q : Body Op (.sum I B) O) : Body Op I O :=
-  ⟨.let p.graph w.get q.graph,(p.orders,q.orders)⟩
+  w.withLookup fun f => ⟨.let p.graph f q.graph,(p.orders,q.orders)⟩
 
 private def branch (i : I.Pos) (y n : Body Op I O) : Body Op I O :=
   ⟨.branch i y.graph n.graph,(O.order,y.orders,n.orders)⟩
@@ -385,7 +387,7 @@ theorem run_expand (eval : ∀ {n}, Other n → (Fin n → V) → V) (test : V �
   · intro i o a b p q p' q' w hp hq
     funext x
     unfold R run Dataflow.Program.run at hp hq
-    simp only [substitute,run,graph_let,Body.let,Dataflow.Program.run,Dataflow.Program.runWith,hp,hq]
+    simp only [substitute,run,graph_let,Body.let,Wiring.withLookup_eq,Dataflow.Program.run,Dataflow.Program.runWith,hp,hq]
   · intro i o p q p' q' j hp hq
     funext x
     unfold R run Dataflow.Program.run at hp hq
@@ -420,10 +422,10 @@ private def index (select : Nat → Bool) : Build BitOp Cached where
     let p := Body.prim g
     let a := p.graph.buildIndex select p.orders
     cache fun _ => a
-  ret w := cache fun _ => .ok ⟨.empty,.empty,Sum.inl ∘ w.get⟩
+  ret w := w.withLookup fun f => cache fun _ => .ok ⟨.empty,.empty,Sum.inl ∘ f⟩
   bind p w q :=
     let a := p.atSlot none
-    cache (Dataflow.CircuitIndex.bind a w.get q.atSlot)
+    w.withLookup fun f => cache (Dataflow.CircuitIndex.bind a f q.atSlot)
   branch _ _ _ := cache fun _ => .error .branch
   scan n p :=
     let a := p.atSlot none
@@ -443,11 +445,11 @@ theorem buildIndex_eq (p : Program BitOp I O) (select : Nat → Bool) :
   suffices R p.body (p.foldRows (index select)) from congrFun this none
   apply foldRows_induction
   · intro n g; cases g; simp only [R,index,atSlot_cache]; rfl
-  · intros; simp only [R,index,atSlot_cache]; rfl
+  · intros; simp only [R,index,atSlot_cache, Wiring.withLookup_eq]; rfl
   · intro i o a b p q p' q' w hp hq
-    simp only [R,index,atSlot_cache,Body.let,Dataflow.CircuitIndex.indexBody] at *
+    simp only [R,index,atSlot_cache,Body.let,Wiring.withLookup_eq,Dataflow.CircuitIndex.indexBody] at *
     rw [hp,hq]
-  · intros; simp only [R,index,atSlot_cache]; rfl
+  · intros; simp only [R,index,atSlot_cache, Wiring.withLookup_eq]; rfl
   · intro s x y p p' n hp
     simp only [R,index,Body.scan,Dataflow.CircuitIndex.indexBody] at *
     rw [hp]

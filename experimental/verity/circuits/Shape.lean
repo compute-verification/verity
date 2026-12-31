@@ -97,6 +97,7 @@ structure Wiring (I O : Shape) where
   size : Slice.width slices = O.width
 
 namespace Wiring
+universe u
 open Slice
 variable {I O A B : Shape}
 
@@ -106,9 +107,19 @@ def read (I O : Shape) (xs : List Slice) : Option (Wiring I O) :=
 @[simp] theorem read_slices (w : Wiring I O) : read I O w.slices = some w := by
   exact dite_eq_left ⟨w.fits,w.size⟩
 
-def get (w : Wiring I O) (j : O.Pos) : I.Pos :=
-  I.order.name ⟨source w.slices (O.order.index j).val,
-    bound w.fits (by rw [w.size]; exact (O.order.index j).isLt)⟩
+-- Pass the numberings to the lookup closure once, even under partial application.
+@[noinline, nospecialize] private def lookup {X Y : Type} {R : Type u} (src : Numbering X) (dst : Numbering Y)
+    (xs : List Slice) (ok : ∀ s ∈ xs, s.fits src.size) (size : width xs = dst.size)
+    (k : (Y → X) → R) : R :=
+  k fun j => src.name ⟨source xs (dst.index j).val, bound ok (by rw [size]; exact (dst.index j).isLt)⟩
+
+@[inline] private def withLookup {R : Type u} (w : Wiring I O) (k : (O.Pos → I.Pos) → R) : R :=
+  lookup I.order O.order w.slices w.fits w.size k
+
+def get (w : Wiring I O) : O.Pos → I.Pos := w.withLookup _root_.id
+
+private theorem withLookup_eq {R : Type u} (w : Wiring I O) (k : (O.Pos → I.Pos) → R) :
+    w.withLookup k = k w.get := rfl
 
 /-- Explicit fallback. This enumerates every output position. -/
 def ofFn (f : O.Pos → I.Pos) : Wiring I O :=
@@ -132,7 +143,7 @@ private theorem source_ofFn {n : Nat} (f : Fin n → Nat) (i : Fin n) :
 
 private theorem get_eq {w : Wiring I O} {j : O.Pos} {i : I.Pos}
     (h : source w.slices (O.order.index j).val = (I.order.index i).val) : w.get j = i := by
-  unfold get
+  unfold get withLookup lookup _root_.id
   exact (congrArg I.order.name (Fin.ext h)).trans (I.order.name_index i)
 
 @[simp] theorem get_ofFn (f : O.Pos → I.Pos) (j : O.Pos) :
@@ -183,7 +194,7 @@ private theorem source_span {n k j : Nat} (h : j < k) : source (span n k) j = n+
     (left b w).get j = Sum.inl (w.get j) := by
   apply get_eq
   change _ = (I.order.index (w.get j)).val
-  simp [left,get,I.order.index_name]
+  simp [left,get,withLookup,lookup,I.order.index_name]
 
 private theorem shift (a : Nat) (xs : List Slice) (j : Nat) (h : j < width xs) :
     source (xs.map fun s => {s with first := a+s.first}) j = a + source xs j := by
@@ -199,19 +210,19 @@ private theorem shift (a : Nat) (xs : List Slice) (j : Nat) (h : j < width xs) :
     (right a w).get j = Sum.inr (w.get j) := by
   apply get_eq
   change _ = a.width + (I.order.index (w.get j)).val
-  simp only [get,I.order.index_name]
+  simp only [get,withLookup,lookup,_root_.id,I.order.index_name]
   apply shift; rw [w.size]; exact Fin.isLt _
 
 @[simp] theorem get_append_left (a : Wiring I A) (b : Wiring I B) (j : A.Pos) :
     (append a b).get (.inl j) = a.get j := by
   apply get_eq
-  simp only [get,I.order.index_name]
+  simp only [get,withLookup,lookup,_root_.id,I.order.index_name]
   exact source_left a.slices b.slices (j := (A.order.index j).val) (by rw [a.size]; exact Fin.isLt _)
 
 @[simp] theorem get_append_right (a : Wiring I A) (b : Wiring I B) (j : B.Pos) :
     (append a b).get (.inr j) = b.get j := by
   apply get_eq
-  simp only [get,I.order.index_name]
+  simp only [get,withLookup,lookup,_root_.id,I.order.index_name]
   have e := source_right a.slices b.slices (B.order.index j).val
   rw [a.size] at e
   exact e
