@@ -329,7 +329,35 @@ For multiple queries Flock keeps the result of `prepare` and reuses it.
 The small session test schedules these calls in Lean. The single-read
 program demonstrates their composition within one serialized program.
 
+### Which security proofs carry over?
+
+For plain Flock, keep the typed conversation and replace the prover's
+computation or the verifier's decision. [Two equivalences](../../security/Proofs/Constructions/FlockTyped/Replay.lean)
+connect these changes to the original security games.
+
+* `Plain.complete_iff` gives the same completeness bound for any draws.
+  The honest prover now uses the matrix program to encode its tables,
+  applies the Merkle compiler and sends exactly the same messages.
+  [The deployed completeness proof](../../security/Proofs/Constructions/FlockTyped/StatementCompleteness.lean)
+  supplies the bound under its size assumptions.
+* `Plain.knowledgeSound_iff` keeps the prover model, transcript parser,
+  extractor and error bound fixed. On each rerun a missing response rejects,
+  and replay gives the same decision on every other response.
+  [The deployed knowledge proof](../../security/Proofs/Constructions/FlockTyped/DeployedKnowledgeSound.lean)
+  still counts its three additional events and leaves extraction time unbounded.
+
+Changing the interaction requires a further argument. Each prover against
+the new endpoint must induce a prover in the typed conversation, consistently
+across reruns. In particular, revealing a challenge early could help a prover
+even if the decision on every completed transcript stayed identical.
+For masked privacy the analogous obligation concerns the verifier's entire
+view. [The typed simulation theorem](../../security/Proofs/Constructions/FlockTyped/ZkSimulation.lean)
+assumes leaf hiding and covers an honest verifier.
+
 ### When can we replace a commitment by a table?
+
+A separate question is whether we can deduce security of a Merkle compiler
+for arbitrary IOPs. The direct transfer above already works for Flock.
 
 Fix the history when the prover sends the cap. Include its state and
 everything that has happened so far. Consider **all** continuations still

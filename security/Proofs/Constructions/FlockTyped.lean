@@ -11,6 +11,7 @@ public import Proofs.Constructions.FlockTyped.TableRoundsLaw
 public import Proofs.Constructions.FlockTyped.LincheckLaw
 public import Proofs.Constructions.FlockTyped.LincheckProgram
 public import Proofs.Constructions.FlockTyped.OpeningDelivery
+public import Proofs.Constructions.FlockTyped.Replay
 public import Proofs.Constructions.FlockTyped.ZerocheckLaw
 public import Proofs.Constructions.FlockTyped.MaskedLaw
 public import Proofs.Constructions.FlockTyped.LincheckTables
