@@ -23,19 +23,25 @@ def scan {S X Y : Shape} (n : Nat) (p : Circuit (S.sum X) (S.sum Y)) :
 
 def wires (I : Shape) : Circuit I I := .ret (.id I)
 
+def unpair (k : Nat) : Circuit (prod (axis k) Pair) (Tables k) :=
+  .ret (.ofFn (Sum.elim (fun i => (i,.inl 0)) (fun i => (i,.inr 0))))
+
+/-- A product of two affine factors at one and at infinity. Both
+sumchecks use these coefficients, with different weights. -/
+def terms : Circuit Column Pair :=
+  program ((a,b),c,d) do
+    let u ← mul (b,d)
+    let x ← add (a,b)
+    let y ← add (c,d)
+    let v ← mul (x,y)
+    return (u,v)
+
 def accumulate : Circuit (Pair.sum Column) (Pair.sum Scalar) :=
-  program (totals,left,right) do
-    let (a,b) ← wires Pair totals
-    let (c,d) ← wires Pair left
-    let (z,w) ← wires Pair right
-    let x ← mul (d,w)
-    let u ← add (c,d)
-    let v ← add (z,w)
-    let y ← mul (u,v)
+  program ((a,b),inputs) do
+    let (x,y) ← terms inputs
     let a' ← add (x,a)
     let b' ← add (y,b)
-    let sums ← wires Pair (a',b')
-    return (sums,a')
+    return ((a',b'),a')
 
 def column (h : Nat) (i : Fin h) : Column.Pos → (Tables (h+h)).Pos :=
   let index (k : Pair.Pos) : Fin (h+h) :=
@@ -84,8 +90,7 @@ def foldBoth (h : Nat) : Circuit ((Tables (h+h)).sum Scalar) (Tables h) :=
     let rows ← (.ret (.ofFn fun (i,j) => column h i j) :
       Circuit (Tables (h+h)) (prod (axis h) Column)) tables
     let (unused, cols) ← scan h foldColumn (r,rows)
-    let result ← (.ret (.ofFn (Sum.elim (fun i => (i,.inl 0)) (fun i => (i,.inr 0)))) :
-      Circuit (prod (axis h) Pair) (Tables h)) cols
+    let result ← unpair h cols
     return result
 
 def prover := 1

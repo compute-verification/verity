@@ -47,7 +47,7 @@ theorem message_eq :
 theorem foldBoth_eq (r : E) :
     run (foldBoth h) (Sum.elim (tables (h+h) c z) (scalar r)) =
       tables h (halveHigh h r c) (halveHigh h r z) := by
-  simp only [foldBoth, run, Program.run_let, Program.run_ret, Program.feed]
+  simp only [foldBoth, unpair, run, Program.run_let, Program.run_ret, Program.feed]
   simp -index only [← run.eq_def, Wiring.get_append, Wiring.get_left_eq, Wiring.get_right_eq, Wiring.get_id_eq, Function.comp_id, assoc,
     Sum.comp_elim, Sum.elim_comp_inl, Sum.elim_comp_inr]
   erw [columns h c z id]

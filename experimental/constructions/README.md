@@ -247,7 +247,59 @@ file, verifier efficiency, or the timing of the original challenges.
 
 [Zerocheck](FlockTyped/ZerocheckVerifier.lean) and lincheck both use `moveRounds_eq`
 to reduce a scan to the mathematical recurrence. The same lincheck update also runs in
-the interactive program below. The zerocheck prover still runs as a Lean function.
+the interactive program below.
+
+### Plain Flock through the opening claim
+
+Run `bash evidence/flock/lincheck.sh --front` from `experimental/`. The
+[example](../evidence/Constructions/FlockTyped/Run.lean) starts with a two-block
+witness and distinct sparse matrices. It serializes each field program, reads it
+back, executes and unrolls it, then runs the projected peers for each exchange.
+The next phase takes its inputs from those peers. The typed protocol supplies
+independent expected messages and results.
+
+| Phase | Prover sends | Verifier sends | Fields in the example |
+| --- | --- | --- | ---: |
+| [Zerocheck](FlockTyped/ZerocheckSession.lean) | Two rows of 64, two values per round, then a and b | Outer coordinates, z, then one challenge per round | 137 |
+| [Lincheck](FlockTyped/LincheckSession.lean) | Two values per round, then a row of 64 | α, β, one challenge per round, then the last point | 70 |
+| [Ring switch](FlockTyped/RingSwitchProgram.lean) | 128 slices per claim | Seven coordinates after each claim, then all batch weights | 272 |
+
+The example refuses and resumes each of the 479 field deliveries. It checks
+the sender, recipient, value and order, both sumcheck equations, both slice
+equations, and the batched total and basis passed to the opening. All outer
+coordinates in this small instance are pinned. A separate test delivers the
+first unpinned coordinate. A field delivery is atomic. The tests do not model
+partial byte strings, wall-clock timing or an adversarial scheduler.
+
+**Zerocheck.** Before any draw, the prover reads A·z, B·z and z as bit tables.
+At each public skip node the [same local program](FlockTyped/ZerocheckSession.lean)
+computes the product of the first two extensions and the third extension.
+These private tables can be reused in both repetitions. After receiving the
+outer point, the prover weights both tables by equality at that point.
+Only the two resulting rows cross to the verifier. Each subsequent round
+binds the low bit by pairing adjacent entries. Lincheck binds the high bit.
+Both use the same quadratic coefficients and the same two-table fold.
+
+[Zerocheck.checked_eq](FlockTyped/ZerocheckResult.lean) identifies the two
+outputs with the evaluations and product check of `zerocheckTables`. The
+given tables must match the prover's indicators and the verifier's C weights
+at z must agree with the prover's interpolation. The existing
+[byte-table theorem](../../security/Proofs/Constructions/FlockTyped/ZerocheckPhase.lean)
+relates the mathematical sums to the optimized prover separately.
+
+**Ring switch.** The same column reduction that folds the witness in lincheck
+computes the slices. The verifier reads each slice once and keeps a local
+copy. [Switch.checked_eq](FlockTyped/RingSwitchChecked.lean) identifies the
+response, batched claims and verifier equations with `ringSwitch` and
+`checkRingSwitch`, even for different incoming claims. This uses associativity
+of addition, its identity, and multiplication by zero and one.
+
+These are value theorems. General projection and interruption theorems currently
+cover lincheck. Zerocheck and ring switch have the executable checks above.
+Sparse parity, preparing public weights and inverses, and the bit and byte
+operations in `switchTotal` and `switchBasis` use typed Lean functions. The
+example ends before the opening and does not run the commitment or prove any
+security property of the chosen challenges.
 
 ### Lincheck as a finite program
 

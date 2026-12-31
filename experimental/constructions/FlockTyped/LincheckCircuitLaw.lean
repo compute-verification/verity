@@ -46,5 +46,5 @@ theorem accumulate_eq (h : Nat) (c z : Nat → E) (j : Pair.Pos) (v : Pair.Pos �
   | inl a | inr a =>
     have ha : a = 0 := Subsingleton.elim _ _
     subst a
-    simp only [accumulate, wires, values, summand, pair, run, Program.run_let, Program.run_ret, Program.feed] <;> simp -index [← run.eq_def]
+    simp only [accumulate, terms, values, summand, pair, run, Program.run_let, Program.run_ret, Program.feed] <;> simp -index [← run.eq_def]
 end Constructions.FlockTyped.Linear

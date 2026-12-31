@@ -34,15 +34,22 @@ theorem moveRounds_eq {E X : Type} [Zero E] [Add E] [Mul E] {D : Shape}
 namespace Zerocheck
 variable {E : Type} [Zero E] [Add E] [Mul E]
 
-theorem addRows_eq (a b : Fin 64 → E) :
-    run addRows (Sum.elim a b) = fun i => a i + b i := by
+theorem pointwise_eq {k : Nat} (p : Circuit Pair Scalar) (a b : Fin k → E) :
+    run (pointwise p k) (Sum.elim a b) = fun i => run p (pair (a i) (b i)) 0 := by
   funext i
-  simp only [addRows,run,Program.run_let,Program.run_ret,Program.feed]
+  simp only [pointwise,run,Program.run_let,Program.run_ret,Program.feed]
   simp -index only [Function.comp_apply,Wiring.get_ofFn,Wiring.get_right,
     Wiring.get_id,Sum.elim_inr]
   erw [Program.run_map]
-  erw [← Arithmetic.run.eq_def, runAdd]
-  simp
+  congr 1
+  funext j
+  cases j <;> simp [pair,scalar]
+
+theorem addRows_eq (a b : Fin 64 → E) :
+    run (pointwise add 64) (Sum.elim a b) = fun i => a i + b i := by
+  erw [pointwise_eq add a b]
+  funext i
+  exact runAdd (pair (a i) (b i)) 0
 
 theorem row_eq (a v : Fin 64 → E) :
     run (product 64) (Sum.elim a v) = scalar (rowDot v a) := by
@@ -65,7 +72,7 @@ variable [OfNat E 1] [Inv E]
 theorem step_eq (q : E × E) (x r s : E) :
     run step (Sum.elim (scalar s) (coordinate q x r)) = pair (zerocheckRound x s q r) r := by
   funext i
-  cases i <;> simp only [step,coordinate,zerocheckRound,pair,wires,run,Program.run_let,
+  cases i <;> simp only [step,coordinate,draw,zerocheckRound,pair,wires,run,Program.run_let,
     Program.run_ret,Program.feed] <;> simp -index [← run.eq_def,runAdd,runMul,scalar]
 
 /-- Both numbers used downstream, for any skip domain, challenges and replies.

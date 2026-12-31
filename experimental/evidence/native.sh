@@ -36,14 +36,19 @@ LEAN
         module=${module%.olean}
         path=${path/\/.lake\/build\/lib\/lean\//\/.lake\/build\/ir\/}
         path=${path%.olean}.c.o.export
-        [[ -f "$path" ]] || missing+=("${module//\//.}:c.o.export")
+        # A local module can have a freshly rebuilt olean and a stale object.
+        # Let Lake validate all objects in the caller's package incrementally.
+        if [[ "$path" == "${native_package:-}"/.lake/build/ir/* || ! -f "$path" ]]; then
+          missing+=("${module//\//.}:c.o.export")
+        fi
         objects+=("$path") ;;
       *) echo "Unexpected module location: $path" >&2; return 1 ;;
     esac
   done <"$work/modules"
   # Lake builds the objects of the modules it is asked for, not of what they import.
-  if [[ ${#missing[@]} != 0 && -n "${verifier:-}" ]]; then
-    (cd "$verifier" && lake build "${missing[@]}" | tail -1)
+  local package=${native_package:-${verifier:-}}
+  if [[ ${#missing[@]} != 0 && -n "$package" ]]; then
+    (cd "$package" && lake build "${missing[@]}" | tail -1)
   fi
   leanc "${objects[@]}" -o "$work/run"
 }

@@ -13,13 +13,12 @@ open Verity.Circuit Arithmetic Linear
 open Shape (axis prod batch)
 open scoped Program
 
-/-- Apply the skip weights. The second dot product is also the outgoing C value. -/
-def addRows : Circuit (Tables 64) Row :=
+def pointwise (p : Circuit Pair Scalar) (k : Nat) : Circuit (Tables k) (axis k) :=
   program rows do
     let ps ← (.ret (.ofFn fun (i,j) => Sum.map (fun _ => i) (fun _ => i) j) :
-      Circuit (Tables 64) (prod (axis 64) Pair)) rows
-    let sums ← add.map 64 ps
-    let result ← (.ret (.ofFn fun i => (i,0)) : Circuit (prod (axis 64) Scalar) Row) sums
+      Circuit (Tables k) (prod (axis k) Pair)) rows
+    let sums ← p.map k ps
+    let result ← (.ret (.ofFn fun i => (i,0)) : Circuit (prod (axis k) Scalar) (axis k)) sums
     return result
 
 abbrev Rows := (Tables 64).sum (Tables 64)
@@ -27,7 +26,7 @@ abbrev Rows := (Tables 64).sum (Tables 64)
 def start : Circuit Rows Pair :=
   program (rows,v,w) do
     let (ab,c) ← wires (Tables 64) rows
-    let total ← addRows (ab,c)
+    let total ← pointwise add 64 (ab,c)
     let t ← product 64 (total,v)
     let value ← product 64 (c,w)
     let claim ← add (t,value)
@@ -62,8 +61,11 @@ def claims (n : Nat) : Circuit (Input n) Pair :=
 
 variable {E : Type} [Zero E] [Add E] [Mul E] [OfNat E 1] [Inv E]
 
+def draw (x r : E) : (Pair.sum Pair).Pos → E :=
+  Sum.elim (pair x (1 + x)⁻¹) (pair r (1 + r))
+
 def coordinate (q : E × E) (x r : E) : Round.Pos → E :=
-  Sum.elim (pair q.1 q.2) (Sum.elim (pair x (1 + x)⁻¹) (pair r (1 + r)))
+  Sum.elim (pair q.1 q.2) (draw x r)
 
 def inputs (skip : SkipDomain E) (pinned : Fin 7 → E) (S : Constraints)
     (m : ZerocheckResponse E S) (ch : ZerocheckCoins E S) : (Input (S.m - 6)).Pos → E :=

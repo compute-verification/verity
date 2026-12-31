@@ -67,15 +67,20 @@ theorem product_eq (k : Nat) (x y : Nat → E) :
 
 abbrev Row := axis 64
 
-theorem readRow (u : Fin 64 → E) (v : Nat → E) :
-    run (product 64) (Sum.elim u (fun i => v i.val)) = scalar (dot u v) := by
-  let x (i : Nat) := if h : i < 64 then u ⟨i,h⟩ else 0
-  have e : (Sum.elim u (fun i : Fin 64 => v i.val)) = tables 64 x v := by
+theorem product_fin (k : Nat) (u v : Fin k → E) :
+    run (product k) (Sum.elim u v) =
+      scalar ((List.finRange k).foldr (fun i acc => u i * v i + acc) 0) := by
+  let ext (f : Fin k → E) (i : Nat) := if h : i < k then f ⟨i,h⟩ else 0
+  have e : Sum.elim u v = tables k (ext u) (ext v) := by
     funext i
-    cases i <;> simp [x,tables]
+    cases i <;> simp [ext,tables]
   rw [e,product_eq]
-  have f : List.range 64 = (List.finRange 64).map Fin.val := by
+  have f : List.range k = (List.finRange k).map Fin.val := by
     apply List.ext_getElem <;> simp
-  simp [sum,f,List.foldr_map,x,dot]
+  simp [sum,f,List.foldr_map,ext]
+
+theorem readRow (u : Fin 64 → E) (v : Nat → E) :
+    run (product 64) (Sum.elim u (fun i => v i.val)) = scalar (dot u v) :=
+  product_fin 64 u (fun i => v i.val)
 
 end Constructions.FlockTyped.Linear
