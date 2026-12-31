@@ -1,0 +1,424 @@
+"""vLLM's scheduler and token loop, as one program fixed before any request arrives.
+
+Written against vLLM d9105ea8: `Scheduler.schedule`, `GPUModelRunner._update_states` and `InputBatch.condense`.
+Every request may run in any step. Tests on wires decide what happens. The model's kernels are single gates.
+"""
+import dataclasses
+from frontend import (Array, Family, Wire, array, build, concat, cond, fill, gate, loop, named, record, rotate, scan,
+                      unless, when)
+
+# `Gates.lean` holds the same tables.
+FAMILY = Family(1001, ["flag", "const", "ceilDiv", "bit", "and", "add", "sub", "min", "lt", "eq",
+                     "embed", "kv", "attn0", "attn", "mlp", "sample"],
+              ["step", "arrivals", "running", "waiting", "place", "preempt", "row", "token", "layer", "attention"])
+
+
+@dataclasses.dataclass(frozen=True)
+class Config:
+    """Engine settings, and the most the program can hold. All fixed at registration."""
+    requests: int
+    positions: int
+    layers: int
+    steps: int
+    budget: int
+    max_running: int
+    blocks: int
+    block_size: int
+    threshold: int  # the longest prefill chunk, or zero
+
+    @property
+    def width(self):
+        """Bits in a count of at most `positions`."""
+        return self.positions.bit_length()
+
+
+@record
+class Asked:
+    """What the outside world supplies for one request."""
+    prompt: Array
+    length: Wire
+    limit: Wire
+    stop: Wire
+
+
+@record
+class Request:
+    seen: Wire
+    run: Wire
+    done: Wire
+    scheduled: Wire   # in this step
+    computed: Wire
+    known: Wire
+    limit: Wire
+    stop: Wire
+    held: Wire        # cache blocks
+    todo: Wire        # tokens granted in this step
+    seated: Wire
+    returning: Wire   # it has had a row before
+    tokens: Array     # the next token to compute comes first
+    cache: Array      # by layer, the newest entry first
+
+
+@record
+class Pool:
+    free: Wire
+    budget: Wire
+    running: Wire
+    full: Wire        # stop granting to running requests
+    closed: Wire      # stop admitting requests
+    preempted: Wire
+    freed: Wire
+    left: Wire
+    zero: Wire
+    one: Wire
+
+
+@record
+class Row:
+    full: Wire
+    holder: Wire
+
+
+@record
+class Engine:
+    pool: Pool
+    requests: Array
+    rows: Array
+
+
+def const(k):
+    return gate("const", param=k)
+
+
+def flag(b):
+    return gate("flag", param=int(b))
+
+
+def bits(n, width):
+    """The bits of a count, high first, each made just before it is used."""
+    return ((j, gate("bit", n, param=j)) for j in reversed(range(width)))
+
+
+def times(n, width, f, state):
+    """Apply f exactly n times. Uses one test per bit of n."""
+    for j, bit in bits(n, width):
+        state = when(bit, lambda s: loop(2 ** j, f, s), state)
+    return state
+
+
+def advance(a, n, width, sign=1):
+    """Rotate by a count held on a wire."""
+    for j, bit in bits(n, width):
+        a = when(bit, lambda a: rotate(a, sign * 2 ** j), a)
+    return a
+
+
+def learn(b):
+    """Turn an unknown flag into a constant on each arm. This is the only place a decision enters."""
+    return cond(b, lambda: flag(True), lambda: flag(False))
+
+
+def learn_count(n, width, zero):
+    word = zero
+    for j, bit in bits(n, width):
+        word = when(bit, lambda w: gate("add", w, const(2 ** j)), word)
+    return word
+
+
+def program(c):
+    """The program for these settings. Its inputs are the requests, then who has arrived by each step."""
+
+    # The model.
+    @named("attention")
+    def attention(x, count, entries):
+        """Over the cached positions, newest first."""
+        def one(s):
+            acc, x, entries = s
+            return gate("attn", acc, x, entries[0]), x, rotate(entries, 1)
+        return times(count, c.width, one, (gate("attn0", x), x, entries))[0]
+
+    @named("layer")
+    def layer(x, position, count, entries):
+        entries = concat(fill(array(1), gate("kv", x, position)), entries[:-1])
+        return gate("mlp", attention(x, count, entries), x), entries
+
+    @named("token")
+    def token(r, one):
+        """One position of a request through every layer."""
+        def body(s, entries):
+            x, position, count = s
+            x, entries = layer(x, position, count, entries)
+            return (x, position, count), entries
+        x, count = gate("embed", r.tokens[0]), gate("add", r.computed, one)
+        (x, _, _), r.cache = scan(body, (x, r.computed, count), r.cache)
+        r.computed, r.tokens = count, rotate(r.tokens, 1)
+        return r, x
+
+    @named("row")
+    def row(pool, r):
+        """Compute the granted tokens, then sample if they reach the last known one."""
+        def one(s):
+            r, x, one = s
+            return *token(r, one), one
+
+        def sample(s):
+            pool, r, x = s
+            r.tokens[0] = gate("sample", x)
+            r.known = gate("add", r.known, pool.one)
+            stopped = learn(gate("eq", r.tokens[0], r.stop))
+            ended = gate("lt", pool.zero, gate("add", stopped, gate("eq", r.known, r.limit)))
+            return *when(ended, leave, (pool, r)), x
+
+        def leave(s):
+            pool, r = s
+            pool.freed, pool.left = gate("add", pool.freed, r.held), gate("add", pool.left, pool.one)
+            r.done, r.run, r.held = pool.one, pool.zero, pool.zero
+            return pool, r
+        r, x, _ = times(r.todo, c.width, one, (r, pool.zero, pool.one))
+        return when(gate("eq", r.computed, r.known), sample, (pool, r, x))[:2]
+
+    # The scheduler.
+    def plan(pool, r):
+        """How many tokens a request gets, the blocks it needs, and whether they are missing."""
+        chunk = gate("min", gate("sub", r.known, r.computed), pool.budget)
+        if c.threshold:
+            chunk = gate("min", chunk, const(c.threshold))
+        need = gate("sub", gate("ceilDiv", gate("add", r.computed, chunk), param=c.block_size), r.held)
+        return chunk, need, gate("lt", pool.free, need)
+
+    def grant(pool, r, chunk, need):
+        pool.free, r.held = gate("sub", pool.free, need), gate("add", r.held, need)
+        pool.budget = gate("sub", pool.budget, chunk)
+        r.scheduled, r.todo = pool.one, chunk
+        return pool, r
+
+    @named("preempt")
+    def preempt(pool, r, need):
+        """Drop a request's cache and return it to the queue. Its tokens stay."""
+        pool.free, r.held = gate("add", pool.free, r.held), pool.zero
+        r.tokens = advance(r.tokens, r.computed, c.width, -1)
+        r.computed, r.run = pool.zero, pool.zero
+        pool.running, pool.preempted = gate("sub", pool.running, pool.one), pool.one
+        return pool, r, gate("lt", pool.free, need)
+
+    def first(f, e, *more):
+        """Apply f to the pool and the request at the head."""
+        e.pool, e.requests[0], *out = f(e.pool, e.requests[0], *more)
+        return (e, *out)
+
+    def turn(e, k):
+        e.requests = rotate(e.requests, k)
+        return e
+
+    @named("running")
+    def continue_running(e):
+        def visit(e):
+            chunk, need, short = plan(e.pool, e.requests[0])
+
+            def evict(s):
+                e, need, _ = s
+                e, short = first(preempt, e, need)
+                return e, need, short
+
+            def one(s):
+                e, need, short = s
+                return when(short, lambda s: when(s[0].requests[0].run, lambda s: unless(
+                    s[0].requests[0].scheduled, evict, s), s), (turn(e, -1), need, short))
+
+            def make_room(s):
+                """Preempt the last running request until this one fits, and in the end this one."""
+                e, need, short = loop(c.requests - 1, one, s)
+
+                def give_up(s):
+                    e, need, _ = evict(s)
+                    e.pool.full = e.pool.one
+                    return e, need, e.pool.one
+                return when(short, give_up, (turn(e, -1), need, short))
+            e, need, short = when(short, make_room, (e, need, short))
+            return unless(short, lambda s: (*first(grant, *s), *s[1:]), (e, chunk, need))[0]
+
+        def each(e):
+            def in_budget(e):
+                return when(gate("lt", e.pool.zero, e.pool.budget), visit, e)
+            e = when(e.requests[0].run, lambda e: unless(e.pool.full, in_budget, e), e)
+            return turn(e, 1)
+        return loop(c.requests, each, e)
+
+    @named("waiting")
+    def admit_waiting(pool, requests):
+        def close(s):
+            s[0].closed = s[0].one
+            return s
+
+        def admit(s):
+            pool, r = s
+            r.run, pool.running = pool.one, gate("add", pool.running, pool.one)
+            chunk, need, _ = plan(pool, r)
+            return grant(pool, r, chunk, need)
+
+        def consider(s):
+            pool, r = s
+            limit = const(c.max_running)
+            room = gate("lt", pool.running, limit)
+            room = gate("and", room, gate("lt", pool.zero, pool.budget))
+            short = gate("lt", pool.free, gate("ceilDiv", r.known, param=c.block_size))
+            return cond(room, lambda short, s: cond(short, close, admit, s), lambda short, s: close(s), short, s)
+
+        def each(pool, r):
+            return when(r.seen, lambda s: unless(s[1].done, lambda s: unless(s[1].run, lambda s: unless(
+                s[0].closed, consider, s), s), s), (pool, r))
+        return unless(pool.preempted, lambda s: scan(each, *s), (pool, requests))
+
+    @named("arrivals")
+    def arrivals(requests, arrived, zero):
+        """Requests become visible between steps. Their lengths are learned on arrival."""
+        def meet(s):
+            r, here, zero = s
+            r.seen = learn(here)
+
+            def lengths(s):
+                r, zero = s
+                r.known = learn_count(r.known, c.width, zero)
+                r.limit = learn_count(r.limit, c.width, zero)
+                return r, zero
+            return when(r.seen, lengths, (r, zero))[0], here, zero
+
+        def each(s, r):
+            arrived, zero = s
+            return (rotate(arrived, 1), zero), unless(r.seen, meet, (r, arrived[0], zero))[0]
+        return scan(each, (arrived, zero), requests)[1]
+
+    # The model runner's rows.
+    def holder(e, f):
+        """Bring the request in the first row to the head, run f, then restore the order."""
+        who, width = e.rows[0].holder, max(1, (c.requests - 1).bit_length())
+        e.requests = advance(e.requests, who, width)
+        e, who = f((e, who))
+        e.requests = advance(e.requests, who, width, -1)
+        return e
+
+    def each_row(f, s):
+        def one(s):
+            s = f(s)
+            s[0].rows = rotate(s[0].rows, 1)
+            return s
+        return loop(c.requests, one, s)
+
+    @named("place")
+    def place(e):
+        """Drop requests that are not scheduled. Seat new ones, then returning ones. Close the gaps."""
+        zero = e.pool.zero
+
+        def drop(s):
+            e, who = s
+
+            def out(e):
+                e.rows[0], e.requests[0] = Row(e.pool.zero, e.rows[0].holder), dataclasses.replace(
+                    e.requests[0], seated=e.pool.zero)
+                return e
+            return unless(e.requests[0].scheduled, out, e), who
+        e, = each_row(lambda s: (when(s[0].rows[0].full, lambda e: holder(e, drop), s[0]),), (e,))
+
+        def seat(s):
+            e, index = s
+
+            def take(s):
+                e, index, _ = s
+                e.rows[0] = Row(e.pool.one, index)
+                return e, index, e.pool.one
+
+            def look(s):
+                return unless(s[2], lambda s: unless(s[0].rows[0].full, take, s), s)
+            e, index, _ = each_row(look, (e, index, e.pool.zero))
+            r = e.requests[0]
+            r.seated = r.returning = e.pool.one
+            e.requests[0] = r
+            return e, index
+
+        def seat_all(new, e):
+            def visit(s):
+                put = (lambda s: unless(s[0].requests[0].returning, seat, s)) if new else seat
+                e, index = when(s[0].requests[0].scheduled, lambda s: unless(s[0].requests[0].seated, put, s), s)
+                return turn(e, 1), gate("add", index, e.pool.one)
+            return loop(c.requests, visit, (e, e.pool.zero))[0]
+        e = seat_all(False, seat_all(True, e))
+
+        def fill_gap(s):
+            """The first row is free. Fill it with the last full row after it, if any.
+            `index` counts the rows before it, which the backward scan meets first."""
+            e, index = s
+
+            def back(s):
+                rows, skip, found, hold, zero, one = s
+                rows = rotate(rows, -1)
+
+                def take(s):
+                    rows, skip, found, hold, zero, one = s
+                    hold, rows[0] = rows[0].holder, Row(zero, rows[0].holder)
+                    return rows, skip, one, hold, zero, one
+
+                def pass_by(s):
+                    return *s[:1], gate("sub", s[1], s[5]), *s[2:]
+                return cond(gate("lt", zero, skip), pass_by, lambda s: unless(
+                    s[2], lambda s: when(s[0][0].full, take, s), s), (rows, skip, found, hold, zero, one))
+            zero, one = e.pool.zero, e.pool.one
+            rows, _, found, hold, _, _ = loop(c.requests - 1, back, (e.rows, index, zero, zero, zero, one))
+
+            def move(s):
+                rows, hold, one = s
+                rows[0] = Row(one, hold)
+                return rows, hold, one
+            e.rows = when(found, move, (rotate(rows, -1), hold, one))[0]
+            return e, index
+
+        def close(s):
+            e, index = unless(s[0].rows[0].full, fill_gap, s)
+            return e, gate("add", index, e.pool.one)
+        return each_row(close, (e, zero))[0]
+
+    @named("step")
+    def step(e, arrived):
+        pool = e.pool
+        pool.budget = const(c.budget)
+        pool.full = pool.closed = pool.preempted = pool.freed = pool.left = pool.zero
+        requests = arrivals(e.requests, arrived, pool.zero)
+
+        def reset(zero, r):
+            r.scheduled = zero
+            return zero, r
+        _, e.requests = scan(reset, pool.zero, requests)
+        e = continue_running(e)
+        e.pool, e.requests = admit_waiting(e.pool, e.requests)
+        e = place(e)
+
+        def compute(s):
+            e, who = s
+            e.pool, e.requests[0] = row(e.pool, e.requests[0])
+            return e, who
+        e, = each_row(lambda s: (when(s[0].rows[0].full, lambda e: holder(e, compute), s[0]),), (e,))
+        e.pool.free = gate("add", e.pool.free, e.pool.freed)
+        e.pool.running = gate("sub", e.pool.running, e.pool.left)
+        return e
+
+    def main(asked, arrived):
+        zero, one, free = flag(False), flag(True), const(c.blocks)
+        pool = Pool(free, *[zero] * 8, one)
+
+        def start(zero, a):
+            z = [zero] * 5
+            return zero, Request(*z, a.length, a.limit, a.stop, *[zero] * 4, a.prompt,
+                                 fill(array(c.layers, array(c.positions)), zero))
+        _, requests = scan(start, zero, asked)
+        rows = fill(array(c.requests, Row(1, 1)), zero)
+        e, _ = scan(lambda e, here: (step(e, here), ()), Engine(pool, requests, rows), arrived)
+        # The token rings.
+        return scan(lambda s, r: (s, r.tokens), (), e.requests)[1]
+    return main
+
+
+def inputs(c):
+    return array(c.requests, Asked(array(c.positions), 1, 1, 1)), array(c.steps, array(c.requests))
+
+
+def registered(c):
+    return build(FAMILY, program(c), *inputs(c))

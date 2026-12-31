@@ -17,19 +17,19 @@ def Reg.all (c : Config) : Array (Reg c) :=
   let Q := List.finRange (c.q+1); let L := List.finRange (c.l+1); let N := List.finRange (c.n+1)
   let globals : List Global := [.free, .budget, .running, .stopA, .stopB, .preempted, .freed, .left, .zero, .one, .chunk,
     .need, .short, .reached, .t, .u, .word, .x, .acc, .count, .who, .index, .found, .skip, .hold]
-  let fields : List Field := [.seen, .run, .done, .proc, .computed, .known, .limit, .held, .arrival, .todo, .slotted, .old]
+  let fields : List Field := [.seen, .run, .done, .proc, .computed, .known, .limit, .held, .arrival, .todo, .slotted, .old, .stop]
   (globals.map Reg.g ++ Q.flatMap (fun q => fields.map (Reg.r q)) ++ Q.map Reg.full ++ Q.map Reg.holder ++ L.map Reg.cur ++
     Q.flatMap (fun q => L.map (Reg.tok q)) ++ Q.flatMap (fun q => N.flatMap fun n => L.map (Reg.kv q n))).toArray
 
 /-- Where `all` puts a register. Nothing depends on this being right except speed. -/
 def Reg.index : Reg c → Nat
   | Reg.g a => a.ctorIdx
-  | Reg.r q f => 25 + 12*q + f.ctorIdx
-  | .full q => 25 + 12*(c.q+1) + q
-  | .holder q => 25 + 13*(c.q+1) + q
-  | .cur p => 25 + 14*(c.q+1) + p
-  | .tok q p => 25 + 14*(c.q+1) + (c.l+1) + q*(c.l+1) + p
-  | .kv q n p => 25 + 14*(c.q+1) + (c.l+1) + (c.q+1)*(c.l+1) + (q*(c.n+1) + n)*(c.l+1) + p
+  | Reg.r q f => 25 + 13*q + f.ctorIdx
+  | .full q => 25 + 13*(c.q+1) + q
+  | .holder q => 25 + 14*(c.q+1) + q
+  | .cur p => 25 + 15*(c.q+1) + p
+  | .tok q p => 25 + 15*(c.q+1) + (c.l+1) + q*(c.l+1) + p
+  | .kv q n p => 25 + 15*(c.q+1) + (c.l+1) + (c.q+1)*(c.l+1) + (q*(c.n+1) + n)*(c.l+1) + p
 
 /-- Evaluate f at every register once. Fall back to f for a register that is not where expected. -/
 def lookIn {α : Type} (f : Reg c → α) (t : Array (Reg c × α)) (r : Reg c) : α :=

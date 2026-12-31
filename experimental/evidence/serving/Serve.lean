@@ -1,6 +1,7 @@
 module
 
 public import evidence.serving.Close
+public import evidence.serving.Gates
 
 /-! vLLM's scheduling loop as one program, fixed before any request arrives.
 
@@ -32,29 +33,13 @@ structure Config where
 /-- Bits needed for a count of at most l+1. -/
 def Config.width (c : Config) : Nat := Nat.log2 (c.l + 1) + 1
 
-/-- Word-level gates. The model's kernels are opaque. Expanding them is a separate question. -/
-inductive Op : Nat → Type where
-  | flag (b : Bool) : Op 0
-  | const (k : Nat) : Op 0
-  | and : Op 2
-  | add : Op 2 | sub : Op 2 | min : Op 2 | lt : Op 2 | eq : Op 2
-  | ceilDiv (k : Nat) : Op 1
-  | bit (j : Nat) : Op 1
-  | eos : Op 1
-  | embed : Op 1 | kv : Op 2 | attn0 : Op 1 | attn : Op 3 | mlp : Op 2 | sample : Op 1
-  deriving DecidableEq, Repr
-
-def Op.control {n : Nat} : Op n → Bool
-  | .eos | .embed | .kv | .attn0 | .attn | .mlp | .sample => false
-  | _ => true
-
 inductive Global where
   | free | budget | running | stopA | stopB | preempted | freed | left
   | zero | one | chunk | need | short | reached | t | u | word | x | acc | count | who | index | found | skip | hold
   deriving DecidableEq, Repr
 
 inductive Field where
-  | seen | run | done | proc | computed | known | limit | held | arrival | todo | slotted | old
+  | seen | run | done | proc | computed | known | limit | held | arrival | todo | slotted | old | stop
   deriving DecidableEq, Repr
 
 /-- Named wires carried through the loop. Head request and head slot have index zero. -/
@@ -158,7 +143,7 @@ def compute : Proc c := named "row" <| seqs [
   when (G .reached) (seqs [
     un (.tok 0 0) .sample (G .x),
     bin (H .known) .add (H .known) (G .one),
-    un (G .t) .eos (.tok 0 0),
+    bin (G .t) .eq (.tok 0 0) (H .stop),
     learn (G .t),
     bin (G .u) .eq (H .known) (H .limit),
     bin (G .t) .add (G .t) (G .u),
@@ -265,11 +250,12 @@ def step : Proc c := named "step" <| seqs [
 end Build
 open Build
 
-/-- What the outside world supplies: prompts and lengths, and who has arrived by each step. -/
+/-- What the outside world supplies: each request's prompt, lengths and stop token, and who has arrived by each step. -/
 inductive Input (c : Config) where
   | prompt (q : Fin (c.q+1)) (p : Fin (c.l+1))
   | length (q : Fin (c.q+1))
   | limit (q : Fin (c.q+1))
+  | stop (q : Fin (c.q+1))
   | arrived (t : Fin c.steps) (q : Fin (c.q+1))
   deriving DecidableEq
 
@@ -284,6 +270,7 @@ def start : Code Op String (Input c) (Input c ⊕ Reg c) :=
     | .inr (.tok q p) => .inl (.inl (.inl (.prompt q p)))
     | .inr (.r q .known) => .inl (.inl (.inl (.length q)))
     | .inr (.r q .limit) => .inl (.inl (.inl (.limit q)))
+    | .inr (.r q .stop) => .inl (.inl (.inl (.stop q)))
     | .inr _ => .inl (.inl (.inr ()))
 
 /-- Serve every request that fits in the given number of steps. Return the token rings. -/
@@ -294,71 +281,33 @@ def serve (c : Config) : Code Op String (Input c) (Fin (c.q+1) × Fin (c.l+1)) :
   .let (Program.fold c.steps body) (Sum.elim (fun r => .inr (.inr r)) fun (t,q) => .inr (.inl (.arrived t q))) <|
   .ret fun (q,p) => .inr (.tok q p)
 
-/-- Port order, by way of a standard bundle. -/
+/-- Port order: request by request, then the arrivals of each step. -/
 abbrev Ports (c : Config) :=
-  (Fin (c.q+1) × Fin (c.l+1)) ⊕ Fin (c.q+1) ⊕ Fin (c.q+1) ⊕ (Fin c.steps × Fin (c.q+1))
+  (Fin (c.q+1) × (Fin (c.l+1) ⊕ Fin 3)) ⊕ (Fin c.steps × Fin (c.q+1))
 def Input.port : Input c → Ports c
-  | .prompt q p => .inl (q, p)
-  | .length q => .inr (.inl q)
-  | .limit q => .inr (.inr (.inl q))
-  | .arrived t q => .inr (.inr (.inr (t, q)))
+  | .prompt q p => .inl (q, .inl p)
+  | .length q => .inl (q, .inr 0)
+  | .limit q => .inl (q, .inr 1)
+  | .stop q => .inl (q, .inr 2)
+  | .arrived t q => .inr (t, q)
 def Input.ofPort : Ports c → Input c
-  | .inl (q, p) => .prompt q p
-  | .inr (.inl q) => .length q
-  | .inr (.inr (.inl q)) => .limit q
-  | .inr (.inr (.inr (t, q))) => .arrived t q
+  | .inl (q, .inl p) => .prompt q p
+  | .inl (q, .inr 0) => .length q
+  | .inl (q, .inr 1) => .limit q
+  | .inl (q, .inr 2) => .stop q
+  | .inr (t, q) => .arrived t q
 instance : Numbering (Input c) where
   size := Numbering.size (Ports c)
   index i := Numbering.index i.port
   name i := .ofPort (Numbering.name i)
   name_index i := by rw [Numbering.name_index]; cases i <;> rfl
   index_name i := by
-    have e (p : Ports c) : (Input.ofPort p).port = p := by rcases p with _ | _ | _ | _ <;> rfl
+    have e (p : Ports c) : (Input.ofPort p).port = p := by
+      rcases p with ⟨_, _ | ⟨_ | _ | _ | _, h⟩⟩ | _ <;> first | rfl | omega
     rw [e, Numbering.index_name]
 
 /-- `serve` with numbered inputs and explicit outputs, as Core executes and unrolls it. -/
 def served (c : Config) : Program Op (Numbering.size (Input c)) := close (serve c)
-
-/-! An exact stand-in for the model. An opaque value carries the tokens it was computed from,
-    so a sample is a function of its request's prefix, as greedy decoding requires. -/
-inductive Val where
-  | flag (b : Bool)
-  | data (n : Nat) (tok : Nat := 0) (prior : List Nat := [])
-  deriving DecidableEq, Repr
-
-instance : BooleanValue Val where
-  flag := .flag
-  read? | .flag b => some b | .data .. => none
-  read_iff v b := by cases v <;> simp
-
-/-- Arithmetic reads a flag as zero or one. A branch never reads a number. -/
-def Val.n : Val → Nat | .flag b => b.toNat | .data n .. => n
-def Val.tok : Val → Nat | .flag _ => 0 | .data _ t _ => t
-def Val.prior : Val → List Nat | .flag _ => [] | .data _ _ p => p
-
-variable (oracle : List Nat → Nat) (stop : Nat)
-def Op.eval : {n : Nat} → Op n → (Fin n → Val) → Val
-  | _, .flag b, _ => .flag b
-  | _, .const k, _ => .data k
-  | _, .and, x => .flag (x 0 == .flag true && x 1 == .flag true)
-  | _, .add, x => .data ((x 0).n + (x 1).n)
-  | _, .sub, x => .data ((x 0).n - (x 1).n)
-  | _, .min, x => .data (Nat.min (x 0).n (x 1).n)
-  | _, .lt, x => .flag ((x 0).n < (x 1).n)
-  | _, .eq, x => .flag ((x 0).n = (x 1).n)
-  | _, .ceilDiv k, x => .data (((x 0).n + k - 1) / k)
-  | _, .bit j, x => .flag ((x 0).n.testBit j)
-  | _, .eos, x => .flag ((x 0).n = stop)
-  | _, .embed, x => .data 0 (x 0).n
-  | _, .kv, x => .data 0 (x 0).tok
-  | _, .attn0, x => .data 0 (x 0).tok
-  | _, .attn, x => .data 0 (x 1).tok ((x 2).tok :: (x 0).prior)
-  | _, .mlp, x => x 0
-  | _, .sample, x => .data (oracle (x 0).prior)
-
-/-- Evaluate a permitted gate once every operand is known. -/
-def Op.known (allow : ∀ {n}, Op n → Bool) {n : Nat} (op : Op n) (x : Fin n → Option Val) : Option Val :=
-  if h : allow op ∧ ∀ i, (x i).isSome then some (op.eval oracle stop fun i => (x i).get (h.2 i)) else none
 
 /-- Constructors in the program tree, without sharing equal definitions. -/
 def nodes {G : Type → Type → Type 1} {Tag I O : Type} : Dataflow.Program G Tag I O → Nat
