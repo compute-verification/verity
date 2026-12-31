@@ -58,7 +58,7 @@ theorem toList_copies {n : Nat} (a : Family α) (g : Fin (n+1) → α → β) :
 end Verity.Family
 
 namespace Foundations
-open Verity (Instruction GatesOnly Family)
+open Verity (Call Instruction GatesOnly Family)
 open Verity.Dataflow (Batch Numbering Program)
 open Verity.Dataflow.Program
 
@@ -70,53 +70,39 @@ def named (name : String) (p : I ⟶ O) : I ⟶ O := p.annotate name
 
 /-- Inputs have typed names. Computed gate numbers start at zero. -/
 abbrev Wire (I : Type) := I ⊕ Nat
-structure Call (I : Type) where
-  name : String
-  path : List Nat
-  inputs : Family (Wire I)
-  outputs : Family (Wire I)
-  start : Nat
-  size : Nat
-  deriving Repr, DecidableEq
-
-def Call.gates (c : Call I) : Family Nat := ⟨c.size, fun i => c.start + i.val⟩
-
-def Call.move (c : Call I) (offset : Nat) (f : Wire I → Wire J) (slot : Option Nat := none) : Call J :=
-  let path := match slot with | none => c.path | some i => i :: c.path
-  ⟨c.name, path, c.inputs.map f, c.outputs.map f, offset + c.start, c.size⟩
 
 /-- For the NAND basis, each gate has two ordered sources. The index
     describes the static circuit, including outputs that nobody uses. -/
-structure Layout (I O : Type) where
+structure CircuitIndex (I O : Type) where
   gates : Family (Wire I × Wire I)
-  calls : Family (Call I)
+  calls : Family (Call String (Wire I))
   output : O → Wire I
 
-namespace Layout
+namespace CircuitIndex
 variable {A B : Type}
 /-- Reserve a path component for a child, even if its name is filtered out. -/
-def scope (slot : Option Nat) (p : Layout I O) : Layout I O :=
+def scope (slot : Option Nat) (p : CircuitIndex I O) : CircuitIndex I O :=
   match slot with
   | none => p
   | some i => {p with calls := p.calls.map fun c => {c with path := i :: c.path}}
 
 /-- A reference after a binding can name an original input, a result
     of the bound program, or a gate allocated after it. -/
-def after (p : Layout A B) (here : Wire A → Wire I) : Wire (I ⊕ B) → Wire I :=
+def after (p : CircuitIndex A B) (here : Wire A → Wire I) : Wire (I ⊕ B) → Wire I :=
   Sum.elim (Sum.elim Sum.inl (here ∘ p.output)) (fun g => .inr (p.gates.count + g))
 
-def link (p : Layout A B) (args : A → I) (slot : Nat)
-    (t : Layout (I ⊕ B) O) : Layout I O :=
+def link (p : CircuitIndex A B) (args : A → I) (slot : Nat)
+    (t : CircuitIndex (I ⊕ B) O) : CircuitIndex I O :=
   let here : Wire A → Wire I := Sum.map args id
   let later := p.after here
   ⟨(p.gates.map (Prod.map here here)).append (t.gates.map (Prod.map later later)),
-   (p.calls.map (fun c => c.move 0 here (some slot))).append
-     (t.calls.map (fun c => c.move p.gates.count later)),
+   (p.calls.map (fun c => c.reindex id here (some slot))).append
+     (t.calls.map (fun c => c.reindex (p.gates.count + ·) later)),
    later ∘ t.output⟩
 
 /-- Resolve only the requested source. A carry produced by a gate needs
     one backward step. A pass-through carry can require a longer walk. -/
-def source (p : Layout (S ⊕ X) (S ⊕ Y)) {n : Nat} (i : Fin n)
+def source (p : CircuitIndex (S ⊕ X) (S ⊕ Y)) {n : Nat} (i : Fin n)
     (w : Wire (S ⊕ X)) : Wire (Batch S n X) :=
   match w with
   | .inr g => .inr (i.val * p.gates.count + g)
@@ -127,24 +113,24 @@ def source (p : Layout (S ⊕ X) (S ⊕ Y)) {n : Nat} (i : Fin n)
     | ⟨j+1,h⟩ => source p ⟨j,by omega⟩ (p.output (.inl s))
 termination_by i.val
 
-def scan (n : Nat) (p : Layout (S ⊕ X) (S ⊕ Y)) : Layout (Batch S n X) (Batch S n Y) :=
+def scan (n : Nat) (p : CircuitIndex (S ⊕ X) (S ⊕ Y)) : CircuitIndex (Batch S n X) (Batch S n Y) :=
   ⟨p.gates.copies n fun i => Prod.map (p.source i) (p.source i),
-   p.calls.copies n fun i c => c.move (i.val * p.gates.count) (p.source i) (some i.val),
+   p.calls.copies n fun i c => c.reindex (i.val * p.gates.count + ·) (p.source i) (some i.val),
    Sum.elim
      (fun s => if h : n = 0 then .inl (.inl s) else p.source ⟨n-1,by omega⟩ (p.output (.inl s)))
      (fun (i,y) => p.source i (p.output (.inr y)))⟩
 
-theorem scan_count (n : Nat) (step : Layout (S ⊕ X) (S ⊕ Y)) :
+theorem scan_count (n : Nat) (step : CircuitIndex (S ⊕ X) (S ⊕ Y)) :
     (step.scan n).gates.count = n * step.gates.count ∧
     (step.scan n).calls.count = n * step.calls.count := ⟨rfl,rfl⟩
-end Layout
+end CircuitIndex
 
 /-- Resolve one call from this index. Keep every external read in NAND
     operand order. A declared input may appear repeatedly, or never. -/
-def Layout.reads? (p : Layout I O) (k : Nat) : Option (List (Wire I)) := do
+def CircuitIndex.reads? (p : CircuitIndex I O) (k : Nat) : Option (List (Wire I)) := do
   let c ← p.calls.get? k
   let mut reads := []
-  for g in [c.start:c.start+c.size] do
+  for g in [c.start:c.stop] do
     let (a,b) ← p.gates.get? g
     for w in [a,b] do
       match w with
@@ -154,12 +140,12 @@ def Layout.reads? (p : Layout I O) (k : Nat) : Option (List (Wire I)) := do
 
 /-- Check the stronger property that nonempty call intervals tile all
     computed gates in order. This test visits calls, never individual gates. -/
-def Layout.tiles (p : Layout I O) : Bool := Id.run do
+def CircuitIndex.tiles (p : CircuitIndex I O) : Bool := Id.run do
   let mut next := 0
   for i in [:p.calls.count] do
     let some c := p.calls.get? i | return false
-    if c.start != next || c.size == 0 then return false
-    next := next + c.size
+    if c.start != next || c.stop ≤ c.start then return false
+    next := c.stop
   return next == p.gates.count
 
 /-- A static index cannot name the arm taken by a data-dependent branch. -/
@@ -170,29 +156,29 @@ inductive Unsupported where
 /-- A let binds its left child at the next slot. The child may then use
     the empty path. An annotation inside that child starts a new scope. -/
 def indexBody (select : String → Bool) (slot : Option Nat) :
-    {A B : Type} → (p : A ⟶ B) → Orders p → Except Unsupported (Layout A B)
+    {A B : Type} → (p : A ⟶ B) → Orders p → Except Unsupported (CircuitIndex A B)
   | _, _, .prim (.action .nand), _ => .ok ⟨.one (.inl 0, .inl 1), .empty, fun _ => .inr 0⟩
   | _, _, .prim (.compute f), _ => nomatch f
   | _, _, .ret f, _ => .ok ⟨.empty,.empty,Sum.inl ∘ f⟩
   | _, _, .let p args rest, a => do
     let i := slot.getD 0
-    return Layout.link (← indexBody select none p a.1) args i
+    return CircuitIndex.link (← indexBody select none p a.1) args i
       (← indexBody select (some (i + 1)) rest a.2)
   | _, _, .branch .., _ => .error .branch
   | _, _, .scan n body, a => do
-    return Layout.scope slot ((← indexBody select none body a).scan n)
+    return CircuitIndex.scope slot ((← indexBody select none body a).scan n)
   | _, _, .annotate name body, a => do
     let p ← indexBody select (some 0) body a.2.2
     if !select name then return p.scope slot
-    let c : Call _ := ⟨name, [], ⟨_,Sum.inl ∘ a.1.name⟩,
-      ⟨_,p.output ∘ a.2.1.name⟩, 0, p.gates.count⟩
-    return Layout.scope slot {p with calls := (Family.one c).append p.calls}
+    let c : Call String (Wire _) := ⟨name, [], 0, p.gates.count,
+      ⟨_,Sum.inl ∘ a.1.name⟩, ⟨_,p.output ∘ a.2.1.name⟩⟩
+    return CircuitIndex.scope slot {p with calls := (Family.one c).append p.calls}
 
 def inspect (p : I ⟶ O) (select : String → Bool := fun _ => true)
     (a : Orders p := by deriveOrders) := indexBody select none p a
 
 def calls (p : I ⟶ O) (name : String) (a : Orders p := by deriveOrders) :
-    Except Unsupported (Family (Call I)) :=
+    Except Unsupported (Family (Call String (Wire I))) :=
   return (← inspect p (· == name) a).calls
 
 /-- Sequence the evaluations. Capture each bit once before exposing its wire. -/
@@ -226,10 +212,10 @@ theorem run_succ (step : (S ⊕ X) ⟶ S) (n : Nat) (x : S → Bool)
 
 /-- The evaluator records each pair of operands as it executes its NAND.
     The array position is also the number of the resulting gate. -/
-abbrev Trace (I : Type) := Array (Wire I × Wire I)
+abbrev GateInputs (I : Type) := Array (Wire I × Wire I)
 
 def record {A B : Type} (op : Basis A B)
-    (x : A → Wire I × Bool) : StateM (Trace I) (B → Wire I × Bool) :=
+    (x : A → Wire I × Bool) : StateM (GateInputs I) (B → Wire I × Bool) :=
   match op with
   | .action .nand => do
     let t ← get
@@ -238,10 +224,10 @@ def record {A B : Type} (op : Basis A B)
     return fun _ => (.inr t.size, bit)
   | .compute f => nomatch f
 
-def execute (p : I ⟶ O) (x : I → Bool) :=
+def recordGates (p : I ⟶ O) (x : I → Bool) :=
   (p.run record Prod.snd (fun i => (.inl i, x i))).run #[]
 
-namespace Layout
+namespace CircuitIndex
 
 variable {A B : Type}
 
@@ -251,18 +237,18 @@ private def resolve (x : I → Wire J × Bool) (base : Nat) : Wire I → Wire J 
 
 /-- Run a fragment with arbitrary names on its inputs. Later fragments
     may see both original inputs and earlier computed wires. -/
-private def Correct (l : Layout I O) (p : I ⟶ O) : Prop :=
-  ∀ {J : Type} (x : I → Wire J × Bool) (t : Trace J),
+private def Correct (l : CircuitIndex I O) (p : I ⟶ O) : Prop :=
+  ∀ {J : Type} (x : I → Wire J × Bool) (t : GateInputs J),
     let r := p.run record Prod.snd x t
     let f := resolve x t.size
     (∀ i, r.1 i = (f (l.output i), run p (Prod.snd ∘ x) i)) ∧
     r.2.toList = t.toList ++ l.gates.toList.map (Prod.map f f)
 
-private theorem Correct.scope {p : I ⟶ O} {l : Layout I O} (h : l.Correct p)
+private theorem Correct.scope {p : I ⟶ O} {l : CircuitIndex I O} (h : l.Correct p)
     (slot : Option Nat) : (l.scope slot).Correct p := by
   cases slot <;> exact h
 
-private theorem Correct.link {p : A ⟶ B} {q : (I ⊕ B) ⟶ O} {l : Layout A B} {r : Layout (I ⊕ B) O}
+private theorem Correct.link {p : A ⟶ B} {q : (I ⊕ B) ⟶ O} {l : CircuitIndex A B} {r : CircuitIndex (I ⊕ B) O}
     (hp : l.Correct p) (hq : r.Correct q) (args : A → I) (slot : Nat) :
     (l.link args slot r).Correct (.let p args q) := by
   intro J x t
@@ -296,13 +282,13 @@ private theorem Correct.link {p : A ⟶ B} {q : (I ⊕ B) ⟶ O} {l : Layout A B
     rfl
   · refine log'.trans ?_
     change first.2.toList = _ at log
-    simp only [log, Layout.link, Family.toList_append, Family.toList_map, List.map_append,
+    simp only [log, CircuitIndex.link, Family.toList_append, Family.toList_map, List.map_append,
       List.append_assoc, List.map_map, Prod.map_comp_map, funext left, funext right]
     rfl
 
 /-- The input of a scan's tail contains the first result. Following
     a forwarded carry backward in the index must reach that same wire. -/
-private theorem Correct.scan {p : (S ⊕ X) ⟶ (S ⊕ Y)} {l : Layout (S ⊕ X) (S ⊕ Y)}
+private theorem Correct.scan {p : (S ⊕ X) ⟶ (S ⊕ Y)} {l : CircuitIndex (S ⊕ X) (S ⊕ Y)}
     (hp : l.Correct p) (n : Nat) : (l.scan n).Correct (.scan n p) := by
   induction n with
   | zero =>
@@ -372,7 +358,7 @@ private theorem Correct.scan {p : (S ⊕ X) ⟶ (S ⊕ Y)} {l : Layout (S ⊕ X)
         | succ i => exact (out' (.inr (i,y))).trans (Prod.ext (next i _).symm rfl)
     · have firstWire : resolve x t.size ∘ l.source (0 : Fin (n+1)) = resolve a t.size := funext head
       refine log'.trans ?_
-      simp only [log, Layout.scan, Family.toList_copies, List.map_append, List.map_map, Prod.map_comp_map,
+      simp only [log, CircuitIndex.scan, Family.toList_copies, List.map_append, List.map_map, Prod.map_comp_map,
         List.append_assoc, firstWire]
       congr 2
       simp only [Family.toList, List.map_ofFn]
@@ -381,12 +367,12 @@ private theorem Correct.scan {p : (S ⊕ X) ⟶ (S ⊕ Y)} {l : Layout (S ⊕ X)
       dsimp only [Function.comp, Family.copies, Prod.map]
       rw [next, next]
 
-private theorem scope_count (l : Layout I O) (slot : Option Nat) :
+private theorem scope_count (l : CircuitIndex I O) (slot : Option Nat) :
     (l.scope slot).calls.count = l.calls.count := by
   cases slot <;> rfl
 
 private theorem fromIndex (select : String → Bool) (slot : Option Nat)
-    (p : I ⟶ O) (a : Orders p) {l : Layout I O}
+    (p : I ⟶ O) (a : Orders p) {l : CircuitIndex I O}
     (h : indexBody select slot p a = .ok l) :
     l.Correct p ∧ ∀ name : String, select = (· == name) → l.calls.count = p.count name := by
   induction p generalizing slot with
@@ -438,17 +424,17 @@ private theorem fromIndex (select : String → Bool) (slot : Option Nat)
     · rw [cnt tag rfl]; simp
     · exact congrArg (1 + ·) (cnt tag rfl)
 
-end Layout
+end CircuitIndex
 
 /-- Every successful static index describes precisely the gates observed
     during direct evaluation, and points to the resulting output bits. -/
 theorem inspect_correct (p : I ⟶ O) (select : String → Bool) (a : Orders p)
-    {l : Layout I O} (h : inspect p select a = .ok l) (x : I → Bool) :
-    (execute p x).2.toList = List.ofFn l.gates.get ∧
-    ∀ i, (execute p x).1 i = (l.output i, run p x i) := by
-  obtain ⟨out, log⟩ := (Layout.fromIndex select none p a h).1 (fun i => (Sum.inl i, x i)) #[]
-  have eq : Layout.resolve (fun i => (Sum.inl i, x i)) (#[] : Trace I).size = id := by
-    funext w; cases w <;> simp [Layout.resolve]
+    {l : CircuitIndex I O} (h : inspect p select a = .ok l) (x : I → Bool) :
+    (recordGates p x).2.toList = List.ofFn l.gates.get ∧
+    ∀ i, (recordGates p x).1 i = (l.output i, run p x i) := by
+  obtain ⟨out, log⟩ := (CircuitIndex.fromIndex select none p a h).1 (fun i => (Sum.inl i, x i)) #[]
+  have eq : CircuitIndex.resolve (fun i => (Sum.inl i, x i)) (#[] : GateInputs I).size = id := by
+    funext w; cases w <;> simp [CircuitIndex.resolve]
   rw [eq] at out log
   refine ⟨?_, out⟩
   simp only [List.map_id_fun, Prod.map_id, List.nil_append] at log
@@ -457,19 +443,19 @@ theorem inspect_correct (p : I ⟶ O) (select : String → Bool) (a : Orders p)
 /-- A query by natural number agrees with direct recording, including
     out-of-range indices. No enumeration is needed to answer it. -/
 theorem gate_correct (p : I ⟶ O) (select : String → Bool) (a : Orders p)
-    {l : Layout I O} (h : inspect p select a = .ok l) (x : I → Bool) (i : Nat) :
-    l.gates.get? i = (execute p x).2[i]? := by
+    {l : CircuitIndex I O} (h : inspect p select a = .ok l) (x : I → Bool) (i : Nat) :
+    l.gates.get? i = (recordGates p x).2[i]? := by
   rw [← Array.getElem?_toList, (inspect_correct p select a h x).1, List.getElem?_ofFn]
   rfl
 
 /-- The query index counts exactly the selected static calls. -/
 theorem calls_count (p : I ⟶ O) (name : String) (a : Orders p)
-    {cs : Family (Call I)} (h : calls p name a = .ok cs) : cs.count = p.count name := by
+    {cs : Family (Call String (Wire I))} (h : calls p name a = .ok cs) : cs.count = p.count name := by
   unfold calls at h
   cases eq : inspect p (· == name) a <;> rw [eq] at h
   · contradiction
   cases h
-  exact (Layout.fromIndex _ _ _ _ eq).2 name rfl
+  exact (CircuitIndex.fromIndex _ _ _ _ eq).2 name rfl
 
 namespace Example
 abbrev Row := Fin 2
@@ -538,7 +524,7 @@ theorem network_correct (n : Nat) (x : Row → Bool) (w : Fin n × Weights → B
     rw [run_succ, layer_correct, ih]
 
 /-- Both the layer number and the position inside it are zero-based. -/
-def secondProduct : Except Unsupported (Option (Call (Batch Row 96 Weights))) := do
+def secondProduct : Except Unsupported (Option (Call String (Wire (Batch Row 96 Weights)))) := do
   let products ← calls (network 96) "matmul"
   return products.get? 145
 
@@ -547,7 +533,7 @@ def secondProduct : Except Unsupported (Option (Call (Batch Row 96 Weights))) :=
 private def agrees [DecidableEq I] [ord : Numbering O] (p : I ⟶ O) (x : I → Bool)
     (a : Orders p := by deriveOrders) : Bool := Id.run do
   let .ok plan := inspect p (a := a) | return false
-  let (y,t) := execute p x
+  let (y,t) := recordGates p x
   if t.toList != plan.gates.toList then return false
   let out := run p x
   return (List.finRange ord.size).all fun j =>
@@ -569,14 +555,14 @@ private def checkCalls (n : Nat) : Bool := Id.run do
   let tag := fun name : String => if name == "layer" then 0 else if name == "matmul" then 1 else 2
   let input := fun i : Batch Row n Weights => (⟨(Numbering.index i).val % 2, by omega⟩ : Fin 2)
   let wire : Wire (Batch Row n Weights) → Nat := Sum.elim (Fin.val ∘ input) (2 + ·)
-  let .ok layout := inspect (network n) | return false
-  let expected : List Verity.Call := layout.calls.toList.map fun c =>
-    ⟨tag c.name,c.path,2+c.start,2+c.start+c.size,c.inputs.map wire,c.outputs.map wire⟩
+  let .ok index := inspect (network n) | return false
+  let expected : List Call := index.calls.toList.map fun c =>
+    ⟨tag c.tag,c.path,2+c.start,2+c.stop,c.inputs.map wire,c.outputs.map wire⟩
   let body := Verity.Program.recordAnnotations tag (network n)
   let p : Verity.Program Verity.Program.BitOp 2 := .let body input (.ret Fin.elim0)
-  let some h := Verity.Program.closed Verity.Program.BitOp.eval p (fun i => i == 1) [] | return false
-  let some (d,[]) := Verity.Program.Unroll.read p [] | return false
-  return h.2.circuit.calls == expected && d.calls == expected && d.unitWork == layout.gates.count
+  let some c := p.execute Verity.Program.BitOp.eval (fun i => i == 1) | return false
+  let some ⟨d,_⟩ := p.unroll [] | return false
+  return c.circuit.calls == expected && d.calls == expected && d.unitWork == index.gates.count
 
 #guard [0,1,2,3,96].all checkCalls
 
@@ -587,7 +573,22 @@ private def cache : Bool := Id.run do
     named "turn" (.ret fun (q,l,i) => (q+1,l,i))
   let .ok index := inspect p | return false
   let some c := index.calls.get? 0 | return false
-  let n := 256 * 80 * 131072
+  let order : Numbering (Fin 256 × Fin 80 × Fin 131072) := inferInstance
+  let n := order.size
+  if n != 256 * 80 * 131072 then return false
+  let body := Verity.Program.recordAnnotations (fun _ => 1) p
+  let q : Verity.Program Verity.Program.BitOp n :=
+    .let body order.index (.ret Fin.elim0)
+  let some ran := q.execute Verity.Program.BitOp.eval (fun _ => false) | return false
+  let some ⟨d,_⟩ := q.unroll [] | return false
+  let wire : Wire (Fin 256 × Fin 80 × Fin 131072) → Nat :=
+    Sum.elim (Fin.val ∘ order.index) (n + ·)
+  for circuit in [ran.circuit, d] do
+    let [a] := circuit.calls | return false
+    if a.start != n || a.stop != n || a.path != c.path then return false
+    for j in [0, n-1, n] do
+      if a.inputs.get? j != (c.inputs.get? j).map wire ||
+         a.outputs.get? j != (c.outputs.get? j).map wire then return false
   return c.inputs.count == n && c.outputs.count == n &&
     c.inputs.get? (n-1) == some (.inl (255,79,131071)) &&
     c.outputs.get? (n-1) == some (.inl (0,79,131071)) &&
@@ -599,11 +600,11 @@ private def cache : Bool := Id.run do
 private def checkCall : Bool := Id.run do
   let .ok products := calls (network 96) "matmul" | return false
   let some c := products.get? 145 | return false
-  return products.count == 192 && c.start == 870 && c.size == 6 &&
+  return products.count == 192 && c.start == 870 && c.stop == 876 &&
     c.path == [0,72,0,0,1,0] &&
     c.inputs.toList == [.inr 866, .inr 869, .inl (.inr (72,1,0,0)), .inl (.inr (72,1,0,1)),
       .inl (.inr (72,1,1,0)), .inl (.inr (72,1,1,1))] &&
-    c.outputs.toList == [.inr 872,.inr 875] && products.get? 192 == none
+    c.outputs.toList == [.inr 872,.inr 875] && (products.get? 192).isNone
 
 #guard checkCall
 
@@ -622,7 +623,7 @@ private def checkBoundaries : Bool := Id.run do
 
 private def checkLarge (n : Nat) : Bool := Id.run do
   let .ok p := inspect (network n) (· == "matmul") | return false
-  if n == 0 then return p.calls.count == 0 && p.gates.count == 0 && p.calls.get? 0 == none
+  if n == 0 then return p.calls.count == 0 && p.gates.count == 0 && (p.calls.get? 0).isNone
   let some c := p.calls.get? (2*n - 1) | return false
   return p.gates.count == 12*n && p.calls.count == 2*n &&
     c.start == 12*n - 6 && c.outputs.toList == [.inr (12*n-4), .inr (12*n-1)] &&
@@ -660,12 +661,12 @@ theorem same_values (x : Row → Bool) : run shared x = run twice x := by
   funext i
   rcases row_cases i with rfl | rfl <;> rfl
 
-#guard (execute shared (fun _ => true)).2.size == 1
-#guard (execute twice (fun _ => true)).2.size == 2
+#guard (recordGates shared (fun _ => true)).2.size == 1
+#guard (recordGates twice (fun _ => true)).2.size == 2
 
 def optional : Row ⟶ Row := branch 0 twice (ret id)
-#guard (execute optional (fun _ => false)).2.size == 0
-#guard (execute optional (fun _ => true)).2.size == 2
+#guard (recordGates optional (fun _ => false)).2.size == 0
+#guard (recordGates optional (fun _ => true)).2.size == 2
 #guard match inspect optional with | .error .branch => true | _ => false
 
 /-- Running a program never enumerates its outputs, even at branch joins. -/

@@ -28,15 +28,23 @@ inductive Subcircuits (G : Type) where
 
 /-- One reached annotation. The path counts siblings from zero, including
     scan and iteration scopes. Positions delimit a half-open interval in
-    the gate table. Bindings retain order, aliases and forwarded wires. -/
-structure Call where
-  tag : Nat
+    the gate table. The static index uses symbolic wires. A realized
+    circuit numbers its tags and wires. Both retain order and aliases. -/
+structure Call (Tag : Type := Nat) (Wire : Type := Nat) where
+  tag : Tag
   path : List Nat
   start : Nat
   stop : Nat
-  inputs : Family Nat
-  outputs : Family Nat
+  inputs : Family Wire
+  outputs : Family Wire
   deriving Repr, DecidableEq
+
+/-- Embed a call in a larger computation. A forwarded input may refer
+    to a wire before the interval, so positions and sources map separately. -/
+def Call.reindex {T W V : Type} (c : Call T W) (pos : Nat → Nat)
+    (wire : W → V) (slot : Option Nat := none) : Call T V :=
+  let path := match slot with | none => c.path | some i => i :: c.path
+  ⟨c.tag, path, pos c.start, pos c.stop, c.inputs.map wire, c.outputs.map wire⟩
 
 structure CircuitDescription (Op : Nat → Type) where
   size : Nat

@@ -18,13 +18,13 @@ def network (n : Nat) := fold n layer
 | `.scan n step` | Repeat one body, carrying state and collecting one bundle per iteration. |
 | `.annotate tag body` | Mark a region. Two uses of the same tag can mark different regions. |
 
-Use `p ≫ q` for composition, `fold` for a scan returning only final state and `unroll` for a different body at each index. Use `|>` for ordinary Lean function application. A name records a boundary for inspection. To share a value, reuse its output wire.
+Use `p ≫ q` for program composition and `p |> f` to apply a Lean function to a program. Use `fold` when only the final state of a scan matters. A name records a boundary for inspection. To share a value, reuse its output wire.
 
 An annotation wraps one region. **Name** it for a query or **place** it for projection. Use `Empty` when there are no annotations. If both kinds occur, give each its own constructor and select the relevant one with `filterMapAnnotations`. A call named `"prover"` can run at the verifier. The [matmul example](../evidence/Proofs/Examples/Placement.lean) checks both interpretations. [Removing tags preserves direct evaluation](../security/Proofs/Foundations.lean). Moving a region can change communication.
 
 [`Program.run`](Program.lean) evaluates the program directly. Its gate handler gives each gate a meaning and its test selects a branch. The bit runtime uses the same traversal, `runWith`, to record the tested wire. Neither needs to number the wires. Consumers that enumerate branch outputs or annotated interfaces derive the numbering for standard bundles.
 
-[Execution laws](../security/Proofs/Foundations.lean) preserve the order of effects. In particular, evaluating a scan agrees with evaluating its explicit expansion. A scan stores its body once, even when the iteration count is large. An indexed family built with `unroll` stores each step.
+[Execution laws](../security/Proofs/Foundations.lean) preserve the order of effects. In particular, evaluating a scan agrees with evaluating its explicit expansion. A scan stores its body once, even when the iteration count is large. When the body differs by index, `Dataflow.Program.unroll body` builds the sequence explicitly. It takes no advice. [Circuit extraction](circuits/README.md#executing-and-unrolling-a-program) uses `p.unroll advice` to resolve branches in an existing program.
 
 ### Named wiring
 
