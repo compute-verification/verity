@@ -59,11 +59,6 @@ private theorem routeRound (h : Nat) (c z : Nat → E) (a r : E) :
   erw [issue (tables (h+h) c z) r]
   rfl
 
-private theorem sameOwner {X Y : Type} (k : Nat) :
-    Sum.elim (fun _ : X => k) (fun _ : Y => k) = fun _ => k := by
-  funext i
-  cases i <;> rfl
-
 private theorem routeRounds (c z : Nat → E) (a : E) (r : Fin n → E) :
     route some eval (fun _ => false) (rounds n) (source n) (input n c z a r) =
       some (target, conversation n r (lincheckMessages n r c z)) := by
@@ -79,10 +74,10 @@ private theorem routeRounds (c z : Nat → E) (a : E) (r : Fin n → E) :
       Inputs, width]
     simp -index only [← run.eq_def, Wiring.get_append, Wiring.get_left_eq, Wiring.get_right_eq, Wiring.get_id_eq, Function.comp_id, assoc,
       Sum.comp_elim, Sum.elim_comp_inl, Sum.elim_comp_inr, split_eq]
-    erw [sameOwner (X := Scalar.Pos) (Y := Scalar.Pos) verifier]
+    erw [Sum.elim_lam_const_lam_const (α := Scalar.Pos) (β := Scalar.Pos) verifier]
     erw [routeRound (width n) c z a (r 0), round_eq (width n) c z a (r 0)]
     simp only [Option.bind_some, owners, Sum.elim_comp_inl, Sum.elim_comp_inr]
-    erw [sameOwner (X := Scalar.Pos) (Y := Fin n) verifier]
+    erw [Sum.elim_lam_const_lam_const (α := Scalar.Pos) (β := Fin n) verifier]
     erw [ih (halveHigh (width n) (r 0) c) (halveHigh (width n) (r 0) z)
       (update a (lincheckMessage (width n) c z) (r 0)) (fun i => r i.succ)]
     simp only [Option.bind_some, List.append_nil, List.nil_append, pure, Pure.pure]
@@ -135,9 +130,6 @@ section
 variable {P K : Shape} (prepare : Arithmetic.Circuit (Pair.sum P) (Tables (width n)))
     (skip : Arithmetic.Circuit (Scalar.sum K) Row)
 
-private theorem constWire {X Y : Type} (v : Nat) (f : X → Y) :
-    (fun _ => v) ∘ f = fun _ => v := rfl
-
 private theorem release (constants : K.Pos → E) (row : Fin 64 → E) (coeff : Nat → E) (last : E) :
     (run (finish skip) (Sum.elim row (Sum.elim (fun i => coeff i.val)
       (Sum.elim (scalar last) constants))) ∘ Sum.inr) ∘ Sum.inr = scalar last := by
@@ -158,11 +150,11 @@ private theorem routeSession (constants : K.Pos → E) (data : P.Pos → E)
     Option.bind_eq_bind,Option.bind_some]
   simp -index only [← run.eq_def,owners,Wiring.get_append,Wiring.get_left_eq,Wiring.get_right_eq,Wiring.get_id_eq,Function.comp_id,assoc,
     Sum.comp_elim,Sum.elim_comp_inl,Sum.elim_comp_inr,hp,initial_eq]
-  erw [sameOwner (X := Scalar.Pos) (Y := Fin n) verifier]
+  erw [Sum.elim_lam_const_lam_const (α := Scalar.Pos) (β := Fin n) verifier]
   erw [routeRounds n c z (a * α + b + β) r, rounds_eq n c z (a * α + b + β) r]
   simp only [Option.bind_some,pure,Pure.pure,target,owners,tables,Sum.elim_comp_inl,
     Sum.elim_comp_inr,List.nil_append,List.append_nil]
-  simp -index only [constWire,sameOwner,sessionTarget,owners,deliveries_self,deliveries_sum,List.nil_append,
+  simp -index only [constWire,Sum.elim_lam_const_lam_const,sessionTarget,owners,deliveries_self,deliveries_sum,List.nil_append,
     List.append_nil,transcript,List.append_assoc]
   erw [release skip constants _ coeff last]
   rfl

@@ -165,6 +165,7 @@ public import Proofs.Constructions.FlockTyped.Network
 public import Proofs.Constructions.FlockTyped.FieldDelivery
 public import Proofs.Constructions.FlockTyped.FrontProjection
 public import Proofs.Constructions.FlockTyped.SwitchDelivery
+public import Proofs.Constructions.FlockTyped.FrontDelivery
 public import Proofs.Constructions.FlockTyped.OpeningPhaseLaw
 public import Proofs.Constructions.FlockTyped.MaskedDrawsBack
 public import Proofs.Constructions.FlockTyped.MaskedConversationLaw
@@ -310,6 +311,8 @@ named counts not all proved. A line is a group of files, what it proves, and its
   failed parse or missing reply. `Network.knowledgeSound` transfers the extractor
   when every run, including reruns, satisfies `Records`.
 * `FieldDelivery` (`Network.front_framed`) connects the three field phases to their delivery lists.
+  `FrontDelivery` (`Network.frontPlan_framed`) derives these lists from the three circuit programs,
+  using `ZeroDelivery`, `LincheckProgram` and `SwitchDelivery`.
 * `HonestRun`, `HonestCoins`, `HonestLaw`: the honest prover's run is the honest session (`honest_law`); a
   run replayed from its messages is the run (`replay_run`).
 * `MaskedDrawsBack`, `MaskedConversationLaw`: the masked session's phase, at the deployed lengths, and the same for masked

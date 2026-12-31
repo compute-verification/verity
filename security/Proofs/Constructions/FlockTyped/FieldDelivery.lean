@@ -271,14 +271,18 @@ theorem switch_trace (S : Constraints) (r : RingSwitchResponse E S) (ch : RingSw
     simp only [switchLog,List.append_nil,show fieldLog c bits [] [] [] = [] from rfl]
     rfl
 
+/-- Numbers of prover fields per reply, in order. -/
+def frontLengths (S : Constraints) : List Nat :=
+  (128 :: (List.replicate (S.m-6) 2 ++ [2])) ++
+    ((List.replicate (S.kLog-6) 2 ++ [64]) ++ List.replicate S.claims 128)
+
 /-- All three field phases, including the transitions between them.
 The widths depend only on the public constraints. -/
 theorem front_framed (S : Constraints)
     (z : ZerocheckResponse E S) (l : LincheckResponse E S) (s : RingSwitchResponse E S)
     (x : ZerocheckCoins E S) (y : LincheckCoins E S) (w : RingSwitchCoins E S) :
     let front := frontPhase c bits S
-    let sizes := (128 :: (List.replicate (S.m-6) 2 ++ [2])) ++
-      ((List.replicate (S.kLog-6) 2 ++ [64]) ++ List.replicate S.claims 128)
+    let sizes := frontLengths S
     Framed Linear.prover front.turns (front.messages (z,l,s)) (front.draws (x,y,w))
       (List.flatMap (unpack c bits)) (readFields (pack c) sizes)
       (zeroLog S z x ++ (Linear.transcript (S.kLog-6) y.rounds l.rounds l.row y.α y.β y.last ++

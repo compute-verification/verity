@@ -7,7 +7,7 @@ case "$*" in
 esac
 cd "$(dirname "$0")/../.."
 base=$(realpath ../verity/circuits/base)
-proofs=(Proofs/Constructions/MerkleExchange Proofs/Constructions/Sha512 Proofs/Constructions/Hm96 Proofs/Constructions/FlockTyped/{TurnsLaw,HonestRun,Network,LincheckProgram,FrontProjection,SwitchDelivery,FieldDelivery,OpeningDelivery,Replay})
+proofs=(Proofs/Constructions/MerkleExchange Proofs/Constructions/Sha512 Proofs/Constructions/Hm96 Proofs/Constructions/FlockTyped/{TurnsLaw,HonestRun,Network,LincheckProgram,FrontProjection,ZeroDelivery,SwitchDelivery,FieldDelivery,OpeningDelivery,Replay})
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 lake build +constructions.FlockTyped.{ZerocheckResult,RingSwitchChecked} \

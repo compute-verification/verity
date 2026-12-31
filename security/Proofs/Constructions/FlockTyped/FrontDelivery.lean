@@ -1,0 +1,91 @@
+module
+
+public import Proofs.Constructions.FlockTyped.ZerocheckPhase
+public import Proofs.Constructions.FlockTyped.ZeroDelivery
+public import Proofs.Constructions.FlockTyped.LincheckProgram
+public import Proofs.Constructions.FlockTyped.SwitchDelivery
+public import Proofs.Constructions.FlockTyped.FieldDelivery
+
+/-! The sparse row inputs to the projected program are exactly the
+indicator tables of the two matrix products and of the witness. -/
+@[expose] public section
+set_option autoImplicit false
+namespace Constructions.FlockTyped.Zerocheck
+open Arithmetic Linear
+variable {F : Type} [Field F] (S : Constraints) (z : Table S)
+
+theorem trace_eq :
+    traceBits (E := F) S z = matrices (S.m-6)
+      (ones (bit (S := S) fun o => apply S.A (z o)))
+      (ones (bit (S := S) fun o => apply S.B (z o))) (ones (bit z)) := by
+  have h (rows : Fin (2^S.kLog) → List (Fin (2^S.kLog))) :
+      (fun o i => rowParity (rows i) (z o)) =
+      fun o => apply (fun i j => rowBit (rows i) j) (z o) := by
+    funext o i
+    exact rowParity_eq rows (z o) i
+  unfold traceBits
+  dsimp only
+  rw [h S.rowsA,h S.rowsB]
+  rfl
+
+theorem zerocheck_plan (pinned : Fin 7 → F) (ch : ZerocheckCoins F S)
+    (nodes : Fin 64 → F) (scale : F) (skip : SkipDomain F) :
+    let samples := prepare nodes scale skip S z
+    (session (S.m-6)).deliveryPlan some eval (fun _ => false) (source _) (target _)
+      (inputsFor nodes scale skip pinned S z ch (fun (i,j) => samples[i] j)) =
+      Network.zeroLog S (zerocheck (weights nodes scale 1) skip pinned S z ch).2 ch := by
+  rw [zerocheck_eq]
+  exact zero_plan S pinned ch nodes scale skip z _ _ _ (trace_eq S z)
+
+end Constructions.FlockTyped.Zerocheck
+
+namespace Constructions.FlockTyped.Network
+open Verity Arithmetic Linear
+variable {F : Type} [Field F] (S : Constraints) (z : Table S)
+  (nodes : Fin 64 → F) (scale : F) (skip : SkipDomain F) (pinned : Fin 7 → F)
+  (packing : Packing F) (links : Fin (2 * S.regions.length) → Claim F F S)
+
+/-- Feed the honest prover's intermediate values to the next phase.
+The verifier's local evaluations, claims and row fold may differ. -/
+def frontPlan (ch : RepetitionCoins F S) (ve : Evaluations F F S)
+    (vc : Fin S.claims → Claim F F S) (fold : RowFold F S) :=
+  let l := weights nodes scale 1
+  let pe := (zerocheck l skip pinned S z ch.zerocheck).1
+  let ab := (lincheck l S z pe ch.lincheck).1
+  let pc := gather ab (pe.cClaim l) links
+  let samples := Zerocheck.prepare nodes scale skip S z
+  let zero := (Zerocheck.session (S.m-6)).deliveryPlan some eval (fun _ => false)
+    (Zerocheck.source _) (Zerocheck.target _)
+    (Zerocheck.inputsFor nodes scale skip pinned S z ch.zerocheck (fun (i,j) => samples[i] j))
+  let linear := phasePlan _ (prepareTables S) interpolate
+    (inputsFor nodes scale S ve z ch.lincheck (tabulate nodes scale S pe ve ch.lincheck fold))
+  let switch := (Switch.exchange S.claims (2^(S.m-7))).deliveryPlan some eval (fun _ => false)
+    (Switch.source _ _) (Switch.target _) (Switch.inputs S z pc vc ch.ringSwitch)
+  zero ++ (linear ++ switch)
+
+/-- Reading the three projected delivery plans recovers the typed front.
+Only completed fields enter a reply. This assertion is about message
+boundaries and contents. It makes no claim about the verifier's decision. -/
+theorem frontPlan_framed (ch : RepetitionCoins F S) (ve : Evaluations F F S)
+    (vc : Fin S.claims → Claim F F S) (fold : RowFold F S)
+    (c : Codec F) (bits : Nat) (pos : 0 < bits)
+    (width : ∀ x, (c.encode x).length = bits) (back : ∀ x, c.decode (c.encode x) = some x) :
+    let front := frontPhase c bits S
+    let response := (honestFront (weights nodes scale 1) skip pinned packing S z links ch).2
+    Framed Linear.prover front.turns (front.messages response)
+      (front.draws (ch.zerocheck,ch.lincheck,ch.ringSwitch))
+      (List.flatMap (unpack c bits)) (readFields (pack c) (frontLengths S))
+      (frontPlan S z nodes scale skip pinned links ch ve vc fold) := by
+  let l := weights nodes scale 1
+  let pe := (zerocheck l skip pinned S z ch.zerocheck).1
+  let ab := (lincheck l S z pe ch.lincheck).1
+  let pc := gather ab (pe.cClaim l) links
+  have hz := Zerocheck.zerocheck_plan S z pinned ch.zerocheck nodes scale skip
+  have hl := checked_trace nodes scale S pe ve z ch.lincheck fold mul_zero mul_one
+  have hs := Switch.switch_plan packing S z pc vc ch.ringSwitch mul_zero mul_one
+  unfold frontPlan
+  dsimp only at hz hl ⊢
+  rw [hz,hl,hs]
+  exact front_framed c bits pos width back S _ _ _ _ _ _
+
+end Constructions.FlockTyped.Network

@@ -470,15 +470,30 @@ fixed field width for which decoding inverts encoding. In particular, the last
 two zerocheck fields and the first two lincheck challenges meet at the right
 boundary. Reply lengths depend only on public constraints.
 
-Lean proves that [zerocheck and ring switch](../../security/Proofs/Constructions/FlockTyped/FrontProjection.lean)
-and [lincheck](../../security/Proofs/Constructions/FlockTyped/LincheckProgram.lean)
-project for all public sizes. The tests compare the resulting deliveries with
-these lists. Lincheck and [ring switch](../../security/Proofs/Constructions/FlockTyped/SwitchDelivery.lean)
-also have proofs of the exact delivery order. Ring switch sends 128 slices,
-then receives seven challenges per claim. Only after all claims does it receive
-the batch. Zerocheck still needs an order proof. The opening phase still needs
-framing across fields and digests. Applying the
-extractor requires the corresponding result for arbitrary prover endpoints.
+[`frontPlan_framed`](../../security/Proofs/Constructions/FlockTyped/FrontDelivery.lean)
+applies this result to the three circuit programs. For a field and any fixed
+challenges, concatenate the programs’ delivery plans and read the prover’s
+replies at the public lengths. The messages and draws agree with `honestFront`
+and `frontPhase`. The verifier can use different local evaluations, claims and
+a different row fold. Its local checks may then give a different verdict.
+
+The proof uses three delivery laws in protocol order.
+
+1. [Zerocheck](../../security/Proofs/Constructions/FlockTyped/ZeroDelivery.lean)
+   delivers the outer point, which may be empty, then two rows of 64 fields.
+   Each round sends two fields before the challenge. A final pair closes the phase.
+2. [Lincheck](../../security/Proofs/Constructions/FlockTyped/LincheckProgram.lean)
+   delivers two batching challenges, the rounds and a row of 64 fields before
+   the closing challenge.
+3. [Ring switch](../../security/Proofs/Constructions/FlockTyped/SwitchDelivery.lean)
+   sends 128 slices per claim before receiving its seven challenges. The batch
+   follows the last claim.
+
+Each program projects for every public size. The composition uses the typed
+prover’s intermediate values to initialize each program. It does not yet
+identify the execution of a single connected session with that composition.
+The opening phase needs framing across fields and digests. Applying the
+extractor requires a proof for arbitrary prover endpoints across reruns.
 
 ### Plain Flock end to end
 

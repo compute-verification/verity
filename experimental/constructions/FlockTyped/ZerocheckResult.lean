@@ -23,6 +23,20 @@ theorem outer_eq [Zero E] [Add E] [Mul E] :
 variable [Zero E] [Add E] [Mul E] [OfNat E 1] [Inv E]
   (nodes : Fin 64 → E) (scale : E) (skip : SkipDomain E) (z : Table S)
 
+omit [Inv E] in
+theorem prepare_eq (a b c : Nat → E)
+    (bits : traceBits S z = matrices (S.m-6) a b c) :
+    let n := S.m-6
+    let w := weights nodes scale 1
+    let u := fun i j => extend (w (skip.nodes i)) a j * extend (w (skip.nodes i)) b j
+    let v := fun i => extend (w (skip.nodes i)) c
+    (fun (i,j) => (prepare nodes scale skip S z)[i] j) =
+    fun (i,j) => tables (2^n) (u i) (v i) j := by
+  intro n w u v
+  funext ⟨i,j⟩
+  simp only [prepare, Fin.getElem_fin, Vector.getElem_ofFn, sampleInput,bits]
+  exact congrFun (sample_eq n (w (skip.nodes i)) a b c) j
+
 theorem checked_eq (a b c : Nat → E)
     (bits : traceBits S z = matrices (S.m-6) a b c)
     (other : weights skip.nodes scale 1 ch.z = skip.other ch.z) :
@@ -47,11 +61,8 @@ theorem checked_eq (a b c : Nat → E)
   let ends := pair (foldLow n ch.ρ left 0) (foldLow n ch.ρ right 0)
   let last := zerocheckRounds x s (zerocheckMessages n x ch.ρ left right) ch.ρ
   let value := rowDot (skip.other ch.z) third
-  have samples : (fun (i,j) => (prepare nodes scale skip S z)[i] j) =
-      fun (i,j) => tables (2^n) (u i) (v i) j := by
-    funext ⟨i,j⟩
-    simp only [prepare, Fin.getElem_fin, Vector.getElem_ofFn, sampleInput,bits]
-    exact congrFun (sample_eq n (w (skip.nodes i)) a b c) j
+  have samples := prepare_eq S nodes scale skip z a b c bits
+  dsimp only at samples
   have h : run (session n) (inputsFor nodes scale skip pinned S z ch
       (fun (i,j) => (prepare nodes scale skip S z)[i] j)) =
       Sum.elim (Sum.elim (scalar ch.z) (Sum.elim ch.ρ (Sum.elim x (Sum.elim ends (scalar value)))))

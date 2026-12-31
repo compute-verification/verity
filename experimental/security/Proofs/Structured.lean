@@ -258,6 +258,10 @@ open Endpoint
 variable {L V S X Y I A B O : Type} [DecidableEq L] {G : Type → Type → Type _}
   {eval : ∀ {J K}, G J K → (J → V) → K → V} {test : V → Bool}
 
+/-- Rewiring a bundle owned at one location preserves that location. -/
+theorem constWire {X Y M : Type} (v : M) (f : X → Y) :
+    (fun _ => v) ∘ f = fun _ => v := rfl
+
 private theorem describe_let {p : Program G L A B} {q : Program G L (I ⊕ B) O}
     {w : A → I} {d : p.Orders} {e : q.Orders} {s : I → L} {x : I → V}
     {mid : B → L} {dst : O → L} {a b : List (Delivery L V)}
