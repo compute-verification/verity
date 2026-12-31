@@ -8,6 +8,8 @@ public import Proofs.Flock.Soundness.CROnly.Hiding
 public import Proofs.Flock.Claims.ZK.ExeLayout
 public import Proofs.Flock.Claims.ZK.MaskTape
 public import Proofs.Flock.Veil
+import all Init.Data.Nat.Power2.Basic
+import all Init.Data.Range.Basic
 
 /-!
 # Special honest-verifier zero knowledge of a masked run, from a reading of the table model

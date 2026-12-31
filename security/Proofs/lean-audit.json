@@ -87,6 +87,7 @@
   "Proofs.Constructions",
   "Proofs.Constructions.Finder",
   "Proofs.Constructions.Flock",
+  "Proofs.Constructions.FlockTyped",
   "Proofs.Constructions.Flock.Prover.Session",
   "Proofs.Constructions.Flock.Spot.NotBinding",
   "Proofs.Constructions.Flock.Spot.Tree",

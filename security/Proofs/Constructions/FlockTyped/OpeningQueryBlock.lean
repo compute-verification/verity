@@ -1,0 +1,188 @@
+module
+
+public import Proofs.Constructions.FlockTyped.OpeningLastLevel
+public import Proofs.Constructions.FlockTyped.Counts.Fibers
+public import Proofs.Constructions.FlockTyped.Counts.Strata
+public import Proofs.Constructions.FlockTyped.Counts.Vanishing
+
+/-! The block of a level's query, consistency and batching coins, counted. A table off the claim is put on it by one
+batching coin at most (`queries_block`); a table on it stays on it only where its codeword agrees with the folded rows
+at every query, few query coins, or where the consistency coins zero a nonzero mismatch, few of those (`hits_far`). -/
+
+@[expose] public section
+set_option autoImplicit false
+namespace Constructions.FlockTyped
+open Verity Finset
+open Constructions.Common (hits_map hits_congr)
+
+variable {F : Type} [Field F] [CharP F 2] [Extension F]
+
+/-! ## The block of query coins -/
+
+omit [CharP F 2] [Extension F] in
+/-- A batch keeps a claim where it was only at a zero coin or where it adds the same number. -/
+theorem batch_cancel (A x y : Wide F) (β : F) (h : A + x * β = A + y * β) : β = 0 ∨ x = y := by
+  have h0 := congrArg Wide.c0 h
+  have h1 := congrArg Wide.c1 h
+  simp only [wide_add, wide_smul, add_right_inj] at h0 h1
+  by_cases hβ : β = 0
+  · exact .inl hβ
+  · exact .inr (Wide.ext (mul_right_cancel₀ hβ h0) (mul_right_cancel₀ hβ h1))
+
+omit [CharP F 2] [Extension F] in
+/-- **A table off the claim**: its sum differs from the claim by a nonzero number, so one batching coin at most puts it
+    on the claim, whatever the number the coin multiplies. -/
+theorem hits_batch_off (elements : List F) (nodup : elements.Nodup) (A B u v : Wide F) (off : B ≠ A) :
+    hits elements (fun β => A + u * β = B + v * β) ≤ 1 := by
+  have hc : A.c0 ≠ B.c0 ∨ A.c1 ≠ B.c1 := by
+    by_contra h; push Not at h; exact off (Wide.ext h.1.symm h.2.symm)
+  rcases hc with h | h
+  · refine (hits.mono _ fun β hβ => ?_).trans (hits_affine elements nodup (u.c0 - v.c0) (A.c0 - B.c0)
+      fun z => h (sub_eq_zero.mp z.2))
+    have := congrArg Wide.c0 hβ
+    simp only [wide_add, wide_smul] at this
+    linear_combination this
+  · refine (hits.mono _ fun β hβ => ?_).trans (hits_affine elements nodup (u.c1 - v.c1) (A.c1 - B.c1)
+      fun z => h (sub_eq_zero.mp z.2))
+    have := congrArg Wide.c1 hβ
+    simp only [wide_add, wide_smul] at this
+    linear_combination this
+
+omit [CharP F 2] [Extension F] in
+open Classical in
+/-- **The query block**: draws of the Q query coins, the K consistency coins and the batching coin. Of the tables near
+    the next word, listed (up to what their sums read) by at most L, the ones on the claim A before the queries all
+    read the same after them (`unique`), and keep the claim, at `good` queries, on at most Z of the query and
+    consistency coins (`few`).
+    Then the draws on which the queries are `good` and some near table is on the claim after the batch number at most
+    Z·|elements| + (1 + L)·|elements|^(Q+K): a table on the claim stays on only at those coins or a zero batching coin,
+    and each listed table off it is put on it by one batching coin at most. -/
+theorem queries_block (elements : List F) (nodup : elements.Nodup) (Q K L Z : ℕ) {T : Type} (near : T → Prop)
+    (A : Wide F) (B : T → Wide F) (C : T → (Fin Q → F) → (Fin K → F) → Wide F)
+    (e : (Fin Q → F) → (Fin K → F) → Wide F) (good : (Fin Q → F) → Prop) (Ls : List T) (hL : Ls.length ≤ L)
+    (listed : ∀ g, near g → ∃ g' ∈ Ls, B g = B g' ∧ C g = C g')
+    (unique : ∀ g g', near g → near g' → B g = A → B g' = A → C g = C g')
+    (few : ∀ g, near g → B g = A → hits (draws elements (Q + K)) (fun r =>
+      good (fun i => r ⟨i.val, by omega⟩) ∧ e (fun i => r ⟨i.val, by omega⟩) (fun j => r ⟨Q + j.val, by omega⟩) =
+        C g (fun i => r ⟨i.val, by omega⟩) (fun j => r ⟨Q + j.val, by omega⟩)) ≤ Z) :
+    hits (draws elements (Q + K + 1)) (fun r => good (fun i => r ⟨i.val, by omega⟩) ∧ ∃ g, near g ∧
+      A + e (fun i => r ⟨i.val, by omega⟩) (fun j => r ⟨Q + j.val, by omega⟩) * r ⟨Q + K, by omega⟩ =
+        B g + C g (fun i => r ⟨i.val, by omega⟩) (fun j => r ⟨Q + j.val, by omega⟩) * r ⟨Q + K, by omega⟩) ≤
+      Z * elements.length + (1 + L) * elements.length ^ (Q + K) := by
+  let q := fun (r : Fin (Q + K + 1) → F) (i : Fin Q) => r ⟨i.val, by omega⟩
+  let α := fun (r : Fin (Q + K + 1) → F) (j : Fin K) => r ⟨Q + j.val, by omega⟩
+  let β := fun (r : Fin (Q + K + 1) → F) => r ⟨Q + K, by omega⟩
+  let OnClaim := fun r => ∃ g, near g ∧ B g = A ∧ good (q r) ∧ e (q r) (α r) = C g (q r) (α r)
+  let Off := fun r => ∃ g' ∈ Ls, B g' ≠ A ∧ A + e (q r) (α r) * β r = B g' + C g' (q r) (α r) * β r
+  refine (hits.mono _ (b := fun r => OnClaim r ∨ (β r = 0 ∨ Off r)) ?cov).trans
+    ((hits.split _ fun r h => h).trans ?_)
+  case cov =>
+    rintro r ⟨hgood, g, hn, h⟩
+    by_cases hB : B g = A
+    · rw [hB] at h
+      rcases batch_cancel _ _ _ _ h with h0 | h0
+      · exact .inr (.inl h0)
+      · exact .inl ⟨g, hn, hB, hgood, h0⟩
+    · obtain ⟨g', hg', hb, hc⟩ := listed g hn
+      exact .inr (.inr ⟨g', hg', hb ▸ hB, by rw [← hb, ← hc]; exact h⟩)
+  refine Nat.add_le_add ?_ ((hits.split _ fun r h => h).trans ?_)
+  · by_cases ex : ∃ g₀, near g₀ ∧ B g₀ = A
+    · obtain ⟨g₀, hn₀, hb₀⟩ := ex
+      refine (hits.mono _ (b := fun r => (fun r' : Fin (Q + K) → F =>
+          good (fun i => r' ⟨i.val, by omega⟩) ∧
+          e (fun i => r' ⟨i.val, by omega⟩) (fun j => r' ⟨Q + j.val, by omega⟩) =
+            C g₀ (fun i => r' ⟨i.val, by omega⟩) (fun j => r' ⟨Q + j.val, by omega⟩))
+          fun j => r ⟨0 + j.val, by omega⟩) ?sub).trans ?_
+      case sub =>
+        rintro r ⟨g, hn, hb, hgood, h⟩
+        simp only [Nat.zero_add]
+        rw [← unique g g₀ hn hn₀ hb hb₀]; exact ⟨hgood, h⟩
+      · refine (hits_block elements (Q + K + 1) 0 (Q + K) (by omega) (fun r' : Fin (Q + K) → F =>
+          good (fun i => r' ⟨i.val, by omega⟩) ∧ e (fun i => r' ⟨i.val, by omega⟩) (fun j => r' ⟨Q + j.val, by omega⟩) =
+            C g₀ (fun i => r' ⟨i.val, by omega⟩) (fun j => r' ⟨Q + j.val, by omega⟩))).trans ?_
+        rw [show Q + K + 1 - (Q + K) = 1 by omega, pow_one]
+        exact Nat.mul_le_mul_right _ (few g₀ hn₀ hb₀)
+    · rw [hits.zero _ fun r _ ⟨g, hn, hb, _⟩ => ex ⟨g, hn, hb⟩]; exact Nat.zero_le _
+  · rw [add_mul, one_mul]
+    refine Nat.add_le_add ?_ ?_
+    · have h := hits_coin elements 1 (Q + K + 1) ⟨Q + K, by omega⟩ (fun _ x => x = 0) (fun _ _ _ => rfl)
+        fun _ => (hits.mono _ fun x (hx : x = 0) => by rw [hx]; ring).trans
+          (hits_affine elements nodup 1 0 fun z => one_ne_zero z.1)
+      simpa using h
+    · have h := hits_coin elements L (Q + K + 1) ⟨Q + K, by omega⟩
+        (fun r x => ∃ g' ∈ Ls, B g' ≠ A ∧ A + e (q r) (α r) * x = B g' + C g' (q r) (α r) * x)
+        (fun r r' agree => by
+          have hq : q r = q r' := funext fun i => agree _ (by simp; omega)
+          have ha : α r = α r' := funext fun j => agree _ (by simp)
+          simp only [hq, ha])
+        fun r => (hits.union _ Ls _ (fun _ => 1) fun g' _ => by
+            by_cases hb : B g' = A
+            · rw [hits.zero _ fun x _ h => h.1 hb]; exact Nat.zero_le _
+            · exact (hits.mono _ fun x h => h.2).trans (hits_batch_off elements nodup _ _ _ _ hb)).trans
+          (by rw [Verity.sum_const, mul_one]; exact hL)
+      rw [Nat.add_sub_cancel] at h; exact h
+
+/-- A sum of K's numbers, word by word. -/
+theorem sum_c0 {ι : Type} (s : Finset ι) (f : ι → Wide F) : (∑ i ∈ s, f i).c0 = ∑ i ∈ s, (f i).c0 := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => rfl
+  | insert i s hi ih => rw [sum_insert hi, sum_insert hi, wide_add, ih]
+theorem sum_c1 {ι : Type} (s : Finset ι) (f : ι → Wide F) : (∑ i ∈ s, f i).c1 = ∑ i ∈ s, (f i).c1 := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => rfl
+  | insert i s hi ih => rw [sum_insert hi, sum_insert hi, wide_add, ih]
+
+open Classical in
+/-- **The table on the claim, far from the rows**: Q stratified query coins and K consistency coins, Q ≤ 2^K. The
+    mismatch a x at the queries x is nonzero at every query whose position is in D; its sum against the consistency
+    coins' equality weights is zero on few draws: those whose queries all miss D, at most
+    (|elements|·(2^d − |D|))^Q / 2^(d·Q) of the query coins, and those whose consistency coins zero a nonzero
+    mismatch, at most K·|elements|^(K−1) of them at each query coins. -/
+theorem hits_far (elements : List F) (nodup : elements.Nodup) (low : F → ℕ) (d : ℕ) (strata : List ℕ)
+    (hc : ∀ c ∈ strata, c ≤ d) (D : Finset ℕ) (hD : D ⊆ range (2 ^ d))
+    (uniform : ∀ t ≤ d, ∀ v < 2 ^ t, hits elements (fun x => low x % 2 ^ t = v) * 2 ^ t = elements.length)
+    (slots : List (ℕ × ℕ)) (hs : slots = strata.flatMap fun c => (List.range (2 ^ c)).map fun s => (c, s))
+    (K : ℕ) (hK : slots.length ≤ 2 ^ K) (a : (Fin slots.length → F) → ℕ → Wide F) :
+    hits (draws elements (slots.length + K)) (fun r =>
+      (∀ j : Fin slots.length, slots[j].2 <<< (d - slots[j].1) ||| low (r ⟨j.val, by omega⟩) % 2 ^ (d - slots[j].1) ∈ D →
+        a (fun i => r ⟨i.val, by omega⟩) j ≠ 0) ∧
+      ∑ u ∈ range (2 ^ K), a (fun i => r ⟨i.val, by omega⟩) u * eqAt (fun j : Fin K => r ⟨slots.length + j.val, by omega⟩) u = 0) ≤
+      (elements.length * (2 ^ d - D.card)) ^ slots.length / (2 ^ d) ^ slots.length * elements.length ^ K +
+        elements.length ^ slots.length * (K * elements.length ^ (K - 1)) := by
+  let Miss := fun x : Fin slots.length → F => ∀ j : Fin slots.length, slots[j].2 <<< (d - slots[j].1) ||| low (x j) % 2 ^ (d - slots[j].1) ∉ D
+  let Zero := fun (x : Fin slots.length → F) (y : Fin K → F) => (∃ j < 2 ^ K, a x j ≠ 0) ∧
+    ∑ u ∈ range (2 ^ K), a x u * eqAt y u = 0
+  refine (hits.mono _ (b := fun r => (fun x => Miss x) (fun j => r ⟨0 + j.val, by omega⟩) ∨
+      Zero (fun i => r ⟨i.val, by omega⟩) (fun j => r ⟨slots.length + j.val, by omega⟩)) ?cov).trans
+    ((hits.split _ fun r h => h).trans (Nat.add_le_add ?_ ?_))
+  case cov =>
+    rintro r ⟨hit, sum⟩
+    by_cases m : ∀ j : Fin slots.length, slots[j].2 <<< (d - slots[j].1) ||| low (r ⟨j.val, by omega⟩) % 2 ^ (d - slots[j].1) ∉ D
+    · exact .inl fun j => by simpa using m j
+    · push Not at m
+      obtain ⟨j, hj⟩ := m
+      exact .inr ⟨⟨j.val, by omega, hit j hj⟩, sum⟩
+  · refine (hits_block elements (slots.length + K) 0 slots.length (by omega) Miss).trans ?_
+    rw [show slots.length + K - slots.length = K by omega]
+    refine Nat.mul_le_mul_right _ ((Nat.le_div_iff_mul_le (pow_pos (Nat.two_pow_pos d) _)).mpr ?_)
+    subst hs
+    exact hits_strata_miss elements low d strata hc D hD uniform
+  · refine hits_fiber elements _ (slots.length + K) slots.length K rfl Zero fun x => ?_
+    by_cases nz : ∃ j < 2 ^ K, a x j ≠ 0
+    · obtain ⟨j, hj, ha⟩ := nz
+      have hc : (a x j).c0 ≠ 0 ∨ (a x j).c1 ≠ 0 := by
+        by_contra h; push Not at h; exact ha (Wide.ext h.1 h.2)
+      rcases hc with h | h
+      · refine (hits.mono _ fun y hy => ?_).trans (hits_eqAt elements nodup K (fun u => (a x u).c0) j hj h)
+        have := congrArg Wide.c0 hy.2
+        rw [sum_c0] at this
+        simpa [mul_comm] using this
+      · refine (hits.mono _ fun y hy => ?_).trans (hits_eqAt elements nodup K (fun u => (a x u).c1) j hj h)
+        have := congrArg Wide.c1 hy.2
+        rw [sum_c1] at this
+        simpa [mul_comm] using this
+    · rw [hits.zero _ fun y _ hy => nz hy.1]; exact Nat.zero_le _
+
+end Constructions.FlockTyped

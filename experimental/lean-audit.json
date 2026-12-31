@@ -4,6 +4,8 @@
   "verity",
   "security",
   "constructions.Common",
+  "constructions.FlockTyped",
+  "constructions.FlockTyped.Example.Toy",
   "constructions.ForcedReads",
   "constructions.ForcedReads.SynchronousCheck",
   "constructions.Network",

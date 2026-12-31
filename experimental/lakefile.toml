@@ -77,6 +77,11 @@ name = "Flock"
 roots = ["constructions.Flock"]
 globs = ["constructions.Flock", "constructions.Flock.+"]
 
+# The top layer of Flock and its two sumchecks, as functions of typed values, built on its own.
+[[lean_lib]]
+name = "FlockTyped"
+globs = ["constructions.FlockTyped", "constructions.FlockTyped.+"]
+
 # Executable examples that compose several constructions.
 [[lean_lib]]
 name = "ConstructionExamples"

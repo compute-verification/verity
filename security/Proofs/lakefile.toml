@@ -80,6 +80,7 @@ roots = [
   "Proofs.Constructions.Flock.Spot.NotBinding",
   "Proofs.Constructions.Flock.Spot.Tree",
   "Proofs.Constructions.Flock.Statement.Tabled",
+  "Proofs.Constructions.FlockTyped",
   "Proofs.Constructions.Network",
   "Proofs.Constructions.Network.Refines",
   "Proofs.Constructions.PearlPlus",

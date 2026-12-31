@@ -34,7 +34,7 @@ set_option synthInstance.maxHeartbeats 1000000 -- the time instance search takes
 
 namespace Table
 
-variable {F K W Salt Seed D Hi VL : Type} [Field F] [Field K] (T : Table F K W Salt Seed D Hi VL)
+variable {F K W Salt Seed D Hi VL : Type} [Field F] [CommRing K] (T : Table F K W Salt Seed D Hi VL)
 
 /-! ## The identity (★) -/
 

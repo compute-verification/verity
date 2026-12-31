@@ -2,6 +2,10 @@ module
 
 public import Proofs.Flock.Claims.ZK.RepRet
 public import Proofs.Flock.Claims.Complete.ZkTables.Pass
+import Proofs.Flock.Claims.ZK.FinishSwPts
+import Proofs.Flock.Claims.ZK.L0PinCut
+import Proofs.Flock.Claims.ZK.PiopFree
+import Proofs.Flock.Claims.ZK.RepReplay
 
 /-!
 # The cut session's phases throw at their checks

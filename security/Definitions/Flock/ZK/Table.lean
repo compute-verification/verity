@@ -64,7 +64,7 @@ fix (claim points, `r̄`, `ρ`, `ζ`, `β`, the opened positions and their code 
 masked prover wraps; the verifier's replay of the inner proof's constraint; and the leaf functions. `W` is the witness
 type; `Salt`, `Seed`, `Hi` are an hm96 salt, an ideal leaf's seed and the salts of levels ≥ 1; `D` a digest; `VL` the
 messages of levels ≥ 1. -/
-structure Table (F K W Salt Seed D Hi VL : Type) [Field F] [Field K] where
+structure Table (F K W Salt Seed D Hi VL : Type) [Field F] [CommRing K] where
   /-- Mask-slot words, masked claims (`ab`, `c` of both reps), region claims. -/
   nMask : ℕ
   nC : ℕ
@@ -128,7 +128,7 @@ structure Table (F K W Salt Seed D Hi VL : Type) [Field F] [Field K] where
 
 namespace Table
 
-variable {F K W Salt Seed D Hi VL : Type} [Field F] [Field K] (T : Table F K W Salt Seed D Hi VL)
+variable {F K W Salt Seed D Hi VL : Type} [Field F] [CommRing K] (T : Table F K W Salt Seed D Hi VL)
 
 /-! ## The prover's randomness -/
 
