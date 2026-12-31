@@ -11,9 +11,9 @@ FLOATS = ["fconst", "fadd", "fsub", "fmul", "fdiv", "fsqrt", "fexp", "fneg", "fm
           "ffma", "le", "to16", "to32"]
 ROOM = 32  # codes set aside for each parameter's worth of FLOATS
 
-# Two-input Boolean gates in the shared library's circuit for each gate, by that circuit's name. `tests/integrations/jax`
-# counts them again. A strict count comparison costs as I32Le. Gates not listed only steer the program, and have no price
-# yet.
+# The gates in the circuit that each operation stands for (`kernels.py`), by that circuit's name, and its constants left out:
+# a program can share one zero and one one. `tests/integrations/jax` counts them again. A strict count comparison costs as
+# I32Le. Operations not listed only steer the program, and have no price yet.
 PRICES = {
     "fadd": ("F32Add_v1", 2322), "fsub": ("F32Sub_v1", 2236), "fmul": ("F32Mul_v1", 7190), "fdiv": ("F32Div_v1", 8361),
     "fsqrt": ("F32Sqrt_v1", 2826), "fexp": ("F32ExpRn_v1", 51437), "flog": ("F32LogRn_v1", 30671),

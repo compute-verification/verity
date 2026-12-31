@@ -76,6 +76,7 @@ ALLOWLIST = {
     "tools/research/src/research/store/moves.json": 576 * 1024,
     "tests/adapters/vllm/tests/lint/allowlists/ruff_vllm.json": 512 * 1024,  # shrink-only: ruff's findings under vLLM's rules
     "verity/circuits/ops/tables/mufu_tanh_sm89.xzblocks": 448 * 1024,
+    "library/programs/kernels/F32TanhRn_v1.bin.xz": 320 * 1024,
     # GLM-5.3's block card: each key block's values units and key rows' writers are a type a column block
     "calibration/sampling_plan/glm53_blocks.json": 448 * 1024,
 }

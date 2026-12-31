@@ -7,10 +7,9 @@ Loops, branches, sharing and names stay as they are, so the file stays small.
 A program does not say which of its wires are flags. The caller says it for the inputs, and the rest follows. Where a flag
 and a number meet, as in a counter that starts at a flag's zero, the flag is widened.
 """
-from . import frontend, views
+from . import frontend, gates, kernels, views
 from .frontend import Array, Wire, array, here, join, named, total
 from .gates import CONTROL, FLOATS, PRICES, ROOM, and_, not_, one, tree, xor, zero
-from .library import Library
 
 WORD = 32
 
@@ -167,18 +166,14 @@ WHOLE = {
 class Lowering:
     def __init__(self, family, defs):
         self.source, self.defs = family, defs
-        self.library = Library()
-        self.family, self.module = self.library.family, self.library.module
+        self.family = gates.bits()
+        self.module = frontend.Module(self.family)
         self.made, self.circuits = {}, {}
 
     def circuit(self, name):
         """The library's circuit of a float operation."""
         if name not in self.circuits:
-            from op_circuits.registry import prims, ref_prims
-            from verity.circuits.ops import scalar
-            fn = next(x for m in (prims, ref_prims, scalar) for x in vars(m).values()
-                      if getattr(x, "id", None) == name and hasattr(x, "evaluate"))
-            self.circuits[name] = self.library.define(fn)
+            self.circuits[name] = kernels.include(self.module, name)
         return self.circuits[name]
 
     def define(self, f, n):

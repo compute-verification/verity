@@ -234,6 +234,26 @@ class Sum(tuple):
         return a == b
 
 
+def folded(interface):
+    """An interface read from a file, with the sums on its left as a `Sum`."""
+    parts = []
+    while interface[0] == "sum":
+        parts.append(interface[2])
+        interface = interface[1]
+    for p in reversed(parts):
+        interface = Sum(("sum", interface, p))
+    return interface
+
+
+def wires_of(interface):
+    """How many wires an interface has."""
+    total = 0
+    while interface[0] == "sum":
+        total += wires_of(interface[2])
+        interface = interface[1]
+    return total + (interface[1] if interface[0] == "axis" else wires_of(interface[1]) * wires_of(interface[2]))
+
+
 class Scope:
     def __init__(self, interface, wires):
         self.interface, self.wires, self.body = interface, wires, []
