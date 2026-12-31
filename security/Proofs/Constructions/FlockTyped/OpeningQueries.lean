@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.FlockTyped.OpeningQueryWeight
+public import Proofs.Constructions.FlockTyped.OpeningQueryCount
 
 /-! The queries' count at fixed coins before them, at a level below the last (`queries_prefix`) and at the last
 (`lastQueries_prefix`). After the next table's samples at most one table near the next word is on the claim, and it
@@ -43,59 +43,15 @@ theorem kept_few (elements : List F) (nodup : elements.Nodup) (lv : Level) (radi
       (elements.length * (2 ^ lv.d - (radius + 1))) ^ Q / (2 ^ lv.d) ^ Q * elements.length ^ K +
         elements.length ^ Q * (K * elements.length ^ (K - 1)) := by
   intro Q
-  let slots := lv.strata.flatMap fun c => (List.range (2 ^ c)).map fun s => (c, s)
   let pos := fun q : Fin Q → F => positions low lv (List.ofFn q)
   let e := fun (q : Fin Q → F) (α : Fin K → F) =>
     Wide.lift (A := F) (enforced packing.pack rounds (List.ofFn α) ((pos q).map word))
-  have hlift : ∀ a : Wide F, Wide.lift (A := F) a = a := fun a => by ext <;> simp [Wide.lift, Sent.zero]
-  let mism := fun p => (word p).length ≠ 2 ^ lv.lanes ∨ rowFold packing rounds (word p) ≠ encodeAt ω lv g p
-  classical
-  let D := (range (2 ^ lv.d)).filter mism
-  have hD : D ⊆ range (2 ^ lv.d) := fun x hx => (mem_filter.mp hx).1
-  have hcard : radius + 1 ≤ D.card := by
-    have hh := hits_range_card mism (2 ^ lv.d)
-    have far' : radius < hits (List.range (2 ^ lv.d)) mism := far
-    simp only [D]; omega
-  let a := fun (x : Fin Q → F) (u : ℕ) => if h : u < Q then
-    rowFold packing rounds (word ((pos x).getD u 0)) - encodeAt ω lv g ((pos x).getD u 0) else 0
-  refine le_trans (hits.mono _ ?_) (le_trans (hits_far elements nodup low lv.d lv.strata
-    (strataOf_le lv.d lv.queries lv.queries) D hD uniform slots rfl K hK a) ?_)
-  · rintro r ⟨hgood, heq⟩
-    refine ⟨fun j hj => ?_, ?_⟩
-    · rw [← positions_getD low lv (fun i => r ⟨i.val, by omega⟩) j] at hj
-      simp only [D, mem_filter, mism] at hj
-      rcases hj.2 with h | h
-      · exact absurd (hgood j j.isLt) h
-      · simp only [a]; simp only [show (j : ℕ) < Q from j.isLt, ↓reduceDIte]
-        exact sub_ne_zero.mpr h
-    · let x := fun i : Fin Q => r ⟨i.val, by omega⟩
-      let α := fun j : Fin K => r ⟨Q + j.val, by omega⟩
-      have hQ : (pos x).length = Q := positions_length low lv x
-      have he : e x α = ∑ j ∈ range Q, rowFold packing rounds (word ((pos x).getD j 0)) *
-          Wide.ofE (eqList (List.ofFn α) j) := by
-        simp only [e, hlift, enforced_range, List.length_map, hQ]
-        refine sum_congr rfl fun j hj => ?_
-        have hj' : j < (pos x).length := by rw [hQ]; exact mem_range.mp hj
-        rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hj',
-          List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj']
-        rfl
-      have hcon : C x α = ∑ j ∈ range Q, encodeAt ω lv g ((pos x).getD j 0) *
-          Wide.ofE (eqList (List.ofFn α) j) := by
-        rw [hC]
-      have hsum : ∑ u ∈ range (2 ^ K), a x u * eqAt α u = ∑ j ∈ range Q,
-          (rowFold packing rounds (word ((pos x).getD j 0)) - encodeAt ω lv g ((pos x).getD j 0)) *
-            Wide.ofE (eqList (List.ofFn α) j) := by
-        rw [← sum_subset (range_mono hK) fun u _ hu => by
-          simp only [a, show ¬ u < Q from fun h => hu (mem_range.mpr h), ↓reduceDIte, smul_ofE, zero_mul]]
-        refine sum_congr rfl fun u hu => ?_
-        simp only [a, show u < Q from mem_range.mp hu, ↓reduceDIte, eqList_ofFn, smul_ofE]
-      show ∑ u ∈ range (2 ^ K), a x u * eqAt α u = 0
-      rw [hsum]
-      simp only [sub_mul, sum_sub_distrib, ← he, ← hcon]
-      exact sub_eq_zero.mpr heq
-  · exact Nat.add_le_add_right (Nat.mul_le_mul_right _ (Nat.div_le_div_right
-      (Nat.pow_le_pow_left (Nat.mul_le_mul_left _ (by omega)) _))) _
-
+  refine kept_sum ω low elements nodup lv radius (2 ^ lv.lanes) word
+    (fun p => rowFold packing rounds (word p)) g far uniform K hK e ?_ C hC
+  intro x α
+  have eq := enforced_positions packing rounds (List.ofFn α) (pos x) word
+  rw [show (pos x).length = Q from positions_length low lv x] at eq
+  exact eq
 
 /-- **Level l's queries at fixed coins before them**, for any prover: the word, the next word, the weight, the lane
     coins, the samples and the claim A after them fixed; the lanes fold the word (`hfold`) and of the tables near the

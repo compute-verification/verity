@@ -241,6 +241,8 @@ public import Proofs.Constructions.FlockTyped.OpeningLastLevel
 public import Proofs.Constructions.FlockTyped.OpeningLanesFold
 public import Proofs.Constructions.FlockTyped.OpeningQueryBlock
 public import Proofs.Constructions.FlockTyped.OpeningQueryWeight
+public import Proofs.Constructions.FlockTyped.OpeningQueryCount
+public import Proofs.Constructions.FlockTyped.OpeningHiddenQueries
 public import Proofs.Constructions.FlockTyped.OpeningQueries
 public import Proofs.Constructions.FlockTyped.OpeningRows
 public import Proofs.Constructions.FlockTyped.OpeningOrder
@@ -412,6 +414,7 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `LinkSound`, `OpeningFoldSplit`, `OpeningSound`, `OpeningLastLevel`: the link's and the opening's counts
   (`link_sound`, `link_sound_deployed`, `foldProximity_of`, `opening_sound`, `lastLevel_zero`).
 * `OpeningLanesFold`: a level's lane coins fold its word at the deployed field but on few coins (`lanesFold`).
+* `OpeningQueryCount`, `OpeningHiddenQueries`: the shared query bound and its masked instance (`hidden_kept_few`).
 * `Counts/Strata`, `Counts/Fibers`, `OpeningQueryBlock`, `OpeningQueryWeight`, `OpeningQueries`: the queries' count at a
   level, at fixed coins before them (`queries_block`, `hits_far`, `next_claim`, `queries_prefix`, `hits_strata_miss`,
   `hits_fiber`).

@@ -284,3 +284,13 @@ and two fixed masking words, the chance that an incorrect starting sum
 becomes correct after n lanes and blinding is at most (2n + 1)/Q.
 This counts the uniform lane and blinding challenges. It does not yet
 bound the number of candidates or the effect of the subsequent queries.
+
+[The query count](../../../security/Proofs/Constructions/FlockTyped/OpeningQueryCount.lean)
+depends only on a row width and a value fixed at each position before
+sampling. A malformed row counts as a mismatch. Both modes now use
+this lemma. [Masked queries](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenQueries.lean)
+check the width including all four extra words. Their value is the
+fold of the ordinary lanes plus the selected pair and the padding
+correction. For any fixed padding sent by the prover, the same count
+bounds agreement with a distant codeword. The proof still needs to
+relate nearby codewords to candidates fixed before the fold.
