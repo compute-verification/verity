@@ -1,6 +1,7 @@
 module
 
 public import security.Definitions.Models.Inference
+public import security.Proofs.Index
 public import security.Proofs.Accounting.Compute.Bound
 public import security.Proofs.Accounting.Memory
 public import security.Proofs.Accounting.Residual
@@ -20,6 +21,7 @@ public import security.Proofs.Examples.Recovery
 public import security.Proofs.Examples.Reuse
 public import security.Proofs.Examples.SPOT
 public import security.Proofs.Examples.Scan
+public import security.Proofs.Examples.Wiring
 public import security.Proofs.Examples.Tradeoff
 public import security.Proofs.Examples.Transfer.AfterSampling
 public import security.Proofs.Examples.Transfer.And

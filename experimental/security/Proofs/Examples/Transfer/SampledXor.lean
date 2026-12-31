@@ -179,7 +179,7 @@ theorem sampled_dataflow {d : Nat} (u : Uniform xs) (high : 0 < h)
   intro z i live
   let X := withConstants (id : Data t → Data t)
   let layout : List (Bool ⊕ V t) := .inl false :: .inl true :: (ports z).map Sum.inr
-  have inputs (w : Data t) (_ : True) : (run z w).inputBits = layout.map (X w) := by
+  have inputs (w : Data t) (_ : True) : (run z w).inputs = layout.map (X w) := by
     rw [Description.inputs (ran z w)]
     simp [X,layout,withConstants,Function.comp_def]
   have circuit := Dataflow.joint_on_wiring (E := fun _ => True) (X := X) (C := run z)

@@ -1,5 +1,6 @@
 module
 
+public import constructions.ForcedReads.Respond
 public import constructions.ForcedReads.Instance
 public import constructions.ForcedReads.Synchronous
 public import constructions.ForcedReads.Snapshot

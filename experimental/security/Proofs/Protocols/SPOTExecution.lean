@@ -29,9 +29,9 @@ private theorem returned (f : Y → X) (x : X → Message) :
 
 private theorem iteration (g : Fin n → Protocol (Send I p v) (Fin 0 ⊕ X) (Fin 0 ⊕ Y))
     (x : Batch (Fin 0) n X → Message) :
-    replay (unroll g) x = iterateM (fun i => replay (g i)) x := by
+    replay (scanIndexed g) x = iterateM (fun i => replay (g i)) x := by
   unfold replay
-  rw [foldActions_unroll]
+  rw [foldActions_scanIndexed]
 
 private theorem noCarry (x : Fin 0 ⊕ X → Message) :
     Sum.elim Fin.elim0 (fun j => x (.inr j)) = x := by

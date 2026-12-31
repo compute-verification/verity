@@ -61,11 +61,11 @@
   },
   "evidence.Constructions.Flows.Flow": {
    "why": "Proof tactics only. same_step, same_wires and evaluate simplify graph execution. Lean checks the proof terms.",
-   "digest": "d2951a12854462499c4a8b559d32ff8ecc72bc8c5241ee86c9acdaad6b4e53d1"
+   "digest": "a5a4c01ed170f1c9ad7fef6dceb40f17d2812bdb581f40b0e6d6f8cecc7cf17b"
   },
   "evidence.Constructions.Flows.Frame": {
    "why": "Proof tactics only. kept proves preservation of the frame. Lean checks the proof terms.",
-   "digest": "253685a231e023d7ae004c61f6a2273240ce77fd1079127a42801fd49585858e"
+   "digest": "10939bb56c661b208dccef68626931a2315dac6e8c694dc7e8619cefcfc6e26a"
   },
   "evidence.Constructions.Flows.Loops": {
    "why": "Proof tactics only. counts simplifies loop counts. Lean checks the proof terms.",
@@ -78,6 +78,14 @@
   "evidence.weights": {
    "why": "The training example prints the weight circuit as JSON for comparison with the checked-in example.",
    "digest": "d34ef7711fdf401c8ce1e9decf4ea979f9490d541c9bf0b8b1ea843cc1d9b0ce"
+  },
+  "verity.Named": {
+   "why": "The scoped program macro elaborates named bundles into ordinary Program terms. Lean checks all generated wiring.",
+   "digest": "dd9af444027205a0de69648cfa89b3999b5bf7db97fb23e5dc5b0bc7557107c7"
+  },
+  "evidence.Constructions.Flock.Addition": {
+   "why": "The executable check projects and lowers two F128 additions and compares the result and interrupted delivery prefix.",
+   "digest": "0c38d948b9002a71d7812d11856f373fdc5a67f3d5f10ada96021ff8b1916195"
   },
   "verity.Program": {
    "why": "The deriveOrders tactic builds order witnesses for closed programs with unit, product and typeclass instances. Lean checks the result.",

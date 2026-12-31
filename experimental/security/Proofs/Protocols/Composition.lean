@@ -29,8 +29,8 @@ private theorem peel (n : Nat) (step : P (S ⊕ X) (S ⊕ Y))
     runP (.scan (n+1) step) x =
       runP (.let step (Sum.map id (fun b => (0,b))) (restOfScan step)) x := by
   rw [foldActions_scan]
-  simp only [unroll_succ, foldActions_let, foldActions_ret, restOfScan]
-  simp only [foldActions_unroll, foldActions_iterate]
+  simp only [scanIndexed_succ, foldActions_let, foldActions_ret, restOfScan]
+  simp only [foldActions_scanIndexed, foldActions_iterate]
 
 private theorem assoc {A B C D : Type} (f : C → D) (g : B → C) (k : A → B) :
     (f ∘ g) ∘ k = f ∘ (g ∘ k) := rfl

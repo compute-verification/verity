@@ -65,7 +65,7 @@ private theorem blocked_flow (g : Protocol (Local I) X Y)
     (hi : i < s) (labels : X → Origin) (env : X → Option Message) (rel : Related i labels env) :
     Blocked i v g.actions (scan p v s g labels) (play v g audit supply env) := by
   unfold scan play interactFlow
-  induction g using Dataflow.Program.inductionUnroll with
+  induction g using Dataflow.Program.inductionScan with
   | ret refs =>
     intro j out k eq st
     change some (_,j) = some (out,k) at eq

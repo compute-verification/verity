@@ -79,9 +79,7 @@ private def appendCalls (d e : CircuitDescription Op) {m : Nat} (pins : Fin m �
   let offset := fun i => d.size + (i - m)
   let wire := fun i => if h : i < m then (pins ⟨i,h⟩).val else offset i
   (d.calls.map fun c => { c with path := 0 :: c.path }) ++
-    (e.calls.map fun c => { c with
-      path := 1 :: c.path, start := offset c.start,
-      stop := offset c.stop, inputs := c.inputs.map wire, outputs := c.outputs.map wire })
+    (e.calls.map fun c => c.reindex offset wire (some 1))
 
 /-- Feed a prefix of inputs from existing gates, without copying their values.
     A query on the second circuit cannot claim an old source as its operation. -/
@@ -142,13 +140,13 @@ theorem correct_later (j : e.Gate) (fresh : m ≤ j.val) :
 /-- Start with one copy. Each subsequent copy takes its first width inputs
     from gates of the preceding copy. Links are newest first. The second
     result locates the last copy's gates in the whole circuit. -/
-def unroll {Link : Type} (step : CircuitDescription Op) {width : Nat}
+def chain {Link : Type} (step : CircuitDescription Op) {width : Nat}
     (next : Link → Fin width → step.Gate) (fits : width ≤ step.size)
     (inputs : ∀ j : Fin width, step.gate (j.castLE fits) = .input) :
     List Link → (c : CircuitDescription Op) × (step.Gate → c.Gate)
   | [] => ⟨step, id⟩
   | link :: past =>
-    let prev := unroll step next fits inputs past
+    let prev := chain step next fits inputs past
     let wire := prev.2 ∘ next link
     ⟨prev.1.append step wire fits inputs, prev.1.later step wire⟩
 

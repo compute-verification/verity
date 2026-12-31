@@ -67,7 +67,7 @@ variable (send start)
 private theorem fold (g : Protocol (Send I p v) X Y) (x : X → Wire) :
     Same send start (g.foldActions (move send) prepare (fun _ => branch) x)
       (g.foldActions perform (compute none) (fun _ => choose) x) := by
-  induction g using Dataflow.Program.inductionUnroll with
+  induction g using Dataflow.Program.inductionScan with
   | ret => exact unit _ _ _
   | prim instr =>
     cases instr with

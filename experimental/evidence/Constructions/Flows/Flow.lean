@@ -188,7 +188,7 @@ theorem Flow.eval_sub {J R : Type} (truth : Val ty → Option Bool) (p : Flow ty
 def Flow.loop [DecidableEq I] {n : Nat} (body : Fin n → Flow ty (S ⊕ X) (S ⊕ Y))
     (args : Dataflow.Batch S n X → I) (out : I → Option (Dataflow.Batch S n Y))
     (rest : Flow ty I O) : Flow ty I O :=
-  Flow.sub (Program.unroll body) args out rest
+  Flow.sub (Program.scanIndexed body) args out rest
 
 theorem Flow.eval_loop [DecidableEq I] {n : Nat} (truth : Val ty → Option Bool)
     (body : Fin n → Flow ty (S ⊕ X) (S ⊕ Y)) (args : Dataflow.Batch S n X → I)
@@ -200,7 +200,7 @@ theorem Flow.eval_loop [DecidableEq I] {n : Nat} (truth : Val ty → Option Bool
           | none => x i := by
   rw [Flow.loop, Flow.eval_sub]
   unfold Flow.eval
-  rw [Program.runWith_unroll]
+  rw [Program.runWith_scanIndexed]
   refine bind_congr fun y => congrArg _ (funext fun i => ?_)
   cases out i <;> rfl
 

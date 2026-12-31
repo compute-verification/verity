@@ -36,12 +36,12 @@ private noncomputable def feed (d : Net) (zero : I) (ports : List I) (g : d.Gate
 when the program reads inputs between gates. -/
 private theorem replay (d : Net) (x : I → Bool) (zero : I) (ports : List I)
     (τ : d.Trace) (valid : (Computation.mk d τ).Valid BitOp.eval)
-    (same : (Computation.mk d τ).inputBits = ports.map x) :
+    (same : (Computation.mk d τ).inputs = ports.map x) :
     d.evaluate BitOp.eval (x ∘ feed d zero ports) = τ := by
   let values (g : d.InputGate) := τ g.val
   have e : (inputs d).map values = ports.map x := by
     rw [← same]
-    unfold inputs Computation.inputBits
+    unfold inputs Computation.inputs
     rw [List.map_filterMap]
     apply congrArg (fun f => (List.finRange d.size).filterMap f)
     funext i
@@ -72,7 +72,7 @@ private theorem on_shape {E : W → Prop} {d : Net} {C : W → Run} {X : W → I
     (zero : I) (live : ∃ w, E w)
     (valid : ∀ w, E w → (C w).Valid BitOp.eval)
     (shape : ∀ w, E w → (C w).circuit = d)
-    (layout : ∀ w, E w → (C w).inputBits = ports.map (X w))
+    (layout : ∀ w, E w → (C w).inputs = ports.map (X w))
     (seen : ∀ w, E w → observed p (C w) (v w)) :
     Matches E (trace d (feed d zero ports) X) v (fun _ => True) (fun _ => True) := by
   apply match_inputs (source := p d) (fun _ _ _ => trivial) live
@@ -97,7 +97,7 @@ variable {ws : List W} {hs : List H} {xs : List A} {X : W → I → Bool} {T : W
 theorem joint_on_wiring {E : W → Prop} {C : W → Run} {y : W → Y → Bool}
     (zero : I) (ports : List I) (pin : Read J) (answer : Read Y)
     (valid : ∀ w, E w → (C w).Valid BitOp.eval)
-    (layout : ∀ w, E w → (C w).inputBits = ports.map (X w))
+    (layout : ∀ w, E w → (C w).inputs = ports.map (X w))
     (checked : ∀ w, E w → observed pin (C w) (T w))
     (output : ∀ w, E w → observed answer (C w) (y w))
     (cap : ∀ w, E w → (C w).circuit.computedGates.length ≤ G)
@@ -105,7 +105,7 @@ theorem joint_on_wiring {E : W → Prop} {C : W → Run} {y : W → Y → Bool}
     Size X (Complexity.joint T y) G (fun w => E w ∧ (C w).circuit = d) := by
   let part (w : W) := E w ∧ (C w).circuit = d
   have shape : ∀ w, part w → (C w).circuit = d := fun _ h => h.2
-  have inputs : ∀ w, part w → (C w).inputBits = ports.map (X w) :=
+  have inputs : ∀ w, part w → (C w).inputs = ports.map (X w) :=
     fun w h => layout w h.1
   have declared := on_shape zero live (fun w h => valid w h.1) shape inputs (p := pin) (v := T) (fun w h => checked w h.1)
   have actual := on_shape zero live (fun w h => valid w h.1) shape inputs (p := answer) (v := y) (fun w h => output w h.1)
@@ -119,7 +119,7 @@ the number of branch strings can be supplied when paths reconverge. -/
 theorem across {E : W → Prop} {C : W → Run} {y : W → Y → Bool}
     (zero : I) (ports : List I) (pin : Read J) (answer : Read Y)
     (valid : ∀ w, E w → (C w).Valid BitOp.eval)
-    (layout : ∀ w, E w → (C w).inputBits = ports.map (X w))
+    (layout : ∀ w, E w → (C w).inputs = ports.map (X w))
     (checked : ∀ w, E w → observed pin (C w) (T w))
     (output : ∀ w, E w → observed answer (C w) (y w))
     (cover : Verity.Accounting.possibilities E (fun w => (C w).circuit) N)

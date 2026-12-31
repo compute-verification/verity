@@ -14,7 +14,7 @@ private theorem input (j : Fin 1) : circuit.gate (j.castLE (by decide)) = .input
   obtain rfl : j = 0 := Subsingleton.elim ..
   rfl
 
-private def build := circuit.unroll (fun j (_ : Fin 1) => resultGate j) (by decide) input
+private def build := circuit.chain (fun j (_ : Fin 1) => resultGate j) (by decide) input
 
 def diagram (links : List (Fin 4)) := (build links).1
 def last (links : List (Fin 4)) : circuit.Gate → (diagram links).Gate := (build links).2

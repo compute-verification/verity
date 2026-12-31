@@ -1,12 +1,74 @@
 # Circuit descriptions
 
-A [circuit description](Description.lean) lists gates in dependency order. A gate either receives an input or applies an operation to earlier gate outputs. The operation family fixes the available operations and their arities. Verity uses Boolean values. The trace assigns a bit to each gate. [Evaluation](Evaluation.lean) proves that the input bits fix the correct trace for a given gate evaluator.
+A [circuit](Description.lean) lists gates in dependency order. Each gate receives an input or applies an operation to earlier wires. The operation family fixes the gates and their arities. The evaluator gives them meaning. A trace assigns a value to each wire. [Evaluation](Evaluation.lean) proves that the inputs determine the correct trace for a given evaluator.
 
-[Programs](../README.md#writing-a-program) describe computation before the inputs are known. For a closed bit program `F`, `F.execute x` returns a circuit and its trace. The circuit records the tested wires and the output wires, preserving order and repetition. The trace assigns their values.
+## Executing and unrolling a program
 
-[Unroll one path](ProgramCode.lean) with `F.unroll a`. Supply one bit for each reached test. On success the result pairs the circuit with a partial trace assigning exactly the tested wires. A repeated test consumes another bit and must agree with the first. A branch-free program needs no advice and leaves every wire unassigned. Both traversals use `runWith`. [The correspondence theorem](../../security/Proofs/Unroll.lean) gives both directions, including the case where unrolling succeeds but no valid trace exists.
+For a [program](Program.lean) with single-output operations, use `p.execute eval x` to obtain the circuit and trace. The initial wires carry `x`. A final optional list supplies any additional values requested along the path. Execution consumes that list exactly. For interactive replay, `executeEvents` checks the channel of each delivery and can stop at a prefix.
 
-[Program descriptions](ProgramCode.lean) encode NANDs, input and output ports, conditionals and scans. They name wires and reusable bodies. The [circuit codec](Codec.lean) below encodes the resulting gates explicitly.
+Use `Bool` for a bit program or `Bool ⊕ α` for flags and data of type `α`. A branch requires a flag. For example, a kernel can produce a token and a separate gate can test for the end of a sequence. Testing the token directly fails. A custom value type implements `BooleanValue` by identifying its two flags. See the [vector and token examples](../../security/Proofs/Examples/Scan.lean).
+
+Use `p.unroll a` to recover the circuit and a partial trace without supplying an evaluator or inputs. Supply one bit per reached test. Repeated tests of one wire must agree. The partial trace assigns only the tested flags. A branch-free program needs no advice and leaves every wire unassigned.
+
+Both traversals use `runWith`. [Lean proves](../../security/Proofs/Unroll.lean) that reading the advice from an execution recovers the exact circuit, including calls, tests and outputs. Conversely, every agreeing trace satisfying the gate equations on the given inputs is an execution. A successful unrolling alone need not have such a completion.
+
+## Looking up a call
+
+The [static index](Index.lean), execution and unrolling
+share [`Call Tag Wire`](Description.lean). Each call has a tag, a path, a gate
+interval `[start, stop)` and two ordered [families](../Family.lean) of wires.
+A call that only permutes wires has an empty interval and can still have
+billions of outputs.
+
+On a branch-free NAND program, `p.inspect` returns the index and
+`p.calls "matmul"` selects the matching calls. Both return an error for a
+branch. An empty family means indexing succeeded and found no matches.
+The [proofs](../../security/Proofs/Index.lean) compare the index with direct
+evaluation and gate recording.
+
+The index uses names and symbolic wires. Its gate numbers start at the first
+operation. In a realized circuit, `recordAnnotations` uses numeric tags and
+the gate table includes inputs. Compare calls in the same numbering.
+`Call.reindex` maps gate positions and source wires separately so a forwarded
+input can refer to a wire outside the call.
+
+| Query | Result |
+| --- | --- |
+| `call.inputs.count` | Number of declared input positions, including unused ones |
+| `call.outputs.get? j` | Source wire of output `j`, or `none` past the end |
+| `call.outputs.toList` | All output wires in order, including repetitions |
+
+Recording a family stores its length and the function that selects a wire.
+A lookup follows the routing for that position. Long chains of routing can
+still be expensive. See the [routing tests](../../security/Proofs/Examples/Scan.lean)
+for forwarding, aliases and a 256 × 80 × 131072 interface.
+
+Full equality can visit every position. Use indexed lookups for wide calls.
+
+## Saving a circuit
+
+[`d.encode code`](Codec.lean) keeps the original JSON formats. Versions 1–3
+write every gate and wire reference explicitly. For large interfaces,
+use `d.encode code (some packing)`. A `Compact d` supplies the number of
+leading inputs and proofs that the chosen blocks represent the original
+wire families. The writer never has to infer a pattern from a Lean function.
+
+Version 4 stores `[4, inputCount, remainingGates, outputs, parts, tests, calls]`.
+Gate sources, outputs and call bindings can use an explicit list or
+`[width, starts]`. Each start contributes `width` consecutive wires in order.
+Starts may repeat. The reader checks positive widths and every block end
+against the scope at that point. It never runs an address program from JSON.
+Tests, parts and the remaining gate records stay explicit.
+
+In the [cache rotation](../../security/Proofs/Examples/Wiring.lean), a
+93-bit [address program](Wiring.lean) selects the next request. The writer
+uses one block per request, each covering 80 × 131072 slots. The resulting
+2,792-byte file describes one named call over 2,684,354,560 inputs. It
+contains neither the input values nor the address program itself.
+
+## Bit programs
+
+[Closed descriptions](ProgramCode.lean) encode NANDs, input and output ports, conditionals and scans. They fix the two initial constants. `F.execute x` and `F.unroll a` specialize the program operations above. A unit charge per NAND, test and output bit applies to this Boolean model. A word or kernel operation needs its own cost or a lowering to Boolean gates.
 
 ## What a proof exposes
 

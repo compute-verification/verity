@@ -3,6 +3,8 @@
    A path into D or a block of D supplies no such placement by itself. -/
 module
 
+public import verity.Family
+
 @[expose] public section
 
 namespace Verity
@@ -26,15 +28,23 @@ inductive Subcircuits (G : Type) where
 
 /-- One reached annotation. The path counts siblings from zero, including
     scan and iteration scopes. Positions delimit a half-open interval in
-    the gate table. Bindings retain order, aliases and forwarded wires. -/
-structure Call where
-  tag : Nat
+    the gate table. The static index uses symbolic wires. A realized
+    circuit numbers its tags and wires. Both retain order and aliases. -/
+structure Call (Tag : Type := Nat) (Wire : Type := Nat) where
+  tag : Tag
   path : List Nat
   start : Nat
   stop : Nat
-  inputs : List Nat
-  outputs : List Nat
+  inputs : Family Wire
+  outputs : Family Wire
   deriving Repr, DecidableEq
+
+/-- Embed a call in a larger computation. A forwarded input may refer
+    to a wire before the interval, so positions and sources map separately. -/
+def Call.reindex {T W V : Type} (c : Call T W) (pos : Nat → Nat)
+    (wire : W → V) (slot : Option Nat := none) : Call T V :=
+  let path := match slot with | none => c.path | some i => i :: c.path
+  ⟨c.tag, path, pos c.start, pos c.stop, c.inputs.map wire, c.outputs.map wire⟩
 
 structure CircuitDescription (Op : Nat → Type) where
   size : Nat
@@ -46,19 +56,36 @@ structure CircuitDescription (Op : Nat → Type) where
   tests : List (Fin size) := []
   calls : List Call := []
 
+/-- Branches accept exactly the two Boolean values. A predicate on a
+    word must first produce a Boolean on a wire of its own. -/
+class BooleanValue (V : Type) where
+  flag : Bool → V
+  read? : V → Option Bool
+  read_iff : ∀ v b, read? v = some b ↔ v = flag b
+
+instance : BooleanValue Bool where
+  flag := id
+  read? := some
+  read_iff _ _ := by simp
+
+instance {α : Type} : BooleanValue (Bool ⊕ α) where
+  flag := Sum.inl
+  read? := Sum.elim some (fun _ => none)
+  read_iff v b := by cases v <;> simp
+
 variable {Op : Nat → Type}
 namespace CircuitDescription
 variable (d : CircuitDescription Op)
 abbrev Gate := Fin d.size
-/-- Verity uses one bit per gate. -/
-abbrev Trace := d.Gate → Bool
+/-- Execution assigns a value to each wire. Advice only assigns tested flags. -/
+abbrev Trace (V : Type := Bool) := d.Gate → V
 abbrev PartialTrace := d.Gate → Option Bool
 
-def decisions (τ : d.Trace) := d.tests.map τ
+def decisions {V : Type} (τ : d.Trace V) := d.tests.map τ
 
 /-- Restrict a trace to the wires tested on this path. -/
-def tested (τ : d.Trace) : d.PartialTrace :=
-  fun i => if i ∈ d.tests then some (τ i) else none
+def tested {V : Type} [BooleanValue V] (τ : d.Trace V) : d.PartialTrace :=
+  fun i => if i ∈ d.tests then BooleanValue.read? (τ i) else none
 
 def computed (g : d.Gate) : Bool :=
   match d.gate g with | .input => false | .apply .. => true
@@ -89,8 +116,8 @@ def exits (inside : d.Gate → Prop) (g : d.Gate) : Prop :=
 def boundary (inside : d.Gate → Prop) (g : d.Gate) : Prop :=
   d.enters inside g ∨ d.exits inside g
 
-def agrees (fixed : d.PartialTrace) (τ : d.Trace) : Prop :=
-  ∀ g v, fixed g = some v → τ g = v
+def agrees {V : Type} [BooleanValue V] (fixed : d.PartialTrace) (τ : d.Trace V) : Prop :=
+  ∀ g b, fixed g = some b → τ g = BooleanValue.flag b
 
 def correctAt {V : Type} (eval : ∀ {n}, Op n → (Fin n → V) → V)
     (τ : d.Gate → V) (g : d.Gate) : Prop :=
@@ -121,20 +148,25 @@ end
 end CircuitDescription
 
 /-- Validity relates a circuit and its trace to the chosen gate semantics. -/
-structure Computation (Op : Nat → Type) where
+structure Computation (Op : Nat → Type) (V : Type := Bool) where
   circuit : CircuitDescription Op
-  trace : circuit.Trace
+  trace : circuit.Trace V
 
 namespace Computation
-variable {Op : Nat → Type} (C : Computation Op)
+variable {Op : Nat → Type} {V : Type} (C : Computation Op V)
 
-def inputBits : List Bool :=
+def inputs : List V :=
   (List.finRange C.circuit.size).filterMap fun i =>
     if C.circuit.computed i then none else some (C.trace i)
 
 def decisions := C.circuit.decisions C.trace
 
-def Valid (eval : ∀ {k}, Op k → (Fin k → Bool) → Bool) : Prop :=
+/-- Read the branch decisions from a candidate trace in order.
+    Invalid candidates may have a data value in a flag position. -/
+def advice? [BooleanValue V] : Option (List Bool) :=
+  C.decisions.mapM BooleanValue.read?
+
+def Valid (eval : ∀ {k}, Op k → (Fin k → V) → V) : Prop :=
   ∀ i, C.circuit.correctAt eval C.trace i
 
 end Computation

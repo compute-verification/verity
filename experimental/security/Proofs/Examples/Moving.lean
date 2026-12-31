@@ -78,7 +78,7 @@ private theorem ports {n : Nat} {op : Op 2} {a b : Fin 2 → Fin n}
 
 private def completed (x s t : Bool) (a : Fin 2 → Fin 3) (b : Fin 2 → Fin 4)
     (c : Fin 2 → Fin 5) : State Op :=
-  let h : History Op 1 := .start (fun _ => (.privateInput,x))
+  let h : History Op Bool 1 := .start (fun _ => (.privateInput,x))
   let h := (h.input .challenge s).input .challenge t
   let h := h.apply .add a (x ^^ s)
   let h := h.apply .mul b ((x ^^ s) && t)

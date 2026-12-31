@@ -9,7 +9,7 @@ public import verity.circuits.Query
 set_option backward.privateInPublic true
 set_option backward.privateInPublic.warn false
 namespace Verity.Program
-variable {Op : Nat → Type} {n a : Nat}
+variable {V : Type} {Op : Nat → Type} {n a : Nat}
 @[simp] theorem snoc_old {motive : Fin (n+1) → Type} {last old} (i : Fin n) :
     snoc (motive := motive) last old i.castSucc = old i := by
   simp [snoc]
@@ -19,7 +19,7 @@ variable {Op : Nat → Type} {n a : Nat}
   simp [snoc]
 
 namespace History
-theorem sends (h : History Op n) : h.outputs.map h.value = h.sent := by
+theorem sends (h : History Op V n) : h.outputs.map h.value = h.sent := by
   induction h with
   | start => rfl
   | test h i ih => exact ih
@@ -29,9 +29,9 @@ theorem sends (h : History Op n) : h.outputs.map h.value = h.sent := by
     rw [outputs,List.map_map,value,sent]
     simpa only [Function.comp_def,snoc_old] using ih
 
-variable (eval : ∀ {k}, Op k → Bits k → Bool)
+variable (eval : ∀ {k}, Op k → (Fin k → V) → V)
 
-private theorem earlier {h : History Op n} {next : History Op (n+1)}
+private theorem earlier {h : History Op V n} {next : History Op V (n+1)}
     (v : Valid eval h) (gates : ∀ i, next.gate i.castSucc = h.gate i)
     (same : ∀ i, next.value i.castSucc = h.value i) (i : Fin n) :
     next.circuit.correctAt eval next.value i.castSucc := by
@@ -47,14 +47,14 @@ private theorem earlier {h : History Op n} {next : History Op (n+1)}
     funext j
     exact (same ((args j).castLE (Nat.le_of_lt i.isLt))).symm
 
-theorem take (h : History Op n) (ok : Valid eval h) (s : Source) (b : Bool) :
+theorem take (h : History Op V n) (ok : Valid eval h) (s : Source) (b : V) :
     Valid eval (h.input s b) := by
   intro i
   cases i using Fin.lastCases with
   | last => simp [CircuitDescription.correctAt,circuit,gate]
   | cast i => exact earlier eval ok (by simp [gate]) (by simp [value]) i
 
-theorem calculate (h : History Op n) (ok : Valid eval h) (op : Op a) (args : Fin a → Fin n) :
+theorem calculate (h : History Op V n) (ok : Valid eval h) (op : Op a) (args : Fin a → Fin n) :
     Valid eval (h.apply op args (eval op (h.value ∘ args))) := by
   intro i
   cases i using Fin.lastCases with
@@ -62,25 +62,25 @@ theorem calculate (h : History Op n) (ok : Valid eval h) (op : Op a) (args : Fin
     simp only [CircuitDescription.correctAt,circuit,gate,snoc_last,value]
     apply congrArg (eval op)
     funext j
-    change h.value (args j) = snoc (motive := fun _ => Bool) (eval op (h.value ∘ args)) h.value (args j).castSucc
+    change h.value (args j) = snoc (motive := fun _ => V) (eval op (h.value ∘ args)) h.value (args j).castSucc
     rw [snoc_old]
   | cast i => exact earlier eval ok (by simp [gate]) (by simp [value]) i
 
-theorem test_valid (h : History Op n) (ok : Valid eval h) (i : Fin n) :
+theorem test_valid (h : History Op V n) (ok : Valid eval h) (i : Fin n) :
     Valid eval (h.test i) := by
   intro g
   have v := ok g
   simp only [CircuitDescription.correctAt,circuit,gate,value] at v ⊢
   cases e : h.gate g <;> rw [e] at v <;> exact v
 
-theorem transmit (h : History Op n) (ok : Valid eval h) (i : Fin n) :
+theorem transmit (h : History Op V n) (ok : Valid eval h) (i : Fin n) :
     Valid eval (h.emit i) := by
   intro g
   have v := ok g
   simp only [CircuitDescription.correctAt,circuit,gate,value] at v ⊢
   cases e : h.gate g <;> rw [e] at v <;> exact v
 
-theorem execution (h : History Op n) :
+theorem execution (h : History Op V n) :
     List.ofFn (h.assigned.trace ∘ h.circuit.output) = h.sent := by
   change List.ofFn (h.value ∘ h.outputs.get) = h.sent
   rw [← List.map_ofFn]
@@ -93,23 +93,23 @@ end Verity.Program
    A channel mismatch or an unexpected action fails immediately. -/
 set_option autoImplicit false
 namespace Verity.Program
-variable {Op : Nat → Type} {n m : Nat} (eval : ∀ {k}, Op k → Bits k → Bool)
+variable {V : Type} {Op : Nat → Type} {n m : Nat} (eval : ∀ {k}, Op k → (Fin k → V) → V)
 
 namespace History
 
 /-- Earlier gates, values, tests and sends survive.
     The continuations may execute entirely different code. -/
-structure Extends (h : History Op n) (t : History Op m) : Prop where
+structure Extends (h : History Op V n) (t : History Op V m) : Prop where
   size : n ≤ m
   gates : ∀ i, t.gate (i.castLE size) = h.gate i
   values : ∀ i, t.value (i.castLE size) = h.value i
   messages : h.sent <+: t.sent
   tests : h.tests.map Fin.val <+: t.tests.map Fin.val
 
-theorem refl (h : History Op n) : h.Extends h :=
+theorem refl (h : History Op V n) : h.Extends h :=
   ⟨Nat.le_refl _,fun _ => rfl,fun _ => rfl,List.prefix_refl _,List.prefix_refl _⟩
 
-theorem Extends.trans {k} {h : History Op n} {t : History Op m} {z : History Op k}
+theorem Extends.trans {k} {h : History Op V n} {t : History Op V m} {z : History Op V k}
     (a : h.Extends t) (b : t.Extends z) : h.Extends z :=
   ⟨Nat.le_trans a.size b.size,fun i => (b.gates (i.castLE a.size)).trans (a.gates i),
     fun i => (b.values (i.castLE a.size)).trans (a.values i),a.messages.trans b.messages,a.tests.trans b.tests⟩
@@ -118,13 +118,13 @@ def isOperation : {i : Nat} → Gate Op i → Bool
   | _, .input => false
   | _, .apply .. => true
 
-theorem computed_eq (h : History Op n) :
+theorem computed_eq (h : History Op V n) :
     h.circuit.computed = fun i => isOperation (h.gate i) := by
   funext i
   simp only [CircuitDescription.computed,circuit]
   cases h.gate i <;> rfl
 
-theorem count (h : History Op n) :
+theorem count (h : History Op V n) :
     ((List.finRange n).filter h.circuit.computed).length = h.operations := by
   have step (k : Nat) (f : Fin (k+1) → Bool) :
       ((List.finRange (k+1)).filter f).length =
@@ -142,56 +142,56 @@ theorem count (h : History Op n) :
       snoc_last,operations] at *
     simpa [isOperation] using ih
 
-theorem work_eq (h : History Op n) : h.work = h.circuit.unitWork := by
+theorem work_eq (h : History Op V n) : h.work = h.circuit.unitWork := by
   have eq := congrArg List.length h.sends
   simp only [List.length_map] at eq
   unfold work CircuitDescription.unitWork
   rw [← h.count, ← eq]
   rfl
 
-theorem input_extends (h : History Op n) (s : Source) (b : Bool) :
+theorem input_extends (h : History Op V n) (s : Source) (b : V) :
     h.Extends (h.input s b) :=
   ⟨Nat.le_succ _, fun i => snoc_old i,
-    fun i => by simp only [value]; erw [snoc_old (motive := fun _ => Bool) i],
+    fun i => by simp only [value]; erw [snoc_old (motive := fun _ => V) i],
     List.prefix_refl _, by simp [tests,Function.comp_def]⟩
 
-theorem apply_extends {a} (h : History Op n) (g : Op a) (w : Fin a → Fin n) (b : Bool) :
+theorem apply_extends {a} (h : History Op V n) (g : Op a) (w : Fin a → Fin n) (b : V) :
     h.Extends (h.apply g w b) :=
   ⟨Nat.le_succ _, fun i => snoc_old i,
-    fun i => by simp only [value]; erw [snoc_old (motive := fun _ => Bool) i],
+    fun i => by simp only [value]; erw [snoc_old (motive := fun _ => V) i],
     List.prefix_refl _, by simp [tests,Function.comp_def]⟩
 
 end History
 
 /-- Every possible resumption extends the circuit and adds exactly one
-    transmitted bit at an output and none at an input. -/
-def State.Safe : State Op → Prop
+    transmitted value at an output and none at an input. -/
+def State.Safe : State Op V → Prop
   | .done h | .invalid h => h.2.Valid eval
   | .input h _ k => h.2.Valid eval ∧ ∀ b,
     h.2.Extends (k b).history ∧ (k b).history.sent = h.2.sent ∧ (k b).Safe
   | .output h k => h.2.Valid eval ∧ h.2.Extends (k ()).history ∧
     (k ()).history.sent.length = h.2.sent.length + 1 ∧ (k ()).Safe
 
-private def Ready (h : Snapshot Op) (q : State Op) :=
+private def Ready (h : Snapshot Op V) (q : State Op V) :=
   h.2.Extends q.history ∧ q.history.sent = h.2.sent ∧ q.Safe eval
 
 section
-variable (R : (Snapshot Op → State Op) → Prop)
+variable (R : (Snapshot Op V → State Op V) → Prop)
 
 /-- A fragment passes wire references to its continuation. -/
-def Preserves {α : Type} (p : Build Op α) :=
-  ∀ k : α → Snapshot Op → State Op, (∀ a, R (k a)) → R (p k)
+def Preserves {α : Type} (p : Build Op V α) :=
+  ∀ k : α → Snapshot Op V → State Op V, (∀ a, R (k a)) → R (p k)
 
 private theorem pure_preserves {α : Type} (a : α) : Preserves R (pure a) :=
   fun _ hk => hk a
 
-private theorem bind_preserves {α β : Type} {p : Build Op α} {f : α → Build Op β}
+private theorem bind_preserves {α β : Type} {p : Build Op V α} {f : α → Build Op V β}
     (hp : Preserves R p) (hf : ∀ a, Preserves R (f a)) : Preserves R (p >>= f) :=
   fun k hk => hp _ fun a => hf a k hk
 
 open Dataflow in
 private theorem iterate_preserves {S X Y : Type} {t : Nat}
-    (f : Fin t → ((S ⊕ X) → Nat) → Build Op ((S ⊕ Y) → Nat))
+    (f : Fin t → ((S ⊕ X) → Nat) → Build Op V ((S ⊕ Y) → Nat))
     (safe : ∀ i x, Preserves R (f i x)) (args : Batch S t X → Nat) :
     Preserves R (iterateM f args) := by
   induction t with
@@ -205,10 +205,10 @@ private theorem iterate_preserves {S X Y : Type} {t : Nat}
     apply pure_preserves
 
 /-- Interface records consume no wires and preserve all existing values. -/
-theorem fold_preserves
+theorem fold_preserves [BooleanValue V]
     (step : ∀ {a} (op : Node Op a) src, Preserves R (perform eval op src))
     (mark : ∀ {a K} (b : Binding a K) src, Preserves R (record b src))
-    (branch : ∀ {O : Type} i (t f : Unit → Build Op (O → Nat)),
+    (branch : ∀ {O : Type} i (t f : Unit → Build Op V (O → Nat)),
       Preserves R (t ()) → Preserves R (f ()) → Preserves R (recordBranch i t f))
     {I O : Type} (p : Code Op I O) (x : I → Nat) :
     Preserves R (p.runWith (Dataflow.Program.dispatch (perform eval) record) (fun _ => recordBranch) x) := by
@@ -233,7 +233,7 @@ theorem fold_preserves
 
 end
 
-private abbrev Good {α : Type} (p : Build Op α) :=
+private abbrev Good {α : Type} (p : Build Op V α) :=
   Preserves (fun q => ∀ h, h.2.Valid eval → Ready eval h (q h)) p
 
 private theorem perform_good {a} (op : Node Op a) (src : Fin a → Nat) :
@@ -273,7 +273,7 @@ private theorem record_good {n K} (b : Binding n K) (w : Fin n → Nat) :
   cases b with
   | record kind =>
     intro k hk h valid
-    let t := h.2.mark kind (List.ofFn w)
+    let t := h.2.mark kind ⟨_,w⟩
     have ok : t.Valid eval := by
       intro i
       have v := valid i
@@ -284,8 +284,8 @@ private theorem record_good {n K} (b : Binding n K) (w : Fin n → Nat) :
       List.prefix_refl _, List.prefix_refl _⟩
     exact ⟨ext.trans more,same,safe⟩
 
-private theorem choose_good {a : Type} (i : Nat)
-    (t f : Unit → Build Op (a → Nat))
+private theorem choose_good [BooleanValue V] {a : Type} (i : Nat)
+    (t f : Unit → Build Op V (a → Nat))
     (yes : Good eval (t ())) (no : Good eval (f ())) :
     Good eval (recordBranch i t f) := by
   intro k hk h valid
@@ -296,32 +296,36 @@ private theorem choose_good {a : Type} (i : Nat)
     have e : h.2.Extends (h.2.test j) :=
       ⟨Nat.le_refl _,fun _ => rfl,fun _ => rfl,List.prefix_refl _,
         by simp [History.tests]⟩
-    have step : Good eval (if h.2.value j then t () else f ()) := by split <;> assumption
-    obtain ⟨ext,same,safe⟩ := step k hk ⟨_,h.2.test j⟩ (h.2.test_valid eval valid j)
-    exact ⟨e.trans ext,same,safe⟩
+    dsimp only
+    cases b : BooleanValue.read? (h.2.value ⟨i,ok⟩) with
+    | none => exact ⟨h.2.refl,rfl,valid⟩
+    | some bit =>
+      have step : Good eval (if bit then t () else f ()) := by split <;> assumption
+      obtain ⟨ext,same,safe⟩ := step k hk ⟨_,h.2.test j⟩ (h.2.test_valid eval valid j)
+      exact ⟨e.trans ext,same,safe⟩
   · exact ⟨h.2.refl,rfl,valid⟩
 
-private theorem initial (p : Program Op n) (x : Fin n → Initial × Bool) :
+private theorem initial [BooleanValue V] (p : Program Op n) (x : Fin n → Initial × V) :
     Ready eval ⟨_, .start x⟩ (start eval p x) :=
   fold_preserves eval _ (perform_good eval) (record_good eval) (choose_good eval) p Fin.val (fun _ => .done)
     (fun _ h v => ⟨h.2.refl,rfl,v⟩) _ (fun _ => trivial)
 
 variable {eval}
 
-theorem start_safe (p : Program Op n) (x : Fin n → Initial × Bool) :
+theorem start_safe [BooleanValue V] (p : Program Op n) (x : Fin n → Initial × V) :
     (start eval p x).Safe eval := (initial eval p x).2.2
 
-theorem State.Safe.valid {q : State Op} (h : q.Safe eval) : q.history.Valid eval := by
+theorem State.Safe.valid {q : State Op V} (h : q.Safe eval) : q.history.Valid eval := by
   cases q <;> simp only [State.Safe] at h <;> first | exact h | exact h.1
 
-def sends : List Event → Nat
+def sends : List (Event V) → Nat
   | [] => 0
   | .deliver .. :: es => sends es
   | .transmit :: es => sends es + 1
 
-variable {q r : State Op}
+variable {q r : State Op V}
 
-private theorem advance_safe {e : Event} (safe : q.Safe eval) (ok : q.advance e = some r) :
+private theorem advance_safe {e : Event V} (safe : q.Safe eval) (ok : q.advance e = some r) :
     r.Safe eval ∧ q.history.Extends r.history ∧
       r.history.sent.length = q.history.sent.length + sends [e] := by
   cases q <;> cases e <;> simp only [State.advance] at ok <;> try contradiction
@@ -335,7 +339,7 @@ private theorem advance_safe {e : Event} (safe : q.Safe eval) (ok : q.advance e 
     rw [State.Safe] at safe
     exact ⟨safe.2.2.2,safe.2.1,safe.2.2.1⟩
 
-theorem State.Safe.run {xs : List Event} (safe : q.Safe eval) (ok : run q xs = some r) :
+theorem State.Safe.run {xs : List (Event V)} (safe : q.Safe eval) (ok : run q xs = some r) :
     r.Safe eval ∧ q.history.Extends r.history ∧
       r.history.sent.length = q.history.sent.length + sends xs := by
   induction xs generalizing q with
@@ -351,11 +355,11 @@ theorem State.Safe.run {xs : List Event} (safe : q.Safe eval) (ok : run q xs = s
     rw [len',len]
     cases e <;> simp [sends] <;> omega
 
-theorem resume (q : State Op) (xs ys : List Event) :
+theorem resume (q : State Op V) (xs ys : List (Event V)) :
     run q (xs ++ ys) = (run q xs).bind (fun s => run s ys) :=
   List.foldlM_append
 
-theorem causal_prefix {l : State Op} {past left right : List Event}
+theorem causal_prefix {l : State Op V} {past left right : List (Event V)}
     (safe : q.Safe eval)
     (a : run q (past ++ left) = some l) (b : run q (past ++ right) = some r) :
     ∃ mid, run q past = some mid ∧
@@ -366,8 +370,8 @@ theorem causal_prefix {l : State Op} {past left right : List Event}
   have good := (safe.run h).1
   exact ⟨mid,h,(good.run ha).2.1,(good.run b).2.1⟩
 
-theorem before {p : Program Op n} {x : Fin n → Initial × Bool}
-    {mid last : State Op} {past rest : List Event}
+theorem before [BooleanValue V] {p : Program Op n} {x : Fin n → Initial × V}
+    {mid last : State Op V} {past rest : List (Event V)}
     (earlier : run (start eval p x) past = some mid)
     (full : run (start eval p x) (past ++ rest) = some last) :
     last.history.sent.take (sends past) = mid.history.sent := by
@@ -377,21 +381,21 @@ theorem before {p : Program Op n} {x : Fin n → Initial × Bool}
   obtain ⟨tail,eq⟩ := (((start_safe p x).run earlier).1.run full).2.1.messages
   rw [← length,← eq,List.take_left]
 
-theorem execute_path {requireHalt : Bool} (p : Program Op n) (x : Fin n → Initial × Bool)
-    (es : List Event) {h : Snapshot Op} (ok : execute eval requireHalt p x es = some h) :
+theorem execute_path [BooleanValue V] {requireHalt : Bool} (p : Program Op n) (x : Fin n → Initial × V)
+    (es : List (Event V)) {h : Snapshot Op V} (ok : executeEvents eval requireHalt p x es = some h) :
     ∃ q, run (start eval p x) es = some q ∧ q.snapshot = h := by
   obtain ⟨q,ran,done⟩ := Option.bind_eq_some_iff.mp ok
   refine ⟨q,ran,?_⟩
   cases q <;> simp [State.complete,State.finished] at done ⊢ <;> simp_all
 
-def deliveries : List Event → List (Source × Bool)
+def deliveries : List (Event V) → List (Source × V)
   | [] => []
   | .deliver s b :: es => (s,b) :: deliveries es
   | .transmit :: es => deliveries es
 
 /-- Reading a closed input is precisely a complete interactive run with
     the same deliveries and a transmission for each reached output. -/
-theorem State.feed_path {x : List Bool} {h : Snapshot Op} (ok : q.feed x = some h) :
+theorem State.feed_path {x : List V} {h : Snapshot Op V} (ok : q.feed x = some h) :
     ∃ es, deliveries es = x.map (fun b => (.external,b)) ∧
       Program.run q es = some (.done h) := by
   induction q generalizing x with
@@ -408,8 +412,8 @@ theorem State.feed_path {x : List Bool} {h : Snapshot Op} (ok : q.feed x = some 
     exact ⟨.transmit :: es,by simp [deliveries,same],h'⟩
   | invalid => cases x <;> contradiction
 
-theorem closed_valid {p : Program BitOp 2} {x : List Bool} {h : Snapshot BitOp}
-    (ok : closed p x = some h) : h.2.Valid BitOp.eval := by
+theorem closed_valid [BooleanValue V] {p : Program Op n} {x : Fin n → V} {xs : List V} {h : Snapshot Op V}
+    (ok : closed eval p x xs = some h) : h.2.Valid eval := by
   obtain ⟨_,_,ran⟩ := State.feed_path ok
   exact ((start_safe _ _).run ran).1.valid
 

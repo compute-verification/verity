@@ -190,7 +190,7 @@ def enabled (capacity : Nat) (use : Option (Fin capacity) → X)
       (.ret (O := Fin s ⊕ Unit) fun y => .inr (Sum.elim Fin.castSucc (fun _ => Fin.last s) y))
   let input := Sum.elim initial (fun (i,j) => Sum.elim (fun _ => use (some i)) (items i) j)
   let loop := (Dataflow.Program.ret (Fin.addCases Sum.inl (fun i => .inr (i,())))).comp
-    ((Dataflow.Program.unroll step).rewire input)
+    ((Dataflow.Program.scanIndexed step).rewire input)
   .cond (use none) loop (.ret fun _ => use none) (.ret Sum.inr)
 
 /-- Compute the active count once, before entering the scan. -/

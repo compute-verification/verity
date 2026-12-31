@@ -6,6 +6,7 @@ public import constructions.Common.Count
 public import constructions.Common.Commit
 public import constructions.Common.Break
 public import constructions.Common.Matmul
+public import constructions.Common.MatrixProgram
 public import constructions.Common.Exchange
 public import constructions.Common.Response
 

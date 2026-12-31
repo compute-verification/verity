@@ -2,9 +2,11 @@ module
 
 public import evidence.Constructions.Accounting.Compute
 public import evidence.Constructions.Accounting.Matmul
+public import evidence.Constructions.Accounting.MatrixProgram
 public import evidence.Constructions.Accounting.Memory
 public import evidence.Constructions.Accounting.Network
 public import evidence.Constructions.Accounting.PearlPlusMaterialization
+public import evidence.Constructions.Flock.Addition
 public import evidence.Constructions.Flock.Plain
 public import evidence.Constructions.Flock.Row
 public import evidence.Constructions.Flows.Frame

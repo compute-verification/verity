@@ -18,13 +18,44 @@ def network (n : Nat) := fold n layer
 | `.scan n step` | Repeat one body, carrying state and collecting one bundle per iteration. |
 | `.annotate tag body` | Mark a region. Two uses of the same tag can mark different regions. |
 
-Use `p ≫ q` for composition, `fold` for a scan returning only final state and `unroll` for a different body at each index. Use `|>` for ordinary Lean function application. A name records a boundary for inspection. To share a value, reuse its output wire.
+Use `p ≫ q` for program composition and `p |> f` to apply a Lean function to a program. Use `fold` when only the final state of a scan matters. A name records a boundary for inspection. To share a value, reuse its output wire.
 
 An annotation wraps one region. **Name** it for a query or **place** it for projection. Use `Empty` when there are no annotations. If both kinds occur, give each its own constructor and select the relevant one with `filterMapAnnotations`. A call named `"prover"` can run at the verifier. The [matmul example](../evidence/Proofs/Examples/Placement.lean) checks both interpretations. [Removing tags preserves direct evaluation](../security/Proofs/Foundations.lean). Moving a region can change communication.
 
 [`Program.run`](Program.lean) evaluates the program directly. Its gate handler gives each gate a meaning and its test selects a branch. The bit runtime uses the same traversal, `runWith`, to record the tested wire. Neither needs to number the wires. Consumers that enumerate branch outputs or annotated interfaces derive the numbering for standard bundles.
 
-[Execution laws](../security/Proofs/Foundations.lean) preserve the order of effects. In particular, evaluating a scan agrees with evaluating its explicit expansion. A scan stores its body once, even when the iteration count is large. An indexed family built with `unroll` stores each step.
+[Execution laws](../security/Proofs/Foundations.lean) preserve the order of effects. In particular, evaluating a scan agrees with evaluating its explicit expansion. A scan stores its body once, even when the iteration count is large. Use `scanIndexed body` when the step varies by index. It builds the sequence explicitly.
+
+| Operation | Takes | Returns |
+| --- | --- | --- |
+| [`scanIndexed`](Program.lean) | A program for each index | One program that runs the steps in order |
+| [`unroll`](circuits/README.md#executing-and-unrolling-a-program) | A program and branch advice | The realized circuit and a partial trace, if the advice is consistent |
+| [`chain`](circuits/Growth.lean) | A circuit and the links between copies | A circuit and a map locating the final copy |
+
+### Named wiring
+
+Import `verity.Named` and `verity.Layout`, then `open scoped Verity.Dataflow.Named`. Inside a definition with gate basis G and annotation type Tag, use `local infixr:25 " ⟶ " => Typed G Tag`. The arrow specializes the same program to the Boolean ports of its input and output types.
+
+```lean
+def respond (decode : (Key × Enc) ⟶ Block) (hash : (Challenge × Enc) ⟶ Digest) :
+    (Key × Enc × Challenge) ⟶ (Block × Digest) :=
+  program (key, E, challenge) do
+    let B ← decode (key, E)
+    let d ← hash (challenge, E)
+    return (B, d)
+```
+
+The [read](../constructions/ForcedReads/Respond.lean) uses E twice. The [matrix product](../constructions/Common/MatrixProgram.lean) selects rows and columns for one dot product. Both proofs reduce to the laws of their component functions. A [layout](Layout.lean) fixes the order of the ports and proves that decoding recovers each encoded value.
+
+### Local replacement
+
+With a fixed placement, use [`Projection.run_stepHere_congr`](../security/Proofs/Projection.lean) to replace its body. After projection use `p.expand (LocalOp.expand lower)` and `run_local_expand`. Both laws require agreement on every incoming bit pattern and preserve the endpoint, including its continuation after each received bit. The [field addition example](../evidence/Constructions/Flock/Addition.lean) checks both laws and a refused delivery. Timing and work require separate proofs.
+
+### Storing a wire map
+
+In memory a [recorded call](circuits/README.md#looking-up-a-call) stores a count and a source function on each side. Use `call.inputs.count` for the arity and `call.outputs.get? j` to look up a single wire. Use `.toList` only when you need every wire.
+
+For a known axis, [`Program.Wiring.write`](circuits/Wiring.lean) takes a source function, a bit budget and optionally a compact encoding with a proof that it denotes the function. The decoder accepts an explicit list or a closed index program and checks the selected domain. The [rotation example](../security/Proofs/Examples/Wiring.lean) checks 256 addresses once and leaves the other axes unchanged. The size budget bounds the emitted bits. Bound the cost of evaluating a supplied program separately before using the decoder on untrusted inputs.
 
 ## Message protocols
 
@@ -62,7 +93,7 @@ A [bit program](circuits/Program.lean) specializes `Program` to explicit input, 
 
 A closed description has two ways to obtain the circuit of a run. `F.execute x` returns the circuit and trace on input `x`. `F.unroll a` returns the circuit and a partial trace assigning the tested wires. Missing, trailing or contradictory answers fail. [Unrolling the decisions read from a successful trace recovers the exact circuit](../security/Proofs/Unroll.lean), including repeated tests, every output wire and the nested calls actually reached.
 
-For static Boolean programs, [`inspect_correct`](../evidence/Foundations.lean) proves that compact indexing recovers the executed NAND inputs, output wires and output bits. `gate_correct` covers individual lookups, including indices past the end. The compact index currently rejects data-dependent branches. Unrolling with advice produces the expanded circuit.
+For static NAND programs, [`inspect`](circuits/Index.lean) indexes gates and calls without expanding scans. [`inspect_correct`](../security/Proofs/Index.lean) proves that compact indexing recovers the executed NAND inputs, output wires and output bits. `gate_correct` covers individual lookups, including indices past the end. The index rejects branches. Use `unroll` with advice to resolve them. [Compact circuit files](circuits/README.md#saving-a-circuit) can store wide call interfaces in blocks.
 
 The program bits include constants specified by the program, wiring and loop counts. For [local complexity](../security/Definitions/README.md#local-complexity-of-one-trace), fix the description before measuring any input. Each NAND, reached conditional and output bit costs one unit. Parsing, linking and traversing static wiring have no separate charge. This is a logical work model. Estimating interpreter or hardware overhead requires calibration.
 

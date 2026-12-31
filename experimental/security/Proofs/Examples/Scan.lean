@@ -71,7 +71,7 @@ private def selectConstant : Description :=
 
 private def selected (F : Description) (x : Word) := do
   let C ← F.execute x
-  return (C.inputBits, C.circuit.tests.map Fin.val, C.decisions,
+  return (C.inputs, C.circuit.tests.map Fin.val, C.decisions,
     C.circuit.computedGates.length, List.ofFn (Fin.val ∘ C.circuit.output), C.circuit.unitWork)
 
 #guard selected selectConstant [false] == some ([false,true,false],[2],[false],0,[0],2)
@@ -143,6 +143,46 @@ private def sameOutput : Description :=
     d.tests.map Fin.val == [2,2] && d.tests.map f == [some true,some true] &&
     ((List.finRange d.size).filterMap f) == [true]
 
+namespace Routing
+variable {n i o : Nat}
+
+-- The call may forward, repeat, permute or ignore any of its inputs.
+def graph (args : Fin i → Fin n) (out : Fin o → Fin i) : Program BitOp n :=
+  let p : Dataflow.Program (Instruction BitOp GatesOnly) String (Fin i) (Fin o) :=
+    .annotate "route" (.ret out)
+  .let (recordAnnotations (fun _ => 1) p) args (.ret Fin.elim0)
+
+def expected (args : Fin i → Fin n) (out : Fin o → Fin i) : Call :=
+  ⟨1, [], n, n, ⟨i, Fin.val ∘ args⟩, ⟨o, Fin.val ∘ args ∘ out⟩⟩
+
+theorem unrolled (args : Fin i → Fin n) (out : Fin o → Fin i) :
+    ((graph args out).unroll []).map (fun d => d.1.calls) = some [expected args out] := by
+  rfl
+
+theorem executed (args : Fin i → Fin n) (out : Fin o → Fin i) (x : Fin n → Bool) :
+    ((graph args out).execute BitOp.eval x).map (fun d => d.circuit.calls) =
+      some [expected args out] := by
+  rfl
+
+-- Check two distant positions and the bound. Comparing entire calls
+-- would ask for every wire, defeating the purpose of this test.
+private def wide (n : Nat) : Bool := Id.run do
+  let p := graph (id : Fin n → Fin n) id
+  let some ⟨d,_⟩ := p.unroll [] | return false
+  let some v := p.execute BitOp.eval (fun i => i.val == 0) | return false
+  let [a] := d.calls | return false
+  let [b] := v.circuit.calls | return false
+  for c in [a,b] do
+    if c.start != n || c.stop != n then return false
+    for f in [c.inputs,c.outputs] do
+      if f.count != n || (f.get? n).isSome then return false
+      if n > 0 && (f.get? 0 != some 0 || f.get? (n-1) != some (n-1)) then return false
+  return true
+
+#guard wide 0
+#guard wide (256 * 80 * 131072)
+end Routing
+
 -- Both arms forward their first argument. Only one arm enters the
 -- inner region. Its three inputs include an alias and an unused wire.
 private def tagged : Description :=
@@ -151,8 +191,8 @@ private def tagged : Description :=
     .input (.annotate 7 0 [2,1] (.output 3 exitCode))⟩
 
 #guard Id.run do
-  let outer : Call := ⟨7,[0],3,3,[2,1],[2]⟩
-  let inner : Call := ⟨7,[0,0,0,0],3,3,[2,2,1],[2,2]⟩
+  let outer : Call := ⟨7,[0],3,3,.ofArray #[2,1],.ofArray #[2]⟩
+  let inner : Call := ⟨7,[0,0,0,0],3,3,.ofArray #[2,2,1],.ofArray #[2,2]⟩
   let some ⟨c,f⟩ := tagged.unroll [true] | return false
   let some ⟨d,_⟩ := tagged.unroll [false] | return false
   let some ran := tagged.execute [true] | return false
@@ -185,7 +225,7 @@ private def steps (n : Nat) : Description :=
   let some ⟨d,f⟩ := (steps 3).unroll [] | return false
   let some ⟨z,_⟩ := (steps 0).unroll [] | return false
   return z.calls.isEmpty && d.calls == (List.range 3).map (fun i =>
-    ⟨3,[0,i,0],i+3,i+4,[i+2],[i+3]⟩) && ((List.finRange d.size).filterMap f).isEmpty
+    ⟨3,[0,i,0],i+3,i+4,.one (i+2),.one (i+3)⟩) && ((List.finRange d.size).filterMap f).isEmpty
 
 -- Circuits without tests retain their encoding. Repeated tests round trip.
 #guard Id.run do
@@ -238,7 +278,7 @@ private def checkStreams (n : Nat) (w : Bool) (xs : Word) : Bool :=
 -- Each scan iteration must transmit before it can read the next item.
 private def interactive (es : List Event) : Option (Word × Nat) := do
   let some p := (looped 2).link | none
-  let h ← execute BitOp.eval true p (fun i => (.constant,i == 1)) es
+  let h ← executeEvents BitOp.eval true p (fun i => (.constant,i == 1)) es
   return (h.2.sent,h.2.work)
 
 #guard
@@ -247,5 +287,67 @@ private def interactive (es : List Event) : Option (Word × Nat) := do
   interactive [bit true,bit false,bit true,.transmit,.transmit] == none &&
   interactive [bit true,bit false,.transmit] == none &&
   interactive [bit true,bit false,.transmit,.deliver .challenge true,.transmit] == none
+
+
+namespace Values
+open Verity.Dataflow.Program
+
+-- A Boolean flag and data can share a graph. The kernel has no
+-- implementation until execution supplies one.
+private inductive Op : Nat → Type where
+  | constant (b : Bool) : Op 0
+  | kernel : Op 1
+  | isEOS : Op 1
+
+private def eval {α : Type} (kernel : α → α) (isEOS : α → Bool) :
+    ∀ {n}, Op n → (Fin n → Bool ⊕ α) → Bool ⊕ α
+  | _, .constant b, _ => .inl b
+  | _, .kernel, x => Sum.map id kernel (x 0)
+  | _, .isEOS, x => .inl (Sum.elim id isEOS (x 0))
+
+-- Input 0 is the arrival flag. Input 1 is a vector. Write the flag
+-- again in either arm, then branch on the new wire.
+private def arrival : Program Op 2 :=
+  let yes : Code Op (Fin 2) (Fin 2) :=
+    .step (.gate (.constant true)) #v[] <|
+    .step (.gate .kernel) #v[1] (.ret fun i => if i == 0 then 2 else 3)
+  let no : Code Op (Fin 2) (Fin 2) :=
+    .step (.gate (.constant false)) #v[] (.ret fun i => if i == 0 then 2 else 1)
+  let again : Program Op 2 :=
+    .branch 0 (.step (.gate .kernel) #v[1] (output 2 done)) (output 1 done)
+  (Dataflow.Program.branch 0 yes no) ≫ again
+
+#guard [false,true].all fun b => Id.run do
+  let v : Vector UInt16 2 := #v[9,12]
+  let x := fun i : Fin 2 => if i == 0 then Sum.inl b else Sum.inr v
+  let some c := arrival.execute (eval (Vector.map (· + 1)) (fun _ => false)) x | return false
+  let some ⟨d,f⟩ := arrival.unroll [b,b] | return false
+  let want := if b then v.map (· + 2) else v
+  return c.advice? == some [b,b] && d.tests.map Fin.val == [0,2] &&
+    (List.finRange d.size).filterMap f == [b,b] &&
+    List.ofFn (c.trace ∘ c.circuit.output) == [.inr want]
+
+-- EOS is a separate gate. Only its result is tested. The same advice
+-- applies to many tokens, including 2 and 3 in this toy example.
+private def generate : Program Op 1 :=
+  .step (.gate .kernel) #v[0] <|
+  .step (.gate .isEOS) #v[1] <|
+  .branch 2 (output 1 done) (.step (.gate .kernel) #v[1] (output 3 done))
+
+#guard [0,1,2].all fun x : UInt16 => Id.run do
+  let some c := generate.execute (eval (· + 1) (· == 1)) (fun _ => .inr x) | return false
+  let some a := c.advice? | return false
+  let some ⟨d,f⟩ := generate.unroll a | return false
+  let stop := x == 0
+  return a == [stop] && d.size == (if stop then 3 else 4) &&
+    (List.finRange d.size).map f == [none,none,some stop] ++ (if stop then [] else [none]) &&
+    List.ofFn (c.trace ∘ c.circuit.output) == [.inr (if stop then 1 else x + 2)]
+
+-- A token, even one with numeric value 1, cannot serve as a flag.
+#guard
+  let p : Program Op 1 := .branch 0 done done
+  (p.execute (eval id (· == (1 : UInt16))) (fun _ => .inr 1)).isNone
+
+end Values
 
 end Verity.Program.Example
