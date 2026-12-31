@@ -159,6 +159,27 @@ private def checkLengths (bits : Format Message) : IO Unit := do
     | throw (IO.userError "long payload")
   unless xs == ones && rest == [false, true] do throw (IO.userError "length or remainder")
 
+/-- Count the actual child calls via the branch trace. Missing delimiters
+and failed children must suppress all subsequent child calls. -/
+private def checkLoop (xs : Message) (padding calls : Nat) : IO Unit := do
+  let n := xs.length + padding
+  let digits := n.log2 + 1
+  let p := Frame.loop (Frame.block n 1)
+  let (_, out) ← runFrame p (Frame.delivered n xs) (digits + n + Frame.ones xs + calls * (2 * digits))
+  let got := (Frame.remaining out).map (Frame.contents n)
+  let expected := ((Format.list Format.bits).read xs).map Prod.snd
+  unless got == expected do throw (.userError "nested list boundary")
+
+private def checkLoops : IO Unit := do
+  for padding in [0,3] do
+    checkLoop [] padding 0
+    checkLoop [true,true] padding 0
+    checkLoop [false,true,false] padding 0
+    checkLoop [true,true,false,false,false,true] padding 2
+    checkLoop [true,true,false,true,false,true,false,false] padding 2
+    checkLoop [true,true,false,true] padding 1
+    checkLoop [true,true,true,false,false,true,true,false,true] padding 2
+
 private def checkLists : IO Unit := do
   let twice : Codec Bool := ⟨fun b => [b,b], fun
     | [a,b] => if a == b then some a else none
@@ -182,6 +203,7 @@ private def checkLists : IO Unit := do
 
 def main : IO Unit := do
   checkLists
+  checkLoops
   checkFrames
   checkLengths (Format.list Format.bit)
   checkLengths Format.bits

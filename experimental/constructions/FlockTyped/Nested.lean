@@ -1,0 +1,204 @@
+module
+
+public import constructions.FlockTyped.Frame
+
+/-! List boundaries on delivered buffers. One scan step per leading one
+runs the child reader. A failed child prevents all later reads. -/
+@[expose] public section
+set_option autoImplicit false
+namespace Constructions.FlockTyped.Frame
+open Verity Verity.Circuit Rounds
+open Shape (axis batch)
+open scoped Program
+
+local notation "Bit" => (axis 1)
+
+abbrev cursor (n : Nat) := (Bit).sum (buffer n)
+
+variable {n : Nat}
+
+def remaining (s : (cursor n).Pos → Bool) : Option ((buffer n).Pos → Bool) :=
+  if s (.inl 0) then none else some (s ∘ Sum.inr)
+
+/-- Skip a length-prefixed block of fixed-width items. -/
+def block (n w : Nat) : Program BoolGate (buffer n) (cursor n) :=
+  withFields w (.ret (.id _)) ≫ .ret (.right _ (.id _))
+
+def skipBlock (w : Nat) (m : Message) : Option Message :=
+  (read m).bind fun (c, body) =>
+    if c*w ≤ body.length then some (body.drop (c*w)) else none
+
+def delivered (n : Nat) (m : Message) := input n m.length m
+
+theorem block_eq (w : Nat) (m : Message) (fit : m.length ≤ n) :
+    remaining ((block n w).run @BoolGate.eval id (delivered n m)) =
+      (skipBlock w m).map (delivered n) := by
+  have h := congrArg (Option.map (fun z => z.2.2))
+    (withFields_read w (O := buffer n) (.ret (.id _)) m fit)
+  unfold block delivered
+  rw [Program.run_seq, Program.run_ret, Program.inputs_right, Program.inputs_id]
+  refine Eq.trans ?_ (Eq.trans h ?_)
+  · generalize (withFields w (n := n) (O := buffer n) (.ret (.id _))).run @BoolGate.eval id (input n m.length m) = out
+    unfold remaining decodeFields
+    simp only [Function.comp_def]
+    split <;> rfl
+  · unfold skipBlock
+    cases read m with
+    | none => rfl
+    | some pair =>
+      simp only [Option.bind_some, Program.run_ret, Program.inputs_id]
+      split <;> rfl
+
+def next (p : Program BoolGate (buffer n) (cursor n)) :
+    Program BoolGate (cursor n) (cursor n) :=
+  .branch (.inl 0) (.ret (.id _)) (.ret (.right _ (.id _)) ≫ p)
+
+theorem next_eq (p : Program BoolGate (buffer n) (cursor n)) (s : (cursor n).Pos → Bool) :
+    remaining ((next p).run @BoolGate.eval id s) =
+      (remaining s).bind fun x => remaining (p.run @BoolGate.eval id x) := by
+  rw [next, Program.run_branch, Program.run_ret, Program.inputs_id, Program.run_seq,
+    Program.run_ret, Program.inputs_right, Program.inputs_id]
+  unfold remaining
+  split <;> simp_all [Function.comp_def]
+
+def loopStep (p : Program BoolGate (buffer n) (cursor n)) :
+    Program BoolGate ((cursor n).sum Bit) ((cursor n).sum Bit) :=
+  .branch (.inr 0)
+    (.let (next p) (.left _ (.id _)) (.ret (.append (.right _ (.id _)) (.left _ (.right _ (.id _))))))
+    (.ret (.id _))
+
+theorem loopStep_eq (p : Program BoolGate (buffer n) (cursor n)) (s : (cursor n).Pos → Bool) (b : Bool) :
+    (loopStep p).run @BoolGate.eval id (Sum.elim s (fun _ => b)) ∘ Sum.inl =
+      if b then (next p).run @BoolGate.eval id s else s := by
+  rw [loopStep, Program.run_branch, Program.run_let, Program.inputs_left, Program.inputs_id,
+    Program.run_ret, Program.inputs_pair, Program.inputs_right, Program.inputs_id,
+    Program.run_ret, Program.inputs_id]
+  cases b <;> rfl
+
+def Holds (s : (cursor n).Pos → Bool) (r : Option Message) : Prop :=
+  remaining s = r.map (delivered n) ∧ ∀ m, r = some m → m.length ≤ n
+
+def Advances (p : Program BoolGate (buffer n) (cursor n)) (r : Message → Option Message) : Prop :=
+  ∀ m : Message, m.length ≤ n → Holds (p.run @BoolGate.eval id (delivered n m)) (r m)
+
+theorem advances_block (n w : Nat) : Advances (block n w) (skipBlock w) := by
+  intro m fit
+  refine ⟨block_eq w m fit, ?_⟩
+  intro u hu
+  simp only [skipBlock, read_eq] at hu
+  split at hu <;> simp only [Option.bind_some, Option.bind_none] at hu
+  · split at hu
+    · cases hu
+      simp
+      omega
+    · contradiction
+  · contradiction
+
+variable {p : Program BoolGate (buffer n) (cursor n)} {r : Message → Option Message}
+
+theorem Advances.next (hp : Advances p r) {s : (cursor n).Pos → Bool} {a : Option Message}
+    (hs : Holds s a) :
+    Holds ((Frame.next p).run @BoolGate.eval id s) (a.bind r) := by
+  unfold Holds
+  rw [next_eq, hs.1]
+  cases a with
+  | none => simp
+  | some m => exact hp m (hs.2 m rfl)
+
+def times (r : Message → Option Message) : Nat → Option Message → Option Message
+  | 0, a => a
+  | c+1, a => times r c (a.bind r)
+
+theorem scan_eq (hp : Advances p r) (k c : Nat) (bound : c ≤ k)
+    {s : (cursor n).Pos → Bool} {a : Option Message} (hs : Holds s a) :
+    Holds ((Program.scan k (loopStep p)).run @BoolGate.eval id
+      (Sum.elim s fun (i,_) => decide (i.val < c)) ∘ Sum.inl) (times r c a) := by
+  induction k generalizing c s a with
+  | zero =>
+    have : c = 0 := by omega
+    subst c
+    exact hs
+  | succ k ih =>
+    let state := (loopStep p).run @BoolGate.eval id
+      (Sum.elim s fun _ => decide (0 < c)) ∘ Sum.inl
+    change Holds ((Program.scan k (loopStep p)).run @BoolGate.eval id
+      (Sum.elim state fun (i,_) => decide (i.val+1 < c)) ∘ Sum.inl) _
+    unfold state
+    rw [loopStep_eq]
+    cases c with
+    | zero =>
+      simp only [Nat.not_lt_zero, decide_false, Bool.false_eq_true, ↓reduceIte]
+      exact ih 0 (Nat.zero_le _) hs
+    | succ c =>
+      simp only [Nat.zero_lt_succ, Nat.succ_lt_succ_iff, decide_true, ↓reduceIte, times]
+      exact ih c (by omega) (hp.next hs)
+
+/-- Ignore the binary digits after locating the delimiter. The scan
+uses the original unary mask as its enable bits. -/
+def strip (O : Shape) : (k : Nat) → Wiring (result O k) O
+  | 0 => .id _
+  | k+1 => .right _ (strip O k)
+
+theorem strip_eq (O : Shape) (k : Nat) (x : (result O k).Pos → Bool) :
+    Program.feed (strip O k) x = (unpack O k x).2 := by
+  induction k with
+  | zero => exact Program.inputs_id x
+  | succ k ih =>
+    erw [strip, Program.inputs_right, ih]
+    rfl
+
+def beginList (n : Nat) : Program BoolGate (search n) (cursor n) :=
+  locate (delimiter (.ret (.id _))) (n.log2+1) ≫ .ret (strip _ _)
+
+theorem beginList_eq (m : Message) (fit : m.length ≤ n) :
+    Holds ((beginList n).run @BoolGate.eval id (start n (ones m) m)) ((read m).map Prod.snd) := by
+  have size := Nat.le_trans (ones_le m) fit
+  rw [beginList, Program.run_seq, Program.run_ret, strip_eq,
+    locate_eq _ _ _ _ size fit (Nat.lt_of_le_of_lt size Nat.lt_log2_self)]
+  simp only [delimiter_eq _ _ (by simp; omega : (m.drop (ones m)).length ≤ n),
+    Program.run_ret, Program.inputs_id]
+  unfold Holds remaining delivered
+  simp only [read_eq, List.length_drop, List.drop_drop, Sum.elim_inl, decide_eq_true_eq]
+  split <;> split <;> try omega
+  · simp
+  · simp [Function.comp_def]
+    omega
+
+def loop (p : Program BoolGate (buffer n) (cursor n)) :
+    Program BoolGate (buffer n) (cursor n) :=
+  .let (prepare n ≫ header n) (.id _) <| .ret (join n) ≫
+    .let (beginList n) (.id _) (.ret (.append (.right _ (.id _))
+      (.ofFn (O := .prod (axis n) Bit) fun i => .inl (.inl (flag i.1)))) ≫ Program.scan n (loopStep p) ≫
+      .ret (.left _ (.id _)))
+
+def skipList (r : Message → Option Message) (m : Message) : Option Message :=
+  times r (ones m) ((read m).map Prod.snd)
+
+theorem Advances.loop (hp : Advances p r) : Advances (Frame.loop p) (skipList r) := by
+  intro m fit
+  rw [Frame.loop, delivered, Program.run_let, Program.inputs_id, Program.run_seq (prepare n) (header n),
+    prepare_eq, Program.run_seq, Program.run_ret, join_eq, Program.run_let, Program.inputs_id]
+  simp only [Program.run_seq, Program.run_ret, Program.inputs_id,
+    Program.inputs_pair, Program.inputs_right, Sum.elim_inr]
+  have mask : Program.feed (Wiring.ofFn (I := (search n).sum (cursor n))
+      (O := .prod (axis n) Bit) fun i => .inl (.inl (flag i.1)))
+      (Sum.elim (start n (ones m) m) ((beginList n).run @BoolGate.eval id (start n (ones m) m))) =
+      fun (i,_) => decide (i.val < ones m) := by
+    funext i
+    unfold Program.feed
+    erw [Function.comp_apply, Wiring.get_ofFn]
+    rfl
+  rw [mask]
+  erw [Program.run_seq, Program.run_ret, Program.inputs_left, Program.inputs_id]
+  exact scan_eq hp n (ones m) (Nat.le_trans (ones_le m) fit) (beginList_eq m fit)
+
+theorem Advances.read (hp : Advances p r) (m : Message) (fit : m.length ≤ n) :
+    (remaining (p.run @BoolGate.eval id (delivered n m))).map (contents n) = r m := by
+  obtain ⟨eq, bound⟩ := hp m fit
+  rw [eq]
+  cases h : r m with
+  | none => rfl
+  | some rest =>
+    simp only [Option.map_some, delivered, contents_input rest (bound rest h)]
+
+end Constructions.FlockTyped.Frame

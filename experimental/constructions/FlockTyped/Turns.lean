@@ -1,7 +1,7 @@
 module
 
 public import constructions.FlockTyped.Values
-public import constructions.FlockTyped.Frame
+public import constructions.FlockTyped.Nested
 public import constructions.Common.Chain
 
 /-! A conversation of the prover and the verifier as a chain of Common's (`Common.chain`): its moves, each the
@@ -316,6 +316,118 @@ def splitBits : Format Message where
   | some pair =>
     simp only [Option.bind_some]
     split <;> split <;> first | rfl | omega
+
+/-- The circuit checks structural boundaries. An element codec can still
+reject a payload that fits. Whenever decoding succeeds the tails agree. -/
+def Tracks (f : Format X) (r : Message → Option Message) : Prop :=
+  ∀ m x t, f.read m = some (x,t) → r m = some t
+
+theorem Width.tracks {f : Format X} {w : Nat} (h : Width f.read w) :
+    Tracks (list f) (Frame.skipBlock w) := by
+  intro m xs t ok
+  simp only [list] at ok
+  unfold Frame.skipBlock
+  cases hr : Frame.read m with
+  | none => simp [hr] at ok
+  | some pair =>
+    obtain ⟨c, body⟩ := pair
+    obtain ⟨d, hd⟩ := h.count c
+    simp only [hr, Option.bind_some, hd] at ok
+    simp only [Option.bind_some]
+    split at ok
+    · rename_i hw
+      rw [ite_eq_left hw]
+      obtain ⟨_, _, eq⟩ := Option.map_eq_some_iff.mp ok
+      exact congrArg some (congrArg Prod.snd eq)
+    · contradiction
+
+theorem Tracks.count {f : Format X} {r : Message → Option Message} (h : Tracks f r)
+    (c : Nat) (m : Message) (xs : List X) (t : Message) (ok : readCount f c m = some (xs,t)) :
+    Frame.times r c (some m) = some t := by
+  induction c generalizing m xs with
+  | zero => simp [readCount] at ok; rw [Frame.times, ok.2]
+  | succ c ih =>
+    rw [readCount] at ok
+    cases hr : f.read m with
+    | none => simp [hr] at ok
+    | some pair =>
+      obtain ⟨x, body⟩ := pair
+      rw [Frame.times, Option.bind_some, h _ _ _ hr]
+      simp only [hr, Option.bind_some] at ok
+      cases hb : readCount f c body with
+      | none => simp [hb] at ok
+      | some pair =>
+        obtain ⟨ys, u⟩ := pair
+        simp [hb] at ok
+        rw [ok.2] at hb
+        exact ih body ys hb
+
+theorem Tracks.list {f : Format X} {r : Message → Option Message} (h : Tracks f r) :
+    Tracks (Format.list f) (Frame.skipList r) := by
+  intro m xs t ok
+  simp only [Format.list, Frame.read_eq] at ok
+  unfold Frame.skipList
+  rw [Frame.read_eq]
+  split at ok
+  · rename_i fit
+    rw [ite_eq_left fit]
+    exact h.count _ _ xs _ ok
+  · contradiction
+
+/-- The outer scan determines the boundary of a sequence of blocks.
+The typed reader interprets the values and may reject invalid encodings. -/
+def blocks (f : Format X) (w : Nat) (_ : Tracks f (Frame.skipBlock w)) : Format (List X) where
+  write := (list f).write
+  read m := do
+    let n := m.length
+    let p := Frame.loop (Frame.block n w)
+    let rest ← Frame.remaining (p.run @Circuit.BoolGate.eval id (Frame.delivered n m))
+    let (xs, _) ← (list f).read m
+    pure (xs, Frame.contents n rest)
+
+theorem blocks_eq (f : Format X) (w : Nat) (h : Tracks f (Frame.skipBlock w)) :
+    blocks f w h = list f := by
+  unfold blocks
+  congr 1
+  funext m
+  have eq := (Frame.advances_block m.length w).loop.read m (Nat.le_refl _)
+  dsimp only
+  change _ = (list f).read m
+  cases ok : (list f).read m with
+  | none =>
+    cases Frame.remaining _ <;> rfl
+  | some pair =>
+    obtain ⟨xs,t⟩ := pair
+    rw [h.list _ _ _ ok] at eq
+    cases hr : Frame.remaining _ with
+    | none => simp [hr] at eq
+    | some rest =>
+      simp [hr] at eq
+      rw [← eq]
+      rfl
+
+def readBlocks (f : Format X) (w : Nat) (_ : Tracks f (Frame.skipBlock w)) := list f
+
+@[csimp] theorem native_blocks : @blocks = @readBlocks := by
+  funext X f w h
+  exact blocks_eq f w h
+
+def rows := blocks words 128 (by
+  rw [words_eq]
+  exact Width.tracks (f := word) ((width_fixed Codec.bit 1).vector 128))
+
+def salts := blocks bits 1 (by
+  rw [bits_eq]
+  exact Width.tracks (f := bit) (width_fixed Codec.bit 1))
+
+def paths (c : Codec X) (w : Nat) := blocks (fixedList c w) w (by
+  rw [fixedList, fields_eq]
+  exact Width.tracks (f := fixed c w) (width_fixed c w))
+
+theorem rows_eq : rows = list words := by rw [rows, blocks_eq]
+theorem salts_eq : salts = list bits := by rw [salts, blocks_eq]
+theorem paths_eq (c : Codec X) (w : Nat) : paths c w = list (fixedList c w) := by
+  rw [paths, blocks_eq]
 
 end Format
 

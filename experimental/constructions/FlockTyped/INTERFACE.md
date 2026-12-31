@@ -219,8 +219,8 @@ and interpreting the field values still happen in Lean.
 
 Both modes use this circuit for rows of 128-bit words, salts, Merkle
 paths, caps and the final field list. The masked inner argument also
-uses it for Y and its paths and salts. The outer list of rows still
-uses the generic reader because each row has its own length.
+uses it for Y and its paths and salts. Rows, salts and paths can each have
+different lengths within a single message.
 
 The condition `Format.Width r w` means that a reader rejects short input
 and otherwise decodes only the first w bits, leaving the suffix alone.
@@ -231,8 +231,19 @@ at a time, even for zero-width items and rejected encodings.
 
 Native code uses the equivalent tail-recursive traversal to avoid copying
 the payload. Salts use a single split after the header by
-`Format.splitBits_eq`. Conversion to typed values, the outer loops and
-composition of separate messages still happen in Lean.
+`Format.splitBits_eq`. For a list of rows, salts or paths,
+[the outer scan](Nested.lean) uses one enable bit per leading one in
+the header. Each enabled step passes the remaining buffer to the next
+child reader. A missing delimiter or incomplete child prevents all
+later child calls. Disabled steps preserve the buffer and failure bit.
+
+`Frame.Advances.loop` proves the boundary rule for any child reader that
+returns the correct suffix or reports failure. `Format.blocks_eq` proves
+agreement with the typed list reader. Boundary checks alone cannot rule
+out an invalid value inside a complete block. Lean still interprets the
+values and can reject them. It also handles the outer list of query
+levels and composition of separate messages. Native code uses one typed
+traversal by `Format.native_blocks`, avoiding a second boundary pass.
 
 [Security at this interface](../../../security/Proofs/Constructions/FlockTyped/Live.lean)
 uses the same statement relation, challenges and messages as the mathematical

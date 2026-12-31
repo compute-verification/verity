@@ -22,8 +22,8 @@ section formats
 variable {E Digest : Type}
 
 /-- A level's answers to its queries: the rows, the salts and the paths, each a list of lists. -/
-def Format.queried (path : Format (List Digest)) : Format (Queried Digest) :=
-  ((Format.list Format.words).pair ((Format.list Format.bits).pair (Format.list path))).map
+def Format.queried (paths : Format (List (List Digest))) : Format (Queried Digest) :=
+  (Format.rows.pair (Format.salts.pair paths)).map
     (fun p => ⟨p.1, p.2.1, p.2.2⟩) fun q => (q.rows, q.salts, q.paths)
 
 end formats
@@ -114,7 +114,7 @@ def twicePhase {E Digest R C O : Type} (coin : Codec E) (bits : Nat) (digest : C
 def sessionPhase {E Digest : Type} (coin : Codec E) (bits : Nat) (digest : Codec Digest) (digestBits : Nat)
     (S : Constraints) : Phase (SessionResponse Digest E E S) (SessionCoins E S) :=
   .via (twicePhase coin bits digest digestBits S (repetitionPhase coin bits digest digestBits S)
-      (.list (.queried (.fixedList digest digestBits))))
+      (.list (.queried (.paths digest digestBits))))
     (fun (root, _, first, second, o₁, o₂) => ⟨root, first, second, (o₁, o₂)⟩)
     (fun r => (r.root, (), r.first, r.second, r.openings.1, r.openings.2))
     (fun (_, points, first, second, _) => ⟨points, first, second⟩) (fun c => ((), c.points, c.first, c.second, (), ()))

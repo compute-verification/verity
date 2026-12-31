@@ -24,10 +24,10 @@ theorem Reads.all {r : Draws X} {m : Message} {x : X} (a : Reads r m x) : r.all 
 /-- A level's answers read back. -/
 theorem reads_queried {Digest : Type} (digest : Codec Digest) (digestBits : Nat)
     (rd : ∀ d, Reads (Draws.next (Format.fixed digest digestBits)) ((Format.fixed digest digestBits).write d) d)
-    (q : Queried Digest) : Reads (Draws.next (Format.queried (.fixedList digest digestBits)))
-      ((Format.queried (.fixedList digest digestBits)).write q) q := by
+    (q : Queried Digest) : Reads (Draws.next (Format.queried (.paths digest digestBits)))
+      ((Format.queried (.paths digest digestBits)).write q) q := by
   unfold Format.queried
-  rw [Format.words_eq]
+  rw [Format.rows_eq, Format.words_eq, Format.salts_eq, Format.paths_eq]
   exact reads_map (f := (Format.list (Format.list Format.word)).pair
       ((Format.list Format.bits).pair (Format.list (.fixedList digest digestBits))))
     (fun p => (⟨p.1, p.2.1, p.2.2⟩ : Queried Digest)) (fun q => (q.rows, q.salts, q.paths)) rfl
