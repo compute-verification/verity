@@ -50,13 +50,26 @@ local notation "state" => hiddenBefore packing ω low padding S rep r k o
 def HiddenDoomed (l : ℕ) : Prop :=
   Doomed packing ω S rad (word l) l (state l).claim.1 (W l)
 
-/-- The fold condition holds and all nearby tables still miss after the lanes. -/
+/-- A table on the blinded claim whose encoding agrees with the
+folded first word except at the allowed number of positions. -/
+def HandoverMatches : Prop :=
+  let lv := hiddenLevel0 S.m
+  let rs := (foldCoinsAt k.opening 0).rounds
+  ∃ g, r.handOver.blinded = (((W 0).rounds true rs).1.withTable g).inner ∧
+    hits (List.range (2 ^ lv.d)) (fun j =>
+      (word 0 j).length ≠ 2 ^ lv.lanes + extraLanes ∨
+      hiddenFold packing ω padding lv rep k.pair r.handOver.padding rs (word 0) j ≠ encodeAt ω lv g j) ≤ rad 0
+
+/-- At the hand-over the claim is blinded. Later levels use ordinary
+folding and exclude every nearby table on the lane claim. -/
 def HiddenLanesDoomed (l : ℕ) : Prop :=
-  let rs := laneCoins S k.opening l
-  let ms := laneMessages S ⟨r.value, r.first, r.folds, r.last, r.word⟩ l
-  Folds packing ω S rad (word l) l (W l) rs ∧
-    ∀ g, Near packing ω (levelOf S.m l) (rad l) (word l) g →
-      (lanes (state l).claim ms rs).1 ≠ (foldedAt (W l) rs g).inner
+  if l = 0 then ¬ HandoverMatches packing ω low padding S rep rad word b r k
+  else
+    let rs := laneCoins S k.opening l
+    let ms := laneMessages S ⟨r.value, r.first, r.folds, r.last, r.word⟩ l
+    Folds packing ω S rad (word l) l (W l) rs ∧
+      ∀ g, Near packing ω (levelOf S.m l) (rad l) (word l) g →
+        (lanes (state l).claim ms rs).1 ≠ (foldedAt (W l) rs g).inner
 
 /-- The event charged to the samples and queries is exactly the loss
 of the invariant at the next masked verifier state. -/

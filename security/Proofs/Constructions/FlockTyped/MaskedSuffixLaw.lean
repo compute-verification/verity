@@ -56,7 +56,11 @@ theorem maskedFlock_suffix (rad : ℕ → ℕ) (pool : ℕ → List (Entry Diges
   have terminal := maskedFlock_terminal D commit constraints lagrange skip pinned packing ω padding node leaf
     tauLeaf saltBits point low s m c second ok rad pool rows good
   have len : sch.length - 1 = R := by simp [sch, R, lastIndex, hiddenSchedule_length, length_schedule]
-  simp only [HiddenLanesDoomed, laneCoins, laneMessages, lt_self_iff_false, ↓reduceIte] at last
+  have nonzero : lastIndex S.m ≠ 0 := by
+    have := levelsAt_ge S.m
+    simp only [lastIndex, length_schedule]
+    omega
+  simp only [HiddenLanesDoomed, nonzero, laneCoins, laneMessages, lt_self_iff_false, ↓reduceIte] at last
   rw [len] at terminal
   obtain ⟨g, near, eq⟩ := terminal last.1
   exact last.2 g near eq

@@ -66,6 +66,7 @@ theorem hidden_lane_pool {ι F Digest : Type} [Field F] [CharP F 2] [Extension F
     refine ⟨pre, x, rfl, (hidden_lane_length ω packing.pack low padding node leaf saltBits rep cap b
       (r x) (c x) (o x) (bit x) l pos hl).symm.le, ?_⟩
     by_contra h
+    rw [HiddenLanesDoomed, ite_eq_right pos.ne'] at lost
     exact lost ⟨Classical.byContradiction fun nf => h (.inl nf), fun g near eq => h (.inr ⟨g, near, eq⟩)⟩
   · intro x y
     obtain ⟨point, batch, pair, prior⟩ := same x y

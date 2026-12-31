@@ -608,18 +608,34 @@ come from the same strategy. An empty family costs zero. This transfers
 [both conditional counts](../../../security/Proofs/Constructions/FlockTyped/MaskedLevelBound.lean)
 to live sessions without requiring the prover to finish on every draw.
 
+At the [hand-over](../../../security/Proofs/Constructions/FlockTyped/OpeningHandover.lean),
+the verifier reads the full first rows for blinding and their prefixes
+for the ordinary fold. A table explains the blinded claim if its weighted
+sum equals that claim and its encoding agrees with the blinded fold
+outside at most the allowed number of positions. Wrong row lengths count
+as disagreements. This is `HandoverMatches`.
+
+Suppose no such table exists. After fixing the first cap, the
+[reply order](../../../security/Proofs/Constructions/FlockTyped/OpeningHandoverOrder.lean)
+gives one pair of sample answer functions across all continuations.
+[The first block bound](../../../security/Proofs/Constructions/FlockTyped/OpeningHandoverBound.lean)
+counts the draws on which a nearby table can nevertheless explain the
+claim entering level one. [On live sessions](../../../security/Proofs/Constructions/FlockTyped/MaskedHandover.lean)
+only the root pool and the pool for the first cap must agree for this step.
+
 [The combined bound](../../../security/Proofs/Constructions/FlockTyped/MaskedSuffixCount.lean)
-counts passing runs with agreeing rows and no nearby table explaining
-the claim entering level one. For each fixed seed of root reruns, add
-the lane terms at levels 1 through R, the sample and query terms at
-1 through R − 1, and the final query term. Here R is the last level.
+counts passing runs with agreeing rows and no table explaining the
+blinded claim. For each fixed seed of root reruns, add the first block
+term, the lane terms at levels 1 through R, the sample and query terms
+at 1 through R − 1, and the final query term. Here R is the last level.
 Charge that sum twice for the two repetitions. The events may overlap.
 
-This uses the list size and folding bounds, distinct field elements,
-uniform low bits and pools fixed by the appropriate prefixes. Missing
-or conflicting rows are separate events. The theorem starts at level
-one. Relating a nearby table there to the original witness still needs
-the masked first level and the earlier parts of the protocol.
+The theorem assumes the list size and folding bounds, a nonempty list
+of distinct field elements, uniform low bits and pools fixed by the
+appropriate prefixes. Missing or conflicting rows are separate events.
+A table explaining the blinded claim need not itself be a witness.
+The remaining step is to connect that table to a candidate for the
+original statement through the padding and blinding argument.
 
 ### The final equation
 
@@ -696,7 +712,7 @@ the basis, root and pools remain fixed. Later authentication paths can vary.
 if row recovery and the fold condition hold, either the final query
 error occurs or a nearby table explains the last lane claim. This step
 uses the clear equations after the hand-over, so it requires no pad
-extraction. Earlier levels and the hand-over still need their own bounds.
+extraction. The preceding counts cover the earlier levels back to the blinded claim.
 
 [Both repetitions](../../../security/Proofs/Constructions/FlockTyped/MaskedTerminalTrials.lean)
 use the same root pool built from the extractor's independent reruns.

@@ -290,6 +290,10 @@ public import Proofs.Constructions.FlockTyped.OpeningBlocks
 public import Proofs.Constructions.FlockTyped.MaskedBlocks
 public import Proofs.Constructions.FlockTyped.MaskedLevelCount
 public import Proofs.Constructions.FlockTyped.MaskedLevelBound
+public import Proofs.Constructions.FlockTyped.OpeningHandover
+public import Proofs.Constructions.FlockTyped.OpeningHandoverOrder
+public import Proofs.Constructions.FlockTyped.OpeningHandoverBound
+public import Proofs.Constructions.FlockTyped.MaskedHandover
 public import Proofs.Constructions.FlockTyped.MaskedSuffixCount
 public import Proofs.Constructions.FlockTyped.MaskedTerminalTrials
 public import Proofs.Constructions.FlockTyped.OpeningHiddenDecode
@@ -520,7 +524,11 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `MaskedBlocks` lifts any opening block to either repetition (`masked_session_blocks`).
 * `MaskedLevelCount` restricts the conditional count to parsed live responses (`masked_level_count`).
 * `MaskedLevelBound` counts individual level errors in the full session (`masked_lane_bound`, `masked_suffix_bound`).
-* `MaskedSuffixCount` sums all levels after the hand-over across both repetitions and root reruns (`masked_suffix_trials`).
+* `OpeningHandover` reads the first query block and its exact verifier state (`hiddenBefore_one`).
+* `OpeningHandoverOrder` fixes both answer functions across continuations of the first cap (`handover_order`).
+* `OpeningHandoverBound` counts transitions from an unexplained blinded claim to an explained claim (`handover_bound`).
+* `MaskedHandover` applies the count to the parsed session (`masked_handover_bound`).
+* `MaskedSuffixCount` counts from the blinded claim through the final query across both repetitions and root reruns (`masked_handover_trials`).
 * `OpeningAgreement`: disagreement is exactly a missing or conflicting verified row (`verified_rows_iff`).
 * `Counts/Strata`, `Counts/Fibers`, `OpeningQueryBlock`, `OpeningQueryWeight`, `OpeningQueries`: the queries' count at a
   level, at fixed coins before them (`queries_block`, `hits_far`, `next_claim`, `queries_prefix`, `hits_strata_miss`,

@@ -80,7 +80,7 @@ theorem hidden_suffix_pool {ι F Digest : Type} [Field F] [CharP F 2] [Extension
     obtain ⟨eq, hw, hs⟩ := fixed x
     refine ⟨x, sa, qt, ?_⟩
     rw [← eq, ← next x, ← hw, ← hs]
-    simp only [HiddenLanesDoomed, laneCoins, laneMessages, hl, ↓reduceIte] at bad
+    simp only [HiddenLanesDoomed, pos.ne', laneCoins, laneMessages, hl, ↓reduceIte] at bad
     rw [hidden_next_iff packing ω low padding S rep rad (word x) b _ _ _ (shape x) (fit x) l pos hl] at good
     exact ⟨bad.1, bad.2, good⟩
   · intro x

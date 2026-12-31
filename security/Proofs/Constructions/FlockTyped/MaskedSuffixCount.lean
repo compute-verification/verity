@@ -2,11 +2,12 @@ module
 
 public import Proofs.Constructions.FlockTyped.OpeningCoinBlocks
 public import Proofs.Constructions.FlockTyped.MaskedLevelBound
+public import Proofs.Constructions.FlockTyped.MaskedHandover
 public import Proofs.Constructions.FlockTyped.MaskedSuffixLaw
 public import Proofs.Constructions.FlockTyped.MaskedTerminalTrials
 import security.Proofs.Transfer.Finite
 
-/-! From the first ordinary level to the last query, on the live verifier. -/
+/-! From the blinded claim to the last query, on the live verifier. -/
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped
@@ -42,9 +43,9 @@ private theorem positive_range (l r : ℕ) : l ∈ (List.range r).tail ↔ 0 < l
     · rintro ⟨pos, lt⟩
       exact ⟨l - 1, by omega, by omega⟩
 
-private theorem suffixDraws_pos (elements : List F) (many : 0 < elements.length) (S : Constraints) (l : ℕ) :
-    0 < (suffixDraws elements S l).length := by
-  rw [suffixDraws, Transfer.pairs_length, sampleDraws,
+private theorem sample_query_pos (elements : List F) (many : 0 < elements.length) (n k : ℕ) :
+    0 < (Transfer.pairs (sampleDraws elements n) (draws elements k)).length := by
+  rw [Transfer.pairs_length, sampleDraws,
     length_flatMap_const _ _ _ fun _ => length_flatMap_const _ _ _ fun _ =>
       length_flatMap_const _ _ _ fun _ => List.length_map _]
   simp only [length_draws]
@@ -122,7 +123,8 @@ theorem masked_suffix_count (second : Bool) (root : List (Entry Digest)) :
       l pl (Nat.le_of_lt_succ lt) (nodup_wides elements nodup) loss fold
   · intro l hl
     obtain ⟨pl, lt⟩ := (positive_range _ _).mp hl
-    exact (Nat.le_div_iff_mul_le (suffixDraws_pos elements many S l)).mpr
+    exact (Nat.le_div_iff_mul_le (sample_query_pos elements many ((levelOf S.m l).cols + 1)
+      (slotCount S l + alphaCount S l + 1))).mpr
       (masked_suffix_bound coin bits digest width lagrange skip pinned packing ω padding node leaf
         saltBits low rad L D commit constraints s σ d shape elements second root later fixed large small lists
         l pl lt nodup (uniform l pl lt.le))
@@ -132,10 +134,18 @@ theorem masked_suffix_count (second : Bool) (root : List (Entry Digest)) :
         second root later fixed)
 
 
-include shape many nodup fixed large small lists fold uniform in
+/-- The first block uses the masked query count. Subsequent levels
+use the ordinary schedule. -/
+def maskedHandoverCost (S : Constraints) (elements : List F) (rad L loss : ℕ → ℕ) (N : ℕ) :=
+  N * handoverBound elements S.m (rad 0) (L 1) / (handoverDraws elements S.m).length +
+    maskedSuffixCost S elements rad L loss N
+
+include shape many nodup fixed large small lists fold in
 /-- Both repetitions and the same seed of root reruns as the row
 recovery theorem. The two repetitions may fail on correlated events. -/
-theorem masked_suffix_trials (n : ℕ) :
+theorem masked_handover_trials
+    (flat : ∀ l ≤ lastIndex (constraints s).m, ∀ t ≤ (levelOf (constraints s).m l).d, ∀ v < 2 ^ t,
+      hits elements (fun x => low x % 2 ^ t = v) * 2 ^ t = elements.length) (n : ℕ) :
     let S := constraints s
     let cs := everyMaskedSession elements S
     let run := maskedRunResponse coin bits digest width D commit constraints s σ
@@ -146,18 +156,41 @@ theorem masked_suffix_trials (n : ℕ) :
       maskedFlock D commit constraints lagrange skip pinned packing ω padding node leaf tauLeaf saltBits
         point low s m t.1 = true ∧
       SessionLevelError lagrange skip pinned packing ω padding node leaf saltBits low rad
-        (fun P _ => P 1) second t.1 m (maskedPools (root t.2) later t.1 second)) * cs.length ≤
-      trials.length * (2 * maskedSuffixCost S elements rad L loss cs.length) := by
+        (fun _ A => A 0) second t.1 m (maskedPools (root t.2) later t.1 second)) * cs.length ≤
+      trials.length * (2 * maskedHandoverCost S elements rad L loss cs.length) := by
   intro S cs run root trials
   refine hits_both_seeds cs (seqs cs n) (fun second seed c => ∃ m, run c = some m ∧
     maskedFlock D commit constraints lagrange skip pinned packing ω padding node leaf tauLeaf saltBits
       point low s m c = true ∧
     SessionLevelError lagrange skip pinned packing ω padding node leaf saltBits low rad
-      (fun P _ => P 1) second c m (maskedPools (root seed) later c second)) _ _ ?_
+      (fun _ A => A 0) second c m (maskedPools (root seed) later c second)) _ _ ?_
   intro second seed
   rw [Nat.mul_comm (hits _ _)]
-  exact Nat.mul_le_mul_left _ (masked_suffix_count coin bits digest width lagrange skip pinned packing
+  apply Nat.mul_le_mul_left
+  let error := fun test c => ∃ m, run c = some m ∧
+    SessionLevelError lagrange skip pinned packing ω padding node leaf saltBits low rad test second
+      c m (maskedPools (root seed) later c second)
+  have first : ∀ t ≤ (hiddenLevel0 S.m).d, ∀ v < 2 ^ t,
+      hits elements (fun x => low x % 2 ^ t = v) * 2 ^ t = elements.length := by
+    have eq : (hiddenLevel0 S.m).d = (levelOf S.m 0).d := by
+      have := levelsAt_ge S.m
+      rw [hiddenLevel0, hiddenSchedule_zero, levelOf, schedule_getD _ _ (by omega)]
+      rfl
+    rw [eq]
+    exact flat 0 (Nat.zero_le _)
+  have next := masked_suffix_count coin bits digest width lagrange skip pinned packing
     ω padding node leaf tauLeaf saltBits point low rad L loss D commit constraints s σ d shape
-    elements many nodup later fixed large small lists fold uniform second (root seed))
+    elements many nodup later fixed large small lists fold (fun l _ => flat l) second (root seed)
+  have initial := masked_handover_bound coin bits digest width lagrange skip pinned packing
+    ω padding node leaf saltBits low rad L D commit constraints s σ d shape elements second (root seed)
+    later fixed large small lists nodup first
+  have positive : 0 < (handoverDraws elements S.m).length := sample_query_pos elements many _ _
+  refine (hits.split cs (b := error (fun P A => A 0 ∧ ¬ P 1)) ?_).trans
+    (Nat.add_le_add ((Nat.le_div_iff_mul_le positive).mpr initial) next)
+  rintro c ⟨m, parsed, ok, bad⟩
+  by_cases h : SessionLevelError lagrange skip pinned packing ω padding node leaf saltBits low rad
+      (fun P _ => P 1) second c m (maskedPools (root seed) later c second)
+  · exact .inr ⟨m, parsed, ok, h⟩
+  · exact .inl ⟨m, parsed, bad.1, bad.2.1, bad.2.2, fun pre => h ⟨bad.1, bad.2.1, pre⟩⟩
 
 end Constructions.FlockTyped

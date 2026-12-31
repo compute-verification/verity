@@ -62,32 +62,29 @@ theorem opening_lane_blocks (pos : 0 < l) (hl : l ≤ lastIndex S.m) :
 
 /-- After fixing the current cap, vary exactly its two samples and its
 queries. The lists have the multiplicities used by the algebraic count. -/
-theorem opening_suffix_blocks (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35)
-    (pos : 0 < l) (hl : l < lastIndex S.m) :
-    InBlocks (everyOpening elements (hiddenSchedule S.m) S) (suffixDraws elements S l) fun f =>
-      (∀ t, (foldCoinsAt (f t) l).samples = t.1 ∧
-        (foldCoinsAt (f t) l).query = toQueryCoins (slotCount S l) (alphaCount S l) t.2) ∧
+theorem opening_sample_blocks (sch : List Level) (lt : l < sch.length - 1)
+    (n Q K : ℕ) (dim : n = (sch.getD (l + 1) noLevel).cols + 4)
+    (queries : Q = (sch.getD l noLevel).queries)
+    (alphas : K = Nat.log2 ((sch.getD l noLevel).queries - 1) + 1) :
+    InBlocks (everyOpening elements sch S)
+      (Transfer.pairs (sampleDraws elements n) (draws elements (Q + K + 1))) fun f =>
+      (∀ t, (foldCoinsAt (f t) l).samples = t.1 ∧ (foldCoinsAt (f t) l).query = toQueryCoins Q K t.2) ∧
       ∀ t u, openingPrefix l (f t) = openingPrefix l (f u) := by
-  have valid : l < levelsAt S.m - 1 := by simpa only [lastIndex, length_schedule] using hl
-  have lt : l < (hiddenSchedule S.m).length - 1 := by rw [hiddenSchedule_length]; exact valid
   rw [opening_at_cap elements _ S l lt]
   refine InBlocks.flatMap fun x hx => ?_
-  let sch := hiddenSchedule S.m
   let rest := (vectors (((List.range (sch.length - 1)).drop (l + 1)).map (foldChoices elements sch))).flatMap
     fun fs => (seqs (wides elements) 4).flatMap fun rs =>
       (everyQuery elements (sch.getD (sch.length - 1) noLevel)).map fun last => (fs, rs, last)
-  let fill := fun (t : List (List F × F) × (Fin (slotCount S l + alphaCount S l + 1) → F))
+  let fill := fun (t : List (List F × F) × (Fin (Q + K + 1) → F))
     (y : List (FoldCoins F) × List (Wide F) × QueryCoins F) =>
-      joinAtCap x (t.1, toQueryCoins (slotCount S l) (alphaCount S l) t.2, y)
+      joinAtCap x (t.1, toQueryCoins Q K t.2, y)
   have split : (afterCap elements sch l).map (joinAtCap x) =
-      (suffixDraws elements S l).flatMap fun t => rest.map (fill t) := by
-    unfold afterCap sch
+      (Transfer.pairs (sampleDraws elements n) (draws elements (Q + K + 1))).flatMap fun t => rest.map (fill t) := by
+    unfold afterCap
     dsimp only
-    rw [two_samples, hidden_level_eq S.m (l + 1) (by omega) (by omega),
-      ← (next_columns S.m l h1 h2 hl).1, hidden_level_eq S.m l pos (by omega),
-      everyQuery_draws elements _ (slotCount S l) (alphaCount S l) (Deployed.slots_length _) rfl]
-    simp only [suffixDraws, Transfer.pairs, List.flatMap_assoc, List.flatMap_map, List.map_flatMap,
-      List.map_map, Function.comp_def, rest, sch, fill]
+    rw [two_samples, ← dim, everyQuery_draws elements _ Q K queries alphas]
+    simp only [Transfer.pairs, List.flatMap_assoc, List.flatMap_map, List.map_flatMap,
+      List.map_map, Function.comp_def, rest, fill]
   rw [split]
   refine InBlocks.swap (g := fill) fun y _ => ⟨?_, ?_⟩
   · intro t
@@ -98,5 +95,20 @@ theorem opening_suffix_blocks (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35)
       len, lt_self_iff_false, ↓reduceIte, Nat.sub_self, List.getElem?_cons_zero, Option.getD_some, and_self]
   · intro t u
     simp only [fill, joined_cap_prefix elements _ S l x hx]
+
+theorem opening_suffix_blocks (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35)
+    (pos : 0 < l) (hl : l < lastIndex S.m) :
+    InBlocks (everyOpening elements (hiddenSchedule S.m) S) (suffixDraws elements S l) fun f =>
+      (∀ t, (foldCoinsAt (f t) l).samples = t.1 ∧
+        (foldCoinsAt (f t) l).query = toQueryCoins (slotCount S l) (alphaCount S l) t.2) ∧
+      ∀ t u, openingPrefix l (f t) = openingPrefix l (f u) := by
+  have valid : l < levelsAt S.m - 1 := by simpa only [lastIndex, length_schedule] using hl
+  have lt : l < (hiddenSchedule S.m).length - 1 := by rw [hiddenSchedule_length]; exact valid
+  refine opening_sample_blocks elements S l _ lt _ _ _ ?_ ?_ ?_
+  · rw [hidden_level_eq S.m (l + 1) (by omega) (by omega)]
+    exact (next_columns S.m l h1 h2 hl).1
+  · rw [hidden_level_eq S.m l pos (by omega)]
+    exact Deployed.slots_length _
+  · rw [hidden_level_eq S.m l pos (by omega)]
 
 end Constructions.FlockTyped
