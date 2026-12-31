@@ -105,6 +105,15 @@ theorem Advances.next (hp : Advances p r) {s : (cursor n).Pos → Bool} {a : Opt
   | none => simp
   | some m => exact hp m (hs.2 m rfl)
 
+/-- Chaining readers passes the first suffix to the second reader.
+On failure the second reader is skipped. -/
+theorem Advances.seq {q : Program BoolGate (buffer n) (cursor n)} {t : Message → Option Message}
+    (hp : Advances p r) (hq : Advances q t) :
+    Advances (p ≫ Frame.next q) (fun m => (r m).bind t) := by
+  intro m fit
+  rw [Program.run_seq]
+  exact hq.next (hp m fit)
+
 def times (r : Message → Option Message) : Nat → Option Message → Option Message
   | 0, a => a
   | c+1, a => times r c (a.bind r)

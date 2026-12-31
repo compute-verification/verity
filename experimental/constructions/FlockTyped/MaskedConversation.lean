@@ -26,8 +26,9 @@ section phases
 variable {E Digest : Type} (coin : Codec E) (bits : Nat) (digest : Codec Digest) (digestBits : Nat)
 
 /-- What a repetition owes until after the session's last coin. -/
-def Format.maskedOpenings (n : Format E) (paths : Format (List (List Digest))) : Format (MaskedOpenings Digest E) :=
-  ((Format.list (Format.queried paths)).pair (n.pair (Format.bits.pair ((Format.list (n.pair n)).pair
+def Format.maskedOpenings (n : Format E) (table : Format (List (Queried Digest)))
+    (paths : Format (List (List Digest))) : Format (MaskedOpenings Digest E) :=
+  (table.pair (n.pair (Format.bits.pair ((Format.list (n.pair n)).pair
     (Format.salts.pair paths))))).map
     (fun p => ⟨p.1, ⟨p.2.1, p.2.2.1, p.2.2.2.1, p.2.2.2.2.1, p.2.2.2.2.2⟩⟩)
     fun o => (o.table, o.inner.τ, o.inner.salt, o.inner.columns, o.inner.salts, o.inner.paths)
@@ -100,7 +101,7 @@ def maskedRepetitionPhase (S : Constraints) : Phase (MaskedResponse Digest E S) 
 /-- **The masked session**: the cap, the link points, both repetitions, then what both owe. -/
 def maskedSessionPhase (S : Constraints) : Phase (MaskedSessionResponse Digest E S) (MaskedSessionCoins E S) :=
   .via (twicePhase coin bits digest digestBits S (maskedRepetitionPhase coin bits digest digestBits S)
-      (.maskedOpenings (.number coin bits) (.paths digest digestBits)))
+      (.maskedOpenings (.number coin bits) (.queries digest digestBits) (.paths digest digestBits)))
     (fun (root, _, first, second, o₁, o₂) => ⟨root, first, second, (o₁, o₂)⟩)
     (fun r => (r.root, (), r.first, r.second, r.openings.1, r.openings.2))
     (fun (_, points, first, second, _) => ⟨points, first, second⟩) (fun c => ((), c.points, c.first, c.second, (), ()))

@@ -237,13 +237,20 @@ the header. Each enabled step passes the remaining buffer to the next
 child reader. A missing delimiter or incomplete child prevents all
 later child calls. Disabled steps preserve the buffer and failure bit.
 
-`Frame.Advances.loop` proves the boundary rule for any child reader that
-returns the correct suffix or reports failure. `Format.blocks_eq` proves
-agreement with the typed list reader. Boundary checks alone cannot rule
-out an invalid value inside a complete block. Lean still interprets the
-values and can reject them. It also handles the outer list of query
-levels and composition of separate messages. Native code uses one typed
-traversal by `Format.native_blocks`, avoiding a second boundary pass.
+`Frame.Advances.seq` passes the first suffix to the next reader on
+success and skips that reader on failure. `Frame.Advances.loop` repeats
+the same rule under a list header. Together they prove the boundary
+calculation for [all query levels](Conversation.lean) in both modes.
+Each level reads rows, salts and paths in order. The resulting suffix
+must be empty in plain mode. In masked mode it starts the inner opening.
+
+The circuit can locate a complete field whose value the codec rejects.
+`Format.Tracks` therefore requires agreement on the suffix whenever
+typed decoding succeeds. `Format.framed_eq` proves exact agreement,
+including rejection, for the combined reader. `Format.queries_eq`
+applies it to the table opening. Native code uses one typed traversal
+by `Format.native_framed`. Interpretation of field values, the masked
+inner opening and assembly of separate messages still involve Lean.
 
 [Security at this interface](../../../security/Proofs/Constructions/FlockTyped/Live.lean)
 uses the same statement relation, challenges and messages as the mathematical

@@ -180,6 +180,29 @@ private def checkLoops : IO Unit := do
     checkLoop [true,true,false,true] padding 1
     checkLoop [true,true,true,false,false,true,true,false,true] padding 2
 
+/-- One circuit consumes all query levels, leaving the masked inner reply
+untouched. The branch count checks skipped components and later levels. -/
+private def checkQueries : IO Unit := do
+  let empty : Message := [false,false,false]
+  let tail := [true,false,true]
+  let run := fun (xs : Message) (levels parts calls links : Nat) => do
+    let n := xs.length + 1
+    let k := n.log2 + 1
+    let branches := (1 + parts) * (n + k) + levels + calls * (1 + 2*k) + links
+    let (_, out) ← runFrame (Frame.queries 1 n) (Frame.delivered n xs) branches
+    let got := (Frame.remaining out).map (Frame.contents n)
+    let reference := Format.list (Format.queried (.paths Codec.bit 1))
+    let expected := (reference.read xs).map Prod.snd
+    unless got == expected do throw (.userError "query suffix")
+  run [false] 0 0 0 0
+  run ([true,false] ++ empty) 1 3 0 2
+  run ([true,true,false] ++ empty ++ empty ++ tail) 2 6 0 4
+  -- A single salt and one path, each containing one bit.
+  run ([true,false,false] ++ [true,false,true,false,true] ++ [true,false,true,false,false] ++ tail) 1 3 2 2
+  -- A short row suppresses both later components and the second level.
+  run [true,true,false,true,false,true,false,true] 2 1 1 1
+  run [true,false,false,false,true,false,true,false] 1 3 1 2
+
 private def checkLists : IO Unit := do
   let twice : Codec Bool := ⟨fun b => [b,b], fun
     | [a,b] => if a == b then some a else none
@@ -204,6 +227,7 @@ private def checkLists : IO Unit := do
 def main : IO Unit := do
   checkLists
   checkLoops
+  checkQueries
   checkFrames
   checkLengths (Format.list Format.bit)
   checkLengths Format.bits

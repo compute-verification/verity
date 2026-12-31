@@ -26,6 +26,28 @@ def Format.queried (paths : Format (List (List Digest))) : Format (Queried Diges
   (Format.rows.pair (Format.salts.pair paths)).map
     (fun p => ⟨p.1, p.2.1, p.2.2⟩) fun q => (q.rows, q.salts, q.paths)
 
+/-- A level sends rows, salts and paths in that order. The suffix after all
+levels is empty in a plain reply and starts the inner proof in masked mode. -/
+def Frame.queries (w n : Nat) :=
+  let part (bits : Nat) := Frame.loop (Frame.block n bits)
+  Frame.loop (Circuit.Program.seq (part 128) (Frame.next
+    (Circuit.Program.seq (part 1) (Frame.next (part w)))))
+
+def Format.queries (c : Codec Digest) (w : Nat) : Format (List (Queried Digest)) :=
+  Format.framed (.list (.queried (.paths c w))) (Frame.queries w)
+    (fun n => ((Frame.advances_block n 128).loop.seq
+      ((Frame.advances_block n 1).loop.seq (Frame.advances_block n w).loop)).loop)
+    (by
+      apply Format.Tracks.list
+      unfold Format.queried
+      apply Format.Tracks.map
+      exact (Format.tracks_blocks _ _ _).pair
+        ((Format.tracks_blocks _ _ _).pair (Format.tracks_blocks _ _ _)))
+
+theorem Format.queries_eq (c : Codec Digest) (w : Nat) :
+    Format.queries c w = .list (.queried (.paths c w)) := by
+  erw [Format.queries, Format.framed_eq]
+
 end formats
 
 local notation "num" => Format.number coin numberBits
@@ -114,7 +136,7 @@ def twicePhase {E Digest R C O : Type} (coin : Codec E) (bits : Nat) (digest : C
 def sessionPhase {E Digest : Type} (coin : Codec E) (bits : Nat) (digest : Codec Digest) (digestBits : Nat)
     (S : Constraints) : Phase (SessionResponse Digest E E S) (SessionCoins E S) :=
   .via (twicePhase coin bits digest digestBits S (repetitionPhase coin bits digest digestBits S)
-      (.list (.queried (.paths digest digestBits))))
+      (.queries digest digestBits))
     (fun (root, _, first, second, o₁, o₂) => ⟨root, first, second, (o₁, o₂)⟩)
     (fun r => (r.root, (), r.first, r.second, r.openings.1, r.openings.2))
     (fun (_, points, first, second, _) => ⟨points, first, second⟩) (fun c => ((), c.points, c.first, c.second, (), ()))

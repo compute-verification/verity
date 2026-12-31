@@ -34,6 +34,13 @@ theorem reads_queried {Digest : Type} (digest : Codec Digest) (digestBits : Nat)
     (reads_pair (reads_list _ (reads_list _ reads_word) _)
       (reads_pair (reads_list _ reads_bits _) (reads_list _ (reads_fixedList rd) _)))
 
+theorem reads_queries {Digest : Type} (digest : Codec Digest) (w : Nat)
+    (rd : ∀ d, Reads (Draws.next (Format.fixed digest w)) ((Format.fixed digest w).write d) d)
+    (qs : List (Queried Digest)) : Reads (Draws.next (Format.queries digest w))
+      ((Format.queries digest w).write qs) qs := by
+  rw [Format.queries_eq]
+  exact reads_list _ (reads_queried digest w rd) qs
+
 end reads
 
 /-! ## The session's laws -/
@@ -99,7 +106,7 @@ theorem sessionPhase_backs (sends : Prop) (dback : sends → ∀ d, Reads (Draws
     (sessionPhase coin numberBits digest digestBits S).Backs sends :=
   twicePhase_backs coin numberBits digest digestBits long back dback S (repetitionPhase coin numberBits digest digestBits S)
     ⟨front_backs coin numberBits long back sends S, openingPhase_backs coin numberBits digest digestBits long back sends dback S.m⟩
-    _ fun h => reads_list _ (reads_queried digest digestBits (dback h))
+    _ fun h => reads_queries digest digestBits (dback h)
 
 /-- **The response read back from its messages**, where both openings have the schedule's shape. -/
 theorem readSession_back (longDigest : ∀ d, (digest.encode d).length = digestBits)

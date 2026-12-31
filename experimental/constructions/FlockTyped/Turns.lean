@@ -374,43 +374,79 @@ theorem Tracks.list {f : Format X} {r : Message → Option Message} (h : Tracks 
     exact h.count _ _ xs _ ok
   · contradiction
 
-/-- The outer scan determines the boundary of a sequence of blocks.
-The typed reader interprets the values and may reject invalid encodings. -/
-def blocks (f : Format X) (w : Nat) (_ : Tracks f (Frame.skipBlock w)) : Format (List X) where
-  write := (list f).write
+theorem Tracks.pair {f : Format X} {g : Format Y} {r s : Message → Option Message}
+    (h : Tracks f r) (k : Tracks g s) :
+    Tracks (f.pair g) (fun m => (r m).bind s) := by
+  intro m xy t ok
+  simp only [Format.pair] at ok
+  obtain ⟨⟨x,u⟩, hx, hy⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨⟨y,v⟩, hv, e⟩ := Option.map_eq_some_iff.mp hy
+  cases e
+  dsimp only at hv ⊢
+  rw [h _ _ _ hx, Option.bind_some, k _ _ _ hv]
+
+theorem Tracks.map {f : Format X} {r : Message → Option Message}
+    (h : Tracks f r) (to : X → Y) (back : Y → X) : Tracks (f.map to back) r := by
+  intro m y t ok
+  obtain ⟨⟨x,u⟩, hx, e⟩ := Option.map_eq_some_iff.mp ok
+  cases e
+  exact h _ _ _ hx
+
+/-- The circuit supplies the unread suffix. The typed reader interprets the
+values and can still reject a complete but invalid payload. -/
+def framed (f : Format X) {r : Message → Option Message}
+    (p : ∀ n, Circuit.Program Circuit.BoolGate (Frame.buffer n) (Frame.cursor n))
+    (_ : ∀ n, Frame.Advances (p n) r) (_ : Tracks f r) : Format X where
+  write := f.write
   read m := do
     let n := m.length
-    let p := Frame.loop (Frame.block n w)
-    let rest ← Frame.remaining (p.run @Circuit.BoolGate.eval id (Frame.delivered n m))
-    let (xs, _) ← (list f).read m
-    pure (xs, Frame.contents n rest)
+    let rest ← Frame.remaining ((p n).run @Circuit.BoolGate.eval id (Frame.delivered n m))
+    let (x, _) ← f.read m
+    pure (x, Frame.contents n rest)
+
+theorem framed_eq (f : Format X) {r : Message → Option Message}
+    (p : ∀ n, Circuit.Program Circuit.BoolGate (Frame.buffer n) (Frame.cursor n))
+    (hp : ∀ n, Frame.Advances (p n) r) (h : Tracks f r) :
+    framed f p hp h = f := by
+  cases f with
+  | mk write read =>
+    unfold framed
+    congr 1
+    funext m
+    have eq := (hp m.length).read m (Nat.le_refl _)
+    dsimp only
+    cases ok : read m with
+    | none =>
+      cases Frame.remaining _ <;> rfl
+    | some pair =>
+      obtain ⟨x,t⟩ := pair
+      rw [h m x t ok] at eq
+      cases hr : Frame.remaining _ with
+      | none => simp [hr] at eq
+      | some rest =>
+        simp [hr] at eq
+        rw [← eq]
+        rfl
+
+def readFramed (f : Format X) {r : Message → Option Message}
+    (p : ∀ n, Circuit.Program Circuit.BoolGate (Frame.buffer n) (Frame.cursor n))
+    (_ : ∀ n, Frame.Advances (p n) r) (_ : Tracks f r) := f
+
+@[csimp] theorem native_framed : @framed = @readFramed := by
+  funext X f r p hp h
+  exact framed_eq f p hp h
+
+def blocks (f : Format X) (w : Nat) (h : Tracks f (Frame.skipBlock w)) :=
+  framed (list f) (fun n => Frame.loop (Frame.block n w))
+    (fun n => (Frame.advances_block n w).loop) h.list
 
 theorem blocks_eq (f : Format X) (w : Nat) (h : Tracks f (Frame.skipBlock w)) :
-    blocks f w h = list f := by
-  unfold blocks
-  congr 1
-  funext m
-  have eq := (Frame.advances_block m.length w).loop.read m (Nat.le_refl _)
-  dsimp only
-  change _ = (list f).read m
-  cases ok : (list f).read m with
-  | none =>
-    cases Frame.remaining _ <;> rfl
-  | some pair =>
-    obtain ⟨xs,t⟩ := pair
-    rw [h.list _ _ _ ok] at eq
-    cases hr : Frame.remaining _ with
-    | none => simp [hr] at eq
-    | some rest =>
-      simp [hr] at eq
-      rw [← eq]
-      rfl
+    blocks f w h = list f := by rw [blocks, framed_eq]
 
-def readBlocks (f : Format X) (w : Nat) (_ : Tracks f (Frame.skipBlock w)) := list f
-
-@[csimp] theorem native_blocks : @blocks = @readBlocks := by
-  funext X f w h
-  exact blocks_eq f w h
+theorem tracks_blocks (f : Format X) (w : Nat) (h : Tracks f (Frame.skipBlock w)) :
+    Tracks (blocks f w h) (Frame.skipList (Frame.skipBlock w)) := by
+  rw [blocks_eq]
+  exact h.list
 
 def rows := blocks words 128 (by
   rw [words_eq]
