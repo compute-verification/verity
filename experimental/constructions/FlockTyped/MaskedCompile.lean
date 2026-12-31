@@ -77,8 +77,9 @@ tree supplies the root and all paths, including repeated requests. -/
 def compilePads (p : Pads E k) : List D × (List Nat → List (Merkle.Answer (E × E) (List Bool) D)) :=
   letI : Inhabited E := ⟨0⟩
   let is := List.range (2 ^ innerDepth k)
+  let rows := Polynomial.table (withPadding p.h p.hPad) (withPadding p.μ p.μPad) (is.map point)
   Merkle.compile node (fun x s => leaf [packing.bit x.1,packing.bit x.2] s)
-    (innerDepth k) (is.map (column point p)) (is.map p.salts)
+    (innerDepth k) rows (is.map p.salts)
 
 omit [Inv E] [Extension E] [OfNat E 1] in
 /-- Computing the columns as a single circuit preserves the root and
@@ -86,13 +87,11 @@ the whole query function, even on repeated or out-of-range requests. -/
 theorem compilePads_program (p : Pads E k) :
     letI : Inhabited E := ⟨0⟩
     let is := List.range (2 ^ innerDepth k)
-    let rows := Polynomial.table (withPadding p.h p.hPad) (withPadding p.μ p.μPad) (is.map point)
-    Merkle.compile node (fun x s => leaf [packing.bit x.1,packing.bit x.2] s)
-      (innerDepth k) rows (is.map p.salts) = compilePads node leaf packing point p := by
-  dsimp only
-  rw [Polynomial.table_eq,List.map_map]
+    compilePads node leaf packing point p =
+      Merkle.compile node (fun x s => leaf [packing.bit x.1,packing.bit x.2] s)
+        (innerDepth k) (is.map (column point p)) (is.map p.salts) := by
+  simp only [compilePads, Polynomial.table_eq, List.map_map]
   rfl
-
 
 omit [Inv E] [Extension E] [OfNat E 1] in
 theorem compilePads_eq (p : Pads E k) (cs : List E) :
@@ -108,6 +107,7 @@ theorem compilePads_eq (p : Pads E k) (cs : List E) :
     exact Nat.mod_lt _ (Nat.pow_pos (by decide))
   have h := Merkle.compile_range node (fun (x : E × E) s => leaf [packing.bit x.1,packing.bit x.2] s)
     (innerDepth k) _ (column point p) p.salts _ valid
+  simp only [compilePads_program]
   exact congrArg (fun t => (t.1.getD 0 default,t.2)) h
 
 end columns

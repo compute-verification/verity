@@ -289,6 +289,14 @@ both repetitions preserves the whole IOP transcript.
 The prover applies it to the padded coefficients to obtain Y. The verifier
 uses it on both the batched row and each opened column.
 
+For the pads commitment, `IOP.compilePads` supplies the Merkle compiler
+with `Polynomial.table`. The circuit maps a pair of Horner evaluations
+over the requested points. The executable reloads the Horner step once
+and folds it over each coefficient list. This avoids retaining all the
+intermediate accumulators. `table_fold` proves equality for all lists,
+and `compilePads_program` carries that equality through the root and every
+query answer.
+
 [The row circuit](FlockTyped/InnerProgram.lean) reuses lincheck's dot
 product. Only the first k coefficients of Y contribute to the row.
 The columns evaluate the entire polynomial, including its padding.
