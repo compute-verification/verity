@@ -39,7 +39,8 @@ def basisSum [Extension E] (p : Packing E) (len ext : Nat) (sums : List (Switche
     acc + Fin.foldl 128 (fun acc j => acc + a[j] * p.weigh cl.tables (p.basis j * high)) (0 : Wide E) * cl.batch) 0
 
 /-- **`basisAt` of the ring switch's basis at a point followed by y's bits**, for y below 2^ext, from the columns' sums.
-    Where the point has not the basis's length it builds the basis. -/
+    Where the point has not the basis's length it builds the basis. `switchBasis` is the whole table, which the prover
+    folds; an entry of it from these sums would cost 128 columns. -/
 def switchedBasis [Inv E] [Extension E] (p : Packing E) {A : Type} (S : Constraints) (cs : Fin S.claims → Claim E A S)
     (c : RingSwitchCoins E S) (n ext : Nat) : BasisSums E := fun point =>
   let sums := if point.length + ext = n ∧ n = S.m - 7 then

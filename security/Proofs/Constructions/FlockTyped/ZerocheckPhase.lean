@@ -133,7 +133,7 @@ theorem zerocheck_eq (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinn
       (⟨c.z, c.ρ, x, t.1.1, t.1.2, rowDot (skip.other c.z) t.2.1.2⟩, ⟨t.2.1.1, t.2.1.2, t.2.2.1, t.1.1, t.1.2⟩) := by
   unfold zerocheck
   dsimp only
-  rw [zerocheckTables_eq]
+  rw [zerocheckTables]
   rw [zerocheckFrom_eq _ (fun y j => dot (lagrange y) fun s => ones (bit (S := S) fun o => apply S.A (z o)) (s + 64 * j))
     (fun y j => dot (lagrange y) fun s => ones (bit (S := S) fun o => apply S.B (z o)) (s + 64 * j))
     (fun y j => dot (lagrange y) fun s => ones (bit z) (s + 64 * j))
@@ -194,9 +194,9 @@ theorem zerocheck_phase_correct (lagrange : F → Fin 64 → F) (skip : SkipDoma
   rw [zerocheck_eq]
   refine ⟨rfl, zerocheck_correct lagrange skip pinned S c _ _ _ (facts c.z) (ones_holds S z hz)
     (outerPoint_ne_one pinned c.outer fixed hc), ?_, ?_, ?_⟩
-  · simp only [zerocheckTables_eq, extension_skip, foldLow_eq, dot_fin, mul_zero, add_zero]
-  · simp only [zerocheckTables_eq, extension_skip, foldLow_eq, dot_fin, mul_zero, add_zero]
-  · simp only [Evaluations.cClaim, Claim.Holds, zerocheckTables_eq, extension_skip, rowDot_eq, sum_eq, dot_fin]
+  · simp only [zerocheckTables, extension_skip, foldLow_eq, dot_fin, mul_zero, add_zero]
+  · simp only [zerocheckTables, extension_skip, foldLow_eq, dot_fin, mul_zero, add_zero]
+  · simp only [Evaluations.cClaim, Claim.Holds, zerocheckTables, extension_skip, rowDot_eq, sum_eq, dot_fin]
     simp only [Finset.mul_sum]
     symm
     rw [Finset.sum_comm]

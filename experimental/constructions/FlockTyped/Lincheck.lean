@@ -72,41 +72,8 @@ def Constraints.inner (S : Constraints) (ρ : Fin (S.m - 6) → E) : Fin (S.kLog
 def Constraints.outer (S : Constraints) (ρ : Fin (S.m - 6) → E) : Fin S.blocksLog → E :=
   fun j => ρ ⟨S.kLog - 6 + j.val, by have := j.isLt; have := S.six; unfold Constraints.m; omega⟩
 
-/-- The circuit's table at zerocheck's point (z, ρ), batched by α and β. -/
-def lincheckCircuit (lagrange : E → Fin 64 → E) (S : Constraints) (z : E) (ρ : Fin (S.m - 6) → E) (α β : E) :
-    Nat → E := fun c =>
-  if hc : c < 2 ^ S.kLog then
-    sum (2 ^ S.kLog) (fun i => if hi : i < 2 ^ S.kLog then
-        lagrange z ⟨i % 64, Nat.mod_lt _ (by decide)⟩ * eqAt (S.inner ρ) (i / 64) *
-          ((if S.A ⟨i, hi⟩ ⟨c, hc⟩ then α else 0) + if S.B ⟨i, hi⟩ ⟨c, hc⟩ then 1 else 0)
-      else 0) + if c = S.pin.val then β else 0
-  else 0
-
-/-- **The circuit's table folded at the rounds' coins r**, its 64 entries, from the matrices' rows: row i weighs
-L_i(z)·eq(ρ's in-block coordinates, i), its entry at column c goes to entry c mod 64 times eq(r reversed, c / 64), and
-β goes to the pin's. It is `lincheckCircuit` folded (`foldedRow_eq`). -/
-def foldedRow (lagrange : E → Fin 64 → E) (S : Constraints) (z : E) (ρ : Fin (S.m - 6) → E) (α β : E)
-    (r : Fin (S.kLog - 6) → E) : Vector E 64 :=
-  let skip := Vector.ofFn (lagrange z)
-  let rows := eqTable (S.inner ρ)
-  let columns := eqTable fun j => r j.rev
-  have above : ∀ i : Fin (2 ^ S.kLog), i.val / 64 < 2 ^ (S.kLog - 6) := fun i => by
-    rw [Nat.div_lt_iff_lt_mul (by decide), show (64 : Nat) = 2 ^ 6 from rfl, ← Nat.pow_add, Nat.sub_add_cancel S.six]
-    exact i.isLt
-  let put := fun (w : E) (out : Vector E 64) (c : Fin (2 ^ S.kLog)) =>
-    out.set (c.val % 64) (out[c.val % 64] + w * columns[c.val / 64]'(above c))
-  let out := Fin.foldl (2 ^ S.kLog) (fun out i =>
-    let w := skip[i.val % 64] * rows[i.val / 64]'(above i)
-    (S.rowsB i).foldl (put w) ((S.rowsA i).foldl (put (w * α)) out)) (Vector.replicate 64 0)
-  put β out S.pin
-
-/-- The witness's columns, folded over the blocks at ρ's block coordinates. -/
-def lincheckWitness (S : Constraints) (ρ : Fin (S.m - 6) → E) (z : Table S) : Nat → E := fun c =>
-  if c < 2 ^ S.kLog then sum (2 ^ S.blocksLog) fun o => if bit z (o * 2 ^ S.kLog + c) then eqAt (S.outer ρ) o else 0
-  else 0
-
-/-- `lincheckCircuit`'s entries, from the matrices' rows (`circuitTable_eq`): row i adds its weight at each column it
-lists. -/
+/-- The circuit's table at zerocheck's point (z, ρ), batched by α and β, from the matrices' rows: row i adds its weight
+L_i(z)·eq(ρ's in-block coordinates, i) at each column it lists, A's times α, and β goes to the pin (`circuit_at`). -/
 def circuitTable (lagrange : E → Fin 64 → E) (S : Constraints) (z : E) (ρ : Fin (S.m - 6) → E) (α β : E) :
     Vector E (2 ^ S.kLog) :=
   let skip := Vector.ofFn (lagrange z)
@@ -117,18 +84,27 @@ def circuitTable (lagrange : E → Fin 64 → E) (S : Constraints) (z : E) (ρ :
     (S.rowsB i).foldl (put w) ((S.rowsA i).foldl (put (w * α)) out)) (Vector.replicate _ 0)
   put β out S.pin
 
-/-- `lincheckWitness`, tabulated (`witnessTable_fn`). -/
-def witnessTable (S : Constraints) (ρ : Fin (S.m - 6) → E) (z : Table S) : Memo E :=
-  let eq := entryMod (eqTable (S.outer ρ))
-  memo (2 ^ S.kLog) fun c =>
-    if c < 2 ^ S.kLog then sum (2 ^ S.blocksLog) fun o =>
-      if bit z (o * 2 ^ S.kLog + c) then eq o else 0
-    else 0
+/-- `circuitTable` as a function of the numbers, zero past its end. -/
+def lincheckCircuit (lagrange : E → Fin 64 → E) (S : Constraints) (z : E) (ρ : Fin (S.m - 6) → E) (α β : E) :
+    Nat → E := fun c =>
+  if hc : c < 2 ^ S.kLog then (circuitTable lagrange S z ρ α β)[c] else 0
 
-theorem witnessTable_fn (S : Constraints) (ρ : Fin (S.m - 6) → E) (z : Table S) :
-    (witnessTable S ρ z).fn = lincheckWitness S ρ z := by
-  simp only [witnessTable, memo_fn, entryMod_eqTable]
-  rfl
+/-- **The circuit's table folded at the rounds' coins r**, its 64 entries: entry s is Σ_u eq(r reversed, u)·circuit(64u + s),
+`lincheckCircuit` folded (`foldedRow_eq`). It reads any constraints' rows; `Deployed.foldedRowSides` gives the same row from
+a deployed statement's slots, each folded once. -/
+def foldedRow (lagrange : E → Fin 64 → E) (S : Constraints) (z : E) (ρ : Fin (S.m - 6) → E) (α β : E)
+    (r : Fin (S.kLog - 6) → E) : Vector E 64 :=
+  let circuit := circuitTable lagrange S z ρ α β
+  let columns := eqTable fun j => r j.rev
+  Vector.ofFn fun s : Fin 64 => sum (2 ^ (S.kLog - 6)) fun u => entryMod columns u * entryOr 0 circuit (u * 64 + s.val)
+
+/-- The witness's columns, folded over the blocks at the weights `eq`. -/
+def foldedWitness (S : Constraints) (eq : Nat → E) (z : Table S) (c : Nat) : E :=
+  if c < 2 ^ S.kLog then sum (2 ^ S.blocksLog) fun o => if bit z (o * 2 ^ S.kLog + c) then eq o else 0 else 0
+
+/-- `foldedWitness` at ρ's block coordinates. -/
+abbrev lincheckWitness (S : Constraints) (ρ : Fin (S.m - 6) → E) (z : Table S) : Nat → E :=
+  foldedWitness S (eqAt (S.outer ρ)) z
 
 /-- The skip weights at the last coin, on the first 64 entries. -/
 def skipWeights (lagrange : E → Fin 64 → E) (last : E) : Nat → E := fun s => if h : s < 64 then lagrange last ⟨s, h⟩ else 0
@@ -142,7 +118,8 @@ its response is the rounds' messages and the row. -/
 def lincheck (lagrange : E → Fin 64 → E) (S : Constraints) (z : Table S) (ev : Evaluations E E S)
     (c : LincheckCoins E S) : Claim E E S × LincheckResponse E S :=
   let circuit := circuitTable lagrange S ev.z ev.ρ c.α c.β
-  let witness := witnessTable S ev.ρ z
+  let eq := entryMod (eqTable (S.outer ev.ρ))
+  let witness := memo (2 ^ S.kLog) (foldedWitness S eq z)
   let (rounds, row) := lincheckTables c.rounds (entryOr 0 circuit) witness.fn
   (⟨dot row (skipWeights lagrange c.last), lagrange c.last, lincheckPoint S c.rounds ev.ρ⟩, ⟨rounds, row⟩)
 
