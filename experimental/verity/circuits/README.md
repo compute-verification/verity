@@ -56,6 +56,8 @@ Choose [`scanWith`](Combinators.lean) when a loop reads a fixed input and update
 
 `run_scanWith` proves the value equation for every length, including zero. Delivery counts and runtime memory use require separate arguments. Use `mapWith` when there is no changing state.
 
+[Projection laws](../../security/Proofs/Structured.lean) let you check one step at a time. `Projectable.scan` and `Projectable.mapWith` lift a projectable step to any batch size. For `mapWith`, prove the route of each item with the shared inputs at their original locations. `route_mapWith` concatenates these delivery lists in array order. An empty array contributes no deliveries. A step that sends a shared input still sends it once per item.
+
 ## Executing and unrolling a program
 
 The [traversal](Traversal.lean) records a call only when reached. Its results agree with first recording all boundaries on the graph and then using the [reference evaluator](Program.lean). Select `[0]` for the output of `twice` or `[]` to record calls alone. Each wiring captures its input and output numberings once when building the graph. Execution and unrolling return the state after each instruction. They collect outputs and tests in one backward pass and replay call boundaries in order. The theorems `execute_eq` and `unroll_eq` compare the complete results with the reference evaluator.

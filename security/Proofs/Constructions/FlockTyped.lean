@@ -164,6 +164,7 @@ public import Proofs.Constructions.FlockTyped.HonestRun
 public import Proofs.Constructions.FlockTyped.Network
 public import Proofs.Constructions.FlockTyped.FieldDelivery
 public import Proofs.Constructions.FlockTyped.FrontProjection
+public import Proofs.Constructions.FlockTyped.SwitchDelivery
 public import Proofs.Constructions.FlockTyped.OpeningPhaseLaw
 public import Proofs.Constructions.FlockTyped.MaskedDrawsBack
 public import Proofs.Constructions.FlockTyped.MaskedConversationLaw

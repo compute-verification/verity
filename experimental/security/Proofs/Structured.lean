@@ -173,6 +173,24 @@ theorem route_annotate (p : Program Op I O) (k : Nat) (s : I.Pos → L) (x : I.P
   simp only [graph_annotate, Dataflow.Program.Orders.filterMap, Dataflow.Program.filterMapAnnotations]
   cases location k <;> rfl
 
+/-- A placed call sends its inputs to the owner, who keeps the outputs. -/
+theorem route_placed {p : Program Op A B} {w : Wiring I A} {q : Program Op (I.sum B) O}
+    {k : Nat} {s : I.Pos → L} {x : I.Pos → V} {l : L} (placed : location k = some l) :
+    route location @eval test (.let (.annotate k p) w q) s x = do
+      let (dst,b) ← q.route location @eval test (Sum.elim s (fun _ => l))
+        (Sum.elim x (p.run @eval test (feed w x)))
+      return (dst, @deliveries _ _ _ _ A.order (feed w s) (fun _ => l) (feed w x) ++ b) := by
+  rw [route_let,route_annotate,placed,run_annotate]
+  rfl
+
+/-- An array crossing between distinct owners arrives in index order. -/
+theorem deliveries_axis {n : Nat} {a b : L} (h : a ≠ b) (v : Fin n → V) :
+    @deliveries L _ _ _ (Shape.axis n).order (fun _ => a) (fun _ => b) v =
+      (List.ofFn v).map fun t => (⟨a,b,t⟩ : Delivery L V) := by
+  change (List.finRange n).flatMap (fun i => packet a b (v i)) = _
+  simp only [packet,ite_eq_right h,← List.map_eq_flatMap,List.finRange,List.map_ofFn]
+  rfl
+
 /-- The complete plan, including delivery of the outputs. -/
 def deliveryPlan (p : Program Op I O) (location : Nat → Option L)
     (eval : ∀ {n}, Op n → (Fin n → V) → V) (test : V → Bool)
@@ -180,6 +198,15 @@ def deliveryPlan (p : Program Op I O) (location : Nat → Option L)
   letI := O.order
   plan (interpret @eval) test (p.graph.filterMapAnnotations location) src x (some dst)
     (Dataflow.Program.Orders.filterMap location p.graph p.orders)
+
+/-- If each result already belongs to its recipient, the route is the whole plan. -/
+theorem deliveryPlan_of_route {p : Program Op I O} {s : I.Pos → L} {dst : O.Pos → L}
+    {x : I.Pos → V} {t : List (Delivery L V)}
+    (h : p.route location @eval test s x = some (dst,t)) :
+    p.deliveryPlan location @eval test s dst x = t := by
+  unfold route at h
+  unfold deliveryPlan plan
+  simp only [h,deliveries_self,List.append_nil]
 
 /-- All crossings of a single placed computation occur on its boundary. -/
 theorem deliveryPlan_annotate (p : Program Op I O) {tag : Nat} {l : L}
@@ -223,5 +250,116 @@ theorem project_correct [DecidableEq L] (p : Program Op I O)
   have r := Dataflow.project_correct eval test (g := p.graph.filterMapAnnotations location)
     (orders := Dataflow.Program.Orders.filterMap location p.graph p.orders) h x l
   rwa [Dataflow.Program.run_filterMapAnnotations] at r
+
+end Verity.Circuit.Program
+
+namespace Verity.Dataflow.Projection
+open Endpoint
+variable {L V S X Y I A B O : Type} [DecidableEq L] {G : Type → Type → Type _}
+  {eval : ∀ {J K}, G J K → (J → V) → K → V} {test : V → Bool}
+
+private theorem describe_let {p : Program G L A B} {q : Program G L (I ⊕ B) O}
+    {w : A → I} {d : p.Orders} {e : q.Orders} {s : I → L} {x : I → V}
+    {mid : B → L} {dst : O → L} {a b : List (Delivery L V)}
+    (hp : describe @eval test p d (s ∘ w) (x ∘ w) = some (mid,a))
+    (hq : describe @eval test q e (Sum.elim s mid)
+      (Sum.elim x (p.run (m := Id) @eval test (x ∘ w))) = some (dst,b)) :
+    describe @eval test (.let p w q) (d,e) s x = some (dst,a ++ b) := by
+  erw [describe,hp]
+  simp only [Option.bind_eq_bind,Option.bind_some]
+  erw [hq]
+  rfl
+
+private theorem describe_map (p : Program G L (S ⊕ X) (S ⊕ Y)) (d : p.Orders)
+    (same : ∀ v j, p.run (m := Id) @eval test v (.inl j) = v (.inl j))
+    (n k i : Nat) (le : i+k ≤ n)
+    (s : S → L) (u : S → V) (src : Fin k → X → L) (x : Fin k → X → V)
+    (dst : Fin k → Y → L) (log : Fin k → List (Delivery L V))
+    (each : ∀ j, describe @eval test p d (Sum.elim s (src j)) (Sum.elim u (x j)) =
+      some (Sum.elim s (dst j),log j)) :
+    describe @eval test (Program.scanIndexed.go (fun _ : Fin n => p) k i le)
+      (orderedScanIndexed.go n p d k i le)
+      (Sum.elim s (Function.uncurry src)) (Sum.elim u (Function.uncurry x)) =
+      some (Sum.elim s (Function.uncurry dst),(List.finRange k).flatMap log) := by
+  induction k generalizing i with
+  | zero =>
+    simp only [List.finRange_zero,List.flatMap_nil]
+    change some (_,[]) = some (_,[])
+    congr 2
+    funext j
+    cases j with
+    | inl => rfl
+    | inr t => exact Fin.elim0 t.1
+  | succ k ih =>
+    rw [List.finRange_succ,List.flatMap_cons,List.flatMap_map]
+    have tailStep := ih (i+1) (by omega) (src ∘ Fin.succ) (x ∘ Fin.succ)
+      (dst ∘ Fin.succ) (log ∘ Fin.succ) (fun j => each j.succ)
+    refine describe_let (p := p) (d := d) (mid := Sum.elim s (dst 0)) ?_ ?_
+    · refine Eq.trans ?_ (each 0)
+      congr 1 <;> funext t <;> cases t <;> rfl
+    rw [← List.append_nil ((List.finRange k).flatMap (fun j => log j.succ))]
+    refine describe_let (p := Program.scanIndexed.go (fun _ : Fin n => p) k (i+1) (by omega))
+      (d := orderedScanIndexed.go n p d k (i+1) (by omega)) (mid := Sum.elim s (Function.uncurry (dst ∘ Fin.succ))) ?_ ?_
+    · refine Eq.trans ?_ tailStep
+      congr 1 <;> funext t <;> cases t <;> first | rfl | exact same _ _
+    erw [describe]
+    congr 2
+    funext t
+    cases t with
+    | inl => rfl
+    | inr t =>
+      rcases t with ⟨j,y⟩
+      cases j using Fin.cases <;> rfl
+
+end Verity.Dataflow.Projection
+namespace Verity.Circuit.Program
+open Dataflow.Projection Endpoint
+variable {Op : Nat → Type} [GateCodec Op] {S X Y : Shape} {L V : Type} [DecidableEq L]
+  {location : Nat → Option L} {eval : ∀ {n}, Op n → (Fin n → V) → V} {test : V → Bool}
+
+/-- Shared inputs stay at their original owners. Each item contributes
+exactly its own deliveries in array order. -/
+theorem route_mapWith {p : Program Op (S.sum X) Y} {n : Nat}
+    {s : S.Pos → L} {u : S.Pos → V} {src : Fin n → X.Pos → L} {x : Fin n → X.Pos → V}
+    {dst : Fin n → Y.Pos → L} {log : Fin n → List (Delivery L V)}
+    (each : ∀ j, p.route location @eval test (Sum.elim s (src j)) (Sum.elim u (x j)) =
+      some (dst j,log j)) :
+    (p.mapWith n).route location @eval test (Sum.elim s (Function.uncurry src))
+      (Sum.elim u (Function.uncurry x)) =
+        some (Function.uncurry dst,(List.finRange n).flatMap log) := by
+  let step : Program Op (S.sum X) (S.sum Y) := .let p
+    (.append (.left _ (.id S)) (.right _ (.id X)))
+    (.ret (.append (.left _ (.left _ (.id S))) (.right _ (.id Y))))
+  let e := expose (step.graph.filterMapAnnotations location)
+    (Dataflow.Program.Orders.filterMap location step.graph step.orders)
+  have same : ∀ v j, e.1.run (m := Id) (interpret @eval) test v (.inl j) = v (.inl j) := by
+    intro v j
+    unfold e
+    rw [run_expose,Dataflow.Program.run_filterMapAnnotations,run_graph]
+    unfold step
+    rw [run_let,run_ret]
+    simp only [inputs_pair,inputs_left,inputs_id,Sum.elim_inl]
+  have head : ∀ j, step.route location @eval test (Sum.elim s (src j)) (Sum.elim u (x j)) =
+      some (Sum.elim s (dst j),log j) := by
+    intro j
+    unfold step
+    rw [route_let]
+    simp only [Wiring.get_append,Wiring.get_left_eq,Wiring.get_right_eq,Wiring.get_id_eq,
+      Function.comp_id,Sum.comp_elim,Sum.elim_comp_inl,Sum.elim_comp_inr,each,route_ret,
+      Option.bind_eq_bind,Option.bind_some,List.append_nil]
+    rfl
+  have whole : (scan n step).route location @eval test
+      (Sum.elim s (Function.uncurry src)) (Sum.elim u (Function.uncurry x)) =
+      some (Sum.elim s (Function.uncurry dst),(List.finRange n).flatMap log) :=
+    describe_map e.1 e.2 same n n 0 (by simp) s u src x dst log head
+  unfold mapWith seq
+  erw [route_let]
+  erw [Wiring.get_id_eq,Function.comp_id,Function.comp_id,whole]
+  simp only [route_let,route_ret,Option.bind_eq_bind,Option.bind_some,pure,Pure.pure,List.append_nil]
+  simp -index only [Wiring.get_right_eq,Wiring.get_id_eq,Function.comp_id,Sum.elim_comp_inr]
+  erw [Option.bind_some,route_ret]
+  simp only [Option.bind_some,List.append_nil]
+  erw [Wiring.get_right_eq,Wiring.get_id_eq]
+  rfl
 
 end Verity.Circuit.Program

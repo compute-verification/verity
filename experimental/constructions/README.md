@@ -473,9 +473,11 @@ boundary. Reply lengths depend only on public constraints.
 Lean proves that [zerocheck and ring switch](../../security/Proofs/Constructions/FlockTyped/FrontProjection.lean)
 and [lincheck](../../security/Proofs/Constructions/FlockTyped/LincheckProgram.lean)
 project for all public sizes. The tests compare the resulting deliveries with
-these lists. Lincheck also has a proof of the exact delivery order. That proof
-remains open for zerocheck and ring switch, as does framing across fields and
-digests in the opening phase. Applying the
+these lists. Lincheck and [ring switch](../../security/Proofs/Constructions/FlockTyped/SwitchDelivery.lean)
+also have proofs of the exact delivery order. Ring switch sends 128 slices,
+then receives seven challenges per claim. Only after all claims does it receive
+the batch. Zerocheck still needs an order proof. The opening phase still needs
+framing across fields and digests. Applying the
 extractor requires the corresponding result for arbitrary prover endpoints.
 
 ### Plain Flock end to end
