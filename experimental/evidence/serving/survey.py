@@ -20,7 +20,7 @@ import case, fixed_order, from_torch, loops, model
 SMALL = {
     **dict.fromkeys(["vocab_size"], 64), **dict.fromkeys(["hidden_size", "n_embd", "d_model", "word_embed_proj_dim"], 16),
     **dict.fromkeys(["num_hidden_layers", "n_layer", "num_layers", "n_layers"], 3),
-    **dict.fromkeys(["num_attention_heads", "n_head", "n_heads"], 2), **dict.fromkeys(["num_key_value_heads", "num_kv_heads"], 2),
+    **dict.fromkeys(["num_attention_heads", "n_head", "n_heads"], 2), **dict.fromkeys(["num_key_value_heads", "num_kv_heads", "num_attention_groups"], 2),
     **dict.fromkeys(["intermediate_size", "ffn_dim", "n_inner", "ffn_hidden_size", "moe_intermediate_size"], 16), "head_dim": 8,
     **dict.fromkeys(["shared_expert_intermediate_size"], 16),
     **dict.fromkeys(["max_position_embeddings", "original_max_position_embeddings", "n_positions", "seq_length"], 16), "rotary_dim": 4,
@@ -35,6 +35,10 @@ SMALL = {
     "index_n_heads": 2, "index_head_dim": 8, "index_topk": 4, "pad_token_id": 0, "bos_token_id": 1, "eos_token_id": 2,
     "sliding_window": 4,  # shorter than a run, so the window is used
 }
+# Settings a published configuration may leave to its model's own code, which is never run here. Given only when vLLM
+# asks for them.
+FILL = {"rope_theta": 10000.0, "max_position_embeddings": 16, "original_max_position_embeddings": 16, "tie_word_embeddings": False,
+        "rms_norm_eps": 1e-6}
 POSITIONS, PROMPT, NEW = 16, [5, 6, 7, 8, 9], 4
 
 
@@ -74,9 +78,11 @@ def kind(arch):
 
 def shrink(d, wanted):
     """Small sizes, and one layer of each kind. A part of a configuration is shrunk like a whole one."""
-    d = {k: shrink(v, wanted) if isinstance(v, dict) and not k.startswith(("vision", "audio")) else v for k, v in d.items()}
+    d = {k: shrink(v, wanted) if isinstance(v, dict) and not k.startswith(("vision", "audio")) and k not in ("id2label", "label2id")
+         else v for k, v in d.items()}
     unset = {"pad_token_id", "n_group", "topk_group", "num_experts_per_tok"}  # often None by default, which means they are not chosen yet
     small = {k: v for k, v in SMALL.items() if d.get(k) is not None or k in d and k in unset or k in wanted}
+    small |= {k: v for k, v in FILL.items() if k in wanted and d.get(k) is None}
     count = d.get("num_hidden_layers")
     each = {k: v for k, v in d.items() if isinstance(v, list) and len(v) == count}
     kinds = {json.dumps([v[i] for v in each.values()]): i for i in reversed(range(count or 0))}
@@ -103,8 +109,7 @@ def published(arch):
         # Its class ships only as the model's own code, which is never run here. A plain class holds the published
         # settings instead, so vLLM's model reads them as it would.
         from transformers import AutoConfig
-        if not t:
-            raise LookupError("the published configuration names no model type")
+        t = t or re.sub("(ForCausalLM|LMHeadModel|ForConditionalGeneration|Model)$", "", arch).lower()
         cls = type(f"Published{arch}Config", (PretrainedConfig,), {"model_type": t})
         AutoConfig.register(t, cls, exist_ok=True)
     return cls, {k: v for k, v in d.items() if k not in ("auto_map", "quantization_config")}
@@ -266,7 +271,7 @@ def survey(archs, at_once=3, limit=90):
             p.join()
             del running[pipe]
             lacks = re.search("has no attribute '(\\w+)'", r.get("why", ""))
-            if lacks and lacks[1] in SMALL and lacks[1] not in wanted:
+            if lacks and (lacks[1] in SMALL or lacks[1] in FILL) and lacks[1] not in wanted:
                 waiting.append((arch, (*wanted, lacks[1])))
                 continue
             r |= {"seconds": took}
