@@ -86,7 +86,7 @@ theorem source_rounds {n : Nat} {J : Type} (body : Fin n → Flow ty J S) (reads
     Flow.source (Flow.rounds body reads carry back rest) o = (Flow.source rest o).bind fun i =>
       match back i with
       | some c =>
-        (Flow.source (Program.unroll (Y := Empty) fun j : Fin n =>
+        (Flow.source (Program.scanIndexed (Y := Empty) fun j : Fin n =>
           (body j).rewire reads ≫ .ret (Sum.elim id Empty.elim)) (.inl c)).map
             (Sum.elim carry Prod.snd)
       | none => some i := by

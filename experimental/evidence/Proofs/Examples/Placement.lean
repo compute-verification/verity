@@ -138,6 +138,7 @@ end Completion
 
 namespace Annotations
 open Foundations Foundations.Example
+open Verity.Dataflow.CircuitIndex (Basis)
 
 /-- Both payloads happen to be strings. Their meaning is fixed by the
     constructor, including when a call and a location have the same name. -/

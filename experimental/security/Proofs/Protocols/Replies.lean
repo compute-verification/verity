@@ -70,11 +70,11 @@ theorem TotalReplies.cond {t e : Protocol (Send I p v) X (Fin n)}
     TotalReplies supply (.cond b t e rest) := by
   simpa only [TotalReplies,Dataflow.Program.actions_cond,List.forall_mem_append] using And.intro (And.intro yes no) next
 
-theorem TotalReplies.unroll {body : Fin n → Protocol (Send I p v) (S ⊕ X) (S ⊕ Y)}
+theorem TotalReplies.scanIndexed {body : Fin n → Protocol (Send I p v) (S ⊕ X) (S ⊕ Y)}
     (each : ∀ i, TotalReplies supply (body i)) :
-    TotalReplies supply (Dataflow.Program.unroll body) := by
+    TotalReplies supply (Dataflow.Program.scanIndexed body) := by
   intro a ha
-  rw [Dataflow.Program.actions_unroll, List.mem_flatMap] at ha
+  rw [Dataflow.Program.actions_scanIndexed, List.mem_flatMap] at ha
   obtain ⟨i,_,ha⟩ := ha
   exact each i a ha
 
@@ -83,7 +83,7 @@ theorem TotalReplies.map {body : Fin n → Protocol (Send I p v) X Y}
     TotalReplies supply (Dataflow.Program.mapIndexed body) := by
   intro a ha
   simp only [Dataflow.Program.mapIndexed,Dataflow.Program.actions_comp,
-    Dataflow.Program.actions_rewire,Dataflow.Program.actions_unroll,Dataflow.Program.actions_ret,List.append_nil,List.mem_flatMap] at ha
+    Dataflow.Program.actions_rewire,Dataflow.Program.actions_scanIndexed,Dataflow.Program.actions_ret,List.append_nil,List.mem_flatMap] at ha
   obtain ⟨i,_,hi⟩ := ha
   exact each i a hi
 
@@ -227,7 +227,7 @@ private theorem keep_op {m : Nat} (op : Send I p v Nat m) (x : Fin m → Wire)
 
 private theorem keep (g : Protocol (Send I p v) X Y) (all : TotalReplies supply g) (x : X → Wire) :
     Preserves supply (g.foldActions (m := Build I p v) perform (compute none) (fun _ => choose) x) := by
-  induction g using Dataflow.Program.inductionUnroll with
+  induction g using Dataflow.Program.inductionScan with
   | ret => exact fun _ _ h => h
   | prim op =>
     cases op with

@@ -46,7 +46,7 @@ theorem step_input (i : Fin 1) : step.gate (i.castLE (by decide)) = .input := by
   obtain rfl : i = 0 := Subsingleton.elim ..
   rfl
 
-def source := (step.unroll (fun (g : Fin 3) (_ : Fin 1) => g)
+def source := (step.chain (fun (g : Fin 3) (_ : Fin 1) => g)
   (by decide) step_input [0]).1
 
 /-- The second salt enters only after the first XOR. -/

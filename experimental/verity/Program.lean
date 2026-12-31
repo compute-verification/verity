@@ -31,8 +31,8 @@ def seq (p : Program G Tag I J) (q : Program G Tag J O) : Program G Tag I O :=
 
 scoped infixr:80 " ≫ " => Program.seq
 
-/-- For genuinely different graphs, build a sequence in order. -/
-def unroll (body : Fin n → Program G Tag (S ⊕ X) (S ⊕ Y)) :
+/-- Build an explicit sequence when the step varies by index. Use scan for a uniform body. -/
+def scanIndexed (body : Fin n → Program G Tag (S ⊕ X) (S ⊕ Y)) :
     Program G Tag (Batch S n X) (Batch S n Y) :=
   go n 0 (by simp)
 where
@@ -107,7 +107,7 @@ def mapIndexed {n : Nat} (p : Fin n → Program G Tag X Y) :
     Program G Tag (Fin n × X) (Fin n × Y) :=
   let body := fun i : Fin n => (show Program G Tag (Empty ⊕ X) (Empty ⊕ Y) from
     (ret (Sum.elim Empty.elim id)).comp ((p i).rewire Sum.inr))
-  (ret Sum.inr).comp ((unroll body).rewire (Sum.elim Empty.elim id))
+  (ret Sum.inr).comp ((scanIndexed body).rewire (Sum.elim Empty.elim id))
 
 def map (p : Program G Tag X Y) (n : Nat) : Program G Tag (Fin n × X) (Fin n × Y) :=
   let body : Program G Tag (Empty ⊕ X) (Empty ⊕ Y) :=

@@ -1,8 +1,8 @@
 module
 
-public import verity.circuits.Wiring
+public import verity.circuits.Codec
 public import verity.Layout
-meta import verity.circuits.Wiring
+meta import verity.circuits.Codec
 meta import verity.Layout
 
 /-! A compact scan over one axis of a cache. -/
@@ -167,5 +167,107 @@ def small := false :: explicit irregular
 #guard (code 1000000000000).length == 172
 #guard (decode cache (code 1000000000000)).isSome
 #guard jump 4097 (255,79,131071) == (0,79,131071)
+
+-- The circuit below is the result of unrolling an actual named call.
+-- Its inputs are forwarded, not copied into a table of cache slots.
+private abbrev stride := 80 * 131072
+private abbrev slots := 256 * stride
+
+private def rotated : CircuitDescription BitOp :=
+  let p : Verity.Dataflow.Program (Instruction BitOp GatesOnly) String Cache Cache :=
+    .annotate "turn" (.ret turn)
+  let q : Verity.Program BitOp slots :=
+    .let (Verity.Program.recordAnnotations (fun _ => 1) p) Numbering.index (.ret Fin.elim0)
+  ((q.unroll []).get (by rfl)).1
+
+private def rotation : Blocks :=
+  Blocks.axis stride (by decide) ((decode (read 256 256) (true :: (increment 8).encode)).get
+    (by rw [increment_ok.decode_eq]; rfl))
+
+private theorem sameInput :
+    (Blocks.identity slots (by decide)).wires =
+      ⟨slots,fun i => (Numbering.index (Numbering.name (O := Cache) i)).val⟩ := by
+  rw [Blocks.identity_wires]
+  simp [Numbering.index_name]
+
+private theorem sameOutput :
+    rotation.wires =
+      ⟨slots,fun i => (Numbering.index (turn (Numbering.name i))).val⟩ := by
+  unfold rotation
+  simp only [increment_ok.decode_eq, Option.get_some, Blocks.axis_wires]
+  apply congrArg (Family.mk slots)
+  funext i
+  change _ = stride * (next ⟨i.val / stride, _⟩).val +
+    (Numbering.index (Numbering.name (O := Suffix) ⟨i.val % stride, _⟩)).val
+  rw [Numbering.index_name]
+
+private def compact : CircuitDescription.Compact rotated where
+  inputCount := slots
+  size := Nat.le_refl _
+  inputs := by intros; rfl
+  calls := by
+    intro c hc
+    change c ∈ [_] at hc
+    rw [List.mem_singleton] at hc
+    subst c
+    exact (some ⟨_,sameInput⟩, some ⟨_,sameOutput⟩)
+
+private def nand : ∀ k, Nat → Option (BitOp k)
+  | 2, 0 => some .nand
+  | _, _ => none
+private def unpack := CircuitDescription.decode nand (fun _ => 0)
+
+private def packed := rotated.encode (fun _ => 0) (some compact)
+
+private def roundtrip : Bool := Id.run do
+  let .ok d := unpack packed | return false
+  let [c] := d.calls | return false
+  let [a] := rotated.calls | return false
+  if d.size != slots || c.start != slots || c.stop != slots ||
+      c.path != a.path || c.tag != a.tag || c.inputs.count != slots ||
+      c.outputs.count != slots then return false
+  for q in [:256] do
+    for j in [q * stride, q * stride + 1, (q+1) * stride - 1, slots] do
+      if c.inputs.get? j != a.inputs.get? j || c.outputs.get? j != a.outputs.get? j then
+        return false
+  return true
+
+#guard packed.utf8ByteSize < 3000
+#guard roundtrip
+
+-- Mixed explicit and compact sections, with two reads of the same wire.
+private def repeated : CircuitDescription BitOp where
+  size := 3
+  gate i := if h : 2 ≤ i.val then .apply .nand (fun _ => ⟨1,h⟩) else .input
+  outputCount := 2
+  output := fun j => ⟨1+j.val,by omega⟩
+  tests := [2,2]
+  calls := [⟨5,[3],2,3,⟨2,Fin.val⟩,.one 0⟩]
+
+private def repeatedPacking : CircuitDescription.Compact repeated where
+  inputCount := 2
+  size := by decide
+  inputs := by intro i h; exact dite_eq_right (Nat.not_le.mpr h)
+  sources := fun i => by
+    refine Fin.cases none (Fin.cases none (Fin.cases ?_ (fun j => nomatch j))) i
+    exact some ⟨⟨1,#[1,1],by decide⟩, congrArg (Family.mk 2) (funext (by decide))⟩
+  outputs := some ⟨⟨2,#[1],by decide⟩, congrArg (Family.mk 2) (funext (by decide))⟩
+
+#guard Id.run do
+  let text := repeated.encode (fun _ => 0) (some repeatedPacking)
+  let .ok d := unpack text | return false
+  return d.encode (fun _ => 0) == repeated.encode (fun _ => 0)
+
+#guard [
+  "[4,1,[],[0,[0]],null,[],[]]",                    -- empty width
+  "[4,2,[],[2,[1]],null,[],[]]",                    -- past the last input
+  "[4,2,[[0,[2,[1]]]],[],null,[],[]]",              -- forward reference
+  "[4,2,[[1,[2,[0]]]],[],null,[],[]]",              -- unknown gate
+  "[4,2,[],[],null,[],[[0,[],1,2,[2,[0]],[]]]]",    -- input after entry
+  "[4,2,[],[],null,[],[[0,[],1,1,[],[2,[0]]]]]",    -- output after exit
+  "[4,1,[],[],null,[1],[]]",                        -- invalid test
+  "[3,[null],[1,[0]],null,[],[]]",                  -- compact refs require v4
+  "[4,2,[],[2,[0]],null,[],[]] "                    -- trailing whitespace
+].all fun s => (unpack s).toOption.isNone
 
 end Verity.Program.Example.Rotation

@@ -68,41 +68,41 @@ theorem run_withInput (p : Program G Tag I O) (x : I → V) :
 
 private theorem go_succ (body : Fin (n+1) → Program G Tag (S ⊕ X) (S ⊕ Y))
     (k offset : Nat) (h : offset + k ≤ n) :
-    unroll.go body k (offset+1) (by omega) =
-      unroll.go (fun i : Fin n => body i.succ) k offset h := by
+    scanIndexed.go body k (offset+1) (by omega) =
+      scanIndexed.go (fun i : Fin n => body i.succ) k offset h := by
   induction k generalizing offset with
   | zero => rfl
-  | succ k ih => rw [unroll.go, unroll.go, ih (offset+1) (by omega)]; rfl
+  | succ k ih => rw [scanIndexed.go, scanIndexed.go, ih (offset+1) (by omega)]; rfl
 
-theorem unroll_zero (body : Fin 0 → Program G Tag (S ⊕ X) (S ⊕ Y)) :
-    unroll body = .ret (Sum.elim Sum.inl fun z => Fin.elim0 z.1) := rfl
+theorem scanIndexed_zero (body : Fin 0 → Program G Tag (S ⊕ X) (S ⊕ Y)) :
+    scanIndexed body = .ret (Sum.elim Sum.inl fun z => Fin.elim0 z.1) := rfl
 
-theorem unroll_succ (body : Fin (n+1) → Program G Tag (S ⊕ X) (S ⊕ Y)) :
-    unroll body =
+theorem scanIndexed_succ (body : Fin (n+1) → Program G Tag (S ⊕ X) (S ⊕ Y)) :
+    scanIndexed body =
       .let (body 0) (Sum.map id (fun x => (0,x))) (
-      .let (unroll (fun i : Fin n => body i.succ))
+      .let (scanIndexed (fun i : Fin n => body i.succ))
         (Sum.elim (fun s => .inr (.inl s)) fun (i,x) => .inl (.inr (i.succ,x))) (
       .ret (Sum.elim (fun s => .inr (.inl s)) fun (i,y) =>
         Fin.cases (.inl (.inr (.inr y))) (fun j => .inr (.inr (j,y))) i))) := by
-  unfold unroll
-  rw [unroll.go, go_succ body n 0 (by simp)]
+  unfold scanIndexed
+  rw [scanIndexed.go, go_succ body n 0 (by simp)]
   rfl
 
-theorem runWith_unroll
+theorem runWith_scanIndexed
     (choose : ∀ {O : Type}, (Unit → List (Operation G)) → V → (Unit → m (O → V)) → (Unit → m (O → V)) → m (O → V))
     (p : Fin n → Program G Tag (S ⊕ X) (S ⊕ Y))
     (x : Batch S n X → V) :
-    runWith eval choose (unroll p) x = iterateM (fun i => runWith eval choose (p i)) x := by
+    runWith eval choose (scanIndexed p) x = iterateM (fun i => runWith eval choose (p i)) x := by
   induction n with
   | zero =>
-    simp only [unroll_zero, runWith, iterateM]
+    simp only [scanIndexed_zero, runWith, iterateM]
     congr 1
     funext i
     cases i with
     | inl => rfl
     | inr z => exact Fin.elim0 z.1
   | succ n ih =>
-    simp only [unroll_succ, iterateM, runWith, ih]
+    simp only [scanIndexed_succ, iterateM, runWith, ih]
     have head : (x ∘ Sum.map id (fun a : X => ((0 : Fin (n+1)),a))) =
         Sum.elim (fun s => x (.inl s)) fun a => x (.inr (0,a)) := by
       funext j
@@ -119,10 +119,10 @@ theorem runWith_unroll
     | inl s => rfl
     | inr z => obtain ⟨i,y⟩ := z; cases i using Fin.cases <;> rfl
 
-theorem run_unroll (p : Fin n → Program G Tag (S ⊕ X) (S ⊕ Y))
+theorem run_scanIndexed (p : Fin n → Program G Tag (S ⊕ X) (S ⊕ Y))
     (x : Batch S n X → V) :
-    run eval test (unroll p) x = iterateM (fun i => run eval test (p i)) x :=
-  runWith_unroll eval (fun _ b yes no => if test b then yes () else no ()) p x
+    run eval test (scanIndexed p) x = iterateM (fun i => run eval test (p i)) x :=
+  runWith_scanIndexed eval (fun _ b yes no => if test b then yes () else no ()) p x
 
 theorem run_iterate (step : Program G Tag (S ⊕ X) (S ⊕ Y))
     (x : Batch S n X → V) :
@@ -130,8 +130,8 @@ theorem run_iterate (step : Program G Tag (S ⊕ X) (S ⊕ Y))
 
 theorem run_scan (step : Program G Tag (S ⊕ X) (S ⊕ Y))
     (x : Batch S n X → V) :
-    run eval test (.scan n step) x = run eval test (unroll (fun _ : Fin n => step)) x := by
-  rw [run_unroll]
+    run eval test (.scan n step) x = run eval test (scanIndexed (fun _ : Fin n => step)) x := by
+  rw [run_scanIndexed]
   rfl
 
 variable [LawfulMonad m]
