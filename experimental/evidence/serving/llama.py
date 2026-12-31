@@ -1,16 +1,14 @@
-"""A Llama for the scheduler to run, with its layer and its last norm and projection traced from PyTorch.
+"""vLLM's Llama for the scheduler to run. Its layer, last norm and projection are traced from the model vLLM loaded.
 
-    llama.py layer OUT           one 8-wide layer: OUT.bin, and OUT.json with inputs and results at several cache lengths
-    llama.py run RECORDED OUT    the scheduler and the model together, for a recorded vLLM run: OUT.bin and OUT.weights
+    llama.py RECORDED DIR    for a recorded run: DIR/tiny.bin and DIR/tiny.weights, the scheduler and the model together.
+                             DIR/layer.bin and DIR/layer.json, one layer with its results at several cache lengths
 
-Needs torch and transformers. `check.py` runs both files with `serving-model`. The layers are Hugging Face's.
-vLLM's have their own attention code. `fixed_order.py` is the same arithmetic as Python loops.
+Run it as `record.py` is run. `check.py` runs the files with `serving-model`. vLLM's kernels are those of
+`fixed_order.py`. The embedding lookup and the choice of token are written here by hand.
 """
 import json, sys
 import numpy as np
 import torch
-from transformers import LlamaConfig
-from transformers.models.llama.modeling_llama import LlamaDecoderLayer, LlamaRotaryEmbedding
 import case, fixed_order, from_torch, record, scheduler
 from frontend import Array, array, build, concat, gate, scan, shape, size, unpack, write
 from from_torch import Translator, expand
@@ -18,20 +16,24 @@ from scheduler import Weights, advance, learn_count
 
 
 class OneToken(torch.nn.Module):
-    """One new token beside a cache of earlier ones. It returns its own cache entry too."""
+    """vLLM's layer on one token. The cache is an input, newest first, and this token's entry is a result. vLLM adds the
+    layer's two results when the next layer or the last norm begins. Here they are added at the end."""
     def __init__(self, layer):
         super().__init__()
         self.layer = layer
 
-    def forward(self, x, cos, sin, keys, values):
-        new = []
+    def forward(self, x, table, keys, values, position):
+        attn, new = self.layer.self_attn, []
 
-        class Cache:
-            def update(self, k, v, *_, **__):
-                new.extend((k, v))
-                return torch.cat([keys, k], 2), torch.cat([values, v], 2)
-        out = self.layer(x, position_embeddings=(cos, sin), past_key_values=Cache(), attention_mask=None)
-        return out[0] if isinstance(out, tuple) else out, *new
+        def attention(*qkv):
+            q, k, v = (t.view(-1, attn.head_dim) for t in qkv)
+            new.extend((k, v))
+            old = (torch.cat([n[:, None], c], 1) for n, c in zip((k, v), (keys, values)))
+            return fixed_order.attend(q, *old, attn.scaling).view(1, -1)
+        attn.attn.forward = attention
+        attn.rotary_emb._match_cos_sin_cache_dtype = lambda _: table
+        out, residual = self.layer(position, x, None)
+        return out + residual, *new
 
 
 class Last(torch.nn.Module):
@@ -40,26 +42,25 @@ class Last(torch.nn.Module):
         self.norm, self.head = norm, head
 
     def forward(self, x):
-        return self.head(self.norm(x))
+        return self.head.cpu_linear(self.norm(x), self.head.weight, None)
 
 
-def given(rotary, cfg, n):
+def given(model, n):
     """Inputs for one token after n cached ones."""
-    heads, width = cfg.num_key_value_heads, cfg.hidden_size // cfg.num_attention_heads
-    x = torch.randn(1, 1, cfg.hidden_size)
-    return (x, *rotary(x, torch.tensor([[n]])), torch.randn(1, heads, n, width), torch.randn(1, heads, n, width))
+    attn = model.model.layers[0].self_attn
+    cache = lambda: torch.randn(attn.num_kv_heads, n, attn.head_dim)
+    return torch.randn(1, attn.hidden_size), attn.rotary_emb.cos_sin_cache.clone(), cache(), cache(), torch.tensor([n])
 
 
-def export_layer(layer, rotary, cfg, capacity):
+def export_layer(model, layer, capacity):
     n = torch.export.Dim("n", min=2, max=capacity - 1)
-    module = OneToken(layer)
-    return module, torch.export.export(module, given(rotary, cfg, 7), dynamic_shapes=(None,) * 3 + ({2: n},) * 2).run_decompositions()
+    return torch.export.export(OneToken(layer), given(model, 7), dynamic_shapes=(None, None, {1: n}, {1: n}, None)).run_decompositions()
 
 
-def weights(exported, module):
+def weights(exported):
     """The parameters the export reads, in the order of its inputs."""
-    state = dict(module.state_dict())
-    return [state[s.target] for s in exported.graph_signature.input_specs if s.target]
+    read = {m.name for m in exported.graph.nodes if m.op == "placeholder" and m.users}
+    return [exported.state_dict[s.target] for s in exported.graph_signature.input_specs if s.target and s.arg.name in read]
 
 
 def bits(t):
@@ -69,35 +70,30 @@ def bits(t):
 class Llama:
     """What the scheduler asks of a model. Weights and the rotary table are inputs of the program."""
     def __init__(self, c, model):
-        cfg, self.c = model.config, c
-        self.layers = [export_layer(l, model.model.rotary_emb, cfg, c.positions) for l in model.model.layers]
-        graphs = {str(e.graph) for _, e in self.layers}
-        assert len(graphs) == 1, "the layers differ"
-        self.graph = self.layers[0][1].graph
-        self.last = Last(model.model.norm, model.lm_head)
-        self.end = torch.export.export(self.last, (torch.randn(1, 1, cfg.hidden_size),)).run_decompositions()
-        self.vocab, self.token_bits = cfg.vocab_size, (cfg.vocab_size - 1).bit_length()
-        assert cfg.vocab_size == 2 ** self.token_bits, "a token is read bit by bit"
-        self.kv_heads, self.head = cfg.num_key_value_heads, cfg.hidden_size // cfg.num_attention_heads
+        inner, self.c = model.model, c
+        self.layers = [export_layer(model, l, c.positions) for l in inner.layers]
+        assert len({str(e.graph) for e in self.layers}) == 1, "the layers differ"
+        attn, hidden = inner.layers[0].self_attn, inner.layers[0].hidden_size
+        self.end = torch.export.export(Last(inner.norm, model.lm_head), (torch.randn(1, hidden),)).run_decompositions()
+        table, turns = inner.embed_tokens.weight, attn.rotary_emb.cos_sin_cache
+        self.vocab, self.token_bits = len(table), (len(table) - 1).bit_length()
+        assert self.vocab == 2 ** self.token_bits, "a token is read bit by bit"
+        assert len(turns) == c.positions
+        self.kv_heads, self.head = attn.num_kv_heads, attn.head_dim
         entry = array(c.positions, array(self.kv_heads * self.head))
-        self.hidden, self.cache = array(cfg.hidden_size), shape((entry, entry))
-        own, end = ([array(w.numel()) for w in weights(e, m)] for m, e in (self.layers[0], (self.last, self.end)))
-        table = model.model.embed_tokens.weight
-        cos, sin = model.model.rotary_emb(table, torch.arange(c.positions)[None])
+        self.hidden, self.cache = array(hidden), shape((entry, entry))
+        own, end = ([array(w.numel()) for w in weights(e)] for e in (self.layers[0], self.end))
         self.own = shape(tuple(own))
-        self.shared = shape((array(self.vocab, self.hidden), array(c.positions, (array(self.head), array(self.head))), tuple(end)))
-        turns = [b for p in range(c.positions) for t in (cos, sin) for b in bits(t[0, p])]
-        self.numbers = [*bits(table), *turns, *[b for w in weights(self.end, self.last) for b in bits(w)],
-                        *[b for m, e in self.layers for w in weights(e, m) for b in bits(w)]]
+        self.shared = shape((array(self.vocab, self.hidden), array(turns.numel()), tuple(end)))
+        self.numbers = [b for w in (table, turns, *weights(self.end), *(w for e in self.layers for w in weights(e))) for b in bits(w)]
 
     def embed(self, shared, token):
         return advance(shared[0], token, self.token_bits)[0]
 
     def layer(self, shared, own, x, position, count, entries):
-        cos, sin = advance(shared[1], position, self.c.width)[0]
         turned = [expand(e.wires).reshape(-1, self.kv_heads, self.head).swapaxes(0, 1) for e in entries]
-        run = Translator(self.graph, self.c.positions)
-        x, *new = run.run([*(expand(a.wires) for a in (*own, x, cos, sin)), *turned], count)
+        run = Translator(self.layers[0].graph, self.c.positions)
+        x, *new = run.run([*(expand(a.wires) for a in (*own, x, shared[1])), *turned, expand(position)], count)
         made = [Array(1, e.item, run.wires(k)) for k, e in zip(new, entries)]
         return run.one(x), tuple(concat(k, e[:-1]) for k, e in zip(made, entries))
 
@@ -127,44 +123,43 @@ def together(c, model):
     return build(from_torch.FAMILY, main, array(size(parts)))
 
 
-def layer(out, hidden=8, capacity=16):
+def layer_cases(model, capacity):
     torch.manual_seed(0)
-    cfg = LlamaConfig(vocab_size=64, hidden_size=hidden, intermediate_size=2 * hidden, num_hidden_layers=1, num_attention_heads=2,
-                      num_key_value_heads=1, max_position_embeddings=capacity, initializer_range=0.5)
-    cfg._attn_implementation = "eager"
-    rotary, head = LlamaRotaryEmbedding(cfg), hidden // 2
-    module, exported = export_layer(LlamaDecoderLayer(cfg, 0).eval(), rotary, cfg, capacity)
+    exported = export_layer(model, model.model.layers[0], capacity)
     defs, data, count = from_torch.translate(exported, capacity)
-    cases, far = [], 0.0
+    print(f"one layer: {len(defs)} definitions, {len(data)} bytes")
+    cases = []
     for n in (2, 7, capacity - 1):
-        x = given(rotary, cfg, n)
-        exact = fixed_order.Fixed(exported).run(*weights(exported, module), *x)
-        # The library's own kernels round in another order, so they agree only closely.
-        far = max(far, float((exact[0] - module(*x)[0]).detach().abs().max() / exact[0].abs().max()))
-        pad = lambda t: torch.cat([t.flip(2), torch.zeros(1, 1, capacity - n, head)], 2)
-        numbers = [b for t in (*weights(exported, module), *x[:3], *map(pad, x[3:])) for b in bits(t)]
-        assert len(numbers) + 1 == count
-        cases.append({"inputs": numbers + [n], "unknown": len(numbers), "advice": "", "outputs": [b for t in exact for b in bits(t)]})
-    print(f"{len(defs)} definitions, {len(data)} bytes. Largest relative difference from PyTorch's kernels {far:.1e}")
+        x, table, *cache, position = given(model, n)
+        with fixed_order.InOrder():
+            out = exported.module()(x, table, *cache, position)
+        full = [torch.cat([t, torch.zeros(len(t), capacity - n, t.shape[2])], 1) for t in cache]
+        numbers = [*(b for t in (*weights(exported), x, table, *full) for b in bits(t)), n, n]  # position, then cache length
+        assert len(numbers) == count
+        cases.append({"inputs": numbers, "unknown": len(numbers) - 2, "advice": "", "outputs": [b for t in out for b in bits(t)]})
     return data, cases
 
 
-def run(recorded, out):
+def main(recorded, folder):
     run = json.load(open(recorded))
-    model = record.model(**record.SCENARIOS[run["scenario"]]).eval()
-    model.config._attn_implementation = "eager"
-    c = case.config(run)
-    llama = Llama(c, model)
-    defs = together(c, llama)
-    print(f"{len(defs)} definitions, {len(llama.numbers)} weights")
-    return write(from_torch.FAMILY, defs), llama.numbers
+
+    @torch.inference_mode(False)
+    def write_all(model):
+        for m in model.modules():  # ordinary parameters, which the exporter accepts
+            for k, p in m._parameters.items():
+                if p is not None:
+                    m._parameters[k] = torch.nn.Parameter(p.data.clone(), requires_grad=False)
+        c = case.config(run)
+        llama = Llama(c, model)
+        defs = together(c, llama)
+        print(f"with the scheduler: {len(defs)} definitions, {len(llama.numbers)} weights")
+        open(f"{folder}/tiny.bin", "wb").write(write(from_torch.FAMILY, defs))
+        np.array(llama.numbers, "<u4").tofile(f"{folder}/tiny.weights")
+        data, cases = layer_cases(model, c.positions)
+        open(f"{folder}/layer.bin", "wb").write(data)
+        json.dump(cases, open(f"{folder}/layer.json", "w"))
+    record.engine(record.SCENARIOS[run["scenario"]]).apply_model(write_all)
 
 
 if __name__ == "__main__":
-    kind, *args = sys.argv[1:]
-    data, rest = {"layer": layer, "run": run}[kind](*args)
-    open(args[-1] + ".bin", "wb").write(data)
-    if kind == "layer":
-        json.dump(rest, open(args[-1] + ".json", "w"))
-    else:
-        np.array(rest, "<u4").tofile(args[-1] + ".weights")
+    main(*sys.argv[1:])

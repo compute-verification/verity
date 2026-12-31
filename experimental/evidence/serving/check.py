@@ -96,25 +96,25 @@ def compute(name, program, cases):
     p = subprocess.run([BIN + "-model", f"{HERE}/recorded/{program}.bin", source], capture_output=True, text=True)
     out = [json.loads(l) for l in p.stdout.splitlines()]
     assert len(out) == len(cases) and p.returncode in (0, 1), p.stderr
-    good = [r["wrong"] == 0 and r["unrolls to the same circuit"] for r in out]
+    good = [r["wrong"] == 0 and r["layers agree"] and r["unrolls to the same circuit"] for r in out]
     assert all(good) == (p.returncode == 0)
     return good, out
 
 
 def layer():
-    """A traced model layer against recorded fixed-order arithmetic, bit for bit."""
+    """vLLM's layer against the same kernels run in Python, bit for bit, up to a full cache."""
     cases = recorded("layer")
     good, out = compute("layer", "layer", cases)
-    yield all(good), f"one traced Llama layer gives the recorded bits at three cache lengths, in {[r['gates'] for r in out]} gates"
-    # The inputs end with 16 cached values of width 4, newest first, then the length. The last case uses them all.
-    for name, at in (("weight", 0), ("cached value", -7)):
+    yield all(good), f"vLLM's traced layer gives the recorded bits at three cache lengths, in {[r['gates'] for r in out]} gates"
+    # The inputs end with 16 cached values of width 8, newest first, then the position and the length. The last case uses 15.
+    for name, at in (("weight", 0), ("cached value", -3 - 8 - 3)):
         changed = copy.deepcopy(cases[2:])
         changed[0]["inputs"][at] ^= 1 << 22
         yield not compute("layer-changed", "layer", changed)[0][0], f"a changed {name} changes the layer's result"
 
 
 def tiny(kind):
-    """The scheduler and the model as one program, against the tokens vLLM sampled."""
+    """The scheduler and the model as one program, against the numbers and tokens vLLM had."""
     run, weights = recorded("tiny"), array.array("I", open(f"{HERE}/recorded/tiny.weights", "rb").read())
     c = case.with_model(run, weights)
     if kind == "output":
@@ -122,20 +122,23 @@ def tiny(kind):
     elif kind == "advice":
         c["advice"] = str(1 - int(c["advice"][0])) + c["advice"][1:]
     elif kind == "weight":
-        c["inputs"][3 * 32 + 5] ^= 1 << 30  # the embedding of token 3, which is sampled and then read
-    (good,), (r,) = compute(f"tiny-{kind}", "tiny", [c])
+        c["inputs"][27 * 16 + 5] ^= 1 << 30  # the embedding of token 27, which is sampled and then read
+    elif kind == "hidden number":
+        c["layers"][7][3] ^= 1  # the last bit of one number inside the model
+    (good,), (r,) = compute(f"tiny-{kind.split()[0]}", "tiny", [c])
     if kind != "real":
         return not good, f"a changed {kind} is caught"
     steps = [[n for _, _, n in s["rows"]] for s in case.load(run)[1]]
     spans = case.rows(r["calls"]) == (steps + [[]] * (case.STEPS - len(steps)), {run["layers"]})
-    return good and spans, (f"computing every number of a two-layer Llama gives the {len(c['advice']) // 6} tokens vLLM sampled, in its "
+    count = sum(map(len, c["layers"]))
+    return good and spans, (f"computing vLLM's Llama gives its {count} hidden numbers bit for bit, its {len(c['advice']) // 6} tokens and its "
                             f"rows: {r['gates']} gates, {r['tests']} tests, {r['advice']} bits of advice")
 
 
 if __name__ == "__main__":
     a = case.prepare(recorded("chunked"))["advice"]
     k = a.rfind("0", 0, len(a) // 2)
-    jobs = [(tiny, k) for k in ("real", "output", "advice", "weight")] + [(positive, n) for n in reversed(RUNS)] + [
+    jobs = [(tiny, k) for k in ("real", "output", "hidden number", "advice", "weight")] + [(positive, n) for n in reversed(RUNS)] + [
         (reject, "token budget 7", dict(budget=7)), (reject, "chunk limit 4", dict(threshold=4)),
         (reject, "advice cut", None, a[:-1]), (reject, "advice with one bit flipped", None, a[:k] + "1" + a[k+1:])]
     with ThreadPoolExecutor(4) as pool:

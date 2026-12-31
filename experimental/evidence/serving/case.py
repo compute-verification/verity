@@ -197,7 +197,9 @@ def with_model(run, weights):
         ring, at = [*p, *o, *[0] * (run["positions"] - len(p) - len(o))], len(p) + len(o) - 1
         rings += ring[at:] + ring[:at]
     return {"inputs": [*weights, *prepare(run)["inputs"]], "unknown": len(weights), "outputs": rings,
-            "advice": "".join(word(t, bits) for t in order)}
+            "advice": "".join(word(t, bits) for t in order),
+            # vLLM's hidden states, in the order of the program's calls: pass, token, layer.
+            "layers": [layer[t] for layers in run["hidden"] for t in range(len(layers[0])) for layer in layers]}
 
 
 def rows(calls):
