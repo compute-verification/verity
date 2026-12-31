@@ -1,0 +1,180 @@
+module
+
+public import Proofs.Constructions.FlockTyped.OpeningFormat
+public import Proofs.Constructions.FlockTyped.DeployedPacking
+public import Proofs.Constructions.FlockTyped.FormatLaw
+
+/-! Field and digest wires in the order consumed by the verifier. -/
+@[expose] public section
+set_option autoImplicit false
+namespace Constructions.FlockTyped
+open Verity Rounds
+
+variable {α : Type} {w n : Nat}
+
+/-- All bit patterns of this width are meaningful, in this wire order. -/
+def Codec.OnWires (c : Codec α) (repr : α → Bits w) : Prop :=
+  ∀ b : Bits w, (c.decode (List.ofFn b)).map repr = some b
+
+theorem bits_write (b : Bits w) : (Format.vector .bit w).write b = List.ofFn b := by
+  induction w with
+  | zero => simp [Format.vector, Format.writeVector]
+  | succ w ih =>
+    simp only [Format.vector] at ih ⊢
+    rw [Format.writeVector, ih, List.ofFn_succ]
+    rfl
+
+theorem mapped_bits (pack : Bits w → α) (repr : α → Bits w)
+    (inv : ∀ b, repr (pack b) = b) :
+    Codec.OnWires ((Format.vector .bit w).map pack repr).codec repr := by
+  intro b
+  have read := reads_next_vector _ reads_bit w b []
+  rw [bits_write, List.append_nil] at read
+  change (Format.vector .bit w).read (List.ofFn b) = some (b,[]) at read
+  simp [Format.codec, Format.map, read, inv]
+
+namespace Deployed
+
+def digestBits (d : ByteDigest w) : Bits (8*w) :=
+  fun i => Bits.ofBytes d.val (i.cast (by rw [d.property]))
+
+theorem number_wires : numberCodec.OnWires packing.bit :=
+  mapped_bits packing.pack packing.bit (fun b => funext (packing_facts.bit_pack b))
+
+theorem byte_wires (w : Nat) : (Format.bytes w).codec.OnWires digestBits := by
+  unfold Format.bytes
+  apply mapped_bits
+  intro b
+  funext i
+  simp only [Bits.ofBytes, Fin.val_cast]
+  simp only [ByteArray.getElem_eq_getElem_data, Bits.toBytes,
+    Array.getElem_ofFn, UInt8.toBitVec_ofBitVec, BitVec.getLsbD_cast,
+    BitVec.getLsbD_ofBoolListLE, List.getD, List.getElem?_ofFn,
+    show i.val%8 < 8 by omega, ↓reduceDIte, Option.getD,
+    show i.val/8*8+i.val%8 = i.val by omega]
+  simp
+
+theorem digest_wires : digestCodec.OnWires (digestBits (w := 64)) := byte_wires 64
+
+end Deployed
+
+namespace Codec.OnWires
+variable {c : Codec α} {repr : α → Bits w}
+
+theorem take (h : c.OnWires repr) (m : Message) (fit : w ≤ m.length) :
+    (c.decode (m.take w)).map repr = some (Frame.padded w m) := by
+  have e := h (Frame.padded w m)
+  rw [Frame.padded_eq _ _ fit] at e
+  exact e
+
+/-- Projecting the field wires gives the typed value in the verifier's
+representation. The same program passes the exact suffix to its consumer. -/
+theorem field (h : c.OnWires repr) (m : Message) (fit : m.length ≤ n) :
+    let out := (Frame.field n w).run @Circuit.BoolGate.eval id (Frame.delivered n m)
+    ((Format.fixed c w).read m).map (fun (x,t) => (repr x, Frame.delivered n t)) =
+      if out (.inl 0) then none else some (out ∘ Sum.inr ∘ Sum.inl, out ∘ Sum.inr ∘ Sum.inr) := by
+  simp only [Frame.delivered, Frame.field_eq _ _ fit, Format.fixed_read, Sum.elim_inl,
+    decide_eq_true_eq]
+  by_cases hw : w ≤ m.length
+  · rw [ite_eq_left hw, ite_eq_right (Nat.not_lt.mpr hw)]
+    obtain ⟨x,hx,eq⟩ := Option.map_eq_some_iff.mp (h.take m hw)
+    rw [hx, ← eq]
+    rfl
+  · rw [ite_eq_right hw, ite_eq_left (Nat.lt_of_not_ge hw)]
+    rfl
+
+
+theorem count (h : c.OnWires repr) (k : Nat) (m : Message) :
+    (Format.readCount (Format.fixed c w) k m).map
+      (fun (xs,t) => (xs.length, xs.flatMap (List.ofFn ∘ repr), t)) =
+      if k*w ≤ m.length then some (k, m.take (k*w), m.drop (k*w)) else none := by
+  induction k generalizing m with
+  | zero => simp [Format.readCount]
+  | succ k ih =>
+    rw [Format.readCount, Format.fixed_read, Nat.succ_mul, Nat.add_comm (k*w) w]
+    by_cases hw : w ≤ m.length
+    · obtain ⟨x,hx,eq⟩ := Option.map_eq_some_iff.mp (h.take m hw)
+      rw [ite_eq_left hw, hx]
+      simp only [Option.map_some, Option.bind_some]
+      have step := congrArg (Option.map (fun (k,b,t) => (k+1, m.take w ++ b,t))) (ih (m.drop w))
+      refine Eq.trans ?_ (Eq.trans step ?_)
+      · cases Format.readCount (Format.fixed c w) k (m.drop w) with
+        | none => rfl
+        | some pair =>
+          simp only [Option.map_some, List.length_cons, List.flatMap_cons, Function.comp_apply,
+            eq, Frame.padded_eq _ _ hw]
+      · rw [List.length_drop, List.drop_drop, List.take_drop]
+        have split := List.take_append_drop w (m.take (w + k*w))
+        rw [List.take_take, Nat.min_eq_left (Nat.le_add_right w _)] at split
+        split <;> split <;> first | omega | rfl | simp only [Option.map_some, split]
+    · rw [ite_eq_right hw, ite_eq_right (by omega)]
+      rfl
+
+theorem block (h : c.OnWires repr) (m : Message) (fit : m.length ≤ n) :
+    let p := Frame.withFields w (n := n) (.ret (.id _))
+    let out := p.run @Circuit.BoolGate.eval id (Frame.delivered n m)
+    (Frame.decodeFields n w (Frame.buffer n) out).map
+      (fun (k,b,t) => (k,b,Frame.contents n t)) =
+    ((Format.fixedList c w).read m).map
+      (fun (xs,t) => (xs.length, xs.flatMap (List.ofFn ∘ repr), t)) := by
+  simp only [Frame.delivered, Frame.withFields_read _ _ _ fit, Format.fixedList,
+    Format.fields_eq, Format.list]
+  cases hr : Frame.read m with
+  | none => rfl
+  | some pair =>
+    obtain ⟨k,body⟩ := pair
+    have size : body.length ≤ n := by
+      rw [Frame.read_eq] at hr
+      split at hr <;> simp at hr
+      rw [← hr.2, List.length_drop]
+      omega
+    simp only [Option.bind_some, h.count, Circuit.Program.run_ret, Circuit.Program.inputs_id]
+    split
+    · simp only [Option.map_some, Frame.contents_input _ (by simp; omega : (body.drop (k*w)).length ≤ n)]
+    · rfl
+
+
+private theorem element (h : c.OnWires repr) (k : Nat) (m : Message) (xs : List α)
+    (t : Message) (ok : Format.readCount (Format.fixed c w) k m = some (xs,t))
+    (i : Nat) (x : α) (atIndex : xs[i]? = some x) :
+    Frame.padded w (m.drop (i*w)) = repr x := by
+  induction k generalizing m xs i with
+  | zero =>
+    rw [Format.readCount] at ok
+    cases ok
+    simp at atIndex
+  | succ k ih =>
+    rw [Format.readCount, Format.fixed_read] at ok
+    split at ok
+    · rename_i hw
+      obtain ⟨y,hy,ey⟩ := Option.map_eq_some_iff.mp (h.take m hw)
+      simp only [hy, Option.map_some, Option.bind_some] at ok
+      obtain ⟨⟨ys,u⟩,hs,e⟩ := Option.map_eq_some_iff.mp ok
+      cases e
+      cases i with
+      | zero =>
+        simp at atIndex
+        simp [← atIndex, ey]
+      | succ i =>
+        rw [Nat.succ_mul, Nat.add_comm (i*w) w, ← List.drop_drop]
+        exact ih _ ys hs i atIndex
+    · contradiction
+
+theorem item {O : Circuit.Shape} (h : c.OnWires repr)
+    (p : Circuit.Program Circuit.BoolGate (Frame.buffer n) O)
+    (m : Message) (fit : m.length ≤ n) (xs : List α)
+    (t : Message) (ok : (Format.fixedList c w).read m = some (xs,t))
+    (i : Nat) (x : α) (atIndex : xs[i]? = some x) :
+    let reader := Frame.withFields w p
+    Circuit.Program.feed (Frame.item n w i O)
+      (reader.run @Circuit.BoolGate.eval id (Frame.delivered n m)) = repr x := by
+  dsimp only
+  rw [Frame.item_eq _ w i m fit]
+  simp only [Format.fixedList, Format.fields_eq, Format.list, Frame.read_eq] at ok
+  split at ok
+  · exact h.element (Frame.ones m) _ xs t ok i x atIndex
+  · contradiction
+
+end Codec.OnWires
+
+end Constructions.FlockTyped

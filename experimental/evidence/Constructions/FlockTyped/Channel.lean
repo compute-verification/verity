@@ -98,6 +98,13 @@ private def checkFields (xs : Message) (padding w : Nat) : IO Unit := do
     pure (c, body.take (c*w), if tail.isEmpty then none else some (tail.splitAt 1))
   unless got == expected do throw (.userError s!"list of width {w}, length {xs.length}")
 
+  if let some (c,data,_) := got then
+    for i in List.range c do
+      let selection := Frame.item n w i (Frame.fieldOutput n 1)
+      let wires := Circuit.Program.feed selection out
+      unless List.ofFn wires == (data.drop (i*w)).take w do
+        throw (.userError s!"field {i} of {c} at width {w}")
+
 private def checkField (xs : Message) (padding w : Nat) : IO Unit := do
   let n := xs.length + padding
   let (_, out) ← runFrame (Frame.field n w) (Frame.input n xs.length xs) 0
@@ -118,6 +125,9 @@ private def checkFrames : IO Unit := do
     for w in [0,1,2] do
       checkNested xs 4 w
       checkFields xs 4 w
+  for w in [128,512] do
+    let data := List.ofFn (n := 2*w) fun i => decide (i.val % 7 < 3)
+    checkFields ([true,true,false] ++ data ++ [true,false]) 2 w
   for c in [0,1,3,5] do
     for w in [1,3] do
       for bits in [c*w-1,c*w,c*w+2] do

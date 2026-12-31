@@ -261,4 +261,30 @@ theorem Advances.complete (hp : Advances p r) (m : Message) (fit : m.length ≤ 
       | succ n =>
         cases t <;> simp [delivered, source, input, flag]
 
+/-- Rewire the i-th field from a parsed block. The caller checks the
+failure bit and the count before using these wires. -/
+def item (n w i : Nat) (O : Shape) : Wiring (fieldsOutput n O) (axis w) :=
+  .ofFn fun j => .inl ((strip (buffer n) (n.log2+1)).get (source raw (1 + (i*w + j.val))))
+
+theorem item_eq {O : Shape} (p : Program BoolGate (buffer n) O) (w i : Nat) (m : Message) (fit : m.length ≤ n) :
+    let reader := withFields w p
+    Program.feed (item n w i O) (reader.run @BoolGate.eval id (delivered n m)) =
+      padded w ((m.drop (ones m + 1)).drop (i*w)) := by
+  have h := afterOnes_eq (O := buffer n) (.ret (.id _)) m fit
+  rw [Program.run_ret, Program.inputs_id] at h
+  dsimp only [withFields, delivered]
+  rw [Program.run_seq, Program.run_let, Program.inputs_id, Program.run_ret, Program.inputs_id]
+  funext j
+  unfold Program.feed item
+  erw [Function.comp_apply, Wiring.get_ofFn, Sum.elim_inl]
+  have eq := strip_eq (buffer n) (n.log2+1)
+    ((afterOnes (n := n) (O := buffer n) (.ret (.id _))).run @BoolGate.eval id (input n m.length m))
+  rw [h] at eq
+  have atBit := congrFun eq (source raw (1 + (i*w + j.val)))
+  rw [Program.feed, Function.comp_apply] at atBit
+  rw [atBit]
+  dsimp only
+  rw [raw_eq _ _ (by simp; omega)]
+  simp [padded, List.getElem?_drop, Nat.add_assoc]
+
 end Constructions.FlockTyped.Frame

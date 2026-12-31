@@ -6,7 +6,7 @@ public import Proofs.Flock.Verifier.Encode
 public import constructions.FlockTyped.Authentication
 public import Proofs.Constructions.FlockTyped.Verifier
 public import Proofs.Constructions.FlockTyped.SessionTablesLaw
-public import Proofs.Constructions.FlockTyped.MessageCodecs
+public import Proofs.Constructions.FlockTyped.ValueWires
 public import Proofs.Constructions.FlockTyped.MaskedParameters
 import all Init.Data.String.Defs
 
@@ -16,6 +16,30 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open Common Verity.Circuit Word64
 open Shape (axis)
+theorem digest_words {n : Nat} (d : ByteDigest (8*n)) (i : Fin (64*n)) :
+    Hm96.messageBit (Hm96.big (n := n) d.val) i.val =
+      digestBits d (i.cast (by omega)) := by
+  rw [Hm96.messageBit_big _ _ _ i.isLt]
+  have hi : i.val/8 < d.val.data.size := by
+    have h := d.property
+    change d.val.data.size = 8*n at h
+    omega
+  simp only [FlockSoundness.Discharge.Hm.bitL, List.getD, Array.getElem?_toList,
+    Array.getElem?_eq_getElem hi, Option.getD, digestBits, Verity.Bits.ofBytes, Fin.val_cast,
+    ByteArray.getElem_eq_getElem_data]
+  rfl
+
+theorem path_item {n : Nat} {O : Shape} (p : Program BoolGate (Frame.buffer n) O)
+    (m : Rounds.Message) (fit : m.length ≤ n) (xs : List (ByteDigest 64))
+    (t : Rounds.Message) (ok : (Format.fixedList digestCodec 512).read m = some (xs,t))
+    (i : Nat) (x : ByteDigest 64) (atIndex : xs[i]? = some x) (j : Fin 512) :
+    let reader := Frame.withFields 512 p
+    Program.feed (Frame.item n 512 i O)
+      (reader.run @BoolGate.eval id (Frame.delivered n m)) j =
+        Hm96.messageBit (Hm96.big (n := 8) x.val) j.val := by
+  exact (congrFun (digest_wires.item p m fit xs t ok i x atIndex) j).trans
+    (digest_words (n := 8) x j).symm
+
 
 def rowData (r : List Word) := Flock.MerkleScheme.rowBytes (r.map packing.pack).toArray
 

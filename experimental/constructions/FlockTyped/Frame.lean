@@ -52,7 +52,7 @@ private theorem flag_eq (c : Nat) (m : Message) (fit : c ≤ n) (i : Nat) :
   rw [dite_eq_right h]
   simp [input, show ¬ i < c by omega]
 
-private theorem raw_eq (c : Nat) (m : Message) (fit : m.length ≤ n) (i : Nat) :
+theorem raw_eq (c : Nat) (m : Message) (fit : m.length ≤ n) (i : Nat) :
     input n c m (source raw i) = m[i]?.getD false := by
   unfold source
   by_cases h : i < n
@@ -152,17 +152,20 @@ theorem contents_input (m : Message) (fit : m.length ≤ n) :
 def splitField (w : Nat) (m : Message) :=
   unpackField (n := m.length) w ((field m.length w).run @BoolGate.eval id (input m.length m.length m))
 
+theorem padded_eq (w : Nat) (m : Message) (fit : w ≤ m.length) :
+    List.ofFn (padded w m) = m.take w := by
+  apply List.ext_getElem
+  · simp [Nat.min_eq_left fit]
+  intro i hi _
+  simp at hi
+  simp [padded, Nat.lt_of_lt_of_le hi fit]
+
 theorem unpackField_eq (w : Nat) (m : Message) (fit : m.length ≤ n) :
     unpackField (n := n) w ((field n w).run @BoolGate.eval id (input n m.length m)) =
       if w ≤ m.length then some (m.take w, m.drop w) else none := by
   rw [field_eq _ _ fit]
   by_cases h : w ≤ m.length
-  · have e : List.ofFn (padded w m) = m.take w := by
-      apply List.ext_getElem
-      · simp [Nat.min_eq_left h]
-      · intro i hi _
-        simp at hi
-        simp [padded, Nat.lt_of_lt_of_le hi h]
+  · have e := padded_eq w m h
     simp only [unpackField, contents, Sum.elim_inl, decide_eq_true_eq, Nat.not_lt.mpr h, ↓reduceIte, h]
     erw [e, unpad (n := n) (m.drop w) (by simp; omega)]
   · simp [unpackField, h, Nat.lt_of_not_ge h]
