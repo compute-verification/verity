@@ -37,25 +37,49 @@ def batch (n : Nat) (s x : Shape) := s.sum ((axis n).prod x)
 
 end Shape
 
-/-- Source j in a slice is first + j * stride. Zero stride broadcasts. -/
+/-- A row of equally spaced sources, optionally repeated at a fixed stride.
+    A zero stride broadcasts the same element or row. -/
 structure Slice where
   first : Nat
   count : Nat
-  stride : Nat := 1
+  stride : Nat
+  rows : Nat
+  rowStride : Nat
   deriving DecidableEq, Hashable, Repr
 
 namespace Slice
 
+def run (first count stride : Nat) : Slice := ⟨first,count,stride,1,0⟩
+
+def size (s : Slice) := s.rows * s.count
+
+private def offset (s : Slice) (i : Nat) :=
+  if s.rows = 1 then i * s.stride
+  else i / s.count * s.rowStride + i % s.count * s.stride
+
 def fits (limit : Nat) (s : Slice) : Prop :=
-  0 < s.count ∧ s.first + (s.count - 1) * s.stride < limit
+  0 < s.count ∧ 0 < s.rows ∧
+    s.first + ((s.rows - 1) * s.rowStride + (s.count - 1) * s.stride) < limit
 
 instance (n : Nat) (s : Slice) : Decidable (fits n s) := by unfold fits; infer_instance
 
-def width (xs : List Slice) := (xs.map Slice.count).sum
+def width (xs : List Slice) := (xs.map size).sum
 
 def source : List Slice → Nat → Nat
   | [], _ => 0
-  | s::xs, j => if j < s.count then s.first + j*s.stride else source xs (j-s.count)
+  | s::xs, j => if j < s.size then s.first + s.offset j else source xs (j-s.size)
+
+private theorem within {s : Slice} {j n : Nat} (ok : s.fits n) (h : j < s.size) :
+    s.first + s.offset j < n := by
+  refine Nat.lt_of_le_of_lt (Nat.add_le_add_left ?_ _) ok.2.2
+  unfold offset
+  split
+  · rename_i one
+    simp [size,one] at h
+    exact Nat.le_trans (Nat.mul_le_mul_right _ (show j ≤ s.count-1 by omega)) (Nat.le_add_left ..)
+  · have r := (Nat.div_lt_iff_lt_mul ok.1).mpr h
+    have c := Nat.mod_lt j ok.1
+    exact Nat.add_le_add (Nat.mul_le_mul_right _ (by omega)) (Nat.mul_le_mul_right _ (by omega))
 
 theorem bound {xs : List Slice} {n j : Nat}
     (ok : ∀ s ∈ xs, fits n s) (h : j < width xs) : source xs j < n := by
@@ -65,8 +89,7 @@ theorem bound {xs : List Slice} {n j : Nat}
     simp only [List.forall_mem_cons] at ok
     simp only [source]
     split
-    · exact Nat.lt_of_le_of_lt
-        (Nat.add_le_add_left (Nat.mul_le_mul_right _ (show j ≤ s.count-1 by omega)) _) ok.1.2
+    · exact within ok.1 (by assumption)
     · apply ih ok.2
       simp [width] at h ⊢
       omega
@@ -86,7 +109,7 @@ theorem source_right (a b : List Slice) (j : Nat) :
   induction a with
   | nil => simp [width]
   | cons s xs ih =>
-    rw [show width (s::xs) = s.count + width xs by simp [width], Nat.add_assoc]
+    rw [show width (s::xs) = s.size + width xs by simp [width], Nat.add_assoc]
     simp [source,ih]; omega
 
 end Slice
@@ -123,23 +146,23 @@ private theorem withLookup_eq {R : Type u} (w : Wiring I O) (k : (O.Pos → I.Po
 
 /-- Explicit fallback. This enumerates every output position. -/
 def ofFn (f : O.Pos → I.Pos) : Wiring I O :=
-  ⟨List.ofFn fun j : Fin O.width => ⟨(I.order.index (f (O.order.name j))).val,1,1⟩, by
+  ⟨List.ofFn fun j : Fin O.width => .run (I.order.index (f (O.order.name j))).val 1 1, by
     intro s hs
     obtain ⟨j,rfl⟩ := List.mem_ofFn.mp hs
-    simp [Slice.fits]; exact Fin.isLt _, by
-    simp only [width,List.map_ofFn,Function.comp_def]
+    simp [Slice.fits,Slice.run]; exact Fin.isLt _, by
+    simp only [width,List.map_ofFn,Function.comp_def,Slice.size,Slice.run,Nat.one_mul]
     suffices ∀ n, (List.ofFn fun _ : Fin n => 1).sum = n from this _
     intro n; induction n <;> simp [List.ofFn_succ, *, Nat.add_comm]⟩
 
 private theorem source_ofFn {n : Nat} (f : Fin n → Nat) (i : Fin n) :
-    source (List.ofFn fun j => ⟨f j,1,1⟩) i.val = f i := by
+    source (List.ofFn fun j => .run (f j) 1 1) i.val = f i := by
   induction n with
   | zero => exact Fin.elim0 i
   | succ n ih =>
     rw [List.ofFn_succ]
     cases i using Fin.cases with
-    | zero => simp [source]
-    | succ i => simpa [source] using ih (f ∘ Fin.succ) i
+    | zero => simp [source,Slice.size,Slice.offset,Slice.run]
+    | succ i => simpa [source,Slice.size,Slice.offset,Slice.run] using ih (f ∘ Fin.succ) i
 
 private theorem get_eq {w : Wiring I O} {j : O.Pos} {i : I.Pos}
     (h : source w.slices (O.order.index j).val = (I.order.index i).val) : w.get j = i := by
@@ -152,14 +175,14 @@ private theorem get_eq {w : Wiring I O} {j : O.Pos} {i : I.Pos}
   refine (source_ofFn (fun k => (I.order.index (f (O.order.name k))).val) (O.order.index j)).trans ?_
   rw [O.order.name_index]
 
-private def span (n k : Nat) : List Slice := if k = 0 then [] else [⟨n,k,1⟩]
+private def span (n k : Nat) : List Slice := if k = 0 then [] else [.run n k 1]
 
 @[simp] private theorem width_span (n k : Nat) : width (span n k) = k := by
-  unfold span; split <;> simp_all [width]
+  unfold span; split <;> simp_all [width,Slice.size,Slice.run]
 
 private theorem fits_span {n k m : Nat} (h : n+k ≤ m) :
     ∀ s ∈ span n k, Slice.fits m s := by
-  unfold span; split <;> simp [Slice.fits] <;> omega
+  unfold span; split <;> simp [Slice.fits,Slice.run] <;> omega
 
 def id (s : Shape) : Wiring s s := ⟨span 0 s.width, fits_span (by simp), width_span ..⟩
 
@@ -168,11 +191,12 @@ def append (a : Wiring I A) (b : Wiring I B) : Wiring I (.sum A B) :=
     rw [Shape.sum_width,← a.size,← b.size]; simp [width]⟩
 
 def left (b : Shape) (w : Wiring I O) : Wiring (.sum I b) O :=
-  ⟨w.slices, fun s h => ⟨(w.fits s h).1,Nat.lt_of_lt_of_le (w.fits s h).2 (Nat.le_add_right ..)⟩,w.size⟩
+  ⟨w.slices, fun s h => ⟨(w.fits s h).1, (w.fits s h).2.1,
+    Nat.lt_of_lt_of_le (w.fits s h).2.2 (Nat.le_add_right ..)⟩,w.size⟩
 def right (a : Shape) (w : Wiring I O) : Wiring (.sum a I) O :=
   ⟨w.slices.map fun s => {s with first := a.width + s.first}, by
     simpa [Slice.fits,Nat.add_assoc] using w.fits, by
-    simpa [width,Function.comp_def] using w.size⟩
+    simp only [width,List.map_map]; exact w.size⟩
 
 def rotate (n : Nat) (x : Shape) :
     Wiring (.prod (.axis (n+1)) x) (.prod (.axis (n+1)) x) :=
@@ -184,11 +208,64 @@ def rotate (n : Nat) (x : Shape) :
 
 
 private theorem source_span {n k j : Nat} (h : j < k) : source (span n k) j = n+j := by
-  simp [span,show k ≠ 0 by omega,source,h]
+  simp [span,show k ≠ 0 by omega,source,h,Slice.size,Slice.offset,Slice.run]
 
 @[simp] theorem get_id (s : Shape) (j : s.Pos) : (id s).get j = j := by
   apply get_eq
   exact (source_span (n := 0) (s.order.index j).isLt).trans (Nat.zero_add _)
+
+/-- A change of coordinates preserves flat wire numbers. -/
+def reshape (I O : Shape) (h : I.width = O.width) : Wiring I O :=
+  ⟨(id I).slices,(id I).fits,(id I).size.trans h⟩
+
+theorem index_reshape (I O : Shape) (h : I.width = O.width) (j : O.Pos) :
+    (I.order.index ((reshape I O h).get j)).val = (O.order.index j).val := by
+  have hj : (O.order.index j).val < I.width := by rw [h]; exact (O.order.index j).isLt
+  simp only [get,withLookup,lookup,_root_.id,I.order.index_name,reshape,id]
+  exact (source_span (n := 0) hj).trans (Nat.zero_add _)
+
+/-- Transpose a pair of axes in a single slice, however wide either axis is. -/
+def transpose (A B : Shape) : Wiring (A.prod B) (B.prod A) :=
+  if h : 0 < A.width ∧ 0 < B.width then
+    ⟨[⟨0,A.width,B.width,B.width,1⟩], by
+      simp only [List.mem_singleton]
+      rintro _ rfl
+      have e := Nat.succ_mul (A.width-1) B.width
+      rw [show (A.width-1).succ = A.width by omega] at e
+      refine ⟨h.1,h.2,?_⟩
+      simp only [Shape.prod_width,Nat.zero_add,Nat.mul_one]
+      omega, by simp [width,Slice.size]⟩
+  else ⟨[],by simp,by
+    by_cases a : A.width = 0
+    · simp [width,a]
+    · have b : B.width = 0 := by omega
+      simp [width,b]⟩
+
+theorem transpose_size (A B : Shape) : (transpose A B).slices.length ≤ 1 := by
+  unfold transpose
+  split <;> simp
+
+private theorem transposed {a b i j : Nat} (hi : i < a) (hj : j < b) :
+    source [⟨0,a,b,b,1⟩] (a*j + i) = b*i + j := by
+  have h : a*j + i < b*a := by
+    have e := Nat.mul_le_mul_left a hj
+    rw [Nat.mul_succ,Nat.mul_comm a b] at e
+    omega
+  have ha := Nat.zero_lt_of_lt hi
+  simp only [source,Slice.size,ite_eq_left h,Nat.zero_add,Slice.offset]
+  split
+  · subst b; have : j = 0 := by omega
+    simp [this]
+  · rw [Nat.mul_add_div ha, Nat.div_eq_of_lt hi, Nat.mul_add_mod, Nat.mod_eq_of_lt hi]
+    simp [Nat.mul_comm,Nat.add_comm]
+
+@[simp] theorem get_transpose (A B : Shape) (j : B.Pos) (i : A.Pos) :
+    (transpose A B).get (j,i) = (i,j) := by
+  have hi : (A.order.index i).val < A.width := Fin.isLt _
+  have hj : (B.order.index j).val < B.width := Fin.isLt _
+  apply get_eq
+  rw [transpose,dite_eq_left ⟨Nat.zero_lt_of_lt hi,Nat.zero_lt_of_lt hj⟩]
+  exact transposed hi hj
 
 @[simp] theorem get_left (b : Shape) (w : Wiring I O) (j : O.Pos) :
     (left b w).get j = Sum.inl (w.get j) := by
@@ -202,6 +279,7 @@ private theorem shift (a : Nat) (xs : List Slice) (j : Nat) (h : j < width xs) :
   | nil => simp [width] at h
   | cons x xs ih =>
     simp only [List.map_cons,source]
+    change (if j < x.size then a + x.first + x.offset j else source _ (j-x.size)) = _
     split
     · exact Nat.add_assoc ..
     · apply ih; simp [width] at h ⊢; omega

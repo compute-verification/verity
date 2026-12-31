@@ -76,18 +76,41 @@ private theorem readList_ok {A : Type} {put : A → Word} {read : Reader A}
     rw [List.forall_mem_cons] at ok
     simp [readMany, List.append_assoc, ok.1, ih ok.2]
 
+-- Positive count selects a single run. Zero introduces a repeated run.
+-- Keep one spelling for an ordinary slice.
+private def single (x : Slice) := x.count != 0 && x.rows == 1 && x.rowStride == 0
+
 private def putSlice (x : Slice) : Word :=
-  number x.first ++ number x.count ++ number x.stride
+  if single x then number x.first ++ number x.count ++ number x.stride
+  else number x.first ++ number 0 ++ number x.count ++ number x.stride ++
+    number x.rows ++ number x.rowStride
 
 private def readSlice : Reader Slice := fun s => do
   let (i,s) ← parseNumber s
   let (n,s) ← parseNumber s
-  let (k,s) ← parseNumber s
-  return (⟨i,n,k⟩,s)
+  if n = 0 then
+    let (count,s) ← parseNumber s
+    let (stride,s) ← parseNumber s
+    let (rows,s) ← parseNumber s
+    let (step,s) ← parseNumber s
+    let x : Slice := ⟨i,count,stride,rows,step⟩
+    guard (!single x)
+    return (x,s)
+  else
+    let (k,s) ← parseNumber s
+    return (.run i n k,s)
 
 private theorem readSlice_ok (x : Slice) (s : Word) :
     readSlice (putSlice x ++ s) = some (x,s) := by
-  simp [readSlice, putSlice, List.append_assoc, parseNumber_number]
+  unfold putSlice
+  split
+  · rename_i h
+    cases x
+    simp [single] at h
+    rcases h with ⟨⟨hne,rfl⟩,rfl⟩
+    simp [readSlice,List.append_assoc,parseNumber_number,hne,Slice.run]
+  · rename_i h
+    simp [readSlice,List.append_assoc,parseNumber_number,h,guard]
 
 private def putRow : Row → Word
   | .prim n op => number 0 ++ number n ++ number op
