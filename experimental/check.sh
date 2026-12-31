@@ -72,17 +72,19 @@ studies=(evidence/Foundations evidence/Constructions/Flows/{Flow,Carry,Talk,Runs
 # Adaptive recursion extends the protocol proofs and supplies two worked examples.
 claims+=(security/Proofs/Protocols/{Leakage,Scripts,Adaptive,Routing,Scope,Replies,Slots,Stopping,Transfer,Hashing,Completeness,Preservation,Online})
 examples+=(security/Proofs/Examples/{Leakage,Preservation})
-flockMath=(constructions/FlockTyped/{Memo,Values,TableRounds,Lincheck}
+flockMath=(constructions/FlockTyped/{Memo,Values,TableRounds,Lincheck,Zerocheck,RingSwitch,Front,Link}
+  constructions/FlockTyped/{OpeningSchedule,OpeningPaths,Opening,OpeningProver}
   constructions/Flock/Plain/{Program,Session,Rounds,Lincheck,Endpoints})
 flockProofs=(evidence/Proofs/Flock/Plain/{Wiring,Session,Rounds,Lincheck,Delivery})
 executable=()
 case "${1:-}" in
-  --flock-plain|--flock-plain-run)
+  --flock-plain|--flock-plain-run|--flock-plain-e2e)
     modules=(verity/{Wires,Program,Layout,Named,Projection,runtime/Endpoint,protocols/Message}
       security/Definitions/Causality security/Proofs/{Foundations,Projection,Rendezvous}
       "${flockMath[@]}" "${flockProofs[@]}")
-    if [[ "$1" == --flock-plain-run ]]; then
-      modules+=(constructions/Flock/Field evidence/Constructions/Flock/Plain/{SessionTest,Test})
+    if [[ "$1" != --flock-plain ]]; then
+      modules+=(constructions/Flock/Field constructions/Flock/Plain/{Parameters,Reduce,Level,Opening,Protocol,Projection}
+        evidence/Constructions/Flock/Plain/{SessionTest,Full,Test})
       executable=("${modules[@]}")
     fi
     files=("${modules[@]/%/.lean}")
@@ -159,10 +161,20 @@ case "${1:-}" in
 esac
 diff -u <(printf '%s\n' "${files[@]}" | sort) <(printf '%s.lean\n' "${modules[@]}" | sort)
 sources=()
-if [[ "${1:-}" == --flock-plain-run ]]; then
-  mkdir -p "$work/Base"
-  (cd ../verity/circuits/base && lean -j1 -o "$work/Base/Field.olean" -c "$work/Base/Field.c" Base/Field.lean)
-  sources+=("$work/Base/Field.c")
+if [[ "${1:-}" == --flock-plain-run || "${1:-}" == --flock-plain-e2e ]]; then
+  # The field, interpolation and Merkle operations come from the deployed libraries.
+  flockDependency() {
+    local root=$1 module
+    shift
+    for module in "$@"; do
+      mkdir -p "$work/$(dirname "$module")"
+      (cd "$root" && lean -j1 -o "$work/$module.olean" -c "$work/$module.c" "$module.lean")
+      sources+=("$work/$module.c")
+    done
+  }
+  flockDependency ../verity/circuits/base Base/{Field,Hash,Bytes}
+  flockDependency ../verity/commitments/lean Commitments/Hm96
+  flockDependency ../verity/protocols/proof/flock/verifier Flock/{Bytes,Hash,Hm96,Merkle,Schedule,Transcript,Proof,Piop}
 fi
 declare -A native=()
 for f in "${executable[@]}"; do native[$f]=1; done
@@ -218,4 +230,8 @@ if [[ $# == 0 ]]; then lean -j1 -DwarningAsError=true --stdin < evidence/memory.
 
 # Exercise full periods with Lean's compiled runtime.
 leanc -O1 -o "$work/period" "${sources[@]}"
-"$work/period"
+if [[ "${1:-}" == --flock-plain-e2e ]]; then
+  "$work/period" --full
+else
+  "$work/period"
+fi

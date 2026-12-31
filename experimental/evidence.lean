@@ -8,6 +8,7 @@ public import evidence.Constructions.Accounting.Network
 public import evidence.Constructions.Accounting.PearlPlusMaterialization
 public import evidence.Constructions.Flock.Addition
 public import evidence.Constructions.Flock.Plain
+public import evidence.Constructions.Flock.Plain.Full
 public import evidence.Constructions.Flock.Row
 public import evidence.Constructions.Flows.Frame
 public import evidence.Examples.Accounting

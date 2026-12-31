@@ -1,9 +1,11 @@
 module
 
 public import evidence.Constructions.Flock.Plain.SessionTest
+public import evidence.Constructions.Flock.Plain.Full
 public import evidence.Proofs.Flock.Plain.Delivery
 public import constructions.Flock.Plain.Session
 public import constructions.Flock.Plain.Endpoints
+public import constructions.Flock.Plain.Projection
 public import constructions.Flock.Field
 public import security.Proofs.Rendezvous
 
@@ -64,9 +66,14 @@ def check (n : Nat) (bad : Bool) : IO Unit := do
   (← IO.getStdout).flush
 end FlockTest
 
-def main : IO Unit := do
+def main (args : List String) : IO Unit := do
   FlockTest.Session.check false
   FlockTest.Session.check true
   for n in [0,1,2] do
     FlockTest.check n false
     FlockTest.check n true
+  for m in [22:36] do
+    let some _ := Constructions.Flock.Plain.peers (FlockTest.Full.shape (m-10))
+      | throw (.userError s!"plain Flock projection failed at m={m}")
+  IO.println "Projected both parties for m=22 through 35."
+  if args.contains "--full" then FlockTest.Full.check
