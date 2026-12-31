@@ -34,6 +34,9 @@ SMALL = {
     **dict.fromkeys(["linear_key_head_dim", "linear_value_head_dim"], 8),
     **dict.fromkeys(["linear_num_key_heads", "linear_num_value_heads"], 2),
     "index_n_heads": 2, "index_head_dim": 8, "index_topk": 4, "pad_token_id": 0, "bos_token_id": 1, "eos_token_id": 2,
+    "rope_head_dim": 8, "mova_num_experts": 4, "mova_num_experts_per_tok": 2, "share_expert_dim": 16, "share_q_dim": 16, "max_position_embedding": 16,
+    # Which layers have no experts, or have them: the first has none.
+    "mlp_only_layers": [0], "moe_layers_enum": "1,2",
     "sliding_window": 4,  # shorter than a run, so the window is used
 }
 # Settings a published configuration may leave to its model's own code, which is never run here. Given only when vLLM
@@ -82,7 +85,7 @@ def shrink(d, wanted):
     d = {k: shrink(v, wanted) if isinstance(v, dict) and not k.startswith(("vision", "audio")) and k not in ("id2label", "label2id")
          else v for k, v in d.items()}
     unset = {"pad_token_id", "n_group", "topk_group", "num_experts_per_tok"}  # often None by default, which means they are not chosen yet
-    small = {k: v for k, v in SMALL.items() if d.get(k) is not None or k in d and k in unset or k in wanted}
+    small = {k: v for k, v in SMALL.items() if d.get(k) not in (None, []) or k in d and k in unset or k in wanted}
     small |= {k: v for k, v in FILL.items() if k in wanted and d.get(k) is None}
     count = d.get("num_hidden_layers")
     each = {k: v for k, v in d.items() if isinstance(v, list) and len(v) == count}
@@ -283,6 +286,8 @@ def survey(archs, at_once=3, limit=90):
                 continue
             if arch in first:
                 r |= {"from": "class defaults"}
+                if r["level"] != "exact":
+                    print(arch, "also", first[arch]["level"], first[arch].get("why", ""), flush=True)
                 r = max(first.pop(arch), r, key=lambda r: LEVELS.index(r["level"]))
             yield arch, r
 

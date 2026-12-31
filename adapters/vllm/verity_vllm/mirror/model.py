@@ -4,7 +4,7 @@
 Every attention layer reads its cache from an input, newest entry first, and hands back the cache with this token's entry
 in front. Weights, tables and other buffers become inputs of the graphs.
 """
-import contextlib, types
+import contextlib, inspect, types
 import torch
 from . import fixed_order
 
@@ -91,7 +91,9 @@ class OneToken(torch.nn.Module):
         fixed_order.ANSWERS.clear()
         try:
             with override_forward_context(context):
-                hidden = self.model.forward(input_ids=token, positions=position)
+                # What another worker's layers made, which some models insist on being told: none.
+                more = {k: None for k in ("intermediate_tensors",) if k in inspect.signature(self.model.forward).parameters}
+                hidden = self.model.forward(input_ids=token, positions=position, **more)
         finally:
             for m in layers:
                 del m.forward
