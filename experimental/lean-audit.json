@@ -92,13 +92,13 @@
    "why": "The executable check projects and lowers two F128 additions and compares the result and interrupted delivery prefix.",
    "digest": "0c38d948b9002a71d7812d11856f373fdc5a67f3d5f10ada96021ff8b1916195"
   },
-  "verity.Program": {
+  "verity.Program.Notation": {
    "why": "The deriveOrders tactic builds order witnesses for closed programs with unit, product and typeclass instances. Lean checks the result.",
-   "digest": "8791cc3275251999df34b742b9ee984d4c2f78a10d745795d35497baf7eec1b3"
+   "digest": "63f70d17da14ff6f3a2dd68aae4ab62b5de7e0653b47784ff4cd136f76ccbc60"
   },
-  "verity.circuits.Structured": {
+  "verity.circuits.Notation": {
    "why": "The scoped program macro uses the shared parser to emit Wiring projections, append, let and ret. Lean checks the resulting circuit terms.",
-   "digest": "eb93182d73f8a9e33fc643ca54394cfbedfe20b9aef36b8bd58312c51fd45f0f"
+   "digest": "0d8e385a29ab168ef21dcd9bf216f28c5db39db2fdbdf80117f8d4864889970f"
   }
  },
  "guarantees": {},

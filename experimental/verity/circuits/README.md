@@ -7,6 +7,7 @@ A [circuit](Description.lean) lists gates in dependency order. Each gate receive
 Use [`Verity.Circuit.Program Op I O`](Structured.lean) for a finite dataflow graph with input shape $I$ and output shape $O$. An axis names a range of positions. A sum separates two bundles. A product gives coordinates within an array, with the right coordinate varying fastest. Shape equality matters even when two interfaces have the same width.
 
 ```lean
+import verity.circuits.Notation
 import verity.circuits.Serialization
 import verity.circuits.Traversal
 
@@ -32,7 +33,9 @@ example : Program.deserialize twice.serialize = some twice :=
 
 `twice` stores one definition of the annotated inverter and calls it twice. `share` calls it once and returns the same wire twice. [Definition sharing](Definitions.lean) checks the entire row, including tags and child references. A shared name alone says nothing about equality.
 
-Named wiring selects [slices](Shape.lean) of bundles. The explicit fallback `Wiring.ofFn` enumerates the output positions. Use `Wiring.rotate` for an outer rotation of an array, which needs at most two slices. The theorem `get_rotate` identifies the source at every coordinate.
+[Notation](Notation.lean) implements the named bindings. [Combinators](Combinators.lean) provides the evaluation laws for these programs, including scans, maps and folds. [Projection proofs](../../security/Proofs/Structured.lean) describe when projection succeeds and which deliveries it produces.
+
+Named wiring selects [slices](Shape.lean) of bundles. The explicit fallback `Wiring.ofFn` enumerates the output positions. Use `Wiring.update i` to replace one position with a new wire in at most three slices. Use `Wiring.rotate` for an outer rotation of an array, which needs at most two slices. The theorem `get_rotate` identifies the source at every coordinate.
 
 | Operation | Guarantee |
 | --- | --- |
@@ -46,6 +49,8 @@ Named wiring selects [slices](Shape.lean) of bundles. The explicit fallback `Wir
 ## Executing and unrolling a program
 
 The [traversal](Traversal.lean) records a call only when reached. Its results agree with first recording all boundaries on the graph and then using the [reference evaluator](Program.lean). Select `[0]` for the output of `twice` or `[]` to record calls alone. For a small interface of shape $O$, `List.ofFn O.order.name` selects every position. The output selection is external to the saved program.
+
+Use `p.traverse` for a custom traversal, such as recovering test outcomes from compressed advice. The theorem `traverse_eq` equates it to traversing the closed program. The evaluator caches selected bundles up to 65,536 positions and looks up wider ones on demand. This threshold has no effect on the result.
 
 Use `Bool` for bits or `Bool ⊕ α` for flags and other data. A branch requires a flag. Testing a token directly fails. A custom value type supplies `BooleanValue` to identify its flags.
 

@@ -119,6 +119,32 @@ def deliveries [num : Numbering I] (src dst : I → L) (x : I → V) :=
     let i := num.name j
     packet (src i) (dst i) (x i)
 
+theorem deliveries_self [Numbering I] (s : I → L) (x : I → V) :
+    deliveries s s x = [] := by simp [deliveries, packet]
+
+/-- Bundles arrive in order, even when only some wires cross the boundary. -/
+theorem deliveries_sum {X Y : Type} [a : Numbering X] [b : Numbering Y]
+    (s : X → L) (t : Y → L) (d : L) (x : X → V) (y : Y → V) :
+    deliveries (Sum.elim s t) (fun _ => d) (Sum.elim x y) =
+      deliveries s (fun _ => d) x ++ deliveries t (fun _ => d) y := by
+  have split : List.finRange (a.size + b.size) =
+      (List.finRange a.size).map (Fin.castAdd b.size) ++ (List.finRange b.size).map (Fin.natAdd a.size) := by
+    apply List.ext_getElem
+    · simp
+    intro i h hi
+    simp [List.getElem_append]
+    omega
+  have left (i : Fin a.size) :
+      (instNumberingSum (A := X) (B := Y)).name (i.castAdd b.size) = .inl (a.name i) :=
+    Fin.addCases_left i
+  have right (i : Fin b.size) :
+      (instNumberingSum (A := X) (B := Y)).name (i.natAdd a.size) = .inr (b.name i) :=
+    Fin.addCases_right i
+  unfold deliveries
+  change (List.finRange (a.size + b.size)).flatMap _ = _
+  rw [split,List.flatMap_append,List.flatMap_map,List.flatMap_map]
+  simp [left,right]
+
 private theorem transfer_ok [num : Numbering I] (src dst : I → L) (x : I → V) (l : L) :
     Follows l ((transfer src dst l).run (handle eval) test (localValues src x l))
       (deliveries src dst x) (localValues dst x l) := by

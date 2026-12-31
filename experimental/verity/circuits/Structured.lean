@@ -1,6 +1,5 @@
 module
 
-public import verity.Named
 public import verity.Projection
 public import verity.circuits.Index
 public import verity.circuits.Definitions
@@ -358,7 +357,8 @@ def expand (p : Program Op I O) : Program Other I O := p.foldRows (substitute ru
 
 variable {V : Type}
 
-private def interpret (eval : ∀ {n}, Op n → (Fin n → V) → V) :
+/-- Use the same one-output gate semantics on the underlying graph. -/
+def interpret (eval : ∀ {n}, Op n → (Fin n → V) → V) :
     ∀ {A B}, Instruction Op GatesOnly A B → (A → V) → B → V
   | _, _, .action op, x, _ => eval op x
   | _, _, .compute w, _, _ => nomatch w
@@ -469,18 +469,3 @@ def project? {L : Type} [DecidableEq L] (p : Program Op I O)
 
 end Program
 end Verity.Circuit
-
-public meta section
-namespace Verity.Circuit.Program
-open Lean
-
-private def select : List Bool → MacroM Term
-  | [] => `(Wiring.id _)
-  | false::p => do `(Wiring.left _ $(← select p))
-  | true::p => do `(Wiring.right _ $(← select p))
-
-scoped macro "program " inputs:term:arg " do " steps:doSeq : term => do
-  Dataflow.Named.programTerm select (← `(Wiring.append)) (← `(Program.let))
-    (← `(Program.ret)) inputs steps
-
-end Verity.Circuit.Program

@@ -34,7 +34,7 @@ and multiplication. Tag 0 marks a read, tag 1 a product entry, and tag 2 a read
 digest entry.
 
 In the [fixed snapshot](examples/ReadCircuit.lean) with slots `[1,1,0]` the first two
-reads share key and encoding wires. Each read has its own challenge. The [shared scan](Common/Program.lean) holds
+reads share key and encoding wires. Each read has its own challenge. The [shared scan](../verity/circuits/Combinators.lean) holds
 one block fixed across a million reads. `buildIndex` locates the last call without
 executing the scan. In the [matrix product](Common/MatrixProgram.lean), the same
 scan shares the right operand across rows and each row across columns. The
@@ -353,12 +353,14 @@ Lean follows their imports. Keep the same entry points in `security/Proofs/lean-
 The audit also covers the Pearl+ executable and the closed Flock witness. The witness has a separate serial build
 because of its memory use. Run `bash security/Proofs/Constructions/Flock/Witness/instance.sh` from the repository root.
 
-`constructions/duplicates.py` reads the sources alone. Without a flag, as `check.sh` runs it, it refuses one definition or
-theorem in two of our files, in a few seconds. Three flags look further, each in under a minute, and `check.sh` runs none
-of them: `--deployed` refuses our copies of the other Lean of `security/`; `--near` lists the families of declarations of
-eight lines or more that are nearly alike, whatever their names; `--restated` lists our theorems whose conclusion a
-deployed one gives with no premise ours lacks, comparing names without their namespaces, so read a hit before acting on
-it. Each has a table in the file of what stays and why, and fails on a find with no row and on a row that finds nothing.
+The quick check runs `constructions/duplicates.py` across Core, security, constructions, evidence and construction
+proofs. It compares normalized definitions and theorem statements of at least 16 tokens across files. Each exception
+names the entire group and gives a reason. An unused exception fails the check.
+
+Run `python3 constructions/duplicates.py --review` to see similar proof families across the tree. This report is
+advisory. Three optional checks maintain separate exception lists. Use `--deployed` to compare against deployed
+security code, `--near` for the reviewed construction families and `--restated` for theorems implied by deployed
+statements under the same or fewer premises.
 
 `names.py`, which `check.sh` runs, refuses a file or a declaration in backticks that does not exist, in the entries, this
 file, the umbrellas of `security/Proofs/` and the map of Flock's argument. A bare name must be declared near: in the

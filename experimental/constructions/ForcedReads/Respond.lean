@@ -1,6 +1,6 @@
 module
 
-public import constructions.Common.Program
+public import verity.circuits.Combinators
 public import constructions.ForcedReads.Codec
 
 /-! The caller chooses the encoding and releases the challenge. The finite

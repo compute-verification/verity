@@ -1,6 +1,7 @@
 module
 
 public import verity.Wires
+public import verity.Program.Notation
 
 /-! Programs retain call boundaries and uniform scans for structural queries.
     Inputs and outputs name wires. Their values are assigned by the evaluator. -/
@@ -101,11 +102,14 @@ def Orders.filterMap {T : Type v} (f : Tag → Option T) :
   | _, _, .let p _ q, d => (filterMap f p d.1, filterMap f q d.2)
   | _, _, .branch _ p q, d => (d.1,filterMap f p d.2.1, filterMap f q d.2.2)
   | _, _, .scan _ p, d => filterMap f p d
-  | _, _, .annotate t p, d => by
-    rw [filterMapAnnotations]
-    cases f t with
-    | none => exact filterMap f p d.2.2
-    | some _ => exact (d.1,d.2.1,filterMap f p d.2.2)
+  | _, _, .annotate t p, d =>
+    let orders := filterMap f p d.2.2
+    match (motive := (tag : Option T) → Orders (match tag with
+      | none => p.filterMapAnnotations f
+      | some a => .annotate a (p.filterMapAnnotations f)))
+      f t with
+    | none => orders
+    | some _ => (d.1,d.2.1,orders)
 
 def letOp {A B : Type} (op : G A B) (args : A → I)
     (rest : Program G Tag (I ⊕ B) O) : Program G Tag I O :=
@@ -146,10 +150,6 @@ def count [BEq Tag] (tag : Tag) : {I O : Type} → Program G Tag I O → Nat
   | _, _, .branch _ yes no => yes.count tag + no.count tag
   | _, _, .scan k body => k * body.count tag
   | _, _, .annotate t body => (if t == tag then 1 else 0) + body.count tag
-
-/-- Closed programs assembled from standard bundles supply these automatically. -/
-macro "deriveOrders" : tactic =>
-  `(tactic| repeat' first | exact () | refine Prod.mk ?_ ?_ | infer_instance)
 
 abbrev Operation (G : Type → Type → Type u) := Σ A, Σ B, G A B
 
