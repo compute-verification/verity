@@ -90,7 +90,7 @@
   },
   "verity.Program": {
    "why": "The deriveOrders tactic builds order witnesses for closed programs with unit, product and typeclass instances. Lean checks the result.",
-   "digest": "046d270b94bc2d3529611b7fb702f58bbf5a01a8d0012385ba99501752276733"
+   "digest": "ed137e0caee3d8c71b6926f97b4ad079849ff6b89e100bb5bb9b29a621e3a3ff"
   }
  },
  "guarantees": {},
