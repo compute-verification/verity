@@ -1,7 +1,8 @@
 import constructions.Flock.Plain.Rounds
+import evidence.Proofs.Flock.Plain.Wiring
 set_option autoImplicit false
 namespace Constructions.Flock.Plain.Linear
-open Verity.Dataflow FlockTyped Layout
+open Verity.Dataflow FlockTyped Layout Wiring
 
 variable {E : Type} [Zero E] [Add E] [Mul E] {n : Nat}
 
@@ -33,7 +34,7 @@ theorem message_eq (c z : Nat → E) :
 
 theorem halve_eq (v : Nat → E) (r : E) :
     halve n (restrict (n+1) v) r = restrict n (lincheckHalve n r v) := by
-  rw [halve, entry_ofFn]
+  unfold halve
   funext i
   simp only [restrict, lincheckHalve, halveHigh]
   rw [cell v _ (bounds i i.isLt).1, cell v _ (bounds i i.isLt).2]
@@ -52,33 +53,21 @@ theorem join_eq (r : Fin (n+1) → E) (z : Row E) (a : E) :
   · cases i using Fin.cases <;> rfl
   · rfl
 
+omit [Zero E] [Add E] [Mul E] in
+theorem split_eq (r : Fin (n+1) → E) :
+    run (split (E := E) n) (encode r) = encode (r 0, fun i : Fin n => r i.succ) := by
+  funext i
+  cases i <;> rfl
+
 theorem step (c z : Block E (n+1)) (a : E) (r : Fin (n+1) → E) :
     run (rounds (E := E) (n+1)) (encode (c,z,a,r)) =
     join n (r 0) (run (rounds (E := E) n) (encode (halve n c (r 0), halve n z (r 0),
       update a (message n (c,z)) (r 0), fun i : Fin n => r i.succ))) := by
   rw [rounds]
-  let q := run (compute (message (E := E) n)) (encode (c,z))
-  let v := run (compute (advance (E := E))) (Sum.elim (encode a) (Sum.elim q (encode (r 0))))
-  let t := run (compute (foldBoth (E := E) n)) (Sum.elim (encode c) (Sum.elim (encode z) (v ∘ Sum.inr)))
-  let rest := encode (fun i : Fin n => r i.succ)
-  have reassoc {I J K : Type} (f : K → Bool) (g : J → K) (h : I → J) :
-      f ∘ (g ∘ h) = (f ∘ g) ∘ h := rfl
-  have elim {I J K : Type} (f : K → Bool) (g : I → K) (h : J → K) :
-      f ∘ Sum.elim g h = Sum.elim (f ∘ g) (f ∘ h) := by funext i; cases i <;> rfl
-  refine Eq.trans (b := run (collect (E := E) n) (Sum.elim (t ∘ Sum.inr ∘ Sum.inr) (run (rounds (E := E) n)
-    (Sum.elim (t ∘ Sum.inl) (Sum.elim (t ∘ Sum.inr ∘ Sum.inl) (Sum.elim (v ∘ Sum.inl) rest)))))) ?_ ?_
-  · simp [run, named, atParty, place, Program.run, Program.runWith, q, v, t, rest, split, elim, reassoc]
-    rfl
-  · have hv : v = encode (advance (a,message n (c,z),r 0)) := by
-      unfold v q
-      rw [run_compute]
-      exact run_compute _ (a,message n (c,z),r 0)
-    have ht : t = encode (foldBoth n (c,z,r 0)) := by
-      unfold t
-      rw [hv]
-      exact run_compute _ (c,z,r 0)
-    rw [ht, hv]
-    rfl
+  simp only [name_eq, let_eq, ret_eq, place_eq, Function.id_comp]
+  simp -index only [Sum.comp_elim, reassoc, Wiring.fst, Wiring.snd, pair, run_compute, split_eq]
+  simp only [foldBoth, entry_ofFn]
+  rfl
 
 /-- The verifier's running claim uses precisely the optimized prover's
     polynomials. The row is the complete final prover message. -/

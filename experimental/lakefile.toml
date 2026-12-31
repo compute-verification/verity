@@ -70,6 +70,11 @@ globs = ["constructions.Registration", "constructions.Registration.+"]
 name = "Policy"
 globs = ["constructions.Policy", "constructions.Policy.+"]
 
+# Table arithmetic used by the placed plain Flock program.
+[[lean_lib]]
+name = "FlockTyped"
+globs = ["constructions.FlockTyped.+"]
+
 # Flock and masked Flock. It reads the deployed verifier, so it builds from `security/Proofs`, which requires both, and
 # not from here. Its root is named because the deployed verifier's modules are `Flock.*`.
 [[lean_lib]]

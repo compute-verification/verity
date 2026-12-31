@@ -1,3 +1,5 @@
+import evidence.Constructions.Flock.Plain.SessionTest
+import evidence.Proofs.Flock.Plain.Delivery
 import constructions.Flock.Plain.Session
 import constructions.Flock.Plain.Endpoints
 import constructions.Flock.Field
@@ -28,6 +30,7 @@ def expected {S : Constraints} (d : LincheckCoins F128 S) (m : LincheckResponse 
     word prover (m.rounds i).1 ++ word prover (m.rounds i).2 ++ word verifier (d.rounds i)) ++
   ((List.finRange 64).flatMap fun i => word prover (m.row i)) ++ word verifier d.last
 
+
 def check (n : Nat) (bad : Bool) : IO Unit := do
   let S := shape n
   let d : LincheckCoins F128 S :=
@@ -43,12 +46,12 @@ def check (n : Nat) (bad : Bool) : IO Unit := do
   let g := Constructions.Flock.Plain.lincheck weights S
   let f := foldedRow weights S
   let some _ := endpoints weights S f | throw (.userError "projection failed")
-  let out := (placed g).run (m := Id) eval id x
+  let out := (cached (placed g) x).get
   let want := encode (pc,vc,ok)
   let order := Layout.order (A := Output F128 S)
   unless (List.finRange order.size).all (fun i => out (order.name i) == want (order.name i)) do
     throw (.userError "claim or verdict mismatch")
-  let t := Projection.plan eval id (placed g) (source F128 S) x (some (target F128 S)) (ports weights S f)
+  let t := traffic (placed g) (source F128 S) x (target F128 S) (ports weights S f)
   let trace := t.map fun e => (e.src, e.value)
   unless trace == expected d m && (t.all fun e => decide (e.src ≠ e.dst)) &&
       t.length == 128 * (67 + 3*n) do throw (.userError "delivery mismatch")
@@ -58,6 +61,8 @@ def check (n : Nat) (bad : Bool) : IO Unit := do
 end FlockTest
 
 def main : IO Unit := do
+  FlockTest.Session.check false
+  FlockTest.Session.check true
   for n in [0,1,2] do
     FlockTest.check n false
     FlockTest.check n true

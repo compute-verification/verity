@@ -72,8 +72,21 @@ studies=(evidence/Foundations evidence/Constructions/Flows/{Flow,Carry,Talk,Runs
 # Adaptive recursion extends the protocol proofs and supplies two worked examples.
 claims+=(security/Proofs/Protocols/{Leakage,Scripts,Adaptive,Routing,Scope,Replies,Slots,Stopping,Transfer,Hashing,Completeness,Preservation,Online})
 examples+=(security/Proofs/Examples/{Leakage,Preservation})
+flockMath=(constructions/FlockTyped/{Memo,Values,TableRounds,Lincheck}
+  constructions/Flock/Plain/{Program,Session,Rounds,Lincheck,Endpoints})
+flockProofs=(evidence/Proofs/Flock/Plain/{Wiring,Session,Rounds,Lincheck,Delivery})
 executable=()
 case "${1:-}" in
+  --flock-plain|--flock-plain-run)
+    modules=(verity/{Wires,Program,Layout,Named,Projection,runtime/Endpoint,protocols/Message}
+      security/Definitions/Causality security/Proofs/{Foundations,Projection,Rendezvous}
+      "${flockMath[@]}" "${flockProofs[@]}")
+    if [[ "$1" == --flock-plain-run ]]; then
+      modules+=(constructions/Flock/Field evidence/Constructions/Flock/Plain/{SessionTest,Test})
+      executable=("${modules[@]}")
+    fi
+    files=("${modules[@]/%/.lean}")
+    ;;
   --definitions)
     modules=("${basis[@]}" "${definitions[@]}" "${models[@]}")
     files=("${basis[@]/%/.lean}" security/Definitions/**/*.lean)
@@ -105,9 +118,9 @@ case "${1:-}" in
       evidence/Constructions/*.lean evidence/Constructions/Flock/Frames.lean
       evidence/Reference/*.lean evidence/Proofs/Reference/*.lean evidence/Examples/{Agreement,Accounting}.lean evidence/Examples/{Matrix,Rounds}/*.lean evidence/Proofs/Accounting/*.lean)
     if [[ "${1:-}" != --accounting ]]; then
-      modules+=("${workloads[@]}" "${training[@]}" "${examples[@]}" "${studies[@]}")
+      modules+=("${workloads[@]}" "${training[@]}" "${examples[@]}" "${studies[@]}" "${flockMath[@]}" "${flockProofs[@]}")
       files=(verity/**/*.lean security/**/*.lean evidence/Constructions/*.lean evidence/Constructions/Flock/Frames.lean
-        evidence/Foundations.lean evidence/Constructions/Flows/*.lean evidence/Reference/*.lean evidence/Examples/**/*.lean evidence/Proofs/**/*.lean)
+        evidence/Foundations.lean evidence/Constructions/Flows/*.lean evidence/Reference/*.lean evidence/Examples/**/*.lean evidence/Proofs/**/*.lean "${flockMath[@]/%/.lean}")
     fi
     if [[ $# == 0 ]]; then executable=("${implementation[@]}" "${reference[@]}" "${roundExamples[@]}"); fi
     ;;
@@ -146,6 +159,11 @@ case "${1:-}" in
 esac
 diff -u <(printf '%s\n' "${files[@]}" | sort) <(printf '%s.lean\n' "${modules[@]}" | sort)
 sources=()
+if [[ "${1:-}" == --flock-plain-run ]]; then
+  mkdir -p "$work/Base"
+  (cd ../verity/circuits/base && lean -j1 -o "$work/Base/Field.olean" -c "$work/Base/Field.c" Base/Field.lean)
+  sources+=("$work/Base/Field.c")
+fi
 declare -A native=()
 for f in "${executable[@]}"; do native[$f]=1; done
 for f in "${modules[@]}"; do

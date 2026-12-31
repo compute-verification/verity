@@ -19,17 +19,19 @@ def restrict (n : Nat) (v : Nat → E) : Block E n := fun i => v i.val
 
 variable [Zero E]
 def extend (v : Block E n) : Nat → E :=
-  (memo (64 * 2 ^ n) fun i => if h : i < 64 * 2 ^ n then v ⟨i,h⟩ else 0).fn
+  fun i => if h : i < 64 * 2 ^ n then v ⟨i,h⟩ else 0
 
 variable [Add E] [Mul E]
 def message (n : Nat) (t : Block E (n+1) × Block E (n+1)) : E × E :=
   lincheckMessage (64 * 2 ^ n) (extend t.1) (extend t.2)
 
 def halve (n : Nat) (v : Block E (n+1)) (r : E) : Block E n :=
-  entry (Vector.ofFn (restrict n (lincheckHalve n r (extend v))))
+  restrict n (lincheckHalve n r (extend v))
 
 def foldBoth (n : Nat) (x : Block E (n+1) × Block E (n+1) × E) : Block E n × Block E n × E :=
-  (halve n x.1 x.2.2, halve n x.2.1 x.2.2, x.2.2)
+  let c := Vector.ofFn (halve n x.1 x.2.2)
+  let z := Vector.ofFn (halve n x.2.1 x.2.2)
+  (entry c, entry z, x.2.2)
 
 def advance (x : E × (E × E) × E) : E × E :=
   (update x.1 x.2.1 x.2.2, x.2.2)
