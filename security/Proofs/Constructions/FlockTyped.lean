@@ -313,6 +313,10 @@ public import Proofs.Constructions.FlockTyped.MaskedRadius
 public import Proofs.Constructions.FlockTyped.MaskedCosts
 public import Proofs.Constructions.FlockTyped.MaskedCount
 public import Proofs.Constructions.FlockTyped.MaskedTrials
+public import Proofs.Constructions.FlockTyped.MaskedInnerDraws
+public import Proofs.Constructions.FlockTyped.MaskedPads
+public import Proofs.Constructions.FlockTyped.PadParameters
+public import Proofs.Constructions.FlockTyped.PassingPads
 public import Proofs.Constructions.FlockTyped.RecordedTrials
 public import Proofs.Constructions.FlockTyped.MaskedTerminalTrials
 public import Proofs.Constructions.FlockTyped.OpeningHiddenDecode
@@ -565,6 +569,10 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `MaskedCosts` counts the initial padding, front and link errors on one candidate list (`masked_early_count`).
 * `MaskedCount` combines all six errors at fixed reruns (`masked_count`).
 * `MaskedTrials` averages over reruns and applies the row bound (`masked_trials`).
+* `MaskedInnerDraws` varies the inner challenges of either repetition (`session_inner_count`).
+* `MaskedPads` chooses pads before the front and bounds inconsistent equations given recovered openings (`masked_pad_count`).
+* `PadParameters` verifies the decoding radius and challenge distribution (`pad_parameters`).
+* `PassingPads` bounds invalid pads in parsed sessions (`passing_pads`).
 * `RecordedTrials` transfers the bound to the executable verifier and recorded extractor (`recorded_trials`).
 * `OpeningAgreement`: disagreement is exactly a missing or conflicting verified row (`verified_rows_iff`).
 * `Counts/Strata`, `Counts/Fibers`, `OpeningQueryBlock`, `OpeningQueryWeight`, `OpeningQueries`: the queries' count at a

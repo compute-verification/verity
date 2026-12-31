@@ -703,12 +703,23 @@ verifier passes and the recorded extractor fails to return a valid
 circuit opening is at most
 
 $$
-\frac{P+A}{N} + \epsilon_{\rm later} + \frac{2^{d_0}}{e n}
+\frac{P+B+A}{N} + \epsilon_{\rm later} + \frac{2^{d_0}}{e n}
   + \Pr[\text{root row collision found}].
 $$
 
-* $P$ counts passing sessions with invalid pads for the chosen repetition.
-  The pad assignment can depend on the link points and the other repetition's challenges.
+* $P$ counts passing sessions where the selected repetition lacks
+  [consistent pad openings](../../../security/Proofs/Constructions/FlockTyped/MaskedPads.lean).
+  This includes missing openings of the sealed value, missing authenticated
+  columns and detected collisions. The column pool may depend on the link
+  points and the other repetition. The sealed value's openings can also
+  depend on the front, blinding pair, sacrifice and batch challenges.
+* $B$ bounds the remaining [invalid pad equations](../../../security/Proofs/Constructions/FlockTyped/PassingPads.lean).
+  For $M$ column positions and $q=2^{128}$ field elements, the inner
+  count gives $B/N \le (M+3)/q + (\lfloor 9M/16 \rfloor/M)^{168}$.
+  [The code](../../../security/Proofs/Constructions/FlockTyped/PadParameters.lean)
+  has rate at most $1/8$, so its unique decoding radius is at least $7/16$.
+  [Grouping sessions](../../../security/Proofs/Constructions/FlockTyped/MaskedInnerDraws.lean)
+  by all other draws preserves the count even for adaptive replies.
 * $A$ is the sum of the [blinded fold bound](../../../security/Proofs/Constructions/FlockTyped/MaskedSuffixCount.lean)
   and [initial padding, front and link bounds](../../../security/Proofs/Constructions/FlockTyped/MaskedCosts.lean).
 * $\epsilon_{\rm later}$ bounds the fraction of sessions with a missing or
@@ -720,7 +731,7 @@ keeps the recovered word fixed for each root. [Averaging](../../../security/Proo
 then charges the shared root once. Neither step assumes independence
 between repetitions. The theorem requires a well-shaped default reply,
 used to complete partial histories in the proof. A numerical security
-claim still needs bounds on the pad, later-row and collision terms and
+claim still needs bounds on the pad recovery, later-row and collision terms and
 an evaluation of $A$. The list search has no efficiency guarantee.
 
 ### The final equation
