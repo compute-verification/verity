@@ -273,7 +273,7 @@ private theorem record_good {n K} (b : Binding n K) (w : Fin n → Nat) :
   cases b with
   | record kind =>
     intro k hk h valid
-    let t := h.2.mark kind (List.ofFn w)
+    let t := h.2.mark kind ⟨_,w⟩
     have ok : t.Valid eval := by
       intro i
       have v := valid i

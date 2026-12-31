@@ -184,7 +184,7 @@ private theorem gate {a : Nat} (g : Op a) (w : Fin a → Nat) :
     · contradiction
 
 omit [BooleanValue V] in
-private theorem Same.mark {h : History Op V n} {t : History Op Unit n} (e : Same h t) (b : Boundary) (w : List Nat) :
+private theorem Same.mark {h : History Op V n} {t : History Op Unit n} (e : Same h t) (b : Boundary) (w : Family Nat) :
     Same (h.mark b w) (t.mark b w) :=
   ⟨e.gates,e.outputs,e.tests,by simp [History.scopes,e.scopes]⟩
 
@@ -196,15 +196,15 @@ private theorem record_step {m K} (b : Binding m K) (w : Fin m → Nat) :
     have recurs := next (Thunk.mk fun _ => Empty.elim)
     constructor
     · intro n h t x u e r
-      have hit := recurs.1 (h := h.mark kind (List.ofFn w)) (t := t.mark kind (List.ofFn w))
+      have hit := recurs.1 (h := h.mark kind ⟨_,w⟩) (t := t.mark kind ⟨_,w⟩)
         (e.mark _ _) r
       simp only [input_values] at hit ⊢
       simpa only [History.gate,History.value,Computation.decisions,CircuitDescription.decisions,
         History.assigned,History.circuit,History.tests] using! hit
     · intro n t a d rest run v ok
-      obtain ⟨valid,x,b,ins,tests,back⟩ := recurs.2 (t.mark kind (List.ofFn w)) run v ok
+      obtain ⟨valid,x,b,ins,tests,back⟩ := recurs.2 (t.mark kind ⟨_,w⟩) run v ok
       exact ⟨valid,x,b,ins,tests,fun pre used matchFlags h e hv =>
-        back pre used matchFlags (h.mark kind (List.ofFn w)) (e.mark _ _) hv⟩
+        back pre used matchFlags (h.mark kind ⟨_,w⟩) (e.mark _ _) hv⟩
 
 private theorem emit_step (w : Fin 1 → Nat) :
     Related eval (perform eval .output w) (step .output w) := by

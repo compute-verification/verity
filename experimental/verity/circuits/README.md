@@ -12,6 +12,28 @@ Use `p.unroll a` to recover the circuit and a partial trace without supplying an
 
 Both traversals use `runWith`. [Lean proves](../../security/Proofs/Unroll.lean) that reading the advice from an execution recovers the exact circuit, including calls, tests and outputs. Conversely, every agreeing trace satisfying the gate equations on the given inputs is an execution. A successful unrolling alone need not have such a completion.
 
+## Looking up a call
+
+`recordAnnotations` records the calls reached during execution or unrolling.
+Each call has a path, a gate interval `[start, stop)`, and two ordered
+[families](../Family.lean) of wire numbers. A call that only permutes wires
+has an empty gate interval and can still have billions of outputs.
+
+| Query | Result |
+| --- | --- |
+| `call.inputs.count` | Number of declared input positions, including unused ones |
+| `call.outputs.get? j` | Source wire of output `j`, or `none` past the end |
+| `call.outputs.toList` | All output wires in order, including repetitions |
+
+Recording a family stores its length and the function that selects a wire.
+A lookup follows the routing for that position. Long chains of routing can
+still be expensive. The [static index](../../evidence/Foundations.lean)
+uses the same representation. See the [routing tests](../../security/Proofs/Examples/Scan.lean)
+for forwarding, aliases and a 256 × 80 × 131072 interface.
+
+Full equality can visit every position. The [version 3 JSON format](Codec.lean)
+lists every position explicitly. Use indexed lookups for wide calls.
+
 ## Bit programs
 
 [Closed descriptions](ProgramCode.lean) encode NANDs, input and output ports, conditionals and scans. They fix the two initial constants. `F.execute x` and `F.unroll a` specialize the program operations above. A unit charge per NAND, test and output bit applies to this Boolean model. A word or kernel operation needs its own cost or a lowering to Boolean gates.

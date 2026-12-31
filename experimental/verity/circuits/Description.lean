@@ -3,6 +3,8 @@
    A path into D or a block of D supplies no such placement by itself. -/
 module
 
+public import verity.Family
+
 @[expose] public section
 
 namespace Verity
@@ -32,8 +34,8 @@ structure Call where
   path : List Nat
   start : Nat
   stop : Nat
-  inputs : List Nat
-  outputs : List Nat
+  inputs : Family Nat
+  outputs : Family Nat
   deriving Repr, DecidableEq
 
 structure CircuitDescription (Op : Nat → Type) where

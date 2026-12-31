@@ -47,6 +47,8 @@ With a fixed placement, use [`Projection.run_stepHere_congr`](../security/Proofs
 
 ### Storing a wire map
 
+In memory a [recorded call](circuits/README.md#looking-up-a-call) stores a count and a source function on each side. Use `call.inputs.count` for the arity and `call.outputs.get? j` to look up a single wire. Use `.toList` only when you need every wire.
+
 For a known axis, [`Program.Wiring.write`](circuits/Wiring.lean) takes a source function, a bit budget and optionally a compact encoding with a proof that it denotes the function. The decoder accepts an explicit list or a closed index program and checks the selected domain. The [rotation example](../security/Proofs/Examples/Wiring.lean) checks 256 addresses once and leaves the other axes unchanged. The size budget bounds the emitted bits. Bound the cost of evaluating a supplied program separately before using the decoder on untrusted inputs.
 
 ## Message protocols

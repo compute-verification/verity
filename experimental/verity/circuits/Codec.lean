@@ -19,7 +19,7 @@ private def tree {n : Nat} : Subcircuits (Fin n) → Json
   | .group children => .arr #[.arr (Array.ofFn fun i => tree (children i))]
 
 private def callJson (c : Call) : Json :=
-  .arr #[toJson c.tag, toJson c.path, toJson c.start, toJson c.stop, toJson c.inputs, toJson c.outputs]
+  .arr #[toJson c.tag, toJson c.path, toJson c.start, toJson c.stop, toJson c.inputs.toList, toJson c.outputs.toList]
 
 def encodeJson (code : ∀ {k}, Op k → Nat) (d : CircuitDescription Op) : Json :=
   let gates := Array.ofFn fun i => match d.gate i with
@@ -46,7 +46,8 @@ private def readCall (size : Nat) : Json → Option Call
     let a ← start.getNat?.toOption
     let b ← stop.getNat?.toOption
     guard (a ≤ b && b ≤ size)
-    return ⟨t, p.toList, a, b, (← indices a ins).toList.map Fin.val, (← indices b outs).toList.map Fin.val⟩
+    return ⟨t, p.toList, a, b, (Family.ofArray (← indices a ins)).map Fin.val,
+      (Family.ofArray (← indices b outs)).map Fin.val⟩
   | _ => none
 
 private def partsAt (n : Nat) : Nat → Json → Option (Subcircuits (Fin n))

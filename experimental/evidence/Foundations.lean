@@ -12,32 +12,10 @@ meta import verity.circuits.ProgramCode
 
 @[expose] public section
 set_option autoImplicit false
-namespace Foundations
-open Verity (Instruction GatesOnly)
-open Verity.Dataflow (Batch Numbering Program)
-open Verity.Dataflow.Program
-
-abbrev Basis := Instruction Verity.Program.BitOp GatesOnly
-scoped infixr:25 " ⟶ " => Program Basis String
-variable {I J O S X Y : Type}
-
-def named (name : String) (p : I ⟶ O) : I ⟶ O := p.annotate name
-
-/- A finite family stores a cardinality and random access. Reuse Core's
-   row-major numbering of pairs to jump directly to an iteration. -/
-structure Family (α : Type) where
-  count : Nat
-  get : Fin count → α
-
-namespace Family
+namespace Verity.Family
+open Verity.Dataflow (Numbering)
 variable {α β : Type}
-def empty : Family α := ⟨0, Fin.elim0⟩
-def one (x : α) : Family α := ⟨1, fun _ => x⟩
-def get? (f : Family α) (i : Nat) : Option α :=
-  if h : i < f.count then some (f.get ⟨i,h⟩) else none
-def map (f : Family α) (g : α → β) : Family β := ⟨f.count, g ∘ f.get⟩
-def append (a b : Family α) : Family α :=
-  ⟨a.count + b.count, Fin.addCases a.get b.get⟩
+
 def copies (f : Family α) (n : Nat) (g : Fin n → α → β) : Family β :=
   let order : Numbering (Fin n × Fin f.count) := inferInstance
   ⟨order.size, fun k => let (i,j) := order.name k; g i (f.get j)⟩
@@ -46,19 +24,6 @@ theorem copies_get (f : Family α) (n : Nat) (g : Fin n → α → β)
     (i : Fin n) (j : Fin f.count) :
     (f.copies n g).get (Numbering.index (i,j)) = g i (f.get j) := by
   simp [copies, Numbering.name_index]
-
-def toList (f : Family α) := List.ofFn f.get
-
-theorem toList_append (a b : Family α) :
-    (a.append b).toList = a.toList ++ b.toList := by
-  simp only [toList, append, List.ofFn_add]
-  congr 1
-  · congr 1; funext i; exact Fin.addCases_left i
-  · congr 1; funext i; exact Fin.addCases_right i
-
-theorem toList_map (a : Family α) (f : α → β) :
-    (a.map f).toList = a.toList.map f := by
-  simp only [toList, map, List.map_ofFn]
 
 /-- Peeling one row off the compact index gives the same order as a scan. -/
 theorem toList_copies {n : Nat} (a : Family α) (g : Fin (n+1) → α → β) :
@@ -90,14 +55,26 @@ theorem toList_copies {n : Nat} (a : Family α) (g : Fin (n+1) → α → β) :
       rw [Nat.mul_succ]
       omega
     exact (congrArg (a.copies (n+1) g).get (Fin.ext hk.symm)).trans (copies_get a _ g _ _)
-end Family
+end Verity.Family
+
+namespace Foundations
+open Verity (Instruction GatesOnly Family)
+open Verity.Dataflow (Batch Numbering Program)
+open Verity.Dataflow.Program
+
+abbrev Basis := Instruction Verity.Program.BitOp GatesOnly
+scoped infixr:25 " ⟶ " => Program Basis String
+variable {I J O S X Y : Type}
+
+def named (name : String) (p : I ⟶ O) : I ⟶ O := p.annotate name
+
 /-- Inputs have typed names. Computed gate numbers start at zero. -/
 abbrev Wire (I : Type) := I ⊕ Nat
 structure Call (I : Type) where
   name : String
   path : List Nat
-  inputs : List (Wire I)
-  outputs : List (Wire I)
+  inputs : Family (Wire I)
+  outputs : Family (Wire I)
   start : Nat
   size : Nat
   deriving Repr, DecidableEq
@@ -207,8 +184,8 @@ def indexBody (select : String → Bool) (slot : Option Nat) :
   | _, _, .annotate name body, a => do
     let p ← indexBody select (some 0) body a.2.2
     if !select name then return p.scope slot
-    let c : Call _ := ⟨name, [], List.ofFn (Sum.inl ∘ a.1.name),
-      List.ofFn (p.output ∘ a.2.1.name), 0, p.gates.count⟩
+    let c : Call _ := ⟨name, [], ⟨_,Sum.inl ∘ a.1.name⟩,
+      ⟨_,p.output ∘ a.2.1.name⟩, 0, p.gates.count⟩
     return Layout.scope slot {p with calls := (Family.one c).append p.calls}
 
 def inspect (p : I ⟶ O) (select : String → Bool := fun _ => true)
@@ -603,14 +580,30 @@ private def checkCalls (n : Nat) : Bool := Id.run do
 
 #guard [0,1,2,3,96].all checkCalls
 
+-- A named permutation of the request axis. Recover inputs and outputs
+-- at opposite ends without allocating any of the intervening cache.
+private def cache : Bool := Id.run do
+  let p : (Fin 256 × Fin 80 × Fin 131072) ⟶ (Fin 256 × Fin 80 × Fin 131072) :=
+    named "turn" (.ret fun (q,l,i) => (q+1,l,i))
+  let .ok index := inspect p | return false
+  let some c := index.calls.get? 0 | return false
+  let n := 256 * 80 * 131072
+  return c.inputs.count == n && c.outputs.count == n &&
+    c.inputs.get? (n-1) == some (.inl (255,79,131071)) &&
+    c.outputs.get? (n-1) == some (.inl (0,79,131071)) &&
+    c.outputs.get? 0 == some (.inl (1,0,0)) &&
+    c.outputs.get? n == none && index.gates.count == 0
+
+#guard cache
+
 private def checkCall : Bool := Id.run do
   let .ok products := calls (network 96) "matmul" | return false
   let some c := products.get? 145 | return false
   return products.count == 192 && c.start == 870 && c.size == 6 &&
     c.path == [0,72,0,0,1,0] &&
-    c.inputs == [.inr 866, .inr 869, .inl (.inr (72,1,0,0)), .inl (.inr (72,1,0,1)),
+    c.inputs.toList == [.inr 866, .inr 869, .inl (.inr (72,1,0,0)), .inl (.inr (72,1,0,1)),
       .inl (.inr (72,1,1,0)), .inl (.inr (72,1,1,1))] &&
-    c.outputs == [.inr 872,.inr 875] && products.get? 192 == none
+    c.outputs.toList == [.inr 872,.inr 875] && products.get? 192 == none
 
 #guard checkCall
 
@@ -632,7 +625,7 @@ private def checkLarge (n : Nat) : Bool := Id.run do
   if n == 0 then return p.calls.count == 0 && p.gates.count == 0 && p.calls.get? 0 == none
   let some c := p.calls.get? (2*n - 1) | return false
   return p.gates.count == 12*n && p.calls.count == 2*n &&
-    c.start == 12*n - 6 && c.outputs == [.inr (12*n-4), .inr (12*n-1)] &&
+    c.start == 12*n - 6 && c.outputs.toList == [.inr (12*n-4), .inr (12*n-1)] &&
     p.gates.get? (12*n-1) == some (.inr (12*n-3), .inr (12*n-2)) &&
     p.gates.get? (12*n) == none
 

@@ -68,7 +68,7 @@ def output {O : Type} (i : Fin n) (k : Code Op (Fin n) O) : Code Op (Fin n) O :=
 def done : Program Op n := .ret Fin.elim0
 
 /-- Lower an annotation to two zero-width bindings. -/
-def region {I O : Type} (tag : Option Nat) (ins : List I) (outs : List O)
+def region {I O : Type} (tag : Option Nat) (ins : Family I) (outs : Family O)
     (p : Code Op I O) (path : Option (List Nat) := none) : Code Op I O :=
   .letOp (.compute (.record (.enter tag path))) ins.get <|
   .let p Sum.inl <|
@@ -78,7 +78,7 @@ def region {I O : Type} (tag : Option Nat) (ins : List I) (outs : List O)
 /-- Count iterations even if an earlier one reached no named calls. -/
 def scan {S X Y : Type} (n : Nat) (p : Code Op (S ⊕ X) (S ⊕ Y)) (path : Option (List Nat) := none) :
     Code Op (Dataflow.Batch S n X) (Dataflow.Batch S n Y) :=
-  region none [] [] (.scan n (region none [] [] p)) path
+  region none .empty .empty (.scan n (region none .empty .empty p)) path
 
 /-- Resolve annotation interfaces before inputs or advice. Use the
     static index's paths. Each let reserves one slot for its left child.
@@ -104,7 +104,7 @@ where
   | _, _, .scan n body, o =>
     scan n (go [] none body o) (some (path ++ slot.toList))
   | _, _, .annotate t p, d =>
-    region (some (tag t)) (List.ofFn d.1.name) (List.ofFn d.2.1.name)
+    region (some (tag t)) ⟨_,d.1.name⟩ ⟨_,d.2.1.name⟩
       (go [] (some 0) p d.2.2) (some (path ++ slot.toList))
 
 /-- The actual program path. Each executed primitive adds one gate,
@@ -114,7 +114,7 @@ inductive History (Op : Nat → Type) (V : Type) : Nat → Type where
   | input {n : Nat} (h : History Op V n) (source : Source) (value : V) : History Op V (n+1)
   | apply {n a : Nat} (h : History Op V n) (op : Op a) (args : Fin a → Fin n) (value : V) :
       History Op V (n+1)
-  | mark {n : Nat} (h : History Op V n) (kind : Boundary) (wires : List Nat) : History Op V n
+  | mark {n : Nat} (h : History Op V n) (kind : Boundary) (wires : Family Nat) : History Op V n
   | test {n : Nat} (h : History Op V n) (i : Fin n) : History Op V n
   | emit {n : Nat} (h : History Op V n) (i : Fin n) : History Op V n
 
@@ -168,13 +168,13 @@ structure Frame where
   path : List Nat := []
   tag : Option Nat := none
   start : Nat := 0
-  inputs : List Nat := []
+  inputs : Family Nat := .empty
   next : Nat := 0
   done : List Call := []
 
 abbrev Stack := Frame × List Frame
 
-def Stack.visit (s : Stack) (atGate : Nat) (b : Boundary) (w : List Nat) : Stack :=
+def Stack.visit (s : Stack) (atGate : Nat) (b : Boundary) (w : Family Nat) : Stack :=
   let f := s.1
   match b, s.2 with
   | .enter tag path, parents =>
@@ -276,7 +276,7 @@ abbrev Build (Op : Nat → Type) (V : Type) := Fold Op V (State Op V)
 def record {R K : Type} {m : Nat} (binding : Binding m K) (w : Fin m → Nat) :
     Fold Op V R (Thunk (K → Nat)) :=
   match binding with
-  | .record b => fun k h => k (Thunk.mk fun _ => Empty.elim) ⟨_, h.2.mark b (List.ofFn w)⟩
+  | .record b => fun k h => k (Thunk.mk fun _ => Empty.elim) ⟨_, h.2.mark b ⟨_,w⟩⟩
 
 section
 variable (eval : ∀ {k}, Op k → (Fin k → V) → V)

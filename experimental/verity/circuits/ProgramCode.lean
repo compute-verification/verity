@@ -114,15 +114,15 @@ private def Body.link (tags : Bool) (d : Table) : Body → (n : Nat) → Option 
       -- Both arms occupy one slot. A skipped call cannot renumber
       -- later siblings, and a shared definition keeps two call sites.
       let arm := fun i (p : Graph (Fin n) (Fin a)) =>
-        if tags then region none [] [] p (some [i]) else p
+        if tags then region none .empty .empty p (some [i]) else p
       let choice := Dataflow.Program.branch j (arm 0 (t.rewire w)) (arm 1 other)
-      return ⟨o,.let (if tags then region none [] [] choice else choice) id (q.rewire (Fin.addCases Sum.inl Sum.inr))⟩
+      return ⟨o,.let (if tags then region none .empty .empty choice else choice) id (q.rewire (Fin.addCases Sum.inl Sum.inr))⟩
     else none
   | .annotate tag body args k, n => do
     let ⟨a,p⟩ ← getDef d body args.length
     let some w := refs n args | none
     let ⟨o,q⟩ ← k.link tags d (n+a)
-    let call := region (some tag) (List.finRange _) (List.finRange _) p
+    let call := region (some tag) ⟨_,id⟩ ⟨_,id⟩ p
     return ⟨o,.let call w (q.rewire (Fin.addCases Sum.inl Sum.inr))⟩
   | .scan count body init base k, n => do
     let ⟨a,p⟩ ← loop tags d n count body init base

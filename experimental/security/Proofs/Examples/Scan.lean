@@ -143,6 +143,46 @@ private def sameOutput : Description :=
     d.tests.map Fin.val == [2,2] && d.tests.map f == [some true,some true] &&
     ((List.finRange d.size).filterMap f) == [true]
 
+namespace Routing
+variable {n i o : Nat}
+
+-- The call may forward, repeat, permute or ignore any of its inputs.
+def graph (args : Fin i → Fin n) (out : Fin o → Fin i) : Program BitOp n :=
+  let p : Dataflow.Program (Instruction BitOp GatesOnly) String (Fin i) (Fin o) :=
+    .annotate "route" (.ret out)
+  .let (recordAnnotations (fun _ => 1) p) args (.ret Fin.elim0)
+
+def expected (args : Fin i → Fin n) (out : Fin o → Fin i) : Call :=
+  ⟨1, [], n, n, ⟨i, Fin.val ∘ args⟩, ⟨o, Fin.val ∘ args ∘ out⟩⟩
+
+theorem unrolled (args : Fin i → Fin n) (out : Fin o → Fin i) :
+    ((graph args out).unroll []).map (fun d => d.1.calls) = some [expected args out] := by
+  rfl
+
+theorem executed (args : Fin i → Fin n) (out : Fin o → Fin i) (x : Fin n → Bool) :
+    ((graph args out).execute BitOp.eval x).map (fun d => d.circuit.calls) =
+      some [expected args out] := by
+  rfl
+
+-- Check two distant positions and the bound. Comparing entire calls
+-- would ask for every wire, defeating the purpose of this test.
+private def wide (n : Nat) : Bool := Id.run do
+  let p := graph (id : Fin n → Fin n) id
+  let some ⟨d,_⟩ := p.unroll [] | return false
+  let some v := p.execute BitOp.eval (fun i => i.val == 0) | return false
+  let [a] := d.calls | return false
+  let [b] := v.circuit.calls | return false
+  for c in [a,b] do
+    if c.start != n || c.stop != n then return false
+    for f in [c.inputs,c.outputs] do
+      if f.count != n || (f.get? n).isSome then return false
+      if n > 0 && (f.get? 0 != some 0 || f.get? (n-1) != some (n-1)) then return false
+  return true
+
+#guard wide 0
+#guard wide (256 * 80 * 131072)
+end Routing
+
 -- Both arms forward their first argument. Only one arm enters the
 -- inner region. Its three inputs include an alias and an unused wire.
 private def tagged : Description :=
@@ -151,8 +191,8 @@ private def tagged : Description :=
     .input (.annotate 7 0 [2,1] (.output 3 exitCode))⟩
 
 #guard Id.run do
-  let outer : Call := ⟨7,[0],3,3,[2,1],[2]⟩
-  let inner : Call := ⟨7,[0,0,0,0],3,3,[2,2,1],[2,2]⟩
+  let outer : Call := ⟨7,[0],3,3,.ofArray #[2,1],.ofArray #[2]⟩
+  let inner : Call := ⟨7,[0,0,0,0],3,3,.ofArray #[2,2,1],.ofArray #[2,2]⟩
   let some ⟨c,f⟩ := tagged.unroll [true] | return false
   let some ⟨d,_⟩ := tagged.unroll [false] | return false
   let some ran := tagged.execute [true] | return false
@@ -185,7 +225,7 @@ private def steps (n : Nat) : Description :=
   let some ⟨d,f⟩ := (steps 3).unroll [] | return false
   let some ⟨z,_⟩ := (steps 0).unroll [] | return false
   return z.calls.isEmpty && d.calls == (List.range 3).map (fun i =>
-    ⟨3,[0,i,0],i+3,i+4,[i+2],[i+3]⟩) && ((List.finRange d.size).filterMap f).isEmpty
+    ⟨3,[0,i,0],i+3,i+4,.one (i+2),.one (i+3)⟩) && ((List.finRange d.size).filterMap f).isEmpty
 
 -- Circuits without tests retain their encoding. Repeated tests round trip.
 #guard Id.run do
