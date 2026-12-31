@@ -14,24 +14,18 @@ open Verity
 open Verity.Program (Node Binding Code recordAnnotations)
 open Verity.Dataflow (iterateM Numbering)
 
-/-- Look f up once at each position. Very wide bundles are left alone. -/
-@[noinline] private def table {α I : Type} (o : Numbering I) (f : I → α) : Array α :=
-  if o.size ≤ 65536 then Array.ofFn (f ∘ o.name) else #[]
+-- Capture the table, dropping the function (and all the wiring it closes over).
+@[noinline, nospecialize] private def withTable {α I β : Type} (o : Numbering I)
+    (t : Vector α o.size) (k : (I → α) → β) : β := k fun i => t[o.index i]
 
-private def look {α I : Type} (o : Numbering I) (f : I → α) (t : Array α) (i : I) : α :=
-  if h : (o.index i).val < t.size then t[(o.index i).val] else f i
-
-/-- The table is an argument, so that it is built once and not on every read. -/
-@[noinline] private def withTable {α I β : Type} (o : Numbering I) (f : I → α) (t : Array α) (k : (I → α) → β) : β :=
-  k (look o f t)
-
-@[inline] private def memo {α I β : Type} (o : Numbering I) (f : I → α) (k : (I → α) → β) : β := withTable o f (table o f) k
+private def memo {α I β : Type} (o : Numbering I) (f : I → α) (k : (I → α) → β) : β :=
+  if o.size ≤ 65536 then withTable o (Vector.ofFn (f ∘ o.name)) k else k f
 
 private theorem memo_eq {α I β : Type} (o : Numbering I) (f : I → α) (k : (I → α) → β) : memo o f k = k f := by
-  suffices look o f (table o f) = f by simp [memo, withTable, this]
-  funext i
-  unfold look table
-  split <;> simp [o.name_index]
+  unfold memo withTable
+  split
+  · congr 1; funext i; simp [o.name_index]
+  · rfl
 
 variable {Op : Nat → Type} {Tag I O : Type}
   {V : Type} {m : Type → Type} [Monad m]
@@ -158,16 +152,198 @@ theorem traverse_eq (p : Program Op I O) (ports : List O.Pos) (x : Fin I.width �
   rfl
 end
 
+section
+open History
+variable {V : Type} {n : Nat}
+
+-- Walk back once, assigning final wire numbers directly. Only boundaries
+-- need replaying in forward order to recover the call stack.
+private abbrev Mark := Nat × Boundary × Family Nat
+
+private def visitMark (s : Stack) (m : Mark) := s.visit m.1 m.2.1 m.2.2
+
+private def collect {n : Nat} : {k : Nat} → History Op V k → k ≤ n →
+    List (Fin n) → List (Fin n) → List Mark → List (Fin n) × List (Fin n) × Stack
+  | _, .start _, _, os, ts, ms => (os,ts,ms.foldl visitMark ({},[]))
+  | _, .input h _ _, le, os, ts, ms | _, .apply h _ _ _, le, os, ts, ms =>
+    collect h (Nat.le_of_succ_le le) os ts ms
+  | _, .emit h i, le, os, ts, ms => collect h le (i.castLE le :: os) ts ms
+  | _, .test h i, le, os, ts, ms => collect h le os (i.castLE le :: ts) ms
+  | k, .mark h b w, le, os, ts, ms => collect h le os ts ((k,b,w) :: ms)
+
+omit [GateCodec Op] in
+private theorem collect_eq {k : Nat} (h : History Op V k) (le : k ≤ n) (os ts : List (Fin n)) (ms : List Mark) :
+    collect h le os ts ms =
+      (h.outputs.map (Fin.castLE le) ++ os, h.tests.map (Fin.castLE le) ++ ts,
+       ms.foldl visitMark h.scopes) := by
+  induction h generalizing os ts ms <;>
+    simp only [collect,outputs,tests,scopes, *, List.map_append,List.map_map,List.map_cons,
+      List.map_nil,List.append_assoc,List.cons_append,List.nil_append,List.foldl_cons] <;> rfl
+
+private def collected (h : History Op V n) : CircuitDescription Op :=
+  let (os,ts,s) := collect h (Nat.le_refl _) [] [] []
+  ⟨n,h.gate,os.length,os.get,.empty,ts,s.1.done.reverse⟩
+
+omit [GateCodec Op] in
+private theorem collected_eq (h : History Op V n) : collected h = h.circuit := by
+  unfold collected
+  have e := collect_eq h (Nat.le_refl _) [] [] []
+  have cast : Fin.castLE (Nat.le_refl n) = id := rfl
+  simp [cast] at e
+  rw [e]
+  rfl
+
+omit [GateCodec Op] in
+private theorem collected_assigned (h : History Op V n) :
+    (⟨collected h,h.value⟩ : Computation Op V) = h.assigned := by
+  unfold assigned
+  congr 1
+  exact collected_eq h
+
+end
+
+-- Execution and unrolling return their state after each instruction. The
+-- reference fold instead calls a continuation. Show agreement once, for
+-- either interpretation, by supplying the rest of the fold at every step.
+section
+variable {D S R Z : Type} {view : S → Snapshot Op D} {observe : S → R → Option Z}
+
+private def Agree (view : S → Snapshot Op D) (observe : S → R → Option Z)
+    {α : Type} (p : StateT S Option α) (q : Fold Op D R α) : Prop :=
+  ∀ k s, (p s).bind (fun (x,t) => observe t (k x (view t))) = observe s (q k (view s))
+
+omit [GateCodec Op] in
+private theorem Agree.pure {α : Type} (a : α) :
+    Agree view observe (Pure.pure a) (Pure.pure a) := fun _ _ => rfl
+
+omit [GateCodec Op] in
+private theorem Agree.bind {α β : Type}
+    {p : StateT S Option α} {q : Fold Op D R α}
+    {f : α → StateT S Option β} {g : α → Fold Op D R β}
+    (h : Agree view observe p q) (hf : ∀ a, Agree view observe (f a) (g a)) :
+    Agree view observe (p >>= f) (q >>= g) := by
+  intro k s
+  change ((p s).bind (fun (x,t) => f x t)).bind _ = observe s (q (fun a => g a k) (view s))
+  rw [← h]
+  cases p s with
+  | none => rfl
+  | some v => exact hf v.1 k v.2
+
+omit [GateCodec Op] in
+private theorem Agree.scan {T X Y : Type} : {n : Nat} →
+    (f : Fin n → (T ⊕ X → Nat) → StateT S Option (T ⊕ Y → Nat)) →
+    (g : Fin n → (T ⊕ X → Nat) → Fold Op D R (T ⊕ Y → Nat)) →
+    (∀ i x, Agree view observe (f i x) (g i x)) → ∀ x,
+    Agree view observe (Dataflow.iterateM f x) (Dataflow.iterateM g x)
+  | 0, _, _, _, _ => .pure _
+  | _+1, _, _, h, _ => (h _ _).bind fun _ => (Agree.scan _ _ (fun i => h i.succ) _).bind fun _ => .pure _
+
+omit [GateCodec Op] in
+private theorem Agree.fold {X Y : Type}
+    {step : ∀ {a}, Node Op a → (Fin a → Nat) → StateT S Option Nat}
+    {step' : ∀ {a}, Node Op a → (Fin a → Nat) → Fold Op D R Nat}
+    {note : ∀ {a K}, Binding a K → (Fin a → Nat) → StateT S Option (Thunk (K → Nat))}
+    {branch : ∀ {B : Type}, Nat → (Unit → StateT S Option (B → Nat)) →
+      (Unit → StateT S Option (B → Nat)) → StateT S Option (B → Nat)}
+    {branch' : ∀ {B : Type}, Nat → (Unit → Fold Op D R (B → Nat)) →
+      (Unit → Fold Op D R (B → Nat)) → Fold Op D R (B → Nat)}
+    (hs : ∀ {a} (g : Node Op a) w, Agree view observe (step g w) (step' g w))
+    (hn : ∀ {a K} (b : Binding a K) w, Agree view observe (note b w) (record b w))
+    (hb : ∀ {B : Type} (i : Nat) {y n y' n'}, Agree view observe (y ()) (y' ()) →
+      Agree view observe (n ()) (n' ()) →
+      Agree view observe (branch (B := B) i y n) (branch' i y' n'))
+    (p : Code Op X Y) (x : X → Nat) :
+    Agree view observe (p.foldActions step note (fun _ => branch) x)
+      (p.foldActions step' record (fun _ => branch') x) := by
+  unfold Dataflow.Program.foldActions
+  induction p with
+  | prim op =>
+    cases op with
+    | action op => exact (hs op x).bind fun _ => .pure _
+    | compute f => exact (hn f x).bind fun _ => .pure _
+  | ret w => exact .pure _
+  | «let» p args rest hp hr => exact (hp _).bind fun _ => hr _
+  | branch b y n hy hno =>
+    exact hb (y := fun _ => _) (n := fun _ => _) (y' := fun _ => _) (n' := fun _ => _) _ (hy x) (hno x)
+  | scan n p hp => exact Agree.scan _ _ (fun _ => hp) x
+  | annotate t p hp => exact hp x
+end
+
+namespace Replay
+private abbrev Input (Op : Nat → Type) := Snapshot Op Unit × Word
+private abbrev M (Op : Nat → Type) := StateT (Input Op) Option
+
+private def step {a : Nat} (op : Node Op a) (w : Fin a → Nat) : M Op Nat :=
+  fun (⟨n,h⟩, bits) =>
+    match op with
+    | .input .external => some (n, ⟨_,h.input .external ()⟩, bits)
+    | .input _ => none
+    | .gate g =>
+      if ok : ∀ i, w i < n then some (n, ⟨_,h.apply g (fun i => ⟨_,ok i⟩) ()⟩, bits)
+      else none
+    | .output =>
+      if ok : w 0 < n then some (w 0, ⟨_,h.emit ⟨w 0,ok⟩⟩, bits)
+      else none
+
+private def note {K : Type} {n : Nat} (binding : Binding n K) (w : Fin n → Nat) : M Op (Thunk (K → Nat)) :=
+  match binding with
+  | .record b => fun (s,bits) => some (Thunk.mk fun _ => Empty.elim, ⟨_,s.2.mark b ⟨_,w⟩⟩, bits)
+
+private def branch {Y : Type} (i : Nat) (yes no : Unit → M Op (Y → Nat)) : M Op (Y → Nat) :=
+  fun (⟨n,h⟩,bits) => do
+    let b :: rest := bits | none
+    if ok : i < n then
+      (if b then yes () else no ()) (⟨_,h.test ⟨_,ok⟩⟩,rest)
+    else none
+
+private def finish (s : Input Op) (r : Unroll.Result Op) := r s.2
+
+omit [GateCodec Op] in
+private theorem step_agree {a : Nat} (op : Node Op a) (w : Fin a → Nat) :
+    Agree Prod.fst finish (step op w) (Unroll.step op w) := by
+  rintro k ⟨⟨n,h⟩,bits⟩
+  cases op with
+  | input s => cases s <;> rfl
+  | gate | output => simp only [step,Unroll.step]; split <;> rfl
+
+omit [GateCodec Op] in
+private theorem note_agree {K : Type} {n : Nat} (b : Binding n K) (w : Fin n → Nat) :
+    Agree Prod.fst finish (note b w : M Op _) (record b w) := by
+  cases b
+  intro k c
+  rfl
+
+omit [GateCodec Op] in
+private theorem branch_agree {Y : Type} (i : Nat) {y n : Unit → M Op (Y → Nat)}
+    {y' n' : Unit → Unroll.M Op (Y → Nat)}
+    (hy : Agree Prod.fst finish (y ()) (y' ())) (hn : Agree Prod.fst finish (n ()) (n' ())) :
+    Agree Prod.fst finish (branch i y n) (Unroll.branch i y' n') := by
+  rintro k ⟨⟨m,h⟩,bits⟩
+  cases bits with
+  | nil => rfl
+  | cons b bs =>
+    by_cases lt : i < m
+    · cases b
+      · simpa [branch,Unroll.branch,finish,lt] using hn k (⟨_,h.test ⟨i,lt⟩⟩,bs)
+      · simpa [branch,Unroll.branch,finish,lt] using hy k (⟨_,h.test ⟨i,lt⟩⟩,bs)
+    · simp [branch,Unroll.branch,finish,lt]
+
+end Replay
+
 private def read (p : Program Op I O) (ports : List O.Pos) : Unroll.Result Op :=
-  traverse (m := Unroll.M Op) Unroll.step record Unroll.branch p ports Fin.val
-    (fun _ h a => some (h.2.circuit,a))
-    ⟨_,.start (fun _ : Fin I.width => (.constant,()))⟩
+  fun bits => (traverse (m := Replay.M Op) Replay.step Replay.note Replay.branch p ports Fin.val
+    (⟨_,.start (fun _ : Fin I.width => (.constant,()))⟩,bits)).bind
+    fun (_, h, rest) => some (collected h.2,rest)
 
 private theorem read_eq (p : Program Op I O) (ports : List O.Pos) :
     read p ports = Unroll.read (p.close ports) := by
+  funext bits
   unfold read
   rw [traverse_eq]
-  rfl
+  simp only [collected_eq]
+  exact Agree.fold Replay.step_agree Replay.note_agree Replay.branch_agree
+    (p.close ports) Fin.val (fun _ h a => some (h.2.circuit,a))
+    (⟨_,.start (fun _ : Fin I.width => (.constant,()))⟩,bits)
 
 /-- Recover the selected circuit and the partial assignment on tested wires. -/
 def unroll (p : Program Op I O) (ports : List O.Pos) (advice : Word) :
@@ -245,82 +421,64 @@ private def Table.keep (c : Table Op D) (h : History Op D c.now.1) (e : h.value 
 
 private abbrev Result (Op : Nat → Type) (D : Type) := Option (Computation Op D)
 
-private def M (Op : Nat → Type) (D α : Type) := (α → Table Op D → Result Op D) → Table Op D → Result Op D
+private abbrev M (Op : Nat → Type) (D : Type) := StateT (Table Op D) Option
 
-private instance : Monad (M Op D) where
-  pure x := fun k => k x
-  bind p f := fun k => p fun x => f x k
-
-private def finish (q : State Op D) : Result Op D := (q.feed []).map fun h => h.2.assigned
+private def finish (_ : Table Op D) (q : State Op D) : Result Op D :=
+  (q.feed []).map fun h => h.2.assigned
 
 private def step {a : Nat} (op : Node Op a) (w : Fin a → Nat) : M Op D Nat :=
-  fun k c =>
+  fun c =>
     match op with
     | .input _ => none
     | .gate g =>
       if ok : ∀ i, w i < c.now.1 then
         let src := fun i => (⟨w i,ok i⟩ : Fin c.now.1)
         let v := interpret g (c.read ∘ src)
-        k c.now.1 (c.apply g src v)
+        some (c.now.1, c.apply g src v)
       else none
     | .output =>
-      if ok : w 0 < c.now.1 then k (w 0) (c.keep (c.now.2.emit ⟨w 0,ok⟩) rfl) else none
+      if ok : w 0 < c.now.1 then some (w 0, c.keep (c.now.2.emit ⟨w 0,ok⟩) rfl) else none
 
 private def note {K : Type} {n : Nat} (binding : Binding n K) (w : Fin n → Nat) : M Op D (Thunk (K → Nat)) :=
   match binding with
-  | .record b => fun k c => k (Thunk.mk fun _ => Empty.elim) (c.keep (c.now.2.mark b ⟨_,w⟩) rfl)
+  | .record b => fun c => some (Thunk.mk fun _ => Empty.elim, c.keep (c.now.2.mark b ⟨_,w⟩) rfl)
 
 private def branch {Y : Type} (i : Nat) (yes no : Unit → M Op D (Y → Nat)) : M Op D (Y → Nat) :=
-  fun k c =>
+  fun c =>
     if ok : i < c.now.1 then
       match BooleanValue.read? (c.read ⟨i,ok⟩) with
-      | some b => (if b then yes () else no ()) k (c.keep (c.now.2.test ⟨i,ok⟩) rfl)
+      | some b => (if b then yes () else no ()) (c.keep (c.now.2.test ⟨i,ok⟩) rfl)
       | none => none
     else none
 
-/-- The two evaluators agree whenever what follows them does. -/
-private def Agree {α : Type} (p : M Op D α) (q : Build Op D α) : Prop :=
-  ∀ k l, (∀ a c, k a c = finish (l a c.now)) → ∀ c, p k c = finish (q l c.now)
-
-omit [GateCodec Op] [BooleanValue D] in
-private theorem Agree.pure {α : Type} (a : α) : Agree (Pure.pure a : M Op D α) (Pure.pure a) :=
-  fun _ _ h c => h a c
-
-omit [GateCodec Op] [BooleanValue D] in
-private theorem Agree.bind {α β : Type} {p : M Op D α} {q : Build Op D α} {f : α → M Op D β} {g : α → Build Op D β}
-    (h : Agree p q) (hf : ∀ a, Agree (f a) (g a)) : Agree (p >>= f) (q >>= g) :=
-  fun k l e c => h _ _ (fun a c => hf a k l e c) c
-
 omit [GateCodec Op] [BooleanValue D] in
 private theorem step_agree {a : Nat} (op : Node Op a) (w : Fin a → Nat) :
-    Agree (step interpret op w) (perform interpret op w) := by
-  intro k l h c
+    Agree Table.now finish (step interpret op w) (perform interpret op w) := by
+  intro k c
   cases op with
   | input s => cases s <;> rfl
   | gate g =>
     simp only [step,perform]
     split
-    · rw [h]
-      simp only [Table.apply]
-      rw [c.read_eq]
+    · rw [c.read_eq]; rfl
     · rfl
   | output =>
     simp only [step,perform]
     split
-    · rw [h]; rfl
+    · rfl
     · rfl
 
 omit [GateCodec Op] [BooleanValue D] in
 private theorem note_agree {K : Type} {n : Nat} (b : Binding n K) (w : Fin n → Nat) :
-    Agree (note b w : M Op D _) (record b w) := by
-  intro k l h c
+    Agree Table.now finish (note b w : M Op D _) (record b w) := by
+  intro k c
   cases b
-  exact h _ _
+  rfl
 
 omit [GateCodec Op] in
 private theorem branch_agree {Y : Type} (i : Nat) {y n : Unit → M Op D (Y → Nat)} {y' n' : Unit → Build Op D (Y → Nat)}
-    (hy : Agree (y ()) (y' ())) (hn : Agree (n ()) (n' ())) : Agree (branch i y n) (recordBranch i y' n') := by
-  intro k l h c
+    (hy : Agree Table.now finish (y ()) (y' ())) (hn : Agree Table.now finish (n ()) (n' ())) : Agree Table.now finish (branch i y n) (recordBranch i y' n') := by
+  intro k c
   simp only [branch,recordBranch]
   split
   · rename_i ok
@@ -329,32 +487,9 @@ private theorem branch_agree {Y : Type} (i : Nat) {y n : Unit → M Op D (Y → 
     | none => rfl
     | some b =>
       cases b
-      · exact hn k l h _
-      · exact hy k l h _
+      · exact hn k _
+      · exact hy k _
   · rfl
-
-omit [GateCodec Op] [BooleanValue D] in
-private theorem iterate_agree {S X Y : Type} : {n : Nat} →
-    (f : Fin n → (S ⊕ X → Nat) → M Op D (S ⊕ Y → Nat)) → (g : Fin n → (S ⊕ X → Nat) → Build Op D (S ⊕ Y → Nat)) →
-    (∀ i x, Agree (f i x) (g i x)) → ∀ x, Agree (Dataflow.iterateM f x) (Dataflow.iterateM g x)
-  | 0, _, _, _, _ => .pure _
-  | _+1, _, _, h, _ => (h _ _).bind fun _ => (iterate_agree _ _ (fun i => h i.succ) _).bind fun _ => .pure _
-
-omit [GateCodec Op] in
-private theorem agree {I O : Type} (p : Code Op I O) (x : I → Nat) :
-    Agree (p.foldActions (step interpret) note (fun _ => branch) x)
-      (p.foldActions (perform interpret) record (fun _ => recordBranch) x) := by
-  unfold Dataflow.Program.foldActions
-  induction p with
-  | prim op =>
-    cases op with
-    | action op => exact (step_agree interpret op x).bind fun _ => .pure _
-    | compute f => exact (note_agree f x).bind fun _ => .pure _
-  | ret w => exact .pure _
-  | «let» p args rest hp hr => exact (hp _).bind fun _ => hr _
-  | branch b y n hy hn => exact branch_agree (y := fun _ => _) (n := fun _ => _) (y' := fun _ => _) (n' := fun _ => _) _ (hy x) (hn x)
-  | scan n p hp => exact iterate_agree _ _ (fun _ => hp) x
-  | annotate t p hp => exact hp x
 
 end Cached
 
@@ -362,18 +497,21 @@ end Cached
     positions reuse their wire. An empty list records calls alone. -/
 def execute (p : Program Op I O) (ports : List O.Pos) (x : I.Pos → D) : Option (Computation Op D) :=
   let inputs := x ∘ I.order.name
-  traverse (m := Cached.M Op D) (Cached.step interpret) Cached.note Cached.branch p ports Fin.val
-    (fun _ c => some ⟨c.now.2.circuit,c.read⟩)
-    ⟨⟨_,.start fun i => (.constant,inputs i)⟩,_,inputs,#[],rfl,fun i => by simp [Cached.look,History.value]⟩
+  (traverse (m := Cached.M Op D) (Cached.step interpret) Cached.note Cached.branch p ports Fin.val
+    ⟨⟨_,.start fun i => (.constant,inputs i)⟩,_,inputs,#[],rfl,fun i => by simp [Cached.look,History.value]⟩).bind
+    fun (_, c) => some ⟨collected c.now.2,c.read⟩
 
 theorem execute_eq (p : Program Op I O) (ports : List O.Pos) (x : I.Pos → D) :
     p.execute interpret ports x = (p.close ports).execute interpret (x ∘ I.order.name) := by
   unfold execute
   rw [traverse_eq]
-  refine (Cached.agree interpret (p.close ports) Fin.val _ (fun _ => .done) ?_ _).trans ?_
-  · intro _ c
-    simp only [Cached.Table.read_eq]
-    rfl
-  · rfl
+  let inputs := x ∘ I.order.name
+  let init : Cached.Table Op D :=
+    ⟨⟨_,.start fun i => (.constant,inputs i)⟩,_,inputs,#[],rfl,fun i => by simp [Cached.look,History.value]⟩
+  have e := Agree.fold (Cached.step_agree interpret) Cached.note_agree Cached.branch_agree
+    (p.close ports) Fin.val (fun _ => .done) init
+  refine Eq.trans ?_ e
+  simp only [Cached.Table.read_eq, collected_assigned]
+  rfl
 
 end Verity.Circuit.Program

@@ -181,21 +181,52 @@ def deep (b : Bool) : Bool := Id.run do
 
 #guard
   let bad : List (Array Program.Internal.Row) := [
-    #[], #[.prim 1 7], #[.prim 2 0], #[.annotate 1 0], #[.scan 2 1,.ret One One [⟨0,1,1⟩]],
-    #[.ret One One [⟨0,0,1⟩]], #[.ret One One [⟨0,2,0⟩]], #[.ret One One [⟨1,1,0⟩]],
-    #[.prim 1 0,.ret Pair One [⟨0,1,1⟩],.let 0 [] 1],
-    #[.ret One One [⟨0,1,1⟩],.branch 1 0 0],
-    #[.ret One Pair [⟨0,2,0⟩],.ret One (axis 2) [⟨0,2,0⟩],.branch 0 0 1,.ret One One [⟨0,1,1⟩]],
-    #[.ret Pair (.sum (axis 2) Zero) [⟨0,2,1⟩],.scan 3 0,.ret One One [⟨0,1,1⟩]] ]
+    #[], #[.prim 1 7], #[.prim 2 0], #[.annotate 1 0], #[.scan 2 1,.ret One One [.run 0 1 1]],
+    #[.ret One One [.run 0 0 1]], #[.ret One One [.run 0 2 0]], #[.ret One One [.run 1 1 0]],
+    #[.prim 1 0,.ret Pair One [.run 0 1 1],.let 0 [] 1],
+    #[.ret One One [.run 0 1 1],.branch 1 0 0],
+    #[.ret One Pair [.run 0 2 0],.ret One (axis 2) [.run 0 2 0],.branch 0 0 1,.ret One One [.run 0 1 1]],
+    #[.ret Pair (.sum (axis 2) Zero) [.run 0 2 1],.scan 3 0,.ret One One [.run 0 1 1]] ]
   bad.all fun ds => (Program.fromRows (Op := Op) (I := One) (O := One) ds).isNone
 
 -- A zero stride broadcasts. The preceding strided slice selects the odd inputs.
 #guard Id.run do
-  let w : Wiring (axis 6) (axis 5) := ⟨[⟨1,3,2⟩,⟨0,2,0⟩],by decide,by decide⟩
+  let w : Wiring (axis 6) (axis 5) := ⟨[.run 1 3 2,.run 0 2 0],by decide,by decide⟩
   let some p := readBack (Program.annotate 0 (Program.ret (Op := Op) w)) | return false
   let some ⟨d,_⟩ := p.unroll [] [] | return false
   let [c] := d.calls | return false
   return c.outputs.toList == [1,3,5,0,0]
+
+-- Two heads stored separately, read together at each cache position.
+def scores (n : Nat) : Program BitOp (prod (axis 2) (axis n)) (prod (axis n) (axis 2)) :=
+  .ret (.transpose _ _)
+
+#guard Id.run do
+  let some p := readBack (scores 131072) | return false
+  let ports := [(0,0),(0,1),(131071,0),(131071,1),(0,0)]
+  let some ⟨d,_⟩ := p.unroll ports [] | return false
+  let some c := p.execute BitOp.eval ports (fun (h,i) => (h == 1) != (i == 0)) | return false
+  return p.serialize.size == 22 && d.size == 262144 && d.tests.isEmpty && d.calls.isEmpty &&
+    List.ofFn (Fin.val ∘ d.output) == [0,131072,131071,262143,0] &&
+    List.ofFn (c.trace ∘ c.circuit.output) == [true,false,false,true,true]
+
+#guard (readBack (scores 0)).isSome && (readBack (scores 1)).isSome
+#guard (scores (10^12)).serialize.size == 44 && (readBack (scores (10^12))).isSome
+
+-- A non-unit row stride, a repeated row and a plain run in one wire list.
+#guard Id.run do
+  let w : Wiring (axis 9) (axis 9) :=
+    ⟨[⟨1,2,2,2,5⟩,⟨2,2,1,2,0⟩,.run 0 1 1], by decide, by decide⟩
+  let some p := readBack (Program.ret (Op := Op) w) | return false
+  let some ⟨d,_⟩ := p.unroll (List.ofFn id) [] | return false
+  return List.ofFn (Fin.val ∘ d.output) == [1,3,6,8,2,3,2,3,0]
+
+-- An empty dimension is represented by no slices. Reject zero-sized rows,
+-- mismatched areas and a last source outside the input.
+#guard (Wiring.read One Zero [⟨0,1,1,0,0⟩]).isNone
+#guard (Wiring.read One Zero [⟨0,0,1,3,0⟩]).isNone
+#guard (Wiring.read Pair Pair [⟨0,2,1,2,0⟩]).isNone
+#guard (Wiring.read (axis 8) (axis 4) [⟨1,2,2,2,5⟩]).isNone
 
 def invert : Program BitOp One One :=
   .annotate 7 (.let (.prim .nand) (.ofFn fun _ => 0) (.ret (.right One (.id One))))
@@ -257,6 +288,16 @@ def doubled : Nat → Program Op One One
   | n+1 =>
     let p := doubled n
     p ≫ p
+
+-- Many gates, no deep source expressions. Keep duplicate outputs and call order.
+#guard Id.run do
+  let some p := readBack (doubled 12) | return false
+  let some c := p.execute eval [0,0] (fun _ => .inr 11) | return false
+  let some ⟨d,_⟩ := p.unroll [0,0] [] | return false
+  return d.size == 4097 && c.circuit.size == d.size &&
+    List.ofFn (Fin.val ∘ d.output) == [4096,4096] &&
+    List.ofFn (c.trace ∘ c.circuit.output) == [.inr 4107,.inr 4107] &&
+    d.calls.length == 4096 && d.calls == c.circuit.calls
 
 -- An exponentially large static graph. The final call has its own
 -- path, and the definition for the gate is stored just once.

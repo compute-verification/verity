@@ -37,7 +37,9 @@ example : Program.deserialize twice.serialize = some twice :=
 
 Use [`Program.run_call`](Combinators.lean) once per call in a value proof. It matches an annotated call to its underlying value equation. The [projection laws](../../security/Proofs/Structured.lean) still use placement to determine which deliveries occur.
 
-Named wiring selects [slices](Shape.lean) of bundles. The explicit fallback `Wiring.ofFn` enumerates the output positions. Use `Wiring.update i` to replace one position with a new wire in at most three slices. Use `Wiring.rotate` for an outer rotation of an array, which needs at most two slices. The theorem `get_rotate` identifies the source at every coordinate.
+Named wiring selects [slices](Shape.lean) of bundles. Use `Wiring.reshape I O h` to change coordinates given equal widths. The flat wire number stays fixed (`index_reshape`). Use `Wiring.transpose A B` to swap product coordinates. Its output at $(j,i)$ reads the input at $(i,j)$ (`get_transpose`). Each uses at most one slice and introduces no gate. Compose these as ordinary returns.
+
+The explicit fallback `Wiring.ofFn` enumerates the output positions. Use `Wiring.update i` to replace one position with a new wire in at most three slices. Use `Wiring.rotate` for an outer rotation of an array, which needs at most two slices. The theorem `get_rotate` identifies the source at every coordinate.
 
 | Operation | Guarantee |
 | --- | --- |
@@ -56,7 +58,9 @@ Choose [`scanWith`](Combinators.lean) when a loop reads a fixed input and update
 
 ## Executing and unrolling a program
 
-The [traversal](Traversal.lean) records a call only when reached. Its results agree with first recording all boundaries on the graph and then using the [reference evaluator](Program.lean). Select `[0]` for the output of `twice` or `[]` to record calls alone. For a small interface of shape $O$, `List.ofFn O.order.name` selects every position. The output selection is external to the saved program.
+The [traversal](Traversal.lean) records a call only when reached. Its results agree with first recording all boundaries on the graph and then using the [reference evaluator](Program.lean). Select `[0]` for the output of `twice` or `[]` to record calls alone. Each wiring captures its input and output numberings once when building the graph. Execution and unrolling return the state after each instruction. They collect outputs and tests in one backward pass and replay call boundaries in order. The theorems `execute_eq` and `unroll_eq` compare the complete results with the reference evaluator.
+
+For a small interface of shape $O$, `List.ofFn O.order.name` selects every position. The output selection is external to the saved program.
 
 Use `p.traverse` for a custom traversal, such as recovering test outcomes from compressed advice. The theorem `traverse_eq` equates it to traversing the closed program. The evaluator caches selected bundles up to 65,536 positions and looks up wider ones on demand. This threshold has no effect on the result.
 
@@ -127,7 +131,20 @@ Definitions are numbered from zero. Every reference points backwards. The last d
 | 4 | `scan count step` | A step $S + X → S + Y$ fixes the carry $S$. The two item bundles are indexed by iteration. |
 | 5 | `annotate tag body` | The body determines both shapes. |
 
-Each wire list starts with its slice count. A slice contains three numbers `first, count, stride` and selects source $\mathit{first} + j \cdot \mathit{stride}$ for $0 ≤ j < \mathit{count}$. Slice counts must be positive. Stride zero broadcasts. The reader checks the bounds without expanding a slice.
+Each wire list starts with its slice count. Each slice selects one or more rows in row-major order. In row $r$ at column $j$, the source is
+
+$$
+\mathit{first} + r \cdot \mathit{rowStride} + j \cdot \mathit{stride}.
+$$
+
+| Form | Numbers | Meaning |
+| --- | --- | --- |
+| One run | `first, count, stride` | One row with row stride zero. |
+| Repeated run | `first, 0, count, stride, rows, rowStride` | The zero in the count slot introduces the extended form. |
+
+Both dimensions must be positive. Either stride may be zero for broadcast. Use the short form whenever `rows = 1` and `rowStride = 0`. The reader rejects an extended spelling of that same slice. It checks the last source against the input width and the sum of the slice areas against the output width without enumerating positions. An empty wiring has zero slices.
+
+Ordinary runs keep their original encoding. Writers can adopt the extended form after upgrading their readers. For example, reading two heads together at each of $n$ positions takes one slice `0, 0, 2, n, n, 1` for $n>0$. The complete standalone NAND-family program is 22 bytes at $n=131072$.
 
 The [checked fixtures](../../security/Proofs/Examples/Serialization.lean) pin the bytes of a one-wire identity and a three-step scan. With family ID 17 the identity is `eb 92 88 44 02` in hex. A 42-byte program rotates 256 groups of 80 × 131072 wires.
 
