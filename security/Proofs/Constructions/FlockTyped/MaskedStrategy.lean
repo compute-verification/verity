@@ -89,14 +89,15 @@ private theorem repetition_choices [Zero F] (run : MaskedCoins F S → MaskedRes
     (order : ∀ c c' : MaskedCoins F S, c.Fit → c'.Fit →
       (maskedRepetitionPhase coin bits digest width S).Follows c c' (run c) (run c'))
     (shaped : ∀ c, (run c).covered.opening.Shaped S.m)
+    (reference : MaskedCoins F S) (fit : reference.Fit)
     (plain : RepetitionCoins F S) (pair : Wide F × Wide F)
     (sizes : plain.opening.FitAt (hiddenSchedule S.m) S) :
     let atDraw := fun ε (γ : Fin 10 → F) β (q : Fin innerQueries → F) =>
       run ⟨plain, pair, ε, List.ofFn γ, β, List.ofFn q⟩
-    ∃ (pads : Digest) (covered : MaskedMessages Digest F F S) (repeated : F)
+    ∃ (covered : MaskedMessages Digest F F S) (repeated : F)
       (ρ ξ : F → F) (sealAt : F → (Fin 10 → F) → Digest) (response : F → (Fin 10 → F) → F → List F),
       ∀ ε γ β q, atDraw ε γ β q =
-        ⟨pads, covered, repeated, ρ ε, ξ ε, sealAt ε γ, response ε γ β⟩ := by
+        ⟨(run reference).pads, covered, repeated, ρ ε, ξ ε, sealAt ε γ, response ε γ β⟩ := by
   intro atDraw
   let coins := fun ε (γ : Fin 10 → F) β (q : Fin innerQueries → F) =>
     (⟨plain, pair, ε, List.ofFn γ, β, List.ofFn q⟩ : MaskedCoins F S)
@@ -105,10 +106,11 @@ private theorem repetition_choices [Zero F] (run : MaskedCoins F S → MaskedRes
     (fun ε γ β q => (atDraw ε γ β q).inner) fun ε γ β q ε' γ' β' q' =>
       (masked_inner_order coin bits digest width (coins ε γ β q) (coins ε' γ' β' q') _ _ rfl rfl
         (order _ _ (fc ε γ β q) (fc ε' γ' β' q'))).2
-  refine ⟨(atDraw 0 0 0 0).pads, (atDraw 0 0 0 0).covered, repeated, ρ, ξ, sealAt, response, ?_⟩
+  refine ⟨(atDraw 0 0 0 0).covered, repeated, ρ, ξ, sealAt, response, ?_⟩
   intro ε γ β q
   have same := order _ _ (fc ε γ β q) (fc 0 0 0 0)
-  have pads := (masked_inner_order coin bits digest width (coins ε γ β q) (coins 0 0 0 0) _ _ rfl rfl same).1
+  have pads : (atDraw ε γ β q).pads = (run reference).pads :=
+    (order _ _ (fc ε γ β q) fit).1
   have covered := covered_fixed coin bits digest width (coins ε γ β q) (coins 0 0 0 0) _ _ rfl rfl (fc ε γ β q)
     (shaped _) (shaped _) same
   exact congrArg₂ (fun p m => (⟨p, m.1, m.2⟩ : MaskedResponse Digest F S))
@@ -116,7 +118,8 @@ private theorem repetition_choices [Zero F] (run : MaskedCoins F S → MaskedRes
 
 /-- Fix the rest of a session. In either repetition and for any prover,
 the completed response factors in precisely the order used by inner_bound.
-The omitted final openings are free to depend on the entire session. -/
+The pad root is read on a single reference draw independent of plain
+and pair. Final openings are free to depend on the entire session. -/
 theorem masked_inner_choices [Zero F] (σ : Strategy) (d : MaskedSessionResponse Digest F S)
     (shape : (maskedSessionPhase coin bits digest width S).Shaped d)
     (points : LinkPoints F S) (second : Bool) (other : MaskedCoins F S) (fit : other.Fit)
@@ -127,10 +130,10 @@ theorem masked_inner_choices [Zero F] (σ : Strategy) (d : MaskedSessionResponse
       if second then (phase.sent d σ ⟨points, other, c⟩).second else (phase.sent d σ ⟨points, c, other⟩).first
     let atDraw := fun ε (γ : Fin 10 → F) β (q : Fin innerQueries → F) =>
       run ⟨plain, pair, ε, List.ofFn γ, β, List.ofFn q⟩
-    ∃ (pads : Digest) (covered : MaskedMessages Digest F F S) (repeated : F)
+    ∃ (covered : MaskedMessages Digest F F S) (repeated : F)
       (ρ ξ : F → F) (sealAt : F → (Fin 10 → F) → Digest) (response : F → (Fin 10 → F) → F → List F),
       ∀ ε γ β q, atDraw ε γ β q =
-        ⟨pads, covered, repeated, ρ ε, ξ ε, sealAt ε γ, response ε γ β⟩ := by
+        ⟨(run other).pads, covered, repeated, ρ ε, ξ ε, sealAt ε γ, response ε γ β⟩ := by
   intro phase run
   have order : ∀ c c' : MaskedCoins F S, c.Fit → c'.Fit →
       (maskedRepetitionPhase coin bits digest width S).Follows c c' (run c) (run c') := by
@@ -149,6 +152,6 @@ theorem masked_inner_choices [Zero F] (σ : Strategy) (d : MaskedSessionResponse
     cases second
     · exact (both ⟨points, c, other⟩).1
     · exact (both ⟨points, other, c⟩).2
-  exact repetition_choices coin bits digest width run order shaped plain pair sizes
+  exact repetition_choices coin bits digest width run order shaped other fit plain pair sizes
 
 end Constructions.FlockTyped

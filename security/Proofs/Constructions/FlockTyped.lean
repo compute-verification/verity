@@ -106,6 +106,7 @@ public import Proofs.Constructions.FlockTyped.InnerReruns
 public import Proofs.Constructions.FlockTyped.InnerRecovery
 public import Proofs.Constructions.FlockTyped.InnerCheckSound
 public import Proofs.Constructions.FlockTyped.InnerBound
+public import Proofs.Constructions.FlockTyped.MaskedInnerBound
 public import Proofs.Constructions.FlockTyped.MaskedStrategy
 public import Proofs.Constructions.FlockTyped.MaskedFrontLaw
 public import Proofs.Constructions.FlockTyped.MaskedFrontSound
@@ -315,6 +316,7 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `InnerRecovery`: one pad vector fixed by the saved table and the algebraic bound for all subsequent tests.
 * `InnerSeal`, `InnerCheckSound`: recover the sealed scalar and bound the verifier on close and far responses.
 * `InnerBound`: one conditional bound for the complete inner check on arbitrary responses.
+* `MaskedInnerBound`: bound passes that fail after removing the recovered pads.
 * `PhaseStrategy`, `MaskedStrategy`: derive that message order for both repetitions of any prover.
 * `MaskedFrontSound`: recover the plain front checks from arbitrary masked messages at fixed pads.
 * `MaskedRepetitionSound`: conditional reduction to the plain front and the hidden opening at the same claim.

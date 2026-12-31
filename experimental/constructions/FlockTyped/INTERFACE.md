@@ -248,6 +248,20 @@ missing or malformed replies with a fixed well-shaped default.
 `masked_sent_reads` proves agreement whenever the real parser succeeds.
 This proof device leaves the verifier's rejection behavior unchanged.
 
-The full knowledge proof still needs to apply the count to live session
-draws, account for reruns and collision finders, instantiate the code
+[The bound for either live repetition](../../../security/Proofs/Constructions/FlockTyped/MaskedInnerBound.lean)
+fixes the link points, the other repetition's challenges and the column
+reruns. One recovered pad vector works across all front challenges. For
+each fixed front, among the uniform inner draws, the fraction on which
+the masked check passes but the unmasked front or hidden opening fails
+is at most
+
+    (N + 3)/q + (a/N)^168
+
+outside the missing-opening and collision events. Here q is the number
+of distinct field challenges and a bounds the number of matches of a
+far word. The count uses `everyInner` from completeness. The final
+openings can depend on every challenge.
+
+The full knowledge proof still needs to average over the live session
+and reruns, account for the collision finders, instantiate the code
 parameters and establish soundness of the hidden opening.
