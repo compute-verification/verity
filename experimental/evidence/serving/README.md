@@ -51,7 +51,7 @@ bash evidence/serving/run.sh
 
 It builds the runner, audits the theorems' axioms, compares every recorded run, tries every one-bit change to its stop positions, and checks that wrong settings, advice, traces and files are rejected. It also runs the model above and its negative cases. Allow a minute on four cores.
 
-`serving-ops` measures single operations over NAND, such as reading one row of a table or stopping early, and checks their results. `state.py` measures how much earlier state one step reads.
+`serving-ops` measures single operations over Core’s Boolean basis, such as reading one row of a table or stopping early, and checks their results. `state.py` measures how much earlier state one step reads.
 
 ## The recorded runs
 

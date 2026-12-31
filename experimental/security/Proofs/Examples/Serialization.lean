@@ -228,10 +228,10 @@ def scores (n : Nat) : Program BitOp (prod (axis 2) (axis n)) (prod (axis n) (ax
 #guard (Wiring.read Pair Pair [⟨0,2,1,2,0⟩]).isNone
 #guard (Wiring.read (axis 8) (axis 4) [⟨1,2,2,2,5⟩]).isNone
 
-def invert : Program BitOp One One :=
-  .annotate 7 (.let (.prim .nand) (.ofFn fun _ => 0) (.ret (.right One (.id One))))
+def invert : Program BoolGate One One :=
+  .annotate 7 (.prim .not)
 
-def scanStep : Program BitOp Pair Pair :=
+def scanStep : Program BoolGate Pair Pair :=
   program (x, y) do
     let z ← invert x
     return (z, y)
@@ -247,7 +247,7 @@ def scanStep : Program BitOp Pair Pair :=
 
 #guard Id.run do
   let some p := readBack (Program.scan 3 scanStep) | return false
-  let some c := p.execute BitOp.eval (List.ofFn (batch 3 One One).order.name)
+  let some c := p.execute BoolGate.eval (List.ofFn (batch 3 One One).order.name)
     (Sum.elim (fun _ => true) (fun (i,_) => i.val == 1)) | return false
   let .ok tags := p.calls 7 | return false
   return List.ofFn (c.trace ∘ c.circuit.output) == [false,false,true,false] &&
@@ -273,12 +273,12 @@ def scanStep : Program BitOp Pair Pair :=
 
 -- The operation family can change during expansion. Each use still
 -- executes, while the rule and every stored definition remain shared.
-def invertNext : ∀ {n}, Op n → Program BitOp (axis n) One
+def invertNext : ∀ {n}, Op n → Program BoolGate (axis n) One
   | _, .next => invert
 
 #guard Id.run do
   let some p := readBack ((advance 3).expand invertNext) | return false
-  let some c := p.execute BitOp.eval [.inl 0] (Sum.elim (fun _ => true)
+  let some c := p.execute BoolGate.eval [.inl 0] (Sum.elim (fun _ => true)
     fun (i,_) => i.val == 1) | return false
   return c.advice? == some [false,true,false] &&
     List.ofFn (c.trace ∘ c.circuit.output) == [false] && c.circuit.size == 5
@@ -308,5 +308,98 @@ def doubled : Nat → Program Op One One
   let some first := l.calls.get? 0 | return false
   return p.definitions < 100 && l.gates.count == 2^40 && l.calls.count == 2^41 &&
     first.path != last.path && last.start == 2^40-1 && last.stop == 2^40
+
+-- A constant, a unary gate and two binary gates. All four applications
+-- survive serialization. External reads retain duplicates and port order.
+def mixed : Program BoolGate Pair One :=
+  .annotate 11 <| .let (.prim (.const true)) (.ofFn Fin.elim0) <|
+    program ((x,y),one) do
+      let z ← invert x
+      let a ← Program.binary BoolGate.and (z,y)
+      let b ← Program.binary BoolGate.xor (a,one)
+      return b
+
+#guard Id.run do
+  let some p := readBack mixed | return false
+  let .ok l := p.buildIndex | return false
+  let ops := l.gates.toList.map fun g => (g.arity, GateCodec.encode g.op)
+  unless ops == [(0,1),(1,2),(2,3),(2,4)] && l.reads? 0 == some [.inl (.inl 0),.inl (.inr 0)] do
+    return false
+  let some ⟨d,_⟩ := p.unroll [0] [] | return false
+  for a in [false,true] do
+    for b in [false,true] do
+      let some c := p.execute BoolGate.eval [0] (Sum.elim (fun _ => a) (fun _ => b)) | return false
+      unless d.computedGates.length == 4 && d.unitWork == 5 && d.calls == c.circuit.calls &&
+          List.ofFn (c.trace ∘ c.circuit.output) == [!(!a && b)] do return false
+  return true
+
+#guard (GateCodec.decode (Op := BoolGate) 3 3).isNone
+#guard (GateCodec.decode (Op := BoolGate) 0 2).isNone
+#guard (GateCodec.decode (Op := BoolGate) 2 1).isNone
+
+-- Reuse a wire explicitly. Sharing a serialized definition alone never
+-- turns two applications into one.
+#guard Id.run do
+  let zero : Program BoolGate Zero One := .prim (.const false)
+  let once : Program BoolGate Zero Pair := program x do
+    let a ← zero x
+    return (a, a)
+  let twice : Program BoolGate Zero Pair := program x do
+    let a ← zero x
+    let b ← zero x
+    return (a, b)
+  for (p,n) in [(once,1),(twice,2)] do
+    let some q := readBack p | return false
+    let .ok l := q.buildIndex | return false
+    let some ⟨d,_⟩ := q.unroll [.inl 0,.inr 0] [] | return false
+    unless l.gates.count == n && d.computedGates.length == n &&
+        List.ofFn (Fin.val ∘ d.output) == [0,n-1] do return false
+  return true
+
+-- Twelve records per row. Every bit, including the flag, stays with its record.
+abbrev Fields := sum One (axis 32)
+def records : Program BoolGate (prod (prod (axis 2) (axis 12)) Fields)
+    (prod (prod (axis 12) (axis 2)) Fields) :=
+  Program.bundles (.transpose _ _) Fields
+
+#guard Id.run do
+  let some p := readBack records | return false
+  let .ok l := p.buildIndex | return false
+  let ports := List.ofFn (prod (prod (axis 12) (axis 2)) Fields).order.name
+  let some ⟨d,_⟩ := p.unroll ports [] | return false
+  let source := fun ((i,j),b) => ((j,i),b)
+  let order := (prod (prod (axis 2) (axis 12)) Fields).order
+  return l.gates.count == 0 && d.tests.isEmpty &&
+    (ports.all fun o => l.output o == .inl (source o)) &&
+    List.ofFn (Fin.val ∘ d.output) == ports.map (fun o => (order.index (source o)).val)
+
+-- Resolve call boundaries as well as final outputs. Expanding either the
+-- iterations or the 2,684,354,560-bit carry would make this check infeasible.
+def rotateStep : Program BoolGate (sum Cache Zero) (sum Cache Zero) :=
+  .annotate 6 (.ret (((Wiring.rotate 255 _).left Zero).append (.right Cache (.id Zero))))
+
+#guard Id.run do
+  let n := 10^12 + 37
+  let some p := readBack (Program.scan n rotateStep) | return false
+  let .ok l := p.buildIndex | return false
+  let some c := l.calls.get? (n-1) | return false
+  let i := Cache.width-1
+  let .inl (.inl out) := l.output (.inl (255,79,131071)) | return false
+  let some (.inl (.inl before)) := c.inputs.get? i | return false
+  let some (.inl (.inl after)) := c.outputs.get? i | return false
+  return l.calls.count == n && l.gates.count == 0 && before == (35,79,131071) &&
+    out == (36,79,131071) && after == out
+
+-- A non-injective carry map goes through the bounded table of powers.
+def shuffle : Program BoolGate (sum (axis 4) One) (sum (axis 4) One) :=
+  .ret (.ofFn (Sum.map (fun i => #v[1,2,0,1][i]) id))
+
+#guard Id.run do
+  let n := 10^12
+  let some p := readBack (Program.scan n shuffle) | return false
+  let .ok l := p.buildIndex | return false
+  let .inl (.inl a) := l.output (.inl 3) | return false
+  let .inl (.inr (i,_)) := l.output (.inr (999,0)) | return false
+  return a.val == 1 && i.val == 999
 
 end Verity.Circuit.Example

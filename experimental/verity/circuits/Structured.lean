@@ -1,7 +1,7 @@
 module
 
 public import verity.Projection
-public import verity.circuits.Index
+public import verity.circuits.Jump
 public import verity.circuits.Definitions
 import all verity.circuits.Shape
 
@@ -30,6 +30,40 @@ instance : GateCodec BitOp where
     | 2, 0 => some .nand
     | _, _ => none
   decode_encode := by intro n g; cases g; rfl
+
+/-- One bit per wire. The arity is part of the gate's type. -/
+inductive BoolGate : Nat → Type where
+  | const (b : Bool) : BoolGate 0
+  | not : BoolGate 1
+  | and : BoolGate 2
+  | xor : BoolGate 2
+  deriving DecidableEq
+
+def BoolGate.eval : ∀ {n}, BoolGate n → (Fin n → Bool) → Bool
+  | _, .const b, _ => b
+  | _, .not, x => !x 0
+  | _, .and, x => x 0 && x 1
+  | _, .xor, x => x 0 != x 1
+
+instance : GateCodec BoolGate where
+  id := 1
+  encode
+    | .const b => b.toNat
+    | .not => 2
+    | .and => 3
+    | .xor => 4
+  decode
+    | 0, 0 => some (.const false)
+    | 0, 1 => some (.const true)
+    | 1, 2 => some .not
+    | 2, 3 => some .and
+    | 2, 4 => some .xor
+    | _, _ => none
+  decode_encode := by
+    intro n g
+    cases g with
+    | const b => cases b <;> rfl
+    | _ => rfl
 
 namespace Program
 variable {Op : Nat → Type} {I O A B S X Y : Shape}
@@ -403,62 +437,92 @@ end
 
 -- Bindings reserve slots in their parent. Only the continuation waits
 -- for this slot. Every independently referenced body is indexed once.
-private structure Cached (I O : Shape) : Type 1 where
-  first : Dataflow.CircuitIndex.Answer I.Pos O.Pos Nat
-  later : Nat → Dataflow.CircuitIndex.Answer I.Pos O.Pos Nat
+private structure Cached (Op : Nat → Type) (I O : Shape) : Type 1 where
+  atSlot : Option Nat → Dataflow.CircuitIndex.Answer Op I.Pos O.Pos Nat
+  wiring : Option {w : Wiring I O // ∀ slot p, atSlot slot = .ok p → p.output = Sum.inl ∘ w.get} := none
 
-private def Cached.atSlot (c : Cached I O) : Option Nat → Dataflow.CircuitIndex.Answer I.Pos O.Pos Nat
-  | none => c.first
-  | some i => c.later i
+private def cache (f : Option Nat → Dataflow.CircuitIndex.Answer Op I.Pos O.Pos Nat) : Cached Op I O :=
+  let first := f none
+  { atSlot := fun slot => match slot with | none => first | some i => f (some i) }
 
-private def cache (f : Option Nat → Dataflow.CircuitIndex.Answer I.Pos O.Pos Nat) : Cached I O :=
-  ⟨f none, f ∘ some⟩
-
-private theorem atSlot_cache (f : Option Nat → Dataflow.CircuitIndex.Answer I.Pos O.Pos Nat) :
+omit [GateCodec Op] in
+private theorem atSlot_cache (f : Option Nat → Dataflow.CircuitIndex.Answer Op I.Pos O.Pos Nat) :
     (cache (I := I) (O := O) f).atSlot = f := by funext slot; cases slot <;> rfl
 
-private def index (select : Nat → Bool) : Build BitOp Cached where
+private def marked (select : Nat → Bool) (t : Nat) (p : Cached Op I O) : Cached Op I O :=
+  let a := p.atSlot (some 0)
+  let body := Dataflow.CircuitIndex.annotate select t I.order O.order a
+  { atSlot := body
+    wiring := p.wiring.map fun w => ⟨w.val, by
+      intro slot q h
+      unfold body a at h
+      cases e : p.atSlot (some 0) with
+      | error => rw [e] at h; cases h
+      | ok z =>
+        have eq := w.property _ _ e
+        rw [e] at h
+        unfold Dataflow.CircuitIndex.annotate at h
+        cases slot <;> cases ht : select t <;> rw [ht] at h <;> cases h <;> exact eq⟩ }
+
+private def loop {S X Y : Shape} (n : Nat) (p : Cached Op (.sum S X) (.sum S Y)) :
+    Cached Op (.batch n S X) (.batch n S Y) :=
+  let result : Dataflow.CircuitIndex.Answer Op (Shape.batch n S X).Pos (Shape.batch n S Y).Pos Nat := match e : p.atSlot none with
+    | .error why => .error why
+    | .ok idx => Except.ok (indexScan (S := S) (X := X) (Y := Y) idx n
+        (p.wiring.map fun w => ⟨w.val, w.property _ _ e⟩))
+  { atSlot := fun slot => result.map (Dataflow.CircuitIndex.scope slot) }
+
+omit [GateCodec Op] in
+private theorem loop_eq {S X Y : Shape} (n : Nat) (p : Cached Op (.sum S X) (.sum S Y)) :
+    (loop n p).atSlot = Dataflow.CircuitIndex.loop n (p.atSlot none) := by
+  funext slot
+  unfold loop
+  dsimp only
+  split <;> rename_i h <;> conv => rhs; rw [h]
+  · rfl
+  · erw [indexScan_eq]; rfl
+
+private def index (select : Nat → Bool) : Build Op (Cached Op) where
   prim g :=
     let p := Body.prim g
     let a := p.graph.buildIndex select p.orders
     cache fun _ => a
-  ret w := w.withLookup fun f => cache fun _ => .ok ⟨.empty,.empty,Sum.inl ∘ f⟩
+  ret w :=
+    let src := w.get
+    { atSlot := fun _ => .ok ⟨.empty,.empty,Sum.inl ∘ src⟩
+      wiring := some ⟨w,by intro _ _ h; cases h; rfl⟩ }
   bind p w q :=
     let a := p.atSlot none
     w.withLookup fun f => cache (Dataflow.CircuitIndex.bind a f q.atSlot)
   branch _ _ _ := cache fun _ => .error .branch
-  scan n p :=
-    let a := p.atSlot none
-    cache (Dataflow.CircuitIndex.loop n a)
-  annotate := fun {i o} t p =>
-    let a := p.atSlot (some 0)
-    cache (Dataflow.CircuitIndex.annotate select t i.order o.order a)
+  scan := loop
+  annotate := marked select
+
 
 /-- Index a static circuit without expanding scans or shared calls. -/
-def buildIndex (p : Program BitOp I O) (select : Nat → Bool := fun _ => true) :=
-  (p.foldRows (index select)).atSlot none
+def buildIndex (p : Program Op I O) (select : Nat → Bool := fun _ => true) :=
+  (p.foldRows (index (Op := Op) select)).atSlot none
 
-theorem buildIndex_eq (p : Program BitOp I O) (select : Nat → Bool) :
+theorem buildIndex_eq (p : Program Op I O) (select : Nat → Bool) :
     p.buildIndex select = p.graph.buildIndex select p.orders := by
-  let R := fun {a b} (u : Body BitOp a b) (v : Cached a b) =>
+  let R := fun {a b} (u : Body Op a b) (v : Cached Op a b) =>
     v.atSlot = fun i => Dataflow.CircuitIndex.indexBody select i u.graph u.orders
-  suffices R p.body (p.foldRows (index select)) from congrFun this none
+  suffices R p.body (p.foldRows (index (Op := Op) select)) from congrFun this none
   apply foldRows_induction
-  · intro n g; cases g; simp only [R,index,atSlot_cache]; rfl
-  · intros; simp only [R,index,atSlot_cache, Wiring.withLookup_eq]; rfl
+  · intro n g; simp only [R,index,atSlot_cache]; rfl
+  · intros; rfl
   · intro i o a b p q p' q' w hp hq
     simp only [R,index,atSlot_cache,Body.let,Wiring.withLookup_eq,Dataflow.CircuitIndex.indexBody] at *
     rw [hp,hq]
   · intros; simp only [R,index,atSlot_cache, Wiring.withLookup_eq]; rfl
   · intro s x y p p' n hp
-    simp only [R,index,Body.scan,Dataflow.CircuitIndex.indexBody] at *
+    simp only [R,index,loop_eq,Body.scan,Dataflow.CircuitIndex.indexBody] at *
     rw [hp]
-    exact atSlot_cache _
   · intro i o p p' t hp
-    simp only [R,index,atSlot_cache,Body.annotate,Dataflow.CircuitIndex.indexBody] at *
+    simp only [R,index,marked,Body.annotate,Dataflow.CircuitIndex.indexBody] at *
     rw [hp]
 
-def calls (p : Program BitOp I O) (tag : Nat) :
+def calls (p : Program Op I O) (tag : Nat) :
     Except Dataflow.CircuitIndex.Unsupported (Family (Call Nat (Dataflow.CircuitIndex.Wire I.Pos))) :=
   return (← p.buildIndex (· == tag)).calls
 

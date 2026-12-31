@@ -11,7 +11,8 @@ open Verity (Call Instruction GatesOnly Family)
 open Verity.Dataflow (Batch Numbering Program CircuitIndex recordGates evalBits_comp evalBits_zero evalBits_succ)
 open Verity.Dataflow.Program
 open Verity.Dataflow.CircuitIndex (Basis Wire Unsupported)
-local infixr:25 " ⟶ " => Program Basis String
+open Verity.Program (BitOp)
+local infixr:25 " ⟶ " => Program (Basis Verity.Program.BitOp) String
 variable {I J O S X Y : Type}
 
 def named (name : String) (p : I ⟶ O) : I ⟶ O := p.annotate name
@@ -50,7 +51,7 @@ def mul (x : Row → Bool) (w : Matrix → Bool) (j : Row) : Bool :=
   (x 0 && w (0,j)) || (x 1 && w (1,j))
 
 theorem matmul_correct (x : Row → Bool) (w : Matrix → Bool) :
-    evalBits matmul (Sum.elim x w) = mul x w := by
+    evalBits BitOp.eval matmul (Sum.elim x w) = mul x w := by
   funext j
   have dm (a b : Bool) : (!(!a && !b)) = (a || b) := by cases a <;> cases b <;> rfl
   rcases row_cases j with rfl | rfl
@@ -58,8 +59,8 @@ theorem matmul_correct (x : Row → Bool) (w : Matrix → Bool) :
   · exact dm (x 0 && w (0,1)) (x 1 && w (1,1))
 
 theorem layer_correct (x : Row → Bool) (w : Weights → Bool) :
-    evalBits layer (Sum.elim x w) = mul (mul x (fun i => w (0,i))) (fun i => w (1,i)) := by
-  change evalBits (fold 2 matmul) (Sum.elim x w) = _
+    evalBits BitOp.eval layer (Sum.elim x w) = mul (mul x (fun i => w (0,i))) (fun i => w (1,i)) := by
+  change evalBits BitOp.eval (fold 2 matmul) (Sum.elim x w) = _
   rw [evalBits_succ, evalBits_succ, evalBits_zero, matmul_correct, matmul_correct]
   rfl
 
@@ -71,10 +72,10 @@ def layers : (n : Nat) → (Row → Bool) → (Fin n × Weights → Bool) → Ro
     layers n (pair (y 0) (y 1)) (fun j => w (j.1.succ,j.2))
 
 theorem network_correct (n : Nat) (x : Row → Bool) (w : Fin n × Weights → Bool) :
-    evalBits (network n) (Sum.elim x w) = layers n x w := by
+    evalBits BitOp.eval (network n) (Sum.elim x w) = layers n x w := by
   unfold network
   induction n generalizing x with
-  | zero => exact evalBits_zero layer x w
+  | zero => exact evalBits_zero BitOp.eval layer x w
   | succ n ih =>
     have tab (y : Row → Bool) : pair (y 0) (y 1) = y := by
       funext j
@@ -92,16 +93,16 @@ def secondProduct : Except Unsupported (Option (Call String (Wire (Batch Row 96 
 private def agrees [DecidableEq I] [ord : Numbering O] (p : I ⟶ O) (x : I → Bool)
     (a : Orders p := by deriveOrders) : Bool := Id.run do
   let .ok plan := buildIndex p (a := a) | return false
-  let (y,t) := recordGates p x
-  if t.toList != plan.gates.toList then return false
-  let out := evalBits p x
+  let (y,t) := recordGates BitOp.eval p x
+  if (t.toList.map fun g => List.ofFn g.args) != (plan.gates.toList.map fun g => List.ofFn g.args) then return false
+  let out := evalBits BitOp.eval p x
   return (List.finRange ord.size).all fun j =>
     let o := ord.name j
     y o == (plan.output o, out o)
 
 private def checkNetwork (n seed : Nat) : Bool :=
   let x : Batch Row n Weights → Bool := fun i => seed.testBit ((Numbering.index i).val % 13)
-  let y := evalBits (network n) x
+  let y := evalBits BitOp.eval (network n) x
   let z := layers n (x ∘ Sum.inl) (x ∘ Sum.inr)
   agrees (network n) x && y 0 == z 0 && y 1 == z 1
 
@@ -186,8 +187,8 @@ private def checkLarge (n : Nat) : Bool := Id.run do
   let some c := p.calls.get? (2*n - 1) | return false
   return p.gates.count == 12*n && p.calls.count == 2*n &&
     c.start == 12*n - 6 && c.outputs.toList == [.inr (12*n-4), .inr (12*n-1)] &&
-    p.gates.get? (12*n-1) == some (.inr (12*n-3), .inr (12*n-2)) &&
-    p.gates.get? (12*n) == none
+    ((p.gates.get? (12*n-1)).map fun g => List.ofFn g.args) == some [.inr (12*n-3), .inr (12*n-2)] &&
+    (p.gates.get? (12*n)).isNone
 
 #guard checkLarge 0
 #guard checkLarge 1000000000000
@@ -216,20 +217,20 @@ def twice : Row ⟶ Row :=
   .let nand id <| .let nand Sum.inl <|
   .ret (pair (.inl (.inr ())) (.inr ()))
 
-theorem same_values (x : Row → Bool) : evalBits shared x = evalBits twice x := by
+theorem same_values (x : Row → Bool) : evalBits BitOp.eval shared x = evalBits BitOp.eval twice x := by
   funext i
   rcases row_cases i with rfl | rfl <;> rfl
 
-#guard (recordGates shared (fun _ => true)).2.size == 1
-#guard (recordGates twice (fun _ => true)).2.size == 2
+#guard (recordGates BitOp.eval shared (fun _ => true)).2.size == 1
+#guard (recordGates BitOp.eval twice (fun _ => true)).2.size == 2
 
 def optional : Row ⟶ Row := branch 0 twice (ret id)
-#guard (recordGates optional (fun _ => false)).2.size == 0
-#guard (recordGates optional (fun _ => true)).2.size == 2
+#guard (recordGates BitOp.eval optional (fun _ => false)).2.size == 0
+#guard (recordGates BitOp.eval optional (fun _ => true)).2.size == 2
 #guard match buildIndex optional with | .error .branch => true | _ => false
 
 /-- Running a program never enumerates its outputs, even at branch joins. -/
-example (x : Nat → Bool) : evalBits (named "shift" (.branch 0 (.ret id) (.ret Nat.succ))) x =
+example (x : Nat → Bool) : evalBits BitOp.eval (named "shift" (.branch 0 (.ret id) (.ret Nat.succ))) x =
     if x 0 then x else x ∘ Nat.succ := by
   cases h : x 0 <;> simp [evalBits, named, Program.run, Program.runWith, h] <;> rfl
 
