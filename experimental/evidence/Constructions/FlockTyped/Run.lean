@@ -1,11 +1,12 @@
-import Proofs.Constructions.FlockTyped.WordPacking
+import Proofs.Constructions.FlockTyped.RowHash
+import Proofs.Constructions.FlockTyped.Example.Draws
 import constructions.FlockTyped.LincheckChecked
-import constructions.FlockTyped.PlainFront
+import constructions.FlockTyped.PlainSession
 import constructions.FlockTyped.ZerocheckSession
 import constructions.FlockTyped.RingSwitchProgram
 import verity.circuits.Serialization
 import verity.circuits.Traversal
-import verity.runtime.Endpoint
+import verity.runtime.Circuit
 
 /-! Exercise only the persisted program, including its call tags and both
 projected endpoints. All values here are deterministic test inputs. -/
@@ -13,7 +14,7 @@ set_option autoImplicit false
 namespace FlockTest
 open Verity Verity.Circuit Constructions.FlockTyped Linear Arithmetic
 open Flock (F128)
-open Constructions.FlockTyped.Deployed (packing)
+open Constructions.FlockTyped.Deployed (packing hmNode hmLeaf)
 
 local instance : Zero F128 := ⟨F128.zero⟩
 local instance : Inv F128 := ⟨F128.inv⟩
@@ -84,7 +85,7 @@ def check (n : Nat) (connect : Bool) : IO Unit := do
   replay (Linear.rounds n) x want (calls n) fun p => do
     let some net := p.project? some (source n) target | throw (.userError "placement failed")
     unless connect do return
-    let peers := Dataflow.Projection.start net (Program.interpret Arithmetic.eval) (fun _ => false) x
+    let peers := Program.endpoints net Arithmetic.eval (fun _ => false) x
     let (a,b) ← checkDeliveries peers (roundMessages messages r)
     unless b ⟨.inr 0,rfl⟩ == y &&
         (List.ofFn (Tables 64).order.name).all (fun i => a ⟨.inl i,rfl⟩ == want (.inl i)) do
@@ -97,6 +98,8 @@ def instanceS : Constraints :=
   ⟨7,1,by decide,fun i => if i.val == 0 then [0,3,3] else [],
     fun i => if i.val == 65 then [4,127] else [],0,[]⟩
 
+def pinned : Fin 7 → F128 := fun i => ⟨4+i.val.toUInt64,13⟩
+
 def nodes (i : Fin 64) := Flock.phi8 i.val
 
 -- Independent quadratic evaluation, including challenges at the nodes.
@@ -108,7 +111,6 @@ def directWeights (scale x : F128) (i : Fin 64) :=
 def checkVerifier : IO Unit := do
   let S := instanceS
   let skip : SkipDomain F128 := ⟨nodes,fun x i => x + nodes i,fun x i => x * nodes i⟩
-  let pinned : Fin 7 → F128 := fun i => ⟨4+i.val.toUInt64,13⟩
   let cz : ZerocheckCoins F128 S := ⟨fun _ => 0,⟨7,2⟩,fun i => ⟨5,i.val.toUInt64⟩⟩
   let cl : LincheckCoins F128 S := ⟨⟨3,1⟩,0,⟨7,4⟩,fun _ => ⟨23,5⟩⟩
   let lagrange := skip.other
@@ -136,7 +138,7 @@ def duplex {I O : Shape} (src : Arithmetic.Circuit I O) (x : I.Pos → F128) (wa
     IO (O.Pos → F128) := do
   replay src x want tags fun p => do
     let some net := p.project? some input output | throw (.userError "phase did not project")
-    let peers := Dataflow.Projection.start net (Program.interpret Arithmetic.eval) (fun _ => false) x
+    let peers := Program.endpoints net Arithmetic.eval (fun _ => false) x
     let (a,b) ← checkDeliveries peers expected
     let y (i : O.Pos) :=
       if h : output i = prover then a ⟨i,h⟩ else
@@ -151,7 +153,7 @@ def duplex {I O : Shape} (src : Arithmetic.Circuit I O) (x : I.Pos → F128) (wa
 def scale := ((List.finRange 64).foldl (fun t i => if i.val == 0 then t else t * nodes i) (1 : F128)).inv
 
 def checkLinear (S : Constraints) (z : Table S) (pe ve : Evaluations F128 F128 S)
-    (ch : LincheckCoins F128 S) : IO (Claim F128 F128 S × Claim F128 F128 S × Equation F128) := do
+    (ch : LincheckCoins F128 S) : IO (LincheckResponse F128 S × Claim F128 F128 S × Claim F128 F128 S × Equation F128) := do
   let lagrange := directWeights scale
   let (pc,msg) := lincheck lagrange S z pe ch
   let (vc,[(lhs,rhs)]) := checkLincheck lagrange S ve msg ch
@@ -165,7 +167,7 @@ def checkLinear (S : Constraints) (z : Table S) (pe ve : Evaluations F128 F128 S
     (List.ofFn fun i => (prover,msg.row i)) ++ [(verifier,ch.last)]
   let y ← duplex (checked S) x want ([prover,verifier] ++ calls (S.kLog-6) ++ [verifier,prover])
     (sessionSource _) sessionTarget expected
-  return (claimOf S ch pe (y ∘ Sum.inl), claimOf S ch ve (y ∘ Sum.inr ∘ Sum.inl),
+  return (msg,claimOf S ch pe (y ∘ Sum.inl), claimOf S ch ve (y ∘ Sum.inr ∘ Sum.inl),
     Plain.sides (y ∘ Sum.inr ∘ Sum.inr))
 
 def checkPhase : IO Unit := do
@@ -184,15 +186,19 @@ def skip : SkipDomain F128 :=
     (fun t j => if i == j then t else t * (x + others j)) scale
   ⟨others,fun x i => other x i * (List.finRange 64).foldl (fun t j => t * (x + nodes j)) den.inv,other⟩
 
-def checkZero (S : Constraints) (z : Table S) (ch : ZerocheckCoins F128 S) :
-    IO (Evaluations F128 F128 S × Evaluations F128 F128 S × Product F128) := do
+def sampleTables (S : Constraints) (z : Table S) : IO ((Zerocheck.Samples (S.m-6)).Pos → F128) := do
   let n := S.m-6
-  let pinned : Fin 7 → F128 := fun i => ⟨4+i.val.toUInt64,13⟩
-  let (pe,m) := zerocheck (directWeights scale) skip pinned S z ch
-  let (ve,v) := checkZerocheck skip pinned S m ch
   let samples ← persisted (Zerocheck.sample n) [] fun _ execute =>
     Vector.ofFnM fun i : Fin 64 => execute (Zerocheck.sampleInput nodes scale skip S z i)
-  let x := Zerocheck.inputsFor nodes scale skip pinned S z ch fun (i,j) => samples[i] j
+  return fun (i,j) => samples[i] j
+
+def checkZero (S : Constraints) (z : Table S)
+    (samples : (Zerocheck.Samples (S.m-6)).Pos → F128) (ch : ZerocheckCoins F128 S) :
+    IO (ZerocheckResponse F128 S × Evaluations F128 F128 S × Evaluations F128 F128 S × Product F128) := do
+  let n := S.m-6
+  let (pe,m) := zerocheck (directWeights scale) skip pinned S z ch
+  let (ve,v) := checkZerocheck skip pinned S m ch
+  let x := Zerocheck.inputsFor nodes scale skip pinned S z ch samples
   let want : (Zerocheck.Endpoints n).Pos → F128 :=
     Sum.elim (Sum.elim (scalar pe.z) (Sum.elim pe.ρ (Sum.elim pe.outer
       (Sum.elim (pair pe.a pe.b) (scalar pe.c))))) (Sum.elim (pair v.a v.b) (pair v.claim ve.c))
@@ -202,10 +208,10 @@ def checkZero (S : Constraints) (z : Table S) (ch : ZerocheckCoins F128 S) :
     (List.ofFn fun i => (prover,m.rowAB i)) ++ (List.ofFn fun i => (prover,m.rowC i)) ++
     [(verifier,ch.z)] ++ roundMessages m.rounds ch.ρ ++ [(prover,m.a),(prover,m.b)]
   let y ← duplex (Zerocheck.session n) x want tags (Zerocheck.source n) (Zerocheck.target n) expected
-  return (Zerocheck.proverResult S y,Zerocheck.verifierResult pinned S ch y)
+  return (m,Zerocheck.proverResult S y,Zerocheck.verifierResult pinned S ch y)
 
 def checkSwitch (S : Constraints) (z : Table S) (pc vc : Fin S.claims → Claim F128 F128 S)
-    (ch : RingSwitchCoins F128 S) : IO Unit := do
+    (ch : RingSwitchCoins F128 S) : IO (Batched F128 F128 S × RingSwitchResponse F128 S) := do
   let (out,m) := ringSwitch packing S z pc ch
   let (batch,checks) := checkRingSwitch packing S vc m ch
   let want : (Switch.Output S.claims).Pos → F128 := Sum.elim (fun (i,j) =>
@@ -218,16 +224,18 @@ def checkSwitch (S : Constraints) (z : Table S) (pc vc : Fin S.claims → Claim 
   let y ← duplex (Switch.exchange S.claims d) (Switch.inputs S z pc vc ch) want
     (calls S.claims ++ [prover]) (Switch.source _ _) (Switch.target _) expected
   let issued := Switch.issued S y
+  let sent : Batched F128 F128 S :=
+    ⟨switchTotal packing S (Switch.sent S y) issued, switchBasis packing S pc issued⟩
+  let received := Switch.received S y
   unless Switch.equations S vc y == checks && checks.all (fun (a,b) => a == b) &&
-      switchTotal packing S (Switch.sent S y) issued == out.total &&
-      switchBasis packing S pc issued == out.basis &&
-      switchTotal packing S (Switch.received S y) ch == batch.total &&
-      switchBasis packing S vc ch == batch.basis && batch.basis == out.basis && batch.total == out.total do
+      sent.total == out.total && sent.basis == out.basis &&
+      switchTotal packing S received ch == batch.total && switchBasis packing S vc ch == batch.basis &&
+      batch.basis == sent.basis && batch.total == sent.total do
     throw (.userError "ring switch disagrees")
+  return (sent,received)
 
 def checkFront : IO Unit := do
   -- Cross the seven pinned coordinates without materializing a 2^14-bit witness.
-  let pinned : Fin 7 → F128 := fun i => ⟨4+i.val.toUInt64,13⟩
   let fresh : Fin 1 → F128 := fun _ => ⟨91,2⟩
   let _ ← duplex (Program.annotate prover (Zerocheck.outer 8)) (Sum.elim pinned fresh)
     (outerPoint (m := 14) pinned fresh) [prover]
@@ -237,18 +245,79 @@ def checkFront : IO Unit := do
     fun i => if i.val == 0 then [0,3,3] else if i.val == 4 || i.val == 65 then [i] else [],
     fun i => if [0,4,9,65].contains i.val then [0] else [],0,[]⟩
   let z : Table S := fun o i => i.val == 0 || i.val == (if o.val == 0 then 4 else 65)
-  let (pe,ve,v) ← checkZero S z ⟨fun _ => 0,⟨7,2⟩,fun i => ⟨5,i.val.toUInt64⟩⟩
+  let (_,pe,ve,v) ← checkZero S z (← sampleTables S z) ⟨fun _ => 0,⟨7,2⟩,fun i => ⟨5,i.val.toUInt64⟩⟩
   unless v.claim == v.a * v.b do throw (.userError "zerocheck equation failed")
-  let (pa,va,l,r) ← checkLinear S z pe ve ⟨⟨3,1⟩,⟨11,0⟩,⟨27,13⟩,fun _ => ⟨23,5⟩⟩
+  let (_,pa,va,l,r) ← checkLinear S z pe ve ⟨⟨3,1⟩,⟨11,0⟩,⟨27,13⟩,fun _ => ⟨23,5⟩⟩
   unless l == r do throw (.userError "linear equation failed")
   let claims := fun a (ev : Evaluations F128 F128 S) => gather a (ev.cClaim (directWeights scale)) Fin.elim0
-  checkSwitch S z (claims pa pe) (claims va ve)
+  let _ ← checkSwitch S z (claims pa pe) (claims va ve)
     ⟨fun i j => ⟨i.val.toUInt64+19,j.val.toUInt64+3⟩,fun i => ⟨47,i.val.toUInt64+7⟩⟩
   IO.println "Both sumchecks and ring switch agree through the opening claim."
+
+-- A small schedule with a real inter-level split. The 16 packed words
+-- fold once, split into 16 words, then fold four times to one wide word.
+def levels : List Level := [⟨1,5,3,1⟩,⟨2,3,0,4⟩]
+
+def saltWidth := 8 * Flock.MerkleScheme.hm96Sha512.saltBytes
+def domain (i : Nat) : F128 := ⟨i.toUInt64,0⟩
+def low (x : F128) := x.lo.toNat
+local instance : Extension F128 := ⟨Flock.F256.xinv⟩
+
+def constraints : Constraints :=
+  let publicWord : Region 8 3 :=
+    ⟨(List.finRange 7).map (Fin.castSucc ·),128,fun o i => i.val == o.val % 2,by decide,by decide⟩
+  let active := fun i : Fin 256 => [0,4,65,128,129].contains i.val
+  ⟨8,3,by decide,fun i => if i.val == 0 then [0,3,3] else if active i then [i] else [],
+    fun i => if active i then [0] else [],0,[publicWord]⟩
+
+def projected (S : Constraints) (w : Witness S) (state : Memo F128 × Committed ByteArray)
+    (samples : (Zerocheck.Samples (S.m-6)).Pos → F128)
+    (links : Fin (2 * S.regions.length) → Claim F128 F128 S) (c : RepetitionCoins F128 S) :
+    IO (Openings ByteArray × RepetitionResponse ByteArray F128 F128 S) := do
+  let (zr,pe,ve,v) ← checkZero S w.table samples c.zerocheck
+  unless v.claim == v.a * v.b do throw (.userError "zerocheck equation failed")
+  let (lr,pa,va,l,r) ← checkLinear S w.table pe ve c.lincheck
+  unless l == r do throw (.userError "linear equation failed")
+  let claims := fun a (ev : Evaluations F128 F128 S) => gather a (ev.cClaim (directWeights scale)) links
+  let (batch,sr) ← checkSwitch S w.table (claims pa pe) (claims va ve) c.ringSwitch
+  let (rows,answer) := opening domain hmNode hmLeaf low saltWidth packing.pack packing.bit S w batch c.opening levels state
+  return (rows,⟨zr,lr,sr,answer⟩)
+
+def checkPlain : IO Unit := do
+  let S := constraints
+  let z : Table S := fun o i =>
+    i.val == 0 || i.val == (if o.val == 0 then 4 else 65) || i.val == 128 + o.val % 2
+  let size := 2 * (levels.map fun lv => 2^lv.d * saltWidth).sum
+  let w : Witness S := ⟨z,(List.range size).map fun i => Example.stream i &&& 1 == 1⟩
+  let (state,cap) := prepareOpening domain hmNode hmLeaf saltWidth packing.pack packing.bit S w levels
+  IO.println s!"Committed {2^S.m} bits, {cap.length} cap digests."
+  let samples ← sampleTables S z
+  let c := Example.sessionCoins S levels
+  let links := link S c.points
+  let (left,a) ← projected S (w.repetition saltWidth 0 levels) state samples links c.first
+  let (right,b) ← projected S (w.repetition saltWidth 1 levels) state samples links c.second
+  let m : SessionResponse ByteArray F128 F128 S := ⟨cap,a,b,left,right⟩
+  let verdict := fun msg => Plain.replay (directWeights scale) skip pinned packing domain hmNode hmLeaf saltWidth low S msg c levels
+  unless verdict m == some true do throw (.userError "honest plain session failed")
+  let o :: os := right | throw (.userError "missing answers")
+  let (s :: path) :: ps := o.paths | throw (.userError "missing authentication path")
+  let salt :: salts := o.salts | throw (.userError "missing salt")
+  let replace := fun q => {m with openings := (left,q :: os)}
+  let mutations := [
+    ("cap", {m with root := cap.tail}),
+    ("sibling", replace {o with paths := (hmNode s s :: path) :: ps}),
+    ("short path", replace {o with paths := path :: ps}),
+    ("salt", replace {o with salts := salt.tail :: salts}),
+    ("missing level", {m with openings := (left,os)}),
+    ("last word", {m with first := {a with opening := {a.opening with word := a.opening.word.map (· + 1)}}})]
+  for (label,msg) in mutations do
+    unless verdict msg == some false do throw (.userError s!"{label} mutation did not reject")
+  IO.println s!"Plain session accepted, both repetitions opened, {mutations.length} mutations rejected."
 
 end FlockTest
 
 def main (args : List String) : IO Unit := do
+  if args.contains "--plain" then return ← FlockTest.checkPlain
   if args.contains "--front" then return ← FlockTest.checkFront
   FlockTest.checkVerifier
   for n in [0,1,2] do FlockTest.check n (n < 2 || args.contains "--extended")

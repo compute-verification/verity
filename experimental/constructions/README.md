@@ -249,6 +249,33 @@ file, verifier efficiency, or the timing of the original challenges.
 to reduce a scan to the mathematical recurrence. The same lincheck update also runs in
 the interactive program below.
 
+### Plain Flock end to end
+
+Run `bash evidence/flock/lincheck.sh --plain` from `experimental/`. The
+[fixture](../evidence/Constructions/FlockTyped/Run.lean) commits to a 2,048-bit
+table with a public word in each block. Both repetitions open against one
+cap. Each runs zerocheck, lincheck and ring switch as serialized, projected
+field programs. The test compares each of 1,526 deliveries with the typed
+protocol and interrupts and resumes each one. The resulting batched claims
+drive the openings. Replay checks both responses and rejects changes to the
+cap, sibling digest, path length, salt length, level count and final word.
+
+[prepareOpening](FlockTyped/OpeningProver.lean) gives the prover the packed
+table and tree. Only the cap goes to the verifier. [session_eq](FlockTyped/Session.lean)
+proves that sharing this state across repetitions preserves the full typed
+response. In the same file, `session_of_repetition` derives correctness of
+the session from correctness of one repetition under its stated input and
+tape conditions. The [shared tree](Common/Merkle.lean) takes leaf digests and a
+binary node hash. Flock supplies the row encoding, salts and level sizes.
+
+The fixture uses F128 and the deployed salted row hash with deterministic
+test inputs. The verifier fixes a small two-level schedule with five and
+three queries. The deployed schedule remains the default. Commitment,
+opening and orchestration run as typed Lean functions. The interruption
+checks cover the three projected phases. This test starts at the constraint
+table and ends at a typed verdict. It does not parse a deployed proof file
+or establish a security bound for the small schedule.
+
 ### Plain Flock through the opening claim
 
 Run `bash evidence/flock/lincheck.sh --front` from `experimental/`. The

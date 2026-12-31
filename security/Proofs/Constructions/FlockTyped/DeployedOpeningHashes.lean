@@ -2,6 +2,7 @@ module
 
 public import Proofs.Constructions.FlockTyped.DeployedOpeningQueries
 public import Proofs.Constructions.FlockTyped.DeployedRingSwitch
+public import Proofs.Constructions.FlockTyped.RowHash
 
 /-! The typed opening's words and hashes at the deployed scheme. A word of F128 is its 128 bits under the deployed
 packing (`word`), which `pack` undoes (`pack_word`). A digest is its 64 bytes: the node of `hm96-sha512/v1` is the scheme's, and the leaf is the
@@ -22,9 +23,6 @@ theorem pack_word (x : F128) : packing.pack (word x) = x := packing_facts.pack_b
 
 /-! ## Bytes from bits -/
 
-/-- The number whose bits below 8 are b's. -/
-def byteVal (b : ℕ → Bool) : ℕ := (List.range 8).foldl (fun acc k => acc + if b k then 2 ^ k else 0) 0
-
 theorem byteVal_congr {b c : ℕ → Bool} (h : ∀ k < 8, b k = c k) : byteVal b = byteVal c := by
   unfold byteVal
   exact List.foldl_ext _ _ _ fun acc k hk => by rw [h k (List.mem_range.mp hk)]
@@ -34,11 +32,6 @@ theorem byteVal_testBit : ∀ n < 256, byteVal n.testBit = n := by decide +kerne
 theorem byteVal_byte (u : UInt8) : (byteVal fun k => u.toNat.testBit k).toUInt8 = u := by
   rw [byteVal_testBit _ u.toNat_lt]
   exact UInt8.ofNat_toNat
-
-/-- The bytes a salt's bits spell, byte i's bit k at 8i + k. -/
-def saltOf (s : List Bool) : ByteArray :=
-  let bits := s.toArray
-  ⟨Array.ofFn (n := bits.size / 8) fun i => (byteVal fun k => bits.getD (8 * i.val + k) false).toUInt8⟩
 
 theorem saltOf_bits (b : ByteArray) : saltOf (saltBits b) = b := by
   obtain ⟨b⟩ := b
@@ -56,13 +49,6 @@ theorem saltOf_bits (b : ByteArray) : saltOf (saltBits b) = b := by
   rfl
 
 /-! ## The deployed scheme's hashes -/
-
-/-- `hm96-sha512/v1`'s node. -/
-abbrev hmNode : ByteArray → ByteArray → ByteArray := MerkleScheme.hm96Sha512.node
-
-/-- `hm96-sha512/v1`'s leaf on the row's packed words and the salt's bytes. -/
-def hmLeaf (row : List Word) (salt : List Bool) : ByteArray :=
-  MerkleScheme.hm96Sha512.leaf (row.map packing.pack).toArray (saltOf salt)
 
 theorem sha512_size (m : ByteArray) : (_root_.Flock.Sha512.hash m).size = 64 := by
   unfold _root_.Flock.Sha512.hash
