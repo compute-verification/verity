@@ -19,6 +19,12 @@ def maskedPools {S : Constraints} (root : List (Entry Digest))
   | 0 => root
   | l + 1 => if h : l < levelsAt S.m - 1 then later (second, ⟨l, h⟩) c else []
 
+theorem fit_maskedSession [Add F] [Mul F] [OfNat F 0] [OfNat F 1] {S : Constraints}
+    {elements : List F} {c : MaskedSessionCoins F S} (h : c ∈ everyMaskedSession elements S) : c.Fit := by
+  simp only [everyMaskedSession, List.mem_flatMap, List.mem_map] at h
+  obtain ⟨_, _, _, ha, _, hb, rfl⟩ := h
+  exact ⟨fit_maskedDraws ha, fit_maskedDraws hb⟩
+
 /-- Apply the later bound once, on the fresh session. The root adds
 a single missing-position term and a single collision experiment
 across both repetitions. -/
@@ -58,12 +64,8 @@ theorem masked_with_root [Add F] [Mul F] [OfNat F 0] [OfNat F 1] [DecidableEq Di
     rowDisagrees node leaf saltBits (lv (i.2.val + 1)) (2 ^ (lv (i.2.val + 1)).lanes)
       (i.2.val + 1) (later i c) (rows i.1 c)
   intro bound
-  have fit (c) (hc : c ∈ cs) : c.Fit := by
-    simp only [cs, everyMaskedSession, List.mem_flatMap, List.mem_map] at hc
-    obtain ⟨p, _, a, ha, b, hb, rfl⟩ := hc
-    exact ⟨fit_maskedDraws ha, fit_maskedDraws hb⟩
   have lost := hits_masked_lost coin bits digest width D commit constraints s σ d shape low node leaf
-    saltBits cs fit n pos
+    saltBits cs (fun _ h => fit_maskedSession h) n pos
   let miss := fun t : MaskedSessionCoins F S × List (MaskedSessionCoins F S) =>
     ∃ e ∈ answers t.1, e.level = 0 ∧
       opens node leaf saltBits e.cap (lv 0).cap (lv 0).d (size 0) e.pos e.row e.salt e.path = true ∧

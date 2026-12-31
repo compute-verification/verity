@@ -598,6 +598,44 @@ one recovery pool per cap. Agreement with those pools forces the earlier
 rows to match, because both the earlier positions and their recovered
 words match. Thus the final query error is at most
 `queriesBound S rad elements.length 1 (lastIndex S.m)` blocks even if
-several successful runs share a block. The family can be empty. To get
-the session bound, the remaining argument must group runs by prefix
-and add the errors from the earlier levels and row recovery.
+several successful runs share a block. The family can be empty.
+
+### Final queries in a live session
+
+[The session bound](../../../security/Proofs/Constructions/FlockTyped/MaskedTerminalBound.lean)
+holds for any prover strategy, for either repetition. Let $N$ be the
+number of session draws, $q$ the number of distinct field elements in
+the challenge list, $Q$ the number of final query positions and $K$
+the number of consistency challenges. Let $B$ be the block bound above.
+The number $H$ of session draws with a parsed response and a final
+query error satisfies
+
+$$
+H q^{Q+K+1} \le N B.
+$$
+
+The theorem assumes $22 \le m \le 35$, no duplicate challenge elements,
+uniform low bits through the final level's domain size, and a well-shaped
+default response for completing partial histories. The root pool is fixed
+and each later pool depends only on challenges through its cap.
+
+[The split](../../../security/Proofs/Constructions/FlockTyped/MaskedTerminalDraws.lean)
+isolates the final query in the actual draws, preserving multiplicities.
+In repetition one this moves the query past the entire second draw
+for counting. It does not change what the prover sees. By
+[message order](../../../security/Proofs/Constructions/FlockTyped/MaskedTerminalOrder.lean),
+the basis, root and pools remain fixed. Later authentication paths can vary.
+
+[Reading backwards from a passing session](../../../security/Proofs/Constructions/FlockTyped/MaskedTerminalLaw.lean),
+if row recovery and the fold condition hold, either the final query
+error occurs or a nearby table explains the last lane claim. This step
+uses the clear equations after the hand-over, so it requires no pad
+extraction. Earlier levels and the hand-over still need their own bounds.
+
+[Both repetitions](../../../security/Proofs/Constructions/FlockTyped/MaskedTerminalTrials.lean)
+use the same root pool built from the extractor's independent reruns.
+Fixing those reruns, applying the bound to each repetition and summing
+over reruns gives a rate at most $2B/q^{Q+K+1}$ for nonempty draws.
+This does not assume the two repetitions are independent. In particular,
+the prover can use everything it learned in the first repetition when
+answering the second.

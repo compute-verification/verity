@@ -271,6 +271,13 @@ public import Proofs.Constructions.FlockTyped.OpeningAgreement
 public import Proofs.Constructions.FlockTyped.MaskedPrefixRows
 public import Proofs.Constructions.FlockTyped.MaskedRowBound
 public import Proofs.Constructions.FlockTyped.MaskedAllRows
+public import Proofs.Constructions.FlockTyped.OpeningQueryDraws
+public import Proofs.Constructions.FlockTyped.MaskedTerminalDraws
+public import Proofs.Constructions.FlockTyped.MaskedTerminalCheck
+public import Proofs.Constructions.FlockTyped.MaskedTerminalOrder
+public import Proofs.Constructions.FlockTyped.MaskedTerminalBound
+public import Proofs.Constructions.FlockTyped.MaskedTerminalLaw
+public import Proofs.Constructions.FlockTyped.MaskedTerminalTrials
 public import Proofs.Constructions.FlockTyped.OpeningHiddenDecode
 public import Proofs.Constructions.FlockTyped.OpeningHiddenMisses
 public import Proofs.Constructions.FlockTyped.OpeningHiddenCandidate
@@ -479,6 +486,13 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `OpeningPrefixRows`, `MaskedPrefixRows`: agreement on the actual draws and the collision finder (`masked_rows_at_cap`, `findRowCollision_iff`).
 * `MaskedRowBound`: all later words in both repetitions (`masked_later_bound`).
 * `MaskedAllRows`: the shared first word and every later word (`masked_with_root`).
+* `OpeningQueryDraws` enumerates positions, consistency challenges and batching as one block (`everyQuery_draws`).
+* `MaskedTerminalDraws` isolates that block in either repetition (`session_terminal_split`).
+* `MaskedTerminalCheck` derives the clear suffix checks directly from the repetition (`masked_terminal_check`).
+* `MaskedTerminalOrder` fixes the basis and recovery pools across that block (`terminal_order`, `terminal_pools`).
+* `MaskedTerminalBound` counts the final query error on the live session draws (`masked_terminal_bound`).
+* `MaskedTerminalLaw` derives a nearby table from the verifier outside those errors (`maskedFlock_terminal`).
+* `MaskedTerminalTrials` combines both repetitions on the actual root reruns (`masked_terminal_trials`).
 * `OpeningAgreement`: disagreement is exactly a missing or conflicting verified row (`verified_rows_iff`).
 * `Counts/Strata`, `Counts/Fibers`, `OpeningQueryBlock`, `OpeningQueryWeight`, `OpeningQueries`: the queries' count at a
   level, at fixed coins before them (`queries_block`, `hits_far`, `next_claim`, `queries_prefix`, `hits_strata_miss`,
