@@ -182,4 +182,63 @@ theorem write_ok (f : Fin n → Fin m) (budget : Nat) (hint) {s : Word}
     · apply fallback
       simpa [write, Option.filter, h] using ok
 
+/-- Contiguous bundles in wire order. A source need not be unique or
+    aligned. A decoded address program supplies only the varying axis. -/
+structure Blocks where
+  width : Nat
+  starts : Array Nat
+  positive : 0 < width
+
+namespace Blocks
+
+def wires (b : Blocks) : Family Nat :=
+  ⟨b.starts.size * b.width, fun i =>
+    have h := (Nat.div_lt_iff_lt_mul b.positive).mpr i.isLt
+    b.starts[i.val / b.width]'h + i.val % b.width⟩
+
+/-- Check one endpoint per block, independently of the number of wires. -/
+def fits (b : Blocks) (limit : Nat) : Prop :=
+  ∀ j : Fin b.starts.size, b.starts[j] + b.width ≤ limit
+
+instance (b : Blocks) (limit : Nat) : Decidable (b.fits limit) := by
+  unfold fits
+  infer_instance
+
+theorem bound {b : Blocks} {limit : Nat} (h : b.fits limit) (i : Fin b.wires.count) :
+    b.wires.get i < limit := by
+  exact Nat.lt_of_lt_of_le (Nat.add_lt_add_left (Nat.mod_lt _ b.positive) _)
+    (h ⟨_,(Nat.div_lt_iff_lt_mul b.positive).mpr i.isLt⟩)
+
+/-- Lift an axis map by leaving the trailing coordinates unchanged. -/
+def axis (stride : Nat) (pos : 0 < stride) (f : Fin n → Fin m) : Blocks :=
+  ⟨stride, Array.ofFn fun i => stride * (f i).val, pos⟩
+
+private theorem family_eq {a b : Family Nat} (size : a.count = b.count)
+    (same : ∀ i j, i.val = j.val → a.get i = b.get j) : a = b := by
+  rcases a with ⟨_,f⟩
+  rcases b with ⟨_,g⟩
+  cases size
+  exact congrArg _ (funext fun i => same i i rfl)
+
+theorem axis_wires (stride : Nat) (pos : 0 < stride) (f : Fin n → Fin m) :
+    (axis stride pos f).wires =
+      ⟨n * stride, fun i =>
+        stride * (f ⟨i.val / stride, (Nat.div_lt_iff_lt_mul pos).mpr i.isLt⟩).val +
+          i.val % stride⟩ := by
+  apply family_eq
+  · simp [axis, wires]
+  · intro i j eq
+    simp [axis, wires, eq]
+
+def identity (n : Nat) (pos : 0 < n) : Blocks := ⟨n, #[0], pos⟩
+
+theorem identity_wires (n : Nat) (pos : 0 < n) :
+    (identity n pos).wires = ⟨n, Fin.val⟩ := by
+  apply family_eq
+  · simp [identity, wires]
+  · intro i j eq
+    simp [wires, identity, eq, Nat.mod_eq_of_lt j.isLt]
+
+end Blocks
+
 end Verity.Program.Wiring

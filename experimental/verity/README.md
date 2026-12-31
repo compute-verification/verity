@@ -24,7 +24,13 @@ An annotation wraps one region. **Name** it for a query or **place** it for proj
 
 [`Program.run`](Program.lean) evaluates the program directly. Its gate handler gives each gate a meaning and its test selects a branch. The bit runtime uses the same traversal, `runWith`, to record the tested wire. Neither needs to number the wires. Consumers that enumerate branch outputs or annotated interfaces derive the numbering for standard bundles.
 
-[Execution laws](../security/Proofs/Foundations.lean) preserve the order of effects. In particular, evaluating a scan agrees with evaluating its explicit expansion. A scan stores its body once, even when the iteration count is large. When the body differs by index, `Dataflow.Program.unroll body` builds the sequence explicitly. It takes no advice. [Circuit extraction](circuits/README.md#executing-and-unrolling-a-program) uses `p.unroll advice` to resolve branches in an existing program.
+[Execution laws](../security/Proofs/Foundations.lean) preserve the order of effects. In particular, evaluating a scan agrees with evaluating its explicit expansion. A scan stores its body once, even when the iteration count is large. Use `scanIndexed body` when the step varies by index. It builds the sequence explicitly.
+
+| Operation | Takes | Returns |
+| --- | --- | --- |
+| [`scanIndexed`](Program.lean) | A program for each index | One program that runs the steps in order |
+| [`unroll`](circuits/README.md#executing-and-unrolling-a-program) | A program and branch advice | The realized circuit and a partial trace, if the advice is consistent |
+| [`chain`](circuits/Growth.lean) | A circuit and the links between copies | A circuit and a map locating the final copy |
 
 ### Named wiring
 
@@ -87,7 +93,7 @@ A [bit program](circuits/Program.lean) specializes `Program` to explicit input, 
 
 A closed description has two ways to obtain the circuit of a run. `F.execute x` returns the circuit and trace on input `x`. `F.unroll a` returns the circuit and a partial trace assigning the tested wires. Missing, trailing or contradictory answers fail. [Unrolling the decisions read from a successful trace recovers the exact circuit](../security/Proofs/Unroll.lean), including repeated tests, every output wire and the nested calls actually reached.
 
-For static Boolean programs, [`inspect_correct`](../evidence/Foundations.lean) proves that compact indexing recovers the executed NAND inputs, output wires and output bits. `gate_correct` covers individual lookups, including indices past the end. The compact index currently rejects data-dependent branches. Unrolling with advice produces the expanded circuit.
+For static NAND programs, [`inspect`](circuits/Index.lean) indexes gates and calls without expanding scans. [`inspect_correct`](../security/Proofs/Index.lean) proves that compact indexing recovers the executed NAND inputs, output wires and output bits. `gate_correct` covers individual lookups, including indices past the end. The index rejects branches. Use `unroll` with advice to resolve them. [Compact circuit files](circuits/README.md#saving-a-circuit) can store wide call interfaces in blocks.
 
 The program bits include constants specified by the program, wiring and loop counts. For [local complexity](../security/Definitions/README.md#local-complexity-of-one-trace), fix the description before measuring any input. Each NAND, reached conditional and output bit costs one unit. Parsing, linking and traversing static wiring have no separate charge. This is a logical work model. Estimating interpreter or hardware overhead requires calibration.
 
