@@ -249,7 +249,7 @@ theorem openingPhase_backs (sends : Prop) (dback : sends → ∀ d, Reads (Draws
   have s := reads_said coin numberBits long back
   have l : sends → ∀ ds, Reads (Draws.next (Format.list dig)) ((Format.list dig).write ds) ds :=
     fun h => reads_list _ (dback h)
-  simp +contextual [phase, n, w, s, l, reads_next_vector _ n, reads_pair, reads_list _ n, reads_list _ s,
+  simp +contextual [phase, Format.fixedList, Format.fields_eq, n, w, s, l, reads_next_vector _ n, reads_pair, reads_list _ n, reads_list _ s,
     length_number coin numberBits long, length_vector coin numberBits long, length_wide coin numberBits long]
 
 end back

@@ -187,8 +187,8 @@ theorem maskedSessionPhase_backs (sends : Prop) (dback : sends → ∀ d, Reads 
   refine twicePhase_backs coin numberBits digest digestBits long back dback S _ ?_ _ fun h o =>
     reads_map _ _ rfl (reads_pair (reads_list _ (reads_queried digest digestBits (dback h)) _) (reads_pair (n _)
       (reads_pair (reads_bits _) (reads_pair (reads_list _ (fun p => reads_pair (n p.1) (n p.2)) _)
-        (reads_pair (reads_list _ reads_bits _) (reads_list _ (reads_list _ (dback h)) _))))))
-  simp +contextual [phase, n, w, s, l, c, dback, reads_next_vector _ n, reads_pair, reads_list _ n, reads_list _ s,
+        (reads_pair (reads_list _ reads_bits _) (reads_list _ (reads_fixedList (dback h)) _))))))
+  simp +contextual [phase, Format.fixedList, Format.fields_eq, n, w, s, l, c, dback, reads_next_vector _ n, reads_pair, reads_list _ n, reads_list _ s,
     length_number coin numberBits long, length_vector coin numberBits long, length_wide coin numberBits long]
 
 /-- **The masked coins read back from their draws.** -/

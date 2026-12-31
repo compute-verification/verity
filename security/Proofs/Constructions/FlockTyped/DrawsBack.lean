@@ -24,13 +24,15 @@ theorem Reads.all {r : Draws X} {m : Message} {x : X} (a : Reads r m x) : r.all 
 /-- A level's answers read back. -/
 theorem reads_queried {Digest : Type} (digest : Codec Digest) (digestBits : Nat)
     (rd : ∀ d, Reads (Draws.next (Format.fixed digest digestBits)) ((Format.fixed digest digestBits).write d) d)
-    (q : Queried Digest) : Reads (Draws.next (Format.queried (.fixed digest digestBits)))
-      ((Format.queried (.fixed digest digestBits)).write q) q :=
-  reads_map (f := (Format.list (Format.list Format.word)).pair
-      ((Format.list Format.bits).pair (Format.list (Format.list (.fixed digest digestBits)))))
+    (q : Queried Digest) : Reads (Draws.next (Format.queried (.fixedList digest digestBits)))
+      ((Format.queried (.fixedList digest digestBits)).write q) q := by
+  unfold Format.queried
+  rw [Format.words_eq]
+  exact reads_map (f := (Format.list (Format.list Format.word)).pair
+      ((Format.list Format.bits).pair (Format.list (.fixedList digest digestBits))))
     (fun p => (⟨p.1, p.2.1, p.2.2⟩ : Queried Digest)) (fun q => (q.rows, q.salts, q.paths)) rfl
     (reads_pair (reads_list _ (reads_list _ reads_word) _)
-      (reads_pair (reads_list _ reads_bits _) (reads_list _ (reads_list _ rd) _)))
+      (reads_pair (reads_list _ reads_bits _) (reads_list _ (reads_fixedList rd) _)))
 
 end reads
 
@@ -89,7 +91,7 @@ theorem twicePhase_backs {R C O : Type} {sends : Prop} (dback : sends → ∀ d,
     (S : Constraints) (p : Phase R C) (b : p.Backs sends) (owed : Format O)
     (o : sends → ∀ x, Reads (Draws.next owed) (owed.write x) x) :
     (twicePhase coin numberBits digest digestBits S p owed).Backs sends :=
-  ⟨fun h => reads_list _ (dback h), fun v => ⟨reads_next_vector _ (reads_next_vector _ (reads_number coin numberBits long back) _) 2 v,
+  ⟨fun h => reads_fixedList (dback h), fun v => ⟨reads_next_vector _ (reads_next_vector _ (reads_number coin numberBits long back) _) 2 v,
     (length_writeVector _ _ (length_vector coin numberBits long _) 2 v).trans (Nat.mul_assoc ..).symm⟩, b, b, o, o⟩
 
 /-- **The session's formats read back what they write.** -/

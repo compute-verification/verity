@@ -217,13 +217,22 @@ the requested payload and running the next circuit. The count delimits
 the payload within the retained buffer. Converting that view to a list
 and interpreting the field values still happen in Lean.
 
-Both sessions use `Format.bits` for every Merkle salt, including the
-masked inner openings. It consumes the whole bit string with
-`Frame.withFields 1`. The theorem `Format.bits_eq` identifies the entire
-format with `Format.list Format.bit`, including what it writes, what it
-rejects and what it leaves unread. Native code uses a single split after
-the header by `Format.splitBits_eq`. The generic list reader still iterates
-over rows, paths and other structured values.
+Both modes use this circuit for rows of 128-bit words, salts, Merkle
+paths, caps and the final field list. The masked inner argument also
+uses it for Y and its paths and salts. The outer list of rows still
+uses the generic reader because each row has its own length.
+
+The condition `Format.Width r w` means that a reader rejects short input
+and otherwise decodes only the first w bits, leaving the suffix alone.
+The decoder may reject any pattern. Widths add under sequential reads
+and multiply under repetition. By `Format.fields_eq`, checking the whole
+span before decoding gives exactly the same format as reading one item
+at a time, even for zero-width items and rejected encodings.
+
+Native code uses the equivalent tail-recursive traversal to avoid copying
+the payload. Salts use a single split after the header by
+`Format.splitBits_eq`. Conversion to typed values, the outer loops and
+composition of separate messages still happen in Lean.
 
 [Security at this interface](../../../security/Proofs/Constructions/FlockTyped/Live.lean)
 uses the same statement relation, challenges and messages as the mathematical

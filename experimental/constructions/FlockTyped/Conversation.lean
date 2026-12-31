@@ -22,8 +22,8 @@ section formats
 variable {E Digest : Type}
 
 /-- A level's answers to its queries: the rows, the salts and the paths, each a list of lists. -/
-def Format.queried (d : Format Digest) : Format (Queried Digest) :=
-  ((Format.list (Format.list Format.word)).pair ((Format.list Format.bits).pair (Format.list (Format.list d)))).map
+def Format.queried (path : Format (List Digest)) : Format (Queried Digest) :=
+  ((Format.list Format.words).pair ((Format.list Format.bits).pair (Format.list path))).map
     (fun p => ⟨p.1, p.2.1, p.2.2⟩) fun q => (q.rows, q.salts, q.paths)
 
 end formats
@@ -106,7 +106,7 @@ def repetitionPhase {E Digest : Type} (coin : Codec E) (bits : Nat) (digest : Co
 /-- A session of the repetition p, plain or masked: the cap, the link points, p twice, then what each of the two owes. -/
 def twicePhase {E Digest R C O : Type} (coin : Codec E) (bits : Nat) (digest : Codec Digest) (digestBits : Nat)
     (S : Constraints) (p : Phase R C) (owed : Format O) :=
-  Phase.append (.send (.list (.fixed digest digestBits))) <| .append (.draw (2 * (24 + S.blocksLog) * bits)
+  Phase.append (.send (.fixedList digest digestBits)) <| .append (.draw (2 * (24 + S.blocksLog) * bits)
     (.vector (.vector (.number coin bits) (24 + S.blocksLog)) 2)) <| .append p <| .append p <|
     .append (.send owed) (.send owed)
 
@@ -114,7 +114,7 @@ def twicePhase {E Digest R C O : Type} (coin : Codec E) (bits : Nat) (digest : C
 def sessionPhase {E Digest : Type} (coin : Codec E) (bits : Nat) (digest : Codec Digest) (digestBits : Nat)
     (S : Constraints) : Phase (SessionResponse Digest E E S) (SessionCoins E S) :=
   .via (twicePhase coin bits digest digestBits S (repetitionPhase coin bits digest digestBits S)
-      (.list (.queried (.fixed digest digestBits))))
+      (.list (.queried (.fixedList digest digestBits))))
     (fun (root, _, first, second, o₁, o₂) => ⟨root, first, second, (o₁, o₂)⟩)
     (fun r => (r.root, (), r.first, r.second, r.openings.1, r.openings.2))
     (fun (_, points, first, second, _) => ⟨points, first, second⟩) (fun c => ((), c.points, c.first, c.second, (), ()))

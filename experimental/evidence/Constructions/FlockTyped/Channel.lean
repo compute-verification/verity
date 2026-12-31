@@ -159,7 +159,29 @@ private def checkLengths (bits : Format Message) : IO Unit := do
     | throw (IO.userError "long payload")
   unless xs == ones && rest == [false, true] do throw (IO.userError "length or remainder")
 
+private def checkLists : IO Unit := do
+  let twice : Codec Bool := ⟨fun b => [b,b], fun
+    | [a,b] => if a == b then some a else none
+    | _ => none⟩
+  let pairs := Format.fixedList twice 2
+  for xs in [[],[true],[false,true,false]] do
+    let tail := [true,false]
+    unless pairs.read (pairs.write xs ++ tail) == some (xs,tail) do
+      throw (.userError "fixed list remainder")
+  for m in [[true,false,true], [true,false,false,true], [true,true,false,true,true,false,true]] do
+    unless (pairs.read m).isNone do throw (.userError "invalid fixed list")
+  let empty := Format.fixedList (X := Unit) ⟨fun _ => [], fun _ => some ()⟩ 0
+  unless empty.read [true,true,false,true] == some ([(),()], [true]) do
+    throw (.userError "zero-width fields")
+  let row := [fun i : Fin 128 => i.val % 3 == 0, fun i => i.val == 127]
+  let encoded := Format.words.write row
+  let some (got, rest) := Format.words.read (encoded ++ [false,true])
+    | throw (.userError "missing row")
+  unless Format.words.write got == encoded && rest == [false,true] &&
+      (Format.words.read encoded.dropLast).isNone do throw (.userError "row framing")
+
 def main : IO Unit := do
+  checkLists
   checkFrames
   checkLengths (Format.list Format.bit)
   checkLengths Format.bits

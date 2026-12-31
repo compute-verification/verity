@@ -112,10 +112,12 @@ theorem stable_bits : Stable bits.read := by
   rw [bits_eq]
   exact stable_list stable_bit
 
-theorem stable_queried {D : Type} {f : Format D} (h : Stable f.read) : Stable (queried f).read := by
+theorem stable_queried {D : Type} {f : Format (List D)} (h : Stable f.read) : Stable (queried f).read := by
+  unfold queried
+  rw [words_eq]
   apply stable_map
   exact stable_pair (stable_list (stable_list (stable_vector stable_bit 128)))
-    (stable_pair (stable_list stable_bits) (stable_list (stable_list h)))
+    (stable_pair (stable_list stable_bits) (stable_list h))
 
 theorem stable_wide {E : Type} {f : Format E} (h : Stable f.read) : Stable f.wide.read := by
   apply stable_map
@@ -124,12 +126,12 @@ theorem stable_wide {E : Type} {f : Format E} (h : Stable f.read) : Stable f.wid
 theorem stable_said {E : Type} {f : Format E} (h : Stable f.read) : Stable f.said.read :=
   stable_pair (stable_wide h) (stable_wide h)
 
-theorem stable_maskedOpenings {E D : Type} {f : Format E} {d : Format D}
+theorem stable_maskedOpenings {E D : Type} {f : Format E} {d : Format (List D)}
     (h : Stable f.read) (k : Stable d.read) : Stable (maskedOpenings f d).read := by
   apply stable_map
   exact stable_pair (stable_list (stable_queried k)) (stable_pair h (stable_pair stable_bits
     (stable_pair (stable_list (stable_pair h h))
-      (stable_pair (stable_list stable_bits) (stable_list (stable_list k))))))
+      (stable_pair (stable_list stable_bits) (stable_list k)))))
 
 theorem frontPhase_stable {E : Type} (coin : Codec E) (bits : Nat) (S : Constraints) :
     (frontPhase coin bits S).Stable := by
@@ -140,14 +142,14 @@ theorem sessionPhase_stable {E D : Type} (coin : Codec E) (bits : Nat) (digest :
     (width : Nat) (S : Constraints) : (sessionPhase coin bits digest width S).Stable := by
   simp only [sessionPhase,twicePhase,repetitionPhase,frontPhase_stable,
     openingPhase,lastPhase,lanesPhase,foldPhase,closePhase,samplePhase,Phase.rounds,Phase.Stable,
-    stable_said,Format.number,stable_queried,stable_fixed,
+    stable_said,Format.fixedList,Format.fields_eq,Format.number,stable_queried,stable_fixed,
     stable_pair,stable_list,and_true,implies_true]
 
 theorem maskedSessionPhase_stable {E D : Type} (coin : Codec E) (bits : Nat) (digest : Codec D)
     (width : Nat) (S : Constraints) : (maskedSessionPhase coin bits digest width S).Stable := by
   simp only [maskedSessionPhase,twicePhase,maskedRepetitionPhase,frontPhase_stable,hiddenOpeningPhase,
     innerPhase,lastPhase,lanesPhase,foldPhase,closePhase,samplePhase,Phase.rounds,Phase.Stable,
-    stable_said,stable_wide,Format.number,stable_maskedOpenings,stable_fixed,
+    stable_said,stable_wide,Format.fixedList,Format.fields_eq,Format.number,stable_maskedOpenings,stable_fixed,
     stable_pair,stable_list,and_true,true_and,and_self,implies_true]
   have n := stable_fixed coin bits
   exact stable_pair (stable_list (stable_said n)) (stable_pair (stable_wide n)

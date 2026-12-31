@@ -191,35 +191,112 @@ theorem list_bit_read {n : Nat} {O : Circuit.Shape}
     simp only [Option.bind_some]
     split <;> rfl
 
-/-- A length-prefixed bit string. The count and the payload are consumed
-in one circuit, including the check that the last bit was delivered. -/
-def bits : Format Message where
-  write := (list bit).write
+def word : Format Word := vector bit 128
+
+/-- A successful read consumes exactly w bits. Its decoder may reject
+any pattern, but only sees those w bits. -/
+def Width (r : Message → Option (X × Message)) (w : Nat) : Prop :=
+  ∃ decode : Message → Option X, ∀ m, r m =
+    if w ≤ m.length then (decode (m.take w)).map (·, m.drop w) else none
+
+theorem width_fixed (c : Codec X) (w : Nat) : Width (fixed c w).read w :=
+  ⟨c.decode, fixed_read c w⟩
+
+theorem Width.pure (x : X) : Width (fun m => some (x, m)) 0 :=
+  ⟨fun _ => some x, by simp⟩
+
+theorem Width.join {Z : Type} {r : Message → Option (X × Message)}
+    {s : Message → Option (Y × Message)} {a b : Nat} (h : Width r a) (k : Width s b)
+    (f : X → Y → Z) :
+    Width (fun m => (r m).bind fun (x, t) => (s t).map fun (y, u) => (f x y, u)) (a+b) := by
+  obtain ⟨d, hd⟩ := h
+  obtain ⟨e, he⟩ := k
+  refine ⟨fun m => (d (m.take a)).bind fun x => (e (m.drop a)).map (f x), fun m => ?_⟩
+  simp only [hd]
+  by_cases ha : a ≤ m.length
+  · rw [ite_eq_left ha]
+    simp only [List.take_take, Nat.min_eq_left (Nat.le_add_right a b), List.drop_take,
+      Nat.add_sub_cancel_left]
+    cases d (m.take a) with
+    | none => simp
+    | some x =>
+      simp only [Option.map_some, Option.bind_some, he, List.length_drop, List.drop_drop]
+      by_cases hb : a+b ≤ m.length
+      · rw [ite_eq_left hb, ite_eq_left (by omega)]
+        cases e ((m.drop a).take b) <;> rfl
+      · rw [ite_eq_right hb, ite_eq_right (by omega)]
+        rfl
+  · rw [ite_eq_right ha, ite_eq_right (by omega)]
+    rfl
+
+theorem Width.count {f : Format X} {w : Nat} (h : Width f.read w) (n : Nat) :
+    Width (readCount f n) (n*w) := by
+  induction n with
+  | zero => rw [Nat.zero_mul]; exact Width.pure []
+  | succ n ih =>
+    rw [Nat.succ_mul, Nat.add_comm (n*w) w]
+    exact h.join ih List.cons
+
+theorem Width.vector {f : Format X} {w : Nat} (h : Width f.read w) (n : Nat) :
+    Width (readVector f n) (n*w) := by
+  induction n with
+  | zero => rw [Nat.zero_mul]; exact Width.pure Fin.elim0
+  | succ n ih =>
+    rw [Nat.succ_mul, Nat.add_comm (n*w) w]
+    exact h.join ih prepend
+
+/-- Check the complete span in the circuit before interpreting any element. -/
+def fields (f : Format X) (w : Nat) (_ : Width f.read w) : Format (List X) where
+  write := (list f).write
   read m :=
     let n := m.length
-    let p := Frame.withFields 1 (n := n) (.ret (.id _))
-    (Frame.decodeFields n 1 (Frame.buffer n) (p.run @Circuit.BoolGate.eval id
-      (Frame.input n n m))).map fun (_, data, rest) => (data, Frame.contents n rest)
+    let p := Frame.withFields w (n := n) (.ret (.id _))
+    (Frame.decodeFields n w (Frame.buffer n) (p.run @Circuit.BoolGate.eval id
+      (Frame.input n n m))).bind fun (c, data, rest) =>
+        (readCount f c data).map fun (xs, _) => (xs, Frame.contents n rest)
 
-theorem bits_eq : bits = list bit := by
-  unfold bits
+theorem fields_eq (f : Format X) (w : Nat) (h : Width f.read w) : fields f w h = list f := by
+  unfold fields list
   congr 1
   funext m
-  simp only [Frame.withFields_read _ _ _ (Nat.le_refl m.length), count_bits, Nat.mul_one]
-  cases h : Frame.read m with
+  simp only [Frame.withFields_read _ _ _ (Nat.le_refl m.length)]
+  cases hr : Frame.read m with
   | none => rfl
   | some pair =>
     obtain ⟨c, body⟩ := pair
     have fit : body.length ≤ m.length := by
-      rw [Frame.read_eq] at h
-      split at h <;> simp at h
-      rw [← h.2, List.length_drop]
+      rw [Frame.read_eq] at hr
+      split at hr <;> simp at hr
+      rw [← hr.2, List.length_drop]
       omega
-    simp only [Option.bind_some]
+    obtain ⟨d, hd⟩ := h.count c
+    simp only [Option.bind_some, hd]
     split
-    · simp only [Option.map_some, Circuit.Program.run_ret, Circuit.Program.inputs_id]
+    · rename_i hw
+      simp only [Option.bind_some, Circuit.Program.run_ret, Circuit.Program.inputs_id,
+        hd, List.length_take, Nat.min_eq_left hw, Nat.le_refl, ↓reduceIte, List.take_take, Nat.min_self]
       rw [Frame.contents_input _ (by simp; omega)]
+      cases d (body.take (c*w)) <;> rfl
     · rfl
+
+/-- The native reader can decode directly from the message, avoiding a
+copy of the payload and preserving the tail-recursive list traversal. -/
+def readFields (f : Format X) (w : Nat) (_ : Width f.read w) := list f
+
+@[csimp] theorem native_fields : @fields = @readFields := by
+  funext X f w h
+  exact fields_eq f w h
+
+def words := fields word 128 ((width_fixed Codec.bit 1).vector 128)
+
+def fixedList (c : Codec X) (w : Nat) := fields (fixed c w) w (width_fixed c w)
+
+theorem words_eq : words = list word := fields_eq _ _ _
+
+/-- Salt bits use the same framing as rows and authentication paths. -/
+def bits : Format Message := fixedList Codec.bit 1
+
+theorem bits_eq : bits = list bit := fields_eq _ _ (width_fixed Codec.bit 1)
 
 /-- Native execution splits once, avoiding one field read per salt bit. -/
 def splitBits : Format Message where
@@ -239,8 +316,6 @@ def splitBits : Format Message where
   | some pair =>
     simp only [Option.bind_some]
     split <;> split <;> first | rfl | omega
-
-def word : Format Word := vector bit 128
 
 end Format
 

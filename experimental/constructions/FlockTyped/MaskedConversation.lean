@@ -26,9 +26,9 @@ section phases
 variable {E Digest : Type} (coin : Codec E) (bits : Nat) (digest : Codec Digest) (digestBits : Nat)
 
 /-- What a repetition owes until after the session's last coin. -/
-def Format.maskedOpenings (n : Format E) (d : Format Digest) : Format (MaskedOpenings Digest E) :=
-  ((Format.list (Format.queried d)).pair (n.pair (Format.bits.pair ((Format.list (n.pair n)).pair
-    ((Format.list Format.bits).pair (Format.list (Format.list d))))))).map
+def Format.maskedOpenings (n : Format E) (path : Format (List Digest)) : Format (MaskedOpenings Digest E) :=
+  ((Format.list (Format.queried path)).pair (n.pair (Format.bits.pair ((Format.list (n.pair n)).pair
+    ((Format.list Format.bits).pair (Format.list path)))))).map
     (fun p => ⟨p.1, ⟨p.2.1, p.2.2.1, p.2.2.2.1, p.2.2.2.2.1, p.2.2.2.2.2⟩⟩)
     fun o => (o.table, o.inner.τ, o.inner.salt, o.inner.columns, o.inner.salts, o.inner.paths)
 
@@ -43,7 +43,7 @@ def hiddenOpeningPhase (m : Nat) : Phase (HiddenResponse Digest E E) (HiddenCoin
       .append (.send n.said) <| .append (lanesPhase coin bits (lanesAt m 0)) <| .append (.send (n.wide.pair n.wide)) <|
       .append (.draw (2 * bits) n.wide) <| .append (.draw (2 * bits) n.wide) <|
       .append (closePhase coin bits ((Format.list n.said).pair (n.wide.pair ((Format.list n.wide).pair
-        (n.said.pair (.list (.fixed digest digestBits)))))) (hiddenQueries m) (levelAt m 1).cols) <|
+        (n.said.pair (.fixedList digest digestBits))))) (hiddenQueries m) (levelAt m 1).cols) <|
       .append (.list (List.range' 1 (levelsAt m - 2)) (foldPhase coin bits digest digestBits m)) <| lastPhase coin bits
       m)
     (fun (_, value, _, first, (_, lanes), (e0, e1), _, _, ((rounds, blinded, padding, after, cap), samples, _, _,
@@ -81,7 +81,7 @@ def innerPhase : Phase (InnerResponse E Digest) (InnerCoins E) :=
   .via (.append (.send n) <| .append (.draw bits n) <| .append (.send (n.pair n)) <|
       .append (.draw (10 * bits) (.vector n 10)) <| .append (.send (.fixed digest digestBits)) <| .append (.draw bits
       n) <|
-      .append (.send (.list n)) <| .draw (innerQueries * bits) (.vector n innerQueries))
+      .append (.send (.fields n bits (Format.width_number coin bits))) <| .draw (innerQueries * bits) (.vector n innerQueries))
     (fun (c, _, (ρ, σ), _, sealed, _, y, _) => ⟨c, ρ, σ, sealed, y⟩)
     (fun r => (r.c, (), (r.ρ, r.σ), (), r.sealed, (), r.y, ()))
     (fun (_, ε, _, batch, _, β, _, columns) => ⟨ε, List.ofFn batch, β, List.ofFn columns⟩)
@@ -100,7 +100,7 @@ def maskedRepetitionPhase (S : Constraints) : Phase (MaskedResponse Digest E S) 
 /-- **The masked session**: the cap, the link points, both repetitions, then what both owe. -/
 def maskedSessionPhase (S : Constraints) : Phase (MaskedSessionResponse Digest E S) (MaskedSessionCoins E S) :=
   .via (twicePhase coin bits digest digestBits S (maskedRepetitionPhase coin bits digest digestBits S)
-      (.maskedOpenings (.number coin bits) (.fixed digest digestBits)))
+      (.maskedOpenings (.number coin bits) (.fixedList digest digestBits)))
     (fun (root, _, first, second, o₁, o₂) => ⟨root, first, second, (o₁, o₂)⟩)
     (fun r => (r.root, (), r.first, r.second, r.openings.1, r.openings.2))
     (fun (_, points, first, second, _) => ⟨points, first, second⟩) (fun c => ((), c.points, c.first, c.second, (), ()))

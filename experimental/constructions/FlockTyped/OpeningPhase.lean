@@ -17,6 +17,9 @@ variable {E Digest : Type}
 
 def Format.number (coin : Codec E) (numberBits : Nat) : Format E := .fixed coin numberBits
 
+theorem Format.width_number (coin : Codec E) (w : Nat) : Format.Width (Format.number coin w).read w :=
+  Format.width_fixed coin w
+
 def Format.wide (f : Format E) : Format (Wide E) := (f.pair f).map (fun p => ⟨p.1, p.2⟩) fun w => (w.c0, w.c1)
 
 def Format.said (f : Format E) : Format (Said E) := f.wide.pair f.wide
@@ -71,7 +74,7 @@ def foldPhase (m l : Nat) : Phase (Fold Digest E) (FoldCoins E) :=
   let n := Format.number coin bits
   let k := lanesAt m l
   .via (.append (lanesPhase coin bits k) <|
-      closePhase coin bits ((Format.list n.said).pair (.list (.fixed digest digestBits))) (levelAt m l).queries
+      closePhase coin bits ((Format.list n.said).pair (.fixedList digest digestBits)) (levelAt m l).queries
         (levelAt m (l + 1)).cols)
     (fun ((_, head), (tail, cap), samples, _, _, batch, _) => ⟨List.ofFn head ++ tail, cap, List.ofFn samples, batch⟩)
     (fun f => (((), fun i => f.rounds.getD i.val f.batch), (f.rounds.drop (k - 1), f.cap),
@@ -91,7 +94,7 @@ def lastPhase (m : Nat) :=
   let q := (levelAt m (levelsAt m - 1)).queries
   let a := Nat.log2 (q - 1) + 1
   Phase.append (lanesPhase coin bits (lanesAt m (levelsAt m - 1))) <|
-    .append (.send ((Format.list n.said).pair (.list n))) <|
+    .append (.send ((Format.list n.said).pair (.fields n bits (Format.width_number coin bits)))) <|
     .append (.draw (q * bits) (.vector n q)) <| .append (.draw (a * bits) (.vector n a)) <| .draw bits n
 
 /-- **The opening**: its point; level 0's value and its batching coin; level 0's first message; the levels below the
