@@ -56,6 +56,6 @@ theorem verifyReport_isOk (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (text 
   unfold verifyReport verifyBytes
   cases decode st text proofs with
   | none => rfl
-  | some d => simp only [andThen_isOk, require_isOk, repetitionReport_isOk, Bool.and_assoc]
+  | some d => simp only [fileChecks, andThen_isOk, require_isOk, repetitionReport_isOk, Bool.and_assoc]
 
 end Constructions.FlockTyped.Deployed

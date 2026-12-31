@@ -168,6 +168,13 @@ def typedAccepts (S : Constraints) (d : Decoded) (parts : CheckParts F128 S := p
     (sessionCoins S d.sess.points d.s₀.rounds d.s₁.rounds) parts
   decide (Hold r.1 ∧ (∀ q ∈ r.2.1, q.Holds) ∧ r.2.2 = true)
 
+/-- All tests on decoded files beyond the typed session check.
+These include the two repetitions' framing and their shared commitment. -/
+def fileChecks (st : Stmt) (S : Constraints) (proofs : Array ByteArray) (d : Decoded) : Bool :=
+  oneTable st && publicsAccepted st d.sess && proofsHashed st d.sess proofs &&
+      repetitionPasses st d.sch S d.p₀.cap d.p₀ 0 d.s₀ && capCommitted d.sess d.p₀ &&
+      repetitionPasses st d.sch S d.p₀.cap d.p₁ 1 d.s₁ && sameCap d.p₀ d.p₁
+
 /-- **The typed Flock verifier, run from the bytes on the wire**: the deployed codec's decode, the tests the typed check
     cannot see in the order the deployed verifier meets them, and the typed session's check. Each refusal of the
     deployed `Flock.verify` is one of these:
@@ -195,8 +202,6 @@ def verifyBytes (st : Stmt) (h : StmtWF st) (wf : RegionsWF st) (text : String) 
   match decode st text proofs with
   | none => false
   | some d =>
-    oneTable st && publicsAccepted st d.sess && proofsHashed st d.sess proofs &&
-      repetitionPasses st d.sch S d.p₀.cap d.p₀ 0 d.s₀ && capCommitted d.sess d.p₀ &&
-      repetitionPasses st d.sch S d.p₀.cap d.p₁ 1 d.s₁ && sameCap d.p₀ d.p₁ && typedAccepts S d
+    fileChecks st S proofs d && typedAccepts S d
 
 end Constructions.FlockTyped.Deployed

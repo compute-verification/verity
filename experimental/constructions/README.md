@@ -606,6 +606,20 @@ ports, the remaining implementation obligation is to prove the replay
 equality, for instance with `Records.replay` on each supported session.
 The whole-message theorem alone says nothing about partial deliveries.
 
+**What do files add to the typed check?**
+[`Deployed.bytesAccept_iff`](../../security/Proofs/Constructions/FlockTyped/BytesKnowledgeSound.lean)
+separates two requirements on a run.
+
+1. Its challenges and response can be written as a record and two proof
+   files that decode to this run and pass [`fileChecks`](../../security/Proofs/Constructions/FlockTyped/Verify.lean).
+   These tests include round framing, proof hashes and agreement on the cap.
+2. The typed verifier accepts that response to those challenges.
+
+For particular files, `verify_decoded_iff` gives the same test once decoding
+succeeds. Thus preserving every successful honest run requires proving
+the first condition on those runs. Soundness needs only the second
+condition on runs accepted from files.
+
 For [`Deployed.endpoint_bytes_knowledge_sound`](../../security/Proofs/Constructions/FlockTyped/BytesKnowledgeSound.lean),
 the files must pass the deployed verifier and decode to the challenges
 and response of the same whole-message exchange. This stronger check

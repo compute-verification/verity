@@ -201,7 +201,7 @@ theorem verify_of_verifyBytes (slots : ∀ r ∈ st.c.ranges.toList, FlockComple
   | none => rw [hd] at accepts; cases accepts
   | some d =>
   rw [hd] at accepts
-  simp only [repetitionPasses, Bool.and_eq_true] at accepts
+  simp only [fileChecks, repetitionPasses, Bool.and_eq_true] at accepts
   obtain ⟨⟨⟨⟨⟨⟨⟨one, pub⟩, hashed⟩, ⟨⟨⟨⟨pin₀, sh₀⟩, cnt₀⟩, fr₀⟩, rep₀⟩⟩, cap₀⟩, ⟨⟨⟨⟨pin₁, sh₁⟩, cnt₁⟩, fr₁⟩, rep₁⟩⟩, same⟩,
     typed⟩ := accepts
   obtain ⟨hdec, hf, hex, f₀, f₁, d₀, d₁⟩ := decode_some hd

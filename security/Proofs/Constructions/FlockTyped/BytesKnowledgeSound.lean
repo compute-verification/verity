@@ -19,40 +19,53 @@ open _root_.Flock (F128 Setup)
 
 local notation "circuitOf" => Constructions.FlockTyped.constraints
 
-/-- **The deployed bytes verifier accepts the run t**: a record text and proof files that decode to t's coins and t's
-    response, and that `Flock.verify` accepts at `stmtOut S`. A run whose response does not read has no such files. A
-    session of the deployed wire whose verifier drew t's coins would leave them; that the honest one's exist is not
-    proved. -/
+/-- The transcript read from a record and its two proof files. -/
+def decodedRun (S : Constraints) (d : Decoded) : RunTranscript (E := F128) (Digest := ByteArray) S :=
+  (sessionCoins S d.sess.points d.s₀.rounds d.s₁.rounds, some (sessionResponse S d.p₀ d.p₁))
+
+/-- Some files describe this run and pass the deployed verifier. -/
 def BytesAccept (S : Constraints) (t : RunTranscript (E := F128) (Digest := ByteArray) S) : Prop :=
-  ∃ text proofs d, decode (stmtOut S) text proofs = some d ∧
-    sessionCoins S d.sess.points d.s₀.rounds d.s₁.rounds = t.1 ∧ t.2 = some (sessionResponse S d.p₀ d.p₁) ∧
+  ∃ text proofs d, decode (stmtOut S) text proofs = some d ∧ decodedRun S d = t ∧
     _root_.Flock.verify (stmtOut S).spec #[Setup.ofCircuit (stmtOut S)] text proofs = .ok ()
 
-/-- What `Flock.verify` accepts at `stmtOut S`, the typed session's check accepts, on what the files decode to. -/
-theorem typedAccepts_of_verify {S : Constraints} {text : String} {proofs : Array ByteArray} {d : Decoded}
-    (decodes : decode (stmtOut S) text proofs = some d)
-    (accepts : _root_.Flock.verify (stmtOut S).spec #[Setup.ofCircuit (stmtOut S)] text proofs = .ok ()) :
-    typedAccepts S d = true := by
-  have bytes := (verifyBytes_iff (stmtOut S) (stmtOut_wf S).1 (stmtOut_wf S).2
-    (fun r hr => by simp [stmtOut_ranges] at hr) rfl rfl text proofs).mpr accepts
-  unfold verifyBytes at bytes
-  rw [decodes] at bytes
-  have typed := (Bool.and_eq_true_iff.mp bytes).2
-  rwa [constraintsOf_stmtOut] at typed
+/-- Which runs can be written with the required framing, independently of their verdict? -/
+def Representable (S : Constraints) (t : RunTranscript (E := F128) (Digest := ByteArray) S) : Prop :=
+  ∃ text proofs d, decode (stmtOut S) text proofs = some d ∧ decodedRun S d = t ∧
+    fileChecks (stmtOut S) S proofs d = true
 
 variable {D : CircuitDescription RowOp} {blindBits width : ℕ} {commit : Commitment (Bits blindBits) width}
 
-/-- A run the bytes verifier accepts, `flock` accepts at the deployed hashes. -/
-theorem flock_of_bytes (constraints : DecidedStatement D commit → Constraints) (s : DecidedStatement D commit)
-    (t : RunTranscript (E := F128) (Digest := ByteArray) (constraints s)) (accepts : BytesAccept (constraints s) t) :
-    (t.2.any fun m => flock (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := omega)
-      (node := hmNode) (leaf := hmLeaf) (saltBits := 1536) (low := low) (D := D) (commit := commit)
-      (constraints := constraints) s m t.1) = true := by
-  obtain ⟨text, proofs, d, decodes, coins, reads, verified⟩ := accepts
-  obtain ⟨equal, products, paths⟩ := of_decide_eq_true (typedAccepts_of_verify decodes verified)
-  rw [reads, ← coins]
-  simp only [Option.any_some, flock, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq]
-  exact ⟨⟨paths, equal⟩, products⟩
+/-- For any correctly decoded files, the two remaining obligations are independent of the decoder. -/
+theorem verify_decoded_iff (constraints : DecidedStatement D commit → Constraints) (s : DecidedStatement D commit)
+    {text : String} {proofs : Array ByteArray} {d : Decoded}
+    (decodes : decode (stmtOut (constraints s)) text proofs = some d) :
+    _root_.Flock.verify (stmtOut (constraints s)).spec #[Setup.ofCircuit (stmtOut (constraints s))] text proofs = .ok () ↔
+    fileChecks (stmtOut (constraints s)) (constraints s) proofs d = true ∧
+      ((decodedRun (constraints s) d).2.any fun m =>
+        flock D commit constraints lagrange skip pinned packing omega hmNode hmLeaf 1536 low s m
+          (decodedRun (constraints s) d).1) = true := by
+  let S := constraints s
+  rw [← verifyBytes_iff (stmtOut S) (stmtOut_wf S).1 (stmtOut_wf S).2
+    (fun r hr => by simp [stmtOut_ranges] at hr) rfl rfl text proofs]
+  unfold verifyBytes
+  rw [decodes, constraintsOf_stmtOut]
+  simp only [Bool.and_eq_true, typedAccepts, decide_eq_true_eq, decodedRun, Option.any_some,
+    flock, List.all_eq_true]
+  exact and_congr_right fun _ => ⟨fun ⟨es, ps, paths⟩ => ⟨⟨paths, es⟩, ps⟩,
+    fun ⟨⟨paths, es⟩, ps⟩ => ⟨es, ps, paths⟩⟩
+
+/-- To transfer completeness one must supply files for each successful typed run.
+Soundness uses only the forward implication and needs no encoder. -/
+theorem bytesAccept_iff (constraints : DecidedStatement D commit → Constraints) (s : DecidedStatement D commit)
+    (t : RunTranscript (E := F128) (Digest := ByteArray) (constraints s)) :
+    BytesAccept (constraints s) t ↔ Representable (constraints s) t ∧
+      (t.2.any fun m => flock D commit constraints lagrange skip pinned packing omega hmNode hmLeaf 1536 low s m t.1) = true := by
+  constructor
+  · rintro ⟨text, proofs, d, dec, rfl, ok⟩
+    obtain ⟨files, typed⟩ := (verify_decoded_iff constraints s dec).mp ok
+    exact ⟨⟨text, proofs, d, dec, rfl, files⟩, typed⟩
+  · rintro ⟨⟨text, proofs, d, dec, rfl, files⟩, typed⟩
+    exact ⟨text, proofs, d, dec, rfl, (verify_decoded_iff constraints s dec).mpr ⟨files, typed⟩⟩
 
 /-- Knowledge soundness bounded by a count of draws holds of a verifier that accepts less. -/
 theorem knowledgeSound_of_imp {Coins Seed Verifier Prover Transcript Statement Witness : Type}
@@ -90,7 +103,7 @@ theorem bytes_knowledge_sound (C : CommitmentCircuit commit) (coin : Codec F128)
       (fun σ => withinBound lagrange skip pinned packing omega hmNode hmLeaf 1536 low S
         (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1)))
         points coins reruns (respond σ)) := by
-  exact knowledgeSound_of_imp _ _ (fun _ t => flock_of_bytes (circuitOf C · least) s t)
+  exact knowledgeSound_of_imp _ _ (fun _ t ok => ((bytesAccept_iff (circuitOf C · least) s t).mp ok).2)
     (knowledge_sound_deployed C coin numberBits digest digestBits hmNode hmLeaf 1536 s least large small narrow ports
       reruns positive)
 
@@ -113,7 +126,7 @@ theorem endpoint_bytes_knowledge_sound {A : Type} (C : CommitmentCircuit commit)
       (fun σ => withinBound lagrange skip pinned packing omega hmNode hmLeaf 1536 low S
         (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1)))
         points coins reruns (respond σ)) := by
-  exact knowledgeSound_of_imp _ _ (fun _ t => flock_of_bytes (circuitOf C · least) s t)
+  exact knowledgeSound_of_imp _ _ (fun _ t ok => ((bytesAccept_iff (circuitOf C · least) s t).mp ok).2)
     ((Plain.knowledgeSound_iff (circuitOf C · least) lagrange skip pinned packing omega hmNode hmLeaf
       1536 low s _ _ _ _ _).mp
       (endpoint_knowledge_sound (A := A) C coin numberBits digest digestBits hmNode hmLeaf 1536 s least

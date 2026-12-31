@@ -132,7 +132,7 @@ theorem verifyBytes_of_verify (hms : st.merkle = MerkleScheme.hm96Sha512) (retai
     rw [getElem!_pos _ k (by omega)]; exact hv _ (Array.getElem_mem _)
   unfold verifyBytes
   rw [dec]
-  simp only [repetitionPasses, Bool.and_eq_true]
+  simp only [fileChecks, repetitionPasses, Bool.and_eq_true]
   refine ⟨⟨⟨⟨⟨⟨⟨by simp [oneTable, ht], publics_of_forIn hp⟩, by unfold proofsHashed; rw [ha, hh]; simp [hn, hs]⟩,
     ⟨⟨⟨⟨pin₀, ?_⟩, cnt₀⟩, fr₀⟩, rep₀⟩⟩, cap₀⟩, ⟨⟨⟨⟨pin₁, ?_⟩, cnt₁⟩, fr₁⟩, rep₁⟩⟩, decide_eq_true same'⟩,
     decide_eq_true typed⟩
