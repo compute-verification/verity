@@ -232,5 +232,64 @@ theorem get_rotate (n : Nat) (x : Shape) (i : Fin (n+1)) (j : x.Pos) :
     have e := source_right (span x.width (n*x.width)) (span 0 x.width) (x.order.index j).val
     simpa [source_span hj] using e
 
+/-- Replace one position with the extra input wire. The two unchanged ranges
+    stay contiguous, including when the position is at either end. -/
+def update (i : I.Pos) : Wiring (I.sum (.axis 1)) I :=
+  let j := (I.order.index i).val
+  have h : j < I.width := (I.order.index i).isLt
+  ⟨span 0 j ++ span I.width 1 ++ span (j+1) (I.width-(j+1)), by
+    simp only [List.forall_mem_append, Shape.sum_width, Shape.axis_width]
+    exact ⟨⟨fits_span (by omega), fits_span (by omega)⟩, fits_span (by omega)⟩, by
+    have add (a b : List Slice) : width (a ++ b) = width a + width b := by simp [width]
+    simp only [add, width_span]
+    omega⟩
+
+theorem update_size (i : I.Pos) : (update (I := I) i).slices.length ≤ 3 := by
+  simp only [update, List.length_append, span]
+  simp only [show ¬ 1 = (0 : Nat) by decide, ite_false]
+  split <;> split <;> simp
+
+@[simp] theorem get_update [DecidableEq I.Pos] (i j : I.Pos) :
+    (update (I := I) i).get j = if i = j then .inr 0 else .inl j := by
+  have hi : (I.order.index i).val < I.width := (I.order.index i).isLt
+  have hj : (I.order.index j).val < I.width := (I.order.index j).isLt
+  split
+  · subst j
+    apply get_eq
+    change source (span 0 _ ++ span I.width 1 ++ span _ _) (I.order.index i).val = I.width + 0
+    have r := source_right (span 0 (I.order.index i).val)
+      (span I.width 1 ++ span ((I.order.index i).val+1) (I.width-((I.order.index i).val+1))) 0
+    simp only [width_span, Nat.add_zero] at r
+    rw [List.append_assoc, r, source_left _ _ (by simp), source_span (by decide)]
+  · rename_i ne
+    have diff : (I.order.index i).val ≠ (I.order.index j).val := by
+      intro e
+      exact ne (by simpa [I.order.name_index] using congrArg I.order.name (Fin.ext e : I.order.index i = I.order.index j))
+    apply get_eq
+    change source (span 0 _ ++ span I.width 1 ++ span _ _) (I.order.index j).val = (I.order.index j).val
+    by_cases h : (I.order.index j).val < (I.order.index i).val
+    · rw [List.append_assoc, source_left _ _ (by simpa using h), source_span h, Nat.zero_add]
+    · let k := (I.order.index i).val
+      let t := (I.order.index j).val - (k + 1)
+      have r := source_right (span 0 k ++ span I.width 1) (span (k+1) (I.width-(k+1))) t
+      rw [show width (span 0 k ++ span I.width 1) = k+1 by
+            rw [show ∀ a b, width (a ++ b) = width a + width b by intros; simp [width]]
+            simp, show k+1+t = (I.order.index j).val by unfold t k; omega] at r
+      rw [r, source_span (by unfold t k; omega)]
+      unfold t k
+      omega
+
+/-- Function equalities for simplifying a whole composition before selecting an index. -/
+theorem get_append (a : Wiring I A) (b : Wiring I B) :
+    (a.append b).get = Sum.elim a.get b.get := by funext j; cases j <;> simp
+
+theorem get_left_eq (b : Shape) (a : Wiring I A) :
+    (left b a).get = Sum.inl ∘ a.get := by funext; simp
+
+theorem get_right_eq (b : Shape) (a : Wiring I A) :
+    (right b a).get = Sum.inr ∘ a.get := by funext; simp
+
+theorem get_id_eq (s : Shape) : (id s).get = _root_.id := by funext; simp
+
 end Wiring
 end Verity.Circuit

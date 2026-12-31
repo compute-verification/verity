@@ -1,5 +1,7 @@
 # Experimental Verity
 
+Run `verity check --quick` from the repository root before pushing. Run it again on the proposed merged tree before integration. It checks the two Lean packages, duplicate declarations, names and vocabulary without compiling. Use the same command for every area. Keep the separate Lean builds and tests for the code you changed. Coordinate file moves with the owner of the affected area.
+
 Put the implementation in [verity/](verity/README.md). Use `circuits/` for the circuit language, `protocols/` for pure protocol functions and `runtime/` for party execution. Start with [one period](verity/protocols/Verity.lean). Keep concrete proof systems, device integrations and workload examples in [evidence/](evidence/README.md). Core must build without importing security claims or examples. Run `bash check.sh --core` with only `verity/` and `check.sh`. The first two layers must pass `bash check.sh --review` with no evidence directory. Each construction supplies its own commitment function and proof format.
 
 Write finite circuits with [`Verity.Circuit.Program Op I O`](verity/circuits/README.md#writing-a-circuit-program). Use `BitOp` for NAND. Derive the graph from the program and state theorems on the same program. [Test](security/Proofs/Examples/Serialization.lean) execution and unrolling after serialization and deserialization.
