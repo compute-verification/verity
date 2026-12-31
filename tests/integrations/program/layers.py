@@ -3,30 +3,25 @@ one served transformer layer at one position for each configuration.
 
 A layer is `LayerPre_v1`, attention and `LayerPost_v1`, wired as `op_circuits.registry.b1` wires any layer but the first.
 """
-import json
-import sys
-
-import library  # sets the path
+import library  # noqa: F401  (sets the path)
 
 from verity.circuits.boolean import bit_type
 from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.refs import Coll, concat
 from verity.circuits.types import Array, Tuple
 
-sys.path.append(str(library.ROOT / "calibration/circuit_properties"))
-
 
 def circuits():
-    from circuit_properties.references import configs
     from op_circuits.registry import b1
     from verity.circuits.ops.boolean import gemm
 
-    made = {"gemm": bind(gemm.Gemm, K=32, N=4, **gemm.GEMM_AMPERE)}
-    for name, c in configs().items():
-        C = b1.B1_CONFIG | {"H": c.width, "NL": c.layers, "NH": c.heads, "KVH": c.kv_heads, "D": c.head, "I": c.inner, "V": c.vocab,
-                            "QKV": (c.heads + 2 * c.kv_heads) * c.head, "GU": 2 * c.inner, "EPS": c.eps, "BIAS": c.bias}
-        made[name] = layer_fn(C)
-    return made
+    def shaped(width, heads, kv_heads, head, inner, **more):
+        return b1.B1_CONFIG | dict(H=width, NH=heads, KVH=kv_heads, D=head, I=inner, QKV=(heads + 2 * kv_heads) * head,
+                                   GU=2 * inner) | more
+    configs = {"smollm2-135m": b1.B0_CONFIG, "smollm2-360m": b1.SMOL360_CONFIG, "qwen25-1b5": b1.B1_CONFIG,
+               "qwen25-7b": shaped(3584, 28, 4, 128, 18944),
+               "llama3-405b": shaped(16384, 128, 8, 128, 53248, EPS=1e-5, BIAS=False)}
+    return {"gemm": bind(gemm.Gemm, K=32, N=4, **gemm.GEMM_AMPERE), **{name: layer_fn(C) for name, C in configs.items()}}
 
 
 def on_bits(word: CompositeDefinition, version: int, **bindings):
