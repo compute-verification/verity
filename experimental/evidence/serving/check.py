@@ -6,7 +6,8 @@ import array, copy, dataclasses, json, os, resource, subprocess, sys
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__))
-import case, scheduler, supplied
+import case
+from verity_vllm.mirror import scheduler, supplied
 from verity_program import frontend
 from verity_program.gates import scalars
 from case import BIN, HERE, OUT, recorded
@@ -139,7 +140,7 @@ def tiny(kind):
     if kind != "real":
         return not good, f"a changed {kind} is caught"
     steps = [[n for _, _, n in s["rows"]] for s in case.load(run)[1]]
-    spans = case.rows(r["calls"]) == (steps + [[]] * (case.STEPS - len(steps)), {run["layers"]})
+    spans = case.rows(r["calls"]) == (steps + [[]] * (case.room(run) - len(steps)), {run["layers"]})
     hidden, scores = (sum(map(len, each)) for _, each in c["made"])
     return good and spans, (f"computing vLLM's Llama gives its {hidden} hidden numbers and {scores} scores bit for bit, "
                             f"its {len(c['advice']) // 6} tokens and its rows: {r['gates']} gates, {r['tests']} tests, {r['advice']} bits of advice")

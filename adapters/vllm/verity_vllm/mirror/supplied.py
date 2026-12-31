@@ -1,10 +1,10 @@
-"""The constructions' programs, used as they are. `Serving/Supplied.lean` saves them. Here each of their gates gets one of
+"""The constructions' programs, used as they are. `experimental/evidence/serving/Serving/Supplied.lean` saves them. Here each of their gates gets one of
 ours: the read runs on 16-bit words, as they have it, and the multiply on float32 numbers."""
-import functools, subprocess
-from case import LAKE, OUT
+import functools, pathlib, subprocess, tempfile
 from verity_program import frontend
 from verity_program.frontend import array, named
 
+LEAN = pathlib.Path(__file__).parents[4] / "experimental/.lake/build/bin/serving-supplied"
 CALLS = ["forced read", "product entry", "digest entry"]  # the names behind their tags
 WORDS = [("const", 0), ("add16", 0), ("sub16", 0), ("mul16", 0)]
 FLOATS = [("fconst", 0), ("fadd", 0), ("fsub", 0), ("fmul", 0)]
@@ -12,9 +12,9 @@ FLOATS = [("fconst", 0), ("fadd", 0), ("fsub", 0), ("fmul", 0)]
 
 @functools.cache
 def saved(kind, k, n):
-    file = f"{OUT}/{kind}-{k}-{n}.bin"
-    subprocess.run([f"{LAKE}/build/bin/serving-supplied", kind, str(k), str(n), file], check=True)
-    family, defs = frontend.read(open(file, "rb").read())
+    with tempfile.TemporaryDirectory() as d:
+        subprocess.run([LEAN, kind, str(k), str(n), f"{d}/program.bin"], check=True)
+        family, defs = frontend.read(pathlib.Path(d, "program.bin").read_bytes())
     assert family == 16
     return defs
 

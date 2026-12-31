@@ -1,6 +1,6 @@
 # vLLM serving as one program
 
-Can the new language describe vLLM's serving loop before the scheduler's decisions are known? [`scheduler.py`](scheduler.py) writes the scheduler and token loop as one program and saves it in [Core's format](../../verity/circuits/README.md#saving-a-program). Lean loads the file with `Program.deserialize`. Advice comes from a recorded run, and the unrolled circuit is compared with the rows vLLM ran.
+Can the new language describe vLLM's serving loop before the scheduler's decisions are known? [`scheduler.py`](../../../adapters/vllm/verity_vllm/mirror/scheduler.py) writes the scheduler and token loop as one program and saves it in [Core's format](../../verity/circuits/README.md#saving-a-program). Lean loads the file with `Program.deserialize`. Advice comes from a recorded run, and the unrolled circuit is compared with the rows vLLM ran.
 
 Python only builds the program. [`frontend.py`](../../../integrations/program/verity_program/frontend.py) turns ordinary functions of wires into definitions, and never reads, checks or runs one. [`Gates.lean`](Serving/Gates.lean) says what each gate number means.
 
@@ -22,23 +22,23 @@ These runs test that the program describes vLLM. What a verifier must check abou
 
 ## The model too
 
-[`model.py`](model.py) traces the model vLLM loaded with PyTorch's exporter: one token through `forward`, with each layer's cache as an input, and `compute_logits` separately. [`loops.py`](loops.py) finds layers whose operations, shapes and wiring are the same and keeps one copy of each. [`from_torch.py`](from_torch.py) turns the result into float32 gates, and [`scheduler.py`](scheduler.py) calls it for each token. None of them knows about particular models.
+[`model.py`](../../../adapters/vllm/verity_vllm/mirror/model.py) traces the model vLLM loaded with PyTorch's exporter: one token through `forward`, with each layer's cache as an input, and `compute_logits` separately. [`loops.py`](../../../adapters/vllm/verity_vllm/mirror/loops.py) finds layers whose operations, shapes and wiring are the same and keeps one copy of each. [`from_torch.py`](../../../adapters/vllm/verity_vllm/mirror/from_torch.py) turns the result into float32 gates, and [`scheduler.py`](../../../adapters/vllm/verity_vllm/mirror/scheduler.py) calls it for each token. None of them knows about particular models.
 
 The recorded run `tiny` is a random Llama small enough to compute in full: two requests, three layers, 16 wide with two heads, 13 tokens over 5 steps, with a prompt split across steps. Lean computes all 165,912 gates. The 208 numbers of vLLM's last hidden states and its 448 scores match bit for bit, and so do its 7 sampled tokens and its rows. The program is under 9 kB, and its weights are inputs.
 
 - **Loops:** a layer that differs in any operation or shape is written out. vLLM's first layer usually differs, because the others begin by adding what the layer before left over. Forty layers take about 1 kB more than four.
 - **Advice:** the sampled tokens, and in models with experts the experts each layer chose. The program learns each number bit by bit after computing it, so a wrong one doesn't match. A token takes log2 of the vocabulary, rounded up. A processed token takes, for each expert layer, the experts per token times log2 of the number of experts, rounded up.
-- **Kernels:** vLLM's C++ kernels round in their own order, so these runs replace them with [`fixed_order.py`](fixed_order.py). An operation without a stated order is refused. This says nothing exact about the C++ kernels, or about a GPU's.
+- **Kernels:** vLLM's C++ kernels round in their own order, so these runs replace them with [`fixed_order.py`](../../../adapters/vllm/verity_vllm/mirror/fixed_order.py). An operation without a stated order is refused. This says nothing exact about the C++ kernels, or about a GPU's.
 - **What is shared:** attention and experts are one function each, run by vLLM and traced. Their arithmetic is then written twice, as Python for vLLM and as gates for the program. A mistake in the shared function would be in both, and only a comparison with vLLM's own kernels would show it.
 - **One trace, any cache length:** the length is a wire, up to a fixed capacity, and the program loops over the entries in use. `tiny-token` checks one token at lengths 2, 7 and 15. An operation the translator does not know is refused.
 - **`exp`, `tanh` and `log`:** the C library's, so their last bits can depend on the machine. [`Arith.lean`](Serving/Arith.lean) treats each as one gate, like every float32 operation. `erf` is written as gates from a formula good to about 1e-7.
 
 ## Accounting inside vLLM
 
-An accounting protocol changes what vLLM computes, and each step it gets a challenge and answers it. [`integration.py`](integration.py) puts protocols into vLLM and into its program together:
+An accounting protocol changes what vLLM computes, and each step it gets a challenge and answers it. [`integration.py`](../../../adapters/vllm/verity_vllm/integration.py) puts protocols into vLLM and into its program together:
 
 ```python
-model = VerityVLLM(settings, accounting=[ForcedReads(), ForcedMatmul()])
+model = VerityVLLM(engine_arguments, Room(requests=2), accounting=[ForcedReads(), ForcedMatmul()])
 model.program                            # fixed before anything is served
 run = model.serve(requests, challenge)   # challenge(step) is asked once the step's schedule is fixed
 run.outputs, run.responses, run.advice
@@ -65,7 +65,7 @@ What this is not:
 
 [`survey.py`](survey.py) tries every text generation model in vLLM's registry: 125 names, 113 implementations. Each gets a tiny random configuration and serves one short request on the CPU with the kernels above. It is then traced, translated and run in Lean with the scheduler, and its hidden states, scores and tokens are compared with vLLM's bit for bit. 70 names, which are 61 of the implementations, are exact. 4 more are traced only. Where a model's published configuration is in [`configs/`](configs/), its settings are kept and its sizes shrunk. If that does not run, the survey tries the class's defaults and keeps the better result. A setting the published configuration leaves to the model's own code, such as `rope_theta`, gets a plain value when vLLM asks for it. [`recorded/models.json`](recorded/models.json) has each result, with its size, its advice and what stopped it.
 
-- **Compressed attention:** vLLM computes a row of several tokens and a row of one by two routes that round differently, as in DeepSeek-V3. Both are traced, and the program picks one by the row's length. vLLM runs this attention inside an operation of its own, which [`fixed_order.py`](fixed_order.py) has to enter separately.
+- **Compressed attention:** vLLM computes a row of several tokens and a row of one by two routes that round differently, as in DeepSeek-V3. Both are traced, and the program picks one by the row's length. vLLM runs this attention inside an operation of its own, which [`fixed_order.py`](../../../adapters/vllm/verity_vllm/mirror/fixed_order.py) has to enter separately.
 - **Sliding windows:** each layer's cache holds at most its window. A layer whose window is shorter than the capacity gets its own count of entries in use, so Mistral and Gemma 2 run with windows of 4.
 - **Size:** HYV3, BailingMoeV2 and SarvamMoE are traced but do not finish in Lean in 150 seconds. HYV3's large position table is an input to the run.
 - **Tiny models hide things:** windows longer than the 16 tokens used here, other number formats and real kernels are not tested.
@@ -134,6 +134,6 @@ It builds the runner, audits the theorems' axioms, compares every recorded run, 
 
 ## The recorded runs
 
-`recorded/*.json` come from [`record.py`](record.py): vLLM `d9105ea8001e0a6d77a96327d17515bb5791fb36` built for the CPU, a random Llama, and `StepTrace` from Verity `6220fa231fd50b6cb65b40a8ace95b73be71a082`. This tree's adapter has a different recorder. `fake.json` is written by hand in [`fake.py`](fake.py) to test the tools. `model.py` writes the other `tiny` files, in the same environment.
+`recorded/*.json` come from [`record.py`](record.py): vLLM `d9105ea8001e0a6d77a96327d17515bb5791fb36` built for the CPU, and a random Llama. Those that compute the model are served through [`VerityVLLM`](../../../adapters/vllm/verity_vllm/integration.py), and the rest by the same code with vLLM's own kernels. `model.py` writes the other `tiny` files, in the same environment.
 
-To survey the models, run `survey.py OUT.json` the same way as `record.py`, after building `serving-model`. It takes about eight minutes on four cores and needs no recorder.
+To survey the models, run `survey.py OUT.json` the same way as `record.py`, after building `serving-model`. It takes about eight minutes on four cores.

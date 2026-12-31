@@ -78,7 +78,7 @@ def check(name):
     c = case.with_model(run, weights(name))
     family, defs = gates.scalars(), frontend.read((SERVING / f"recorded/{name}.bin").read_bytes())[1]
     family.tags = Tags()
-    flags, start = case.STEPS * run["requests"], time.time()
+    flags, start = case.room(run) * run["requests"], time.time()
     kind = ((len(c["inputs"]) - flags, 32), (flags, 1))
     low, made, out = lower.lower(family, defs, kind)
     size, took, start = len(frontend.write(low, made)), time.time() - start, time.time()

@@ -8,6 +8,7 @@ dependencies = [
     "verity-config",
     "numpy>=1.26",
     "verity-torch",
+    "verity-program",
     "input-datasets",
     "op-circuits",
 ]
@@ -37,6 +38,7 @@ input-datasets = { workspace = true }
 research = { workspace = true }
 verity = { workspace = true }
 verity-config = { workspace = true }
+verity-program = { workspace = true }
 # vLLM's mypy settings
 [tool.mypy]
 plugins = ["pydantic.mypy"]

@@ -1,21 +1,26 @@
 """vLLM with its program.
 
-    model = VerityVLLM(settings, accounting=[ForcedReads(), ForcedMatmul()])
-    model.program                          # fixed before anything is served, from the settings alone
-    run = model.serve(requests, challenge) # challenge(step) is asked once the step's schedule is fixed
+    model = VerityVLLM(dict(model=path, max_model_len=64), Room(requests=8), accounting=[ForcedReads(), ForcedMatmul()])
+    model.program                          # fixed before anything is served
+    run = model.serve([Request(prompt, SamplingParams(temperature=0, max_tokens=8))], challenge)
     run.outputs, run.responses, run.advice
     run.replay(part)                       # one part's program, inputs and outputs, computed again
+
+The first argument is vLLM's own engine arguments. `Room` is the most the program holds. `challenge(step)` is asked once the
+step's schedule is fixed, and only with accounting. What the program does not express is refused by name.
 
 A part is a named call in the program: [("step", 2), ("row", 0), ("token", 1), ("forced matmul", 5)] is the sixth forced
 multiply of the second token in the first row of step 2, and [("step", 2), ("forced read", 7)] is that step's eighth block.
 It is computed again from the closest copy of the cache that vLLM kept, not from the start.
 
-Settings are those of a scenario in `record.py`, with `requests`, the most the program has room for.
+vLLM runs here with the kernels `mirror/fixed_order.py` states, on the CPU. A GPU's kernels are not described yet.
 """
 import contextlib, dataclasses
 import numpy as np
 import torch
-import accounting as protocols, case, fixed_order, from_torch, model as traced, record
+from .errors import Refused
+from .mirror import accounting as protocols, case, fixed_order, from_torch, model as traced
+from .mirror.serve import Request, Room, engine, serve, settings
 
 
 def bits(t):
@@ -31,24 +36,25 @@ class Part:
 
 
 class VerityVLLM:
-    def __init__(self, settings, accounting=(), copies=2):
+    def __init__(self, engine_arguments, room, accounting=(), copies=2):
         """`copies`: vLLM keeps a copy of the cache every so many steps, to replay from."""
-        self.settings, self.accounting, self.copies = settings, list(accounting), copies
-        self.llm = record.engine(settings)
+        self.room, self.accounting, self.copies = room, list(accounting), copies
+        fixed_order.install()
+        self.llm = engine(engine_arguments)
         self.model, = self.llm.apply_model(lambda m: m)
-        self.config = case.config(record.settings(settings, settings["requests"]))
+        self.settings = settings(self.llm, len(traced.attentions(self.model)), room)
+        self.config = case.config(self.settings)
+        if self.accounting and (self.config.prefix or self.config.spec or self.config.logprobs):
+            raise Refused("setting-mismatch", "accounting with prefix caching, drafts or log probabilities is not expressed")
         sites = protocols.sites(self.model)
         for p in self.accounting:
             p.attach(sites)
-        self.mirror = self.trace()
+        with torch.random.fork_rng(devices=[]):  # vLLM samples from the same generator
+            traces = traced.export(self.model, self.config.positions)
+        self.mirror = (protocols.Accounted(self.config.positions, *traces, accounting=self.accounting) if self.accounting
+                       else from_torch.Model(self.config.positions, *traces))
         self.stored = self.mirror.numbers.astype("<u4")
         self.program = from_torch.serving(self.config, self.mirror)
-
-    def trace(self):
-        traces, c = traced.export(self.model, self.config.positions), self.config
-        if not self.accounting:
-            return from_torch.Model(c.positions, *traces)
-        return protocols.Accounted(c.positions, *traces, accounting=self.accounting)
 
     def begin(self, challenge):
         """Give each protocol its words, and collect what it answers before the layers run."""
@@ -63,8 +69,8 @@ class VerityVLLM:
             p.end()
 
     def serve(self, requests, challenge=None):
-        """Requests are (prompt, most tokens to make, the step it arrives before)."""
-        told, kept, forward = [], {}, self.model.forward
+        told, kept, passes = [], {}, fixed_order.watch(self.model)
+        forward = self.model.forward
 
         def step(*args, **kwargs):
             """vLLM's one pass in a step. Its schedule is fixed by now."""
@@ -73,21 +79,21 @@ class VerityVLLM:
             answers = self.begin(asked)
             fixed_order.ANSWERS.clear()
             fixed_order.KEPT = {} if t % self.copies == 0 else None
-            out = forward(*args, **kwargs)
+            try:
+                out = forward(*args, **kwargs)
+                if fixed_order.KEPT is not None:
+                    kept[t] = fixed_order.KEPT
+            finally:
+                fixed_order.KEPT = None
+                self.end()
             said = torch.cat(fixed_order.ANSWERS, 1) if fixed_order.ANSWERS else torch.zeros(len(out), 0)
-            if fixed_order.KEPT is not None:
-                kept[t] = fixed_order.KEPT
-            fixed_order.KEPT = None
-            self.end()
             told.append({"challenge": asked, "answers": answers, "said": bits(said)})
             return out
         self.model.forward = step
         try:
-            sc = {**self.settings, "reqs": [(len(p), n, at) for p, n, at in requests], "repeat": {k: p for k, (p, _, _) in enumerate(requests)}}
-            run = record.serve(self.llm, sc)
-        finally:
-            vars(self.model).pop("forward", None), vars(self.model).pop("compute_logits", None)
-        run["requests"] = self.settings["requests"]
+            run = serve(self.llm, self.settings, self.room, requests, passes)
+        finally:  # the model as vLLM made it, for replay
+            del self.model.forward, self.model.compute_logits
         if self.accounting:
             m = self.mirror
             run["accounting"] = {"blank": [m.challenge, m.said * self.config.budget], "answers": m.answers, "steps": told}

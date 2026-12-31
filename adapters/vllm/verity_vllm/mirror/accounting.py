@@ -1,7 +1,7 @@
 """A forced read and a forced multiply, inside vLLM and inside its program.
 
 A protocol says what changes in every linear layer of the model's body, twice: as the program the constructions wrote
-(`supplied.py`), and as the code vLLM runs. `integration.py` puts both in together. Each step has its
+(`supplied.py`), and as the code vLLM runs. `verity_vllm.integration` puts both in together. Each step has its
 own challenge, given to `begin` once the step's schedule is fixed.
 
     attach(sites)        change vLLM's layers, given as (name, module)
@@ -15,8 +15,8 @@ of a step, and the read's digest is a linear one.
 import math
 import numpy as np
 import torch
-import from_torch, supplied
-from from_torch import Tensor
+from . import from_torch, supplied
+from .from_torch import Tensor
 from verity_program import frontend, places
 from verity_program.frontend import Array, Wire, array, gate, named, pack, scan_with, size
 from verity_program.places import Places
@@ -146,7 +146,7 @@ class ForcedMatmul:
     numbers = np.empty(0, np.uint32)
 
     def attach(self, sites):
-        import fixed_order
+        from . import fixed_order
         self.sites, self.seen = sites, None
 
         def kernel(name, m):

@@ -12,13 +12,13 @@ written separately in Python, and vLLM runs with it.
 import dataclasses, math
 import numpy as np
 import torch
-import loops, scheduler
+from . import loops, scheduler
 from verity_program import places
 from verity_program.frontend import (Array, Wire, array, build, concat, cond, fill, gate, here, join, named, pack, rotate, scan, scan_with, shape,
                       size, unpack, when, write)
 from verity_program.gates import number, scalars
 from verity_program.places import Places
-from scheduler import advance, learn_count, times
+from .scheduler import advance, learn_count, times
 
 TAGS = ["add", "sub", "mul", "div", "neg", "pow", "abs", "clamp", "where", "compare", "rsqrt", "exp", "log", "tanh", "sigmoid", "relu",
         "gelu", "mean", "sum", "max", "matmul", "softmax", "layer_norm", "topk", "gather", "scatter"]

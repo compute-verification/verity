@@ -9,7 +9,7 @@ from pathlib import Path
 import record  # sets vLLM's environment
 import torch
 from torch._subclasses.fake_tensor import FakeTensorMode
-import fixed_order, from_torch, model, scheduler
+from verity_vllm.mirror import fixed_order, from_torch, model, scheduler
 
 
 def build(path, positions):

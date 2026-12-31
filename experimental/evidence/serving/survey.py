@@ -14,7 +14,8 @@ import contextlib, json, pathlib, multiprocessing as mp, multiprocessing.connect
 import record  # sets vLLM's environment
 import numpy as np
 import torch
-import case, fixed_order, from_torch, loops, model
+import case
+from verity_vllm.mirror import fixed_order, from_torch, loops, model
 
 # Small values for the names configurations use. Only the names a configuration already has are set.
 SMALL = {
@@ -150,7 +151,7 @@ def recorded(passes, tokens, layers):
     arrive = {"kind": "arrive", "request": "r", "before_step": 0, "prompt_len": len(PROMPT), "sampling": {"max_tokens": NEW}}
     return {"trace": [arrive, *steps], "requests": 2, "positions": POSITIONS, "layers": layers, "vocab": SMALL["vocab_size"],
             "budget": POSITIONS, "max_running": 2, "blocks": 8, "block_size": record.BLOCK, "threshold": 0, "prompts": [PROMPT],
-            "outputs": [tokens], "eos": SMALL["vocab_size"], "made": passes}
+            "outputs": [tokens], "stops": [SMALL["vocab_size"]], "made": passes}
 
 
 def compute(arch, run, ours):

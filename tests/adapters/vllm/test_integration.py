@@ -1,0 +1,61 @@
+"""`VerityVLLM` on a tiny random Llama. Needs vLLM built for the CPU."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+pytest.importorskip("vllm")
+
+from transformers import LlamaConfig, LlamaForCausalLM
+from verity_vllm import Request, Room, VerityVLLM
+from verity_vllm.errors import Refused
+from vllm import SamplingParams
+
+
+@pytest.fixture(scope="module")
+def arguments(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
+    folder = str(tmp_path_factory.mktemp("model"))
+    LlamaForCausalLM(
+        LlamaConfig(hidden_size=16, intermediate_size=32, num_hidden_layers=2, num_attention_heads=2, vocab_size=64, max_position_embeddings=16)
+    ).save_pretrained(folder)
+    return dict(model=folder, skip_tokenizer_init=True, dtype="float32", max_model_len=16, block_size=32, max_num_batched_tokens=16,
+                max_num_seqs=2, num_gpu_blocks_override=9, enable_prefix_caching=False, gpu_memory_utilization=0.1)
+
+
+@pytest.fixture(scope="module")
+def model(arguments: dict[str, Any]) -> VerityVLLM:
+    return VerityVLLM(arguments, Room(requests=2))
+
+
+def ask(**changes: Any) -> Request:
+    return Request([5, 6, 7], SamplingParams(**{"temperature": 0, "max_tokens": 3, "detokenize": False, **changes}))
+
+
+def test_serves_and_keeps_its_program(model: VerityVLLM) -> None:
+    program = model.program
+    one, two = model.serve([ask()]), model.serve([ask(), ask(max_tokens=5)])
+    assert model.program is program
+    assert len(one.outputs[0]) == 3 and [len(o) for o in two.outputs] == [3, 5]
+    assert two.outputs[0] == one.outputs[0] == two.outputs[1][:3]
+    assert len(one.advice) == 3 * 6  # each token is one of 64
+
+
+@pytest.mark.parametrize("changes", [
+    {"temperature": 1.0}, {"logprobs": 2}, {"logit_bias": {3: 1.0}}, {"presence_penalty": 1.0},  # no room was made
+    {"allowed_token_ids": [4]}, {"bad_words": ["x"]}, {"stop": ["a"], "detokenize": True}, {"stop_token_ids": [8, 9]},  # not expressed
+])
+def test_refuses_what_the_program_does_not_express(model: VerityVLLM, changes: dict[str, Any]) -> None:
+    with pytest.raises(Refused):
+        model.serve([ask(**changes)])
+
+
+def test_refuses_more_requests_than_it_has_room_for(model: VerityVLLM) -> None:
+    with pytest.raises(Refused):
+        model.serve([ask()] * 3)
+
+
+def test_refuses_an_engine_setting(arguments: dict[str, Any]) -> None:
+    with pytest.raises(Refused):
+        VerityVLLM({**arguments, "async_scheduling": True}, Room(requests=2))

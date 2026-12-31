@@ -4,7 +4,7 @@ from case import recorded
 
 print("positions | wires in one step's call | most earlier wires read by a step")
 for positions in (16, 32, 64, 128):
-    run = {**recorded("fake"), "positions": positions}
+    run = {**recorded("stops"), "positions": positions}
     out = check.serving(f"state-{positions}", case.prepare(run), case.program(run))
     steps = [c for c in out["calls"] if c["name"] == "step"]
     reads = []
