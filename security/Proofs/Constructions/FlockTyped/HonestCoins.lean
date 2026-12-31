@@ -11,19 +11,6 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
 
-/-! ## The widths of the moves' draws -/
-
-theorem length_drawWidths : ∀ ts : List Move, (drawWidths ts).length = drawCount ts
-  | [] => rfl
-  | .send :: ts => by rw [drawCount_send]; exact length_drawWidths ts
-  | .draw _ :: ts => by rw [drawCount_draw, ← length_drawWidths ts]; rfl
-
-/-- **The draw after the moves a** has the width of the move after them. -/
-theorem widths_at {ds : List Message} {ts : List Move} (w : ds.map List.length = drawWidths ts) (a b : List Move)
-    (bits : Nat) (e : ts = a ++ .draw bits :: b) : (ds[drawCount a]?).map List.length = some bits := by
-  rw [← List.getElem?_map, w, e, drawWidths_append, ← length_drawWidths a]
-  simp [drawWidths]
-
 /-- **Coins completed from a prefix of their draws**, z's after it: where the draws of any two such coins mix, have the
 same widths and read back, coins that fit, drawn as c up to draw j and as z after it. -/
 theorem complete_mixed {C : Type} {reader : Draws C} {draws : C → List Message} {fit : C → Prop} {ws : List Nat}

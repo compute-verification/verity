@@ -166,6 +166,7 @@ public import Proofs.Constructions.FlockTyped.FieldDelivery
 public import Proofs.Constructions.FlockTyped.FrontProjection
 public import Proofs.Constructions.FlockTyped.SwitchDelivery
 public import Proofs.Constructions.FlockTyped.FrontDelivery
+public import Proofs.Constructions.FlockTyped.PhaseDelivery
 public import Proofs.Constructions.FlockTyped.OpeningPhaseLaw
 public import Proofs.Constructions.FlockTyped.MaskedDrawsBack
 public import Proofs.Constructions.FlockTyped.MaskedConversationLaw
@@ -310,6 +311,8 @@ named counts not all proved. A line is a group of files, what it proves, and its
   `Records.grouped_run` discharges framing. `Records.replay` also covers a
   failed parse or missing reply. `Network.knowledgeSound` transfers the extractor
   when every run, including reruns, satisfies `Records`.
+* `PhaseDelivery` (`Network.Records.phase`) recovers a well-shaped response from
+  a stream of bits using the phase's own readers, including length-prefixed lists.
 * `FieldDelivery` (`Network.front_framed`) connects the three field phases to their delivery lists.
   `FrontDelivery` (`Network.frontPlan_framed`) derives these lists from the three circuit programs,
   using `ZeroDelivery`, `LincheckProgram` and `SwitchDelivery`.

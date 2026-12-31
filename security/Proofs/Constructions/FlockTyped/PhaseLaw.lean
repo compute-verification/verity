@@ -26,6 +26,17 @@ theorem drawWidths_append : ∀ a b : List Move, drawWidths (a ++ b) = drawWidth
   | .send :: a, b => drawWidths_append a b
   | .draw x :: a, b => congrArg (x :: ·) (drawWidths_append a b)
 
+theorem length_drawWidths : ∀ ts : List Move, (drawWidths ts).length = drawCount ts
+  | [] => rfl
+  | .send :: ts => by rw [drawCount_send]; exact length_drawWidths ts
+  | .draw _ :: ts => by rw [drawCount_draw, ← length_drawWidths ts]; rfl
+
+/-- **The draw after the moves a** has the width of the move after them. -/
+theorem widths_at {ds : List Message} {ts : List Move} (w : ds.map List.length = drawWidths ts) (a b : List Move)
+    (bits : Nat) (e : ts = a ++ .draw bits :: b) : (ds[drawCount a]?).map List.length = some bits := by
+  rw [← List.getElem?_map, w, e, drawWidths_append, ← length_drawWidths a]
+  simp [drawWidths]
+
 /-! ## Readers, one after another -/
 
 section reads

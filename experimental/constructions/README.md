@@ -475,6 +475,24 @@ challenge fall short of the required width, replay returns `none`. This test
 distinguishes missing bits from a temporary delivery pause. Both results
 assume the indicated order of deliveries and correctly sized challenges.
 
+For variable lengths, [`Records.phase`](../../security/Proofs/Constructions/FlockTyped/PhaseDelivery.lean)
+derives the boundaries from the phase itself. Each send already has a
+reader. Its round-trip law says that parsing a value leaves any subsequent
+bits untouched. Apply these readers in order, retaining the bits each
+consumed. This works for lists whose lengths are encoded in the message
+and for adjacent sends with no intervening challenge. The phase determines
+the reader before the prover or challenges are chosen.
+
+This theorem assumes an execution delivering the bits of a well-shaped
+response in turn order with fitting challenges. The response may be false.
+The format hypotheses are `sessionPhase_backs` and `maskedSessionPhase_backs`
+with round-tripping field and digest codecs. For a malformed or truncated
+reply, `Records.unreadable` applies when earlier messages parsed with their
+correct boundaries and the next reader fails on all the remaining bits the
+prover can supply without another challenge. A successful parse of a shorter
+value instead gives a different boundary. The theorems do not establish that
+a particular endpoint implements the schedule.
+
 [`front_framed`](../../security/Proofs/Constructions/FlockTyped/FieldDelivery.lean)
 proves that the [field deliveries](FlockTyped/FieldMessages.lean) of zerocheck,
 lincheck and ring switch give exactly the messages and challenges of
@@ -505,8 +523,9 @@ The proof uses three delivery laws in protocol order.
 Each program projects for every public size. The composition uses the typed
 prover’s intermediate values to initialize each program. It does not yet
 identify the execution of a single connected session with that composition.
-The opening phase needs framing across fields and digests. Applying the
-extractor requires a proof for arbitrary prover endpoints across reruns.
+The opening still needs a proof that the concrete field and digest
+deliveries produce the bit stream above. Applying the extractor requires
+a proof for arbitrary prover endpoints across reruns.
 
 ### Flock end to end
 
