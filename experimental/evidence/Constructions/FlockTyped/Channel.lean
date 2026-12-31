@@ -31,7 +31,18 @@ private def checkPhase {R C : Type} (name : String) (phase : Phase R C) (c : C) 
     unless (phase.exchange malformed c).isNone do throw (IO.userError s!"{name} missed empty reply {k}")
   IO.println s!"{name} {wire.1.length} deliveries, {ms.length} stops and {ms.length} malformed replies"
 
+private def checkLengths : IO Unit := do
+  let n := 100000
+  let ones := List.replicate n true
+  let bits := Format.list Format.bit
+  unless (bits.read ones).isNone do throw (IO.userError "unterminated length")
+  unless (bits.read (ones ++ [false] ++ ones.tail)).isNone do throw (IO.userError "short payload")
+  let some (xs, rest) := bits.read (ones ++ [false] ++ ones ++ [false, true])
+    | throw (IO.userError "long payload")
+  unless xs == ones && rest == [false, true] do throw (IO.userError "length or remainder")
+
 def main : IO Unit := do
+  checkLengths
   let t := Phase.append (.draw 1 Format.bit) (.send Format.bit)
   let echo := t.peer fun _ xs => xs.getLast?
   for b in [true,false] do

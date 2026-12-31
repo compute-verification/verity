@@ -78,6 +78,31 @@ def readCount (f : Format X) : Nat → Message → Option (List X × Message)
   | 0, m => some ([], m)
   | n + 1, m => (f.read m).bind fun (x, m) => (readCount f n m).map fun (xs, m) => (x :: xs, m)
 
+/-- Accumulate in reverse order so the peer's count never sets the stack depth. -/
+def readCountAcc (f : Format X) : Nat → Message → List X → Option (List X × Message)
+  | 0, m, xs => some (xs.reverse, m)
+  | n + 1, m, xs =>
+    match f.read m with
+    | none => none
+    | some (x, rest) => readCountAcc f n rest (x :: xs)
+
+theorem readCountAcc_eq (f : Format X) (n : Nat) (m : Message) (xs : List X) :
+    readCountAcc f n m xs = (readCount f n m).map fun (ys, rest) => (xs.reverse ++ ys, rest) := by
+  induction n generalizing m xs with
+  | zero => simp [readCountAcc, readCount]
+  | succ n ih =>
+    cases h : f.read m with
+    | none => simp [readCountAcc, readCount, h]
+    | some p =>
+      obtain ⟨x, rest⟩ := p
+      simp [readCountAcc, readCount, h, ih, Option.map_map, Function.comp_def]
+
+def readCountTR (f : Format X) (n : Nat) (m : Message) := readCountAcc f n m []
+
+@[csimp] theorem readCount_eq : @readCount = @readCountTR := by
+  funext X f n m
+  simp [readCountTR, readCountAcc_eq]
+
 /-- A list of a length both sides know. -/
 def count (f : Format X) (n : Nat) : Format (List X) := ⟨fun xs => (xs.map f.write).flatten, readCount f n⟩
 
@@ -86,6 +111,28 @@ def readLength : Message → Option (Nat × Message)
   | [] => none
   | false :: m => some (0, m)
   | true :: m => (readLength m).map fun (n, m) => (n + 1, m)
+
+/-- A missing terminator is a parse failure even after a long run of ones. -/
+def readLengthAcc : Message → Nat → Option (Nat × Message)
+  | [], _ => none
+  | false :: m, n => some (n, m)
+  | true :: m, n => readLengthAcc m (n + 1)
+
+theorem readLengthAcc_eq (m : Message) (n : Nat) :
+    readLengthAcc m n = (readLength m).map fun (k, rest) => (n + k, rest) := by
+  induction m generalizing n with
+  | nil => rfl
+  | cons b m ih =>
+    cases b
+    · simp [readLengthAcc, readLength]
+    · rw [readLengthAcc, ih, readLength]
+      cases readLength m <;> simp [Nat.add_assoc, Nat.add_comm 1]
+
+def readLengthTR (m : Message) := readLengthAcc m 0
+
+@[csimp] theorem readLength_eq : readLength = readLengthTR := by
+  funext m
+  simp [readLengthTR, readLengthAcc_eq]
 
 /-- A list of any length: its length, then its values. -/
 def list (f : Format X) : Format (List X) where
