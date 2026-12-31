@@ -28,7 +28,8 @@ determines the noise for the whole multiplication. Changing a draw never regener
 
 `Modular.masked` takes the two masks and the two operands as named bundles.
 Given correct addition, subtraction and dot products, `Modular.masked_eq` proves
-that the outputs are AB and (A + L)(B + R) modulo 2^16. The graph computes the
+that the outputs are AB and (A + L)(B + R) modulo 2^16. `Modular.product` implements
+each dot product by scanning pairs of 16-bit words. The circuit computes the
 masked product once for both outputs. The verifier needs only its selected words.
 The program and opening check use the same scalar identity, `Modular.unmask`.
 

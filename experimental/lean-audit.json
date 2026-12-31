@@ -24,11 +24,15 @@
   "constructions.examples.Accounting",
   "constructions.examples.ReadAndMultiply",
   "constructions.examples.ReadCircuit",
-  "constructions.examples.Recursion"
+  "constructions.examples.Recursion",
+  "Serving"
  ],
  "exempt": {
   "constructions.Flock": "Imports the deployed verifier. The security/Proofs audit builds constructions.Flock and its sized prover. The native prover checks run in evidence/flock/verifier.sh.",
-  "evidence": "The security/Proofs package builds and audits the evidence library with the deployed verifiers. The command-line fixtures run separately, including Exchange via check.sh --legacy."
+  "evidence": "The security/Proofs package builds and audits the evidence library with the deployed verifiers. The command-line fixtures run separately, including Exchange via check.sh --legacy.",
+  "Serving.Run": "Standalone serving entry point. The executables declare independent main functions. evidence/serving/run.sh builds them separately and the audit roots include their libraries.",
+  "Serving.OpsRun": "Standalone serving-ops entry point. The executables declare independent main functions. evidence/serving/run.sh builds them separately and the audit roots include their libraries.",
+  "Serving.Scale": "Standalone serving-scale entry point. The executables declare independent main functions. evidence/serving/run.sh builds them separately and the audit roots include their libraries."
  },
  "compile_time": {
   "constructions.Flock.Inlined": {
@@ -61,7 +65,7 @@
   },
   "constructions.examples.Accounting": {
    "why": "#eval prints the matrix products and the two encoded read responses. #guard checks the example runs and transcripts.",
-   "digest": "ac17d6c099ddcb8b57e7040dc1fef2a190284a28bbbae5e09cba9a5bf7fb72d1"
+   "digest": "5714297534f0d33e5ab22ea932e1e7de1630825f5082ab58124aa4ecd1f14976"
   },
   "evidence.Constructions.Flows.Flow": {
    "why": "Proof tactics only. same_step, same_wires and evaluate simplify graph execution. Lean checks the proof terms.",
@@ -96,7 +100,7 @@
    "digest": "8791cc3275251999df34b742b9ee984d4c2f78a10d745795d35497baf7eec1b3"
   },
   "verity.circuits.Structured": {
-   "why": "The scoped program macro uses the named bundle parser with Wiring selection, pairing, let and return. Lean checks the resulting circuit terms.",
+   "why": "The scoped program macro uses the shared parser to emit Wiring projections, append, let and ret. Lean checks the resulting circuit terms.",
    "digest": "eb93182d73f8a9e33fc643ca54394cfbedfe20b9aef36b8bd58312c51fd45f0f"
   }
  },

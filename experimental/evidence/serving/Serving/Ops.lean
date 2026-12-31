@@ -1,6 +1,6 @@
 module
 
-public import evidence.serving.Close
+public import Serving.Close
 
 /-! Individual operations over Core's NAND basis, each with a uniform program.
     `lookup` reads one row of a table. `upto` runs a body a known number of times.

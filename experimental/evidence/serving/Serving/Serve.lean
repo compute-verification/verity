@@ -1,6 +1,6 @@
 module
 
-public import evidence.serving.Close
+public import Serving.Close
 
 /-! vLLM's scheduling loop as one program, fixed before any request arrives.
 

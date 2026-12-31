@@ -3,5 +3,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 lake build --wfail serving serving-ops serving-scale
-LEAN_PATH=$PWD/.lake/build/lib/lean ./audit.sh evidence.serving.{Close,Decode,Serve,Fast,Stops,Ops}
+LEAN_PATH=$PWD/.lake/build/lib/lean ./audit.sh Serving.{Close,Decode,Serve,Fast,Stops,Ops}
 python3 evidence/serving/check.py
