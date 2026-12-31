@@ -67,28 +67,33 @@ theorem inputs_id (x : I.Pos → V) : feed (Wiring.id I) x = x := by
   funext i
   simp
 
-theorem run_call {p : Program Op X Y} {w : Wiring I X} {q : Program Op (.sum I Y) O}
+theorem run_annotate (k : Nat) (p : Program Op I O) :
+    (annotate k p).run @eval test = p.run @eval test := by
+  unfold run
+  rw [graph_annotate]
+  rfl
+
+/-- Prove one call from its value law. Annotations leave values unchanged.
+    Delivery and projection proofs must still account for placement. -/
+theorem run_call {p body : Program Op X Y} {w : Wiring I X} {q : Program Op (.sum I Y) O}
     {state : I.Pos → V} {x : X.Pos → V} {y : Y.Pos → V} {out : O.Pos → V}
-    (call : p.run @eval test x = y)
+    (call : body.run @eval test x = y)
     (next : q.run @eval test (Sum.elim state y) = out)
     (wires : feed w state = x := by
       simp only [Verity.Circuit.Program.inputs_pair, Verity.Circuit.Program.inputs_left,
         Verity.Circuit.Program.inputs_right, Verity.Circuit.Program.inputs_id, Sum.elim_inl, Sum.elim_inr]
+      all_goals rfl)
+    (same : p.run @eval test = body.run @eval test := by
+      try simp only [Verity.Circuit.Program.run_annotate]
       all_goals rfl) :
     (Program.let p w q).run @eval test state = out := by
-  rw [run_let, wires, call]
+  rw [run_let, wires, same, call]
   exact next
 
 theorem run_seq (p : Program Op I X) (q : Program Op X O) (x : I.Pos → V) :
     (p ≫ q).run @eval test x = q.run @eval test (p.run @eval test x) := by
   unfold run
   rw [graph_seq]
-  rfl
-
-theorem run_annotate (k : Nat) (p : Program Op I O) :
-    (annotate k p).run @eval test = p.run @eval test := by
-  unfold run
-  rw [graph_annotate]
   rfl
 
 theorem run_scan (n : Nat) (p : Program Op (.sum S X) (.sum S Y)) (x : (batch n S X).Pos → V) :
@@ -138,6 +143,64 @@ theorem run_scan_foldr (p : Program Op (S.sum X) (S.sum Y)) (f : Nat → X.Pos �
 /-- Present two named scalar wires to a gate in left-to-right order. -/
 def binary (g : Op 2) : Program Op (sum (axis 1) (axis 1)) (axis 1) :=
   .ret (.ofFn fun i : Fin 2 => if i == 0 then .inl 0 else .inr 0) ≫ .prim g
+
+section
+open Verity.Dataflow (iterateM)
+variable {R : Shape}
+
+/-- The body reads a parameter, state and one item. It can only return state and output. -/
+def scanWith (p : Program Op (R.sum (S.sum X)) (S.sum Y)) (n : Nat) :
+    Program Op (R.sum (batch n S X)) (batch n S Y) :=
+  program (shared, state, xs) do
+    let ((unused, last), ys) ← scan n step ((shared, state), xs)
+    return (last, ys)
+where
+  step : Program Op ((R.sum S).sum X) ((R.sum S).sum Y) :=
+    program ((shared, state), x) do
+      let (next, y) ← p (shared, state, x)
+      return ((shared, next), y)
+
+private theorem scanWith.step_eq (p : Program Op (R.sum (S.sum X)) (S.sum Y))
+    (r : R.Pos → V) (s : S.Pos → V) (x : X.Pos → V) :
+    (scanWith.step p).run @eval test (Sum.elim (Sum.elim r s) x) =
+      let y := p.run @eval test (Sum.elim r (Sum.elim s x))
+      Sum.elim (Sum.elim r (fun a => y (.inl a))) (fun b => y (.inr b)) := by
+  simp only [scanWith.step, run_let, run_ret, inputs_pair, inputs_left, inputs_right, inputs_id,
+    Sum.elim_inl, Sum.elim_inr]
+
+/-- For every iteration count, execution agrees with closing over the original r. -/
+theorem run_scanWith (p : Program Op (R.sum (S.sum X)) (S.sum Y))
+    (n : Nat) (r : R.Pos → V) (x : (batch n S X).Pos → V) :
+    (p.scanWith n).run @eval test (Sum.elim r x) =
+      iterateM (m := Id) (n := n) (S := S.Pos) (X := X.Pos) (Y := Y.Pos)
+        (fun _ t => p.run @eval test (Sum.elim r t)) x := by
+  unfold scanWith
+  erw [run_let, run_ret, run_scan]
+  unfold batch
+  simp -index only [inputs_pair, inputs_left, inputs_right, inputs_id, Sum.elim_inr]
+  induction n with
+  | zero =>
+    funext j
+    cases j with
+    | inl => rfl
+    | inr i => exact Fin.elim0 i.1
+  | succ n ih =>
+    simp only [iterateM, pure, bind]
+    erw [scanWith.step_eq]
+    let y := p.run @eval test (Sum.elim r (Sum.elim (fun a => x (.inl a)) (fun b => x (.inr (0,b)))))
+    let t : (batch n S X).Pos → V :=
+      Sum.elim (fun a => y (.inl a)) fun (i,b) => x (.inr (i.succ,b))
+    have h := ih t
+    funext j
+    cases j with
+    | inl a => exact congrFun h (.inl a)
+    | inr z =>
+      rcases z with ⟨i,b⟩
+      cases i using Fin.cases with
+      | zero => rfl
+      | succ i => exact congrFun h (.inr (i,b))
+
+end
 
 /-- Reuse one bundle across the whole array. Feeding the shared wires back
     unchanged avoids listing a copy of them for each occurrence. -/

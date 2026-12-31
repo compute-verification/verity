@@ -1,7 +1,7 @@
 module
 
 import all verity.circuits.Structured
-import verity.circuits.Notation
+meta import verity.circuits.Combinators
 public import verity.circuits.Serialization
 public import security.Proofs.Structured
 meta import verity.circuits.Serialization
@@ -93,6 +93,36 @@ def increment : Program Op One One := .annotate 7 (.prim .next)
   let some c := p.execute eval [.inl 0,.inr 0] (fun _ => .inr 12) | return false
   return c.circuit.calls.map (·.tag) == [7] && c.circuit.size == 2 &&
     List.ofFn (Fin.val ∘ c.circuit.output) == [1,1]
+
+-- A value law for an unannotated call works unchanged under nested placement tags.
+example {x y : One.Pos → Bool ⊕ Nat} (p : Program Op One One)
+    (h : p.run eval (fun _ => false) x = y) :
+    (shared (.annotate 3 (.annotate 7 p))).run eval (fun _ => false) x = Sum.elim y y := by
+  unfold shared
+  refine Program.run_call h ?_
+  rw [Program.run_ret]
+  simp only [Program.inputs_pair, Program.inputs_right, Program.inputs_id, Sum.elim_inr]
+
+-- Report the original parameter, the current item and the previous state.
+def report : Program Op (sum One Pair) (sum One (sum Pair One)) :=
+  program (param, state, x) do
+    let next ← increment state
+    return (next, (param, x), state)
+
+#guard Id.run do
+  let some p := readBack (report.scanWith 2) | return false
+  let ports := List.ofFn (batch 2 One (sum Pair One)).order.name
+  let some ⟨d,_⟩ := p.unroll ports [] | return false
+  let some c := p.execute eval ports
+    (Sum.elim (fun _ => .inr 10) (Sum.elim (fun _ => .inr 20) (fun (i,_) => .inr (30+i.val)))) | return false
+  return List.ofFn (Fin.val ∘ d.output) == [5,0,2,1,0,3,4] &&
+    List.ofFn (c.trace ∘ c.circuit.output) == [22,10,30,20,10,31,21].map Sum.inr &&
+    d.calls == c.circuit.calls && d.calls.map (·.tag) == [7,7]
+
+#guard Id.run do
+  let some p := readBack (report.scanWith 0) | return false
+  let some ⟨d,_⟩ := p.unroll [.inl 0] [] | return false
+  return d.calls.isEmpty && List.ofFn (Fin.val ∘ d.output) == [1]
 
 -- The step transposes two wires. There is no carry.
 def swap : Program Op (.sum Zero Pair) (.sum Zero Pair) :=
