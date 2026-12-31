@@ -197,6 +197,20 @@ def penalized(kind):
                   f"{[tuple(p) for p in run['penalties']]}, greedy and drawn, bit for bit: {r['gates']} gates")
 
 
+def logprobs(kind):
+    """Log probabilities: each sample gives its token's, its rank and the three likeliest tokens with theirs."""
+    run = recorded("logprobs")
+    c = case.with_model(run, weights("logprobs"))
+    rings = run["positions"] * run["requests"]
+    if kind == "value":
+        c["outputs"][rings + (-len(run["outputs"][0])) % run["positions"] * 8] ^= 1  # the first token's, by its last bit
+    (good,), (r,) = compute(f"logprobs-{kind}", "logprobs", [c])
+    if kind != "real":
+        return not good, "a changed log probability is caught"
+    return good, (f"log probabilities: {sum(map(len, run['outputs']))} tokens, greedy and drawn, each with its own, its rank and "
+                  f"the {run['top']} likeliest, bit for bit: {r['gates']} gates")
+
+
 def processed(kind):
     """vLLM's least number of tokens and logit bias: the first request's stop token is kept out until it has made six,
     and the second has two tokens biased."""
@@ -266,7 +280,7 @@ if __name__ == "__main__":
     a = case.prepare(recorded("chunked"))["advice"]
     k = a.rfind("0", 0, len(a) // 2)
     jobs = [(tiny, k) for k in ("real", "output", "hidden number", "score", "advice", "weight")] + [
-        (sampled, k) for k in ("real", "temperature", "noise")] + [(prefix, k) for k in ("real", "prompt", "coverage")] + [(cut, k) for k in ("real", "top-k", "top-p")] + [(penalized, k) for k in ("real", "repetition", "presence")] + [(spec, k) for k in ("real", "draft", "prompt")] + [(processed, k) for k in ("real", "least", "bias")] + [(positive, n) for n in reversed(RUNS)] + [
+        (sampled, k) for k in ("real", "temperature", "noise")] + [(prefix, k) for k in ("real", "prompt", "coverage")] + [(cut, k) for k in ("real", "top-k", "top-p")] + [(penalized, k) for k in ("real", "repetition", "presence")] + [(spec, k) for k in ("real", "draft", "prompt")] + [(processed, k) for k in ("real", "least", "bias")] + [(logprobs, k) for k in ("real", "value")] + [(positive, n) for n in reversed(RUNS)] + [
         (reject, "token budget 7", dict(budget=7)), (reject, "chunk limit 4", dict(threshold=4)),
         (reject, "advice cut", None, a[:-1]), (reject, "advice with one bit flipped", None, a[:k] + "1" + a[k+1:])]
     with ThreadPoolExecutor(4) as pool:

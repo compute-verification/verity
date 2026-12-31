@@ -14,7 +14,7 @@ import numpy as np
 import torch
 import loops, scheduler
 from verity_program import places
-from verity_program.frontend import (Array, Wire, array, build, cond, fill, gate, here, join, named, pack, rotate, scan, scan_with, shape,
+from verity_program.frontend import (Array, Wire, array, build, concat, cond, fill, gate, here, join, named, pack, rotate, scan, scan_with, shape,
                       size, unpack, when, write)
 from verity_program.gates import number, scalars
 from verity_program.places import Places
@@ -175,6 +175,34 @@ def item(xs, k, zero, one):
     """Item k of a row."""
     return scan(lambda s, x: ((gate("select", gate("eq", s[1], s[2]), x, s[0]), gate("add", s[1], s[3]), *s[2:]), ()),
                 (xs[0], zero, k, one), xs)[0][0]
+
+
+def log_probabilities(xs, token, n, zero, one):
+    """vLLM's log probabilities for a sample, from the raw scores: the sampled token's, its rank, which counts the
+    tokens at least as likely, and the n likeliest tokens with theirs, the first of equal ones first. The log softmax is
+    in `fixed_order.log_softmax`'s order."""
+    top = scan(lambda m, x: (gate("fmax", m, x), ()), xs[0], xs)[0]
+    shifted = scan(lambda m, x: (m, gate("fsub", x, m)), top, xs)[1]
+    lse = gate("flog", total(lambda s: gate("fexp", s), zero, shifted))
+    lp = scan(lambda l, s: (l, gate("fsub", s, l)), lse, shifted)[1]
+    no = gate("lt", zero, zero)
+    yes = gate("eq", no, no)
+    mine = item(lp, token, zero, one)
+    rank = scan(lambda s, x: ((gate("add", s[0], gate("eq", gate("flt", x, s[1]), s[2])), *s[1:]), ()), (zero, mine, no), lp)[0][0]
+    record, picked = [mine, rank], fill(array(len(xs)), no)
+    for _ in range(n):
+        def better(s, x):
+            best, at, here, picked, one, no = s
+            wins = gate("and", gate("eq", picked[0], no), gate("flt", best, x))
+            return (gate("select", wins, x, best), gate("select", wins, here, at), gate("add", here, one), rotate(picked, 1), one, no), ()
+        best, at, *_ = scan(better, (gate("const", param=NEG_INF), zero, zero, picked, one, no), lp)[0]
+        picked = scan(lambda s, p: ((gate("add", s[0], s[2]), *s[1:]), gate("select", gate("eq", s[0], s[1]), s[3], p)),
+                      (zero, at, one, yes), picked)[1]
+        record += [at, best]
+    out = fill(array(1), record[0])
+    for w in record[1:]:
+        out = concat(out, fill(array(1), w))
+    return out
 
 
 def process(scores, known, length, least, bias, stop, zero, one):
@@ -772,11 +800,12 @@ class Model:
     def scores(self, w, x):
         return self.translator(self.head, w, None, {self.head.given[0]: x}).get(self.head.made)[0]
 
-    def sample(self, w, x, zero, one, temperature=None, noise=None, top_k=None, top_p=None, penalties=None, processors=None):
+    def sample(self, w, x, zero, one, temperature=None, noise=None, top_k=None, top_p=None, penalties=None, processors=None, logprobs=0):
         """The first token with the largest score, or with `temperature` and a row of noise, vLLM's random sample:
         the first largest softmax(scores / temperature) / noise. Its bits are then learned, so later steps can depend
         on them."""
         scores = named("scores")(self.scores)(w, x)
+        raw = scores
         if processors:
             scores = process(scores, *processors, zero, one)
         if penalties:
@@ -791,7 +820,8 @@ class Model:
             kp = () if top_k is None else (top_k, top_p)
             token = cond(gate("flt", temperature, gate("const", param=EPS)), lambda token, *_: token, draw,
                          token, scores, temperature, noise, zero, one, *kp)
-        return learn_count(token, (len(scores) - 1).bit_length(), zero)
+        token = learn_count(token, (len(scores) - 1).bit_length(), zero)
+        return (token, log_probabilities(raw, token, logprobs, zero, one)) if logprobs else token
 
 
 def bits(t):

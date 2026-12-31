@@ -47,6 +47,9 @@ SCENARIOS = {
     # the second has two tokens biased, and the third has neither.
     "processed": dict(reqs=[(6, 8, 0), (4, 6, 1), (5, 5, 1)], budget=8, seqs=2, blocks=8, threshold=0, hidden=16, heads=2, positions=16,
                       layers=3, fixed=True, repeat={0: [5, 6, 7, 5, 6, 7], 1: [9, 9, 9, 9]}, processors=[(6, {}), (0, {63: -5.0, 24: 3.0}), (0, {})]),
+    # As sampled, with vLLM's log probabilities: of the sampled token and the three likeliest, and the sampled one's rank.
+    "logprobs": dict(reqs=[(5, 4, 0), (4, 4, 1), (3, 3, 1)], budget=8, seqs=2, blocks=8, threshold=0, hidden=16, heads=2, positions=16,
+                     layers=3, fixed=True, sampling=[(0.0, None), (1.2, None), (0.0, None)], logprobs=3),
     # As tiny, with prefix caching and room for two blocks of 32. The second request shares the first's first block
     # while the first runs. The third shares it after both have finished, when no running request holds it.
     # `shared` gives, for a request, whose prompt it starts with and for how many tokens.
@@ -115,7 +118,7 @@ def main(name, out):
         prompts[k] = p
     for k, (source, n) in sc.get("shared", {}).items():
         prompts[k][:n] = prompts[source][:n]
-    outputs, step, k = {}, 0, 0
+    outputs, logprobs, step, k = {}, {}, 0, 0
     while k < len(prompts) or llm.has_unfinished_requests():
         while k < len(prompts) and sc["reqs"][k][2] <= step:
             temperature, seed, top_k, top_p = (*sc["sampling"][k], 0, 1.0)[:4] if "sampling" in sc else (0.0, None, 0, 1.0)
@@ -123,13 +126,17 @@ def main(name, out):
             least, bias = sc["processors"][k] if "processors" in sc else (0, None)
             llm.add_request(f"r{k}", TokensPrompt(prompt_token_ids=prompts[k]),
                                SamplingParams(temperature=temperature, seed=seed, top_k=top_k, top_p=top_p, repetition_penalty=repetition,
-                                              frequency_penalty=frequency, presence_penalty=presence, min_tokens=least, logit_bias=bias or None, max_tokens=sc["reqs"][k][1], detokenize=False,
+                                              frequency_penalty=frequency, presence_penalty=presence, logprobs=sc.get("logprobs"), min_tokens=least, logit_bias=bias or None, max_tokens=sc["reqs"][k][1], detokenize=False,
                                               stop_token_ids=[sc.get("eos", EOS)]))
             k += 1
         drawn = len(fixed_order.NOISE) if sc.get("fixed") else 0
         for o in llm.step():
             if o.finished:
                 outputs[o.request_id.split("-")[0]] = list(o.outputs[0].token_ids)
+                if sc.get("logprobs"):  # each token's: its own, its rank, and the likeliest by rank
+                    logprobs[o.request_id.split("-")[0]] = [
+                        [[t, at[t].logprob, at[t].rank] for t in sorted(at, key=lambda t: (at[t].rank, t != token))]
+                        for token, at in zip(o.outputs[0].token_ids, o.outputs[0].logprobs)]
         if sc.get("fixed"):
             noise.append(fixed_order.NOISE[-1] if len(fixed_order.NOISE) > drawn else None)  # None: every row greedy
         step += 1
@@ -145,6 +152,8 @@ def main(name, out):
         run["prefix"] = True
     if "penalties" in sc:
         run["penalties"] = sc["penalties"]
+    if sc.get("logprobs"):
+        run["logprobs"], run["top"] = [logprobs[f"r{i}"] for i in range(len(prompts))], sc["logprobs"]
     if "processors" in sc:
         run["processors"] = [[least, [bias.get(t, 0.0) for t in range(VOCAB)]] for least, bias in sc["processors"]]
     if sc.get("spec"):

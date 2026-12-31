@@ -48,6 +48,11 @@ def softmax(xs):
     return es / total(es)
 
 
+def log_softmax(xs):
+    shifted = xs - max(xs)
+    return shifted - log(total(exp(shifted)))
+
+
 def matmul(a, b):
     out = [[[dot(r, c) for c in y.T] for r in x] for x, y in zip(a, b)]
     return np.array(out, F).reshape(len(a), a.shape[1], b.shape[2])
@@ -134,6 +139,7 @@ ORDERED = {
     "bmm.default": matmul,
     "addmm.default": lambda c, a, b: matmul(a[None], b[None])[0] + c,
     "_softmax.default": lambda x, dim, _: rows(softmax, x, (dim,)),
+    "_log_softmax.default": lambda x, dim, _: rows(log_softmax, x, (dim,)),
     "mean.dim": lambda x, dims, keep=False: rows(mean, x, dims, keep),
     "sum.dim_IntList": lambda x, dims, keep=False: rows(total, x, dims, keep),
     "amax.default": lambda x, dims, keep=False: greatest(x, *dims, keep)[0],
@@ -363,6 +369,14 @@ def install():
             return probs.div(q).argmax(dim=-1).view(-1), None
     TopKTopPSampler.forward_cpu = sample_at_random
     TopKTopPSampler.forward = sample_at_random
+    from vllm.v1.sample.sampler import Sampler
+    vllm_logprobs = Sampler.compute_logprobs
+
+    def logprobs(logits):
+        """vLLM's log probabilities, in the stated order."""
+        with ordered():
+            return vllm_logprobs(logits)
+    Sampler.compute_logprobs = staticmethod(logprobs)
     torch.cpu._is_amx_tile_supported = lambda: False  # vLLM's plain kernels, not Intel's matrix unit
     utils.dispatch_cpu_unquantized_gemm = linear
     cpu_moe.cpu_fused_moe = experts

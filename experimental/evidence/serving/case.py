@@ -31,7 +31,8 @@ def load(run):
 
 
 def config(run):
-    return scheduler.Config(steps=STEPS, noise=run["vocab"] if run.get("random") else 0, prefix=run.get("prefix", False), cut="cut" in run, penalties="penalties" in run, spec=tuple(run.get("spec", ())), processors=run["vocab"] if "processors" in run else 0, **{k: run[k] for k in (
+    return scheduler.Config(steps=STEPS, noise=run["vocab"] if run.get("random") else 0, prefix=run.get("prefix", False), cut="cut" in run, penalties="penalties" in run, spec=tuple(run.get("spec", ())), processors=run["vocab"] if "processors" in run else 0,
+                            logprobs=run.get("top", 0), **{k: run[k] for k in (
         "requests", "positions", "layers", "budget", "max_running", "blocks", "block_size", "threshold")})
 
 
@@ -232,6 +233,17 @@ def with_model(run, weights):
         rings += ring[at:] + ring[:at]
     rings += [0] * run["positions"] * (run["requests"] - len(run["prompts"]))
     covered = [1] if run.get("prefix") else []  # the run is one the program covers
+    if "logprobs" in run:  # each sample's record, in a ring turned to the next
+        f32 = lambda x: int(np.array(x, np.float32).view(np.uint32))
+        n, size = run["top"], 2 + 2 * run["top"]
+        for o, each in zip(run["outputs"], run["logprobs"]):
+            records = []
+            for token, at in zip(o, each):
+                mine, = [e for e in at if e[0] == token]
+                records.append([f32(mine[1]), mine[2], *[x for t, v, k in sorted(at, key=lambda e: e[2])[:n] for x in (t, f32(v))]])
+            records += [[0] * size] * (run["positions"] - len(records))
+            covered += [x for r in records[len(o):] + records[:len(o)] for x in r]
+        covered += [0] * size * run["positions"] * (run["requests"] - len(run["prompts"]))
     return {"inputs": [*weights, *prepare(run)["inputs"]], "unknown": len(weights), "outputs": rings + covered,
             "advice": "".join(advice),
             # What vLLM's model made, in the order of the program's calls.

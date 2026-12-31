@@ -30,6 +30,7 @@ class Config:
     prefix: bool = False  # vLLM's prefix caching
     cut: bool = False  # random samples with a top-k and a top-p of each request's own
     penalties: bool = False  # repetition, frequency and presence penalties of each request's own
+    logprobs: int = 0  # how many of the likeliest tokens' log probabilities each sample gives, or none
     processors: int = 0  # the vocabulary, for each request's own least number of tokens and logit bias; or zero
     spec: tuple = ()  # n-gram drafts: the most drafts, and the shortest and longest n-gram matched; or none
 
@@ -101,6 +102,7 @@ class Request:
     drawn: tuple      # for random sampling: the temperature, and the noise rows yet to be used
     hashed: tuple     # for prefix caching: the positions in its full blocks that vLLM has hashed
     penalties: tuple  # its repetition, frequency and presence penalties, and its prompt's length
+    logprobs: tuple   # for log probabilities: a record for each sample, in a ring turned to the next
     processed: tuple  # its prompt's length, least number of tokens and logit bias
     drafts: tuple     # for speculative decoding: how many drafts it has, and the drafts
 
@@ -242,12 +244,20 @@ def program(c, model):
             seen = {"penalties": (absolute(r), r.known, *r.penalties)} if r.penalties else {}
             if r.processed:  # vLLM's minimum of tokens and logit bias
                 seen["processors"] = (r.known, *r.processed, r.stop)
+            if r.logprobs:
+                seen["logprobs"] = c.logprobs
             if r.drawn:
                 temperature, noise, *cut = r.drawn
-                r.tokens[0] = model.sample(w, x, pool.zero, pool.one, temperature, noise[0], *cut, **seen)
+                token = model.sample(w, x, pool.zero, pool.one, temperature, noise[0], *cut, **seen)
                 r.drawn = temperature, rotate(noise, 1), *cut
             else:
-                r.tokens[0] = model.sample(w, x, pool.zero, pool.one, **seen)
+                token = model.sample(w, x, pool.zero, pool.one, **seen)
+            if r.logprobs:
+                token, record = token
+                records = r.logprobs[0]
+                records[0] = record
+                r.logprobs = rotate(records, 1),
+            r.tokens[0] = token
             r.known = gate("add", r.known, pool.one)
             stopped = learn(gate("eq", r.tokens[0], r.stop))
             ended = gate("lt", pool.zero, gate("add", stopped, gate("eq", r.known, r.limit)))
@@ -649,6 +659,7 @@ def program(c, model):
             return zero, Request(*z, a.length, a.limit, a.stop, *[zero] * 4, a.prompt,
                                  fill(model.cache, zero), (a.temperature, a.noise, *((a.top_k, a.top_p) if c.cut else ())) if c.noise else (), (zero,) if c.prefix else (),
                                  (a.length, a.repetition, a.frequency, a.presence) if c.penalties else (),
+                                 (fill(array(c.positions, array(2 + 2 * c.logprobs)), zero),) if c.logprobs else (),
                                  (a.length, a.least, a.bias) if c.processors else (),
                                  (zero, fill(array(c.spec[0]), zero)) if c.spec else ())
         _, requests = scan(start, zero, asked)
@@ -656,6 +667,9 @@ def program(c, model):
         (e, _), _ = scan(lambda s, here: ((step(s[0], here, s[1]), s[1]), ()), (Engine(pool, requests, rows), w), arrived)
         # The token rings.
         rings = scan(lambda s, r: (s, r.tokens), (), e.requests)[1]
+        if c.logprobs:
+            assert not c.prefix
+            return rings, scan(lambda s, r: (s, r.logprobs[0]), (), e.requests)[1]
         if not c.prefix:
             return rings
         taken, covered = e.pool.cached

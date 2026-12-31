@@ -4,7 +4,7 @@ Can the new language describe vLLM's serving loop before the scheduler's decisio
 
 Python only builds the program. [`frontend.py`](../../../integrations/program/verity_program/frontend.py) turns ordinary functions of wires into definitions, and never reads, checks or runs one. [`Gates.lean`](Serving/Gates.lean) says what each gate number means.
 
-The five larger runs keep model kernels opaque, so they check which operations ran and what they read. A sixth, smaller run [computes the model too](#the-model-too). Asynchronous scheduling, priorities, speculation with a draft model and distributed execution are not expressed. [Random sampling](#random-sampling), [top-k and top-p](#top-k-and-top-p), [penalties](#penalties), [a least number of tokens and logit bias](#least-number-of-tokens-and-logit-bias), [prefix caching](#prefix-caching) and [n-gram speculative decoding](#speculative-decoding) are, with the tiny model.
+The five larger runs keep model kernels opaque, so they check which operations ran and what they read. A sixth, smaller run [computes the model too](#the-model-too). Asynchronous scheduling, priorities, speculation with a draft model and distributed execution are not expressed. [Random sampling](#random-sampling), [top-k and top-p](#top-k-and-top-p), [penalties](#penalties), [a least number of tokens and logit bias](#least-number-of-tokens-and-logit-bias), [log probabilities](#log-probabilities), [prefix caching](#prefix-caching) and [n-gram speculative decoding](#speculative-decoding) are, with the tiny model.
 
 ## What is checked
 
@@ -61,6 +61,10 @@ The recorded run `penalized` is the tiny Llama with three requests: a greedy one
 ## Least number of tokens and logit bias
 
 The recorded run `processed` has three greedy requests. The first asks for at least six tokens, and would otherwise stop after four. The second has a bias of -5 for one token and 3 for another. Before penalties, the program adds each token's bias, where it has one, to its score, and while a request has made fewer tokens than its least, its stop token's score is minus infinity, as vLLM's built-in logits processors do. The 17 tokens match bit for bit, and a changed least or bias is caught. The program has 395460 gates.
+
+## Log probabilities
+
+The recorded run `logprobs` asks vLLM for the log probabilities of three requests, greedy and drawn: for each sampled token, its own, its rank, and the three likeliest tokens with theirs. As vLLM does, the program takes them from the raw scores, before any processor or penalty: a log softmax, in the order `fixed_order.log_softmax` states, which vLLM's sampler is run with too. The rank counts the tokens at least as likely, and of equal ones the first is the likelier. Each sample's record goes in a ring that is an output of the program. All 432 outputs match bit for bit, and a changed log probability is caught. The program has 286355 gates.
 
 ## Speculative decoding
 
