@@ -377,6 +377,14 @@ def install():
         with ordered():
             return vllm_logprobs(logits)
     Sampler.compute_logprobs = staticmethod(logprobs)
+    from vllm.v1.sample.logits_processor.builtin import MinPLogitsProcessor
+    vllm_min_p = MinPLogitsProcessor.apply
+
+    def min_p(self, logits):
+        """vLLM's min-p, with its softmax in the stated order."""
+        with ordered():
+            return vllm_min_p(self, logits)
+    MinPLogitsProcessor.apply = min_p
     torch.cpu._is_amx_tile_supported = lambda: False  # vLLM's plain kernels, not Intel's matrix unit
     utils.dispatch_cpu_unquantized_gemm = linear
     cpu_moe.cpu_fused_moe = experts

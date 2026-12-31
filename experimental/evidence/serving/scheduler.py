@@ -29,6 +29,7 @@ class Config:
     noise: int = 0  # numbers of noise each random sample reads: the vocabulary, or zero for greedy sampling only
     prefix: bool = False  # vLLM's prefix caching
     cut: bool = False  # random samples with a top-k and a top-p of each request's own
+    min_p: bool = False  # and, with `cut`, a min-p of each request's own
     penalties: bool = False  # repetition, frequency and presence penalties of each request's own
     logprobs: int = 0  # how many of the likeliest tokens' log probabilities each sample gives, or none
     processors: int = 0  # the vocabulary, for each request's own least number of tokens and logit bias; or zero
@@ -67,6 +68,12 @@ class Cut(Drawn):
     top-p of one keep every token."""
     top_k: Wire
     top_p: Wire
+
+
+@record
+class Least(Cut):
+    """As `Cut`, with the request's min-p. A min-p of zero keeps every token."""
+    min_p: Wire
 
 
 def penalized(asked):
@@ -657,7 +664,7 @@ def program(c, model):
         def start(zero, a):
             z = [zero] * 5
             return zero, Request(*z, a.length, a.limit, a.stop, *[zero] * 4, a.prompt,
-                                 fill(model.cache, zero), (a.temperature, a.noise, *((a.top_k, a.top_p) if c.cut else ())) if c.noise else (), (zero,) if c.prefix else (),
+                                 fill(model.cache, zero), (a.temperature, a.noise, *((a.top_k, a.top_p) if c.cut else ()), *((a.min_p,) if c.min_p else ())) if c.noise else (), (zero,) if c.prefix else (),
                                  (a.length, a.repetition, a.frequency, a.presence) if c.penalties else (),
                                  (fill(array(c.positions, array(2 + 2 * c.logprobs)), zero),) if c.logprobs else (),
                                  (a.length, a.least, a.bias) if c.processors else (),
@@ -678,7 +685,9 @@ def program(c, model):
 
 
 def inputs(c):
-    asked = (Cut(array(c.positions), 1, 1, 1, 1, array(c.positions, array(c.noise)), 1, 1) if c.cut else
+    assert c.cut or not c.min_p
+    asked = (Least(array(c.positions), 1, 1, 1, 1, array(c.positions, array(c.noise)), 1, 1, 1) if c.min_p else
+             Cut(array(c.positions), 1, 1, 1, 1, array(c.positions, array(c.noise)), 1, 1) if c.cut else
              Drawn(array(c.positions), 1, 1, 1, 1, array(c.positions, array(c.noise))) if c.noise else Asked(array(c.positions), 1, 1, 1))
     asked = penalized(asked) if c.penalties else asked
     asked = processed(asked, c.processors) if c.processors else asked

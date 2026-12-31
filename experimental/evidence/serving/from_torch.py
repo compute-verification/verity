@@ -249,6 +249,17 @@ def penalize(scores, tokens, length, known, repetition, frequency, presence, zer
     return scan(each, (zero, tokens, length, known, repetition, frequency, presence, zero, one, whole, no), scores)[1]
 
 
+def least(xs, m, zero):
+    """vLLM's min-p on a row of scores: a score becomes minus infinity where its softmax is less than the largest
+    softmax times m."""
+    probs = short(zero, xs)
+    top = scan(lambda t, p: (gate("fmax", t, p), ()), probs[0], probs)[0]
+    floor = gate("fmul", top, m)
+    pairs = scan(lambda s, x: ((rotate(s[0], 1), *s[1:]), gate("select", gate("flt", s[0][0], s[1]), s[2], x)),
+                 (probs, floor, gate("const", param=NEG_INF)), xs)[1]
+    return pairs
+
+
 def cut(xs, k, p, zero, one):
     """vLLM's top-k and top-p on a row of scores: the scores outside them become minus infinity. Top-k keeps a score
     unless k others are larger. Top-p sorts the row from the least, takes its softmax and running sums in that order,
@@ -800,7 +811,7 @@ class Model:
     def scores(self, w, x):
         return self.translator(self.head, w, None, {self.head.given[0]: x}).get(self.head.made)[0]
 
-    def sample(self, w, x, zero, one, temperature=None, noise=None, top_k=None, top_p=None, penalties=None, processors=None, logprobs=0):
+    def sample(self, w, x, zero, one, temperature=None, noise=None, top_k=None, top_p=None, min_p=None, penalties=None, processors=None, logprobs=0):
         """The first token with the largest score, or with `temperature` and a row of noise, vLLM's random sample:
         the first largest softmax(scores / temperature) / noise. Its bits are then learned, so later steps can depend
         on them."""
@@ -815,9 +826,11 @@ class Model:
         if temperature is not None:
             def draw(token, scores, temperature, noise, zero, one, *kp):
                 scaled = scan(lambda t, s: (t, gate("fdiv", s, t)), temperature, scores)[1]
+                if len(kp) == 3:
+                    scaled, kp = least(scaled, kp[2], zero), kp[:2]
                 probs = short(zero, cut(scaled, *kp, zero, one) if kp else scaled)
                 return first_largest(scan(lambda q, p: (rotate(q, 1), gate("fdiv", p, q[0])), noise, probs)[1], zero, one)
-            kp = () if top_k is None else (top_k, top_p)
+            kp = (() if top_k is None else (top_k, top_p)) + (() if min_p is None else (min_p,))
             token = cond(gate("flt", temperature, gate("const", param=EPS)), lambda token, *_: token, draw,
                          token, scores, temperature, noise, zero, one, *kp)
         token = learn_count(token, (len(scores) - 1).bit_length(), zero)

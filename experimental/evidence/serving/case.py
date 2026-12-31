@@ -31,7 +31,7 @@ def load(run):
 
 
 def config(run):
-    return scheduler.Config(steps=STEPS, noise=run["vocab"] if run.get("random") else 0, prefix=run.get("prefix", False), cut="cut" in run, penalties="penalties" in run, spec=tuple(run.get("spec", ())), processors=run["vocab"] if "processors" in run else 0,
+    return scheduler.Config(steps=STEPS, noise=run["vocab"] if run.get("random") else 0, prefix=run.get("prefix", False), cut="cut" in run, min_p="min_p" in run, penalties="penalties" in run, spec=tuple(run.get("spec", ())), processors=run["vocab"] if "processors" in run else 0,
                             logprobs=run.get("top", 0), **{k: run[k] for k in (
         "requests", "positions", "layers", "budget", "max_running", "blocks", "block_size", "threshold")})
 
@@ -47,6 +47,7 @@ def drawn(run):
                 rows[r].append(noise[at] if noise else [0] * run["vocab"])
     blank, f32 = [0] * run["vocab"], lambda x: int(np.array(x, np.float32).view(np.uint32))
     cut = [[k, f32(p)] for k, p in run["cut"]] if "cut" in run else [[]] * len(arrive)
+    cut = [kp + [f32(m)] for kp, m in zip(cut, run["min_p"])] if "min_p" in run else cut
     out = [[f32(t), *[x for row in rows[a["request"]] + [blank] * (run["positions"] - len(rows[a["request"]])) for x in row], *kp]
            for a, t, kp in zip(arrive, run["temperatures"], cut)]
     return out + [[0] * (1 + run["positions"] * run["vocab"] + len(cut[0]))] * (run["requests"] - len(arrive))

@@ -50,6 +50,10 @@ SCENARIOS = {
     # As sampled, with vLLM's log probabilities: of the sampled token and the three likeliest, and the sampled one's rank.
     "logprobs": dict(reqs=[(5, 4, 0), (4, 4, 1), (3, 3, 1)], budget=8, seqs=2, blocks=8, threshold=0, hidden=16, heads=2, positions=16,
                      layers=3, fixed=True, sampling=[(0.0, None), (1.2, None), (0.0, None)], logprobs=3),
+    # As cut, with a min-p for two of the requests.
+    "min_p": dict(reqs=[(5, 4, 0), (3, 4, 1), (4, 3, 1), (2, 3, 2)], budget=4, seqs=3, blocks=8, threshold=0, hidden=16, heads=2,
+                  positions=16, layers=3, fixed=True, sampling=[(1.5, None, 0, 1.0, 0.3), (1.2, None, 0, 1.0, 0.0), (2.0, None, 6, 0.9, 0.1),
+                                                                (0.0, None, 0, 1.0, 0.0)]),
     # As tiny, with prefix caching and room for two blocks of 32. The second request shares the first's first block
     # while the first runs. The third shares it after both have finished, when no running request holds it.
     # `shared` gives, for a request, whose prompt it starts with and for how many tokens.
@@ -121,11 +125,11 @@ def main(name, out):
     outputs, logprobs, step, k = {}, {}, 0, 0
     while k < len(prompts) or llm.has_unfinished_requests():
         while k < len(prompts) and sc["reqs"][k][2] <= step:
-            temperature, seed, top_k, top_p = (*sc["sampling"][k], 0, 1.0)[:4] if "sampling" in sc else (0.0, None, 0, 1.0)
+            temperature, seed, top_k, top_p, min_p = (*sc["sampling"][k], 0, 1.0, 0.0)[:5] if "sampling" in sc else (0.0, None, 0, 1.0, 0.0)
             repetition, frequency, presence = sc["penalties"][k] if "penalties" in sc else (1.0, 0.0, 0.0)
             least, bias = sc["processors"][k] if "processors" in sc else (0, None)
             llm.add_request(f"r{k}", TokensPrompt(prompt_token_ids=prompts[k]),
-                               SamplingParams(temperature=temperature, seed=seed, top_k=top_k, top_p=top_p, repetition_penalty=repetition,
+                               SamplingParams(temperature=temperature, seed=seed, top_k=top_k, top_p=top_p, min_p=min_p, repetition_penalty=repetition,
                                               frequency_penalty=frequency, presence_penalty=presence, logprobs=sc.get("logprobs"), min_tokens=least, logit_bias=bias or None, max_tokens=sc["reqs"][k][1], detokenize=False,
                                               stop_token_ids=[sc.get("eos", EOS)]))
             k += 1
@@ -162,6 +166,8 @@ def main(name, out):
         run |= {"random": True, "temperatures": [t for t, *_ in sc["sampling"]], "noise": noise}
         if any(len(s) > 2 for s in sc["sampling"]):
             run["cut"] = [[s[2] or VOCAB, s[3]] for s in sc["sampling"]]  # vLLM's own: no top-k is the vocabulary
+        if any(len(s) > 4 for s in sc["sampling"]):
+            run["min_p"] = [(*s, 0.0)[4] for s in sc["sampling"]]
     json.dump(run, open(out, "w"))
     steps = [r for r in trace.records if r["kind"] == "step"]
     print(name, "steps", len(steps), "tokens", sum(s["T"] for s in steps), "preempted",
