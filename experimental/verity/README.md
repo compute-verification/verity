@@ -203,7 +203,12 @@ For example, the [matrix period](../evidence/Examples/Rounds/Period.lean) suppli
 
 For a placed program, [project](Projection.lean) first. The [endpoint runtime](runtime/Endpoint.lean) starts each location with its own inputs and matches sends with receives. The sender determines the recipient and value.
 
-For gate-only circuits, [`Program.endpoints`](runtime/Circuit.lean) evaluates each local gate once and shares its value across reads. `endpoints_eq` proves equality with the ordinary projected endpoints, including their send and receive continuations.
+For gate-only circuits, [`Program.evaluate` and `Program.endpoints`](runtime/Circuit.lean)
+compute a gate's value before handing its output to the next operation.
+Reading the same result twice in a scan would otherwise recompute the entire
+prefix twice. The compiler uses `run_eq_evaluate` for pure evaluation when this
+module is imported. `endpoints_eq` identifies the projected endpoints, including
+their send and receive continuations, with the reference execution.
 
 [`runFlow`](runtime/Runtime.lean) evaluates the whole message graph for comparison. The [distributed examples](../evidence/Examples/Rounds/Parties.lean) compile it before any party requests an input. Each task runs its own projected code. A zero-capacity channel connects the two endpoints of one crossing. The task launcher waits for completion and reads the declared outputs.
 

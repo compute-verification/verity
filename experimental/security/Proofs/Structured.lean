@@ -4,7 +4,7 @@ public import verity.circuits.Traversal
 public import verity.circuits.Combinators
 public import security.Proofs.Unroll
 public import security.Proofs.Index
-public import security.Proofs.Projection
+public import security.Proofs.Rendezvous
 
 /-! Theorems on the same finite programs that are serialized. -/
 @[expose] public section
@@ -135,6 +135,38 @@ theorem route_annotate (p : Program Op I O) (k : Nat) (s : I.Pos → L) (x : I.P
   unfold route
   simp only [graph_annotate, Dataflow.Program.Orders.filterMap, Dataflow.Program.filterMapAnnotations]
   cases location k <;> rfl
+
+/-- The complete plan, including delivery of the outputs. -/
+def deliveryPlan (p : Program Op I O) (location : Nat → Option L)
+    (eval : ∀ {n}, Op n → (Fin n → V) → V) (test : V → Bool)
+    (src : I.Pos → L) (dst : O.Pos → L) (x : I.Pos → V) :=
+  letI := O.order
+  plan (interpret @eval) test (p.graph.filterMapAnnotations location) src x (some dst)
+    (Dataflow.Program.Orders.filterMap location p.graph p.orders)
+
+/-- All crossings of a single placed computation occur on its boundary. -/
+theorem deliveryPlan_annotate (p : Program Op I O) {tag : Nat} {l : L}
+    (placed : location tag = some l) (src : I.Pos → L) (dst : O.Pos → L) (x : I.Pos → V) :
+    (.annotate tag p : Program Op I O).deliveryPlan location @eval test src dst x =
+      @deliveries _ _ _ _ I.order src (fun _ => l) x ++
+      @deliveries _ _ _ _ O.order (fun _ => l) dst (p.run @eval test x) := by
+  have h := route_annotate (location := location) (eval := @eval) (test := test) p tag src x
+  unfold route at h
+  unfold deliveryPlan plan
+  simp only [h, placed, Dataflow.Program.run_filterMapAnnotations, run_graph, run_annotate]
+
+/-- An interrupted pair of endpoints delivers precisely the allowed prefix
+of the program's plan, including any output messages. -/
+theorem delivered_prefix {p : Program Op I O}
+    {src : I.Pos → L} {dst : O.Pos → L} {net : Network (Instruction Op GatesOnly) src dst}
+    (built : p.project? location src dst = some net) (x : I.Pos → V)
+    (allow : Delivery L V → Bool) :
+    let t := p.deliveryPlan location @eval test src dst x
+    (executePrefix (Dataflow.Projection.start net (interpret @eval) test x)
+      (t.map Delivery.src) allow).1 = t.takeWhile allow := by
+  letI := O.order
+  unfold project? at built
+  exact Dataflow.project_delivered (interpret @eval) test built x allow
 
 end
 

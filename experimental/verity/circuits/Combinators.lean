@@ -112,6 +112,25 @@ theorem run_scan_fixed (p : Program Op (.sum S X) (.sum S Y))
   rw [run_scan]
   exact Dataflow.iterateM_fixed _ keep n x i j
 
+/-- The carry of a scan simulates a left fold. The state can occupy any
+number of wires, and its representation need only be preserved by each step. -/
+theorem run_scan_foldl {A B : Type} (p : Program Op (S.sum X) (S.sum Y))
+    (state : A → S.Pos → V) (item : B → X.Pos → V) (step : A → B → A)
+    (body : ∀ s b, p.run @eval test (Sum.elim (state s) (item b)) ∘ Sum.inl = state (step s b))
+    (bs : List B) (s : A) :
+    (scan bs.length p).run @eval test
+      (Sum.elim (state s) fun (i,j) => item (bs.get i) j) ∘ Sum.inl =
+        state (bs.foldl step s) := by
+  induction bs generalizing s with
+  | nil => rfl
+  | cons b bs ih =>
+    let next := p.run @eval test (Sum.elim (state s) (item b)) ∘ Sum.inl
+    change (scan bs.length p).run @eval test
+      (Sum.elim next fun (i,j) => item (bs.get i) j) ∘ Sum.inl = _
+    unfold next
+    rw [body]
+    exact ih _
+
 /-- Run a reduction in the order of a right fold. -/
 def reverseInputs (n : Nat) (s : S.Pos → V) (f : Nat → X.Pos → V) :
     (batch n S X).Pos → V :=
