@@ -239,4 +239,33 @@ theorem run_map (p : Program Op X Y) (n : Nat) (x : (.prod (.axis n) X : Shape).
   erw [run_seq, run_mapWith, run_seq, run_ret, run_ret]
   simp only [inputs_pair, inputs_right, inputs_id, Sum.elim_inr]
 
+/-- Reinterpret an outer coordinate without changing the position in its record. -/
+private theorem reshape_outer {a b : Shape} (k : Shape) (h : (a.prod k).width = (b.prod k).width)
+    (i : a.Pos) (j : b.Pos) (e : (a.order.index i).val = (b.order.index j).val) (t : k.Pos) :
+    (Wiring.reshape (a.prod k) (b.prod k) h).get (j,t) = (i,t) := by
+  let o := (a.prod k).order
+  refine (o.name_index _).symm.trans ((congrArg o.name (Fin.ext ?_)).trans (o.name_index _))
+  rw [Wiring.index_reshape]
+  change k.width * (b.order.index j).val + _ = k.width * (a.order.index i).val + _
+  rw [e]
+
+/-- Apply the same source map to whole records. A record may contain
+    fields of different widths, such as a flag and a 32-bit word. -/
+def bundles (w : Wiring I O) (k : Shape) : Program Op (I.prod k) (O.prod k) :=
+  .ret (.transpose I k) ≫
+  .ret (.reshape _ ((axis k.width).prod I) (by simp)) ≫
+  (Program.ret w).map k.width ≫
+  .ret (.reshape _ (k.prod O) (by simp)) ≫
+  .ret (.transpose k O)
+
+theorem run_bundles (w : Wiring I O) (k : Shape) (x : I.Pos × k.Pos → V)
+    (j : O.Pos) (b : k.Pos) :
+    (bundles (Op := Op) w k).run @eval test x (j,b) = x (w.get j,b) := by
+  unfold bundles
+  simp only [run_seq, run_ret, feed, Function.comp_apply]
+  erw [Wiring.get_transpose, reshape_outer (a := axis k.width) (b := k) O _ (k.order.index b) b rfl, run_map, run_ret]
+  simp only [feed, Function.comp_apply]
+  erw [reshape_outer (a := k) (b := axis k.width) I _ b (k.order.index b) rfl, Wiring.get_transpose]
+
+
 end Verity.Circuit.Program

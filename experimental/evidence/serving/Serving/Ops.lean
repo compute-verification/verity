@@ -4,7 +4,7 @@ public import verity.circuits.Serialization
 public import verity.circuits.Traversal
 public import verity.circuits.Combinators
 
-/-! Individual operations over Core's NAND basis, each with a uniform program.
+/-! Individual operations over Core's Boolean basis, each with a uniform program.
     `lookup` reads one row of a table. `upto` runs a body a known number of times.
     `untilDone` stops early. `twice` tests a bit and then a wire it determines. -/
 @[expose] public section
@@ -13,14 +13,12 @@ namespace Verity.Serving.Ops
 open Verity.Circuit
 open scoped Verity.Circuit.Program
 open Shape (axis sum prod batch)
-open Verity.Program (BitOp)
 
-abbrev Bit := Circuit.Program BitOp
+abbrev Bit := Circuit.Program BoolGate
 abbrev One := axis 1
 variable {S X : Shape}
 
-def nand : Bit (sum One One) One :=
-  Circuit.Program.binary BitOp.nand
+def flip : Bit One One := .prim .not
 
 /-- Carry a state through n items and return the last state. -/
 def fold (n : Nat) (step : Bit (sum S X) S) : Bit (batch n S X) S :=
@@ -41,14 +39,15 @@ def lookup (k w : Nat) : Bit (batch k (prod (axis (2^k)) (axis w)) One) (axis w)
     .ret (.ofFn fun (i,j) => .inl (⟨(2*i.val+b) % 2^k, Nat.mod_lt _ (Nat.two_pow_pos k)⟩, j))
   fold k (.branch (.inr 0) (half 1) (half 0)) ≫ .ret (.ofFn fun j => (⟨0, Nat.two_pow_pos k⟩, j))
 
-/-- An accumulator and a tape. Each iteration spends one NAND and advances the tape. -/
+/-- An accumulator and a tape. Each iteration computes one NAND as AND followed by NOT and advances the tape. -/
 abbrev Tape (n : Nat) := sum One (prod (axis (n+1)) One)
 def head (n : Nat) : Wiring (prod (axis (n+1)) One) One := .ofFn fun _ => (0,0)
 def advance (n : Nat) : Bit (prod (axis (n+1)) One) (prod (axis (n+1)) One) := .ret (.rotate n One)
 def work (n : Nat) : Bit (Tape n) (Tape n) :=
   program (acc, tape) do
     let first ← (Circuit.Program.ret (head n) : Bit _ _) tape
-    let result ← nand (acc, first)
+    let product ← Circuit.Program.binary BoolGate.and (acc, first)
+    let result ← flip product
     let rest ← (advance n) tape
     return (result, rest)
 
@@ -70,7 +69,7 @@ def probe (n : Nat) : Bit (Search n) (Search n) :=
   -- live := NOT head, computed before the tape advances.
   program (_live, acc, tape) do
     let first ← (Circuit.Program.ret (head n) : Bit _ _) tape
-    let live ← nand (first, first)
+    let live ← flip first
     let next ← (work n) (acc, tape)
     return (live, next)
 def whenLive {n : Nat} (p : Bit (Search n) (Search n)) : Bit (Search n) (Search n) :=
@@ -83,9 +82,6 @@ def scanning (n j : Nat) : Bit (Search n) (Search n) := repeated (2^j) (whenLive
 
 /-- Test b, then test NOT b. Only two circuits are possible. -/
 def twice : Bit One One :=
-  let flip : Bit One One := program b do
-    let n ← nand (b, b)
-    return n
   program b do
     let n ← flip b
     let x ← (guard flip) (b, b)
@@ -103,7 +99,7 @@ structure Cost where
 def cost {I O : Shape} (p : Bit I O) (ports : List O.Pos) (x : I.Pos → Bool) : Option (Cost × List Bool) := do
   let bytes := p.serialize
   let some (p : Bit I O) := Circuit.Program.deserialize bytes | none
-  let c ← p.execute BitOp.eval ports x
+  let c ← p.execute BoolGate.eval ports x
   return (⟨p.definitions, bytes.size, c.circuit.size - I.width, c.circuit.tests.length⟩, List.ofFn (c.trace ∘ c.circuit.output))
 
 end Verity.Serving.Ops

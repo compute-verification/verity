@@ -154,7 +154,7 @@ def locations : Tag → Option Party
   | .location p => some p
   | _ => none
 
-def product (p : Party) : Program Basis Tag (Row ⊕ Matrix) Row :=
+def product (p : Party) : Program (Basis Verity.Program.BitOp) Tag (Row ⊕ Matrix) Row :=
   matmul.filterMapAnnotations (some ∘ Tag.name)
     |> Program.annotate (.name "prover")
     |> Program.annotate (.location p)

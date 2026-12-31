@@ -21,7 +21,7 @@ def main : IO UInt32 := do
     let tape : (Tape n).Pos → Bool := fun | .inl _ => true | .inr (i,_) => i.val % 3 == 0
     let (a, ya) ← need <| cost (upto (work n) j) [.inl 0] (Sum.elim tape fun b => c.testBit b.val)
     let (b, yb) ← need <| cost (guarded (work n) (n-1)) [.inl 0] (Sum.elim tape fun (i,_) => i.val < c)
-    if a.gates != c || b.gates != c || ya != yb then ok := false; IO.println "WRONG"
+    if a.gates != 2*c || b.gates != 2*c || ya != yb then ok := false; IO.println "WRONG"
     IO.println s!"  {n-1} {c} | {show' a} | {show' b}"
   IO.println "stop on data: n, k | skip halves | one guard per position"
   for (j,k) in [(4,3),(6,3),(10,3),(10,700)] do
@@ -30,7 +30,7 @@ def main : IO UInt32 := do
     let ports : List (Search n).Pos := [.inl 0, .inr (.inl 0), .inr (.inr (0,0))]
     let (a, ya) ← need <| cost (untilDone n j) ports x
     let (b, yb) ← need <| cost (scanning n j) ports x
-    if a.gates != 2*k || b.gates != 2*k || ya != yb then ok := false; IO.println s!"WRONG {a.gates} {b.gates}"
+    if a.gates != 3*k || b.gates != 3*k || ya != yb then ok := false; IO.println s!"WRONG {a.gates} {b.gates}"
     IO.println s!"  {n} {k} | {show' a} | {show' b}"
   IO.println "test b then NOT b"
   for v in [false, true] do
