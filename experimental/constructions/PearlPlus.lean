@@ -22,13 +22,15 @@ public import constructions.PearlPlus.Masked
 ## Calculation
 
 Start with `Common/Matmul.lean`. Fix the arithmetic of one dot product, multiply A and B,
-then restrict the result to a tile. `noisyMatmul_tile` proves that restricting the
+then restrict the result to a tile. `Modular.multiply_tile` proves that restricting the
 operands and the original noise factors first gives the same result. The challenge
 determines the noise for the whole multiplication. Changing a draw never regenerates it.
 
 `Modular.masked` takes the two masks and the two operands as named bundles.
-`Modular.masked_eq` identifies both outputs with `noisyMatmul` given correct
-addition, subtraction and dot product programs. The noisy product is computed once.
+Given correct addition, subtraction and dot products, `Modular.masked_eq` proves
+that the outputs are AB and (A + L)(B + R) modulo 2^16. The graph computes the
+masked product once for both outputs. The verifier needs only its selected words.
+The program and opening check use the same scalar identity, `Modular.unmask`.
 
 * `Toy.modular_words` connects the typed calculation modulo 2^16 to the words
   the verifier reads. `Toy.denoises` proves exact recovery for both toy samplers.

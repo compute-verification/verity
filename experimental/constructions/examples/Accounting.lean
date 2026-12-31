@@ -2,11 +2,10 @@ module
 
 public import constructions.ForcedReads.Respond
 public import constructions.ForcedReads.Snapshot
-public import constructions.PearlPlus.Masked
 public import constructions.PearlPlus.MatrixWords
 public import verity.circuits.Index
 meta import constructions.ForcedReads.Respond
-meta import constructions.PearlPlus.Masked
+meta import constructions.PearlPlus.MatrixWords
 meta import verity.circuits.Index
 
 /-! Two local programs and the values the existing protocol checks use. -/
@@ -17,61 +16,18 @@ open Verity.Dataflow Layout
 
 namespace Product
 open Common (Matrix)
-open PearlPlus.Modular PearlPlus.Toy
+open PearlPlus.Modular
 open scoped Verity.Dataflow.Named
-variable {m k n r s : Nat}
-
--- These are arithmetic specifications. No gate cost is assigned to a dot.
-abbrev Arithmetic (I O : Type) := (I → Bool) → O → Bool
-abbrev eval {I O : Type} (op : Arithmetic I O) := op
-
-def product : Typed Arithmetic String
-    (Matrix UInt16 m k × Matrix UInt16 k n × Matrix UInt16 m k × Matrix UInt16 k n)
-    (Matrix UInt16 m n × Matrix UInt16 m n) :=
-  masked (.prim (lift (fun p : UInt16 × UInt16 => p.1 + p.2)))
-    (.prim (lift (fun p : UInt16 × UInt16 => p.1 - p.2)))
-    (.annotate "dot" (.prim (lift (Function.uncurry (@dot k)))))
-
-theorem product_eq (L : Matrix UInt16 m k) (R : Matrix UInt16 k n)
-    (A : Matrix UInt16 m k) (B : Matrix UInt16 k n) :
-    product.run (m := Id) eval id (encode (L,R,A,B)) = encode (noisyMatmul L R A B) := by
-  unfold product
-  apply masked_eq
-  · exact fun x y => lift_encode (fun p : UInt16 × UInt16 => p.1 + p.2) (x,y)
-  · exact fun x y => lift_encode (fun p : UInt16 × UInt16 => p.1 - p.2) (x,y)
-  · exact fun x y => lift_encode (Function.uncurry (@dot k)) (x,y)
-
-def run (L : Matrix UInt16 m k) (R : Matrix UInt16 k n)
-    (A : Matrix UInt16 m k) (B : Matrix UInt16 k n) : Matrix UInt16 m n × Matrix UInt16 m n :=
-  decode (product.run (m := Id) eval id (encode (L,R,A,B)))
-
-/-- Evaluate whole words when only the values are needed. Inspecting or
-    interpreting the graph directly still uses the individual bit wires. -/
-@[csimp] theorem run_eq : @run = @noisyMatmul := by
-  funext m k n L R A B
-  rw [run, product_eq, decode_encode]
-
-/-- On a tile packed from these operands, replay gives exactly the two
-    corresponding tiles of the program outputs, in verifier word order. -/
-theorem checkedTile (I : Fin r → Fin m) (J : Fin s → Fin n)
-    (A : Matrix UInt16 m k) (B : Matrix UInt16 k n)
-    (c rootB : Nat) (blindA : Fin m → Nat) (blindB : Fin n → Nat) :
-    let L := rowNoise c rootB A blindA
-    let R : Matrix UInt16 k n := columnNoise c rootB
-    scheme.decodedProduct removeNoise c (packTile I J A B rootB blindA blindB) =
-      some (Prod.map (words ∘ Common.tile I J) (words ∘ Common.tile I J) (run L R A B)) := by
-  intro L R
-  rw [run_eq, modular_words]
-  rfl
+variable {m k n : Nat}
 
 -- A rectangular product with wraparound in both the mask and the product.
 example :
   let A : Matrix UInt16 1 2 := fun _ i => #v[65535,2][i]
   let B : Matrix UInt16 2 3 := fun i j => #v[#v[2,3,4],#v[1,5,2]][i][j]
-  let (Y,T) := run (fun _ _ => 1) (fun _ _ => 2) A B
+  let (Y,T) := multiply (fun _ _ => 1) (fun _ _ => 2) A B
   List.ofFn (Y 0) = [0,7,0] ∧ List.ofFn (T 0) = [9,21,12] := by
   intro A B
-  rw [run_eq]
+  rw [multiply_eq]
   decide +revert
 
 variable {Key Enc Challenge Digest : Type}
@@ -79,7 +35,7 @@ variable {Key Enc Challenge Digest : Type}
 
 /-- The read supplies the right operand. Keep both responses available. -/
 def readAndMultiply (C : ForcedReads.Codec Key (Matrix UInt16 k n) Enc)
-    (H : Challenge → Enc → Digest) : Typed Arithmetic String
+    (H : Challenge → Enc → Digest) : Typed (Rounds.LocalFn Bool) String
     (Matrix UInt16 m k × Matrix UInt16 k n × Matrix UInt16 m k × Key × Enc × Challenge)
     (Matrix UInt16 m n × Matrix UInt16 m n × Digest) :=
   program (L, R, A, request) do
@@ -91,18 +47,17 @@ def readAndMultiply (C : ForcedReads.Codec Key (Matrix UInt16 k n) Enc)
 theorem readAndMultiply_eq (C : ForcedReads.Codec Key (Matrix UInt16 k n) Enc)
     (H : Challenge → Enc → Digest) (L : Matrix UInt16 m k) (R : Matrix UInt16 k n)
     (A : Matrix UInt16 m k) (B : Matrix UInt16 k n) (key : Key) (s : Challenge) :
-    (readAndMultiply C H).run (m := Id) eval id (encode (L,R,A,key,C.encode key B,s)) =
-      encode (Common.matmul dot A B, (noisyMatmul L R A B).2, H s (C.encode key B)) := by
-  have read := ForcedReads.respond_eq (Tag := String) eval C H
+    (readAndMultiply C H).run (m := Id) (fun op => op) id (encode (L,R,A,key,C.encode key B,s)) =
+      encode (Common.matmul dot A B, (values L R A B).2, H s (C.encode key B)) := by
+  have read := ForcedReads.respond_eq (G := Rounds.LocalFn Bool) (Tag := String) (fun op => op) C H
     (.prim (lift (Function.uncurry C.decode))) (.prim (lift (Function.uncurry H)))
     (fun k E => lift_encode (Function.uncurry C.decode) (k,E))
     (fun s E => lift_encode (Function.uncurry H) (s,E)) key (C.encode key B) s
-  rw [C.respond_encode] at read
+  rw [C.decode_encode] at read
   unfold readAndMultiply
   refine Program.run_call read ?_ rfl
   refine Program.run_call (product_eq L R A B) ?_ ?_
-  · rw [← noisyMatmul_correct L R A B]
-    funext i
+  · funext i
     rcases i with y | (t | d) <;> rfl
   · funext i
     rcases i with l | (r | (a | b)) <;> rfl
@@ -143,7 +98,9 @@ def batch (a : Fin m → Fin n) :
 
 theorem batch_eq (a : Fin m → Fin n) (state : Fin n → Bool × Bool) (s : Fin m → Bool) :
     (batch a).run (m := Id) eval id (encode (state,s)) =
-      encode (fun i => codec.respond xor (state (a i)).1 (state (a i)).2 (s i)) := by
+      encode (A := Fin m → Bool × Bool) (fun i =>
+        let (key,E) := state (a i)
+        (key ^^ E, s i ^^ E)) := by
   apply reads_eq eval codec xor
   exact respond_eq eval codec xor add add add_eq add_eq
 

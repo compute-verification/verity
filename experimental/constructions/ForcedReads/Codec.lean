@@ -1,7 +1,5 @@
 module
 
-public import constructions.Common.Response
-
 /-! The write challenge selects a bijection for a block B. The encoding E stays
     fixed across reads until a write or a change of key. Only the digest is sent. -/
 
@@ -14,39 +12,6 @@ structure Codec (Key Block Enc : Type) where
   decode : Key → Enc → Block
   decode_encode : ∀ σ B, decode σ (encode σ B) = B
   encode_decode : ∀ σ E, encode σ (decode σ E) = E
-
-namespace Codec
-variable {Key Block Enc Challenge Digest : Type} (C : Codec Key Block Enc)
-
-/-- A read recovers the block and supplies its current encoding as the response. -/
-def forcedRead (key : Key) (E : Enc) : Block × Enc :=
-  (C.decode key E, E)
-
-theorem forcedRead_encode (key : Key) (B : Block) :
-    C.forcedRead key (C.encode key B) = (B, C.encode key B) :=
-  Prod.ext (C.decode_encode key B) rfl
-
-/-- The fresh read challenge enters only at hashing. -/
-def respond (H : Challenge → Enc → Digest) (key : Key) (E : Enc) (s : Challenge) : Block × Digest :=
-  C.forcedRead key E |> Common.mapResponse (H s)
-
-theorem respond_eq (H : Challenge → Enc → Digest) (key : Key) (E : Enc) (s : Challenge) :
-    C.respond H key E s = (C.decode key E, H s E) := rfl
-
-theorem respond_encode (H : Challenge → Enc → Digest) (key : Key) (B : Block) (s : Challenge) :
-    C.respond H key (C.encode key B) s = (B, H s (C.encode key B)) := by
-  rw [respond, C.forcedRead_encode]
-  rfl
-
-/-- A new key changes the representation of the same block. -/
-def rekey (σ : Key) (E : Enc) (τ : Key) : Enc :=
-  C.encode τ (C.decode σ E)
-
-theorem rekey_encode (σ τ : Key) (B : Block) :
-    C.rekey σ (C.encode σ B) τ = C.encode τ B := by
-  rw [rekey, C.decode_encode]
-
-end Codec
 
 namespace Toy
 

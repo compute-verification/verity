@@ -96,12 +96,13 @@ private def showRun (o : Options) : IO UInt32 := do
     held := next
   let [i] := S.sample coin v.reads.length | throw (IO.userError "Expected one sample")
   let some r := v.reads[i]? | throw (IO.userError "Invalid sample")
+  let (decoded, digest) := S.respond r.key E r.challenge
   IO.println "Audit after all digests"
   IO.println s!"  V → P  sample read {i}"
   IO.println s!"  P → V  open B = {B}, salt = {salt}, E = {E}"
   IO.println s!"  V      commitment {S.commit B salt}, expected {r.commitment}"
-  IO.println s!"  V      decode under key {r.key} gives {S.codec.decode r.key E}, expected {B}"
-  IO.println s!"  V      recomputed digest {S.hash r.challenge E}, received {r.digest}"
+  IO.println s!"  V      decode under key {r.key} gives {decoded}, expected {B}"
+  IO.println s!"  V      recomputed digest {digest}, received {r.digest}"
   IO.println (if accepted then "ACCEPT" else "REJECT")
   IO.println "Only the sampled read was checked. This run measures no physical memory traffic."
   return if accepted then 0 else 1

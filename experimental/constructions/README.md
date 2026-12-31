@@ -1,8 +1,8 @@
 # Constructions
 
-Start with [a block read and a matrix product](examples/ReadAndMultiply.lean).
-An ordinary function returns a useful value and a response. `mapResponse` changes the
-response. The interaction supplies challenges and decides what to send.
+Start with [a read feeding a matrix product](examples/Accounting.lean).
+The [interactions](examples/ReadAndMultiply.lean) supply challenges and decide
+which outputs to send. Each local program returns a useful value and a response.
 
 ## Local programs
 
@@ -16,13 +16,13 @@ $$
 
 Matrix arithmetic here is modulo $2^{16}$. The caller supplies the masks $L,R$ and read
 challenge $s$. The two responses remain separate so each protocol can bind and check its own.
-For values alone, Lean compiles the example's evaluator to the proved equivalent
-word arithmetic. The graph remains available for wire inspection and direct interpretation.
+For values alone, Lean uses the word equations proved by `Modular.multiply_eq`.
+The graph remains available for wire inspection and direct interpretation.
 
 | Local computation | What the program proves | Where it meets the protocol |
 |---|---|---|
-| [Masked product](PearlPlus/Masked.lean) | `masked_eq` identifies both outputs with the reference calculation given correct scalar operations. | Replaying a tile packed from the same operands gives the corresponding tile of each output. |
-| [Read and rekey](ForcedReads/Respond.lean) | `respond_eq` and `rekey_eq` give the codec laws. `reads_eq` lifts the response to any fixed sequence against one snapshot. | In the XOR example, each digest in a parsed, accepted snapshot with every read opened agrees with the corresponding output wire. |
+| [Masked product](PearlPlus/Masked.lean) | `masked_eq` gives $AB$ and $(A+L)(B+R)$ for correct scalar operations. | `Toy.modular_words` identifies the opened words with the selected tile of both outputs. |
+| [Read and rekey](ForcedReads/Respond.lean) | `respond_eq` and `rekey_eq` identify the outputs on bits. `reads_eq` covers a fixed sequence against one snapshot. | The prover and verifier run the same wiring on words. `Read.checks_iff` characterizes acceptance of an opening. |
 
 For slots `[1,1,0]`, the first two calls use the same key and encoding wires. All three calls
 have separate challenge wires. A write or rekey starts a new snapshot. The protocol still
@@ -103,7 +103,7 @@ statement about the values, then show which instances the verifier actually chec
 |---|---|---|
 | What is shared? | The current encoding E of block B | A declared operand and the challenge derived from the first message and roots |
 | What changes? | Each read names a block and gets a challenge s | Each call supplies activation rows and selects an operand |
-| What does the computation return? | `Codec.forcedRead` returns B and E. `Codec.respond` hashes E under the read challenge s | `Scheme.decodedProduct` returns the output and the checked product, or fails |
+| What does the computation return? | `Scheme.respond` returns the decoded block and H(s, E) | `Scheme.decodedProduct` returns the output and the checked product, or fails |
 | What is sent? | The digest, then selected openings | A commitment to digests of the checkpoints, then selected input rows and paths |
 | What fixes the order? | `pass_messages_fixed`, including rekeys and pass closes | `ticket_fixed` places the ticket before the sample |
 | What follows from acceptance? | `passes_fix_digests` → `Read.Holds.result` | `opened_holds` → `Tile.Holds.result` |
@@ -197,7 +197,7 @@ The following table locates the computation and the resource claim in each libra
 | `PearlPlus` | `Toy.plain`, the ordinary product | `Scheme.decodedProduct`, exact for the toy scheme (`Toy.denoises`) and bounded on the deployed range (`deployed_within`) | a digest of the checked product, openings of the input rows | `matches_operands` for the input rows, used by `saving_operands`; missing: the product's own words |
 | `PoUS` | the payload | `Encoder.memory`; the encoded memory; `Encoder.correct`, where encodings decode | the encoded memory | missing: replies on fixed wires; Core's `Storage.space` reads the replies |
 | `PoUB` | none: reads units of the store | `receipts`; one sketch receipt per unit, no useful output | a digest of a sketch, openings of the units' data | missing: the receipt's sketch on the wires before the closing coin |
-| `ForcedReads` | a block's data | `Codec.respond` and `Codec.rekey`, with their laws on encodings | a digest of the encoding, openings of data, salt and encoding | missing: a right digest puts the encoding on the wires (`Region`) |
+| `ForcedReads` | a block's data | `Scheme.respond` and `Scheme.rekey`, with their laws on encodings | a digest of the encoding, openings of data, salt and encoding | missing: a right digest puts the encoding on the wires (`Region`) |
 | `Network` | none: a check on an attester's report | none | a digest of the link's rows, no opening | not applicable: `payloads` supplies `Pebbling.coverage`'s `payload` |
 | `Wipe` | none: a test that memory was erased | the labels | the labels themselves | not applicable: a bound on what survives (`headline`) |
 | `Registration` | none: a log and its fold | none | the log itself | not applicable: `RegisteredAtSetup`, given `reads` |

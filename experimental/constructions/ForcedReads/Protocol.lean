@@ -1,6 +1,6 @@
 module
 
-public import constructions.ForcedReads.Codec
+public import constructions.ForcedReads.Respond
 public import constructions.Common.Break
 public import constructions.Common.Chain
 public import verity.protocols.Composition
@@ -41,6 +41,44 @@ structure Scheme where
   commit : Nat → Nat → Nat
   sample : Nat → Nat → List Nat
   widths : Widths
+
+/- Each local port carries a natural number. Message widths are checked at the
+   boundary. No truncation or choice of a Boolean implementation is needed here. -/
+namespace Scheme
+open Verity.Dataflow
+
+def binary (f : Nat → Nat → Nat) : Program (LocalFn Nat) Unit (Unit ⊕ Unit) Unit :=
+  .prim fun x _ => f (x (.inl ())) (x (.inr ()))
+
+def runWords {O : Type} (p : Program (LocalFn Nat) Unit (Unit ⊕ Unit ⊕ Unit) O)
+    (k E x : Nat) : O → Nat :=
+  p.run (m := Id) (fun op => op) (· != 0)
+    (Sum.elim (fun _ => k) (Sum.elim (fun _ => E) (fun _ => x)))
+
+variable (S : Scheme)
+
+def respond (k E s : Nat) : Nat × Nat :=
+  let y := runWords (ForcedReads.respond (binary S.codec.decode) (binary S.hash)) k E s
+  (y (.inl ()), y (.inr ()))
+
+def rekey (k E k' : Nat) : Nat :=
+  runWords (ForcedReads.rekey (binary S.codec.decode) (binary S.codec.encode)) k E k' ()
+
+theorem respond_eq (k E s : Nat) :
+    S.respond k E s = (S.codec.decode k E, S.hash s E) := rfl
+
+theorem respond_encode (k B s : Nat) :
+    S.respond k (S.codec.encode k B) s = (B, S.hash s (S.codec.encode k B)) := by
+  rw [respond_eq, S.codec.decode_encode]
+
+theorem rekey_eq (k E k' : Nat) :
+    S.rekey k E k' = S.codec.encode k' (S.codec.decode k E) := rfl
+
+theorem rekey_encode (k k' B : Nat) :
+    S.rekey k (S.codec.encode k B) k' = S.codec.encode k' B := by
+  rw [rekey_eq, S.codec.decode_encode]
+
+end Scheme
 
 /-- A commitment's opening: the data and salt that commit to it. Its `Collision` is two different data
     words, each with a salt, under one commitment. -/
@@ -135,8 +173,8 @@ def Read.Holds (S : Scheme) (r : Read) (B salt : Nat) : Prop :=
 
 /-- The opened block and the received digest are the two outputs of one read. -/
 theorem Read.Holds.result {S : Scheme} {r : Read} {B salt : Nat} (h : r.Holds S B salt) :
-    S.codec.respond S.hash r.key (S.codec.encode r.key B) r.challenge = (B,r.digest) := by
-  rw [S.codec.respond_encode,h.2]
+    S.respond r.key (S.codec.encode r.key B) r.challenge = (B,r.digest) := by
+  rw [S.respond_encode,h.2]
 
 instance instDecidableHolds (S : Scheme) (r : Read) (B salt : Nat) : Decidable (r.Holds S B salt) := by
   unfold Read.Holds; infer_instance
@@ -144,14 +182,14 @@ instance instDecidableHolds (S : Scheme) (r : Read) (B salt : Nat) : Decidable (
 /-- What the verifier computes on an opened read: the commitment, H of the opened encoding, and one
     decode. It never encodes. -/
 def Read.checks (S : Scheme) (r : Read) (B salt E : Nat) : Bool :=
-  let (y, d) := S.codec.respond S.hash r.key E r.challenge
+  let (y, d) := S.respond r.key E r.challenge
   r.commitment == S.commit B salt && r.digest == d && y == B
 
 /-- **The check is the relation**: it passes exactly when the relation holds and the opened encoding is
     the data's under the key. -/
 theorem Read.checks_iff (S : Scheme) (r : Read) (B salt E : Nat) :
     r.checks S B salt E = true ↔ r.Holds S B salt ∧ E = S.codec.encode r.key B := by
-  simp only [Read.checks,Codec.respond_eq,Read.Holds,Bool.and_eq_true,beq_iff_eq]
+  simp only [Read.checks,Scheme.respond_eq,Read.Holds,Bool.and_eq_true,beq_iff_eq]
   constructor
   · rintro ⟨⟨c,h⟩,d⟩
     have e : E = S.codec.encode r.key B := by rw [← d,S.codec.encode_decode]
@@ -185,7 +223,7 @@ def Held.write (h : Held) (S : Scheme) (plan : Witness) (j σ : Nat) : Held :=
   {h with blocks := (j,E,plan.salt h.writes,σ) :: h.blocks, writes := h.writes + 1}
 
 def Held.rekey (h : Held) (S : Scheme) (j E salt σ τ : Nat) : Held :=
-  {h with blocks := (j,S.codec.rekey σ E τ,salt,τ) :: h.blocks}
+  {h with blocks := (j,S.rekey σ E τ,salt,τ) :: h.blocks}
 
 /-- Open in sample order, retaining repeated draws. -/
 def Held.openings (h : Held) : List Nat → Option (List Nat)
@@ -204,10 +242,11 @@ def honestReply (S : Scheme) (plan : Witness) : List (Option Event) → List (Li
   | some .read :: _, [], h => some [plan.index h.reads.length]
   | some .read :: _, [[j],[s]], h => do
     let (E,_,σ) ← h.blocks.lookup j
-    some [(S.codec.respond S.hash σ E s).2]
-  | some .read :: es, [j] :: _ :: _ :: ms, h => do
+    some [(S.respond σ E s).2]
+  | some .read :: es, [j] :: [s] :: _ :: ms, h => do
     let (E,salt,σ) ← h.blocks.lookup j
-    honestReply S plan es ms {h with reads := h.reads ++ [(S.codec.decode σ E,salt,E)]}
+    let (B,_) := S.respond σ E s
+    honestReply S plan es ms {h with reads := h.reads ++ [(B,salt,E)]}
   | none :: _, [[coin]], h => h.openings (S.sample coin h.reads.length)
   | none :: es, _ :: _ :: ms, h => honestReply S plan es ms {h with reads := []}
   | _, _, _ => none

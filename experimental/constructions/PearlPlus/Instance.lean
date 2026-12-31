@@ -1,6 +1,8 @@
 module
 
 public import constructions.Common.Commit
+public import constructions.PearlPlus.Matmul
+meta import constructions.PearlPlus.Matmul
 public import constructions.PearlPlus.Correct
 public import constructions.PearlPlus.Complete
 public import constructions.PearlPlus.Matches
@@ -27,13 +29,29 @@ def entries (row : List Nat) : List Nat := row.dropLast
 def noiseA (salt rootB : Nat) (ra : List Nat) (l : Nat) : Nat := mix [salt, mix ra, rootB, l] % 4
 def noiseB (salt rootB j l : Nat) : Nat := mix [salt, rootB, j, l] % 4
 
-/-- A tile's words: for each row of A and each row of B, the inner product of the noised rows. The
-    noise of a row of B is keyed by the salt, the operand's root and the row's position; that of a row of
-    A by the salt, the row's own digest and the operand's root. -/
-def tileWords (challenge : Nat) (x : Operands) : Option (List Nat) :=
-  some <| x.a.flatMap fun a => (x.tile.cols.zip x.b).map fun (j, b) =>
-    (((entries a).zip (entries b)).mapIdx fun l (u, v) =>
-      (u + noiseA challenge x.rootB a l) * (v + noiseB challenge x.rootB j l)).sum % 65536
+/-- The columns retain their positions in the full right operand. -/
+abbrev Cell := List Nat × Nat × List Nat
+
+def cells (x : Operands) : List Cell :=
+  Common.product x.a (x.tile.cols.zip x.b)
+
+/-- An opening supplies lists. Use the common prefix of the two rows,
+    after removing their blinds. Shape validity is a separate condition. -/
+def withEntries (cell : Cell) (f : ∀ {k : Nat}, (Fin k → UInt16) → (Fin k → UInt16) → UInt16) : UInt16 :=
+  let z := (entries cell.1).zip (entries cell.2.2)
+  f (k := z.length) (fun i => UInt16.ofNat (z.get i).1) (fun i => UInt16.ofNat (z.get i).2)
+
+def leftMask (c rootB : Nat) (a : List Nat) {k : Nat} (i : Fin k) : UInt16 :=
+  UInt16.ofNat (noiseA c rootB a i.val)
+
+def rightMask (c rootB j : Nat) {k : Nat} (i : Fin k) : UInt16 :=
+  UInt16.ofNat (noiseB c rootB j i.val)
+
+/-- The verifier needs only the second output of each masked product. -/
+def tileWords (c : Nat) (x : Operands) : Option (List Nat) :=
+  some <| (cells x).map fun cell =>
+    (withEntries cell fun a b =>
+      Modular.maskedDot (leftMask c x.rootB cell.1) (rightMask c x.rootB cell.2.1) a b).toNat
 
 /-- A call of shape [m, n, k]: m rows of A, n rows of B, depth k. Tiles are 2 by 2, each of k tickets. -/
 def layout : List Nat → List Tile
@@ -107,47 +125,22 @@ def forged : Strategy := fun dl =>
 #guard verdict scheme 32 32 (honest scheme work) d (word 31 2024) c2 = none
 
 
-/-- The cells of a tile, in the order of its words: a row of A, a position in B and the row there. -/
-def cells (x : Operands) : List (List Nat × Nat × List Nat) :=
-  Common.product x.a (x.tile.cols.zip x.b)
-
-/-- A cell of the plain product: the inner product of the rows' entries. -/
-def plainCell (c : List Nat × Nat × List Nat) : Nat :=
-  (((entries c.1).zip (entries c.2.2)).map fun p => p.1 * p.2).sum % 65536
-
-/-- What the noise adds to a cell: x·m + n·(y + m), over its entries x and y with their noises n and m. -/
-def noiseCell (salt rootB : Nat) (c : List Nat × Nat × List Nat) : Nat :=
-  (((entries c.1).zip (entries c.2.2)).mapIdx fun l p =>
-    p.1 * noiseB salt rootB c.2.1 l + noiseA salt rootB c.1 l * (p.2 + noiseB salt rootB c.2.1 l)).sum
-
-def plain (x : Operands) : List Nat := (cells x).map plainCell
+def plain (x : Operands) : List Nat :=
+  (cells x).map fun cell => (withEntries cell (fun a b => Modular.dot a b)).toNat
 
 def removeNoise (c : Nat) (x : Operands) (T : List Nat) : List Nat :=
-  List.zipWith (fun w cell => (w + (65536 - noiseCell c x.rootB cell % 65536)) % 65536) T (cells x)
+  List.zipWith (fun w cell =>
+    let d := withEntries cell fun a b =>
+      Modular.correction (leftMask c x.rootB cell.1) (rightMask c x.rootB cell.2.1) a b
+    (UInt16.ofNat w - d).toNat) T (cells x)
 
-theorem sum_noised (l : List (Nat × Nat)) (n m : Nat → Nat) :
-    (l.mapIdx fun i p => (p.1 + n i) * (p.2 + m i)).sum =
-      (l.map fun p => p.1 * p.2).sum + (l.mapIdx fun i p => p.1 * m i + n i * (p.2 + m i)).sum := by
-  induction l generalizing n m with
-  | nil => rfl
-  | cons p l ih =>
-    simp only [List.mapIdx_cons, List.map_cons, List.sum_cons]
-    rw [ih (fun i => n (i + 1)) fun i => m (i + 1), Nat.add_mul, Nat.mul_add p.1]
-    omega
-
-/-- The toy scheme keeps the law: its ring's arithmetic is exact. -/
+/-- The same pointwise law covers packed matrices and arbitrary openings. -/
 theorem denoises : scheme.Denoises removeNoise fun _ x _ y => y = plain x := by
-  intro salt x T e
-  have words : T = (cells x).map fun c => (((entries c.1).zip (entries c.2.2)).mapIdx fun l p =>
-      (p.1 + noiseA salt x.rootB c.1 l) * (p.2 + noiseB salt x.rootB c.2.1 l)).sum % 65536 := by
-    rw [← Option.some.inj e]
-    simp only [cells, Common.product, List.map_flatMap, List.map_map]
-    rfl
-  subst words
+  intro c x T e
+  rw [← Option.some.inj e]
   simp only [removeNoise, plain, List.zipWith_map_left, List.zipWith_self]
-  refine List.map_congr_left fun c _ => ?_
-  simp only [sum_noised, plainCell, noiseCell]
-  omega
+  refine List.map_congr_left fun cell _ => ?_
+  simp only [withEntries, UInt16.ofNat_toNat, Modular.unmask]
 
 /-- The first tile of the first call of `work`. -/
 def operands : Operands := (work.inputs scheme)[0]'(by decide)

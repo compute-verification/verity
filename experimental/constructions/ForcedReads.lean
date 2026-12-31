@@ -20,13 +20,14 @@ public import constructions.ForcedReads.Satisfiable
 
 The prover commits to block B before the verifier gives the write challenge σ. The block's
 encoding E = Encode(σ, B) stays available until a write or rekey supersedes it. A read names
-a block before its own challenge s. `Codec.forcedRead` returns (Decode(σ, E), E).
-`Codec.respond` applies H(s, ·) to the second output. Only that digest travels on the read turn.
-`Codec.forcedRead_encode`, `Codec.respond_encode` and `Codec.rekey_encode` give the local laws. `Read.checks_iff` characterizes the verifier's check on an opening.
+a block before its own challenge s. The local program returns (Decode(σ, E), H(s, E)).
+Only the digest travels on the read turn.
 
-The local programs in `Respond.lean` implement one response, a change of key, and a
-fixed sequence of reads from a snapshot. `reads_eq` preserves order and repeats.
-Each occurrence has a challenge input. The protocol controls when it is released.
+The prover and verifier both evaluate the program in `Respond.lean` on words.
+The same wiring accepts bit programs for the codec and hash. `Scheme.respond_encode`
+and `Scheme.rekey_encode` state the results on encoded data. `Read.checks_iff`
+characterizes the opening check. For a fixed snapshot, `reads_eq` preserves order
+and repeats. The protocol controls when each challenge is released.
 
 `passGraph` is Core's message graph for a declared sequence of passes. Pass `[events]`
 for one pass. `honestReply` replays delivered messages. It retains the encoding

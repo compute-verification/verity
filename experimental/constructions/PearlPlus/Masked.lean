@@ -42,7 +42,7 @@ theorem masked_eq (eval : ∀ {I O}, G I O → (I → Bool) → O → Bool)
     (L : Matrix UInt16 m k) (R : Matrix UInt16 k n)
     (A : Matrix UInt16 m k) (B : Matrix UInt16 k n) :
     (masked add sub inner).run (m := Id) eval id (encode (L,R,A,B)) =
-      encode (noisyMatmul L R A B) := by
+      encode (values L R A B) := by
   let addM := fun {r s} => Program.zipMatrix_correct (m := r) (n := s) eval add (· + ·) ha
   let mulM := Program.matmul_correct (m := m) (n := n) eval inner dot hd
   let A' := fun i j => A i j + L i j
@@ -58,6 +58,10 @@ theorem masked_eq (eval : ∀ {I O}, G I O → (I → Bool) → O → Bool)
   refine Program.run_call (mulM L B') ?_
   refine Program.run_call (addM AR LB) ?_
   refine Program.run_call (Program.zipMatrix_correct eval sub (· - ·) hs T (fun i j => AR i j + LB i j)) ?_
+  have recover : (fun i j => T i j - (AR i j + LB i j)) = Common.matmul dot A B := by
+    funext i j
+    exact unmask (L i) (fun t => R t j) (A i) (fun t => B t j)
+  rw [recover]
   funext i
   cases i <;> rfl
 

@@ -58,7 +58,7 @@
   },
   "constructions.examples.ReadAndMultiply": {
    "why": "#eval prints the matrix products and the two encoded read responses. #guard checks the example runs and transcripts.",
-   "digest": "6c62b2f5750db99a74875fee93fe74956cc9d27a3e9585ac7170744c51f9ee91"
+   "digest": "627d7e35d748e761ba1d93c17f17342ee972f21e90e0d9874a037b862c128ce7"
   },
   "evidence.Constructions.Flows.Flow": {
    "why": "Proof tactics only. same_step, same_wires and evaluate simplify graph execution. Lean checks the proof terms.",
