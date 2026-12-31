@@ -7,6 +7,7 @@ what is left. Each circuit gets SECONDS (default 60), so a slow one is named, ne
 """
 
 import json
+import os
 import multiprocessing as mp
 import random
 import signal
@@ -122,7 +123,7 @@ def main(path, seconds=60):
     done = {json.loads(x)["id"] for x in path.read_text().splitlines()} if path.exists() else set()
     left = sorted((n, k) for k, n in pins.items() if k not in done)
     jobs, out = FORK.Queue(), FORK.Queue()
-    workers = [FORK.Process(target=work, args=(jobs, out, int(seconds))) for _ in range(3)]
+    workers = [FORK.Process(target=work, args=(jobs, out, int(seconds))) for _ in range(int(os.environ.get("WORKERS", 3)))]
     for n, k in left:
         jobs.put((k, n))
     for w in workers:

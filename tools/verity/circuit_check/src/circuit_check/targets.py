@@ -152,7 +152,19 @@ def _value(s: str) -> Any:
         v = ast.literal_eval(s)
     except (ValueError, SyntaxError):
         return s
-    return (v,) if s.startswith("(") and not isinstance(v, tuple) else v    # an id prints a tuple of one as `(7)`
+    if s.startswith("(") and s.endswith(")") and not _top_comma(s[1:-1]):  # an id prints a tuple of one as `(7)`,
+        return (v,) if not isinstance(v, tuple) or s[1:-1].strip().startswith("(") else v  # and of a pair as `((2,(0,1)))`
+    return v
+
+
+def _top_comma(s: str) -> bool:
+    depth = 0
+    for c in s:
+        depth += c in "([{"
+        depth -= c in ")]}"
+        if c == "," and depth == 0:
+            return True
+    return False
 
 
 #: a Definition-valued static with statics of its own, as an id prints it (`verity.circuits.defs._fmt_static`): its own id
