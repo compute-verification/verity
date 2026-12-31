@@ -15,7 +15,7 @@ interpolation's; the pads code's are a Vandermonde system's. -/
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped
-open Verity Verity.Security Common Polynomial
+open Verity Verity.Security Common _root_.Polynomial
 
 /-! ## Level 0's basis as polynomials -/
 

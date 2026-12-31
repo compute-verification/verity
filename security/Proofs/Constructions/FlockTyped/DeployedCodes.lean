@@ -1,5 +1,7 @@
 module
 
+import all Init.Data.Nat.Power2.Basic
+
 public import Proofs.Constructions.FlockTyped.ZkHeadline
 public import Proofs.Constructions.FlockTyped.DeployedField
 public import Proofs.Constructions.FlockTyped.DeployedInner
