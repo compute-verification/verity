@@ -29,7 +29,7 @@ theorem salted_of_length (saltBits : ℕ) {S : Constraints} (w : Witness S) (lon
   intro r hr
   have first := headD_le_sum ((schedule S.m).map fun lv => 2 ^ lv.d * saltBits)
   unfold tapeBits at long
-  unfold Witness.Salted Witness.repetition
+  unfold Witness.Salted Witness.repetition repetitionTape
   simp only [List.length_append, List.length_take, List.length_drop] at long ⊢
   generalize ((schedule S.m).map fun lv => 2 ^ lv.d * saltBits).headD 0 = a at long first ⊢
   generalize ((schedule S.m).map fun lv => 2 ^ lv.d * saltBits).sum = b at long first ⊢

@@ -4,7 +4,7 @@ public import constructions.FlockTyped.Example.Toy
 public import Proofs.Constructions.FlockTyped.Example.Draws
 public import Proofs.Constructions.FlockTyped.Parameters
 public import Proofs.Constructions.FlockTyped.RowHash
-public import constructions.FlockTyped.PlainSession
+public import constructions.FlockTyped.Compile
 
 /-! The seven-gate statement, under a toy commitment with no security, through the library's `session` and `flock` at the
 deployed field, domain and hash. Its coins are a fixed stream, for a run only. -/
@@ -49,16 +49,23 @@ def run (least saltBits : Nat) : IO Bool := do
   let tape := tape (schedule S.m) saltBits
   let c := sessionCoins S
   let bits ← timed "block" fun _ => block toy statement opening
-  let response ← timed "session" fun _ => session (lagrange := lagrange) (skip := skip) (pinned := pinned)
+  let transcript ← timed "pure IOP" fun _ =>
+    IOP.prove lagrange skip pinned packing omega low S (readBlock S bits) c
+  let ideal ← timed "direct reads" fun _ =>
+    IOP.accepts lagrange skip pinned packing omega low S transcript c
+  let compiled ← timed "Merkle transform" fun _ =>
+    IOP.compile hmNode hmLeaf saltBits low tape c transcript
+  let replayed ← timed "compiled replay" fun _ =>
+    Plain.replay lagrange skip pinned packing omega hmNode hmLeaf saltBits low S compiled c
+  let response ← timed "fused session" fun _ => session (lagrange := lagrange) (skip := skip) (pinned := pinned)
     (packing := packing) (ω := omega) (node := hmNode) (leaf := hmLeaf) (saltBits := saltBits) (low := low)
     (D := circuit) (commit := toyCommitment) (constraints := (constraints toy · least))
     (encode := fun _ _ => readBlock _ bits) statement opening tape c
   let reference ← timed "flock" fun _ => flock (lagrange := lagrange) (skip := skip) (pinned := pinned)
     (packing := packing) (ω := omega) (node := hmNode) (leaf := hmLeaf) (saltBits := saltBits) (low := low)
     (D := circuit) (commit := toyCommitment) (constraints := (constraints toy · least)) statement response c
-  let replayed ← timed "replay" fun _ =>
-    Plain.replay lagrange skip pinned packing omega hmNode hmLeaf saltBits low S response c
-  unless replayed == some reference do throw (.userError "plain replay disagrees with the typed verifier")
+  unless compiled.root == response.root && replayed == some reference && ideal == reference do
+    throw (.userError "direct reads, compiled replay and fused session disagree")
   return reference
 
 end Constructions.FlockTyped.Example

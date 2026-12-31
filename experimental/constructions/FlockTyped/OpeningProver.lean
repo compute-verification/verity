@@ -1,6 +1,7 @@
 module
 
 public import constructions.FlockTyped.Opening
+public import constructions.Common.Oracle
 
 /-! Flock's opening, the prover's side: the honest computation of `Opening.lean`'s check, and each piece's law. The
 prover folds a `Front`, a word of K and the weight its claim is about, lowest bit first (`halveLow`); a level's last
@@ -125,7 +126,7 @@ theorem consistencyTable_fn (lv : Level) (pos : List Nat) (alpha : List E) :
 
 /-- What a level's commitment keeps to answer queries: its codeword's rows, their salts, and the tree's layers from
     the leaves to the cap. -/
-structure Committed (Digest : Type) where (rows : List (List Word)) (salts : List (List Bool)) (layers : List (List Digest))
+abbrev Committed (Digest : Type) := Common.Merkle.Tree (List Word) (List Bool) Digest
 
 variable {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
 
@@ -148,8 +149,8 @@ theorem codeRow_eq {α : Type} (unpack : E → α) (lv : Level) (g : Nat → E) 
     digests. -/
 def commitRows (lv : Level) (row : Nat → List Word) (ss : List (List Bool)) : Committed Digest × List Digest :=
   let rows := (List.range (2 ^ lv.d)).map row
-  let layers := layersUp node (lv.d - lv.cap) ((List.range (2 ^ lv.d)).map fun p => leaf (rows.getD p []) (ss.getD p []))
-  (⟨rows, ss, layers⟩, layers.getLastD [])
+  let tree := Common.Merkle.publish node leaf (lv.d - lv.cap) rows ss
+  (tree, tree.cap)
 
 /-- **A level's commitment**: its codeword's rows, committed. -/
 def commitLevel (unpack : E → Word) (lv : Level) (g : Nat → E) (ss : List (List Bool)) : Committed Digest × List Digest :=
@@ -157,17 +158,22 @@ def commitLevel (unpack : E → Word) (lv : Level) (g : Nat → E) (ss : List (L
 
 variable (low : E → Nat)
 
+/-- Convert the ordered answers into the three columns of the wire format. -/
+def answersAt (tree : Committed Digest) (lv : Level) (pos : List Nat) : Queried Digest :=
+  let xs := tree.batch (lv.d - lv.cap) pos
+  ⟨xs.map Prod.fst, xs.map (·.2.1), xs.map (·.2.2)⟩
+
 /-- **A level's queries**: the weight their sum puts on the next table, and each queried row, its salt and its path. -/
 def ask (lv : Level) (cm : Committed Digest) (c : QueryCoins E) : (Nat → Wide E) × Queried Digest :=
   let pos := positions low lv c.queries
-  ((consistencyTable ω lv pos c.alpha).fn,
-    ⟨pos.map (cm.rows.getD · []), pos.map (cm.salts.getD · []), pos.map (siblings cm.layers (lv.d - lv.cap))⟩)
+  ((consistencyTable ω lv pos c.alpha).fn, answersAt cm lv pos)
 
 theorem ask_eq (lv : Level) (cm : Committed Digest) (c : QueryCoins E) : ask ω low lv cm c =
     let pos := positions low lv c.queries
     (consistency ω lv pos c.alpha,
       ⟨pos.map (cm.rows.getD · []), pos.map (cm.salts.getD · []), pos.map (siblings cm.layers (lv.d - lv.cap))⟩) := by
-  simp only [ask, consistencyTable_fn]
+  simp only [ask, consistencyTable_fn, answersAt, Common.Merkle.Tree.batch, Common.Oracle.gather_eq, List.map_map]
+  rfl
 
 variable (saltBits : Nat)
 
@@ -201,10 +207,13 @@ theorem saltsAt_eq (sch : List Level) (tape : List Bool) (l : Nat) : saltsAt sal
 
 /-- Repetition r's tape: level 0's salts, which the one commitment fixes, then the repetition's own salts of the levels
     above, after the earlier repetitions'. -/
-def Witness.repetition {S : Constraints} (w : Witness S) (r : Nat) (sch : List Level := schedule S.m) : Witness S :=
+def repetitionTape (tape : List Bool) (r : Nat) (sch : List Level) : List Bool :=
   let sizes := sch.map fun lv => 2 ^ lv.d * saltBits
   let first := sizes.headD 0
-  ⟨w.table, w.tape.take first ++ w.tape.drop (first + r * (sizes.sum - first))⟩
+  tape.take first ++ tape.drop (first + r * (sizes.sum - first))
+
+def Witness.repetition {S : Constraints} (w : Witness S) (r : Nat) (sch : List Level := schedule S.m) : Witness S :=
+  ⟨w.table, repetitionTape saltBits w.tape r sch⟩
 
 variable (pack : Word → E) (unpack : E → Word)
 
@@ -307,10 +316,10 @@ tape has exactly the same prefix before and after splitting. -/
 theorem firstSalts (S : Constraints) (w : Witness S) (r : Nat) (sch : List Level) :
     saltsAt saltBits sch (w.repetition saltBits r sch).tape 0 = saltsAt saltBits sch w.tape 0 := by
   cases sch with
-  | nil => simp [Witness.repetition]
+  | nil => simp [Witness.repetition,repetitionTape]
   | cons lv ls =>
     simp only [saltsAt_eq,List.take_zero,List.map_nil,List.sum_nil,Nat.zero_add,List.getD_cons_zero,
-      Witness.repetition,List.map_cons,List.headD_cons]
+      Witness.repetition,repetitionTape,List.map_cons,List.headD_cons]
     by_cases h : 2^lv.d * saltBits ≤ w.tape.length
     · apply List.map_congr_left
       intro p hp

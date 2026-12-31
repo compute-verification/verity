@@ -175,6 +175,8 @@ theorem hidden_ask (lv : Level) (bl : Blinds F) (rep : ℕ) (g : ℕ → F) (ss 
     consistencyTable_fn ω lv _ _, ?_⟩
   set pos := positions low lv q.queries
   have hrows : o.rows = pos.map (hiddenRow ω c unpack lv bl g) := by
+    unfold o
+    rw [ask_eq]
     show pos.map (((List.range (2 ^ lv.d)).map (hiddenRow ω c unpack lv bl g)).getD · []) = _
     exact List.map_congr_left fun p hp => by simp [List.getD_eq_getElem?_getD, pos_lt p hp]
   have hlift : ∀ a : Wide F, Wide.lift (A := F) a = a := fun a => by ext <;> simp [Wide.lift, Sent.zero]

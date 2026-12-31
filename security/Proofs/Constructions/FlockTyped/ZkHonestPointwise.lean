@@ -144,7 +144,7 @@ theorem honest_repetition (z : Table S)
   have hB : ∀ r, (honestAbove lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M κ
       r).length = ((schedule S.m).map fun lv => 2 ^ lv.d * saltBits).sum -
         ((schedule S.m).map fun lv => 2 ^ lv.d * saltBits).headD 0 := fun _ => List.length_ofFn
-  simp only [Witness.repetition, honestTape, schedule_headD, List.append_assoc]
+  simp only [Witness.repetition, repetitionTape, honestTape, schedule_headD, List.append_assoc]
   rw [List.take_left' hA]
   fin_cases r
   · simp only [Fin.zero_eta, Fin.isValue, zero_mul, add_zero, ↓reduceIte]
@@ -204,6 +204,7 @@ theorem layers0_honest (w : Table S)
         (fun q => (ys (.inl q)).bits) rfl k, M.leaf_eq]
       rfl)
   rw [hiddenCommit_eq]
+  simp only [commitRows, Common.Merkle.publish, List.length_map, List.length_range]
   exact congrArg (layersUp node _) this
 
 /-! ### The openings -/
@@ -289,6 +290,7 @@ theorem query0_honest (w : Table S)
       (c.opened0 low).idxOf p = q.val := fun p hp =>
     ⟨⟨_, List.idxOf_lt_length_iff.mpr (mem p hp)⟩, getD_idxOf _ p (mem p hp), rfl⟩
   rw [hiddenCommit_eq]
+  rw [ask_eq]
   show List.cons _ _ = List.cons _ _
   refine congrArg₂ List.cons ?_ rfl
   show Queried.mk _ _ _ = Queried.mk _ _ _

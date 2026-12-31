@@ -1,5 +1,6 @@
 module
 
+public import constructions.FlockTyped.Authentication
 public import Proofs.Constructions.FlockTyped.OpeningRounds
 
 /-! A level's commitment and queries' law, at a field of characteristic 2 (`ask_correct`, the library's `AskCorrect`):
@@ -51,12 +52,6 @@ theorem list_finset_comm {R α β : Type} [AddCommMonoid R] (s : Finset β) (f :
   | nil => simp
   | cons x l ih => simp [ih, Finset.sum_add_distrib]
 
-theorem zip_maps {α β γ δ : Type} (l : List α) (f : α → β) (g : α → γ) (h : α → δ) :
-    l.zip ((l.map f).zip ((l.map g).zip (l.map h))) = l.map fun p => (p, f p, g p, h p) := by
-  induction l with
-  | nil => rfl
-  | cons x l ih => simp [ih]
-
 variable {F : Type} [Field F] [CharP F 2] [Extension F] (ω : ℕ → F)
   {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest)
   (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (low : F → ℕ) (pack : Word → F) (unpack : F → Word)
@@ -77,24 +72,12 @@ theorem rows_paths [DecidableEq Digest] (lv : Level) (row : ℕ → List Word) (
     (hrow : ∀ p < 2 ^ lv.d, (row p).length = width) :
     pathsAt node leaf saltBits width lv (commitRows node leaf lv row ss).2 (positions low lv q.queries)
       (ask ω low lv (commitRows node leaf lv row ss).1 q).2 = true := by
-  have pos_lt := positions_lt low lv q.queries
-  simp only [pathsAt, ask_eq, commitRows, zip_maps, List.length_map, Bool.and_eq_true, beq_iff_eq,
-    List.all_map, List.all_eq_true, Function.comp]
-  set rows := (List.range (2 ^ lv.d)).map row
-  set bottom := (List.range (2 ^ lv.d)).map fun p => leaf (rows.getD p []) (ss.getD p [])
-  have hb : bottom.length = 2 ^ lv.d := by simp [bottom]
-  have hrow' : ∀ p < 2 ^ lv.d, (rows.getD p []).length = width := fun p hp => by
-    simp [rows, List.getD_eq_getElem?_getD, hp, hrow p hp]
-  have hleaf : ∀ p < 2 ^ lv.d, bottom.getD p default = leaf (rows.getD p []) (ss.getD p []) := fun p hp => by
-    simp [bottom, List.getD_eq_getElem?_getD, hp]
-  refine ⟨⟨⟨⟨?_, trivial⟩, trivial⟩, trivial⟩, fun p hp => ?_⟩
-  · rw [Common.Merkle.cap_length node (Nat.sub_le lv.d lv.cap) hb, show lv.d - (lv.d - lv.cap) = lv.cap by omega]
-  have hp' := pos_lt p hp
-  rw [opens_eq, ← hleaf p hp', Common.Merkle.opensAt_siblings node (Nat.sub_le lv.d lv.cap) hb hp']
-  simp only [Bool.and_eq_true, beq_iff_eq, and_true]
-  refine ⟨hrow' p hp', hsalt _ ?_⟩
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show p < ss.length by omega), Option.getD_some]
-  exact List.getElem_mem _
+  apply pathsAt_publish node leaf saltBits width lv (positions low lv q.queries)
+    ((List.range (2 ^ lv.d)).map row) ss hcap (positions_lt low lv q.queries)
+  · simp
+  · simp [hss]
+  · simpa using hrow
+  · exact hsalt
 
 /-- **A level's commitment and queries' law** (`AskCorrect`). -/
 theorem ask_correct [DecidableEq Digest] : AskCorrect node leaf saltBits ω low pack unpack := by
@@ -119,6 +102,7 @@ theorem ask_correct [DecidableEq Digest] : AskCorrect node leaf saltBits ω low 
       simp only [Function.comp, hpack, foldl_range, smul_ofE, ofE_sum, ofE_mul, Finset.mul_sum, eqList_getD fold hfold]
       exact Finset.sum_congr rfl fun cc _ => by ring
     have hlift : ∀ a : Wide F, Wide.lift (A := F) a = a := fun a => by ext <;> simp [Wide.lift, Sent.zero]
+    simp only [answersAt_rows, Common.Oracle.read, Common.Merkle.publish, show (default : List Word) = [] from rfl]
     rw [hlift, hrows, foldl_sum, zero_add, List.zipIdx_map, List.map_map, inner_eq, consistencyTable_fn, pow_succ',
       sum_pairs]
     have hsplit : ∀ cc, Wide.ofE (splitOf (foldLow lv.lanes (fun i => fold.getD i.val 0) fun x => Wide.ofE (g x)) (2 * cc)) *

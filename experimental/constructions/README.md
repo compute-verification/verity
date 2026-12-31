@@ -229,6 +229,47 @@ and their verifier as one dataflow for both is `constructions/Flock/Verifier/`.
 proofs in `security/Proofs/Constructions/FlockTyped/`; it stands beside `Flock` until SPOT reads it, and then
 takes its name.
 
+### Flock before and after commitments
+
+[The IOP](FlockTyped/IOP.lean) publishes one codeword before the two
+repetitions. At each fold it publishes the next codeword and queries the
+previous one. The last query reads the last codeword. The verifier derives
+the addresses from its challenges. Only the requested rows enter the
+algebra. The prover needs neither a hash function nor a salt tape.
+
+[The Merkle transform](Common/Oracle.lean) works on one table of any row
+type. For a table of height `d`, choose a path length `k ≤ d`. Publish
+the cap of `2^(d-k)` digests and retain the function that answers requests.
+The verifier takes an ordered list of addresses and returns the rows or
+fails. A repeated address still contributes twice to a weighted sum.
+
+Three equalities explain how the implementations fit together.
+
+| Lean theorem | What stays the same |
+| --- | --- |
+| `Merkle.query_eq` and [`IOP.accepts_authenticated`](FlockTyped/Compile.lean) | Replacing direct reads by an honest publisher and the Merkle verifier preserves every IOP decision. A malformed table size or out-of-range address still fails. |
+| [`IOP.compile_prove`](FlockTyped/Compile.lean) | For every witness, tape and challenge vector on the default schedule, compiling the prover's publications gives exactly `session`, including the caps, rows, salts and ordered paths. |
+| [`Plain.flock_eq`](FlockTyped/PlainSession.lean) | Replaying the serialized verifier gives the typed decision for every committed response, including dishonest ones. |
+
+Flock supplies the schedule, salt allocation and wire layout.
+[`pathsAt_iff`](FlockTyped/Authentication.lean) reduces its wire check at valid
+positions to the generic verifier plus column lengths and row and salt widths.
+[`pathsAt_publish`](FlockTyped/Authentication.lean) supplies the opening law used
+in the [completeness proof](../../security/Proofs/Constructions/FlockTyped/OpeningAsk.lean).
+
+The optimized prover indexes the leaf inputs once (`Merkle.publish_eq`),
+computes one answer per distinct address (`Oracle.gather_eq`), shares the
+initial tree ([`session_eq`](FlockTyped/Session.lean)) and consumes each fold
+as it is produced (`fuse_rounds`). These preserve the typed messages.
+Compressing the paths on the wire or changing when a challenge becomes
+available would require a separate argument.
+
+The equalities use no cryptographic assumptions. They do not establish
+that an arbitrary sender is bound to a table, that the caps hide anything,
+or that the prover runs within a resource bound. The compiler acts on typed
+publications. The algebraic verifier and the committed wire verifier have
+separate specifications, compared end to end in the tests below.
+
 ### Flock with serialized sumchecks
 
 [Plain.flock_eq](FlockTyped/PlainSession.lean) proves that replay returns the same decision as
@@ -260,8 +301,8 @@ From `experimental/`, run `bash evidence/flock/lincheck.sh` with one option.
 | --- | --- |
 | `--proofs-only` | Build and audit the arithmetic, projection and replay proofs without Mathlib. |
 | `--opening` | Use the typed front and project the opening exchanges for both repetitions. |
-| `--plain` | Project all four phases on a 2,048-bit table and check both repetitions against the same cap. |
-| `--full` | Encode a [seven-gate statement](FlockTyped/Example/Toy.lean) with two ports, run the typed prover on 2²² bits and compare both verifiers on the deployed schedule. |
+| `--plain` | Project all four phases on a 2,048-bit table and compare both repetitions to the IOP and its Merkle compilation. |
+| `--full` | Encode a [seven-gate statement](FlockTyped/Example/Toy.lean) with two ports, compare direct IOP reads, compiled replay and the fused prover on 2²² bits using the deployed schedule. |
 
 The [small example](../evidence/Constructions/FlockTyped/Run.lean) serializes,
 loads, executes, unrolls and projects the arithmetic. Each of 1,526 F128
@@ -278,11 +319,10 @@ show that a fold receives one challenge for the entire table and a reply
 sends only its two coefficients. Core's `Program.delivered_prefix` covers
 interruptions in either exchange.
 
-[prepareOpening](FlockTyped/OpeningProver.lean) gives the prover the packed
-table and tree. Only the cap goes to the verifier. [session_eq](FlockTyped/Session.lean)
-proves that sharing the tree preserves both responses. The [shared tree](Common/Merkle.lean)
-takes leaf digests and a binary node hash. Flock supplies the row encoding,
-salts and level sizes.
+The small test also rejects a truncated codeword and missing queried lanes.
+The shared batch test covers repeated and out-of-order requests, an empty
+batch, wrong addresses, altered rows and paths, and caps at every depth
+of a four-leaf tree.
 
 Both examples use deterministic draws and the deployed salted row hash.
 The small test uses five and three queries on two levels and carries no

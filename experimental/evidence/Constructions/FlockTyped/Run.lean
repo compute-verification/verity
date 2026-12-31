@@ -1,7 +1,6 @@
 import constructions.FlockTyped.OpeningProgram
 import Proofs.Constructions.FlockTyped.Example.Run
 import constructions.FlockTyped.LincheckChecked
-import constructions.FlockTyped.PlainSession
 import constructions.FlockTyped.ZerocheckSession
 import constructions.FlockTyped.RingSwitchProgram
 import verity.circuits.Serialization
@@ -331,6 +330,21 @@ def projected (S : Constraints) (w : Witness S) (state : Memo F128 × Committed 
   let (rows,answer) ← checkOpening S w state batch c.opening
   return (rows,⟨zr,lr,sr,answer⟩)
 
+/-- Exercise the shared table interface independently of the Flock layout. -/
+def checkBatches : IO Unit := do
+  let node := fun (l r : Nat) => 17 * l + r
+  let leaf := fun (r s : Nat) => 10 * r + s
+  for k in [0,1,2] do
+    let (cap,send) := Constructions.Common.Merkle.compile node leaf k [1,2,3,4] [5,6,7,8]
+    let test := Constructions.Common.Merkle.authenticate node leaf 2 k cap
+    let is := [3,0,3,1]
+    let answers := send is
+    let (_,s,p) :: rest := answers | throw (.userError "empty batch")
+    unless test is answers == some [4,1,4,2] && test [] [] == some [] &&
+        (test is rest).isNone && (test is ((9,s,p) :: rest)).isNone &&
+        (test is ((4,s,0 :: p) :: rest)).isNone && (test [4] (send [4])).isNone do
+      throw (.userError s!"batch verification at depth {k}")
+
 def checkPlain (skipFront : Bool) : IO Unit := do
   let S := constraints
   let z : Table S := fun o i =>
@@ -346,6 +360,18 @@ def checkPlain (skipFront : Bool) : IO Unit := do
   let m : SessionResponse ByteArray F128 F128 S := ⟨cap,a,b,left,right⟩
   let verdict := fun msg => Plain.replay (directWeights scale) skip pinned packing omega hmNode hmLeaf saltWidth low S msg c levels
   unless verdict m == some true do throw (.userError "honest plain session failed")
+  let transcript := IOP.prove (directWeights scale) skip pinned packing omega low S z c levels
+  let ideal := fun t => IOP.accepts (directWeights scale) skip pinned packing omega low S t c levels
+  let compiled := IOP.compile hmNode hmLeaf saltWidth low w.tape c transcript levels
+  let authenticated := IOP.authenticated hmNode hmLeaf saltWidth levels w.tape
+  unless ideal transcript &&
+      IOP.accepts (directWeights scale) skip pinned packing omega low S transcript c levels authenticated &&
+      verdict compiled == some true && compiled.root == cap do
+    throw (.userError "direct reads or compiled replay failed")
+  if ideal {transcript with initial := transcript.initial.tail} ||
+      ideal {transcript with initial := transcript.initial.map (fun _ => [])} then
+    throw (.userError "invalid oracle dimensions accepted")
+  IO.println "Pure IOP, compiled replay and projected session agree."
   let o :: os := right | throw (.userError "missing answers")
   let (s :: path) :: ps := o.paths | throw (.userError "missing authentication path")
   let salt :: salts := o.salts | throw (.userError "missing salt")
@@ -367,6 +393,7 @@ def checkPlain (skipFront : Bool) : IO Unit := do
 end FlockTest
 
 def main (args : List String) : IO Unit := do
+  FlockTest.checkBatches
   FlockTest.checkSharing
   if args.contains "--full" then
     let ok ← Constructions.FlockTyped.Example.run 22 FlockTest.saltWidth

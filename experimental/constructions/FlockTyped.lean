@@ -4,7 +4,8 @@ public import constructions.FlockTyped.Session
 public import constructions.FlockTyped.LincheckChecked
 public import constructions.FlockTyped.ZerocheckResult
 public import constructions.FlockTyped.RingSwitchChecked
-public import constructions.FlockTyped.PlainSession
+public import constructions.FlockTyped.Compile
+public import constructions.FlockTyped.Authentication
 public import constructions.FlockTyped.OpeningProgram
 public import constructions.FlockTyped.Masked
 public import constructions.FlockTyped.OpeningProver
@@ -32,6 +33,10 @@ assignment of the wires and the commitments' blinds, that satisfies `Relation`. 
 from the statement, the prover a table of bits from its opening (`encode`): the table of an opening that satisfies
 `Relation` satisfies the constraints, and a table that satisfies them decodes to such an opening (`encode_correct`,
 `decode_correct`; `Statement.lean`).
+
+Before authentication, `IOP.prove` publishes codewords and `IOP.accepts` reads their queried rows.
+`IOP.accepts_authenticated` proves that replacing reads by honest Merkle openings preserves the decision.
+`IOP.compile_prove` identifies the resulting wire messages with the optimized prover's entire typed response.
 
 `session` is the honest prover and `flock` the verifier's check (`Session.lean`). The prover commits to the table; the
 verifier draws two link points; two repetitions follow on that one commitment, each of four phases (`zerocheck`,

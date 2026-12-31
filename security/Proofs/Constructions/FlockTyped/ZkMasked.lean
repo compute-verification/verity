@@ -42,7 +42,7 @@ theorem window_salted (s : DecidedStatement D commit) (a : Opening D (Blind := B
     (t : Window F (constraints s) (slot s) saltBits) (r : ℕ) (hr : r < 2) :
     ((maskedWitness D commit constraints encode slot s a (window t)).repetition saltBits r).Salted saltBits := by
   have h := headD_le_sum ((schedule (constraints s).m).map fun lv => 2 ^ lv.d * saltBits)
-  simp only [Witness.Salted, Witness.repetition, maskedWitness, window, List.length_append, List.length_take,
+  simp only [Witness.Salted, Witness.repetition, repetitionTape, maskedWitness, window, List.length_append, List.length_take,
     List.length_drop]
   rw [List.length_ofFn]
   simp only [maskedTapeLength]

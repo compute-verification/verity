@@ -1,0 +1,142 @@
+module
+
+public import constructions.FlockTyped.IOP
+public import constructions.FlockTyped.PlainSession
+
+/-! Apply the same table compiler at each publication. Fusing this pass
+with the IOP prover gives the existing streaming Flock implementation.
+All equalities are of complete typed messages, including salts and paths. -/
+@[expose] public section
+set_option autoImplicit false
+namespace Constructions.FlockTyped.IOP
+open Verity Verity.Security Common
+
+variable {E D : Type} [Inhabited D] (node : D → D → D) (leaf : Row → List Bool → D)
+  (saltBits : Nat) (low : E → Nat)
+
+/-- The only Flock-specific part of publication is its layout and assignment of salts. -/
+def publish (sch : List Level) (tape : List Bool) (l : Nat) (rows : Codeword) : Committed D :=
+  let lv := sch.getD l noLevel
+  Merkle.publish node leaf (lv.d-lv.cap) rows (saltsAt saltBits sch tape l)
+
+def consume (sch : List Level) (tape : List Bool)
+    (state : Committed D × List (Fold D E) × Openings D)
+    (x : Nat × FoldCoins E) (message : Fold Row E) :
+    Committed D × List (Fold D E) × Openings D :=
+  let (tree,fs,os) := state
+  let (l,fc) := x
+  let next := publish node leaf saltBits sch tape (l+1) message.cap
+  let m := ⟨message.rounds,next.cap,message.samples,message.batch⟩
+  let lv := sch.getD l noLevel
+  (next,fs ++ [m],os ++ [answersAt tree lv (positions low lv fc.query.queries)])
+
+def compileOpening (sch : List Level) (tape : List Bool) (initial : Committed D)
+    (c : OpeningCoins E) (r : OpeningResponse Row E) : Openings D × OpeningResponse D E :=
+  let (last,fs,os) := ((rounds sch c).zip r.folds).foldl
+    (fun acc (x,m) => consume node leaf saltBits low sch tape acc x m) (initial,[],[])
+  let lv := sch.getD (sch.length-1) noLevel
+  let o := answersAt last lv (positions low lv c.query.queries)
+  (os ++ [o],⟨r.value,r.first,fs,r.last,r.word⟩)
+
+def compileRepetition {S : Constraints} (sch : List Level) (tape : List Bool) (initial : Committed D)
+    (c : RepetitionCoins E S) (r : RepetitionResponse Row E E S) :
+    Openings D × RepetitionResponse D E E S :=
+  mapResponse (⟨r.zerocheck,r.lincheck,r.ringSwitch,·⟩)
+    (compileOpening node leaf saltBits low sch tape initial c.opening r.opening)
+
+/-- The compiler sees the publications, public challenges and private salts.
+It never needs the witness or any field arithmetic. -/
+def compile {S : Constraints} (tape : List Bool) (c : SessionCoins E S) (r : Transcript E S)
+    (sch : List Level := schedule S.m) : SessionResponse D E E S :=
+  let root := publish node leaf saltBits sch tape 0 r.initial
+  let play := fun i => compileRepetition node leaf saltBits low sch (repetitionTape saltBits tape i sch) root
+  let (left,a) := play 0 c.first r.first
+  let (right,b) := play 1 c.second r.second
+  ⟨root.cap,a,b,left,right⟩
+
+variable [Zero E] [Add E] [Mul E] [OfNat E 1] [Inv E] [Extension E]
+  (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E)
+  (packing : Packing E) (ω : Nat → E)
+
+/-- Run the two sides of each oracle call together. Only the publisher
+uses the salt tape. The initial publication is common to both repetitions. -/
+def authenticated [DecidableEq D] (sch : List Level) (tape : List Bool) (r l : Nat) (lv : Level) :=
+  let bits := if l = 0 then tape else repetitionTape saltBits tape r sch
+  Merkle.query node leaf lv.d (lv.d-lv.cap) (saltsAt saltBits sch bits l)
+
+/-- For every transcript, substituting authenticated reads preserves the
+entire IOP decision. The publishers answer from their fixed codewords. -/
+theorem accepts_authenticated [DecidableEq D] [DecidableEq E] (S : Constraints)
+    (m : Transcript E S) (c : SessionCoins E S) (sch : List Level) (tape : List Bool) :
+    accepts lagrange skip pinned packing ω low S m c sch (authenticated node leaf saltBits sch tape) =
+      accepts lagrange skip pinned packing ω low S m c sch := by
+  have same : authenticated node leaf saltBits sch tape =
+      fun _ _ (lv : Level) => Oracle.query lv.d := by
+    funext r l lv
+    exact Merkle.query_eq node leaf (Nat.sub_le lv.d lv.cap) _
+  rw [same]
+
+theorem fuse (sch : List Level) (tape : List Bool) (f : Front E) (tree : Committed D)
+    (c : OpeningCoins E) :
+    let pureRun := (rounds sch c).foldl (fun (s,ys) x =>
+      let (t,y) := step packing ω low sch s x
+      (t,ys ++ [y])) (f,[])
+    (pureRun.1,((rounds sch c).zip pureRun.2).foldl
+      (fun acc (x,m) => consume node leaf saltBits low sch tape acc x m) (tree,[],[])) =
+      levelsFrom ω node leaf low saltBits packing.bit sch tape f tree c.folds := by
+  have h := fuse_rounds (step packing ω low sch) (consume node leaf saltBits low sch tape)
+    f (tree,[],[]) (rounds sch c)
+  refine h.trans ?_
+  unfold levelsFrom rounds
+  congr 1
+
+theorem compile_openTable (sch : List Level) (S : Constraints) (table : Memo E) (tree : Committed D)
+    (w : Witness S) (b : Batched E E S) (c : OpeningCoins E) :
+    compileOpening node leaf saltBits low sch w.tape tree c (openTable packing ω low sch S table b c) =
+      opening ω node leaf low saltBits packing.pack packing.bit S w b c sch (table,tree) := by
+  have h := fuse node leaf saltBits low packing ω sch w.tape (firstFront S table.fn b c).1 tree c
+  dsimp only at h
+  simp only [compileOpening,openTable,opening,openingLevels,← h,lastLevel,ask]
+
+theorem compile_respond (S : Constraints) (z : Table S) (tape : List Bool) (table : Memo E)
+    (tree : Committed D) (links : Fin (2*S.regions.length) → Claim E E S) (c : RepetitionCoins E S) :
+    compileRepetition node leaf saltBits low (schedule S.m) tape tree c
+      (respond lagrange skip pinned packing ω low (schedule S.m) S z table links c) =
+      repetition lagrange skip pinned packing ω node leaf saltBits low S ⟨z,tape⟩ links c (table,tree) := by
+  have h := compile_openTable node leaf saltBits low packing ω (schedule S.m) S table tree ⟨z,tape⟩
+  simp only [compileRepetition, respond, repetition, h]
+
+variable {Op : Nat → Type} {Blind : Type} {width : Nat}
+  {C : CircuitDescription Op} {commit : Commitment Blind width}
+  (constraints : DecidedStatement C commit → Constraints)
+  (tableOf : (s : DecidedStatement C commit) → Opening C (Blind := Blind) → Table (constraints s))
+
+/-- For every challenge stream and tape, even a short tape, the existing
+prover produces exactly the compiled IOP messages. Includes the shared
+initial cap, all subsequent publications, and both lists of openings. -/
+theorem compile_prove (s : DecidedStatement C commit) (a : Opening C (Blind := Blind))
+    (tape : List Bool) (c : SessionCoins E (constraints s)) :
+    compile node leaf saltBits low tape c
+      (prove lagrange skip pinned packing ω low (constraints s) (tableOf s a) c) =
+    session C commit constraints tableOf lagrange skip pinned packing ω node leaf saltBits low s a tape c := by
+  unfold session
+  dsimp only
+  rw [memo_bit]
+  have same : packed packing.pack (S := constraints s) ⟨tableOf s a,[]⟩ =
+      packed packing.pack (S := constraints s) ⟨tableOf s a,tape⟩ := rfl
+  simp only [prove, compile, compile_respond, Witness.repetition, prepareOpening, commitLevel,
+    commitRows, publish, encode, same]
+
+/-- Composing the prover equality with verifier equality requires no
+collision assumption. It preserves the decision on the same honest run. -/
+theorem replay_compiled [DecidableEq D] [DecidableEq E] (s : DecidedStatement C commit)
+    (a : Opening C (Blind := Blind)) (tape : List Bool) (c : SessionCoins E (constraints s)) :
+    let response := prove lagrange skip pinned packing ω low (constraints s) (tableOf s a) c
+    Plain.replay lagrange skip pinned packing ω node leaf saltBits low (constraints s)
+        (compile node leaf saltBits low tape c response) c =
+      some (flock C commit constraints lagrange skip pinned packing ω node leaf saltBits low s
+        (session C commit constraints tableOf lagrange skip pinned packing ω node leaf saltBits low s a tape c) c) := by
+  dsimp only
+  rw [compile_prove, Plain.flock_eq]
+
+end Constructions.FlockTyped.IOP

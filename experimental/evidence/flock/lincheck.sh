@@ -11,7 +11,7 @@ proofs=(Proofs/Constructions/FlockTyped/{LincheckProgram,OpeningDelivery})
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 lake build +constructions.FlockTyped.{ZerocheckResult,RingSwitchChecked} \
-  +constructions.FlockTyped.{PlainSession,OpeningProgram,Example.Toy} +constructions.FlockTyped.LincheckChecked +verity.circuits.Traversal \
+  +constructions.FlockTyped.{Compile,Authentication,OpeningProgram,Example.Toy} +constructions.FlockTyped.LincheckChecked +verity.circuits.Traversal \
   +constructions.Common.Commit +verity.runtime.Circuit +security.Proofs.Structured +security.Proofs.Rendezvous
 # Both projection proofs use only experimental imports.
 export LEAN_PATH="$work:$PWD/.lake/build/lib/lean"
@@ -20,10 +20,10 @@ for proof in "${proofs[@]}"; do
   (cd ../security && lean -j1 -DwarningAsError=true -Dbackward.proofsInPublic=true \
     -o "$work/$proof.olean" "$proof.lean")
 done
-./audit.sh verity.runtime.Circuit constructions.Common.{Merkle,Commit} constructions.FlockTyped.{Values,OpeningPaths,Opening,OpeningProver,Session,OpeningVerifier,OpeningProgram} \
+./audit.sh verity.runtime.Circuit constructions.Common.{Merkle,Commit,Oracle} constructions.FlockTyped.{Values,OpeningPaths,Opening,OpeningProver,Session,OpeningVerifier,OpeningProgram} \
   constructions.FlockTyped.{Arithmetic,LincheckProgram,LincheckCircuitLaw,LincheckRound,LincheckRounds,LincheckResult} \
   constructions.FlockTyped.{LincheckProduct,LincheckSession,LincheckMatrix,LincheckWitness,LincheckSkip,LincheckChecked} \
-  constructions.FlockTyped.{ZerocheckProgram,ZerocheckVerifier,PlainVerifier,PlainFront,PlainSession} \
+  constructions.FlockTyped.{ZerocheckProgram,ZerocheckVerifier,PlainVerifier,PlainFront,PlainSession,IOP,Compile,Authentication} \
   constructions.FlockTyped.{ZerocheckSession,ZerocheckRounds,ZerocheckRows,ZerocheckChecked,ZerocheckResult,RingSwitchProgram,RingSwitchChecked} \
   "${proofs[@]//\//.}"
 if [[ "${1:-}" == --proofs-only ]]; then exit 0; fi
