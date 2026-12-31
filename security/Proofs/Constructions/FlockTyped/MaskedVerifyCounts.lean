@@ -1,7 +1,6 @@
 module
 
 public import Proofs.Constructions.FlockTyped.MaskedVerifyConverse
-public import Proofs.Constructions.Flock.Masked.Counts
 
 /-! **The coin counts a masked repetition's frames ask for** (`maskedFrames_sizes`), and what the typed masked
 verifier's framing test gives: the stream's coins have the three phases', the masked opening's and the inner argument's
@@ -13,18 +12,20 @@ namespace Constructions.FlockTyped.Deployed
 open FlockSoundness FlockSoundness.Refine FlockSoundness.Discharge.Exec FlockSoundness.Discharge.ZkExec Verity
 open _root_.Flock (F128 Stmt Setup StreamRec Round)
 open _root_.Flock.Zk (ZkProof)
-open FlockArgument.Masked (sqs planZk tailSq levelSq)
 
-theorem sizes_sqs : ∀ fs : List Frame, sizes fs = (sqs fs).filter (· ≠ 0)
-  | [] => rfl
-  | f :: fs => by
-    have ih := sizes_sqs fs
-    cases f <;> simp only [sizes, sqs, ih, List.filter_cons, decide_eq_true_eq]
-
-theorem levelSizes_levelSq (sch : _root_.Flock.Schedule) : levelSizes sch = levelSq sch := by
-  funext i
-  unfold levelSizes levelSq querySizes
-  split <;> rfl
+/-- Level zero has two extra draws for the blinding pair. -/
+theorem hiddenFrames_sizes (sch : _root_.Flock.Schedule) (T : F128) (cap : Array ByteArray)
+    (p : _root_.Flock.LigeritoProof) (z : _root_.Flock.Zk.Level0Msgs)
+    (hn : sch.n ≠ 0) (k0 : 1 ≤ sch.k0)
+    (hq : ∀ l < sch.levels.size, (sch.levels.getD l default).q ≠ 0) (two : 2 ≤ sch.levels.size) :
+    sizes (ligFramesZ sch T cap p z) = hiddenSizes sch := by
+  have h0 := hq 0 (by omega)
+  have lanes : List.replicate sch.k0 2 = List.replicate (sch.k0 - 1) 2 ++ [2] := by
+    obtain ⟨j, hj⟩ : ∃ j, sch.k0 = j + 1 := ⟨sch.k0 - 1, by omega⟩
+    rw [hj, List.replicate_succ', Nat.add_sub_cancel]
+  simp only [ligFramesZ, hiddenSizes, introFr, queryFr, querySizes, kFr, capFr, l0Fr, sizes_append,
+    sizes_flatMap, sizes_chFr, List.cons_append, List.nil_append, sizes, hn, h0, ne_eq, not_false_eq_true,
+    ite_true, Nat.add_one_ne_zero, List.append_assoc, levelFrames_sizes sch p hq two, lanes]
 
 /-- **A masked repetition's frames squeeze** the three phases' counts, the masked opening's and the inner argument's. -/
 theorem maskedFrames_sizes (st : Stmt) {sch : _root_.Flock.Schedule} {tPad : ℕ}
@@ -32,19 +33,23 @@ theorem maskedFrames_sizes (st : Stmt) {sch : _root_.Flock.Schedule} {tPad : ℕ
     (zp : ZkProof) (T : F128) :
     sizes (repFramesZ (Setup.ofCircuit st) sch dom n zp T) =
       phaseSizes st.m st.c.kLog n ++ (hiddenSizes sch ++ [1, 10, 1, innerQueries]) := by
-  obtain ⟨-, -, -, k0, -⟩ := zk_schedule_seams _ _ _ _ hsch
-  rw [sizes_sqs, FlockArgument.Masked.sqs_repFrames st hsch, List.filter_eq_self.2 fun c hc => by
-    simpa using FlockArgument.Masked.planZk_ne_zero hsch (by omega) c hc]
-  unfold planZk
-  rw [FlockArgument.Masked.replayCoins_toList, ← FlockArgument.Masked.tailSq_eq hsch]
-  have lanes : List.replicate sch.k0 2 ++ [2, 2] = List.replicate (sch.k0 - 1) 2 ++ [2, 2, 2] := by
-    obtain ⟨j, hj⟩ : ∃ j, sch.k0 = j + 1 := ⟨sch.k0 - 1, by omega⟩
-    rw [hj, List.replicate_succ', Nat.add_sub_cancel, List.append_assoc]; rfl
-  have e : [sch.n, 1] ++ List.replicate sch.k0 2 ++ [2, 2] = [sch.n, 1] ++ (List.replicate (sch.k0 - 1) 2 ++ [2, 2, 2]) := by
-    rw [List.append_assoc, lanes]
-  unfold hiddenSizes tailSq
-  rw [e, levelSizes_levelSq]
-  simp only [phaseSizes, querySizes, innerQueries, _root_.Flock.Zk.Q, List.append_assoc, List.cons_append, List.nil_append]
+  obtain ⟨lo, _, m, k0, _, dim, _, _, levels⟩ := zk_schedule_seams _ _ _ _ hsch
+  have hq : ∀ l < sch.levels.size, (sch.levels.getD l default).q ≠ 0 := by
+    intro l hl
+    simp only [Array.getD, hl, dite_true]
+    exact (levels _ (Array.getElem_mem hl)).2.1.ne'
+  have hn : sch.n ≠ 0 := by rw [dim.1, m]; omega
+  have front := phases_sizes st.m st.c.kLog n (Setup.ofCircuit st).digest
+    (zp.proof.cap.foldl (· ++ ·) ByteArray.empty) zp.proof.zerocheck zp.proof.lincheck zp.proof.ringSwitches
+    (by omega) (by omega)
+  rw [← front]
+  have head : ∀ digest cap, sizes (zcHeadZ digest cap zp.inner.root ++ zcTailZ st.m zp.proof.zerocheck) =
+      sizes (zcFrames st.m digest cap zp.proof.zerocheck) := by intros; rfl
+  have inner : sizes (innerFr zp.inner zp.proof.zerocheck.finalC 10) = [1, 10, 1, innerQueries] := rfl
+  have skip : ∀ fs, sizes (Frame.dom dom :: fs) = sizes fs := fun _ => rfl
+  rw [repFramesZ, skip, restFramesZ]
+  simp only [sizes_append, ← head, hiddenFrames_sizes sch _ _ _ _ hn k0 hq dim.2.1, inner, List.append_assoc]
+  rfl
 
 theorem hiddenSizes_length {m : ℕ} {sch : _root_.Flock.Schedule} {tPad : ℕ}
     (hs : _root_.Flock.Zk.schedule false m = .ok (sch, tPad)) (k : ℕ) : k + (hiddenSizes sch).length = hiddenEnd m k := by

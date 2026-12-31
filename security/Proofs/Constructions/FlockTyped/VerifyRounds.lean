@@ -171,15 +171,12 @@ def ligSizes (sch : _root_.Flock.Schedule) : List ℕ :=
   [sch.n, 1] ++ List.replicate sch.k0 2 ++ [sch.n - sch.k0 + 1, 1, sch.n - sch.k0 + 1, 1] ++
     querySizes (sch.levels.getD 0 default) ++ (List.range' 0 (sch.levels.size - 1)).flatMap (levelSizes sch)
 
-theorem lig_sizes (sch : _root_.Flock.Schedule) (T : F128) (cap : Array ByteArray) (p : _root_.Flock.LigeritoProof)
-    (hn : sch.n ≠ 0) (hq : ∀ l < sch.levels.size, (sch.levels.getD l default).q ≠ 0) (two : 2 ≤ sch.levels.size) :
-    sizes (ligFrames sch T cap p) = ligSizes sch := by
-  have h0 := hq 0 (by omega)
+/-- After level zero, plain and masked openings request exactly the same challenges. -/
+theorem levelFrames_sizes (sch : _root_.Flock.Schedule) (p : _root_.Flock.LigeritoProof)
+    (hq : ∀ l < sch.levels.size, (sch.levels.getD l default).q ≠ 0) (two : 2 ≤ sch.levels.size) :
+    (List.range' 0 (sch.levels.size - 1)).flatMap (sizes ∘ levelFr sch p) =
+      (List.range' 0 (sch.levels.size - 1)).flatMap (levelSizes sch) := by
   have hL := hq (sch.levels.size - 1) (by omega)
-  simp only [ligFrames, ligSizes, introFr, queryFr, querySizes, kFr, capFr, sizes_append, sizes_flatMap,
-    sizes_chFr, List.cons_append, List.nil_append, sizes, hn, h0, ne_eq, not_false_eq_true, ite_true, Nat.add_one_ne_zero,
-    List.append_assoc]
-  congr 10
   refine List.flatMap_congr fun i hi => ?_
   have hi : i < sch.levels.size - 1 := by simpa using hi
   have hq₁ := hq (i + 1) (by omega)
@@ -194,6 +191,14 @@ theorem lig_sizes (sch : _root_.Flock.Schedule) (T : F128) (cap : Array ByteArra
   split
   · simp [sizes, List.replicate_succ, hq₁]
   · simp [sizes, sizes_append, sizes_map_one, List.replicate_succ, hL]
+
+theorem lig_sizes (sch : _root_.Flock.Schedule) (T : F128) (cap : Array ByteArray) (p : _root_.Flock.LigeritoProof)
+    (hn : sch.n ≠ 0) (hq : ∀ l < sch.levels.size, (sch.levels.getD l default).q ≠ 0) (two : 2 ≤ sch.levels.size) :
+    sizes (ligFrames sch T cap p) = ligSizes sch := by
+  have h0 := hq 0 (by omega)
+  simp only [ligFrames, ligSizes, introFr, queryFr, querySizes, kFr, capFr, sizes_append, sizes_flatMap,
+    sizes_chFr, List.cons_append, List.nil_append, sizes, hn, h0, ne_eq, not_false_eq_true, ite_true, Nat.add_one_ne_zero,
+    List.append_assoc, levelFrames_sizes sch p hq two]
 
 theorem repFrames_sizes (st : Setup) (sch : _root_.Flock.Schedule) (domain : ByteArray) (n : ℕ) (p : _root_.Flock.Proof)
     (T : F128) (hm : 14 ≤ st.m) (hn : n ≠ 0) (hsn : sch.n ≠ 0)
