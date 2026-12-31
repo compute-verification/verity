@@ -83,25 +83,20 @@ theorem hits_not_mcaGood (code : Submodule K (ι → K)) (δ : ℝ) (φ : W → 
 
 end count
 
-/-- **One pair's misses, counted**: at a level of the model's schedule, whatever two words, the coins of a list
-    without repeats, read injectively in K, at which the pair is a miss of the level's code at its radius number at
-    most ⌊mcaA⌋ (`prCoin_level_mca_le`, BCHKS25's bound). Checks on the parameters: the level is `Ok` and `Fits`. -/
-theorem hits_pair_le (lv : Accounting.Level) (ok : lv.Ok) (fits : lv.Fits) {W : Type} (φ : W → FlockLevel3.GF256)
-    (inj : Function.Injective φ) (elements : List W) (nodup : elements.Nodup)
-    (U : Fin 2 → Fin (2 ^ lv.logLen) → FlockLevel3.GF256) :
-    hits elements (fun e => IsMCA (AffineLineGenerator _) (codeK execArith execArith_correct lv fits) (φ e) U
-      lv.radius) ≤ ⌊lv.mcaA⌋₊ := by
+/-- Convert a probability bound over the deployed extension field to
+a count on any injectively represented subset. -/
+theorem hits_extension {W : Type} (φ : W → FlockLevel3.GF256) (inj : Function.Injective φ)
+    (elements : List W) (nodup : elements.Nodup) (event : FlockLevel3.GF256 → Prop) (a : ℝ)
+    (h : Game.prCoin event ≤ ENNReal.ofReal (a / Accounting.qK)) :
+    hits elements (fun e => event (φ e)) ≤ ⌊a⌋₊ := by
   classical
-  refine (hits_le_card φ inj elements nodup (fun γ => IsMCA (AffineLineGenerator _)
-    (codeK execArith execArith_correct lv fits) γ U lv.radius)).trans ?_
-  have h := prCoin_level_mca_le execArith execArith_correct lv ok fits U
+  refine (hits_le_card φ inj elements nodup event).trans ?_
   rw [Game.prCoin_eq_card, FlockLevel3.card_K] at h
-  set c := (Finset.univ.filter fun γ => IsMCA (AffineLineGenerator _) (codeK execArith execArith_correct lv fits) γ U
-    lv.radius).card
+  set c := (Finset.univ.filter event).card
   have hq : (0 : ℝ) < Accounting.qK := by unfold Accounting.qK; positivity
   have hr := ENNReal.toReal_mono ENNReal.ofReal_ne_top h
   rw [ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_natCast, Nat.cast_pow, Nat.cast_ofNat] at hr
-  rcases le_or_gt 0 lv.mcaA with hm | hm
+  rcases le_or_gt 0 a with hm | hm
   · rw [ENNReal.toReal_ofReal (div_nonneg hm hq.le)] at hr
     refine Nat.le_floor ?_
     have : (2 : ℝ) ^ 256 = Accounting.qK := by unfold Accounting.qK; rfl
@@ -128,6 +123,16 @@ theorem card_add_hits (n : ℕ) (P : ℕ → Prop) [DecidablePred P] :
     ext q
     simp
   rw [e, add_comm, Finset.card_filter_add_card_filter_not, Finset.card_univ, Fintype.card_fin]
+
+/-- **One pair's misses, counted**: at a level of the model's schedule, whatever two words, the coins of a list
+    without repeats, read injectively in K, at which the pair is a miss of the level's code at its radius number at
+    most ⌊mcaA⌋ (`prCoin_level_mca_le`, BCHKS25's bound). Checks on the parameters: the level is `Ok` and `Fits`. -/
+theorem hits_pair_le (lv : Accounting.Level) (ok : lv.Ok) (fits : lv.Fits) {W : Type} (φ : W → FlockLevel3.GF256)
+    (inj : Function.Injective φ) (elements : List W) (nodup : elements.Nodup)
+    (U : Fin 2 → Fin (2 ^ lv.logLen) → FlockLevel3.GF256) :
+    hits elements (fun e => IsMCA (AffineLineGenerator _) (codeK execArith execArith_correct lv fits) (φ e) U
+      lv.radius) ≤ ⌊lv.mcaA⌋₊ := by
+  exact hits_extension φ inj elements nodup _ _ (prCoin_level_mca_le execArith execArith_correct lv ok fits U)
 
 /-- Convert a count of mismatched positions into the agreement
 threshold used by both decoding theorems. -/

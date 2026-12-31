@@ -302,5 +302,12 @@ a candidate on a list determined by the table, repetition and schedule,
 outside two exceptional events in the lane and extra-lane challenges.
 The theorem fixes the padding length to the schedule and allows the
 prover to choose every coefficient. It uses the earlier mathematical
-decoding lemma. Accounting for those exceptions, list size and the
-later levels of the masked opening remains necessary.
+decoding lemma.
+
+[The two decoding exceptions](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenMisses.lean)
+together cost at most (2ⁿ + 1)·a/Q for n positive lane rounds. Here a
+is the bound on exceptional multipliers for a single pair of words in
+the padded code and Q is the number of distinct challenges. There are
+2ⁿ − 1 internal nodes in the fold and two extra lanes. The same file
+bounds the list by the padded code's list bound. It remains to combine
+these estimates over the candidates with the claims at the later levels.
