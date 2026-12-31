@@ -74,12 +74,11 @@ def columnCollision (depth : ℕ) (saved : ℕ → (F × F) × List Bool × List
 
 /-- Fix Y and saved openings before sampling. Even allowing arbitrary
 answers after the whole sample, passing without returning a collision
-requires missing every authenticated disagreement with Y. -/
+requires missing every disagreement with Y if queried disagreements
+have saved paths. Unqueried positions may be filled arbitrarily. -/
 theorem hits_checkInner (elements : List F) (inj : Function.Injective unpack)
     (saved : ℕ → (F × F) × List Bool × List Digest)
     (D : Finset ℕ) (inside : D ⊆ Finset.range (2 ^ innerDepth (padCount S)))
-    (valid : ∀ j ∈ D, opens node leaf saltBits [root] 0 (innerDepth (padCount S)) 2 j
-      [unpack (saved j).1.1, unpack (saved j).1.2] (saved j).2.1 (saved j).2.2 = true)
     (diff : ∀ j ∈ D, codeAt r.y (point j) ≠ (saved j).1.1 + c.β * (saved j).1.2)
     (uniform : ∀ v < 2 ^ innerDepth (padCount S),
       hits elements (fun x => low x % 2 ^ innerDepth (padCount S) = v) *
@@ -88,13 +87,16 @@ theorem hits_checkInner (elements : List F) (inj : Function.Injective unpack)
       let test := checkInner (S := S) node leaf tauLeaf saltBits unpack point low root rows r
         { c with columns := xs } o
       Hold test.1 ∧ test.2 = true ∧
+        (∀ j ∈ columnsAt (k := padCount S) low xs, j ∈ D →
+          opens node leaf saltBits [root] 0 (innerDepth (padCount S)) 2 j
+            [unpack (saved j).1.1, unpack (saved j).1.2] (saved j).2.1 (saved j).2.2 = true) ∧
         columnCollision node leaf saltBits unpack root (innerDepth (padCount S)) saved
           (columnsAt (k := padCount S) low xs) o = none) *
       (2 ^ innerDepth (padCount S)) ^ innerQueries ≤
       (elements.length * (2 ^ innerDepth (padCount S) - D.card)) ^ innerQueries := by
   refine (Nat.mul_le_mul_right _ (hits.mono _ ?_)).trans_eq
     (hits_columns_miss elements low (padCount S) innerQueries D inside uniform)
-  rintro xs ⟨o, eqs, ok, clean⟩ j hj bad
+  rintro xs ⟨o, eqs, ok, valid, clean⟩ j hj bad
   obtain ⟨u, v, salt, path, mem, auth, eq⟩ := checkInner_column node leaf tauLeaf saltBits unpack
     point low root rows r { c with columns := xs } o eqs ok j hj
   have ne : [unpack u, unpack v] ≠ [unpack (saved j).1.1, unpack (saved j).1.2] := by
@@ -106,6 +108,6 @@ theorem hits_checkInner (elements : List F) (inj : Function.Injective unpack)
   dsimp only at miss
   split at miss
   · contradiction
-  · next no => exact no ⟨ne, auth, valid j bad⟩
+  · next no => exact no ⟨ne, auth, valid j hj bad⟩
 
 end Constructions.FlockTyped

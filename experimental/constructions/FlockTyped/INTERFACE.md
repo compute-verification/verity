@@ -195,9 +195,13 @@ use independent uniform challenges from a set of size q.
 * Fix the batch, pad vectors h and μ, and sealed value τ before β.
   If the batch fails at h, at most one β allows a passing dot product
   with response prefix h + βμ.
-* Fix Y and a set of d previously authenticated columns that disagree
-  with its encoding. With 168 independent uniform positions among N,
-  the chance of passing without returning a hash collision is at most
+* From a fixed pad root, [rerun the prover](../../../security/Proofs/Constructions/FlockTyped/InnerReruns.lean)
+  n times independently. Save the first verifying opening at each of N
+  positions and fill unseen columns with zero. The chance that a fresh
+  run opens any position missed by every rerun is at most N/(e·n).
+* Fix Y and d positions where the saved table disagrees with its encoding.
+  With 168 independent uniform positions among N, the chance of passing
+  with no missing opening and no returned hash collision is at most
   (1 − d/N)¹⁶⁸. [The proof](../../../security/Proofs/Constructions/FlockTyped/InnerColumns.lean)
   allows the prover to choose its openings after seeing every query.
   It requires injective field encoding and uniform low bits. The
@@ -205,6 +209,6 @@ use independent uniform challenges from a set of size q.
   returns either the two conflicting leaf inputs or a pair of node inputs.
 
 These counts assume the indicated values are fixed in time. A full
-knowledge proof must still obtain enough saved openings from reruns,
+knowledge proof must still connect the reruns to the live conversation,
 recover a list of candidate pad vectors before the challenges, account for
 the collision finders and prove soundness of the hidden opening.

@@ -102,6 +102,7 @@ public import Proofs.Constructions.FlockTyped.PadsLaw
 public import Proofs.Constructions.FlockTyped.InnerLaw
 public import Proofs.Constructions.FlockTyped.InnerSound
 public import Proofs.Constructions.FlockTyped.InnerColumns
+public import Proofs.Constructions.FlockTyped.InnerReruns
 public import Proofs.Constructions.FlockTyped.MaskedFrontLaw
 public import Proofs.Constructions.FlockTyped.MaskedFrontSound
 public import Proofs.Constructions.FlockTyped.MaskedRepetitionLaw
@@ -306,6 +307,7 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `InnerLaw`: the inner argument's law (`inner_correct`).
 * `InnerSound`: exact sacrifice equation and error bounds for sacrifice and batching at fixed pads.
 * `InnerColumns`: the probability of missing authenticated disagreements unless the verifier paths yield a hash collision.
+* `InnerReruns`: recover pad columns from reruns and count the positions seen only in the fresh run.
 * `MaskedFrontSound`: recover the plain front checks from arbitrary masked messages at fixed pads.
 * `MaskedRepetitionSound`: conditional reduction to the plain front and the hidden opening at the same claim.
 * `MaskedFrontLaw`, `MaskedRepetitionLaw`, `MaskedSessionLaw`: the check accepts every honest masked session, and where
