@@ -470,6 +470,8 @@ def rows(runs):
     """Runs of one length and stride at regular starts, as (first, count, stride, rows, row stride). A transpose is one."""
     out = []
     for r in runs:
+        if not r[1]:  # no wires, and a count of zero says that a row follows
+            continue
         if len(r) > 3:
             out.append(r)
             continue

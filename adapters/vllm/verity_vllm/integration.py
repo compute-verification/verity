@@ -23,7 +23,7 @@ import contextlib, dataclasses
 import numpy as np
 import torch
 from .errors import Refused
-from .mirror import accounting as protocols, case, fixed_order, from_torch, model as traced
+from .mirror import accounting as protocols, case, fixed_order, from_torch, model as traced, recurrent
 from .mirror.schedule import Notes
 from .mirror.serve import Request, Room, check_all, engine, record, serve, settings
 
@@ -52,6 +52,10 @@ class VerityVLLM:
         self.config = case.config(self.settings)
         if self.accounting and (self.config.prefix or self.config.spec or self.config.logprobs):
             raise Refused("setting-mismatch", "accounting with prefix caching, drafts or log probabilities is not expressed")
+        if self.accounting and traced.two_routes(self.model):
+            raise Refused("setting-mismatch", "accounting with an attention that multiplies its cached entries again is not expressed")
+        if self.accounting and any(map(recurrent.is_state, traced.attentions(self.model))):
+            raise Refused("setting-mismatch", "accounting with layers that keep a state is not expressed")
         sites = protocols.sites(self.model)
         for p in self.accounting:
             p.attach(sites)
@@ -152,7 +156,7 @@ class Run:
             inputs, outputs = p.part(seen[k])
             row, token = (i for _, i in where)
             before = sum(n for _, _, n in self.steps[t]["rows"][:row]) + token
-            told = p.answer(k, self.responses[t][1][before * self.model.mirror.said:])
+            told = p.answer(seen, k, self.responses[t][1][before * self.model.mirror.said:])
         self.model.end()
         return Part(case.part(from_torch.FAMILY, self.model.program, name, len(inputs), len(outputs)), inputs, outputs, told)
 
@@ -178,16 +182,19 @@ class Run:
         for s in range(t + 1):
             for r, (other, first, count) in enumerate(self.steps[s]["rows"]):
                 if other == who:
-                    made |= dict.fromkeys(range(first, first + count), s)
-                    if s in self.kept and first + count <= start + i and s < t:
+                    made |= dict.fromkeys(range(first, first + count), (s, count > 1))
+                    # vLLM's own attention is copied. A model with other layers is computed from the request's start.
+                    if s < t and first + count <= start + i and set(layers) <= set(self.kept.get(s, {}).get(r, ())):
                         copy = first + count, [self.kept[s][r][m] for m in layers]
         at, caches = copy
-        one = traced.OneToken(self.model.model)
+        two = traced.two_routes(self.model.model)
         with torch.no_grad(), fixed_order.ordered():
             for at in range(at, start + i + 1):
-                self.model.begin(challenge(made[at]))
+                s, several = made[at]
+                self.model.begin(challenge(s))
                 for p in self.model.accounting:  # only the last token's calls are asked for
                     if getattr(p, "seen", None) is not None:
                         p.seen.clear()
-                _, caches, _ = one(torch.tensor([known[at]]), torch.tensor([at]), caches)
+                one = traced.OneToken(self.model.model, two and several)
+                _, caches, _ = one(torch.tensor([known[at]]), torch.tensor([at]), traced.older(self.model.model, caches, self.model.config.positions))
         self.replayed = at - copy[0] + 1

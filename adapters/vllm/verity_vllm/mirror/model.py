@@ -200,24 +200,27 @@ def window(m, capacity):
     return capacity if w in (-1, None) or w >= capacity else w
 
 
+def older(model, caches, capacity):
+    """What the next token finds: a layer with a sliding window keeps one entry less than its window."""
+    return [c if recurrent.is_state(m) else [t[:, :window(m, capacity) - 1] for t in c] for m, c in zip(attentions(model), caches)]
+
+
 def two_routes(model):
     return any(hasattr(m, "kv_lora_rank") and not m.impl.is_sparse for m in attentions(model))
 
 
 def replay(model, traces, tokens, capacity, prompt=0):
     """The hidden state and scores after each token, one token at a time. A trace needs two cached entries, so the module
-    does the first two tokens. A layer with a sliding window keeps one entry less than its window. The first `prompt`
+    does the first two tokens. The first `prompt`
     tokens are one row of several, which takes vLLM's other route where there is one."""
     forward, scores, *wide = (t.module() for t in traces)
     caches, out = empty(model), []
-    layers = attentions(model)
-    rooms = [window(m, capacity) for m in layers]
     with torch.no_grad():
         for n, token in enumerate(tokens):
             several = wide and prompt > 1 and n < prompt
             f = OneToken(model, several) if n < 2 else wide[0] if several else forward
             hidden, caches, _ = f(torch.tensor([token]), torch.tensor([n]), caches)
-            caches = [pair if recurrent.is_state(m) else [t[:, :room - 1] for t in pair] for m, pair, room in zip(layers, caches, rooms)]
+            caches = older(model, caches, capacity)
             out.append((hidden[0], scores(hidden)[0]))
     return out
 

@@ -22,9 +22,10 @@ from verity_program.frontend import Array, Wire, array, gate, named, pack, scan_
 from verity_program.places import Places
 
 def sites(model):
-    """The linear layers of the model's body. The layer that scores tokens is not one."""
+    """The linear layers of the model's body. The layer that scores tokens is not one, nor is a convolution, whose weight
+    vLLM's Mamba layers keep in the same kind of module."""
     from vllm.model_executor.layers.linear import LinearBase
-    return [(name, m) for name, m in model.named_modules() if isinstance(m, LinearBase)]
+    return [(name, m) for name, m in model.named_modules() if isinstance(m, LinearBase) and m.weight.dim() == 2]
 
 
 class ForcedReads:
@@ -179,10 +180,10 @@ class ForcedMatmul:
         flat = lambda *ts: [b for t in ts for b in from_torch.bits(t).tolist()]
         return flat(left, right.t(), x, weight.t()), flat(*product(x, weight, left, right))
 
-    def answer(self, k, said):
-        """Call k's masked product, among a token's."""
-        at = sum(len(m.weight) for _, m in self.sites[:k])
-        return said[at:at + len(self.sites[k][1].weight)]
+    def answer(self, seen, k, said):
+        """Call k's masked product, among a token's. `seen` are the token's calls, in the order the layers run."""
+        at = sum(len(weight) for _, _, weight, *_ in seen[:k])
+        return said[at:at + len(seen[k][2])]
 
     def end(self):
         pass

@@ -308,12 +308,29 @@ def gated(act):
 
 def swiglu_oai(x):
     """As vLLM's CPU kernel has it: gate and rest alternate, and the limits and slope are fixed."""
-    gate, up = x[:, ::2].clamp(max=7.0), x[:, 1::2].clamp(-7.0, 7.0)
+    return swiglu_halves(torch.cat([x[:, ::2], x[:, 1::2]], 1))
+
+
+def swiglu_halves(x):
+    """The same, with the gate first and then the rest."""
+    gate, up = x.chunk(2, 1)
+    gate, up = gate.clamp(max=7.0), up.clamp(-7.0, 7.0)
     return (1.0 + up) * (gate * torch.sigmoid(gate * 1.702))
 
 
-ACTIVATIONS = {"silu": gated(torch.nn.functional.silu), "gelu": gated(torch.nn.functional.gelu), "swigluoai": swiglu_oai,
+ACTIVATIONS = {"silu": gated(torch.nn.functional.silu), "gelu": gated(torch.nn.functional.gelu), "swigluoai": swiglu_oai, "swigluoai_uninterleave": swiglu_halves,
                "gelu_tanh": gated(lambda x: torch.nn.functional.gelu(x, approximate="tanh"))}
+
+
+def limited(x, act):
+    """vLLM's GPU kernels limit the gate from above, and the rest on both sides, where a model says so."""
+    if act != "silu" or not LIMIT[-1]:
+        return x
+    gate, up = x.chunk(2, 1)
+    return torch.cat([gate.clamp(max=LIMIT[-1]), up.clamp(-LIMIT[-1], LIMIT[-1])], 1)
+
+
+LIMIT = [None]  # last, the limit of the gate and the rest in the experts being run
 
 
 def experts(x, w13, w2, bias13, bias2, share, ids, act, isa, shared_already=False):
@@ -324,7 +341,7 @@ def experts(x, w13, w2, bias13, bias2, share, ids, act, isa, shared_already=Fals
         return x if bias is None else x + bias.index_select(0, at).unsqueeze(-1)
     kind, x, out = x.dtype, x.unsqueeze(-1), 0
     for k in range(ids.shape[1]):
-        made = layer(w2, bias2, ids[:, k], ACTIVATIONS[act](layer(w13, bias13, ids[:, k], x))).squeeze(-1)
+        made = layer(w2, bias2, ids[:, k], ACTIVATIONS[act](limited(layer(w13, bias13, ids[:, k], x), act))).squeeze(-1)
         out = out + (made if shared_already else made * share[:, k:k + 1])
     return out.to(kind)  # a float32 router's weights make the sum a float32: it is rounded once, to the model's type
 
@@ -356,6 +373,7 @@ def install():
     from vllm.model_executor.layers import layernorm, utils
     from vllm.model_executor.layers.rotary_embedding.base import RotaryEmbedding
     from vllm.model_executor.layers.fused_moe.experts import cpu_moe
+    from vllm.model_executor.layers.fused_moe.unquantized_fused_moe_method import UnquantizedFusedMoEMethod
     from vllm.v1.attention.backends import cpu_attn
     from vllm.v1.attention.backends.mla import cpu_mla
 
@@ -499,6 +517,24 @@ def install():
     cpu_moe.cpu_fused_moe = experts
     cpu_moe.cpu_prepack_moe_weight = lambda weight, isa: weight
     cpu_moe.CPUUnquantizedExperts._supports_grouped_gemm = classmethod(lambda cls, config: (True, None))  # it needs multiples of 32
+    vllm_apply = cpu_moe.CPUUnquantizedExperts.apply
+
+    def apply(self, *args, **kwargs):
+        LIMIT.append(self.moe_config.swiglu_limit)
+        try:
+            return vllm_apply(self, *args, **kwargs)
+        finally:
+            LIMIT.pop()
+    cpu_moe.CPUUnquantizedExperts.apply = apply
+    vllm_activation, vllm_numbers = cpu_moe.CPUUnquantizedExperts._supports_activation, UnquantizedFusedMoEMethod.get_fused_moe_quant_config
+
+    def numbers(self, layer):
+        """An activation's limits and slope, which the kernel has fixed."""
+        given = [getattr(layer, f"swiglu_{k}", None) for k in ("limit", "alpha", "beta")]
+        assert self.moe.activation.value != "swigluoai_uninterleave" or given == [7.0, 1.702, 1.0], f"SwiGLU with {given}"
+        return vllm_numbers(self, layer)
+    UnquantizedFusedMoEMethod.get_fused_moe_quant_config = numbers
+    cpu_moe.CPUUnquantizedExperts._supports_activation = staticmethod(lambda act: act.value == "swigluoai_uninterleave" or vllm_activation(act))
     cpu_mla.ops.mla_decode_kvcache_cpu = latent
     for backend in (cpu_mla.MLACommonBackend, cpu_mla.CPUMLABackend):
         backend.get_supported_head_sizes = classmethod(lambda cls: [])

@@ -162,6 +162,122 @@ def gathered(state, indices, has_initial_state):
     return torch.where(has_initial_state.view(-1, *[1] * (state.ndim - 1)), state[indices.long()], 0)
 
 
+def scattered(state, src, indices, *_, **__):
+    """`scatter_states`: each row's state put where the row keeps it."""
+    for r, slot in enumerate(indices if isinstance(indices, list) else indices.tolist()):
+        recurrent.store("ssm", state, slot, src[r])
+
+
+def gemma_norm(self, x, residual=None):
+    """FlashInfer's norm: its weight is one more than the parameter, and it is given what to add first."""
+    from vllm import ir
+    total = x if residual is None else x + residual
+    out = ir.ops.rms_norm(total, self.weight.float() + 1.0, self.variance_epsilon)
+    return out if residual is None else (out, total)
+
+
+def turned(qkv, q_weight, k_weight, cos_sin_cache, positions, heads, kv_heads, rotary_dim, eps, *_, **__):
+    """`fused_minimax_m3_qknorm_rope_kv_insert` without the caches: queries and keys normalized and turned, in place."""
+    from vllm import ir
+    rows, width = len(qkv), len(q_weight)
+    cos, sin = cos_sin_cache[positions].float().unsqueeze(1).chunk(2, -1)
+
+    def ready(x, weight):
+        x = ir.ops.rms_norm(x.reshape(rows, -1, width), weight.float() + 1.0, eps).float()
+        first, second, rest = x.split([rotary_dim // 2, rotary_dim // 2, width - rotary_dim], -1)
+        return torch.cat([first * cos - second * sin, second * cos + first * sin, rest], -1).reshape(rows, -1).to(qkv.dtype)
+    q, k, rest = qkv.split([heads * width, kv_heads * width, qkv.shape[1] - (heads + kv_heads) * width], -1)
+    qkv.copy_(torch.cat([ready(q, q_weight), ready(k, k_weight), rest], -1))
+
+
+def by_blocks(m3):
+    """MiniMax-M3's sparse attention reads the `sparse_topk_blocks` blocks its indexer likes best. A request with no more
+    blocks than that has all of them read, which is the usual attention. A longer one is refused."""
+    from vllm.config import get_current_vllm_config
+    from vllm.model_executor.layers.attention import Attention
+    made = m3.MiniMaxM3SparseAttention.__init__
+
+    def init(self, config, *args, cache_config=None, **kwargs):
+        made(self, config, *args, cache_config=cache_config, **kwargs)
+        cfg, vllm_config = config.sparse_attention_config, get_current_vllm_config()
+        assert vllm_config.model_config.max_model_len <= cfg["sparse_topk_blocks"] * cfg["sparse_block_size"], "attention that leaves blocks out"
+        del vllm_config.compilation_config.static_forward_context[self.layer_name]
+        self.whole = Attention(self.num_heads, self.head_dim, self.scaling, num_kv_heads=self.num_kv_heads, cache_config=cache_config,
+                               prefix=self.layer_name)
+
+    def forward(self, positions, hidden_states):
+        qkv, _ = self.qkv_proj(hidden_states)
+        turned(qkv, self.q_norm.weight, self.k_norm.weight, self.rotary_emb.cos_sin_cache, positions, self.num_heads,
+               self.num_kv_heads, self.rotary_emb.rotary_dim, self.q_norm.variance_epsilon)
+        q, k, v, _ = qkv.split([self.q_size, self.kv_size, self.kv_size, 2 * self.index_q_size], -1)
+        return self.o_proj(self.whole(q, k, v))[0]
+    m3.MiniMaxM3SparseAttention.__init__, m3.MiniMaxM3SparseAttention.forward = init, forward
+    m3.MiniMAXGemmaRMSNorm.forward = gemma_norm
+    m3.MiniMaxM3Indexer = lambda **_: None
+    m3.select_main_backend_and_impl_cls = lambda **_: (None, lambda *a, **k: None)
+
+
+def mixes(residual, fn, scale, base, rms_eps, pre_eps, sinkhorn_eps, post_most, repeat, n_splits=1, norm_weight=None, norm_eps=0.0):
+    """`mhc_pre`: a layer's input as a mix of the streams, and how its output and the streams mix after it. The streams'
+    mix is made to add up to one along both sides, a side at a time."""
+    from vllm import ir
+    n, width, kind = *residual.shape[-2:], residual.dtype
+    x = residual.float()
+    flat = x.reshape(len(x), n * width)
+    with fixed_order.ordered():
+        size = torch.rsqrt((flat * flat).sum(-1, keepdim=True) / (n * width) + rms_eps)
+        before, after, between = (torch.mm(flat, fn.t()) * size).split([n, n, n * n], -1)
+        before = torch.sigmoid(before * scale[0] + base[:n]) + pre_eps
+        after = torch.sigmoid(after * scale[1] + base[n:2 * n]) * post_most
+        between = torch.softmax((between * scale[2] + base[2 * n:]).view(-1, n, n), -1) + sinkhorn_eps
+        between = between / (between.sum(-2, keepdim=True) + sinkhorn_eps)
+        for _ in range(repeat - 1):
+            between = between / (between.sum(-1, keepdim=True) + sinkhorn_eps)
+            between = between / (between.sum(-2, keepdim=True) + sinkhorn_eps)
+        made = (before.unsqueeze(-1) * x).sum(1).to(kind)
+    return after.unsqueeze(-1), between, made if norm_weight is None else ir.ops.rms_norm(made, norm_weight, norm_eps)
+
+
+def mixed(x, residual, after, between):
+    """`mhc_post`: the streams after a layer that gave x."""
+    with fixed_order.ordered():
+        return (torch.bmm(between.transpose(1, 2), residual.float()) + after * x.unsqueeze(1).float()).to(residual.dtype)
+
+
+def mixed_and_mixes(self, x, residual, post_layer_mix, comb_res_mix, fn, hc_scale, hc_base, rms_eps, hc_pre_eps, hc_sinkhorn_eps,
+                    hc_post_mult_value, sinkhorn_repeat, n_splits=1, tile_n=1, norm_weight=None, norm_eps=0.0):
+    residual = mixed(x, residual, post_layer_mix, comb_res_mix)
+    return residual, *mixes(residual, fn, hc_scale, hc_base, rms_eps, hc_pre_eps, hc_sinkhorn_eps, hc_post_mult_value, sinkhorn_repeat,
+                            norm_weight=norm_weight, norm_eps=norm_eps)
+
+
+def glm_rule_prompt(q, k, v, raw_g, beta, A_log, g_bias, safe_gate=False, lower_bound=-5.0, output_final_state=True, **rest):
+    """GLM's `chunk_kda_with_fused_gate`. How much is written is given as it is used."""
+    with fixed_order.ordered():
+        kept = key_gate(raw_g.flatten(-2), A_log, raw_g.shape[-1], g_bias, lower_bound=lower_bound if safe_gate else None)
+    return rule_prompt(q, k, v, kept, beta, **rest)
+
+
+def glm_rule_token(q, k, v, g, beta, out=None, sigmoid_beta=False, a_log=None, g_bias=None, compute_gate=False, lower_bound=-5.0,
+                   use_qk_l2norm_in_kernel=True, **rest):
+    """GLM's `fused_recurrent_kda`."""
+    assert sigmoid_beta and compute_gate
+    made, states = rule_token(q, k, v, *gates(g, beta, a_log, g_bias, lower_bound), use_qk_l2norm_in_kernel=use_qk_l2norm_in_kernel, **rest)
+    return made if out is None else out.copy_(made), states
+
+
+def by_pools(glm):
+    """GLM-5.3-Flash's sparse attention reads the `index_topk` tokens its indexer likes best, by pools of a few. vLLM gives
+    a request with no more tokens than that all of them, which is the usual attention. A longer one is refused."""
+    made = glm.Glm5NextModel.__init__
+
+    def init(self, *, vllm_config, prefix=""):
+        config = vllm_config.model_config.hf_config
+        most, config.index_topk = config.index_topk, None
+        assert most is None or vllm_config.model_config.max_model_len <= most, "attention that leaves tokens out"
+        made(self, vllm_config=vllm_config, prefix=prefix)
+    glm.Glm5NextModel.__init__ = init
+
 
 def latent_attention(self, positions, q, kv_c_normed, k_pe, attn_out):
     """Kimi's `MultiHeadLatentAttention._attention`, by the steps of vLLM's `MLAAttention`, which its kernels fuse."""
@@ -231,9 +347,28 @@ def install():
     for other in ("use_pcp", "is_aiter_triton_fp4_bmm_enabled", "is_aiter_triton_fp8_bmm_enabled", "is_amx_bmm_enabled"):
         setattr(theirs, other, False)
     mla._gate_sigmoid_mul = lambda x, gate: x * torch.sigmoid(gate)
-    # A norm some models ask for by its kernel.
+    from vllm.models.minimax_m3.nvidia import model as minimax_m3
+    by_blocks(minimax_m3)
+    import vllm.models.common.ops.fused_qk_rmsnorm
     from vllm import _custom_ops, ir
-    swap(_custom_ops, rms_norm=lambda out, x, weight, eps: out.copy_(ir.ops.rms_norm(x, weight, eps)))
+    swap(sys.modules["vllm.models.common.ops.fused_qk_rmsnorm"], fused_q_kv_rmsnorm=lambda q, kv, q_weight, kv_weight, eps:
+         (ir.ops.rms_norm(q, q_weight, eps), ir.ops.rms_norm(kv, kv_weight, eps)))
+    from vllm.model_executor.layers.mamba.ops import scatter_states
+    swap(scatter_states, scatter_states=scattered)
+    from vllm.model_executor.layers import mhc
+    mhc.MHCPreOp.forward_native = lambda self, residual, fn, hc_scale, hc_base, rms_eps, hc_pre_eps, hc_sinkhorn_eps, \
+        hc_post_mult_value, sinkhorn_repeat, **norm: mixes(residual, fn, hc_scale, hc_base, rms_eps, hc_pre_eps, hc_sinkhorn_eps,
+                                                          hc_post_mult_value, sinkhorn_repeat, **norm)
+    mhc.MHCPostOp.forward_native = lambda self, *given: mixed(*given)
+    mhc.MHCFusedPostPreOp.forward_native = mixed_and_mixes
+    from vllm.models.glm5next.nvidia.ops.third_party import kda as glm_kda
+    swap(glm_kda, chunk_kda_with_fused_gate=glm_rule_prompt, fused_recurrent_kda=glm_rule_token)
+    from vllm.models.glm5next.nvidia import kda as glm_layer, model as glm
+    glm_layer._cast_sigmoid = lambda x: torch.sigmoid(x.float())
+    by_pools(glm)
+    # A norm some models ask for by its kernel.
+    swap(_custom_ops, rms_norm=lambda out, x, weight, eps: out.copy_(ir.ops.rms_norm(x, weight, eps)),
+         fused_minimax_m3_qknorm_rope_kv_insert=turned)
     # Keys and values of different widths. `fixed_order` keeps and reads them, whatever their widths.
     from vllm.v1.attention.backends.cpu_attn import CPUAttentionBackend
     from vllm.v1.attention.backends.registry import AttentionBackendEnum

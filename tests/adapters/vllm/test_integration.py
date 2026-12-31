@@ -11,9 +11,10 @@ import pytest
 
 pytest.importorskip("vllm")
 
-from transformers import JambaConfig, JambaForCausalLM, LlamaConfig, LlamaForCausalLM
+from transformers import JambaConfig, JambaForCausalLM, LlamaConfig, LlamaForCausalLM, MistralConfig, MistralForCausalLM
 from verity_vllm import Request, Room, VerityVLLM
 from verity_vllm.errors import Refused
+from verity_vllm.mirror.accounting import ForcedMatmul
 from vllm import SamplingParams
 
 
@@ -109,3 +110,20 @@ def test_a_layer_with_a_state(arguments: dict[str, Any], tmp_path: Any) -> None:
     for changes in ({"num_gpu_blocks_override": 4}, {"enable_prefix_caching": True}):
         with pytest.raises(Refused):
             VerityVLLM({**jamba, **changes}, Room(requests=2))
+    with pytest.raises(Refused):
+        VerityVLLM(jamba, Room(requests=2), [ForcedMatmul()])
+
+
+def test_replays_past_a_sliding_window(arguments: dict[str, Any], tmp_path: Any) -> None:
+    """The copy of the cache holds more than the window, and a replayed token finds only the window."""
+    MistralForCausalLM(
+        MistralConfig(hidden_size=16, intermediate_size=32, num_hidden_layers=2, num_attention_heads=2, num_key_value_heads=1, vocab_size=64,
+                      max_position_embeddings=16, sliding_window=4)
+    ).save_pretrained(tmp_path)
+    model = VerityVLLM({**arguments, "model": str(tmp_path)}, Room(requests=2), [ForcedMatmul()])
+    run = model.serve([ask(max_tokens=8), ask(max_tokens=2)], lambda step: [step + 1] * model.mirror.challenge)
+    for t, step in enumerate(run.steps):
+        for row, (_, _, tokens) in enumerate(step["rows"]):
+            for call in (0, 5):
+                part = run.replay([("step", t), ("row", row), ("token", tokens - 1), ("forced matmul", call)])
+                assert part.answered and part.outputs[-len(part.answered):] == part.answered

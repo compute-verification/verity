@@ -27,7 +27,7 @@ def one(arch, wanted):
     with tempfile.TemporaryDirectory() as d:
         json.dump(survey.configuration(arch, wanted), open(f"{d}/config.json", "w"))
         model = integration.VerityVLLM(dict(
-            model=d, skip_tokenizer_init=True, load_format="dummy", dtype=survey.DTYPE, max_model_len=survey.POSITIONS, block_size=record.BLOCK,
+            model=d, skip_tokenizer_init=True, language_model_only=True, load_format="dummy", dtype=survey.DTYPE, max_model_len=survey.POSITIONS, block_size=record.BLOCK,
             max_num_batched_tokens=5, max_num_seqs=2, enable_prefix_caching=False, num_gpu_blocks_override=17, seed=0, disable_log_stats=True),
             Room(requests=3, steps=12))
         run = model.serve([ask([5, 6, 7, 8, 9, 3], 2, 0), ask([9, 4, 11], 3, 1), ask([12, 5], 2, 2)])
