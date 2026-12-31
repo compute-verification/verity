@@ -542,6 +542,16 @@ fail on the delivered fragment followed by every value the prover can
 still send without a new challenge. A partial delivery alone is insufficient.
 Both cases require the actual execution log to follow the schedule.
 
+For a projected `Circuit.Program`, [`Records.projected` and
+`Records.projectedStopped`](../../security/Proofs/Constructions/FlockTyped/ProjectedDelivery.lean)
+derive the execution log from the circuit's delivery plan. Fix the prover's
+local inputs across challenges. Show that the plan matches the phase's
+packets for each challenge, with each completed reply parsed exactly.
+If the circuit finishes during a reply, the reader need only fail on the
+delivered fragment. Core proves that the endpoint has finished, so it has
+no pending sends. A temporary interruption still needs the residual check
+above.
+
 [`front_framed`](../../security/Proofs/Constructions/FlockTyped/FieldDelivery.lean)
 proves that the [field deliveries](FlockTyped/FieldMessages.lean) of zerocheck,
 lincheck and ring switch give exactly the messages and challenges of

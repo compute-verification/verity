@@ -168,6 +168,7 @@ public import Proofs.Constructions.FlockTyped.SwitchDelivery
 public import Proofs.Constructions.FlockTyped.FrontDelivery
 public import Proofs.Constructions.FlockTyped.PhaseDelivery
 public import Proofs.Constructions.FlockTyped.SessionDelivery
+public import Proofs.Constructions.FlockTyped.ProjectedDelivery
 public import Proofs.Constructions.FlockTyped.OpeningPhaseLaw
 public import Proofs.Constructions.FlockTyped.MaskedDrawsBack
 public import Proofs.Constructions.FlockTyped.MaskedConversationLaw
@@ -315,6 +316,8 @@ named counts not all proved. A line is a group of files, what it proves, and its
   when every run, including reruns, satisfies `Records`.
 * `PhaseDelivery` (`Network.Records.phase`) recovers a well-shaped response from
   a stream of bits using the phase's own readers, including length-prefixed lists.
+* `ProjectedDelivery` derives the complete or unfinished reply from a projected circuit's
+  delivery plan with fixed prover inputs (`Records.projected`, `Records.projectedStopped`).
 * `FieldDelivery` (`Network.front_framed`) connects the three field phases to their delivery lists.
   `FrontDelivery` (`Network.frontPlan_framed`) derives these lists from the three circuit programs,
   using `ZeroDelivery`, `LincheckProgram` and `SwitchDelivery`.
