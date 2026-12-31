@@ -2,6 +2,7 @@ module
 
 public import constructions.FlockTyped.Session
 public import constructions.FlockTyped.LincheckChecked
+public import constructions.FlockTyped.PlainSession
 public import constructions.FlockTyped.Masked
 public import constructions.FlockTyped.OpeningProver
 public import constructions.FlockTyped.Hidden

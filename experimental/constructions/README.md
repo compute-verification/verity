@@ -229,13 +229,33 @@ and their verifier as one dataflow for both is `constructions/Flock/Verifier/`.
 proofs in `security/Proofs/Constructions/FlockTyped/`; it stands beside `Flock` until SPOT reads it, and then
 takes its name.
 
+### Flock with serialized sumchecks
+
+[Plain.flock_eq](FlockTyped/PlainSession.lean) proves that replay returns the same decision as
+`flock` on **every typed response and challenge vector**. Both repetitions use the same
+deserialized [verifier program](FlockTyped/PlainVerifier.lean). Its six output wires carry
+
+* both sides of the zerocheck product equation,
+* both sides of the lincheck equation, and
+* the lincheck and C values that [ring switch consumes](FlockTyped/PlainFront.lean).
+
+The verifier obtains the points from its own challenges. It computes the skip weights,
+coordinate inverses and folded coefficients before running the program. Ring switch and
+the opening use their existing Lean functions. The theorem concerns replay of a typed
+session with the verifier's own program bytes. It makes no claim about parsing a proof
+file, verifier efficiency, or the timing of the original challenges.
+
+[Zerocheck](FlockTyped/ZerocheckVerifier.lean) and lincheck both use `moveRounds_eq`
+to reduce a scan to the mathematical recurrence. The same lincheck update also runs in
+the interactive program below. The zerocheck prover still runs as a Lean function.
+
 ### Lincheck as a finite program
 
 Read [the conversation](FlockTyped/LincheckSession.lean) first. Each party has the interpolation
 nodes and the common inverse denominator. For a public depth n the program delivers 3n + 67 field elements.
 
 1. The verifier sends α and β. The prover [adds the sparse matrix entries](FlockTyped/LincheckMatrix.lean)
-   and [folds the witness over blocks](FlockTyped/LincheckWitness.lean). Repeated entries count each time.
+   and [folds the witness over blocks](FlockTyped/LincheckWitness.lean). Each sparse write uses `Wiring.update` with at most three slices. Repeated entries count each time.
 2. In [each round](FlockTyped/LincheckProgram.lean) the prover sends the evaluations at one and infinity.
    The verifier updates the claim and releases one challenge for both tables.
 3. The prover sends the 64 remaining witness entries. The verifier computes the equation with its
@@ -248,17 +268,18 @@ It uses multiplication by zero and one. The reference uses the same product form
 weights. Agreement with the deployed inverse-based interpolation routine remains a separate claim.
 
 [The endpoint theorems](../../security/Proofs/Constructions/FlockTyped/LincheckProgram.lean)
-prove that projection succeeds for every constraint system and identify the chronological
-sequence with the mathematical messages. For the prescribed peers following this schedule,
+use Core’s `Projectable` and `route` to prove that projection succeeds for every constraint
+system and identify the chronological sequence with the mathematical messages. For the prescribed peers following this schedule,
 a refusal stops delivery just before the refused element. Field ports omit partial encodings.
 
 The verifier starts with the challenge vector. Tabulate the prover's row and block weights
 from the preceding point and the verifier's independent folded coefficients once before
 execution. These input computations and assembling the next point from the transcript
-remain outside the serialized program. The full Flock session still calls the ordinary functions.
+remain outside the interactive program.
 
 Run `bash evidence/flock/lincheck.sh` from the experimental directory. The default checks the
-proofs, executes and unrolls deserialized F128 round loops at depths zero through two and connects
+proofs, replays four verifier transcripts (including changed replies), executes and unrolls
+deserialized F128 round loops at depths zero through two and connects
 the peers at depths zero and one. Use `--proofs-only` during proof edits. Use `--extended`
 to connect the two-round peers and run a complete one-round phase, refusing and resuming
 each of its 70 deliveries. This test compares both readings and the equation with an
