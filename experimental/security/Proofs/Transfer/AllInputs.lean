@@ -96,7 +96,7 @@ theorem live_gates (tests : Probes X T E pulse) (js : List J) (nd : js.Nodup)
   · obtain ⟨i,rfl⟩ := out
     have notOut (j) : u ≠ pin j := by
       rintro rfl
-      obtain ⟨w,hw,hi,hj⟩ := tests.off i j
+      obtain ⟨w,hw,hi,hj⟩ := tests.toTests.off i j
       exact nand_separation ((congrFun (ok w hw) i).trans hi) ((congrFun (ok w hw) j).trans hj) edge
     by_cases par : ∃ j, u = a.parent j
     · obtain ⟨j,rfl⟩ := par

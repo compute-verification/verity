@@ -7,7 +7,7 @@ public import security.Proofs.Training.Export
 
 set_option autoImplicit false
 namespace Verity.Learning
-open Accounting PoUW
+open Accounting Replay
 variable {Op : Nat → Type} {C : CircuitDescription Op} {L : Type}
   {d c k n r : Nat} {E : Data d → Prop}
 

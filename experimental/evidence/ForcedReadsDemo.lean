@@ -1,6 +1,11 @@
+module
+
 import constructions.ForcedReads.Complete
 import constructions.ForcedReads.Synchronous
 import verity.protocols.Encoding
+meta import constructions.ForcedReads.Complete
+meta import constructions.ForcedReads.Synchronous
+meta import verity.protocols.Encoding
 
 /-! Run the fixed forced-read example or a live synchronous bandwidth accounting schedule. -/
 set_option autoImplicit false
@@ -91,12 +96,13 @@ private def showRun (o : Options) : IO UInt32 := do
     held := next
   let [i] := S.sample coin v.reads.length | throw (IO.userError "Expected one sample")
   let some r := v.reads[i]? | throw (IO.userError "Invalid sample")
+  let (decoded, digest) := S.respond r.key E r.challenge
   IO.println "Audit after all digests"
   IO.println s!"  V → P  sample read {i}"
   IO.println s!"  P → V  open B = {B}, salt = {salt}, E = {E}"
   IO.println s!"  V      commitment {S.commit B salt}, expected {r.commitment}"
-  IO.println s!"  V      decode under key {r.key} gives {S.codec.decode r.key E}, expected {B}"
-  IO.println s!"  V      recomputed digest {S.hash r.challenge E}, received {r.digest}"
+  IO.println s!"  V      decode under key {r.key} gives {decoded}, expected {B}"
+  IO.println s!"  V      recomputed digest {digest}, received {r.digest}"
   IO.println (if accepted then "ACCEPT" else "REJECT")
   IO.println "Only the sampled read was checked. This run measures no physical memory traffic."
   return if accepted then 0 else 1
@@ -126,7 +132,7 @@ private def live (o : Options) (period : Nat) : IO UInt32 := do
   IO.println "Each key, read challenge and sample is drawn on its turn."
   -- The cursor labels verifier draws for display. It never supplies credit.
   let cursor ← IO.mkRef (closed d.events, 1, 0)
-  let result ← Synchronous.run S d d.distinct witness fun width => do
+  let result ← Synchronous.run S d d.distinctSlotBits witness fun width => do
     let (e :: rest, p, i) ← cursor.get | throw (IO.userError "Unexpected challenge")
     let bits ← fresh width
     let n := unword bits
@@ -175,7 +181,7 @@ private def parse : List String → Options → Option Options
     | _ => none
   | _, _ => none
 
-def main (args : List String) : IO UInt32 := do
+public def main (args : List String) : IO UInt32 := do
   if args == ["--help"] then
     IO.println usage
     return 0

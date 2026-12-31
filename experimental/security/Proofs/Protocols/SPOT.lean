@@ -355,22 +355,22 @@ theorem sampling {R B I : Type} (histories : List H) (coins : List R)
 end Verity.Security
 
 namespace Verity.Security
-variable {A R B : Type} {harmful : (B → Bool) → Prop} {ε : ErrorRate}
+variable {A R B : Type} {condition : (B → Bool) → Prop} {ε : ErrorRate}
 
 section
 variable {n : B → Nat} {sampler : SPOT.SamplingDesign A R n}
   {as : List A} {rs : List R}
 
 /-- Charge local argument errors separately, on the same challenge pairs. -/
-theorem Coverage.bound (coverage : Coverage sampler as rs harmful ε) (M : B → Bool)
+theorem Coverage.bound (coverage : Coverage sampler as rs condition ε) (M : B → Bool)
     (bad : A → (b : B) → Fin (n b) → Prop)
     (forced : ∀ a ∈ as, ∀ b ∈ sampler.stageOne a, M b = true → ∃ k, bad a b k)
     (one exception : A × R → Prop)
     (checked : ∀ w, one w → ¬exception w → Selected sampler w (fun b k => ¬bad w.1 b k)) :
     let pairs := as.flatMap fun a => rs.map (Prod.mk a)
-    ¬harmful M ∨ hits pairs one ≤ ε.allowance pairs.length + hits pairs exception := by
+    ¬condition M ∨ hits pairs one ≤ ε.allowance pairs.length + hits pairs exception := by
   intro pairs
-  by_cases h : harmful M
+  by_cases h : condition M
   · refine Or.inr (Nat.le_trans (hits.split pairs ?_)
       (Nat.add_le_add (coverage.2.2 M h bad forced) (Nat.le_refl _)))
     intro w yes
@@ -380,8 +380,8 @@ theorem Coverage.bound (coverage : Coverage sampler as rs harmful ε) (M : B →
   · exact Or.inl h
 
 /-- The intermediate opening is fixed before the second challenge. -/
-theorem Coverage.openings {Y : Type} (coverage : Coverage sampler as rs harmful ε)
-    (M : B → Bool) (lost : harmful M) {opens : A → Y → Prop}
+theorem Coverage.openings {Y : Type} (coverage : Coverage sampler as rs condition ε)
+    (M : B → Bool) (lost : condition M) {opens : A → Y → Prop}
     (binding : Commitment.Binding opens)
     (correct : A → Y → (b : B) → Fin (n b) → Prop)
     (forced : ∀ a ∈ as, ∀ b ∈ sampler.stageOne a, M b = true → ∀ y, ∃ k, ¬correct a y b k) :
@@ -407,26 +407,26 @@ theorem private_sampling {X D : Type} {Block Reply : X → Type}
     (pairs : List (A × R)) (error : ErrorRate)
     {children : ∀ x, Block x → Nat} (design : ∀ x, SPOT.SamplingDesign A R (children x))
     (firsts : X → List A) (seconds : X → List R)
-    (eligible : X → Prop) (harm : ∀ x, (Block x → Bool) → Prop) (M : ∀ x, Block x → Bool)
+    (eligible : X → Prop) (condition : ∀ x, (Block x → Bool) → Prop) (M : ∀ x, Block x → Bool)
     (correct : ∀ x, A → Reply x → (b : Block x) → Fin (children x b) → Prop)
     {opens : D → X → Prop} (d : D) (first : Commitment.Binding opens)
     {refines : ∀ x, A → Reply x → Prop} (second : ∀ x, Commitment.Binding (refines x))
     (certified : ∀ x, eligible x →
       pairs.Perm ((firsts x).flatMap fun a => (seconds x).map (Prod.mk a)) ∧
-      Coverage (design x) (firsts x) (seconds x) (harm x) error)
+      Coverage (design x) (firsts x) (seconds x) (condition x) error)
     (forced : ∀ x, eligible x → ∀ a ∈ firsts x, ∀ b ∈ (design x).stageOne a,
       M x b = true → ∀ y, ∃ k, ¬correct x a y b k)
     (one exception : A × R → Prop)
     (verified : ∀ w ∈ pairs, one w → ¬exception w →
       ∃ x, opens d x ∧ eligible x ∧ ∃ y, refines x w.1 y ∧ Selected (design x) w (correct x w.1 y)) :
-    hits pairs (fun w => one w ∧ ¬∃ x, opens d x ∧ eligible x ∧ ¬harm x (M x)) ≤
+    hits pairs (fun w => one w ∧ ¬∃ x, opens d x ∧ eligible x ∧ ¬condition x (M x)) ≤
       error.allowance pairs.length + hits pairs exception := by
   apply first.declaration d pairs one exception
     (fun x w => eligible x ∧ ∃ y, refines x w.1 y ∧ Selected (design x) w (correct x w.1 y))
-    (fun x _ => eligible x ∧ ¬harm x (M x)) verified
+    (fun x _ => eligible x ∧ ¬condition x (M x)) verified
   intro x
   by_cases ok : eligible x
-  · by_cases lost : harm x (M x)
+  · by_cases lost : condition x (M x)
     · obtain ⟨same,coverage⟩ := certified x ok
       have bound := coverage.openings (M x) lost (second x) (correct x) (forced x ok)
       simp only [hits,same.countP_eq,same.length_eq]
@@ -438,7 +438,7 @@ theorem private_sampling {X D : Type} {Block Reply : X → Type}
     depends only on the sampler. No extra cover or disjointness premise. -/
 theorem Coverage.two_stage {Op : Nat → Type} {D : CircuitDescription Op}
     (p : SPOT.Partition D.Gate B) {sampler : SPOT.SamplingDesign A R p.children}
-    {as : List A} {rs : List R} (coverage : Coverage sampler as rs harmful ε)
+    {as : List A} {rs : List R} (coverage : Coverage sampler as rs condition ε)
     (eval : ∀ {n}, Op n → Bits n → Bool)
     (io : D.PartialTrace) (next : A → B → D.PartialTrace)
     (reuse : ∀ a ∈ as, ∀ b ∈ sampler.stageOne a, ∀ g,
@@ -448,7 +448,7 @@ theorem Coverage.two_stage {Op : Nat → Type} {D : CircuitDescription Op}
     (checked : ∀ w, one w → ¬exception w →
       Selected sampler w (fun b k => LocallyCorrect D eval (next w.1 b) (p.child b k))) :
     let pairs := as.flatMap fun a => rs.map (Prod.mk a)
-    ¬harmful M ∨ hits pairs one ≤ ε.allowance pairs.length + hits pairs exception := by
+    ¬condition M ∨ hits pairs one ≤ ε.allowance pairs.length + hits pairs exception := by
   apply coverage.bound M (fun a b k => incorrect D eval (next a b) (p.child b) k) _ one exception
   · intro w yes clean
     have h := checked w yes clean

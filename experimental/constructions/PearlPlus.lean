@@ -15,15 +15,22 @@ public import constructions.PearlPlus.Complete
 public import constructions.PearlPlus.Satisfiable
 public import constructions.PearlPlus.Matches
 public import constructions.PearlPlus.MatrixWords
+public import constructions.PearlPlus.Masked
 
 /-! # Pearl+
 
 ## Calculation
 
 Start with `Common/Matmul.lean`. Fix the arithmetic of one dot product, multiply A and B,
-then restrict the result to a tile. `noisyMatmul_tile` proves that restricting the
+then restrict the result to a tile. `Modular.multiply_tile` proves that restricting the
 operands and the original noise factors first gives the same result. The challenge
 determines the noise for the whole multiplication. Changing a draw never regenerates it.
+
+`Modular.masked` takes the two masks and the two operands as named bundles.
+Given correct addition, subtraction and dot products, `Modular.masked_eq` proves
+that the outputs are AB and (A + L)(B + R) modulo 2^16. The graph computes the
+masked product once for both outputs. The verifier needs only its selected words.
+The program and opening check use the same scalar identity, `Modular.unmask`.
 
 * `Toy.modular_words` connects the typed calculation modulo 2^16 to the words
   the verifier reads. `Toy.denoises` proves exact recovery for both toy samplers.
@@ -72,10 +79,10 @@ and their sizes after the first challenge.
 
 ## Sampling
 
-For one prover and first challenge, a tile is wrong if no listed sample gives an
-accepted opening within the work bound (`OpenedTile.holds`). Different tiles may use
+For one prover and first challenge, a tile is excluded if no listed sample gives an
+accepted opening within the work bound (`CanOpenWithinBound.holds`). Different tiles may use
 different samples. If x draws exceed the bound, `headline` counts accepted runs where
-wrong tiles hold at least num x / den of the tickets. It uses `small` to bound `miss`
+excluded tiles hold at least num x / den of the tickets. It uses `small` to bound `miss`
 by cap / den^t and adds η sources per first challenge under `Within`.
 
 At 44 draws with none over the bound, `point` gives 1/100 for a tenth of the tickets,
@@ -97,7 +104,7 @@ See `sample_not_uniform` and `within_all` for the limits of these bounds.
   the deployed honest prover remains open.
 * `deployed_sound` specializes the count. `deployed_count` uses `lift` for a fixed
   prover, in-scope runs, `Fits`, no returned collision and `WithinAt`.
-* `accounting_spot` supplies the sampling premise of `Verity.Compute.accounting`.
+* `sampling_bound` supplies the sampling premise of `Verity.Compute.trace_recovery`.
   The circuit premises remain separate. `matches_operands` requires fixed wiring
   and the same first draw for each selected tile across accepted runs.
   `Toy.instance_matches` illustrates it. `saving_operands` applies to that family

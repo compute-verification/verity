@@ -44,7 +44,7 @@ Use one placement of C and one legal pebbling per trial. Let B be the base-two l
 | Resource | What follows on the covered trials | Obligation |
 |---|---|---|
 | Operations | At most G bits for G operations in the block | The event and block include the actual operations being priced. |
-| PoUW and policy | At most G − u + r + kn bits | The u credited results have fixed, distinct sources in C. Ĉ has n blocks with at most c operations and k charged sources each. Registered inputs vary in at most 2^r ways across the population. |
+| Compute accounting and policy | At most G − u + r + kn bits | The u credited results have fixed, distinct sources in C. Ĉ has n blocks with at most c operations and k charged sources each. Registered inputs vary in at most 2^r ways across the population. |
 | Network and initial state | At most s + 32 + 192t + h bits | s retained bits, t consecutive 32-tick periods with one generated registration, a fully observed ingress and h bits for other inputs and layout variation. |
 | Fixed PoUS and PoUB checks together | The record must determine 40 bits of the independent store | Authentic memory report and a fixed extraction of the checked answers from this receiver's computed values by the deadline. |
 
@@ -97,7 +97,7 @@ These are implications of inputs to the theorem. The arithmetic does not constru
 
 ## What remains to establish for the fixed attribution argument
 
-* The attribution and coverage premises must be justified. In particular SPOT checks equations in Ĉ. Moving from correct sampled blocks and PoUW evidence to fixed sources in C with a small exception count is a separate construction-specific obligation.
+* The attribution and coverage premises must be justified. In particular SPOT checks equations in Ĉ. Moving from correct sampled blocks and evidence about the nominated values to fixed sources in C with a small exception count is a separate construction-specific obligation.
 * The bound uses fixed circuit structure, nomination and attribution across the covered family. If a developer selects among several after seeing inputs, account for that choice. The current theorem supplies no free adaptive selection. It also does not infer a worst-case per-dataset guarantee from an average over labelings.
 * The reference checks use small, fixed schedules and transparent examples. Their numerical constants are specific to this model. There is no estimate of δ for deployment here.
 * The task has a provable information requirement. Language-model loss, pretrained checkpoints and fine-tuning need a separate task argument. An information bound by itself can say little when an implementation can retain the whole dataset and cheaply defer prediction. A stronger claim in that regime would require a limit on evaluation cost or an independent computational lower bound.

@@ -4,7 +4,7 @@
 
 Give each gate of the actual unrolled circuit C a device and a tick. Select the computed gates on devices X during [a,b). Call this block S. Its wires tell us which values it depends on. The evaluated trace τ supplies those values.
 
-The growing declared circuit Ĉ and its claimed trace τ̂ describe what the prover asks the verifier to check. Policy blocks, SPOT samples and PoUW nominations address Ĉ. A hardware claim needs an argument about C. A valid declaration can be far smaller than the activity of the machine.
+The growing declared circuit Ĉ and its claimed trace τ̂ describe what the prover asks the verifier to check. Policy blocks, SPOT samples and compute nominations address Ĉ. A hardware claim needs an argument about C. A valid declaration can be far smaller than the activity of the machine.
 
 [Explore the chip and server example](Blocks.html) · [Lean definitions](Accounting/Blocks.lean) · [Full standalone checks](../../check.sh)
 
@@ -94,7 +94,7 @@ Use s bits for initial state, at most 2^b distinguishable incoming histories, an
 |---|---|---|---|
 | Policy, registration | Ĉ and registered values | The inference blocks meet the policy limits. The checked entries equal the registered values. | Tie any claimed physical use to C. Exempting a gate name alone cannot fix its value. |
 | SPOT and its child proof | Sampled blocks of Ĉ | Checked equations on a common assignment. A sampling bound controls missed incorrect blocks M. | Binding before sampling, the challenge distribution and the child proof guarantee. |
-| PoUW | Actual operations in S | Identified actual sources carry the declared tuple. | Fix the observed positions. A work credit needs a common computed source across the comparison family and a rule against duplicate credits. |
+| Compute accounting | Actual operations in S | Identified actual sources carry the declared tuple. | Fix the observed positions. A work credit needs a common computed source across the comparison family and a rule against duplicate credits. |
 | PoUS | Server at a cut, through its reply deadline | Sufficiently many correct answers restrict how little joint information could be available. | Charge a common state and description of all address-dependent help. |
 | PoUB | Chip from seed release through receipt | The receipt constrains information available by the deadline. | Bound prior cache and all other help before inferring new ingress. |
 | Network | A receiver on a directed link over observed windows | A verified grid constrains possible incoming histories. | Authenticate observations, align clocks and account for every other path. |

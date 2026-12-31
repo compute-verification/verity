@@ -148,17 +148,17 @@ private theorem threshold {W T : Type} (samples : List W) (coins : List T)
       rw [Nat.zero_mul]; omega
 
 variable {part : SPOT.Partition D.Gate B} {s : SPOT.SamplingDesign A R part.children}
-    {firsts : List A} {seconds : List R} {harmful : (B → Bool) → Prop} {ε : ErrorRate}
+    {firsts : List A} {seconds : List R} {condition : (B → Bool) → Prop} {ε : ErrorRate}
     {opens : K → Bool → Prop}
 
 /-- Condition on the declaration and the prover's tape. The intermediate
     message may depend on the first challenge. Give the base argument a
     fresh tape after both samples. If each false request passes at rate β,
-    a harmful declaration passes at rate at most ε + (1 - ε) · β.
+    a declaration meeting the condition passes at rate at most ε + (1 - ε) · β.
     Count raw challenges separately. Use distinct first indices whenever
     the intermediate commitments can differ. -/
 theorem Coverage.sound
-    (coverage : Coverage s firsts seconds harmful ε)
+    (coverage : Coverage s firsts seconds condition ε)
     (eval : ∀ {k}, Op k → Bits k → Bool) (binding : Commitment.Binding opens)
     (initial : D.Gate → K) (later : A → B → D.Gate → K)
     (reuse : ∀ a ∈ firsts, ∀ b ∈ s.stageOne a, ∀ g,
@@ -189,7 +189,7 @@ theorem Coverage.sound
       spotRequests design decode₁ decode₂ encode pack d x.1 (reply x.1) x.2
     ∃ read : K → Option Bool, (∀ key z, read key = some z ↔ opens key z) ∧
       ∀ M, (∀ b, M b = true ↔ incorrect D eval (read ∘ initial) part.parent b) →
-        harmful M → ∀ δ, (∀ x ∈ raw, ∀ qs, asked x = some qs →
+        condition M → ∀ δ, (∀ x ∈ raw, ∀ qs, asked x = some qs →
           BaseSound argument (Claims pack (Local D eval opens resolve)) qs coins (tail x) δ) →
           hits (raw.flatMap fun x => coins.map (Prod.mk x)) accepts ≤
             raw.length * δ + ε.allowance raw.length * (coins.length - δ) := by
@@ -197,7 +197,7 @@ theorem Coverage.sound
   intro proof accepts asked
   obtain ⟨read,bound⟩ := binding.assignment
   refine ⟨read,bound,?_⟩
-  intro M marked harm δ base
+  intro M marked meets δ base
   refine Nat.le_trans (threshold raw coins accepts δ)
     (Nat.add_le_add_left (Nat.mul_le_mul_right _ ?_) _)
   let pairs := firsts.flatMap fun a => seconds.map (Prod.mk a)
@@ -228,6 +228,6 @@ theorem Coverage.sound
     exact s.selected_of_statements (a,r) _ _ _ made ((claims_iff packed _).mp all)
       (fun b hb k m h valid => (names x hx a ha one b hb k m h).correct bound valid)
   · have zero (l : List (A × R)) : hits l (fun _ => False) = 0 := by simp [hits]
-    simpa only [zero,Nat.add_zero] using limit.resolve_left (fun no => no harm)
+    simpa only [zero,Nat.add_zero] using limit.resolve_left (fun no => no meets)
 
 end Verity.Security

@@ -20,9 +20,14 @@ public import constructions.ForcedReads.Satisfiable
 
 The prover commits to block B before the verifier gives the write challenge σ. The block's
 encoding E = Encode(σ, B) stays available until a write or rekey supersedes it. A read names
-a block before its own challenge s. `Codec.forcedRead` returns (Decode(σ, E), E).
-`Codec.respond` applies H(s, ·) to the second output. Only that digest travels on the read turn.
-`Codec.forcedRead_encode`, `Codec.respond_encode` and `Codec.rekey_encode` give the local laws. `Read.checks_iff` characterizes the verifier's check on an opening.
+a block before its own challenge s. The local program returns (Decode(σ, E), H(s, E)).
+Only the digest travels on the read turn.
+
+The prover and verifier both evaluate the program in `Respond.lean` on words.
+The same wiring accepts bit programs for the codec and hash. `Scheme.respond_encode`
+and `Scheme.rekey_encode` state the results on encoded data. `Read.checks_iff`
+characterizes the opening check. For a fixed snapshot, `reads_eq` preserves order
+and repeats. The protocol controls when each challenge is released.
 
 `passGraph` is Core's message graph for a declared sequence of passes. Pass `[events]`
 for one pass. `honestReply` replays delivered messages. It retains the encoding
@@ -41,10 +46,10 @@ One cycle uses one batch of the underlying forced-read exchange.
 Write numbers include initialization and continue across cycles. Read numbers
 restart in each cycle. Each cycle containing reads needs at least one opening.
 
-`Synchronous.checkedReads` validates the transcript and returns eligible slot
+`Synchronous.eligibleReadsAfterCheck` validates the transcript and returns eligible slot
 indices in order, including repeats, grouped by cycle. A write excludes later
 reads of that slot until the next cycle, even if it rewrites the same data.
-`Synchronous.checked` shows that every accepting verdict passes the forced-read
+`Synchronous.verdict_spec` shows that every accepting verdict passes the forced-read
 check and applies the chosen credit function to those lists.
 
 Run `lake exe forced-reads --live` to count distinct eligible blocks per cycle.
@@ -184,7 +189,7 @@ encoded again or not yet credited is under 1.35% (E = 10 s, L = 25 minutes), 3.0
 10 s), each E the best on a grid to 30 s (`Numbers.best_encode_time`); at the existing codecs under 11.5% (32 s) and
 25.5% (121 s) at 5 minutes, 2.35% and 8.15% at 25 (`Numbers.points_bounds`). Not: 96.95% loaded whatever `space` (`not_without_space`); 3.05% at 32 s (`not_3_05_at_32_seconds`).
 Verity's memory accounting would take it as its bandwidth probe, the premise `hard` of Core's
-`Verity.PoUB.traffic`: A ↛[eval, E, c, k] Z, no circuit of c gates reading A and k bits of any function
+`Verity.Accounting.traffic_of_work_limit`: A ↛[eval, E, c, k] Z, no circuit of c gates reading A and k bits of any function
 of the execution computes Z on every execution of E. For the intended codec and H,
 we need a bound on how often a circuit with c gates can answer the sampled reads
 given the carried state, the pass's coins and k extra bits. The single-read

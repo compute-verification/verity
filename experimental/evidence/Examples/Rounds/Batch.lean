@@ -181,7 +181,7 @@ private def weighted (weights : List Nat) (expected : Nat) : Except String Unit 
         Fin.elim0).run ([],[])
       unless result () == out () do throw "weighted replay"
       if result () == some [true] then accepted := accepted + 1
-  unless accepted == expected && accepted == Compute.maxPositive s 1 do throw "weighted coverage"
+  unless accepted == expected && accepted == Compute.maxUndetected s 1 do throw "weighted coverage"
 
 -- Distinct parents, a repeated child, and a missing encoding.
 #guard

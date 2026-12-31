@@ -20,9 +20,9 @@ theorem by_choice {event : W → Prop} {choice : W → I}
     (each : ∀ i, den * hits ws (part i) ≤ bound * ws.length) :
     den * hits ws event ≤ n * bound * ws.length := by
   obtain ⟨is,len,mem⟩ := few
-  have h := bound_by_cover is event part
+  have h := count_by_cover is event part
     (fun w ok => hits_of_witness (mem w ok) (covers w ok)) (fun i _ => each i)
-  rw [Nat.one_mul] at h
+  rw [Nat.one_mul, ← Nat.mul_assoc] at h
   exact Nat.le_trans h (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ len))
 
 /-- Each realized wiring need only supply the joint function on the

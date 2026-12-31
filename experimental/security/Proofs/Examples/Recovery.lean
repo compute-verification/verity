@@ -54,7 +54,7 @@ theorem complete : withConstants free ⟶[eval, (fun _ => True), 1, 1+4] τ := b
     (fun g _ => ⟨.inr ⟨g.val % 3,by omega⟩,fun _ => rfl⟩)
     declared values (fun g => g == 0) (fun _ => (0 : Fin 1)) (by decide) pinned
     [0] (by decide) (fun _ _ g _ w => declared.evaluate_correct eval _ g)
-    [()] (fun _ => 2) (fun _ => [()]) (fun _ => false)
+    ⟨[()],fun _ => [()]⟩ (fun _ => 2) (fun _ => false)
     (fun w _ => declared.correctAt eval (values w) 2)
     (fun _ _ w => declared.evaluate_correct eval _ _) ?_ ?_
     (fun _ _ => ⟨0,by decide,.inl (by decide)⟩) (by decide)

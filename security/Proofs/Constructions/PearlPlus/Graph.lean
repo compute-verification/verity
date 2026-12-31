@@ -1,6 +1,6 @@
 module
 
-public import verity.protocols.accounting.compute.PoUW
+public import verity.protocols.accounting.compute.Ticket
 public import security.Proofs.Protocols.Execution
 public import evidence.Proofs.Reference.Helpers
 public import Proofs.Constructions.Bytes
@@ -8,9 +8,9 @@ public import PouwPearlPlus.Protocol
 public import Proofs.Constructions.PearlPlus.Coins
 
 /-!
-# PoUW, the algorithm: Pearl+ as Core's proof-of-useful-work graph
+# Pearl+ on the ticket and opening graph
 
-Pearl+ is `Rounds.pouw` with the deployed check as its test. The order of the five steps is Core's:
+Pearl+ is `Rounds.liveTicketAndOpening` with the deployed check as its test. The order of the five steps is Core's:
 
     salt     = verifier.challenge()                      -- after the declaration: the epoch's coins
     ticket   = prover.commit(salt)                       -- the retained passes' manifests
@@ -183,7 +183,7 @@ variable {I : Inputs} {X : Type}
 def pearl (B : Boundary) (P : Params) (select : Message → Option Declaration) (p v : Party) (witness : I p X)
     (salt sample : I v Message × Nat) (commit : X → Message → Option Message)
     (open_ : X → Message → Message → Option Message) : Protocol (Local I) (Fin 1) Unit :=
-  Rounds.pouw p v witness salt sample commit open_ (onStatement select (B.accepts P))
+  Rounds.liveTicketAndOpening p v witness salt sample commit open_ (onStatement select (B.accepts P))
 
 /-- The five messages of a run, in the order sent. -/
 structure Transcript where

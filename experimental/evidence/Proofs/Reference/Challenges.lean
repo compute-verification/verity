@@ -2,7 +2,7 @@ module
 
 public import security.Proofs.Protocols.Recursion
 public import evidence.Reference.Recursion
-public import verity.protocols.accounting.compute.PoUW
+public import verity.protocols.accounting.compute.Ticket
 
 @[expose] public section
 set_option autoImplicit false
@@ -31,10 +31,10 @@ theorem spot_reference_schedule (separate : p ≠ v) (witness : I p X)
   · simp [List.getLast?_cons,last]
 
 open Verity.Dataflow in
-theorem pouw_reference_schedule (separate : p ≠ v) (witness : I p X)
+theorem liveTicketAndOpening_reference_schedule (separate : p ≠ v) (witness : I p X)
     (salt sample : I v Message × Nat) (form : X → Message → Option Message)
     (opening : X → Message → Message → Option Message) (check : List Message → Bool)
-    {g : RoundList I} (built : lower (pouw p v witness salt sample form opening check) = .ok g) :
+    {g : RoundList I} (built : lower (liveTicketAndOpening p v witness salt sample form opening check) = .ok g) :
     VerifierRounds g v [salt,sample] := by
   change (Except.ok [challenge v [0] salt, reply p witness 1 form,
     challenge v [2] sample, (Local.read₂ p witness opening).wire (fun i => if i.val == 0 then 1 else 3),

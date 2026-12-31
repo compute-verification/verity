@@ -1,8 +1,34 @@
 # Constructions
 
-Start with [a block read and a matrix product](examples/ReadAndMultiply.lean).
-An ordinary function returns a useful value and a response. `mapResponse` changes the
-response. The interaction supplies challenges and decides what to send.
+Start with [a read feeding a matrix product](examples/Accounting.lean).
+The [interactions](examples/ReadAndMultiply.lean) supply challenges and decide
+which outputs to send. Each local program returns a useful value and a response.
+
+## Local programs
+
+The [combined example](examples/Accounting.lean) wires the decoded block directly
+into the right operand of the masked matrix product. For an encoding of $B$ under
+key $\sigma$, the typed `Program` returns
+
+$$
+\left(AB,\ (A+L)(B+R),\ H(s,\operatorname{Encode}(\sigma,B))\right).
+$$
+
+Matrix arithmetic here is modulo $2^{16}$. The caller supplies the masks $L,R$ and read
+challenge $s$. The two responses remain separate so each protocol can bind and check its own.
+For values alone, Lean uses the word equations proved by `Modular.multiply_eq`.
+The graph remains available for wire inspection and direct interpretation.
+
+| Local computation | What the program proves | Where it meets the protocol |
+|---|---|---|
+| [Masked product](PearlPlus/Masked.lean) | `masked_eq` gives $AB$ and $(A+L)(B+R)$ for correct scalar operations. | `Toy.modular_words` identifies the opened words with the selected tile of both outputs. |
+| [Read and rekey](ForcedReads/Respond.lean) | `respond_eq` and `rekey_eq` identify the outputs on bits. `reads_eq` covers a fixed sequence against one snapshot. | The prover and verifier run the same wiring on words. `Read.checks_iff` characterizes acceptance of an opening. |
+
+For slots `[1,1,0]`, the first two calls use the same key and encoding wires. All three calls
+have separate challenge wires. A write or rekey starts a new snapshot. The protocol still
+chooses when to ask for an address and when to release the challenge. The example compares
+the static call index with execution and unrolling. A call count alone gives no lower bound
+on another implementation's work or memory traffic.
 
 ## Forced matrix multiplication
 
@@ -77,7 +103,7 @@ statement about the values, then show which instances the verifier actually chec
 |---|---|---|
 | What is shared? | The current encoding E of block B | A declared operand and the challenge derived from the first message and roots |
 | What changes? | Each read names a block and gets a challenge s | Each call supplies activation rows and selects an operand |
-| What does the computation return? | `Codec.forcedRead` returns B and E. `Codec.respond` hashes E under the read challenge s | `Scheme.decodedProduct` returns the output and the checked product, or fails |
+| What does the computation return? | `Scheme.respond` returns the decoded block and H(s, E) | `Scheme.decodedProduct` returns the output and the checked product, or fails |
 | What is sent? | The digest, then selected openings | A commitment to digests of the checkpoints, then selected input rows and paths |
 | What fixes the order? | `pass_messages_fixed`, including rekeys and pass closes | `ticket_fixed` places the ticket before the sample |
 | What follows from acceptance? | `passes_fix_digests` → `Read.Holds.result` | `opened_holds` → `Tile.Holds.result` |
@@ -113,7 +139,7 @@ The [read circuit](../security/Proofs/Examples/Transfer/Reads.lean) and [matrix 
 
 ## Composing with recursion
 
-[Pearl+](PearlPlus/Protocol.lean) uses one [placed graph](../verity/protocols/accounting/compute/PoUW.lean).
+[Pearl+](PearlPlus/Protocol.lean) uses one [placed graph](../verity/protocols/accounting/compute/Ticket.lean).
 The declaration registers B. The first challenge reaches the prover, who chooses
 the calls and commits their digests in a ticket. The verifier must receive the
 ticket before releasing the sampling challenge.
@@ -154,7 +180,7 @@ table only points. "ONE" is a statement about one execution, "COUNT" a count ove
 | Library | Implements | Headline | Hypotheses of the headline | Deployed check |
 |---|---|---|---|---|
 | `Spot` | SPOT, any number of stages, over any base argument | `headline` (COUNT); `stage_calls` (ONE) | the leaf interface `Extracted`, the design's `Coverage`, and checks on the layout (`Refined`, `Ported`, `Tables`); breaks returned, counted by the finders `findBreak` (one run) and `findPairBreak` (pairs of runs) | joined to Flock in `security/Proofs/Constructions/Flock/Spot/` |
-| `PearlPlus` | proof of useful work | `headline` (COUNT over both challenges); `point` at 44 draws; `satisfiable` at η = 0 | primitive idealized: the sample, error η (`Within`) | `PearlPlus/Refines.lean` `refines_declared` (any number of passes; break of this run returned), `PearlPlus/RefinesProver.lean` `deployed_sound` and `deployed_count` (any prover of the deployed graph, its runs in scope that return no break) |
+| `PearlPlus` | forced matrix products | `headline` (COUNT over both challenges); `point` at 44 draws; `satisfiable` at η = 0 | primitive idealized: the sample, error η (`Within`) | `PearlPlus/Refines.lean` `refines_declared` (any number of passes; break of this run returned), `PearlPlus/RefinesProver.lean` `deployed_sound` and `deployed_count` (any prover of the deployed graph, its runs in scope that return no break) |
 | `PoUB` | proof of useful bandwidth | `headline` (COUNT over the attester's coins); `point` with no hypothesis left | primitive idealized: the sampler (`Fair`, proved for the digit sampler and for the deployed one) | `PoUB/RefinesDecoded.lean` `refines_decoded`, `PoUB/RefinesSampler.lean` `samplerFair`, `deployed_headline`; `PoUB/RefinesProver.lean` `bridge`, `PoUB/RefinesPooled.lean` `deployed_point` (any prover of the deployed session), `pooled_count`, `credited_point` |
 | `ForcedReads` | forced memory reads with resealing | `headline_rules` (COUNT over every memory and each pass's coins, the verifier crediting from the declared schedule); `point`, `figure_3_05`, `figure_11` its values; `complete` (ONE, completeness at every size); `satisfiable` (its hypotheses hold together) | primitives idealized: the codec (`decodable`) and H, each with its error; hardware bound (`hard`, `work`, `count`); enforced by the protocol: the declared schedule, `expire`; break returned, bounded by the finder's success κ (`findBreak`); no assumption: `writer` | none: a new construction |
 | `PoUS` | proof of useful space | `headline_runs` (COUNT over runs of the graph: memories and addresses), through `joins` (ONE) from `headline`, about the devices alone; `point` | primitive idealized: the codec; hardware bound (bits retained, bits obtained before the deadline); break returned, bounded by the finder's success κ (`findBreak`). Not established for the deployed codec: see the entry | `PoUS/Refines.lean` `refines` |
@@ -172,7 +198,7 @@ The following table locates the computation and the resource claim in each libra
 | `PearlPlus` | `Toy.plain`, the ordinary product | `Scheme.decodedProduct`, exact for the toy scheme (`Toy.denoises`) and bounded on the deployed range (`deployed_within`) | a digest of the checked product, openings of the input rows | `matches_operands` for the input rows, used by `saving_operands`; missing: the product's own words |
 | `PoUS` | the payload | `Encoder.memory`; the encoded memory; `Encoder.correct`, where encodings decode | the encoded memory | missing: replies on fixed wires; Core's `Storage.space` reads the replies |
 | `PoUB` | none: reads units of the store | `receipts`; one sketch receipt per unit, no useful output | a digest of a sketch, openings of the units' data | missing: the receipt's sketch on the wires before the closing coin |
-| `ForcedReads` | a block's data | `Codec.respond` and `Codec.rekey`, with their laws on encodings | a digest of the encoding, openings of data, salt and encoding | missing: a right digest puts the encoding on the wires (`Region`) |
+| `ForcedReads` | a block's data | `Scheme.respond` and `Scheme.rekey`, with their laws on encodings | a digest of the encoding, openings of data, salt and encoding | missing: a right digest puts the encoding on the wires (`Region`) |
 | `Network` | none: a check on an attester's report | none | a digest of the link's rows, no opening | not applicable: `payloads` supplies `Pebbling.coverage`'s `payload` |
 | `Wipe` | none: a test that memory was erased | the labels | the labels themselves | not applicable: a bound on what survives (`headline`) |
 | `Registration` | none: a log and its fold | none | the log itself | not applicable: `RegisteredAtSetup`, given `reads` |

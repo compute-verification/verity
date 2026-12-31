@@ -11,12 +11,12 @@ variable {Pos R Block : Type}
 /-- After seeing a, the prover may choose any relabelling of r that
     preserves its distribution. All children use the same relabelling. -/
 theorem Coverage.permute_second {n : Block → Nat} {s : SPOT.SamplingDesign Pos R n}
-    {first : List Pos} {second : List R} {harm : (Block → Bool) → Prop} {ε : ErrorRate}
-    (coverage : Coverage s first second harm ε)
+    {first : List Pos} {second : List R} {condition : (Block → Bool) → Prop} {ε : ErrorRate}
+    (coverage : Coverage s first second condition ε)
     (f : Pos → R → R) (law : ∀ a ∈ first, (second.map (f a)).Perm second) :
     Coverage {s with
       stageTwo := fun a r => s.stageTwo a (f a r)
-      selected_parent := fun a r => s.selected_parent a (f a r)} first second harm ε := by
+      selected_parent := fun a r => s.selected_parent a (f a r)} first second condition ε := by
   refine ⟨coverage.1,coverage.2.1,?_⟩
   intro M lost bad forced
   refine Nat.le_trans (Nat.le_of_eq ?_) (coverage.2.2 M lost bad forced)
@@ -106,15 +106,15 @@ theorem undetected_bound (s : SPOT.Table Pos R Block) (M : Block → Bool)
 
 /-- The lower bound q can be proved for a whole family without
     enumerating any private design's detection counts. -/
-theorem Coverage.of_lower_bound (s : SPOT.Table Pos R Block) (harmful : (Block → Bool) → Prop)
+theorem Coverage.of_lower_bound (s : SPOT.Table Pos R Block) (condition : (Block → Bool) → Prop)
     (ε : ErrorRate) (valid : ε.valid = true) (positive : 0 < s.first.length * s.second.length)
     (q : Pos → Nat)
     (detect : ∀ a, ∀ b ∈ s.stageOne a, ∀ k : Fin (s.children b),
       q a ≤ s.second.countP fun r => (s.perParent a r b).contains k)
-    (bound : ∀ M, harmful M → s.first.length * s.second.length -
+    (bound : ∀ M, condition M → s.first.length * s.second.length -
         ((s.first.filter (fun a => !(s.stageOne a).all fun b => !M b)).map q).sum ≤
         ε.allowance (s.first.length * s.second.length)) :
-    Coverage s.design s.first s.second harmful ε := by
+    Coverage s.design s.first s.second condition ε := by
   have size : s.pairs.length = s.first.length * s.second.length := by
     unfold SPOT.Table.pairs
     induction s.first with
@@ -125,11 +125,11 @@ theorem Coverage.of_lower_bound (s : SPOT.Table Pos R Block) (harmful : (Block �
   rw [show (s.first.flatMap fun a => s.second.map (Prod.mk a)).length = _ from size]
   exact Nat.le_trans (count_detections s M q detect bad forced) (bound M h)
 
-theorem Coverage.of_counts (s : SPOT.Table Pos R Block) (harmful : (Block → Bool) → Prop)
+theorem Coverage.of_counts (s : SPOT.Table Pos R Block) (condition : (Block → Bool) → Prop)
     (ε : ErrorRate) (valid : ε.valid = true) (positive : 0 < s.first.length * s.second.length)
-    (bound : ∀ M, harmful M → s.undetected M ≤ ε.allowance (s.first.length * s.second.length)) :
-    Coverage s.design s.first s.second harmful ε :=
-  Coverage.of_lower_bound s harmful ε valid positive s.minDetections (fun _ _ hb => minimum s hb) bound
+    (bound : ∀ M, condition M → s.undetected M ≤ ε.allowance (s.first.length * s.second.length)) :
+    Coverage s.design s.first s.second condition ε :=
+  Coverage.of_lower_bound s condition ε valid positive s.minDetections (fun _ _ hb => minimum s hb) bound
 
 end Verity.Security
 

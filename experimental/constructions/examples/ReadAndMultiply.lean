@@ -1,7 +1,9 @@
 module
 
 public import constructions.Common.Exchange
+public import constructions.Common.Response
 meta import constructions.Common.Exchange
+meta import constructions.Common.Response
 public import constructions.PearlPlus.MatrixWords
 public import constructions.ForcedReads.Sound
 public import constructions.ForcedReads.Frontier
@@ -27,11 +29,11 @@ variable {m k n : Nat}
 
 -- A and B may be full matrices or the rows and columns for one output tile.
 def respond (L : Matrix UInt16 m k) (R : Matrix UInt16 k n) (A : Matrix UInt16 m k) (B : Matrix UInt16 k n) :=
-  noisyMatmul L R A B |> mapResponse (scheme.digest ∘ words)
+  multiply L R A B |> mapResponse (scheme.digest ∘ words)
 
 theorem respond_correct (L : Matrix UInt16 m k) (R : Matrix UInt16 k n) (A : Matrix UInt16 m k) (B : Matrix UInt16 k n) :
     (respond L R A B).1 = matmul dot A B :=
-  noisyMatmul_correct L R A B
+  multiply_correct L R A B
 
 -- The scheme hashes one tile at a time. Only its second output goes into the digest.
 theorem respond_tile {r s : Nat} (I : Fin r → Fin m) (J : Fin s → Fin n)
@@ -55,7 +57,7 @@ example {D : Type} (commit : Matrix UInt16 m k × Matrix UInt16 k n → D)
       some (matmul dot A B, (compute c (A,B)).2) := by
   intro compute c
   rw [Common.runExchange_result]
-  exact congrArg some (Prod.ext (noisyMatmul_correct ..) rfl)
+  exact congrArg some (Prod.ext (multiply_correct ..) rfl)
 
 -- An arbitrary prover supplies lists. The check alone does not certify their dimensions.
 theorem accepted {challengeBits sampleBits : Nat}
@@ -102,6 +104,13 @@ private def witness (B : Matrix UInt16 k n) (blindB : Fin n → Nat)
   let R : Matrix UInt16 3 4 := columnNoise c rootB
   let (Y, h) := respond L (cols J R) A (cols J B)
   words Y == [13,8,28,23] && (w.leaves scheme c)[1]? == some (h :: w.blind 1)
+
+-- A raw opening may have a shorter column or just a blind. The common
+-- prefix determines the dot product, and a repeated column stays repeated.
+#guard
+  let x : Operands := ⟨7, [2,1,2], ⟨[0,1],[0,0]⟩,
+    [[65537,99,9],[10]], [[7,77],[7,77]]⟩
+  (scheme.decodedProduct removeNoise 13 x).map Prod.fst == some [7,7,0,0]
 
 -- Two calls share the same right operand and the same noise on the right.
 def B : Matrix UInt16 2 2 := fun i j => if i = j then 1 else 0
@@ -213,11 +222,11 @@ variable (S : Scheme)
 -- and let the fresh challenge enter only through the digest.
 example (issue : Nat → Nat → Nat) (j key B r : Nat) :
     let E := S.codec.encode key B
-    let compute := fun s (x : Nat × Nat) => S.codec.respond S.hash key x.2 s
+    let compute := fun s (x : Nat × Nat) => S.respond key x.2 s
     (runExchange Prod.fst issue compute (j,E) r).2 = some (B, S.hash (issue r j) E) := by
   intro E compute
   rw [runExchange_result]
-  exact congrArg some (S.codec.respond_encode ..)
+  exact congrArg some (S.respond_encode ..)
 
 -- This is the graph for any number of passes. A reply sees the earlier messages.
 theorem order (p v : Party) (passes : List (List Event)) :
@@ -245,8 +254,8 @@ theorem accepted (passes : List (List Event)) (P : Strategy) (challenges : Nat �
     EverySampledRead S passes P challenges fun r =>
       ∃ B blind, r.commitment = S.commit B blind ∧
         let E := S.codec.encode r.key B
-        S.codec.respond S.hash r.key E r.challenge = (B, r.digest) := by
-  simpa only [Read.Holds, Codec.respond_encode,
+        S.respond r.key E r.challenge = (B, r.digest) := by
+  simpa only [Read.Holds, Scheme.respond_encode,
     Prod.mk.injEq, true_and, eq_comm (a := S.hash _ _)] using
     passes_fix_digests S passes P challenges ok
 
@@ -262,14 +271,20 @@ def plan : Witness where
 def challenges (i : Nat) := [5,7,7,6,7,0,8,0].getD i 0
 def prover := honestPasses S passes plan
 def E := S.codec.encode 5 42
-def E' := S.codec.rekey 5 E 6
+def E' := S.rekey 5 E 6
 
 def run (P : Strategy) :=
   passGraph S passes "prover" "verifier" |> outcome P "prover" (coins challenges) []
 
-#eval [S.codec.respond S.hash 5 E 7, S.codec.respond S.hash 6 E' 7]
+#eval [S.respond 5 E 7, S.respond 6 E' 7]
 #guard run prover == some [true]
 #guard E' == S.codec.encode 6 42 && E' != E
+
+-- Replay consumes exactly one challenge word before recording the opening.
+#guard
+  let held := Held.write {} S plan 0 5
+  let opened := fun s => honestReply S plan [some .read, none] [[0],s,[S.hash 7 E],[0]] held
+  opened [7] == some [42,11,E] && (opened []).isNone && (opened [7,7]).isNone
 
 -- Each opening uses the encoding held at the time of that read.
 def transcript := (passTranscript S passes prover challenges).map fun m => m.map (dec 64)
@@ -298,7 +313,7 @@ private def feasible {n : Nat} (addr : Fin 8 → Fin n) (work traffic : Nat) : P
   ∃ (hold : Bits n → Bits 0) (load : Bits n → Bits traffic) (E : Draw n 8 → Prop),
     (draws n 8).length < 2 * hits (draws n 8) E ∧
     (Complexity.joint (inputs 8 hold) (fun x => load x.1) ⟶[Binary.eval,E,work]
-      response (fun _ => false) addr)
+      receipts (fun _ => false) addr)
 
 example :
     feasible (fun _ => (0 : Fin 1)) 8 1 ∧ ¬feasible (fun _ => (0 : Fin 1)) 7 8 ∧
@@ -316,21 +331,21 @@ example :
 -- gates suffice. Only the receiver's work is priced.
 example : ∃ (hold : Bits 8 → Bits 0) (E : Draw 8 8 → Prop),
     (draws 8 8).length < 2 * hits (draws 8 8) E ∧
-    (inputs 8 hold ⟶[Binary.eval,E,0,8] response (fun _ => false) id) :=
+    (inputs 8 hold ⟶[Binary.eval,E,0,8] receipts (fun _ => false) id) :=
   (frontier (eval := @Binary.eval) _ 0 0 8 .add (fun _ => rfl)).mpr (by decide)
 
 -- Before the read, retain three intermediate bits and compute five.
 example : ∃ E : Draw 8 8 → Prop, (draws 8 8).length < 2 * hits (draws 8 8) E ∧
-    (inputs 8 id ⟶[Binary.eval,E,5,3] response (fun _ => false) id) :=
+    (inputs 8 id ⟶[Binary.eval,E,5,3] receipts (fun _ => false) id) :=
   (encodingFrontier (n := 8) (eval := @Binary.eval) 3 5 .add (fun _ => rfl)).mpr (by decide)
 
 -- The same toy instance works with the NAND evaluator for the lower bound.
-example : Region Program.BitOp.eval (Masked.scheme (Toy.sloth 2) 8) 1 8
+example : Region Program.BitOp.eval (late (Toy.sloth 2)).encode Nat.xor 1 8
     ((draws 8 8).map readRun) (bound 8) :=
   region Program.BitOp.eval (Toy.sloth 2) 8
 
-#guard bound 8 6 8 == (16384,65536)
-#guard bound 8 8 7 == (32768,65536)
+#guard bound 8 (w := 8) (s := 6) == (16384,65536)
+#guard bound 8 (w := 7) (s := 8) == (32768,65536)
 #guard bound 8 8 8 == (65536,65536)
 
 end

@@ -2,13 +2,13 @@ module
 
 public import evidence.Reference.Schedule
 public import verity.protocols.proof.SPOT
-public import verity.protocols.accounting.compute.PoUW
+public import verity.protocols.accounting.compute.Ticket
 public import verity.protocols.accounting.compute.Compute
 public import evidence.Examples.Matrix.Run
 public import evidence.Constructions.Flock.Frames
 meta import evidence.Reference.Schedule
 meta import verity.protocols.proof.SPOT
-meta import verity.protocols.accounting.compute.PoUW
+meta import verity.protocols.accounting.compute.Ticket
 meta import verity.protocols.accounting.compute.Compute
 meta import evidence.Examples.Matrix.Run
 meta import evidence.Constructions.Flock.Frames
@@ -110,7 +110,7 @@ def batch : Compute.Batch (Fin 4) (Fin 4) :=
 
 def design := batch.uniform 2
 
--- The separate PoUW tile request uses Matrix.sampleBits in network order.
+-- The separate product tile request uses Matrix.sampleBits in network order.
 def firstBits (i : Fin 4) : Message := (List.ofFn (sampleBits i)).reverse
 
 -- Each of the four first-stage samples selects one tile, then one of
@@ -200,7 +200,7 @@ def checkWork (tiles : List (Fin 4)) (root : Commitments) (args : List Message) 
     Pearl.checkTile salt i (value ∘ read)
 
 def work (tiles : List (Fin 4)) : Protocol (Local Input) (Fin 1) Unit :=
-  pouw "P" "V" .witness (.salt,8) (.tile,2) form (opening tiles) (onStatement readCommitments (checkWork tiles))
+  liveTicketAndOpening "P" "V" .witness (.salt,8) (.tile,2) form (opening tiles) (onStatement readCommitments (checkWork tiles))
 
 def recognise (d : Message) (s : SPOT.Table (Fin 4) (Fin 2) (Fin 4)) : Bool :=
   (readCommitments d).isSome && validTiles s.first && s.first == design.first &&
@@ -209,23 +209,23 @@ def recognise (d : Message) (s : SPOT.Table (Fin 4) (Fin 2) (Fin 4)) : Bool :=
         (s.perParent i r i).map Fin.val == (design.perParent i r i).map Fin.val
 
 -- Three survivors. Two lost positions force detection on two of eight pairs.
-def target : Compute.Target := ⟨3,⟨3,4⟩⟩
+def threshold : Compute.Threshold := ⟨3,⟨3,4⟩⟩
 
-def compute := computeAccounting "V" work recognise design target
+def compute := computeAccounting "V" work recognise design threshold
 
 #guard
   let build := computeAccounting "V" work recognise
   compute.toOption.isSome &&
-    !(build design {target with error := ⟨5,8⟩}).toOption.isSome &&
-    !(build design {target with error := ⟨1,0⟩}).toOption.isSome &&
-    !(build design {target with error := ⟨1,1⟩}).toOption.isSome &&
-    !(build design {target with minSurvivors := 0}).toOption.isSome &&
-    !(build design {target with minSurvivors := 5}).toOption.isSome &&
-    !(build {design with first := []} target).toOption.isSome &&
-    !(build {design with second := []} target).toOption.isSome &&
-    !(build {design with first := [0,0,2,3]} target).toOption.isSome &&
-    !(build {design with stageOne := fun _ => []} target).toOption.isSome &&
-    !(build {design with children := fun _ => 2, perParent := fun _ _ _ => [0,0]} target).toOption.isSome &&
-    !(computeAccounting (I := Input) "V" (fun _ => .ret fun _ => 0) recognise design target).toOption.isSome
+    !(build design {threshold with error := ⟨5,8⟩}).toOption.isSome &&
+    !(build design {threshold with error := ⟨1,0⟩}).toOption.isSome &&
+    !(build design {threshold with error := ⟨1,1⟩}).toOption.isSome &&
+    !(build design {threshold with minSurvivors := 0}).toOption.isSome &&
+    !(build design {threshold with minSurvivors := 5}).toOption.isSome &&
+    !(build {design with first := []} threshold).toOption.isSome &&
+    !(build {design with second := []} threshold).toOption.isSome &&
+    !(build {design with first := [0,0,2,3]} threshold).toOption.isSome &&
+    !(build {design with stageOne := fun _ => []} threshold).toOption.isSome &&
+    !(build {design with children := fun _ => 2, perParent := fun _ _ _ => [0,0]} threshold).toOption.isSome &&
+    !(computeAccounting (I := Input) "V" (fun _ => .ret fun _ => 0) recognise design threshold).toOption.isSome
 
 end Rounds.Examples.Matrix

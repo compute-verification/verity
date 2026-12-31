@@ -9,7 +9,7 @@ public import constructions.PearlPlus.Headline
 `deployed_sound` is the library's `headline` at `deployed width P.draws`, a count over library provers on the
 library's wire, beside the refinement of every deployed accepted run of any number of retained passes. Not
 established: a bound on the sampler's error η; that the salted products are jointly hard, which is Core's question.
-Any prover τ of the deployed graph (`deployedGraph`: `Rounds.pouw` with the deployed check on the deployed boundary)
+Any prover τ of the deployed graph (`deployedGraph`: `Rounds.liveTicketAndOpening` with the deployed check on the deployed boundary)
 induces a library prover (`lift`) at each declaration: delivered the first challenge, it reads τ's ticket and sends
 the library's words of its passes (`ticketOf`); delivered both, it reads τ's openings and sends the library's words of
 the tiles the sample draws (`openingWords`). `lift_accepts` (ONE execution): at the same two challenges, a deployed
@@ -153,7 +153,7 @@ theorem checks_wired (width t saltBits sampleBits : ℕ) (roots : List ℕ) (coi
 
 /-! ## The deployed graph against any prover -/
 
-/-- **The deployed graph**: Core's `Rounds.pouw`, the challenges `saltBits` and `sampleBits` wide, its test the deployed
+/-- **The deployed graph**: Core's `Rounds.liveTicketAndOpening`, the challenges `saltBits` and `sampleBits` wide, its test the deployed
 check on the deployed boundary (`pearl Boundary.bytes`). The prover's two messages are any prover's. -/
 def deployedGraph (P : Params) (select : Message → Option Declaration) (saltBits sampleBits : ℕ) : Protocol (Local Ask) (Fin 1) Unit :=
   pearl Boundary.bytes P select "prover" "verifier" (Ask.work "prover") (Ask.salt "verifier", saltBits)

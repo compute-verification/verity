@@ -45,6 +45,43 @@ for forwarding, aliases and a 256 × 80 × 131072 interface.
 
 Full equality can visit every position. Use indexed lookups for wide calls.
 
+## Saving a program
+
+[Program files](Serialization.lean) describe a graph before the inputs, branch decisions or evaluator are known. The caller fixes a `File.Basis Op` with a numeric ID and a lookup from arity and code to an operation. Use a new ID if the operation meanings, arities or annotation convention change.
+
+```lean
+open Verity.Program
+
+def save {Op : Nat → Type} (basis : File.Basis Op) (defs : List File.Def) :
+    Option ByteArray :=
+  match File.build basis defs with
+  | some p => some (serialize p)
+  | none => none
+```
+
+`deserialize basis bytes` returns the checked file or `none`. Lean proves `deserialize basis (serialize p) = some p`. This recovers every definition, including shared references, wire order and annotations. The input to the writer is a numbered description. The format has no way to recover source code from arbitrary Lean functions.
+
+Use `p.root.graph` for the linked graph. Use `p.program ports` to record calls and emit selected results in order. Pass `List.finRange p.root.outputs` for all results on a small interface or `[]` to inspect calls alone. Run `execute` or `unroll` on that same program. Fix the result selection too if it is part of a registered claim.
+
+### Binary format, version 1
+
+Write the version, basis ID, definition count and definitions in order. All numbers use [Program.number](ProgramCode.lean). Encode zero as a single zero bit. For a positive integer, subtract one, write a one bit and the low bit of the difference, then encode the difference divided by two, rounding down. Fill each byte from its least significant bit. Zero-fill the last byte. A complete extra byte is invalid.
+
+Definitions are numbered from zero. References must point backwards. The last definition is the root. Each row starts with its numeric tag, followed by these fields in order.
+
+| Tag | Form and fields | Meaning |
+| --- | --- | --- |
+| 0 | `prim arity code` | One operation with one result. |
+| 1 | `ret inputs wires` | Select result wires from the given input width. |
+| 2 | `let body args rest` | Feed the selected inputs to body. Rest receives the original inputs followed by the results. |
+| 3 | `branch test yes no` | Test the indicated input. Both arms have identical input and output widths. |
+| 4 | `scan count carry step` | The first carry ports of the step are state on both sides. Remaining ports are grouped by iteration, in order. |
+| 5 | `annotate tag body` | Attach a numeric annotation to a definition. |
+
+Each wire list (`wires` or `args`) starts with its slice count. Each slice contains `first, count, stride` and selects source $\mathit{first} + j \cdot \mathit{stride}$ for $0 \le j < \mathit{count}$. Counts inside slices must be positive. Stride zero broadcasts. The reader checks both endpoints without expanding the slice.
+
+The [compatibility tests](../../security/Proofs/Examples/Serialization.lean) pin the bytes of a one-wire identity and a three-step scan. With basis ID 17 the identity `[.ret 1 [⟨0,1,1⟩]]` is `e9 92 24 12` in hex. A separate 33-byte example rotates 256 groups of 80 × 131072 wires. The file describes the wiring only. Execution costs and the values on those wires are separate.
+
 ## Saving a circuit
 
 [`d.encode code`](Codec.lean) keeps the original JSON formats. Versions 1–3

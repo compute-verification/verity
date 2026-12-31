@@ -1,10 +1,10 @@
 module
 
 public import constructions.PearlPlus.Headline
-public import security.Properties.Compute
+public import verity.protocols.accounting.compute.Batch
 
 /-! How Verity uses Pearl+: the sampling hypothesis of Core's accounting theorem
-    (`Verity.Compute.accounting`, `spot`), supplied at each first challenge. -/
+    (`Verity.Compute.trace_recovery`, `sampling`), supplied at each first challenge. -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -13,39 +13,38 @@ open Common Rounds Rounds.Execution Verity Verity.Compute
 
 variable {S : Scheme} (saltBits sampleBits : Nat) {σ : Strategy} {d : Message} {sources : List Message}
 
-/-- The tickets of a ticket as Core's positions: each needs its own tile. -/
-def positions (S : Scheme) (T : Ticket) : Batch Nat Nat := ⟨List.range (total S T), fun n => [owner (weights S T) n]⟩
+/-- Each position needs its owning tile. -/
+def batch (S : Scheme) (T : Ticket) : Batch Nat Nat := ⟨List.range (total S T), fun n => [owner (weights S T) n]⟩
 
-/-- **Core's sampling hypothesis, at one first challenge**: `spot` of `Verity.Compute.accounting`, with
-    the sources as its seeds. COUNT over the sample sources: at least m tickets survive, or the runs
-    accepted with no draw over the bound are at most ((den − num)/den)^t of the sources and those of
-    `spotError`. Primitive idealized: the sample, within the sources of `spotError` of uniform. -/
-theorem accounting_spot {c1 ticket : Message} {T : Ticket} (e1 : σ [[c1]] = some ticket)
-    (hT : readTicket (dec S.width ticket) = some T) (t num den m : Nat) (spotError : Message → Prop)
-    (within : Within (fun c2 => S.sample (unword c2) T.words (total S T)) t sources (total S T) (hits sources spotError))
+/-- Fix the first challenge. If fewer than m positions survive, acceptance
+    with no over-bound draw occurs on at most a ((den − num)/den)^t
+    fraction of sample sources, plus the sampling error. -/
+theorem sampling_bound {c1 ticket : Message} {T : Ticket} (e1 : σ [[c1]] = some ticket)
+    (hT : readTicket (dec S.width ticket) = some T) (t num den m : Nat) (samplingError : Message → Prop)
+    (within : Within (fun c2 => S.sample (unword c2) T.words (total S T)) t sources (total S T) (hits sources samplingError))
     (positiveDen : 0 < den)
     (share : num * total S T ≤ (total S T + 1 - m) * den) (M : Nat → Bool)
-    (excluded : ∀ u, M u = true ↔ ¬OpenedTile S σ d sources c1 u) :
-    ¬(positions S T).harmful ⟨m, ⟨(den - num) ^ t, den ^ t⟩⟩ M ∨
+    (excluded : ∀ u, M u = true ↔ ¬CanOpenWithinBound S σ d sources c1 u) :
+    ¬((batch S T).survivors M).length < m ∨
       hits sources (fun c2 => verdict S saltBits sampleBits σ d c1 c2 = some [true] ∧
           ((σ [[c1], [c1, c2]]).map (over S d c1 ticket c2)).getD 0 = 0) ≤
-        ErrorRate.allowance ⟨(den - num) ^ t, den ^ t⟩ sources.length + hits sources spotError := by
-  by_cases harm : (positions S T).harmful ⟨m, ⟨(den - num) ^ t, den ^ t⟩⟩ M
+        ErrorRate.allowance ⟨(den - num) ^ t, den ^ t⟩ sources.length + hits sources samplingError := by
+  by_cases lost : ((batch S T).survivors M).length < m
   · right
-    have survivors : (PoUW.credited (positions S T).positions (positions S T).needs M).length =
-        hits (List.range (total S T)) (fun n => ¬wrong S σ d sources c1 T n) := by
-      unfold PoUW.credited positions
+    have survivors : ((batch S T).survivors M).length =
+        hits (List.range (total S T)) (fun n => ¬excludedPosition S σ d sources c1 T n) := by
+      unfold Batch.survivors batch
       rw [← List.countP_eq_length_filter]
       refine (hits.count _ _ fun n => ?_).symm
       have := excluded (owner (weights S T) n)
-      cases hM : M (owner (weights S T) n) <;> simp_all [wrong]
-    have all := hits_compl (List.range (total S T)) (wrong S σ d sources c1 T)
+      cases hM : M (owner (weights S T) n) <;> simp_all [excludedPosition]
+    have all := hits_compl (List.range (total S T)) (excludedPosition S σ d sources c1 T)
     rw [List.length_range] at all
-    have less : (PoUW.credited (positions S T).positions (positions S T).needs M).length < m := harm
+    have less : ((batch S T).survivors M).length < m := lost
     rw [survivors] at less
-    have heavy : num * total S T ≤ hits (List.range (total S T)) (wrong S σ d sources c1 T) * den :=
+    have heavy : num * total S T ≤ hits (List.range (total S T)) (excludedPosition S σ d sources c1 T) * den :=
       Nat.le_trans share (Nat.mul_le_mul_right _ (by omega))
-    have bound := headline_at saltBits sampleBits (d := d) e1 hT t (hits sources spotError)
+    have bound := headline_at saltBits sampleBits (d := d) e1 hT t (hits sources samplingError)
       (fun x => if x = 0 then num else den + 1) den ((den - num) ^ t) within fun x fits => by
         by_cases z : x = 0
         · subst z; simp [miss_zero]
@@ -55,6 +54,6 @@ theorem accounting_spot {c1 ticket : Message} {T : Ticket} (e1 : σ [[c1]] = som
       (hits.mono sources fun c2 h => ?_)) bound)) (Nat.le_of_eq ?_)
     · exact ⟨h.1, by simpa [h.2] using heavy⟩
     · rw [Nat.add_mul_div_right _ _ dpos, Nat.mul_comm]; rfl
-  · exact .inl harm
+  · exact .inl lost
 
 end Constructions.PearlPlus

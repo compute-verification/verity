@@ -161,8 +161,8 @@ theorem changing_positions :
     (∀ x : Bool, ∃ i, ∀ s t, declared (x,s,t) i = z (x,s,t) i) ∧
     (¬∃ i, ∀ w, declared w i = z w i) ∧
     DistinctOn (fun _ => True) declared [false,true] ∧
-    ((given actual τ z [false,true]) ⟶[eval,(fun _ => True),1] τ) ∧
-    (¬ (given actual τ declared [false,true]) ⟶[eval,(fun _ => True),2] τ) := by
+    ((Replay.available actual τ z [false,true]) ⟶[eval,(fun _ => True),1] τ) ∧
+    (¬ (Replay.available actual τ declared [false,true]) ⟶[eval,(fun _ => True),2] τ) := by
   intro z declared
   refine ⟨?_,?_,?_,?_,?_⟩
   · intro x
@@ -171,9 +171,9 @@ theorem changing_positions :
   · simp only [DistinctOn,List.pairwise_cons,List.mem_singleton,
       List.not_mem_nil,forall_eq,forall_const,false_implies,true_and,Prod.exists]
     decide
-  · refine rebuild_trace eval actual _ τ z _ [(4,false),(5,true)] rfl (by decide) ?_
+  · refine Replay.recover_trace eval actual _ τ z _ [(4,false),(5,true)] rfl (by decide) ?_
     intro w _
-    apply PoUW.replay_eq actual eval _ (τ w) (z w) (valid w)
+    apply Replay.run_eq actual eval _ (τ w) (z w) (valid w)
     intro p hp
     simp only [List.mem_cons,List.not_mem_nil,or_false] at hp
     rcases hp with rfl | rfl <;> rfl

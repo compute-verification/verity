@@ -72,7 +72,7 @@ theorem bytes_required {K W : Type} {m k : Nat} {seen : W → K}
     (distinguish : ∀ u v, seen (vary u) = seen (vary v) → u = v) : 8*m ≤ k :=
   (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp (byte_states cap vary distinguish)
 
-/-- A tuple already located by PoUW in this block is a valid target
+/-- A tuple already matched to sources in this block is a valid target
     for bandwidth accounting on the very same family of runs. -/
 theorem matched_target {W I : Type} {Op : Nat → Type} {C : CircuitDescription Op}
     {S : C.Gate → Prop} {τ : W → C.Trace} {z : W → I → Bool}

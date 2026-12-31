@@ -514,7 +514,7 @@ theorem period_replay (t : RunInputs I n)
       funext i; rw [Subsingleton.elim i 0]; rfl] using done
 
 include prepared built in
-/-- A uniform bound for each approved, harmful declaration lifts to
+/-- A uniform bound for each approved declaration meeting the condition lifts to
     the whole period. Fix the prefix h before releasing the fresh tape.
     The caller has to identify the declaration and projected messages
     in the actual run, including which challenges were used. -/

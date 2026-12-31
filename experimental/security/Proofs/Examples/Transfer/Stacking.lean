@@ -2,7 +2,6 @@ module
 
 public import security.Proofs.Examples.Transfer.Reads
 public import security.Proofs.Examples.Boolean
-public import security.Proofs.Complexity.Cone
 
 /-! One-bit XOR encodings with public seeds, arbitrary preprocessing and repeated reads. -/
 
@@ -17,8 +16,9 @@ structure Layout (n r : Nat) where
   parent : Fin n → Fin n
   earlier : ∀ i, r ≤ i.val → (parent i).val < i.val
 
-abbrev Data (n r : Nat) := Bits r × Bits n
-abbrev Draw (n r m : Nat) := Data n r × Bits m
+export Reads.Seeded (Data visible draws)
+abbrev Draw (n r m : Nat) := Reads.Seeded.Inputs n r m
+open Reads.Seeded (uniform full countBits recover work)
 
 variable {n r m b w : Nat} (p : Layout n r) (addr : Fin m → Fin n)
 
@@ -27,18 +27,16 @@ def encode (d : Data n r) (i : Fin n) : Bool :=
 termination_by i.val
 decreasing_by exact p.earlier i (by omega)
 
-def visible (x : Draw n r m) := Sum.elim x.1.2 x.2
-
 def receipts (x : Draw n r m) : Bits m :=
-  fun j => x.2 j ^^ encode p x.1 (addr j)
+  xorReceipts (encode p x.1) addr x.2
 
-def feasible (b w : Nat) :=
+def feasible (w b : Nat) :=
   Complexity.Prepared Binary.eval (fun _ => True) Prod.fst visible (receipts p addr) w b
 
 /-- The string can depend on the independent blocks and seeds.
     A single function of that string, the seeds and the challenges suffices. -/
-theorem strings (b w : Nat) :
-    feasible p addr b w ↔
+theorem strings (w b : Nat) :
+    feasible p addr w b ↔
       ∃ f' : (Fin b ⊕ Fin n ⊕ Fin m → Bool) → Bits m,
         fits Binary.eval (fun _ => True) id f' w ∧
         ∀ B σ, ∃ z : Bits b, ∀ s,
@@ -58,22 +56,6 @@ theorem strings (b w : Nat) :
     rintro ⟨d,s⟩ _ (rfl : d = (B,σ))
     exact ok s
 
-def draws (n r m : Nat) := pairs (Reads.draws r n) (Learning.vectors m)
-
-private theorem uniform : Uniform (draws n r m) :=
-  ⟨pairs_unique (pairs_unique (Learning.distinct r) (Learning.distinct n)) (Learning.distinct m),
-    fun _ => pairs_mem.mpr ⟨pairs_mem.mpr ⟨Learning.complete _,Learning.complete _⟩,
-      Learning.complete _⟩⟩
-
-private theorem population : (draws n r m).length = 2^(r+n+m) := by
-  simp [draws,Reads.population,Learning.size,Nat.pow_add]
-
-private theorem full : (draws n r m).length < 2 * hits (draws n r m) (fun _ => True) := by
-  unfold hits
-  rw [List.countP_eq_length.mpr (fun _ _ => by simp),population]
-  have := Nat.two_pow_pos (r+n+m)
-  omega
-
 /-- Flipping all independent blocks flips every encoding, even at a
     descendant several steps away. -/
 private theorem flip (d : Data n r) (i : Fin n) :
@@ -89,22 +71,6 @@ private theorem flip (d : Data n r) (i : Fin n) :
 section Lower
 variable {p addr} {E : Draw n r m → Prop} (cover : ∀ i, ∃ j, addr j = i)
   (many : (draws n r m).length < 2 * hits (draws n r m) E)
-
-include many in
-private theorem countBits {a : Nat} (bound : hits (draws n r m) E ≤ 2^a) : r+n+m ≤ a := by
-  rw [population] at many
-  apply Classical.byContradiction
-  intro h
-  have le := Nat.pow_le_pow_right (by decide : 0 < 2) (show a+1 ≤ r+n+m by omega)
-  rw [Nat.pow_succ] at le
-  omega
-
-include cover in
-private theorem recover {x y : Draw n r m} (hs : x.2 = y.2)
-    (ok : receipts p addr x = receipts p addr y) : encode p x.1 = encode p y.1 := by
-  funext i
-  obtain ⟨j,rfl⟩ := cover i
-  simpa [receipts,hs] using congrFun ok j
 
 include cover many in
 /-- Seeds, challenges and the saved string identify all successful draws. -/
@@ -123,7 +89,7 @@ private theorem roots (z : Data n r → Bits b)
         rw [← ok x hx,← ok y hy]
         simp only [Complexity.joint,hz,pub]
       refine Prod.ext (Prod.ext (funext fun i => ?_) hσ) hs
-      have bit := congrFun (recover cover hs eq) (i.castLE p.bound)
+      have bit := congrFun (recover (enc := encode p) cover hs eq) (i.castLE p.bound)
       conv at bit => lhs; rw [encode]
       conv at bit => rhs; rw [encode]
       simpa [i.isLt,hσ] using bit)
@@ -131,69 +97,13 @@ private theorem roots (z : Data n r → Bits b)
   have := countBits many bound
   omega
 
-include many in
-/-- A fixed list of public wires sufficient alongside the string has
-    to include every challenge. A missing bit gives a successful pair
-    differing only in that bit, with different receipts. -/
-private theorem challenges {z : Data n r → Bits b} {ports : List (Fin n ⊕ Fin m)}
-    (agree : ∀ x y : Draw n r m, E x → E y → z x.1 = z y.1 →
-      (∀ i ∈ ports, visible x i = visible y i) → receipts p addr x = receipts p addr y)
-    (j : Fin m) : Sum.inr j ∈ ports := by
-  apply Classical.byContradiction
-  intro missing
-  let toggle (x : Draw n r m) := (x.1,fun i => if i = j then !x.2 i else x.2 i)
-  obtain ⟨x,h,k⟩ := Reads.overlap uniform many toggle (by
-    intro x
-    refine Prod.ext rfl (funext fun i => ?_)
-    by_cases h : i = j <;> simp [toggle,h])
-  have eq := agree _ _ h k rfl (by
-    rintro (i|i) hi
-    · rfl
-    · have ne : i ≠ j := by rintro rfl; contradiction
-      simp [visible,toggle,ne])
-  simpa [receipts,toggle] using congrFun eq j
-
-include cover many in
-/-- If the roots and saved string together take at most 2^(r+k)
-    values, adding the public wires must distinguish every successful draw. -/
-private theorem work {k : Nat} (z : Data n r → Bits b)
-    (run : Complexity.joint (z ∘ Prod.fst) visible ⟶[Binary.eval,E,w] receipts p addr)
-    (cap : Accounting.possibilities E (fun x => (x.1.1,z x.1)) (2^(r+k))) :
-    r ≤ b ∧ m ≤ w ∧ n + m ≤ k + w := by
-  have varies (i : Fin m) : ∃ x y, E x ∧ E y ∧ visible x = visible y ∧
-      receipts p addr x i ≠ receipts p addr y i := by
-    obtain ⟨x,h,k⟩ := Reads.overlap uniform many
-      (fun x => ((fun j => !x.1.1 j,x.1.2),x.2)) (by intro x; simp)
-    exact ⟨_,_,h,k,rfl,by simp [receipts,flip]⟩
-  obtain ⟨ports,len,agree⟩ := Complexity.publicInputs
-    (fun {_} op => by cases op <;> rfl) run varies
-  have all := challenges (z := z) many agree
-  have sub : (List.finRange m).map (Sum.inr (α := Fin n)) ⊆ ports := by
-    intro i hi
-    obtain ⟨j,_,rfl⟩ := List.mem_map.mp hi
-    exact all j
-  have size := List.Nodup.length_le_of_subset
-    ((List.nodup_finRange m).map _ (fun _ _ ne h => ne (Sum.inr.inj h))) sub
-  simp only [List.length_map,List.length_finRange] at size
-  refine ⟨roots cover many z run,Nat.le_trans size len,?_⟩
-  let view (x : Draw n r m) := visible x ∘ ports.get
-  have bound := (cap.pair (Accounting.bits E view)).count _ uniform.unique (by
-    intro x y hx hy h
-    obtain ⟨saved,wires⟩ := Prod.mk.inj h
-    obtain ⟨hb,hz⟩ := Prod.mk.inj saved
-    have same (i) (hi : i ∈ ports) : visible x i = visible y i := by
-      obtain ⟨j,rfl⟩ := List.mem_iff_get.mp hi
-      exact congrFun wires j
-    have hs : x.2 = y.2 := funext fun j => same _ (all j)
-    have eq := recover cover hs (agree x y hx hy hz same)
-    refine Prod.ext (Prod.ext hb (funext fun i => ?_)) hs
-    have bit := congrFun eq i
-    conv at bit => lhs; rw [encode]
-    conv at bit => rhs; rw [encode]
-    simpa only [hb,eq,Bool.xor_right_inj] using bit)
-  rw [← Nat.pow_add] at bound
-  have := countBits many bound
-  omega
+private theorem invert (x y : Data n r) (hb : x.1 = y.1)
+    (eq : encode p x = encode p y) : x.2 = y.2 := by
+  funext i
+  have bit := congrFun eq i
+  conv at bit => lhs; rw [encode]
+  conv at bit => rhs; rw [encode]
+  simpa only [hb,eq,Bool.xor_right_inj] using bit
 
 include cover many in
 /-- More than half the uniform draws correct as whole vectors already
@@ -201,7 +111,8 @@ include cover many in
 theorem necessary (run : Complexity.Prepared Binary.eval E Prod.fst visible
     (receipts p addr) w b) : r ≤ b ∧ m ≤ w ∧ n + m ≤ b + w := by
   obtain ⟨z,ok⟩ := run
-  apply work cover many z ok
+  refine ⟨roots cover many z ok,work cover many (fun {_} op => by cases op <;> rfl)
+    (encode p) (invert (p := p)) (flip p) z ok ?_⟩
   rw [Nat.pow_add]
   exact (Accounting.bits E _).pair (Accounting.bits E _)
 
@@ -209,9 +120,11 @@ include cover many in
 theorem necessaryBeforeSeeds (run : Complexity.Prepared Binary.eval E (fun x => x.1.1)
     visible (receipts p addr) w b) : r ≤ b ∧ n + m ≤ w := by
   obtain ⟨z,ok⟩ := run
-  have bound := work (k := 0) cover many (z ∘ Prod.fst) ok (by
-    exact (Accounting.bits E (fun x => x.1.1)).map (fun B => (B,z B)) (fun _ _ => rfl))
-  exact ⟨bound.1,by simpa using bound.2.2⟩
+  have bound := work (k := 0) cover many (fun {_} op => by cases op <;> rfl)
+    (encode p) (invert (p := p)) (flip p)
+    (z ∘ Prod.fst) ok (by
+      exact (Accounting.bits E (fun x => x.1.1)).map (fun B => (B,z B)) (fun _ _ => rfl))
+  exact ⟨roots cover many (z ∘ Prod.fst) ok,by simpa using bound.2⟩
 
 end Lower
 
@@ -266,24 +179,24 @@ termination_by n-k
 /-- Save a prefix of encodings including all roots. One XOR per missing
     block reconstructs the rest. One more XOR answers each request. -/
 theorem attainable (bits : r ≤ b) (work : m ≤ w) (total : n + m ≤ b + w) :
-    feasible p addr b w := by
+    feasible p addr w b := by
   have hi := Nat.min_le_left n b
   have lo : r ≤ min n b := Nat.le_min.mpr ⟨p.bound,bits⟩
-  have run : feasible p addr (min n b) (n-min n b+m) :=
+  have run : feasible p addr (n-min n b+m) (min n b) :=
     ⟨fun d i => encode p d (i.castLE hi),rebuild p addr lo hi⟩
   exact Complexity.Prepared.relax run (by omega) (Nat.min_le_right n b)
 
 /-- Exact frontier for every request sequence covering all n blocks.
     Both the saved string and the circuit may exploit the entire layout. -/
-theorem frontier (cover : ∀ i, ∃ j, addr j = i) (b w : Nat) :
-    feasible p addr b w ↔ r ≤ b ∧ m ≤ w ∧ n + m ≤ b + w := by
+theorem frontier (cover : ∀ i, ∃ j, addr j = i) (w b : Nat) :
+    feasible p addr w b ↔ r ≤ b ∧ m ≤ w ∧ n + m ≤ b + w := by
   constructor
   · exact necessary cover full
   · exact fun ⟨hr,hm,h⟩ => attainable p addr hr hm h
 
 /-- With z fixed before the seeds, save the independent plaintexts and
     spend one extra gate on every encoding, including the roots. -/
-theorem beforeSeeds (cover : ∀ i, ∃ j, addr j = i) (b w : Nat) :
+theorem beforeSeeds (cover : ∀ i, ∃ j, addr j = i) (w b : Nat) :
     Complexity.Prepared Binary.eval (fun _ => True) (fun x => x.1.1) visible
       (receipts p addr) w b ↔ r ≤ b ∧ n + m ≤ w := by
   constructor
@@ -315,18 +228,24 @@ theorem afterChallenges :
 
 /-- B₂ = E₁. With one saved bit the second encoding costs an extra
     XOR. Saving both encodings leaves only the two receipt gates. -/
-theorem twoStacked (b w : Nat) :
-    feasible (⟨by decide,fun _ => 0,by decide⟩ : Layout 2 1) id b w ↔
+theorem twoStacked (w b : Nat) :
+    feasible (⟨by decide,fun _ => 0,by decide⟩ : Layout 2 1) id w b ↔
       1 ≤ b ∧ 2 ≤ w ∧ 4 ≤ b + w :=
-  frontier _ _ (fun i => ⟨i,rfl⟩) b w
+  frontier _ _ (fun i => ⟨i,rfl⟩) (w := w) (b := b)
 
-example (b w : Nat) :
-    feasible (⟨by decide,id,by decide⟩ : Layout 2 2) id b w ↔ 2 ≤ b ∧ 2 ≤ w := by
+-- The saved root plus three gates suffices, but one gate cannot answer both reads.
+example : feasible (⟨by decide,fun _ => 0,by decide⟩ : Layout 2 1) id 3 1 ∧
+    ¬feasible (⟨by decide,fun _ => 0,by decide⟩ : Layout 2 1) id 1 3 := by
+  rw [twoStacked, twoStacked]
+  decide
+
+example (w b : Nat) :
+    feasible (⟨by decide,id,by decide⟩ : Layout 2 2) id w b ↔ 2 ≤ b ∧ 2 ≤ w := by
   rw [frontier _ id (fun i => ⟨i,rfl⟩)]
   omega
 
-example (b w : Nat) :
-    feasible (⟨by decide,id,by decide⟩ : Layout 1 1) (fun _ : Fin 2 => 0) b w ↔
+example (w b : Nat) :
+    feasible (⟨by decide,id,by decide⟩ : Layout 1 1) (fun _ : Fin 2 => 0) w b ↔
       1 ≤ b ∧ 2 ≤ w := by
   rw [frontier _ _ (by decide)]
   omega

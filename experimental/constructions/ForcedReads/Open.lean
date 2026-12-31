@@ -2,11 +2,11 @@ module
 
 public import constructions.ForcedReads.Join
 public import constructions.ForcedReads.Earlier
-public import security.Definitions.Complexity
+public import security.Proofs.Complexity.Prepared
 public import verity.circuits.Evaluation
 meta import constructions.ForcedReads.Join
 meta import constructions.ForcedReads.Earlier
-meta import security.Definitions.Complexity
+meta import security.Proofs.Complexity.Prepared
 meta import verity.circuits.Evaluation
 
 /-! What is open, with exact statements, and what is proved toward each.
@@ -29,44 +29,41 @@ abbrev ReadRun (n : Nat) := (Fin n → Nat) × Nat × Fin n
 
 def bitsOf (width x : Nat) : Fin width → Bool := fun i => x.testBit i
 
-/-- **Open: the region for a concrete codec and H.** For every choice of the blocks' data, every
-    `space` bits held as a function of the keys, and every circuit of at most `work` gates over the
-    gates `eval` that reads the held bits, the seed and the index: the reads it answers, out of
-    `runs`, number at most the fraction `bound space work` (numerator first) of them. A COUNT over
-    executions when `runs` lists keys, seeds and indices uniformly. See `Masked.region` for a
-    full-width XOR response. For the intended codec and H, a success bound below one at work
-    below an encode's cost would give a circuit lower bound for an explicit function.
-    `headline_unbroken` is this claim with the codec's permutation and H idealized, where work is counted in
-    calls: Core's gates output one bit and include no such gate. Time is not in either. By kind: a
-    property of a concrete primitive, no hypothesis of any theorem here; the headline takes in its place
-    the two idealizations it names. A bound below one at work below an encode's is an explicit circuit
-    lower bound, and no bound is free of `space` (`region_floor`). -/
-def Region {Op : Nat → Type} (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool) (S : Scheme) (n width : Nat)
-    (runs : List (ReadRun n)) (bound : Nat → Nat → Nat × Nat) : Prop :=
-  ∀ (space work : Nat) (data : Fin n → Nat) (held : (Fin n → Nat) → Fin space → Bool)
-    (E : ReadRun n → Prop),
-    fits eval E (Complexity.joint (fun r => held r.1)
-        (fun r => Sum.elim (bitsOf width r.2.1) (bitsOf width r.2.2.val)))
-      (fun r => bitsOf width (S.hash r.2.1 (S.codec.encode (r.1 r.2.2) (data r.2.2)))) work →
-    hits runs E * (bound space work).2 ≤ (bound space work).1 * runs.length
+/-- Declared digest for a single read, given keys, challenge and address. -/
+def receiptBits {n : Nat} (encode hash : Nat → Nat → Nat) (width : Nat)
+    (data : Fin n → Nat) (r : ReadRun n) : Bits width :=
+  bitsOf width (hash r.2.1 (encode (r.1 r.2.2) (data r.2.2)))
 
-/-- **No bound below one in #runs holds at the digest's width.** If `Region` holds, then at `space` the
-    digest's width and no gates its bound is at least 1/#runs: a device that holds one run's digest
-    answers that run with its input wires alone. So `Region` cannot be read at zero error, and no
-    `bound` is free of `space`. ONE execution; no assumption. -/
-theorem region_floor {Op : Nat → Type} (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool) (S : Scheme) (n width : Nat)
+/-- For each fixed data vector, bound exact agreement with the declared receipt.
+    One circuit sees the challenge and address plus a string prepared from the keys.
+    The curve takes work first, then saved bits. Interpret the count as a fraction
+    only for nonempty runs and a positive denominator. The intended codec and hash
+    remain open. `Masked.region` treats full-width XOR. The separate idealized
+    `headline_unbroken` counts calls instead of gates. -/
+def Region {Op : Nat → Type} (eval : ∀ {n}, Op n → Bits n → Bool)
+    (encode hash : Nat → Nat → Nat) (n width : Nat)
+    (runs : List (ReadRun n)) (bound : Nat → Nat → Nat × Nat) : Prop :=
+  ∀ (work bits : Nat) (data : Fin n → Nat) (y : ReadRun n → Bits width),
+    Complexity.Prepared eval (fun _ => True) Prod.fst
+      (fun r => Sum.elim (bitsOf width r.2.1) (bitsOf width r.2.2.val)) y work bits →
+    hits runs (fun r => y r = receiptBits encode hash width data r) * (bound work bits).2 ≤
+      (bound work bits).1 * runs.length
+
+/-- Saving one digest answers at least one draw with no gates. -/
+theorem region_floor {Op : Nat → Type} (eval : ∀ {n}, Op n → Bits n → Bool)
+    (encode hash : Nat → Nat → Nat) (n width : Nat)
     (runs : List (ReadRun n)) (bound : Nat → Nat → Nat × Nat)
-    (region : Region eval S n width runs bound) (data : Fin n → Nat) {w : ReadRun n} (mem : w ∈ runs) :
-    (bound width 0).2 ≤ (bound width 0).1 * runs.length := by
-  let dig (r : ReadRun n) := bitsOf width (S.hash r.2.1 (S.codec.encode (r.1 r.2.2) (data r.2.2)))
+    (region : Region eval encode hash n width runs bound) (data : Fin n → Nat)
+    {w : ReadRun n} (mem : w ∈ runs) :
+    (bound 0 width).2 ≤ (bound 0 width).1 * runs.length := by
+  let dig := receiptBits encode hash width data
   let q : CircuitDescription Op := ⟨width,fun _ => .input,width,id,.empty,[],[]⟩
   have empty : q.computedGates = [] :=
     List.eq_nil_iff_forall_not_mem.mpr fun g h => Bool.false_ne_true (List.mem_filter.mp h).2
-  have := region width 0 data (fun _ => dig w) (· = w) ⟨q,by simp [empty],Sum.inl,id,fun u eq => by
-    subst eq
+  have := region 0 width data (fun _ => dig w) ⟨fun _ => dig w,q,by simp [empty],Sum.inl,id,fun _ _ => by
     funext j
     exact q.evaluate_input eval _ j rfl⟩
-  have one : 1 ≤ hits runs (· = w) := by
+  have one : 1 ≤ hits runs (fun r => dig w = dig r) := by
     unfold hits
     rw [List.countP_eq_length_filter]
     exact List.length_pos_of_mem (List.mem_filter.mpr ⟨mem,by simp⟩)

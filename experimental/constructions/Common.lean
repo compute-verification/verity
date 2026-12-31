@@ -7,6 +7,7 @@ public import constructions.Common.Commit
 public import constructions.Common.Break
 public import constructions.Common.Matmul
 public import constructions.Common.MatrixProgram
+public import constructions.Common.Program
 public import constructions.Common.Exchange
 public import constructions.Common.Response
 
@@ -16,8 +17,10 @@ No construction: the definitions and lemmas that two or more of the libraries ne
 each stated once. A library imports the file it needs, opens `Common`, and defines only what is specific to
 its construction.
 
-- `Response.lean` transforms only the response. `mapResponse_fst` and `mapResponse_comp` give the laws.
+- `mapResponse` in `Response.lean` applies `Prod.map id` to the response.
 - `Exchange.lean` runs typed functions on the shared `commitChallengeRespond` graph.
+- `Program.lean` proves one call at a time in a program with named bundles.
+- `MatrixProgram.lean` lifts scalar operations and dot products to matrices.
 - `Matmul.lean` selects rows and columns and multiplies matrices using a supplied dot product.
   `matmul_tile` preserves the whole inner dimension and the order of accumulation.
 - `Words.lean`: numbers as words on the wire (`word`, `enc`, `dec`) and what is read back (`dec_enc`); sampled

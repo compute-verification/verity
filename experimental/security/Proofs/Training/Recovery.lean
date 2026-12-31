@@ -2,6 +2,7 @@ module
 
 public import verity.circuits.Evaluation
 public import security.Proofs.Training.Reconstruction
+public import security.Proofs.Protocols.Compute
 public import verity.circuits.Growth
 
 /-! Transfer a bound on declared bits to the actual trace. A fixed
@@ -11,7 +12,7 @@ public import verity.circuits.Growth
 @[expose] public section
 set_option autoImplicit false
 namespace Verity.Learning
-open PoUW CircuitDescription
+open Replay CircuitDescription
 variable {Op : Nat → Type} {W I O : Type} {u c k : Nat}
   {eval : ∀ {a}, Op a → Bits a → Bool} {free : W → I → Bool}
 
@@ -115,7 +116,7 @@ theorem trade_gates_for_bits {J : Type} {n : Nat} {y : W → O → Bool} {z : W 
     simp [extra,l.isLt]
     exact (congrArg (run w) h).trans (eq w)
 
-/-- This consumes the fixed substitutions from PoUW.residual. Inputs
+/-- This consumes the fixed substitutions from Replay.residual_of_matches. Inputs
     must be accessible under the study's conventions. The decoder is
     allowed to read each remaining computed gate as one extra bit.
     No identification of a matrix or weight appears in these premises. -/
@@ -125,16 +126,16 @@ theorem recover_trace {P : Type} (C : CircuitDescription Op)
     (small : withConstants free ⟶[eval, (fun _ => True), c, k] (fun w (p : {p // p ∈ credit}) => v w p.val))
     (r : List (C.Gate × P)) (used : r.map Prod.snd = credit)
     (count : (C.computedGates.filter fun g => (r.lookup g).isNone).length ≤ u)
-    (same : ∀ w, replay C eval r (inputs C (τ w)) (v w) = τ w) :
+    (same : ∀ w, Replay.run C eval r (inputs C (τ w)) (v w) = τ w) :
     withConstants free ⟶[eval, (fun _ => True), c, k+u] τ := by
-  refine trade_gates_for_bits small ?_ (rebuild_trace eval C (fun _ => True) τ v credit r used count
+  refine trade_gates_for_bits small ?_ (Replay.recover_trace eval C (fun _ => True) τ v credit r used count
     (fun w _ => same w))
   rintro (g|p)
   · cases op : C.computed g with
-    | true => exact .inr ⟨.inl false,fun w => by simp [given,inputs,op]⟩
+    | true => exact .inr ⟨.inl false,fun w => by simp [Replay.available,inputs,op]⟩
     | false =>
       obtain ⟨i,h⟩ := raw g op
-      exact .inr ⟨i,fun w => by simpa [given,inputs,op] using h w⟩
+      exact .inr ⟨i,fun w => by simpa [Replay.available,inputs,op] using h w⟩
   · exact .inl ⟨p,fun _ => rfl⟩
 
 /-- The verifier argument need only supply actual sources for the
@@ -150,19 +151,19 @@ theorem from_credit {n t : Nat} {P B : Type}
     (fixed : ∀ g, D.computed g = false → reg g = true → ∃ i, ∀ w, free w i = values w g)
     (js : List (Fin n)) (count : js.length ≤ t)
     (correct : ∀ j ∈ js, ∀ g ∈ D.blockGates blockOf j, ∀ w, D.correctAt eval (values w) g)
-    (positions : List P) (read : P → D.Gate) (needs : P → List B) (excluded : B → Bool)
+    (batch : Compute.Batch P B) (read : P → D.Gate) (excluded : B → Bool)
     (good : W → B → Prop) (clear : ∀ b, excluded b = false → ∀ w, good w b)
     (work : Matches (fun _ => True) (fun w => C.evaluate eval (x w)) (fun w => values w ∘ read)
-      (· ∈ C.computedGates) (eligible (fun _ => True) positions needs good))
-    (distinct : DistinctOn (fun _ => True) (fun w => values w ∘ read) (credited positions needs excluded))
-    (localBit : ∀ p ∈ credited positions needs excluded, ∃ j ∈ js, D.touches blockOf j (read p))
-    (budget : C.computedGates.length ≤ (credited positions needs excluded).length + u) :
+      (· ∈ C.computedGates) (batch.supportedOn (fun _ => True) good))
+    (distinct : DistinctOn (fun _ => True) (fun w => values w ∘ read) (batch.survivors excluded))
+    (localBit : ∀ p ∈ batch.survivors excluded, ∃ j ∈ js, D.touches blockOf j (read p))
+    (budget : C.computedGates.length ≤ (batch.survivors excluded).length + u) :
     withConstants free ⟶[eval, (fun _ => True), t*c, t*k + u] (fun w => C.evaluate eval (x w)) := by
-  let credit := credited positions needs excluded
+  let credit := batch.survivors excluded
   let v := fun w => values w ∘ read
-  obtain ⟨r,used,cost,ok⟩ := PoUW.residual C eval (fun _ : W => True)
+  obtain ⟨r,used,cost,ok⟩ := Replay.residual_of_matches C eval (fun _ : W => True)
     (fun w => C.evaluate eval (x w)) v (fun w _ => C.evaluate_correct eval (x w))
-    positions needs excluded good (fun b h w _ => clear b h w) work distinct
+    (batch.survivors excluded) (work.after_exclusions batch excluded (fun b h w _ => clear b h w)) distinct
   refine recover_trace C _ v credit ?_ ?_ r used (by omega) (fun w => ok w trivial)
   · intro g h
     obtain ⟨i,eq⟩ := raw g h

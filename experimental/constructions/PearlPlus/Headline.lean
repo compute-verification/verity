@@ -4,7 +4,7 @@ public import constructions.PearlPlus.Sound
 public import constructions.PearlPlus.Count
 
 /-! The headline: a COUNT over the verifier's two challenges, for any one prover. The runs accepted
-    while the wrong tiles hold the run's own share of the tickets are at most a stated share. -/
+    while the excluded tiles hold the run's own share of the tickets are at most a stated share. -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -14,9 +14,9 @@ open Common Rounds Rounds.Execution Verity
 variable (S : Scheme) (saltBits sampleBits : Nat) (σ : Strategy) (d : Message) (sources : List Message)
 
 /-- **A tile the prover opens**: at the first challenge c1, tile u's equation holds within the bound on
-    an opening the prover sends at some listed sample. A tile that is not opened is wrong. This is a
+    an opening the prover sends at some listed sample. Exclude tiles without such an opening. This is a
     property of the prover and c1; no one sample is in it. -/
-def OpenedTile (c1 : Message) (u : Nat) : Prop :=
+def CanOpenWithinBound (c1 : Message) (u : Nat) : Prop :=
   ∃ c2 ∈ sources, ∃ ticket openings T fs ws, σ [[c1]] = some ticket ∧
     σ [[c1], [c1, c2]] = some openings ∧ readTicket (dec S.width ticket) = some T ∧
     accepts S d c1 ticket c2 openings = true ∧ frames (dec S.width openings) = some fs ∧
@@ -27,7 +27,7 @@ variable {S σ d sources}
 
 /-- **An opened tile is correct**: values exist behind the ticket's roots and the declared root that
     satisfy the tile's equation within the bound, and the prover sends them at some sample. -/
-theorem OpenedTile.holds {c1 : Message} {u : Nat} (h : OpenedTile S σ d sources c1 u) :
+theorem CanOpenWithinBound.holds {c1 : Message} {u : Nat} (h : CanOpenWithinBound S σ d sources c1 u) :
     ∃ ticket T o, σ [[c1]] = some ticket ∧ readTicket (dec S.width ticket) = some T ∧
       Tile.Holds S (dec S.width d) (S.salt (unword c1) (dec S.width d)) T u o true := by
   obtain ⟨_, _, ticket, _, T, _, _, e1, _, hT, _, _, _, check⟩ := h
@@ -36,17 +36,17 @@ theorem OpenedTile.holds {c1 : Message} {u : Nat} (h : OpenedTile S σ d sources
 
 variable (S σ d sources)
 
-/-- The tickets on wrong tiles, under the ticket T of the first challenge c1. -/
-def wrong (c1 : Message) (T : Ticket) (n : Nat) : Prop :=
-  ¬OpenedTile S σ d sources c1 (owner (weights S T) n)
+/-- The tickets on excluded tiles, under the ticket T of the first challenge c1. -/
+def excludedPosition (c1 : Message) (T : Ticket) (n : Nat) : Prop :=
+  ¬CanOpenWithinBound S σ d sources c1 (owner (weights S T) n)
 
-/-- **The wrong tiles hold the run's share of the tickets**: at least `num x / den` of them, x the
+/-- **The excluded tiles hold the run's share of the tickets**: at least `num x / den` of them, x the
     number of the run's draws found over the bound. -/
 def Short (num : Nat → Nat) (den : Nat) (c1 c2 : Message) : Prop :=
   ∃ ticket openings T, σ [[c1]] = some ticket ∧ σ [[c1], [c1, c2]] = some openings ∧
     readTicket (dec S.width ticket) = some T ∧
     num (over S d c1 ticket c2 openings) * total S T ≤
-      hits (List.range (total S T)) (wrong S σ d sources c1 T) * den
+      hits (List.range (total S T)) (excludedPosition S σ d sources c1 T) * den
 
 variable {S σ d sources}
 
@@ -67,12 +67,12 @@ private theorem caught (G : Nat → Prop) (f : Nat × List Nat → Option Bool) 
   | false => exact hb.symm
   | true => exact absurd (good x mem hb.symm) no
 
-/-- **The draws on wrong tiles are found over the bound.** ONE execution: in an accepted run, each
+/-- **The draws on excluded tiles are found over the bound.** ONE execution: in an accepted run, each
     ticket drawn on a tile the prover opens at no sample is one of the run's draws over the bound. -/
 theorem draws_caught {c1 c2 ticket : Message} {T : Ticket} (e1 : σ [[c1]] = some ticket)
     (hT : readTicket (dec S.width ticket) = some T) (mem : c2 ∈ sources)
     (ok : verdict S saltBits sampleBits σ d c1 c2 = some [true]) :
-    hits (S.sample (unword c2) T.words (total S T)) (wrong S σ d sources c1 T) ≤
+    hits (S.sample (unword c2) T.words (total S T)) (excludedPosition S σ d sources c1 T) ≤
       ((σ [[c1], [c1, c2]]).map (over S d c1 ticket c2)).getD 0 := by
   obtain ⟨tk, os, T', f1, f2, -, hT', -, yes, -⟩ := accepted saltBits sampleBits σ ok
   cases Option.some.inj (e1.symm.trans f1)
@@ -81,7 +81,7 @@ theorem draws_caught {c1 c2 ticket : Message} {T : Ticket} (e1 : σ [[c1]] = som
   obtain ⟨T'', fs, hT'', hf, -, len, all⟩ := verdicts_some hv
   cases Option.some.inj (hT.symm.trans hT'')
   simp only [f2, Option.map_some, Option.getD_some, over, hv]
-  have few := caught (OpenedTile S σ d sources c1) _ (picks S T (unword c2)) fs vs len (fun x m check =>
+  have few := caught (CanOpenWithinBound S σ d sources c1) _ (picks S T (unword c2)) fs vs len (fun x m check =>
     ⟨c2, mem, ticket, os, T, fs, x.2, e1, f2, hT, yes, hf, m, check⟩) all
   rw [picks, hits_map] at few
   exact few
@@ -93,11 +93,11 @@ theorem headline_at {c1 ticket : Message} {T : Ticket} (e1 : σ [[c1]] = some ti
     (small : ∀ x, num x ≤ den → miss den (num x) t x ≤ cap) :
     hits sources (fun c2 => verdict S saltBits sampleBits σ d c1 c2 = some [true] ∧
         num (((σ [[c1], [c1, c2]]).map (over S d c1 ticket c2)).getD 0) * total S T ≤
-          hits (List.range (total S T)) (wrong S σ d sources c1 T) * den) * den ^ t ≤
+          hits (List.range (total S T)) (excludedPosition S σ d sources c1 T) * den) * den ^ t ≤
       cap * sources.length + η * den ^ t := by
   by_cases positive : 0 < total S T
   · exact sampled (fun c2 => S.sample (unword c2) T.words (total S T)) t sources (total S T) η positive within
-      (wrong S σ d sources c1 T) (fun c2 => verdict S saltBits sampleBits σ d c1 c2 = some [true]) _
+      (excludedPosition S σ d sources c1 T) (fun c2 => verdict S saltBits sampleBits σ d c1 c2 = some [true]) _
       (fun c2 m2 ok => draws_caught saltBits sampleBits e1 hT m2 ok) num den cap small
   · rw [hits.zero sources fun c2 _ h => by
       obtain ⟨tk, os, T', f1, -, -, hT', pos, -⟩ := accepted saltBits sampleBits σ h.1
@@ -107,7 +107,7 @@ theorem headline_at {c1 ticket : Message} {T : Ticket} (e1 : σ [[c1]] = some ti
     simp
 
 /-- **The headline.** COUNT over every first challenge of `C1` and every source of `sources`, any ONE
-    prover, any declaration: the runs accepted while the wrong tiles hold at least `num x / den` of the
+    prover, any declaration: the runs accepted while the excluded tiles hold at least `num x / den` of the
     tickets, x the run's draws over the bound, are at most `cap`/den^t of the runs and η sources for
     each first challenge. Primitive idealized: `S.sample`, within η of uniform (`Within`). -/
 theorem headline (C1 : List Message) (t η : Nat) (num : Nat → Nat) (den cap : Nat)

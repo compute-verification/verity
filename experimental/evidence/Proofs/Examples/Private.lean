@@ -67,20 +67,20 @@ private def correct (x : Message) (_ : Nat) (t : Message) (i : Nat)
 -- alone has no binding property outside the ideal checker.
 theorem sound (x : Message) (reply : Message → Option Message) :
     hits pairs (fun w => positive x reply w ∧ ¬(eligible x = true ∧
-      ¬(Compute.nominations (sampler x)).harmful target (output x.tail))) ≤ 14 := by
+      ¬((Compute.Batch.ofTable (sampler x)).survivors (output x.tail)).length < threshold.minSurvivors)) ≤ 14 := by
   let opens := fun (_ : Unit) (z : Message) => x = z
   let later := fun (_ : Message) i (t : Message) => reply (bits 2 i) = some t
   have second (z) : Commitment.Binding (later z) :=
     fun _ _ _ h h' => Option.some.inj (h.symm.trans h')
   have bound := private_sampling (Block := fun _ => Nat) (Reply := fun _ => Message)
-    pairs target.error (children := fun z => (sampler z).children) (fun z => (sampler z).design)
+    pairs threshold.error (children := fun z => (sampler z).children) (fun z => (sampler z).design)
     (fun z => (sampler z).first) (fun z => (sampler z).second) (fun z => eligible z = true)
-    (fun z => (Compute.nominations (sampler z)).harmful target)
+    (fun z M => ((Compute.Batch.ofTable (sampler z)).survivors M).length < threshold.minSurvivors)
     (fun z => output z.tail) correct (opens := opens) ()
     (fun _ _ _ h h' => h.symm.trans h') (refines := later) second
     (fun z _ => ⟨List.Perm.refl _,by
       unfold sampler
-      exact batch.grouped_coverage 4 _ _ target (by decide)⟩)
+      exact batch.grouped_coverage 4 _ _ threshold (by decide)⟩)
     (by
       intro z _ a _ i _ lost t
       unfold correct
@@ -95,7 +95,7 @@ theorem sound (x : Message) (reply : Message → Option Message) :
       refine ⟨x,rfl,(Bool.and_eq_true_iff.mp h₁).1,t,ht,?_⟩
       intro i hi
       exact eq_of_beq (Bool.and_eq_true_iff.mp (List.all_eq_true.mp h₂ i hi)).2)
-  have size : target.error.allowance pairs.length = 14 := by decide
+  have size : threshold.error.allowance pairs.length = 14 := by decide
   have noError : hits pairs (fun _ => False) = 0 := by simp [hits]
   rw [size,noError,Nat.add_zero] at bound
   refine Nat.le_trans (hits.mono pairs ?_) bound
