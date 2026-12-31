@@ -84,17 +84,6 @@ theorem wrong_set (S : Scheme) (D : Params) (σ : Strategy) (Cs : List (List Nat
       wrong S D σ Cs (v.set (2*t+2) c) s = wrong S D σ Cs v s := by
   simp [receiptsOf,wrong,roots_set,shown_set,le]
 
-theorem place_lt : ∀ (ns : List Nat) (u : Nat) {x : Nat × Nat}, place ns u = some x → u < ns.sum
-  | [], _, _, h => by simp [place] at h
-  | n :: ns, u, _, h => by
-    simp only [place] at h
-    rw [List.sum_cons]
-    split at h
-    · omega
-    · obtain ⟨y,eq,-⟩ := Option.map_eq_some_iff.mp h
-      have := place_lt ns (u - n) eq
-      omega
-
 /-- A receipt that is shown is one of the window's. -/
 theorem shown_lt {S : Scheme} {D : Params} {σ : Strategy} {C : List Nat} {v : List Nat} {t u : Nat}
     (h : Shown S D σ C v t u) : u < receiptsOf S D σ v t := by
@@ -102,7 +91,7 @@ theorem shown_lt {S : Scheme} {D : Params} {σ : Strategy} {C : List Nat} {v : L
   obtain ⟨r,-,eq,-⟩ := (Window.accepts_holds ok).2.2 u mem
   unfold receiptAt at eq
   obtain ⟨x,at_,-⟩ := Option.bind_eq_some_iff.mp eq
-  have := place_lt _ _ at_
+  have := List.locate_lt_sum at_
   rwa [roots_set S D σ v c (Nat.le_refl t)] at this
 
 /-- **The headline.** COUNT over the attester's coins, any ONE prover, any window sizes up to the cap:

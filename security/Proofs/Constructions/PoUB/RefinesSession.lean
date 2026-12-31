@@ -77,30 +77,14 @@ theorem replay_planned {p : P2Protocol.Params} {c : P2Protocol.Commitment} {e : 
 
 /-! ## Places -/
 
-theorem place_at : ∀ (ls : List ℕ) (r u : ℕ), r < ls.length → (ls.take r).sum ≤ u → u < (ls.take r).sum + ls[r]! →
-    _root_.Constructions.PoUB.place ls u = some (r, u - (ls.take r).sum)
-  | [], r, u, h, _, _ => by simp at h
-  | n :: ls, 0, u, _, _, lt => by
-    have : u < n := by simpa using lt
-    simp [_root_.Constructions.PoUB.place, this]
-  | n :: ls, r + 1, u, h, le, lt => by
-    simp only [List.take_succ_cons, List.sum_cons, List.getElem!_cons_succ] at le lt
-    have ih := place_at ls r (u - n) (by simpa using h) (by omega) (by omega)
-    have : ¬ u < n := by omega
-    simp only [_root_.Constructions.PoUB.place, this, ite_false, ih, Option.map_some, List.take_succ_cons, List.sum_cons]
-    congr 2
-    omega
-
 /-- **The library's place of a receipt is the session's**, and it is a position of its pass. -/
 theorem place_eq (ls : Array ℕ) {u : ℕ} (h : u < ls.toList.sum) :
-    _root_.Constructions.PoUB.place ls.toList u = some (Verity.Constructions.PoUB.place ls u) ∧ (Verity.Constructions.PoUB.place ls u).1 < ls.size ∧
+    ls.toList.locate u = some (Verity.Constructions.PoUB.place ls u) ∧ (Verity.Constructions.PoUB.place ls u).1 < ls.size ∧
       (Verity.Constructions.PoUB.place ls u).2 < ls[(Verity.Constructions.PoUB.place ls u).1]! := by
   obtain ⟨h1, h2, h3⟩ := place_spec h
   refine ⟨?_, h1, h2⟩
-  have e : ls.toList[(Verity.Constructions.PoUB.place ls u).1]! = ls[(Verity.Constructions.PoUB.place ls u).1]! := by
-    rw [getElem!_pos ls.toList _ (by simpa using h1), getElem!_pos ls _ h1, Array.getElem_toList]
-  rw [place_at _ _ _ (by simpa using h1) (by omega) (by omega)]
-  exact congrArg some (Prod.ext rfl (by dsimp only; omega))
+  refine List.locate_eq_some_iff.mpr ⟨⟨_, ?_, h2⟩, h3⟩
+  rw [getElem!_pos ls _ h1, List.getElem?_eq_getElem (by simpa using h1), Array.getElem_toList]
 
 /-! ## A window's record -/
 

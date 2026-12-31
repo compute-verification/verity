@@ -137,13 +137,13 @@ theorem run_decides (hacc : (run H P (V IV st) x ω r).out = .acc) {s : ℕ} (hs
   have hip : innerPairs (IV.k (xIOf x) + kS x) ((R.msgs.take i).map Prod.fst ++ [pa])
       ((List.range (i + 1)).map (coinSeq r)) = R.msgs.take (IV.k (xIOf x) + kS x) :=
     innerPairs_run H IV st x P ω r hacc (by omega) hlt.le [pa] (range_map_take _ (by omega))
-  have hl : locate ((vstar st x (innerPairs (IV.k (xIOf x) + kS x) ((R.msgs.take i).map Prod.fst ++ [pa])
+  have hl : List.locate ((vstar st x (innerPairs (IV.k (xIOf x) + kS x) ((R.msgs.take i).map Prod.fst ++ [pa])
       ((List.range (i + 1)).map (coinSeq r)))).map VO.k)
       (((R.msgs.take i).map Prod.fst ++ [pa]).length - 1 - (IV.k (xIOf x) + kS x)) =
         some (s, VO.k (xs.getD s []) - 1) := by
     rw [hip, ← hxs, hlen, show i + 1 - 1 - (IV.k (xIOf x) + kS x) =
       ((xs.map VO.k).take s).sum + (VO.k (xs.getD s []) - 1) by rw [← List.map_take]; omega]
-    exact locate_eq _ (by simp only [List.length_map]; omega)
+    exact List.locate_of_getD _ (by simp only [List.length_map]; omega)
       (by rw [getD_map_k xs (s := s) (by omega)]; omega)
   have hr := ract_eq (st := st) hx (by omega) hl
   rw [hip, ← hxs, hlen, show i + 1 - 1 - (VO.k (xs.getD s []) - 1) = off by omega] at hr

@@ -13,7 +13,8 @@ set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Verity.Transfer.Offsets
 open Verity Classical
-variable {I A B : Type}
+open List (sumBy)
+variable {I : Type}
 
 def samples (ids : List I) (shift : I → I → I) : Nat → List (List I)
   | 0 => ids.map (fun x => [x])
@@ -38,93 +39,41 @@ theorem size {xs : List I} (m : xs ∈ samples ids shift k) : xs.length = 2^k :=
     have l := ih (pairs_mem.mp h).1
     simp [l,Nat.pow_succ,Nat.mul_two]
 
-private def total (xs : List A) (f : A → Nat) := (xs.map f).sum
-
-private theorem add (xs : List A) (f g : A → Nat) :
-    total xs (fun x => f x + g x) = total xs f + total xs g := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [total,List.map_cons,List.sum_cons] at ih ⊢
-    omega
-
-private theorem scale (xs : List A) (n : Nat) (f : A → Nat) :
-    total xs (fun x => n * f x) = n * total xs f := by
-  induction xs with
-  | nil => simp [total]
-  | cons x xs ih =>
-    simp only [total,List.map_cons,List.sum_cons,Nat.mul_add] at ih ⊢
-    rw [ih]
-
-private theorem swap_total (xs : List A) (ys : List B) (f : A → B → Nat) :
-    total xs (fun x => total ys (f x)) = total ys (fun y => total xs (fun x => f x y)) := by
-  induction xs with
-  | nil => simp [total,List.map_const',List.sum_replicate_nat]
-  | cons x xs ih =>
-    change total ys (f x) + total xs (fun x => total ys (f x)) = total ys (fun y => f x y + total xs (fun i => f i y))
-    rw [add,ih]
-
-private theorem product (xs : List A) (ys : List B) (f : A × B → Nat) :
-    total (pairs xs ys) f = total xs (fun x => total ys (fun y => f (x,y))) := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [total,pairs,List.flatMap_cons,List.map_append,List.map_map,
-      List.sum_append,List.map_cons,List.sum_cons,Function.comp_def] at ih ⊢
-    rw [ih]
-
 private theorem translated (a : ∀ x, (ids.map (fun u => shift u x)).Perm ids)
     (p : I → Bool) (xs : List I) :
-    total ids (fun u => (xs.map (shift u)).countP p) = xs.length * ids.countP p := by
+    sumBy ids (fun u => (xs.map (shift u)).countP p) = xs.length * ids.countP p := by
   induction xs with
-  | nil => simp [total,List.map_const',List.sum_replicate_nat]
+  | nil => simp [sumBy,List.map_const',List.sum_replicate_nat]
   | cons x xs ih =>
-    have h : total ids (fun u => if p (shift u x) then 1 else 0) = ids.countP p := by
+    have h : sumBy ids (fun u => if p (shift u x) then 1 else 0) = ids.countP p := by
       rw [← (a x).countP_eq p,List.countP_map]
-      clear a ih
-      induction ids with
-      | nil => rfl
-      | cons i is prev =>
-        simp only [total,List.map_cons,List.sum_cons,List.countP_cons,Function.comp_def] at prev ⊢
-        omega
+      exact List.sumBy_indicator ids (p ∘ fun u => shift u x)
     simp only [List.map_cons,List.countP_cons]
-    rw [add,ih,h,List.length_cons,Nat.succ_mul]
-
-private theorem bound (xs : List A) (f g : A → Nat) (h : ∀ x ∈ xs, f x ≤ g x) :
-    total xs f ≤ total xs g := by
-  induction xs with
-  | nil => exact Nat.le_refl _
-  | cons x xs ih =>
-    exact Nat.add_le_add (h _ (List.mem_cons_self ..))
-      (ih (fun y m => h _ (List.mem_cons_of_mem _ m)))
-
-private theorem constant (xs : List A) (f : A → Nat) (c : Nat) (h : ∀ x ∈ xs, f x = c) :
-    total xs f = xs.length*c := by
-  have same : xs.map f = xs.map fun _ => c := List.map_congr_left h
-  rw [total,same,List.map_const',List.sum_replicate_nat]
+    rw [List.sumBy_add,ih,h,List.length_cons,Nat.succ_mul]
 
 private theorem first_step (a : ∀ x, (ids.map (fun u => shift u x)).Perm ids)
     (p : I → Bool) (k : Nat) :
     let xs := samples ids shift k
-    total (samples ids shift (k+1)) (fun x => x.countP p) =
-      ids.length * total xs (fun x => x.countP p) + xs.length * (2^k * ids.countP p) := by
+    sumBy (samples ids shift (k+1)) (fun x => x.countP p) =
+      ids.length * sumBy xs (fun x => x.countP p) + xs.length * (2^k * ids.countP p) := by
   intro xs
-  let f := fun z : List I × I => z.1.countP p + (z.1.map (shift z.2)).countP p
-  have expand : total (samples ids shift (k+1)) (fun x => x.countP p) = total (pairs xs ids) f := by
-    simp only [total,samples,List.map_map,Function.comp_def,List.countP_append,xs,f]
-  rw [expand,product]
-  simp only [f,add,translated a,constant ids (fun _ => _) _ (fun _ _ => rfl)]
-  rw [scale,constant xs (fun x => x.length * ids.countP p) _ (by intro x h; rw [size h])]
+  rw [samples,List.sumBy_map,pairs,List.sumBy_flatMap]
+  simp only [List.sumBy_map,List.countP_append,List.sumBy_add,translated a,List.sumBy_const ids]
+  rw [List.sumBy_mul, ← List.sumBy_const xs (2^k * ids.countP p)]
+  congr 1
+  apply List.sumBy_congr
+  intro x h
+  rw [size h]
 
 private def moment (p : I → Bool) (xs : List (List I)) (d : Nat) :=
-  total xs (fun x => (x.countP p)^d)
+  sumBy xs (fun x => (x.countP p)^d)
 
 private theorem initial (ids : List I) (shift : I → I → I) (p : I → Bool)
     (d : Nat) (hd : 0 < d) : moment p (samples ids shift 0) d = ids.countP p := by
   induction ids with
   | nil => rfl
   | cons i is ih =>
-    simp only [moment,total,samples,List.map_cons,List.sum_cons,List.countP_cons,
+    simp only [moment,sumBy,samples,List.map_cons,List.sum_cons,List.countP_cons,
       List.countP_nil] at ih ⊢
     rw [ih]
     cases p i <;> simp [Nat.zero_pow hd,Nat.add_comm]
@@ -145,24 +94,24 @@ private theorem first (a : ∀ x, (ids.map (fun u => shift u x)).Perm ids)
 private theorem cross (a : ∀ x, (ids.map (fun u => shift u x)).Perm ids)
     (p : I → Bool) (k : Nat) :
     let xs := samples ids shift k
-    total xs (fun x => total ids (fun u =>
+    sumBy xs (fun x => sumBy ids (fun u =>
       (x.countP p + (x.map (shift u)).countP p)^2)) =
       ids.length * moment p xs 2 + (2*(2^k * ids.countP p))*moment p xs 1 +
-      total ids (fun u => moment (p ∘ shift u) xs 2) := by
+      sumBy ids (fun u => moment (p ∘ shift u) xs 2) := by
   intro xs
   have sq (x y : Nat) : (x+y)^2 = x^2 + (2*x)*y + y^2 := by
     simp only [Nat.pow_two,Nat.add_mul,Nat.mul_add,Nat.mul_comm y x,Nat.two_mul]
     omega
-  simp only [sq,add,scale,translated a,constant ids (fun _ => _) _ (fun _ _ => rfl)]
-  have eq : total xs (fun x => 2 * x.countP p * (x.length * ids.countP p)) =
+  simp only [sq,List.sumBy_add,List.sumBy_mul,translated a,List.sumBy_const ids]
+  have eq : sumBy xs (fun x => 2 * x.countP p * (x.length * ids.countP p)) =
       2 * (2^k * ids.countP p) * moment p xs 1 := by
     unfold moment
-    rw [← scale]
-    exact congrArg List.sum (List.map_congr_left (by
-      intro x h
-      rw [size h,Nat.pow_one]
-      ac_rfl))
-  rw [eq,swap_total xs ids (fun x u => ((x.map (shift u)).countP p)^2)]
+    rw [← List.sumBy_mul]
+    apply List.sumBy_congr
+    intro x h
+    rw [size h,Nat.pow_one]
+    ac_rfl
+  rw [eq,List.sumBy_comm xs ids (fun x u => ((x.map (shift u)).countP p)^2)]
   simp only [List.countP_map,moment]
 
 
@@ -200,23 +149,22 @@ private theorem second (a : ∀ x, (ids.map (fun u => shift u x)).Perm ids)
   | succ k ih =>
     let xs := samples ids shift k
     let t := 2^k * ids.countP p
-    have extra : ids.length^2 * total ids (fun u => moment (p ∘ shift u) xs 2) ≤
+    have extra : ids.length^2 * sumBy ids (fun u => moment (p ∘ shift u) xs 2) ≤
         ids.length * (xs.length*t*(ids.length+t)) := by
-      rw [← scale]
-      apply Nat.le_trans (bound ids _ (fun _ => xs.length*t*(ids.length+t)) ?_)
-      · exact Nat.le_of_eq (constant _ _ _ (fun _ _ => rfl))
+      rw [← List.sumBy_mul]
+      apply Nat.le_trans (List.sumBy_mono ids _ (fun _ => xs.length*t*(ids.length+t)) ?_)
+      · exact Nat.le_of_eq (List.sumBy_const _ _)
       intro u _
       have eq : ids.countP (p ∘ shift u) = ids.countP p := by
         rw [← List.countP_map,(b u).countP_eq]
       simpa only [eq] using ih (p ∘ shift u)
     have formula : moment p (samples ids shift (k+1)) 2 =
         ids.length * moment p xs 2 + (2*t)*moment p xs 1 +
-        total ids (fun u => moment (p ∘ shift u) xs 2) := by
+        sumBy ids (fun u => moment (p ∘ shift u) xs 2) := by
       rw [← cross a p k]
       unfold moment
-      rw [samples,total,List.map_map]
-      rw [← total,product]
-      simp only [Function.comp_apply,List.countP_append]
+      rw [samples,List.sumBy_map,pairs,List.sumBy_flatMap]
+      simp only [List.sumBy_map,List.countP_append]
     have len : (samples ids shift (k+1)).length = xs.length*ids.length :=
       by simp only [xs,length,← Nat.pow_succ]
     dsimp only
@@ -239,11 +187,11 @@ private theorem miss (xs : List (List I)) (p : I → Bool) (N s : Nat) :
     (2*s*N) * moment p xs 1 + s^2 * hits xs (fun x => x.countP p = 0) ≤
       s^2 * xs.length + N^2 * moment p xs 2 := by
   induction xs with
-  | nil => simp [moment,total,hits]
+  | nil => simp [moment,sumBy,hits]
   | cons l xs ih =>
     have one := square s (N*l.countP p)
     rw [Nat.mul_pow,← Nat.mul_assoc] at one
-    simp only [moment,total,List.map_cons,List.sum_cons,hits,List.countP_cons,decide_eq_true_eq,
+    simp only [moment,sumBy,List.map_cons,List.sum_cons,hits,List.countP_cons,decide_eq_true_eq,
       List.length_cons,Nat.mul_add,Nat.pow_one,Nat.mul_succ] at ih ⊢
     split
     · next eq => simp only [eq,Nat.mul_one,Nat.mul_zero] at one ⊢; omega

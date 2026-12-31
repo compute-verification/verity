@@ -318,24 +318,11 @@ theorem nextO_acc_length_sha512 {x : Hash.Msg} {as : List Hash.Msg} {cs : List C
 
 /-! ## The compiled verifier decides at its last round -/
 
-theorem locate_sum : ∀ {ks : List ℕ} {i s j : ℕ}, locate ks i = some (s, j) → i = (ks.take s).sum + j
-  | [], _, _, _, h => by simp [locate] at h
-  | k :: ks, i, s, j, h => by
-    unfold locate at h
-    split_ifs at h with hi
-    · cases h
-      simp
-    · obtain ⟨⟨s', j'⟩, hl, he⟩ := Option.map_eq_some_iff.1 h
-      cases he
-      have := locate_sum hl
-      simp only [List.take_succ_cons, List.sum_cons]
-      omega
-
 theorem ract_sess_locate {IV : Claims.Verifier Coin} {st : Stage} {x : Hash.Msg} {as : List Hash.Msg}
     {cs : List Coin} {s j : ℕ} {xO : Hash.Msg} {as' : List Hash.Msg} {cs' : List Coin}
     (h : ract IV st x as cs = .sess s j xO as' cs') :
     IV.k (xIOf x) + kS x < as.length ∧
-      locate ((vstar st x (innerPairs (IV.k (xIOf x) + kS x) as cs)).map VO.k)
+      List.locate ((vstar st x (innerPairs (IV.k (xIOf x) + kS x) as cs)).map VO.k)
           (as.length - 1 - (IV.k (xIOf x) + kS x)) = some (s, j) ∧
       xO = (vstar st x (innerPairs (IV.k (xIOf x) + kS x) as cs)).getD s [] := by
   unfold ract at h
@@ -358,7 +345,7 @@ theorem next_acc_length (H : Hash.Msg → Hash.Msg) {IV : Claims.Verifier Coin} 
     as.length = (V IV st).k x := by
   obtain ⟨s, j, xO, as', cs', hr, hs, hj, -⟩ := next_acc H h
   obtain ⟨hlt, hl, hx⟩ := ract_sess_locate hr
-  have hsum := locate_sum hl
+  have hsum := (List.locate_eq_some_iff.mp hl).2
   rw [vstar_map_k] at hsum
   have hk : VO.k xO = (nums st x s).rounds := by
     rw [hx, vstar_getD st x _ (by omega)]
