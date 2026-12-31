@@ -9,12 +9,13 @@ An operation this file does not know is refused. The arithmetic order is ours: P
 Sums start at zero and run from the first entry, which in a cache is the newest. `fixed_order.py` is the same arithmetic
 written separately in Python, and vLLM runs with it.
 """
-import dataclasses, struct
+import dataclasses, math, struct
 import numpy as np
 import torch
-import loops, scheduler
+import loops, places, scheduler
 from frontend import (Array, Family, Wire, array, build, fill, gate, here, join, named, pack, rotate, scan, scan_with, shape,
                       size, unpack, write)
+from places import Places
 from scheduler import advance, learn_count, times
 
 FLOATS = ["fconst", "fadd", "fsub", "fmul", "fdiv", "fsqrt", "fexp", "fneg", "fmax", "flt", "select", "ftanh", "flog"]
@@ -42,25 +43,12 @@ def const(x):
 @dataclasses.dataclass
 class Tensor:
     """Which wire holds each entry, and which axis is the cache, if any."""
-    at: np.ndarray
+    at: Places
     cache: int | None = None
 
 
-def runs(at):
-    """Wire numbers as (start, count, stride)."""
-    out = []
-    for i in map(int, at.ravel()):
-        if out:
-            a, n, d = out[-1]
-            if i == a + n * d if n > 1 else i >= a:
-                out[-1] = (a, n + 1, d if n > 1 else i - a)
-                continue
-        out.append((i, 1, 1))
-    return tuple(out)
-
-
-def expand(wires):
-    return np.array([a + j * d for a, n, d in wires.runs for j in range(n)], dtype=np.int64)
+def located(tree):
+    return Places(pack(tree).runs)
 
 
 # Loops over arrays. The first array is read item by item. The others turn beside it.
@@ -188,7 +176,7 @@ class Translator:
         return tuple(self.one(self.env[n].at) for n in nodes)
 
     def bind(self, nodes, arrays):
-        self.env |= {n: self.like(n, expand(pack(a))) for n, a in zip(nodes, arrays, strict=True)}
+        self.env |= {n: self.like(n, located(a)) for n, a in zip(nodes, arrays, strict=True)}
 
     def within(self, zero, count, nodes, arrays):
         inner = Translator(self.capacity, zero, count, {})
@@ -228,14 +216,14 @@ class Translator:
         return self.capacity if isinstance(x, torch.SymInt) else x
 
     def wires(self, at):
-        return Wire(here(), runs(at))
+        return Wire(here(), at.runs())
 
     def one(self, at):
         return Array(at.size, 1, self.wires(at))
 
     def rows(self, at):
         """The first axis as an array of bundles."""
-        return Array(at.shape[0], array(at[0].size), self.wires(at))
+        return Array(at.shape[0], array(at.size // at.shape[0]), self.wires(at))
 
     def like(self, node, at, part=None):
         sizes = (node.meta["val"] if part is None else node.meta["val"][part]).shape
@@ -245,37 +233,37 @@ class Translator:
                       varying[0] if varying else None)
 
     def map(self, tag, f, *ats):
-        ats = np.broadcast_arrays(*ats)
-        return expand(named(tag)(lambda *a: zip_map(f, *a))(*map(self.one, ats)).wires).reshape(ats[0].shape)
+        ats = places.together(*ats)
+        return located(named(tag)(lambda *a: zip_map(f, *a))(*map(self.one, ats))).reshape(ats[0].shape)
 
     def entrywise(self, node, tag, f, *tensors):
-        ats = np.broadcast_arrays(*(t.at for t in tensors))
-        shape = self.like(node, np.zeros(ats[0].shape, np.int64))
-        if shape.cache is None:
+        ats = places.together(*(t.at for t in tensors))
+        cache = self.like(node, ats[0]).cache
+        if cache is None:
             return self.like(node, self.map(tag, f, *ats))
-        turned = [np.moveaxis(a, shape.cache, 0) for a in ats]
-        item = array(turned[0][0].size)
+        turned = [a.move(cache, 0) for a in ats]
+        item = array(turned[0].size // self.capacity)
         made = named(tag)(lambda zero, n, *a: cache_map(lambda *h: zip_map(f, *h), zero, n, item, *a))(
             self.zero, self.count, *map(self.rows, turned))
-        return Tensor(np.moveaxis(expand(made.wires).reshape(turned[0].shape), 0, shape.cache), shape.cache)
+        return Tensor(located(made).reshape(turned[0].shape).move(0, cache), cache)
 
     def constant(self, x):
-        return Tensor(expand(const(x)).reshape(()))
+        return Tensor(located(const(x)).reshape(()))
 
     def along(self, tag, body, t, axis, *more):
         """Run body(zero, one row, ...) on each row along an axis. Its results stand in the axis's place."""
         assert t.cache is None
-        x = np.moveaxis(t.at, axis, -1)
-        made = [expand(pack(named(tag)(body)(self.zero, *map(self.one, (row, *more))))) for row in x.reshape(-1, x.shape[-1])]
-        return np.moveaxis(np.stack(made).reshape(*x.shape[:-1], -1), -1, axis)
+        x = t.at.move(axis, -1)
+        made = [located(named(tag)(body)(self.zero, *map(self.one, (row, *more)))) for row in x.reshape(-1, x.shape[-1])]
+        return places.concat(made).reshape(*x.shape[:-1], -1).move(-1, axis)
 
     def matmul(self, node, a, b):
         """Batches of rows times columns. The cache may be the columns or the summed axis."""
         (batch, r, k), (_, _, c) = a.at.shape, b.at.shape
         if a.cache is None and b.cache is None and r > c:  # the loop is over the longer of the two
-            t = self.matmul(None, Tensor(b.at.transpose(0, 2, 1)), Tensor(a.at.transpose(0, 2, 1)))
-            return self.like(node, t.transpose(0, 2, 1))
-        out = np.empty((batch, r, c), np.int64)
+            t = self.matmul(None, Tensor(b.at.transpose((0, 2, 1))), Tensor(a.at.transpose((0, 2, 1))))
+            return self.like(node, t.transpose((0, 2, 1)))
+        out, columns = [], b.at.transpose((0, 2, 1))
         for i in range(batch):
             for j in range(r):
                 x, y = a.at[i, j], b.at[i]
@@ -290,11 +278,12 @@ class Translator:
                     made = named("matmul")(body)(self.zero, self.count, self.rows(x[:, None]), self.rows(y))
                 elif b.cache is not None:
                     assert b.cache == 2
-                    made = named("matmul")(self.columns)(self.zero, self.count, self.one(x), self.rows(y.T))
+                    made = named("matmul")(self.columns)(self.zero, self.count, self.one(x), self.rows(columns[i]))
                 else:
                     made = named("matmul")(lambda zero, x, y: scan(
-                        lambda s, col: (s, dot(s[0], s[1], col)), (zero, x), y)[1])(self.zero, self.one(x), self.rows(y.T))
-                out[i, j] = expand(made.wires)
+                        lambda s, col: (s, dot(s[0], s[1], col)), (zero, x), y)[1])(self.zero, self.one(x), self.rows(columns[i]))
+                out.append(located(made))
+        out = places.concat(out).reshape(batch, r, c)
         return self.like(node, out) if node else out
 
     @staticmethod
@@ -335,7 +324,7 @@ class Translator:
             out, _ = cache_fold(share, (fill(array(size), zero), total), n, out)
             return advance(out, n, size.bit_length(), -1)
         flat = t.at.reshape(-1, self.capacity)
-        return self.like(node, np.stack([expand(named("softmax")(body)(self.zero, self.count, self.one(x)).wires) for x in flat]))
+        return self.like(node, places.concat([located(named("softmax")(body)(self.zero, self.count, self.one(x))) for x in flat]))
 
     def layer_norm(self, node, x, shape, weight, bias, eps):
         assert len(shape) == 1
@@ -381,17 +370,17 @@ class Translator:
                 best.append(b), at.append(i)
             return *best, *at
         both = self.along("topk", body, t, -1)
-        self.choices |= dict.fromkeys(both[..., k:].ravel().tolist())
+        self.choices |= dict.fromkeys(i.wire() for i in both[..., k:].reshape(-1, 1))
         return both[..., :k], both[..., k:]
 
     def row(self, table, at):
         """The row of a table whose number is on a wire. A choice the program computed is learned first, bit by bit, so
         everything after it is settled."""
-        width, at = (len(table) - 1).bit_length(), int(at)
+        width, wire = (table.shape[0] - 1).bit_length(), self.wires(at)
+        at = at.wire()
         if self.choices.get(at, 0) is None:
-            self.choices[at] = expand(learn_count(self.wires(np.array([at])), width, scheduler.flag(False)))
-        wire = self.wires(np.array(self.choices.get(at, at)))
-        return expand(advance(self.rows(table), wire, width)[0].wires)
+            self.choices[at] = learn_count(wire, width, scheduler.flag(False))
+        return located(advance(self.rows(table), self.choices.get(at, wire), width)[0])
 
     def gather(self, node, t, axis, at):
         """Entries whose places are on wires, found by comparing."""
@@ -415,19 +404,19 @@ class Translator:
                 return (gate("add", here, one), place, value, one), gate("select", gate("eq", here, place), value, x)
             return scan(put, (no, place[0], value[0], one), x)[1]
         assert t.at.size == t.at.shape[axis]
-        for i in at.at.ravel():
-            t = Tensor(self.along("scatter", body, t, axis, np.array([i]), self.constant(float(value)).at))
+        for i in at.at.reshape(-1, 1):
+            t = Tensor(self.along("scatter", body, t, axis, i, self.constant(float(value)).at))
         return self.like(node, t.at)
 
     def join(self, node, parts, axis):
-        out = self.like(node, np.zeros([self.static(s) for s in node.meta["val"].shape], np.int64))
-        if out.cache is None or out.cache != axis % out.at.ndim:
-            assert all(p.cache == out.cache for p in parts)
-            return Tensor(np.concatenate([p.at for p in parts], axis), out.cache)
+        axis %= parts[0].at.ndim
+        varies = [isinstance(s, torch.SymInt) for s in node.meta["val"].shape]
+        if not varies[axis]:
+            assert len({p.cache for p in parts}) == 1
+            return self.like(node, places.concat([p.at for p in parts], axis))
         new, old = parts
-        assert out.cache == axis % out.at.ndim == old.cache and new.cache is None and new.at.shape[axis] == 1
-        keep = np.take(old.at, range(self.capacity - 1), axis)
-        return Tensor(np.concatenate([new.at, keep], axis), out.cache)
+        assert old.cache == axis and new.cache is None and new.at.shape[axis] == 1
+        return self.like(node, places.concat([new.at, old.at.along(axis, self.capacity - 1)], axis))
 
     def node(self, m):
         a = [self.static(x) for x in m.args]
@@ -447,7 +436,7 @@ class Translator:
             case "gelu.default" if m.kwargs:
                 op = "gelu." + m.kwargs["approximate"]
             case "add.Tensor" if val.dtype == torch.int64 and not m.kwargs:
-                other = a[1] if isinstance(a[1], Tensor) else Tensor(expand(gate("const", param=a[1])).reshape(()))
+                other = a[1] if isinstance(a[1], Tensor) else Tensor(located(gate("const", param=a[1])).reshape(()))
                 return self.entrywise(m, "add", lambda x, y: gate("add", x, y), a[0], other)
             case "_to_copy.default":
                 was, now = m.args[0].meta["val"].dtype, val.dtype
@@ -488,9 +477,9 @@ class Translator:
                 return self.like(m, self.map("add", add, self.matmul(m, *(Tensor(t.at[None]) for t in a[1:])).at, a[0].at))
             # Places on wires.
             case "embedding.default" if a[1].at.size == 1:
-                return self.like(m, self.row(a[0].at, a[1].at.item()))
+                return self.like(m, self.row(a[0].at, a[1].at))
             case "index_select.default" if a[1] == 0 and a[2].at.size == 1:
-                return self.like(m, self.row(a[0].at, a[2].at.item()))
+                return self.like(m, self.row(a[0].at, a[2].at))
             case "gather.default":
                 return self.gather(m, *a)
             case "scatter.value":
@@ -499,40 +488,46 @@ class Translator:
             case "full_like.default" | "scalar_tensor.default" | "empty.memory_format" | "empty_permuted.default" if floats:
                 x = a[1] if op == "full_like.default" else a[0] if op == "scalar_tensor.default" else 0  # nothing reads an empty one
                 sizes = [self.capacity if isinstance(s, torch.SymInt) else s for s in val.shape]
-                return self.like(m, np.broadcast_to(self.constant(bool(x) if val.dtype == torch.bool else float(x)).at, sizes))
+                return self.like(m, self.constant(bool(x) if val.dtype == torch.bool else float(x)).at.broadcast(sizes))
             case "arange.start_step" if floats:
                 start, stop = a[:2]
-                return self.like(m, np.array([expand(const(float(i)))[0] for i in range(start, stop)]))
+                return self.like(m, located(join([const(float(i)) for i in range(start, stop)])))
             # Data moved.
             case "permute.default":
                 return view(lambda x: x.transpose(a[1]))
             case ("view.default" | "unsqueeze.default" | "squeeze.dims" | "clone.default" | "alias.default"):
                 return view(lambda x: x)
             case "copy.default":
-                return self.like(m, np.broadcast_to(a[1].at, a[0].at.shape))
+                return self.like(m, a[1].at.broadcast(a[0].at.shape))
             case "expand.default":
-                return view(lambda x: np.broadcast_to(x, [self.capacity if isinstance(s, torch.SymInt) else s for s in val.shape]))
+                return view(lambda x: x.broadcast([self.capacity if isinstance(s, torch.SymInt) else s for s in val.shape]))
             case "repeat.default":
-                return view(lambda x: np.tile(x, a[1]))
+                x = a[0].at.reshape((1,) * (len(a[1]) - a[0].at.ndim) + a[0].at.shape)
+                for axis, n in enumerate(a[1]):
+                    x = places.concat([x] * n, axis)
+                return self.like(m, x)
             case "select.int":
                 assert a[0].cache is None
-                return view(lambda x: np.take(x, a[2], a[1]))
+                return view(lambda x: x[(slice(None),) * a[1] + (a[2],)])
             case "slice.Tensor":
                 axis, *cut = (*a[1:], *(0, 0, None, None)[len(a) - 1:])
                 assert a[0].cache != axis
-                return view(lambda x: x[(slice(None),) * axis + (slice(*cut),)])
+                return view(lambda x: x.along(axis, *cut))
             case "slice_scatter.default":
                 whole, part, axis, start, stop = a
                 assert whole.cache is None
-                out = whole.at.copy()
-                out[(slice(None),) * axis + (slice(start, stop),)] = part.at
-                return self.like(m, out)
+                return self.like(m, places.concat([whole.at.along(axis, start), part.at, whole.at.along(axis, stop, None)], axis))
             case "constant_pad_nd.default":
-                pads = [(0, 0)] * (a[0].at.ndim - len(a[1]) // 2) + list(zip(a[1][::2], a[1][1::2]))[::-1]
-                return view(lambda x: np.pad(x, pads, constant_values=self.constant(float(a[2])).at))
+                x, blank = a[0].at, self.constant(float(a[2])).at
+                for k, pads in enumerate(zip(a[1][::2], a[1][1::2])):
+                    axis = x.ndim - 1 - k
+                    before, after = (blank.broadcast([*x.shape[:axis], n, *x.shape[axis + 1:]]) for n in pads)
+                    x = places.concat([before, x, after], axis)
+                return self.like(m, x)
             case "split_with_sizes.default":
                 assert a[0].cache is None
-                return [Tensor(x) for x in np.split(a[0].at, np.cumsum(a[1])[:-1], (*a, 0)[2])]
+                ends = np.cumsum([0, *a[1]]).tolist()
+                return [Tensor(a[0].at.along((*a, 0)[2], *cut)) for cut in zip(ends, ends[1:])]
             case "cat.default":
                 return self.join(m, a[0], (*a, 0)[1])
         raise NotImplementedError(f"no translation for {op}" + (f" of {val.dtype}" if isinstance(val, torch.Tensor) else ""))
@@ -566,26 +561,30 @@ class Model:
     Weights, tables and other constants are inputs of the program, in one array."""
     def __init__(self, capacity, forward, scores):
         self.capacity, self.body, self.head = capacity, Trace(forward), Trace(scores)
-        self.hidden, self.at, numbers, place, total = array(self.size(self.body.made[0])), {}, [], {}, 0
+        self.hidden, self.at, self.tables, place, total = array(self.size(self.body.made[0])), {}, [], {}, 0
         for t in (self.body, self.head):
             for n in t.order(t.held):
                 held = t.held[n]
                 if id(held) not in place:  # a table used twice is held once
                     place[id(held)] = total
-                    numbers.append(bits(held))
-                    total += len(numbers[-1])
+                    self.tables.append(held)
+                    total += held.numel()
                 self.at[n] = place[id(held)]
-        self.numbers, self.weights = np.concatenate(numbers), array(total)
+        self.weights = array(total)
         self.after = dict(zip(self.body.given[2:], self.body.made[1:], strict=True))
         self.caches = self.body.order(self.after)
         self.cache = array(sum(map(self.size, self.caches)))
+
+    @property
+    def numbers(self):
+        return np.concatenate([bits(t) for t in self.tables])
 
     def in_order(self, caches):
         """The model's caches, layer by layer, in the order of `cache`."""
         return [caches[self.body.given.index(n) - 2] for n in self.caches]
 
     def size(self, node):
-        return int(np.prod([self.capacity if isinstance(s, torch.SymInt) else s for s in node.meta["val"].shape]))
+        return math.prod(self.capacity if isinstance(s, torch.SymInt) else s for s in node.meta["val"].shape)
 
     def translator(self, trace, w, count, given):
         t = Translator(self.capacity, const(0.0), count, {})

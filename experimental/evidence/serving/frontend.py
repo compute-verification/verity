@@ -137,22 +137,24 @@ def cut(runs, start, stop):
     return tuple(out)
 
 
+def merge(runs):
+    out = []
+    for a, n, d in runs:
+        if out:
+            b, m, e = out[-1]
+            # A single wire has no stride of its own. Only join singles that repeat or are neighbours.
+            step = e if m > 1 else d if n > 1 else a - b
+            if a == b + m * step and (n == 1 or step == d) and (m > 1 or n > 1 or step in (0, 1)):
+                out[-1] = (b, m + n, step)
+                continue
+        out.append((a, n, d))
+    return tuple(out)
+
+
 def join(parts):
-    scope, out = None, []
-    for w in parts:
-        if w.runs:
-            assert scope in (None, w.scope), "wires from two different bodies"
-            scope = w.scope
-        for a, n, d in w.runs:
-            if out:
-                b, m, e = out[-1]
-                # A single wire has no stride of its own. Only join singles that repeat or are neighbours.
-                step = e if m > 1 else d if n > 1 else a - b
-                if a == b + m * step and (n == 1 or step == d) and (m > 1 or n > 1 or step in (0, 1)):
-                    out[-1] = (b, m + n, step)
-                    continue
-            out.append((a, n, d))
-    return Wire(scope, tuple(out))
+    parts = [w for w in parts if w.runs]
+    assert len({id(w.scope) for w in parts}) <= 1, "wires from two different bodies"
+    return Wire(parts[0].scope if parts else None, merge(r for w in parts for r in w.runs))
 
 
 # Core's shapes. The program's own interface keeps its structure. Inside, a bundle is one flat axis, because
