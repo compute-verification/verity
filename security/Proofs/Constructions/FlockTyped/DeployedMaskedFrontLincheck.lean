@@ -192,6 +192,14 @@ structure LincheckIs (S : Constraints) (x : FrontSeam) (ev : Evaluations F128 (A
   abValue : FormIs rp.abValue r.1.value
   cValue : FormIs rp.cValue c'
 
+/-- The first claim's evaluation point is independent of both values.
+Forget them before substituting the concrete dot product and its masked form. -/
+theorem IsClaim.firstPoint {S : Constraints} {zc : _root_.Flock.ZcOut} {lc : _root_.Flock.LcOut}
+    {c : Claim F128 F128 S} (h : IsClaim S (_root_.Flock.abcClaims S.m S.kLog zc lc)[0]! c)
+    {A : Type} (a : A) (w : F128) :
+    ClaimAt S (_root_.Flock.abcClaims S.m S.kLog zc {lc with w})[0]! (⟨a,c.skip,c.point⟩ : Claim F128 A S) :=
+  ⟨h.skip_size, h.skip, h.size, h.point⟩
+
 /-- **What the deployed span returns is what the typed check leaves**, from the seam. -/
 theorem formOut_is (S : Constraints) (st : Setup) (realizes : FoldRealizes st.fold S.model) (p : _root_.Flock.LincheckProof)
     (x : FrontSeam) (ev : Evaluations F128 (Affine F128 (padCount S)) S) (c' : Affine F128 (padCount S))
@@ -222,8 +230,10 @@ theorem formOut_is (S : Constraints) (st : Setup) (realizes : FoldRealizes st.fo
   rw [ends, layoutOf_len]
   refine ⟨⟨_, rfl, .cons ?_ .nil⟩, rfl, ?_, ?_, value, seam.c⟩
   · exact row.comm
-  · exact ⟨ab.skip_size, ab.skip, ab.size, ab.point⟩
-  · have c := c { w := 0, rPrime := 0, rIn := #[] }
+  · rw [checkLincheck_eq] at ab
+    exact ab.firstPoint (Constructions.FlockTyped.dot (lincheckForms S p).row
+      (skipWeights lagrange (lincheckCoins S t.rounds t.k).last)) 0
+  · have c := c { w := 0, rPrime := (lincheckCoins S t.rounds t.k).last, rIn := (lincheckEnd S x.out p t).2.reverse }
     exact ⟨c.skip_size, c.skip, c.size, c.point⟩
 
 /-! ## Both directions -/
