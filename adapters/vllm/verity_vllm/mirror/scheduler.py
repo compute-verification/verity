@@ -1,6 +1,7 @@
 """vLLM's scheduler and token loop, as one program fixed before any request arrives.
 
-Written against vLLM d9105ea8: `Scheduler.schedule`, `GPUModelRunner._update_states` and `InputBatch.condense`.
+Written against vLLM d9105ea8: `Scheduler.schedule`, `GPUModelRunner._update_states`, `InputBatch.condense` and
+`reorder_batch_to_split_decodes_and_prefills`.
 Every request may run in any step. Tests on wires decide what happens. The model is a parameter: `Opaque` makes each
 kernel one gate, and `from_torch.Model` is any model vLLM loaded.
 """
@@ -35,6 +36,7 @@ class Config:
     processors: int = 0  # the vocabulary, for each request's own least number of tokens and logit bias; or zero
     stops: int = 1  # how many stop tokens a request may have
     leave: bool = False  # requests may leave before they finish
+    split: int = 0  # rows of up to this many generated tokens go before the others, as vLLM has it for some layers; or zero
     spec: tuple = ()  # n-gram drafts: the most drafts, and the shortest and longest n-gram matched; or none
 
     @property
@@ -122,6 +124,7 @@ class Request:
     logprobs: tuple   # for log probabilities: a record for each sample, in a ring turned to the next
     processed: tuple  # its prompt's length, least number of tokens and logit bias
     drafts: tuple     # for speculative decoding: how many drafts it has, and the drafts
+    lead: tuple       # where rows are reordered: its prompt's length
 
 
 @record
@@ -661,6 +664,56 @@ def program(c, model):
             return e, gate("add", index, e.pool.one)
         return each_row(close, (e, zero))[0]
 
+    def reorder(e):
+        """vLLM's `reorder_batch_to_split_decodes_and_prefills`. Rows of generated tokens go first, then short pieces of
+        prompts begun before, then longer ones, then new prompts. A row already among its kind's places stays."""
+        zero, one = e.pool.zero, e.pool.one
+
+        def kind(s):
+            e, who, _ = s
+            r = e.requests[0]
+            long = gate("lt", const(c.split), r.todo)
+            begun = lambda s: when(s[1], lambda s: (const(2), *s[1:]), (gate("lt", s[2], s[3]), *s[1:]))
+            return e, who, when(gate("lt", e.pool.zero, r.computed), begun, (const(3), long, r.computed, *r.lead))[0]
+
+        def look(s):
+            e, kinds = s
+            e, kinds[0] = when(e.rows[0].full, lambda s: holder(s[0], kind, s[1]), (e, const(4)))
+            return e, rotate(kinds, 1)
+        e, kinds = each_row(look, (e, fill(array(c.requests), zero)))
+        # How many rows are of a kind before 1, 2, 3 and 4.
+        ends = tuple(scan(lambda s, x: ((gate("add", s[0], gate("lt", x, s[1])), s[1]), ()), (zero, const(k)), kinds)[0][0] for k in range(1, 5))
+
+        def aim(s, row):
+            """The kind of row each place is for, and the row in it now, with its kind and whether it must move."""
+            index, one, ends, kinds = s
+            index, of = gate("add", index, one), const(0)
+            for end in ends:
+                of = gate("add", of, gate("lt", end, index))
+            return (index, one, ends, rotate(kinds, 1)), (of, (row.holder, kinds[0], gate("eq", gate("eq", of, kinds[0]), flag(False))))
+        places = scan(aim, (zero, one, ends, kinds), e.rows)[1]
+        moving = scan(lambda s, x: (s, x[1]), (), places)[1]
+
+        def find(s, x):
+            """The first row of the kind wanted that still waits."""
+            who, found, wanted, zero = s
+            here = gate("and", gate("and", x[2], gate("eq", x[1], wanted)), gate("eq", found, zero))
+            who, found, waits = when(here, lambda s: (s[3], s[4], s[5], *s[3:]), (who, found, x[2], x[0], here, zero))[:3]
+            return (who, found, wanted, zero), (x[0], x[1], waits)
+
+        def refill(s):
+            moving, who, of, zero = s
+            (who, *_), moving = scan(find, (who, zero, of, zero), moving)
+            return moving, who, of, zero
+
+        def each(s, x):
+            (moving, zero), (of, (who, _, moves)) = s, x
+            moving, who, *_ = when(moves, refill, (moving, who, of, zero))
+            return (moving, zero), who
+        after = scan(each, (moving, zero), places)[1]
+        e.rows = scan(lambda s, row: (rotate(s, 1), Row(row.full, s[0])), after, e.rows)[1]
+        return e
+
     @named("step")
     def step(e, arrived, w, *challenge):
         """One step. With accounting, `w` is what is stored, the step's challenge arrives once its schedule is fixed,
@@ -683,6 +736,8 @@ def program(c, model):
         else:
             e.pool, e.requests = admit_waiting(e.pool, e.requests)
         e = place(e)
+        if c.split:
+            e = named("reorder")(reorder)(e)
 
         answers, said = (), ()
         if challenge:
@@ -715,7 +770,7 @@ def program(c, model):
                                  (a.length, a.repetition, a.frequency, a.presence) if c.penalties else (),
                                  (fill(array(c.positions, array(2 + 2 * c.logprobs)), zero),) if c.logprobs else (),
                                  (a.length, a.least, a.bias) if c.processors else (),
-                                 (zero, fill(array(c.spec[0]), zero)) if c.spec else ())
+                                 (zero, fill(array(c.spec[0]), zero)) if c.spec else (), (a.length,) if c.split else ())
         _, requests = scan(start, zero, asked)
         rows = fill(array(c.requests, Row(1, 1)), zero)
         if challenges:

@@ -305,6 +305,18 @@ def leaves(kind):
     return good, f"requests that leave: {left} of {len(run['outputs'])}, {sum(map(len, run['outputs']))} tokens, bit for bit: {r['gates']} gates"
 
 
+def state(kind):
+    """A Mamba layer and one that attends. Rows of generated tokens go before those of prompts."""
+    run = recorded("state")
+    c = case.with_model(run, weights("state"))
+    if kind != "real":
+        c["made"][0][1][9][3] ^= 1
+    (good,), (r,) = compute(f"state-{kind}", "state", [c])
+    if kind != "real":
+        return not good, "a changed number of a model with a state is caught"
+    return good, f"a model with a state: {sum(map(len, run['outputs']))} tokens and every number, bit for bit: {r['gates']} gates"
+
+
 def live(k):
     """A run of the live server's, on the program made before it listened. The second starts with nothing cached."""
     run = recorded("live")["runs"][k]
@@ -427,7 +439,7 @@ def same(*programs):
 if __name__ == "__main__":
     a = case.prepare(recorded("chunked"))["advice"]
     k = a.rfind("0", 0, len(a) // 2)
-    jobs = [(live, 0), (live, 1), (leaves, "real"), (leaves, "stay")] + [(accounted, k) for k in ("real", "challenge", "encoding")] + [(tiny, k) for k in ("real", "output", "hidden number", "score", "advice", "weight")] + [
+    jobs = [(live, 0), (live, 1), (leaves, "real"), (leaves, "stay"), (state, "real"), (state, "changed")] + [(accounted, k) for k in ("real", "challenge", "encoding")] + [(tiny, k) for k in ("real", "output", "hidden number", "score", "advice", "weight")] + [
         (sampled, k) for k in ("real", "temperature", "noise")] + [(prefix, k) for k in ("real", "prompt", "coverage")] + [(cut, k) for k in ("real", "top-k", "top-p")] + [(penalized, k) for k in ("real", "repetition", "presence")] + [(spec, k) for k in ("real", "draft", "prompt")] + [(processed, k) for k in ("real", "least", "bias")] + [(ends, k) for k in ("real", "stop", "held")] + [(logprobs, k) for k in ("real", "value")] + [(min_p, k) for k in ("real", "min-p")] + [(parallel, k) for k in ("real", "noise")] + [(bf16, k) for k in ("real", "float32")] + [(positive, n) for n in reversed(RUNS)] + [
         (reject, "token budget 7", dict(budget=7)), (reject, "chunk limit 4", dict(threshold=4)),
         (reject, "advice cut", None, a[:-1]), (reject, "advice with one bit flipped", None, a[:k] + "1" + a[k+1:])]

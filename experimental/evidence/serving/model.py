@@ -19,6 +19,8 @@ def main(recorded, folder):
         name = f"{folder}/{run['scenario']}"
         open(f"{name}.bin", "wb").write(from_torch.serving(c, ours))
         ours.numbers.astype("<u4").tofile(f"{name}.weights")
+        if run["scenario"] != "tiny":  # the one whose tokens are also checked alone
+            return
         open(f"{name}-token.bin", "wb").write(from_torch.one_token(ours))
         json.dump(list(token_cases(model, traces[0], ours)), open(f"{name}-token.json", "w"))
     sc = record.SCENARIOS[run["scenario"]]

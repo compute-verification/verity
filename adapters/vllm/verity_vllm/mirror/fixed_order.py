@@ -6,7 +6,7 @@ sum of its two inputs. `InOrder` then runs the few
 operations whose order PyTorch leaves open as float32 loops. `model.py` traces these same functions, and
 `from_torch.py` translates the trace separately, so vLLM's numbers check the program's.
 """
-import contextlib, ctypes
+import contextlib, ctypes, functools
 import numpy as np
 import torch
 from torch.utils._python_dispatch import TorchDispatchMode
@@ -77,6 +77,12 @@ def layer_norm(x, shape, weight, bias, eps):
     out = rows(one, x)
     out = out if weight is None else out * weight
     return out if bias is None else out + bias
+
+
+def variance(x, dims, correction=None, keepdim=False):
+    """The mean square of what is left of a row without its mean."""
+    assert correction == 0
+    return rows(lambda row: mean((row - mean(row)) * (row - mean(row))), x, dims, keepdim)
 
 
 def erf(x):
@@ -155,6 +161,7 @@ ORDERED = {
     "_softmax.default": lambda x, dim, _: rows(softmax, x, (dim,)),
     "_log_softmax.default": lambda x, dim, _: rows(log_softmax, x, (dim,)),
     "mean.dim": lambda x, dims, keep=False: rows(mean, x, dims, keep),
+    "var.correction": variance,
     "sum.dim_IntList": lambda x, dims, keep=False: rows(total, x, dims, keep),
     "amax.default": lambda x, dims, keep=False: greatest(x, *dims, keep)[0],
     "max.dim": greatest,
@@ -164,7 +171,8 @@ ORDERED = {
     "native_layer_norm.default": lambda *a: (layer_norm(*a),) * 3,  # the last two are never read
     "rsqrt.default": lambda x: F(1) / np.sqrt(x),
     "reciprocal.default": lambda x: F(1) / x, "log1p.default": log1p, "expm1.default": expm1,
-    "minimum.default": lambda x, y: np.where(y < x, y, x),
+    "minimum.default": lambda x, y: np.where(y < x, y, x), "sqrt.default": np.sqrt,
+    "maximum.default": lambda x, y: np.where(x < y, y, x),
     "sigmoid.default": lambda x: F(1) / (F(1) + exp(-x)),
     "silu.default": lambda x: x * (F(1) / (F(1) + exp(-x))),
     "relu.default": lambda x: np.where(0 < x, x, F(0)),
@@ -175,24 +183,24 @@ ORDERED = {
 
 # These move data, or round each entry once.
 EXACT = {f"{name}.{kind}" for kind, names in {
-    "Tensor": "add sub mul div add_ sub_ mul_ div_ slice split clamp index lt le masked_fill masked_fill_ sub_",
+    "Tensor": "add sub mul div add_ sub_ mul_ div_ slice split clamp index lt le gt masked_fill masked_fill_ sub_",
     "default": "embedding index_select _to_copy copy_ copy cat stack split_with_sizes view _unsafe_view alias detach t permute "
-               "unsqueeze expand clone zeros_like full_like scalar_tensor repeat bitwise_not gather constant_pad_nd arange "
-               "empty_like empty_permuted full slice_scatter clamp neg _assert_tensor_metadata lift_fresh flip equal argmax "
-               "masked_fill_ index_put_ max",
-    "int": "select transpose", "dim": "squeeze", "dims": "squeeze", "self": "where", "value": "scatter scatter_", "src": "scatter scatter_", "Scalar": "eq gt remainder masked_fill masked_fill_ rsub", "Tensor_mode": "div",
+               "unsqueeze expand clone detach_ zeros_like full_like scalar_tensor repeat bitwise_not gather constant_pad_nd arange "
+               "empty_like empty_permuted full logical_and diagonal slice_scatter clamp neg _local_scalar_dense logical_not _assert_tensor_metadata lift_fresh flip equal argmax "
+               "masked_fill_ index_put index_put_ max",
+    "int": "select transpose", "dim": "squeeze", "dims": "squeeze any", "self": "where", "value": "scatter scatter_", "src": "scatter scatter_", "Scalar": "eq gt ge lt remainder masked_fill masked_fill_ rsub", "Tensor_mode": "div",
     "memory_format": "empty", "dtype": "view", "start_step": "arange"}.items() for name in names.split()} | {
         # vLLM's attention operations call `update` and `forward` below. Attention itself is in order.
         "vllm.unified_kv_cache_update.default", "vllm.unified_attention_with_output.default",
         "vllm.unified_mla_kv_cache_update.default", "vllm.unified_mla_attention_with_output.default",
         "verity.forced_matmul.default",  # `accounting.py` states its order
-        "verity.round_fp8.default", "verity.outside.default"}  # and `sparse.py` these
+        "verity.round_fp8.default", "verity.outside.default", "verity.shares.default"}  # and `sparse.py` these
 
 
 def ordered():
-    """The stated order, unless it is already in force."""
+    """The stated order, unless it is already in force. A trace only notes the operations."""
     from torch.utils._python_dispatch import _get_current_dispatch_mode_stack
-    on = any(isinstance(m, InOrderBase) for m in _get_current_dispatch_mode_stack())
+    on = torch.compiler.is_exporting() or any(isinstance(m, InOrderBase) for m in _get_current_dispatch_mode_stack())
     return contextlib.nullcontext() if on else InOrder()
 
 
@@ -246,10 +254,23 @@ class InOrder(TorchDispatchMode):
 InOrderBase = InOrder
 
 
-def attend(q, keys, values, scale, cap=None, slopes=None, mask=None):
+@torch.library.custom_op("verity::shares", mutates_args=())
+def shares(scores: torch.Tensor, sinks: torch.Tensor) -> torch.Tensor:
+    """A softmax along the last axis whose largest score and total start from a sink's, as vLLM's Triton kernel has it."""
+    xs = np.concatenate([sinks.detach().float().numpy(), scores.detach().float().numpy()], -1)
+    return torch.from_numpy(rows(softmax, xs)[..., 1:].copy()).to(scores.dtype)
+
+
+@shares.register_fake
+def _(scores, sinks):
+    return torch.empty_like(scores)
+
+
+def attend(q, keys, values, scale, cap=None, slopes=None, mask=None, root=False, sinks=None):
     """One token's attention. `q` is heads × width. The cache is key heads × entries × width, newest entry first.
-    `cap` bounds the scores, and `slopes` lowers each head's score with an entry's age.
-    `mask` is minus infinity for each entry a sparse attention leaves out."""
+    `cap` bounds the scores, and `slopes` lowers each head's score with an entry's age, or its square root.
+    `mask` is minus infinity for each entry a sparse attention leaves out. `sinks` is a score for each head that takes
+    its share and gives nothing."""
     heads, width = q.shape
     q = q.view(keys.shape[0], -1, width)
     scores = torch.bmm(q, keys.transpose(1, 2)) * scale
@@ -257,13 +278,29 @@ def attend(q, keys, values, scale, cap=None, slopes=None, mask=None):
         scores = torch.tanh(scores * (1 / cap)) * cap
     if slopes is not None:
         age = torch.arange(keys.shape[1], dtype=torch.float32)
+        age = torch.sqrt(age) if root else age
         scores = (scores - slopes.view(keys.shape[0], -1, 1) * age).to(scores.dtype)  # in float32, rounded once
     if mask is not None:
         scores = (scores + mask).to(scores.dtype)
+    if sinks is not None:
+        return torch.bmm(shares(scores, sinks.to(scores.dtype).view(keys.shape[0], -1, 1)), values).reshape(heads, -1)
     return torch.bmm(torch.softmax(scores, -1), values).reshape(heads, -1)
 
 
-CHOSEN = []  # for each call to `experts`: how many there are, and each token's choice
+def chunked(position, entries, size, lookback):
+    """A mask that leaves out the entries older than the chunk of positions `lookback` before this token's."""
+    reach = position % size + lookback * size  # the oldest one's age
+    return torch.where(torch.arange(entries) > reach, -torch.inf, 0.0)
+
+
+CHOSEN = []  # for each choice of experts: how many there are, and each token's choice
+
+
+def note(count, ids):
+    from torch._subclasses.fake_tensor import FakeTensor
+    if not torch.compiler.is_exporting() and not isinstance(ids, FakeTensor):  # a full-size build has no numbers
+        CHOSEN.append((count, ids.tolist()))
+
 
 def gated(act):
     return lambda x: act(x[:, :x.shape[1] // 2]) * x[:, x.shape[1] // 2:]
@@ -281,9 +318,7 @@ ACTIVATIONS = {"silu": gated(torch.nn.functional.silu), "gelu": gated(torch.nn.f
 
 def experts(x, w13, w2, bias13, bias2, share, ids, act, isa, shared_already=False):
     """The chosen experts' gated layers, added up in the router's order. Each token reads only its own experts."""
-    from torch._subclasses.fake_tensor import FakeTensor
-    if not torch.compiler.is_exporting() and not isinstance(ids, FakeTensor):  # a full-size build has no numbers
-        CHOSEN.append((len(w13), ids.tolist()))
+    note(len(w13), ids)
     def layer(w, bias, at, x):
         x = torch.bmm(w.index_select(0, at), x)
         return x if bias is None else x + bias.index_select(0, at).unsqueeze(-1)
@@ -294,10 +329,9 @@ def experts(x, w13, w2, bias13, bias2, share, ids, act, isa, shared_already=Fals
     return out.to(kind)  # a float32 router's weights make the sum a float32: it is rounded once, to the model's type
 
 
-def by_sigmoid(logits, top_k, renormalize, bias, scale):
-    """Each token's experts by the sigmoid of its scores. vLLM's CPU code has none, so this is its GPU kernel `moeTopK`:
+def by_score(scores, top_k, renormalize, bias, scale=1.0):
+    """Each token's experts by the sigmoid or the softmax of its scores. This is vLLM's GPU kernel `moeTopK`:
     the bias counts for the choice only, and the weights are scaled by one number, their sum taken in the order chosen."""
-    scores = logits.float().sigmoid()
     ids = torch.topk(scores if bias is None else scores + bias, top_k, dim=-1)[1]
     share = scores.gather(1, ids)
     if renormalize:
@@ -311,10 +345,13 @@ ANSWERS = []  # what each accounting kernel answered besides its product, in cal
 NOISE = []  # each random sample's noise rows, one list for each call
 
 
+@functools.cache
 def install():
     """Call before vLLM builds its model."""
-    from . import sparse
+    from . import recurrent, sparse, stand_ins
     sparse.install()
+    recurrent.install()
+    stand_ins.install()
     from vllm import ir
     from vllm.model_executor.layers import layernorm, utils
     from vllm.model_executor.layers.rotary_embedding.base import RotaryEmbedding
@@ -332,21 +369,23 @@ def install():
         out = ir.ops.rms_norm(total, self.weight if self.has_weight else None, self.variance_epsilon)
         return out if residual is None else (out, total)
 
-    def halves(cache):
-        # As in vLLM's own forward: each block holds its keys, then its values.
-        blocks, heads, size, _ = cache.shape
+    def halves(cache, width):
+        # As in vLLM's own forward: each block holds its keys, then its values. If those differ in width, each entry does.
+        blocks, heads, size, both = cache.shape
+        if both != 2 * width:
+            return cache[..., :width], cache[..., width:]
         return cache.view(blocks, heads, size * 2, -1).chunk(2, dim=2)
 
     def update(self, layer, key, value, kv_cache, slot_mapping):
         for t, slot in enumerate(slot_mapping[:len(key)].tolist()):
-            for half, new in zip(halves(kv_cache), (key, value)):
+            for half, new in zip(halves(kv_cache, self.head_size), (key, value)):
                 half[slot // half.shape[2], :, slot % half.shape[2]] = new[t]
 
     def forward(self, layer, query, key, value, kv_cache, meta, output, *_, **__):
         if meta is None:  # vLLM warming up
             return output
         assert meta.causal is True, "attention that is not causal"
-        keys, values = halves(kv_cache)
+        keys, values = halves(kv_cache, self.head_size)
         size, starts = keys.shape[2], meta.query_start_loc.tolist()
         for r, length in enumerate(meta.seq_lens.tolist()):
             for t in range(starts[r], starts[r + 1]):
@@ -358,7 +397,8 @@ def install():
                 if KEPT is not None and t == starts[r + 1] - 1:
                     KEPT.setdefault(r, {})[layer] = [k, v]
                 with ordered():
-                    output[t] = attend(query[t], k, v, self.scale, self.logits_soft_cap, self.alibi_slopes)
+                    mask = chunked(torch.tensor([newest]), len(at), *self.chunks) if self.chunks else None
+                    output[t] = attend(query[t], k, v, self.scale, self.logits_soft_cap, self.alibi_slopes, mask, self.root, self.sinks)
         return output
 
     def latent(out, query, kv_cache, scale, block_table, lengths):
@@ -389,8 +429,6 @@ def install():
     def forward_impl(self, *args, **kwargs):
         """vLLM runs this inside an operation of its own, which the order above does not reach. It has arithmetic of its
         own around the attention: the latent entries' expansion and the heads' absorbed weights."""
-        if torch.compiler.is_exporting():
-            return vllms(self, *args, **kwargs)
         with ordered():
             return vllms(self, *args, **kwargs)
     MLAAttention.forward_impl = forward_impl
@@ -431,12 +469,29 @@ def install():
     MinPLogitsProcessor.apply = min_p
     torch.cpu._is_amx_tile_supported = lambda: False  # vLLM's plain kernels, not Intel's matrix unit
     utils.dispatch_cpu_unquantized_gemm = linear
-    vllm_choice = cpu_moe.select_experts
+    vllm_choice, asked = cpu_moe.select_experts, []
+    from vllm.model_executor.layers.fused_moe.router.zero_expert_router import ZeroExpertRouter
+    from vllm.model_executor.layers.fused_moe.runner.moe_runner import MoERunner
+    vllm_run = MoERunner._apply_quant_method
+
+    def run_experts(self, *args, **kwargs):
+        """vLLM's CPU kernel chooses the experts itself, so it knows none that do nothing. Their router does."""
+        if not isinstance(self.router, ZeroExpertRouter):
+            return vllm_run(self, *args, **kwargs)
+        asked.append(self.router)
+        try:
+            return vllm_run(self, *args, **kwargs)
+        finally:
+            asked.pop()
+    MoERunner._apply_quant_method = run_experts
 
     def choose(hidden_states, router_logits, top_k, use_grouped_topk, renormalize, custom_routing_function=None,
                scoring_func="softmax", routed_scaling_factor=1.0, e_score_correction_bias=None, **groups):
+        if asked:
+            asked[-1].e_score_correction_bias = e_score_correction_bias  # the layer's own, which the exporter follows
+            return asked[-1].select_experts(hidden_states=hidden_states, router_logits=router_logits, topk_indices_dtype=torch.int32)
         if scoring_func == "sigmoid" and not use_grouped_topk and custom_routing_function is None:
-            return by_sigmoid(router_logits, top_k, renormalize, e_score_correction_bias, routed_scaling_factor)
+            return by_score(router_logits.float().sigmoid(), top_k, renormalize, e_score_correction_bias, routed_scaling_factor)
         return vllm_choice(hidden_states, router_logits, top_k, use_grouped_topk, renormalize, scoring_func=scoring_func,
                            custom_routing_function=custom_routing_function, routed_scaling_factor=routed_scaling_factor,
                            e_score_correction_bias=e_score_correction_bias, **groups)
@@ -451,6 +506,22 @@ def install():
     RotaryEmbedding.forward_cpu = RotaryEmbedding.forward_native
     cpu_attn.CPUAttentionBackendImpl.do_kv_cache_update = update
     cpu_attn.CPUAttentionBackendImpl.forward = forward
+    vllm_init = cpu_attn.CPUAttentionBackendImpl.__init__
+
+    def init(self, *args, use_alibi_sqrt=False, **kwargs):
+        vllm_init(self, *args, **kwargs)
+        self.root, self.chunks = use_alibi_sqrt, ()
+    cpu_attn.CPUAttentionBackendImpl.__init__ = init
+    from vllm.model_executor.layers.attention import Attention
+    vllm_attention = Attention.__init__
+
+    def attention(self, *args, chunk_lookback=-1, **kwargs):
+        """vLLM lets only its Triton backend attend by chunks of positions. This does as that kernel does."""
+        vllm_attention(self, *args, **kwargs)
+        if chunk_lookback > -1 and (self.impl.sliding_window or -1) > 0:
+            self.impl.chunks = self.impl.sliding_window // (chunk_lookback + 1), chunk_lookback
+    Attention.__init__ = attention
+    cpu_attn.CPUAttentionBackend.supports_alibi_sqrt = classmethod(lambda cls: True)
     # The C++ kernels limit head widths, and plan their threads for each pass. These do neither.
     cpu_attn.CPUAttentionBackend.get_supported_head_sizes = classmethod(lambda cls: [])
     cpu_attn.ops.cpu_attn_get_scheduler_metadata = lambda **_: None

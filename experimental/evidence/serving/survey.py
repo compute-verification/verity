@@ -19,7 +19,7 @@ from verity_vllm.mirror import fixed_order, from_torch, loops, model
 
 # Small values for the names configurations use. Only the names a configuration already has are set.
 SMALL = {
-    **dict.fromkeys(["vocab_size"], 64), **dict.fromkeys(["hidden_size", "n_embd", "d_model", "word_embed_proj_dim"], 16),
+    **dict.fromkeys(["vocab_size", "padded_vocab_size"], 64), **dict.fromkeys(["hidden_size", "n_embd", "d_model", "word_embed_proj_dim"], 16),
     **dict.fromkeys(["num_hidden_layers", "n_layer", "num_layers", "n_layers"], 3),
     **dict.fromkeys(["num_attention_heads", "n_head", "n_heads"], 2), **dict.fromkeys(["num_key_value_heads", "num_kv_heads", "num_attention_groups"], 2),
     **dict.fromkeys(["intermediate_size", "ffn_dim", "n_inner", "ffn_hidden_size", "moe_intermediate_size"], 16), "head_dim": 8,
@@ -27,7 +27,8 @@ SMALL = {
     **dict.fromkeys(["max_position_embeddings", "original_max_position_embeddings", "n_positions", "seq_length"], 16), "rotary_dim": 4,
     **dict.fromkeys(["num_experts", "num_local_experts", "n_routed_experts", "moe_num_experts"], 4),
     **dict.fromkeys(["num_experts_per_tok", "moe_k", "moe_topk", "moe_top_k"], 2),
-    "n_shared_experts": 1, "n_group": 1, "topk_group": 1, "first_k_dense_replace": 1,
+    "n_shared_experts": 1, "n_group": 1, "topk_group": 1, "num_expert_group": 1, "num_experts_per_token": 2, "zero_expert_num": 2, "expert_ffn_hidden_size": 16, "expert_hidden_dim": 16,
+    "moe_shared_expert_intermediate_size": 16, "first_k_dense_replace": 1, "num_dense_layers": 1,
     "q_lora_rank": 16, "kv_lora_rank": 8, "qk_nope_head_dim": 8, "qk_rope_head_dim": 8, "v_head_dim": 8,
     "max_seq_len": 16, "kv_n_heads": 2, "attention_hidden_size": 16, "attention_head_dim": 8, "kv_channels": 8, "num_query_groups": 2,
     "vocab_size_per_layer_input": 64, "hidden_size_per_layer_input": 8, "laurel_rank": 8, "n_mamba_heads": 2, "mamba_n_heads": 2,
@@ -37,6 +38,13 @@ SMALL = {
     "rope_head_dim": 8, "mova_num_experts": 4, "mova_num_experts_per_tok": 2, "share_expert_dim": 16, "share_q_dim": 16, "max_position_embedding": 16,
     # Which layers have no experts, or have them: the first has none.
     "mlp_only_layers": [0], "moe_layers_enum": "1,2",
+    "n_heads_in_group": 1, "num_kv_shared_layers": 1, "block_dim": 16, "block_ff_dim": 16, "block_multiple_of": 8, "intermediate_size_mlp": 16,
+    # A state's sizes: twice the hidden size is two heads of 16.
+    **dict.fromkeys(["state_size", "ssm_state_size", "mamba_d_state", "time_step_rank"], 4),
+    **dict.fromkeys(["expand", "mamba_expand", "mamba_num_heads"], 2), **dict.fromkeys(["conv_dim", "conv_dim_out"], 16),
+    **dict.fromkeys(["mamba_d_head", "mamba_head_dim", "mamba_headdim"], 16), "mamba_d_ssm": 32, "adapter_rank": 8,
+    # Keys and values of two widths, in the layers with a window.
+    "swa_num_attention_heads": 2, "swa_num_key_value_heads": 2, "swa_head_dim": 8, "swa_v_head_dim": 4, "sliding_window_size": 4,
     "sliding_window": 4,  # shorter than a run, so the window is used
 }
 # Settings a published configuration may leave to its model's own code, which is never run here. Given only when vLLM
@@ -72,7 +80,7 @@ def kind(arch):
     stem = plain(re.sub("(ForCausalLM|LMHeadModel|ForConditionalGeneration|Model)$", "", arch))
     for k, v in sorted(names.items(), key=lambda x: not x[0].endswith("_text")):  # not one that also has images
         if arch == v or arch in v:
-            return CONFIG_MAPPING[k]
+            return ours[k] if k in ours else CONFIG_MAPPING[k]
     for table in (ours, CONFIG_MAPPING):
         for k in sorted(table):
             if plain(k) in (stem, stem + "text"):
@@ -82,16 +90,46 @@ def kind(arch):
 
 def shrink(d, wanted):
     """Small sizes, and one layer of each kind. A part of a configuration is shrunk like a whole one."""
+    apart = {int(k): v for k, v in (d.pop("per_layer_config", None) or {}).items()}  # sizes that differ by layer
+    inner = {}
+    parts = lambda v: isinstance(v, list) and v and all(isinstance(x, dict) for x in v)
     d = {k: shrink(v, wanted) if isinstance(v, dict) and not k.startswith(("vision", "audio")) and k not in ("id2label", "label2id")
-         else v for k, v in d.items()}
+         else [shrink(x, wanted) for x in v] if parts(v) else v for k, v in d.items()}
+    if count := d.get("num_hidden_layers"):  # a part's lists of layers' numbers stand beside the whole's, counted from 0
+        for part in [k for k, v in d.items() if isinstance(v, dict)]:
+            lists = {k: v for k, v in d[part].items() if "layers" in str(k) and isinstance(v, list) and v and all(type(i) is int for i in v)}
+            first = int(sorted(sum(lists.values(), [])) == [*range(1, count + 1)])
+            d |= {f"{part}.layers.{k}": [i - first for i in v] for k, v in lists.items()}
+            inner[part] = {k: first for k in lists}
     unset = {"pad_token_id", "n_group", "topk_group", "num_experts_per_tok"}  # often None by default, which means they are not chosen yet
     small = {k: v for k, v in SMALL.items() if d.get(k) not in (None, []) or k in d and k in unset or k in wanted}
+    small |= {k: 1 for k in small if k.startswith("num_experts_per_tok") and d.get(k) == 1}  # vLLM has a case for one
+    small |= {k: 2 for k in ("n_groups", "mamba_n_groups", "mamba_ngroups") if (d.get(k) or 1) > 1}
+    if "state_size" in small and "num_heads" in d:  # these heads are the state's
+        small |= {"num_heads": 2, "head_dim": 16} | ({"intermediate_size": 32} if "intermediate_size" in small else {})
+    elif "head_dim" in small and "num_heads" in d and "num_attention_heads" not in d:  # a part for one kind of layer
+        small["num_heads"] = 2
+    if d.get("attention_hidden_size") == 2 * (d.get("hidden_size") or 0) > 0:
+        small |= {"attention_hidden_size": 32, "attention_head_dim": 16}
     small |= {k: v for k, v in FILL.items() if k in wanted and d.get(k) is None}
-    count = d.get("num_hidden_layers")
+    count = d.get("num_hidden_layers") or len(d.get("layers_block_type") or ())  # some classes count the list
     each = {k: v for k, v in d.items() if isinstance(v, list) and len(v) == count}
-    kinds = {json.dumps([v[i] for v in each.values()]): i for i in reversed(range(count or 0))}
+    # A list of layers' numbers says which layers are of a kind.
+    chosen = {k: v for k, v in d.items() if isinstance(v, list) and v and re.search("layers|layer_ids|idxs", k) and k not in small
+              and all(type(i) is int for i in v) and v == sorted(set(v)) and v[-1] < (count or 0) and (len(v) > 2 or v[-1] > 1)}
+    kinds = {json.dumps([v[i] for k, v in each.items() if k not in chosen] + [i in v for v in chosen.values()]): i for i in reversed(range(count or 0))}
     kept = sorted(kinds.values()) if len(kinds) > 1 else [0] * SMALL["num_hidden_layers"]
+    if d.get("num_kv_shared_layers"):  # the last ones read the caches of the first
+        kept, small["num_kv_shared_layers"] = kept * 2, len(kept)
+    if apart:
+        d["per_layer_config"] = {i: shrink(apart[k], wanted) for i, k in enumerate(kept) if k in apart}
     d |= small | {k: [min(v[i], small[k]) if k in small else v[i] for i in kept] for k, v in each.items()}
+    d |= {k: [i for i, old in enumerate(kept) if old in v] for k, v in chosen.items()}
+    for part, lists in inner.items():
+        d[part] |= {k: [i + first for i in d.pop(f"{part}.layers.{k}")] for k, first in lists.items()}
+    d |= {k: d[k][:SMALL["head_dim"] // 2] for k in ("short_factor", "long_factor") if isinstance(d.get(k), list)}  # one for each pair turned
+    if 0 < (d.get("partial_rotary_factor") or 1) < 1:
+        d["partial_rotary_factor"] = 0.5  # an even part of a small head
     if "num_hidden_layers" in small:
         d["num_hidden_layers"] = len(kept)
     return d
@@ -121,13 +159,15 @@ def published(arch):
     from transformers import CONFIG_MAPPING, PretrainedConfig
     from vllm.transformers_utils.config import _CONFIG_REGISTRY as ours
     d = json.load(open(PUBLISHED / f"{arch}.json"))
+    if arch.endswith("ForCausalLM") and "model_type" in d.get("text_config", ()):  # a model that also reads images holds this one
+        d = d["text_config"]
     t = d.get("model_type")
-    cls = ours.get(t) or (CONFIG_MAPPING[t] if t in CONFIG_MAPPING else None)
-    if isinstance(cls, str) or cls is None:
+    cls = ours[t] if t in ours else CONFIG_MAPPING[t] if t in CONFIG_MAPPING else None
+    if cls is None:
         # Its class ships only as the model's own code, which is never run here. A plain class holds the published
         # settings instead, so vLLM's model reads them as it would.
         from transformers import AutoConfig
-        t = t or re.sub("(ForCausalLM|LMHeadModel|ForConditionalGeneration|Model)$", "", arch).lower()
+        t = t or re.sub("(?<!^)(?=[A-Z])", "_", re.sub("(ForCausalLM|LMHeadModel|ForConditionalGeneration|Model)$", "", arch)).lower()
         early = {k: d[k] for k in ("max_position_embeddings",) if k in d}  # transformers reads it before it is set
 
         def init(self, **settings):
@@ -151,11 +191,14 @@ def configuration(arch, wanted=()):
         cls = kind(arch)
         c = cls()
         d = c.to_dict()
+        if (PUBLISHED / f"{arch}.json").exists():
+            real, settings = published(arch)
+            lost = {*(real.from_dict(settings).to_dict().get("layer_types") or ())} - {*(d.get("layer_types") or ())}
+            assert not lost, f"the class's defaults have no layer of kind {', '.join(sorted(lost))}"
     d |= {k: v for k in SMALL if k not in d and isinstance(v := vars(type(c)).get(k), int)}  # defaults the class keeps to itself
-    d.pop("per_layer_config", None)  # sizes that differ by layer
     d = shrink(d, wanted)
     d |= {"architectures": [arch], "torch_dtype": DTYPE, "model_type": c.model_type}
-    d.pop("transformers_version", None)
+    d = {k: v for k, v in d.items() if k != "transformers_version" and (k, v) != ("auto_map", None)}
     while True:  # some settings are computed from others
         try:
             cls.from_dict(dict(d))

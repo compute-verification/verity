@@ -123,6 +123,8 @@ FORMULAS = {
     "expm1.default": ("exp", expm1, [1.0, False]),
     "minimum.default": ("clamp", lambda x, y: gate("select", gate("flt", y, x), y, x), []),
     "rsqrt.default": ("rsqrt", lambda x, one: gate("fdiv", one, gate("fsqrt", x)), [1.0]),
+    "sqrt.default": ("sqrt", lambda x: gate("fsqrt", x), []),
+    "maximum.default": ("clamp", lambda x, y: gate("select", gate("flt", x, y), y, x), []),
     "neg.default": ("neg", minus, []),
     "abs.default": ("abs", absolute, [0.0]),
     "exp.default": ("exp", lambda x: gate("fexp", x), []),
@@ -504,20 +506,21 @@ class Translator:
         out, _, _ = cache_fold(step, (fill(array(size), zero), zero, x), n, y)
         return advance(out, n, size.bit_length(), -1)
 
-    def softmax(self, node, t):
+    def softmax(self, node, t, sinks=None):
+        """With `sinks`, the largest score and the total of each row start from its own."""
         if t.cache is None:
             return self.like(node, self.along("softmax", short, t, -1))
         assert t.cache == t.at.ndim - 1
 
-        def body(zero, n, x):
-            top = cache_fold(lambda m, x: gate("fmax", m, x), x[0], n, x)
+        def body(zero, n, x, *sink):
+            top = cache_fold(lambda m, x: gate("fmax", m, x), sink[0][0] if sink else x[0], n, x)
 
             def step(s, x):
                 out, total, top = s
                 out[0] = gate("fexp", gate("fsub", x, top))
                 return rotate(out, 1), gate("fadd", total, out[0]), top
-            size = len(x)
-            out, total, _ = cache_fold(step, (fill(array(size), zero), zero, top), n, x)
+            size, first = len(x), gate("fexp", gate("fsub", sink[0][0], top)) if sink else zero
+            out, total, _ = cache_fold(step, (fill(array(size), zero), first, top), n, x)
             out = advance(out, n, size.bit_length(), -1)
 
             def share(s, e):
@@ -527,7 +530,9 @@ class Translator:
             out, _ = cache_fold(share, (fill(array(size), zero), total), n, out)
             return advance(out, n, size.bit_length(), -1)
         flat = t.at.reshape(-1, t.room)
-        return self.like(node, places.concat([located(named("softmax")(body)(self.zero, self.counts[t.room], self.one(x))) for x in flat]))
+        starts = [()] * flat.shape[0] if sinks is None else [(self.one(s),) for s in sinks.at.reshape(-1, 1)]
+        return self.like(node, places.concat([located(named("softmax")(body)(self.zero, self.counts[t.room], self.one(x), *s))
+                                              for x, s in zip(flat, starts, strict=True)]))
 
     def layer_norm(self, node, x, shape, weight, bias, eps):
         assert len(shape) == 1
@@ -627,6 +632,8 @@ class Translator:
         op = str(m.target).removeprefix("aten.") if not callable(m.target) or isinstance(m.target, torch._ops.OpOverload) else m.target.__name__
         val = m.meta["val"]
         floats = isinstance(val, torch.Tensor) and val.dtype in (torch.float32, torch.bfloat16, torch.bool)
+        if op == "verity.shares.default":
+            return self.softmax(m, *a)
         if op in SUPPLIED:
             return SUPPLIED[op](self, m, *a)
         match op:
@@ -643,6 +650,36 @@ class Translator:
             case "add.Tensor" if val.dtype == torch.int64 and not m.kwargs:
                 other = a[1] if isinstance(a[1], Tensor) else Tensor(located(gate("const", param=a[1])).reshape(()))
                 return self.entrywise(m, "add", lambda x, y: gate("add", x, y), a[0], other)
+            case "eq.Scalar" if m.args[0].meta["val"].dtype == torch.int64:
+                n = Tensor(located(gate("const", param=a[1])).reshape(()))
+                return self.entrywise(m, "eq", lambda x, y: gate("eq", x, y), a[0], n)
+            case "ge.Scalar" | "lt.Scalar" if m.args[0].meta["val"].dtype in (torch.int32, torch.int64):  # counts are never negative
+                n = Tensor(located(gate("const", param=max(a[1], 0))).reshape(()))
+                less = lambda x, y: gate("lt", x, y)
+                turned = lambda x, y, zero: gate("eq", gate("lt", x, y), zero)
+                return self.entrywise(m, "lt", less, a[0], n) if op[0] == "l" else self.entrywise(
+                    m, "ge", turned, a[0], n, Tensor(located(gate("const", param=0)).reshape(())))
+            case "gt.Tensor" if m.args[0].meta["val"].dtype == torch.int64:
+                return self.entrywise(m, "gt", lambda x, y: gate("lt", y, x), *a)
+            case "remainder.Scalar" if val.dtype == torch.int64:
+                def rest(x):  # a count has 32 bits
+                    for k in reversed(range(33 - a[1].bit_length())):
+                        many = gate("const", param=a[1] << k)
+                        x = gate("select", gate("lt", x, many), x, gate("sub", x, many))
+                    return x
+                return self.entrywise(m, "remainder", rest, a[0])
+            case "full_like.default" if val.dtype == torch.int64:
+                return self.like(m, located(gate("const", param=a[1])).reshape(()).broadcast(self.sizes(val)))
+            case "logical_and.default":
+                return self.entrywise(m, "and", lambda x, y: gate("and", x, y), *a)
+            case "where.self" if val.dtype == torch.int64:
+                return self.entrywise(m, "select", lambda c, x, y: gate("select", c, x, y), *a)
+            case "index_put.default" if len(a[1]) == 1 and m.args[1][0].meta["val"].dtype == torch.bool and m.args[2].meta["val"].numel() == 1 \
+                    and m.args[1][0].meta["val"].shape == val.shape and val.dtype in (torch.int32, torch.int64, torch.float32):
+                out = self.entrywise(m, "select", lambda c, x, y: gate("select", c, x, y), a[1][0], a[2], a[0])
+                if a[0].at.reshape(-1, 1)[0].wire() in self.choices:  # other places, so they are learned apart
+                    self.choices |= dict.fromkeys(i.wire() for i in out.at.reshape(-1, 1))
+                return out
             case "_to_copy.default":
                 was, now = m.args[0].meta["val"].dtype, val.dtype
                 if now == torch.bool and was in (torch.float32, torch.bfloat16):
@@ -660,6 +697,12 @@ class Translator:
                 body = lambda zero, x, *n: gate("fdiv", total(lambda x: x, zero, x), n[0][0]) if n else total(lambda x: x, zero, x)
                 more = [self.constant(float(n)).at] if op == "mean.dim" else []
                 return self.like(m, self.along(op.split(".")[0], body, a[0], a[1][0], *more))
+            case "var.correction" if len(a[1]) == 1 and m.kwargs["correction"] == 0:
+                def body(zero, x, n):
+                    middle = gate("fdiv", total(lambda x: x, zero, x), n[0])
+                    off = lambda x, m: gate("fsub", x, m)
+                    return gate("fdiv", total(lambda x, m: mul(off(x, m), off(x, m)), zero, x, fill(x, middle)), n[0])
+                return self.like(m, self.along("var", body, a[0], a[1][0], self.constant(float(a[0].at.shape[a[1][0]])).at))
             case "amax.default" | "max.dim":
                 axis = a[1][0] if op == "amax.default" else a[1]
                 body = lambda zero, x: scan(lambda b, x: (gate("select", gate("flt", b, x), x, b), ()), x[0], x)[0]
@@ -699,6 +742,8 @@ class Translator:
             case "arange.start_step" if floats:
                 start, stop = a[:2]
                 return self.like(m, located(join([const(float(i)) for i in range(start, stop)])))
+            case "arange.start_step" if val.dtype == torch.int64:
+                return self.like(m, located(join([gate("const", param=i) for i in range(*a[:2])])))
             # Data moved.
             case "permute.default":
                 return view(lambda x: x.transpose(a[1]))
@@ -716,6 +761,15 @@ class Translator:
             case "select.int":
                 assert a[0].cache != a[1] % a[0].at.ndim
                 return view(lambda x: x[(slice(None),) * a[1] + (a[2],)])
+            case "diagonal.default":
+                offset, i, j = (*a[1:], *(0, 0, 1)[len(a) - 1:])
+                i, j = i % a[0].at.ndim, j % a[0].at.ndim
+                assert offset == 0 and a[0].cache is None and a[0].at.shape[i] == a[0].at.shape[j]
+
+                def along(x):
+                    x = x.move(i, 0).move(j, 1) if i < j else x.move(j, 0).move(i, 1)
+                    return places.concat([x[k, k][None] for k in range(x.shape[0])]).move(0, -1)
+                return view(along)
             case "slice.Tensor":
                 axis, *cut = (*a[1:], *(0, 0, None, None)[len(a) - 1:])
                 assert a[0].cache != axis
@@ -895,7 +949,7 @@ def op_name(m):
 # Operations that only move numbers: what they make is already a bfloat16 where their inputs are.
 MOVES = {"getitem", "permute.default", "view.default", "unsqueeze.default", "squeeze.dims", "clone.default", "alias.default",
          "copy.default", "expand.default", "repeat.default", "select.int", "slice.Tensor", "slice_scatter.default",
-         "split_with_sizes.default", "cat.default", "embedding.default", "index.Tensor", "index_select.default",
+         "split_with_sizes.default", "diagonal.default", "cat.default", "embedding.default", "index.Tensor", "index_select.default",
          "gather.default", "scatter.value", "where.self"}
 
 
@@ -905,7 +959,7 @@ def bits(t):
     a = np.ascontiguousarray((t.float() if t.dtype == torch.bfloat16 else t).numpy())
     if a.dtype == np.float32:
         return a.ravel().view(np.uint32)
-    assert a.dtype == np.int64 and (a >= 0).all() and (a < 2 ** 32).all(), f"a constant of type {a.dtype}"
+    assert a.dtype in (np.int32, np.int64) and (a >= 0).all() and (a < 2 ** 32).all(), f"a constant of type {a.dtype}"
     return a.ravel().astype(np.uint32)
 
 

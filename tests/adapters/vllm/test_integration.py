@@ -11,7 +11,7 @@ import pytest
 
 pytest.importorskip("vllm")
 
-from transformers import LlamaConfig, LlamaForCausalLM
+from transformers import JambaConfig, JambaForCausalLM, LlamaConfig, LlamaForCausalLM
 from verity_vllm import Request, Room, VerityVLLM
 from verity_vllm.errors import Refused
 from vllm import SamplingParams
@@ -95,3 +95,17 @@ def test_a_live_server_starts_a_new_run_when_the_program_is_full(model: VerityVL
         assert refused.value.code == 400
     assert [len(r.outputs) for r in server.runs] == [2, 1]
     assert answers == [o for r in server.runs for o in r.outputs] and answers[0] == answers[2]
+
+
+def test_a_layer_with_a_state(arguments: dict[str, Any], tmp_path: Any) -> None:
+    """vLLM gives such a layer blocks of its own, which the program does not count. So they must not be able to run out."""
+    JambaForCausalLM(
+        JambaConfig(hidden_size=16, intermediate_size=16, num_hidden_layers=2, num_attention_heads=2, num_key_value_heads=1, attn_layer_period=2,
+                    attn_layer_offset=1, num_experts=1, num_experts_per_tok=1, mamba_d_state=4, mamba_dt_rank=4, vocab_size=64)
+    ).save_pretrained(tmp_path)
+    jamba = {**arguments, "model": str(tmp_path)}
+    run = VerityVLLM(jamba, Room(requests=2)).serve([ask(), ask(max_tokens=5)])
+    assert run.outputs[0] == run.outputs[1][:3]
+    for changes in ({"num_gpu_blocks_override": 4}, {"enable_prefix_caching": True}):
+        with pytest.raises(Refused):
+            VerityVLLM({**jamba, **changes}, Room(requests=2))

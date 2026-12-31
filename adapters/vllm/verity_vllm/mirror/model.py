@@ -2,21 +2,32 @@
 
 `export` asks nothing of the model but what vLLM asks: `forward` on token numbers and positions, and `compute_logits`.
 Every attention layer reads its cache from an input, newest entry first, and hands back the cache with this token's entry
-in front. Weights, tables and other buffers become inputs of the graphs.
+in front. A layer that keeps a state of one size reads and hands back that. Weights, tables and other buffers become inputs of the graphs.
 """
 import contextlib, inspect, types
 import torch
-from . import fixed_order, sparse
+from . import fixed_order, recurrent, sparse
 
 
 def attentions(model):
     from vllm.model_executor.layers.attention import Attention, MLAAttention
+    """The layers that keep a cache. A layer that reads another's keeps none."""
     found = {}
     for m in model.modules():
-        if isinstance(m, (Attention, MLAAttention)) or sparse.is_indexer(m):
+        if (isinstance(m, (Attention, MLAAttention)) or place(m) == "read") and not shares(m) or sparse.is_indexer(m) or recurrent.is_state(m):
             # The exporter hands out a new stand-in each time a shared module is reached. They share its attributes.
             found.setdefault(id(vars(m)), m)
     return list(found.values())
+
+
+def place(m):
+    """The method in which an attention layer reads its cache. One that also makes its queries has it apart."""
+    return "read" if hasattr(type(m), "read") else "forward"
+
+
+def shares(m):
+    """The name of the layer whose cache this one reads."""
+    return getattr(m, "kv_sharing_target_layer_name", None)
 
 
 def kind(model):
@@ -25,15 +36,17 @@ def kind(model):
 
 
 def entry(m):
-    """The shapes of what a layer caches for a token: two things, or an indexer's one."""
+    """The shapes of what a layer caches for a token: two things, or an indexer's one. Or those of its state."""
+    if recurrent.is_state(m):
+        return tuple(map(tuple, m.get_state_shape()))
     if sparse.is_indexer(m):
         return (1, m.width),
     if hasattr(m, "kv_lora_rank"):
         return (1, m.kv_lora_rank), (1, m.qk_rope_head_dim)
-    return ((m.num_kv_heads, m.head_size),) * 2
+    return (m.num_kv_heads, m.head_size), (m.num_kv_heads, m.head_size_v)
 
 
-def attention(m, cache, keep, prompt=False):
+def attention(m, cache, keep, position, prompt=False):
     """What an attention layer does for one token, given the older entries. A layer with compressed entries has two
     routes in vLLM: one for rows of several tokens, which `prompt` takes, and one for rows of one."""
     def with_old(*new):
@@ -41,9 +54,16 @@ def attention(m, cache, keep, prompt=False):
         keep(joined)
         return joined
 
+    held = []
+
     def usual(q, key, value, *_, **__):
-        return fixed_order.attend(q.view(m.num_heads, m.head_size), *with_old(key, value), m.impl.scale,
-                                  m.impl.logits_soft_cap, m.impl.alibi_slopes).view(1, -1)
+        if shares(m):
+            held[:] = cache()
+        elif key is not None:  # without one, the layer reads what it wrote for this token before
+            held[:] = with_old(key, value)
+        mask = fixed_order.chunked(position, held[0].shape[1], *m.impl.chunks) if m.impl.chunks else None
+        return fixed_order.attend(q.view(m.num_heads, m.head_size), *held, m.impl.scale,
+                                  m.impl.logits_soft_cap, m.impl.alibi_slopes, mask, m.impl.root, m.impl.sinks).view(1, -1)
 
     def compressed(q, latent, turned, output_shape=None, **__):
         latents, turns = with_old(latent, turned)
@@ -77,6 +97,19 @@ def attention(m, cache, keep, prompt=False):
     return compressed if hasattr(m, "kv_lora_rank") else usual
 
 
+def stateful(m, cache, keep, context):
+    """A layer with a state, run as it is on that state."""
+    forward = type(m).forward
+
+    def run(*args, **kwargs):
+        with recurrent.token(m, cache) as (meta, after):
+            context.no_compile_layers[m.prefix], context.attn_metadata[m.prefix] = m, meta
+            out = forward(m, *args, **kwargs)
+        keep(after)
+        return out
+    return run
+
+
 class OneToken(torch.nn.Module):
     """(token, position, each layer's caches) to (hidden state, each layer's caches afterwards, what accounting
     kernels answered)."""
@@ -95,9 +128,16 @@ class OneToken(torch.nn.Module):
                 new[k] = made
             return once
         named = {m.layer_name: m for m in self.model.modules() if isinstance(m, MoERunnerInterface)}
-        context = types.SimpleNamespace(no_compile_layers=named, all_moe_layers=list(named), moe_layer_index=0, dp_metadata=None)
+        context = types.SimpleNamespace(no_compile_layers=named, all_moe_layers=list(named), moe_layer_index=0, dp_metadata=None, attn_metadata={})
         for k, m in enumerate(layers):
-            m.forward = attention(m, caches[k], keep(k), self.prompt)
+            if recurrent.is_state(m):  # a request's first token finds none
+                m.forward = stateful(m, [torch.where(position == 0, torch.zeros_like(c), c) for c in caches[k]], keep(k), context)
+            else:
+                setattr(m, place(m), attention(m, caches[k], keep(k), position, self.prompt))
+        readers = [m for m in self.model.modules() if shares(m)]
+        at = {m.layer_name: k for k, m in enumerate(layers) if hasattr(m, "layer_name")}
+        for m in readers:
+            m.forward = attention(m, lambda k=at[shares(m)]: new[k], None, position)
         fixed_order.ANSWERS.clear()
         try:
             with override_forward_context(context):
@@ -105,8 +145,8 @@ class OneToken(torch.nn.Module):
                 more = {k: None for k in ("intermediate_tensors",) if k in inspect.signature(self.model.forward).parameters}
                 hidden = self.model.forward(input_ids=token, positions=position, **more)
         finally:
-            for m in layers:
-                del m.forward
+            for m in layers + readers:
+                vars(m).pop(place(m), None)
         assert len(new) == len(layers), "a layer not used"
         assert isinstance(hidden, torch.Tensor), "more than one hidden state"
         return hidden, [new[k] for k in range(len(layers))], list(fixed_order.ANSWERS)
@@ -132,11 +172,26 @@ def plain(model):
                     if p is not None and id(p) not in made:
                         made[id(p)] = p, torch.nn.Parameter(p.data.clone(), requires_grad=False) if held is m._parameters else p.clone()
                     held[k] = None if p is None else made[id(p)][1]
+        for m in model.modules():  # an attention layer's own copy of a parameter
+            if (sinks := getattr(getattr(m, "impl", None), "sinks", None)) is not None and id(sinks) in made:
+                m.impl.sinks = made[id(sinks)][1]
         yield
 
 
+@contextlib.contextmanager
+def whole():
+    """While exporting, a parameter's `data` is the parameter: the exporter does not follow a tensor taken out of one."""
+    from torch._subclasses.fake_tensor import FakeTensor
+    FakeTensor.data = property(lambda t: t, lambda t, new: torch.Tensor.data.__set__(t, new))
+    try:
+        yield
+    finally:
+        del FakeTensor.data
+
+
 def empty(model):
-    return [[torch.zeros(heads, 0, width, dtype=kind(model)) for heads, width in entry(m)] for m in attentions(model)]
+    return [[torch.zeros(s, dtype=d) for s, d in zip(entry(m), m.get_state_dtype())] if recurrent.is_state(m) else
+            [torch.zeros(heads, 0, width, dtype=kind(model)) for heads, width in entry(m)] for m in attentions(model)]
 
 
 def window(m, capacity):
@@ -155,13 +210,14 @@ def replay(model, traces, tokens, capacity, prompt=0):
     tokens are one row of several, which takes vLLM's other route where there is one."""
     forward, scores, *wide = (t.module() for t in traces)
     caches, out = empty(model), []
-    rooms = [window(m, capacity) for m in attentions(model)]
+    layers = attentions(model)
+    rooms = [window(m, capacity) for m in layers]
     with torch.no_grad():
         for n, token in enumerate(tokens):
             several = wide and prompt > 1 and n < prompt
             f = OneToken(model, several) if n < 2 else wide[0] if several else forward
             hidden, caches, _ = f(torch.tensor([token]), torch.tensor([n]), caches)
-            caches = [[t[:, :room - 1] for t in pair] for pair, room in zip(caches, rooms)]
+            caches = [pair if recurrent.is_state(m) else [t[:, :room - 1] for t in pair] for m, pair, room in zip(layers, caches, rooms)]
             out.append((hidden[0], scores(hidden)[0]))
     return out
 
@@ -172,11 +228,11 @@ def export(model, capacity):
     rooms = [window(m, capacity) for m in layers]
     assert min(rooms) >= 4, "a sliding window of less than four"
     dims = {room: torch.export.Dim(f"n{room}", min=2, max=room - 1) for room in rooms}
-    given = torch.tensor([5]), torch.tensor([7]), [[torch.randn(heads, min(7, room - 1), width, dtype=kind(model)) for heads, width in entry(m)]
-                                                       for m, room in zip(layers, rooms)]
-    with plain(model):
+    given = torch.tensor([5]), torch.tensor([7]), [pair if recurrent.is_state(m) else [
+        torch.randn(heads, min(7, room - 1), width, dtype=kind(model)) for heads, width in entry(m)] for m, room, pair in zip(layers, rooms, empty(model))]
+    with plain(model), whole():
         hidden, *_ = OneToken(model)(*given)
         trace = lambda prompt: torch.export.export(OneToken(model, prompt), given, strict=False, dynamic_shapes=(
-            None, None, [[{1: dims[room]}] * len(entry(m)) for m, room in zip(layers, rooms)])).run_decompositions()
+            None, None, [[{} if recurrent.is_state(m) else {1: dims[room]}] * len(entry(m)) for m, room in zip(layers, rooms)])).run_decompositions()
         scores = torch.export.export(Scores(model), (hidden,), strict=False).run_decompositions()
         return (trace(False), scores, *([trace(True)] if two_routes(model) else []))

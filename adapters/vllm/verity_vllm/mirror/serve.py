@@ -58,14 +58,35 @@ def settings(llm, layers, room):
                      (c.model_config.runner_type == "generate", f"the runner {c.model_config.runner_type}")):
         if not ok:
             raise Refused("setting-mismatch", f"{what} is not expressed")
+    check_caches(llm.engine_core.engine_core.scheduler.kv_cache_config, s.max_num_seqs, c.model_config.max_model_len, cache, spec)
+    runner = llm.engine_core.engine_core.model_executor.driver_worker.worker.model_runner
     vocab = c.model_config.get_vocab_size()
     out = {"requests": room.requests, "positions": c.model_config.max_model_len, "layers": layers, "vocab": vocab, "budget": s.max_num_batched_tokens,
            "max_running": s.max_num_seqs, "blocks": cache.num_gpu_blocks - 1,  # vLLM keeps one block back as the null block
            "block_size": cache.block_size, "threshold": s.long_prefill_token_threshold, "steps": room.steps}
     asks = {"random": room.random, "prefix": cache.enable_prefix_caching, "cut": room.cut, "min_p": room.min_p, "penalties": room.penalties,
             "processors": room.processors, "top": room.logprobs, "ends": room.stops, "leave": room.leave,
+            "split": runner.reorder_batch_threshold,
             "spec": spec and (spec.num_speculative_tokens, spec.prompt_lookup_min, spec.prompt_lookup_max)}
     return out | {k: v for k, v in asks.items() if v}
+
+
+def check_caches(config, running, positions, cache, spec):
+    """The program counts the blocks of one cache, which holds every token of a request. vLLM counts others for a layer with
+    a window or a state. That changes nothing as long as they cannot run out."""
+    from vllm.v1.kv_cache_interface import FullAttentionSpec, MambaSpec
+    specs = [g.kv_cache_spec for g in config.kv_cache_groups]
+    if len(specs) == 1 and isinstance(specs[0], FullAttentionSpec):
+        return
+    state = any(isinstance(s, MambaSpec) for s in specs)
+    if cache.enable_prefix_caching:
+        raise Refused("setting-mismatch", "prefix caching with windows or states is not expressed")
+    if state and spec:
+        raise Refused("setting-mismatch", "drafts with states are not expressed")
+    most = running * len(specs) * -(-positions // cache.block_size)
+    if config.num_blocks - 1 < most:
+        raise Refused("setting-mismatch", f"a cache of {config.num_blocks - 1} blocks, which {running} requests could fill: with windows or "
+                                          f"states, the program needs {most}")
 
 
 def check(p, room):

@@ -23,7 +23,7 @@ def room(run):
 
 def config(run):
     return scheduler.Config(steps=room(run), noise=run["vocab"] if run.get("random") else 0, prefix=run.get("prefix", False), cut="cut" in run, min_p="min_p" in run, penalties="penalties" in run, spec=tuple(run.get("spec", ())), processors=run["vocab"] if "processors" in run else 0,
-                            logprobs=run.get("top", 0), stops=run.get("ends", 1), leave=run.get("leave", False), **{k: run[k] for k in (
+                            logprobs=run.get("top", 0), stops=run.get("ends", 1), leave=run.get("leave", False), split=run.get("split", 0), **{k: run[k] for k in (
         "requests", "positions", "layers", "budget", "max_running", "blocks", "block_size", "threshold")})
 
 

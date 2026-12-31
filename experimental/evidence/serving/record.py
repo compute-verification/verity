@@ -73,6 +73,10 @@ SCENARIOS = {
     "parallel": dict(reqs=[(5, 4, 0), (4, 4, 1), (4, 4, 1), (4, 4, 1), (3, 3, 2)], budget=8, seqs=4, blocks=8, threshold=0,
                      hidden=16, heads=2, positions=16, layers=3, fixed=True, shared={2: (1, 4), 3: (1, 4)}, parallel={1: 3},
                      sampling=[(0.0, None), (1.3, None), (1.3, None), (1.3, None), (0.0, None)]),
+    # A tiny Jamba instead: a Mamba layer that keeps a state of one size, then one that attends. vLLM puts its rows
+    # of generated tokens before those of prompts. Prompts are cut into long pieces and short ones, and later requests take the
+    # places of finished ones, so their states must start from zero again.
+    "state": dict(reqs=[(6, 3, 0), (3, 5, 1), (4, 3, 2), (9, 3, 2), (8, 4, 3), (5, 3, 4)], budget=7, seqs=4, blocks=8, threshold=0, positions=16, fixed=True, jamba=True),
     # As tiny, with prefix caching and room for two blocks of 32. The second request shares the first's first block
     # while the first runs. The third shares it after both have finished, when no running request holds it.
     # `shared` gives, for a request, whose prompt it starts with and for how many tokens.
@@ -83,8 +87,15 @@ SCENARIOS = {
 POSITIONS, BLOCK = 64, 32
 
 
-def model(hidden=64, heads=2, positions=POSITIONS, layers=LAYERS, **_):
+def model(hidden=64, heads=2, positions=POSITIONS, layers=LAYERS, jamba=False, **_):
     torch.manual_seed(0)
+    if jamba:
+        from transformers import JambaConfig, JambaForCausalLM
+        return JambaForCausalLM(JambaConfig(
+            vocab_size=VOCAB, hidden_size=16, intermediate_size=16, num_hidden_layers=2, num_attention_heads=2, num_key_value_heads=1,
+            attn_layer_period=2, attn_layer_offset=1, num_experts=1, num_experts_per_tok=1, mamba_d_state=4, mamba_dt_rank=4,
+            use_mamba_kernels=False, max_position_embeddings=positions, bos_token_id=1, eos_token_id=EOS, pad_token_id=0,
+            tie_word_embeddings=False, initializer_range=0.5)).to(torch.float32)
     cfg = LlamaConfig(vocab_size=VOCAB, hidden_size=hidden, intermediate_size=hidden, num_hidden_layers=layers,
                       num_attention_heads=heads, num_key_value_heads=1, max_position_embeddings=positions,
                       bos_token_id=1, eos_token_id=EOS, pad_token_id=0, tie_word_embeddings=False, initializer_range=0.5)
