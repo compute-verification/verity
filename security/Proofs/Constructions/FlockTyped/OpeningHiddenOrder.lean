@@ -1,6 +1,7 @@
 module
 
 public import Mathlib.Logic.Function.Basic
+public import Proofs.Constructions.FlockTyped.OpeningHiddenStep
 public import Proofs.Constructions.FlockTyped.MaskedStrategy
 
 /-! What is fixed before each sample of the masked first level. -/
@@ -113,5 +114,49 @@ theorem hidden_sample_answers {X F Digest : Type} [Zero F] (coin : Codec F) (bit
   exact ⟨Function.extend z (fun x => value x 0) (fun _ => 0),
     fun p r q => Function.extend prev (fun x => value x 1) (fun _ => 0) (p, r, q),
     fun x => ⟨(first.extend_apply (fun _ => 0) x).symm, (second.extend_apply (fun _ => 0) x).symm⟩⟩
+
+/-- Freeze the transcript through the blinding pair. The verifier's
+next claim uses a single pair of answer functions across all later
+challenges. The cap and the padding also agree across those runs. -/
+theorem hidden_level_order {X F Digest : Type} [Field F] [CharP F 2] [Extension F] (ref : X)
+    (ω : ℕ → F) (pack : Word → F) (low : F → ℕ) (padding : F) (rep : ℕ)
+    (lv : Level) (o : X → Queried Digest) (coin : Codec F) (bits : ℕ)
+    (digest : Codec Digest) (width m n : ℕ) (dim : n = (levelAt m 1).cols + 4)
+    (a : X → HiddenCoins F) (u : X → HiddenResponse Digest F F)
+    (c : X → FoldCoins F) (f : X → Fold Digest F)
+    (z w : X → Fin n → F) (β γ : X → F)
+    (cu : ∀ x, (u x).folds.head? = some (f x)) (ca : ∀ x, (a x).opening.folds.head? = some (c x))
+    (two : ∀ x, (f x).samples.length = 2)
+    (drawn : ∀ x, (c x).samples = [(List.ofFn (z x), β x), (List.ofFn (w x), γ x)])
+    (point : ∀ x y, (a x).opening.point = (a y).opening.point)
+    (batch : ∀ x y, (a x).opening.batch = (a y).opening.batch)
+    (lanes : ∀ x y, (c x).rounds = (c y).rounds) (pair : ∀ x y, (a x).pair = (a y).pair)
+    (order : ∀ x y, (hiddenOpeningPhase coin bits digest width m).Follows (a x) (a y) (u x) (u y)) :
+    ∃ (Y₀ : (Fin n → F) → F) (Y₁ : (Fin n → F) → F → (Fin n → F) → F), ∀ x,
+      let q := (c x).query
+      let pos := positions low lv q.queries
+      let blind := fun y => blindSum ω pack padding lv rep (a y).pair (u y).handOver.padding pos q.alpha (o x).rows
+      let start : Carried F F := ⟨((u x).handOver.blinded + blind x * q.batch, (u x).after), [],
+        [⟨(a x).opening.point, (a x).opening.batch, none⟩], []⟩
+      let rows := (o x).rows.map (·.take (2 ^ lv.lanes))
+      (f x).cap = (f ref).cap ∧
+        (level pack low 0 lv { f x with rounds := [] } (c x) { o x with rows := rows } start).1.claim.1 =
+          sampledClaim (u ref).handOver.blinded Y₀ Y₁ (c x).samples + blind ref * q.batch +
+            Wide.lift (A := F) (enforced pack (c ref).rounds q.alpha rows) * q.batch := by
+  obtain ⟨Y₀, Y₁, values⟩ := hidden_sample_answers coin bits digest width m n dim
+    a u c f z w β γ cu ca drawn point batch lanes pair order
+  refine ⟨Y₀, Y₁, ?_⟩
+  intro x q pos blind start rows
+  obtain ⟨same, pad, cap, _⟩ := hidden_close_order coin bits digest width m
+    (a x) (a ref) (u x) (u ref) (f x) (f ref) (c x) (c ref) (cu x) (cu ref)
+    (ca x) (ca ref) (point x ref) (batch x ref) (lanes x ref) (pair x ref) (order x ref)
+  let base : Carried F F := { start with claim := ((u x).handOver.blinded, (u x).after) }
+  have eq := sampledClaim_level pack low lv (f x) (c x) (o x) base (blind x) ((u x).value, (u x).first)
+    Y₀ Y₁ (z x) (β x) (w x) (γ x) (two x) (drawn x) (values x).1 (values x).2
+  have beq : blind x = blind ref := by simp only [blind, pair x ref, pad]
+  refine ⟨cap, eq.trans ?_⟩
+  change sampledClaim (u x).handOver.blinded Y₀ Y₁ (c x).samples + blind x * q.batch +
+    Wide.lift (A := F) (enforced pack (c x).rounds q.alpha rows) * q.batch = _
+  rw [same, beq, lanes x ref]
 
 end Constructions.FlockTyped

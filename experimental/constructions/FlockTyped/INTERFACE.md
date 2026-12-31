@@ -377,7 +377,9 @@ repetition's challenges fixed. In either case, hold the earlier draws
 through the blinding pair fixed. The next cap, blinded claim and padding
 are fixed before both samples. At points z₀ and z₁, the values have
 the form Y₀(z₀) and Y₁(z₀, β₀, z₁), where β₀ is the first batch.
-This uses the prescribed point length, since a missing coordinate would
+`hidden_level_order` uses these same functions for the claim actually
+computed by the verifier across all continuations. This uses the
+prescribed point length, since a missing coordinate would
 read the fallback batch. Relating the fixed rows to authenticated
 openings and counting over complete sessions remain necessary.
 
