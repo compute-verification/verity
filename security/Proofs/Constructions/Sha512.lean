@@ -347,16 +347,17 @@ theorem padded_word {n : Nat} (d : ByteArray) (len : d.size = 8*n) (j : Nat)
 def wordsAt (data : ByteArray) (off : Nat) (i : Fin 16) :=
   Flock.Sha512.word data (off + 8 * i.val)
 
+theorem array_words (s : Fin 8 → UInt64) : (fun i : Fin 8 => (array s)[i.val]!) = s := by
+  funext i
+  match i with
+  | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ | ⟨3,_⟩ | ⟨4,_⟩ | ⟨5,_⟩ | ⟨6,_⟩ | ⟨7,_⟩ => rfl
+
 theorem compress_state (s : Fin 8 → UInt64) (data : ByteArray) (off : Nat) :
     array (run (compress keys) (Sum.elim s (wordsAt data off))) =
       Flock.Sha512.compress (array s) data off := by
-  have e : (fun i : Fin 8 => (array s)[i.val]!) = s := by
-    funext i
-    match i with
-    | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ | ⟨3,_⟩ | ⟨4,_⟩ | ⟨5,_⟩ | ⟨6,_⟩ | ⟨7,_⟩ => rfl
   have h := compress_eq (array s) data off
   dsimp only at h
-  rw [e] at h
+  rw [array_words] at h
   exact h
 
 def stream (data : ByteArray) (n : Nat) (p : Fin n × Fin 16) :=
@@ -410,5 +411,110 @@ theorem hash_eq {n : Nat} (d : ByteArray) (len : d.size = 8*n) :
   simp only [← run.eq_def, constants_eq,pad_eq d len]
   have e := blocks_eq (padOnto d d.size) (blocks n) initial
   exact congrArg Flock.Sha512.digestOf e
+
+theorem pairWords (x y : ByteArray) (hx : x.size = 64) :
+    Program.feed (Wiring.reshape (Digest.sum Digest) Block (by decide))
+      (Sum.elim (fun i : Fin 8 => word x (8*i.val)) (fun i : Fin 8 => word y (8*i.val))) =
+        fun i : Fin 16 => word (x ++ y) (8*i.val) := by
+  let I := Digest.sum Digest
+  let w := Wiring.reshape I Block (by decide)
+  have atIndex (j : Fin 16) (u : I.Pos) (h : j.val = (I.order.index u).val) : w.get j = u := by
+    have e := congrArg I.order.name (Fin.ext ((Wiring.index_reshape I Block (by decide) j).trans h))
+    simpa only [I.order.name_index] using e
+  funext i
+  unfold Program.feed Function.comp
+  by_cases h : i.val < 8
+  · rw [atIndex i (.inl ⟨i.val,h⟩) rfl,Sum.elim_inl]
+    have get (b : Nat) (hb : b < 8) : (x ++ y).get! (8*i.val+b) = x.get! (8*i.val+b) :=
+      Flock.Sha512.get!_append_left _ _ _ (by omega)
+    unfold word
+    rw [get 0 (by decide),get 1 (by decide),get 2 (by decide),get 3 (by decide),
+      get 4 (by decide),get 5 (by decide),get 6 (by decide),get 7 (by decide)]
+  · let j : Fin 8 := ⟨i.val - 8,by omega⟩
+    have hi : i.val = 8+j.val := by dsimp [j]; omega
+    rw [atIndex i (.inr j) hi,Sum.elim_inr]
+    have get (b : Nat) : (x ++ y).get! (8*i.val+b) = y.get! (8*j.val+b) := by
+      rw [show 8*i.val+b = x.size + (8*j.val+b) by omega,Flock.Sha512.get!_append_right]
+    simp only [word,get]
+
+/-- Concatenating two digests is just wiring. No serialization of the
+intermediate digest bytes is needed between tree levels. -/
+theorem node_eq (x y : ByteArray) (hx : x.size = 64) (hy : y.size = 64) :
+    Flock.Sha512.digestOf (array (run (node keys initial)
+      (Sum.elim (fun i : Fin 8 => word x (8*i.val)) (fun i : Fin 8 => word y (8*i.val))))) =
+      Flock.Sha512.hash (x ++ y) := by
+  simp only [node, run, Program.run_seq, Program.run_ret, pairWords x y hx]
+  exact hash_eq (n := 16) (x ++ y) (by simp [hx,hy])
+
+theorem digest_word (s : Fin 8 → UInt64) (j : Fin 8) :
+    word (Flock.Sha512.digestOf (array s)) (8*j.val) = s j := by
+  have step : word (Flock.Sha512.digestOf (array s)) (8*j.val) = (s j).toNat.toUInt64 := by
+    apply word_of_length
+    intro i hi
+    have h : 8*j.val+i < 64 := by omega
+    have a : (array s)[j.val]! = s j := congrFun (array_words s) j
+    rw [Flock.Sha512.get!_eq,Flock.Sha512.digestOf]
+    rw [getElem!_pos _ (8*j.val+i) (by simpa using h), Array.getElem_ofFn]
+    simp only [show (8*j.val+i)/8=j.val by omega,show (8*j.val+i)%8=i by omega,a]
+    apply UInt8.toNat_inj.mp
+    simp [UInt64.toNat_shiftRight]
+    rw [Nat.mod_eq_of_lt (show 8*(7-i)<64 by omega)]
+  simpa using step
+
+/-- The output words can be fed directly to the next node. -/
+theorem node_words (x y : ByteArray) (hx : x.size = 64) (hy : y.size = 64) :
+    run (node keys initial) (Sum.elim (fun i : Fin 8 => word x (8*i.val))
+      (fun i : Fin 8 => word y (8*i.val))) =
+    fun i : Fin 8 => word (Flock.Sha512.hash (x ++ y)) (8*i.val) := by
+  funext i
+  rw [← node_eq x y hx hy,digest_word]
+
+def byteAt (x : UInt64) (k : Nat) := (x >>> (8*k).toUInt64).toUInt8
+
+theorem byteAt_push (x : UInt64) (b : UInt8) (k : Nat) (hk : k < 8) :
+    byteAt (x <<< 8 ||| b.toUInt64) k = if k = 0 then b else byteAt x (k-1) := by
+  apply UInt8.toNat_inj.mp
+  apply Nat.eq_of_testBit_eq
+  intro i
+  by_cases hi : i < 8
+  · have h : 8*k+i < 64 := by omega
+    have small : 8*(k-1) < 64 := by omega
+    split <;> simp [byteAt,UInt64.toNat_shiftRight,UInt64.toNat_shiftLeft]
+    all_goals
+      simp only [show 256 = 2^8 by decide, show 18446744073709551616 = 2^64 by decide,
+        Nat.testBit_mod_two_pow,Nat.testBit_shiftRight,Nat.testBit_shiftLeft,Nat.testBit_or,
+        Nat.mod_eq_of_lt (show 8*k < 64 by omega),Nat.mod_eq_of_lt small,h,hi,decide_true,Bool.true_and]
+    · subst k
+      simp [Nat.not_le.mpr hi]
+    · have high : b.toNat.testBit (8*k+i) = false :=
+        Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le b.toNat_lt (Nat.pow_le_pow_right (by decide) (show 8 ≤ 8*k+i by omega)))
+      simp [high,show 8 ≤ 8*k+i by omega,show 8*k+i-8 = 8*(k-1)+i by omega]
+  · have zero (v : UInt8) : v.toNat.testBit i = false :=
+      Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le v.toNat_lt (Nat.pow_le_pow_right (by decide) (show 8 ≤ i by omega)))
+    rw [zero,zero]
+
+theorem word_byte (d : ByteArray) (off : Nat) (j : Fin 8) :
+    byteAt (word d off) (7-j.val) = d.get! (off+j.val) := by
+  have low (b : UInt8) : byteAt b.toUInt64 0 = b := by simp [byteAt]
+  unfold word
+  match j with
+  | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ | ⟨3,_⟩ | ⟨4,_⟩ | ⟨5,_⟩ | ⟨6,_⟩ | ⟨7,_⟩ =>
+    simp (disch := decide) [byteAt_push,low]
+
+/-- The circuit representation distinguishes all fixed-width byte strings. -/
+theorem words_injective {n : Nat} (x y : ByteArray) (hx : x.size = 8*n) (hy : y.size = 8*n)
+    (e : (fun i : Fin n => word x (8*i.val)) = (fun i => word y (8*i.val))) : x = y := by
+  have eq : x.data = y.data := by
+    apply Array.ext (by simp [hx,hy])
+    intro i hi hj
+    have hi' : i < 8*n := by simpa [hx] using hi
+    let j : Fin n := ⟨i/8,by omega⟩
+    let k : Fin 8 := ⟨i%8,by omega⟩
+    have a : word x (8*j.val) = word y (8*j.val) := congrFun e j
+    have h := congrArg (fun t => byteAt t (7-k.val)) a
+    rw [word_byte,word_byte,show 8*j.val+k.val=i by exact Nat.div_add_mod i 8,
+      Flock.Sha512.get!_eq,Flock.Sha512.get!_eq,getElem!_pos x.data i hi,getElem!_pos y.data i hj] at h
+    exact h
+  cases x; cases y; cases eq; rfl
 
 end Constructions.Common.Sha512
