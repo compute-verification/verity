@@ -663,6 +663,14 @@ to return a valid circuit opening, at least one of six things happened.
 | Front | A candidate survives the batch and front checks despite a false product, pin or link claim. |
 | Link | A candidate passes the link checks despite a wrong public region. |
 
+[The decoding radius](../../../security/Proofs/Constructions/FlockTyped/MaskedRadius.lean)
+at level zero is the smaller of the ordinary radius and the integer
+radius allowed by the padded code. Every candidate in this smaller
+ball is in the ordinary ball, so the same list size bound applies.
+The fold bound holds for any radius within the ordinary limit.
+Later levels keep their ordinary radii. These claims use the typed
+masked schedule for $25 \le m \le 35$.
+
 The [front bound](../../../security/Proofs/Constructions/FlockTyped/MaskedFrontCount.lean)
 charges the ordinary front bound once per candidate. Removing fixed pads
 preserves message order. The [link bound](../../../security/Proofs/Constructions/FlockTyped/MaskedLinkCount.lean)

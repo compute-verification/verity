@@ -309,6 +309,7 @@ public import Proofs.Constructions.FlockTyped.MaskedTable
 public import Proofs.Constructions.FlockTyped.MaskedRecovery
 public import Proofs.Constructions.FlockTyped.MaskedExtract
 public import Proofs.Constructions.FlockTyped.MaskedRecorded
+public import Proofs.Constructions.FlockTyped.MaskedRadius
 public import Proofs.Constructions.FlockTyped.MaskedTerminalTrials
 public import Proofs.Constructions.FlockTyped.OpeningHiddenDecode
 public import Proofs.Constructions.FlockTyped.OpeningHiddenMisses
@@ -530,7 +531,7 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `OpeningSuffixPrefix` fixes all earlier replies and the state for equal earlier rows (`hidden_prefix_fixed`).
 * `OpeningSuffixRows` recovers that equality and the current word from the pools (`hidden_pool_fixed`).
 * `OpeningSuffixPool` counts intermediate failures for authenticated continuations (`hidden_suffix_pool`).
-* `OpeningMaskedLanes` derives the lane order and message count at every later level (`hidden_lane_order`, `hidden_lane_length`).
+* `OpeningMaskedLanes` derives the lane order and message count at every later level (`hidden_suffix_lane_order`, `hidden_lane_length`).
 * `OpeningLanePool` counts lane errors before the next cap exists (`hidden_lane_pool`).
 * `MaskedSuffixLaw` locates a lost invariant in either passing repetition (`maskedFlock_suffix`).
 * `MaskedTerminalLaw` derives a nearby table from the verifier outside those errors (`maskedFlock_terminal`).
@@ -545,6 +546,7 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `OpeningHandoverBound` counts transitions from an unexplained blinded claim to an explained claim (`handover_bound`).
 * `MaskedHandover` applies the count to the parsed session (`masked_handover_bound`).
 * `MaskedSuffixCount` counts from the blinded claim through the final query across both repetitions and root reruns (`masked_handover_trials`).
+* `MaskedRadius` specializes the ordinary list and fold bounds to the padded first level (`masked_lists`, `masked_folds`).
 * `MaskedStartLaw` recovers the front checks and the same blinded fold for every solution of the pad equations (`maskedFlock_start`).
 * `MaskedStartDraws` groups the batch, first lanes and blinding pair in the actual draw list (`masked_start_blocks`).
 * `MaskedStartBound` applies the padded list argument to the same causal family (`start_bound`).

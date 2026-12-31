@@ -31,13 +31,15 @@ noncomputable def lanesBound (S : Constraints) (l : Nat) : Nat :=
   (2 ^ (levelOf S.m l).lanes - 1) * ⌊(modelLevel (levelOf S.m l)).mcaA⌋₊ *
     (2 ^ 128 * 2 ^ 128) ^ ((levelOf S.m l).lanes - 1)
 
-/-- The lane coins fold at the deployed draws and radius. -/
-theorem lanesFold_deployed (S : Constraints) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35) :
-    LanesFold packing omega S (radAt S) (fun l => seqs (FlockTyped.wides coinList) (levelOf S.m l).lanes)
+/-- The same fold bound holds for every radius up to the deployed one. -/
+theorem lanesFold_deployed (S : Constraints) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35)
+    (radius : ℕ → ℕ) (within : ∀ j, radius j ≤ radAt S j) :
+    LanesFold packing omega S radius (fun l => seqs (FlockTyped.wides coinList) (levelOf S.m l).lanes)
       (lanesBound S) := by
   have good := levels_good S.m h1 h2
-  have := lanesFold S (radAt S) (FlockTyped.wides coinList) (nodup_wides _ coinList_nodup)
-    (fun l hl => (good l hl).1) (fun l hl => (good l hl).2) (within_radAt S h1 h2)
+  have := lanesFold S radius (FlockTyped.wides coinList) (nodup_wides _ coinList_nodup)
+    (fun l hl => (good l hl).1) (fun l hl => (good l hl).2) fun l hl =>
+      (Nat.cast_le.mpr (within l)).trans (within_radAt S h1 h2 l hl)
   rwa [length_wides, coinList_length] at this
 
 variable {D : CircuitDescription RowOp} {blindBits width : ℕ} {commit : Commitment (Bits blindBits) width}
@@ -72,7 +74,7 @@ theorem opening_sound_deployed (σ : Strategy) (s : DecidedStatement D commit) (
   obtain ⟨h1, h2⟩ := m_range C s least large small narrow
   have := opening_sound_run coin numberBits digest digestBits D commit (circuitOf C · least) s σ lagrange skip pinned
     packing omega node leaf saltBits low _ _ _ coinList coinList_nodup h1 h2 (fun l => coinList_uniformAt _ l h2)
-    packing_facts (listSize _ h1 h2) (lanesFold_deployed _ h1 h2)
+    packing_facts (listSize _ h1 h2) (lanesFold_deployed _ h1 h2 _ (fun _ => le_rfl))
   rwa [coinList_length] at this
 
 /-- **The deployed errors** at S: the link's, the front's and the opening's counts at the deployed draws. The front's
@@ -103,7 +105,7 @@ theorem conversation_sound_exhaustive_deployed (s : DecidedStatement D commit) (
   exact conversation_sound_exhaustive_run coin numberBits digest digestBits D RowOp.eval commit (circuitOf C · least)
     (decode C · least) lagrange skip pinned packing omega node leaf saltBits low s _ _ _ coinList seeds _
     (decode_correct C least) h1 h2 fixed pinned_independent skipPoints skipW skipO skipV
-    skipPolynomials packing_facts (listSize _ h1 h2) (lanesFold_deployed _ h1 h2)
+    skipPolynomials packing_facts (listSize _ h1 h2) (lanesFold_deployed _ h1 h2 _ (fun _ => le_rfl))
     coinList_nodup (fun l => coinList_uniformAt _ l h2) (by simp [errors]) le_rfl
     (by rw [coinList_length]; exact le_rfl)
 

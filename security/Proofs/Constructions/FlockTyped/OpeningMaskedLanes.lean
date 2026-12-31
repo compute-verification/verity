@@ -13,7 +13,7 @@ variable {F Digest : Type} [Field F] [Extension F] {S : Constraints}
 
 omit [Extension F] in
 /-- A uniform statement for intermediate folds and the terminal word. -/
-theorem hidden_lane_order (coin : Codec F) (bits : ℕ) (digest : Codec Digest) (width : ℕ)
+theorem hidden_suffix_lane_order (coin : Codec F) (bits : ℕ) (digest : Codec Digest) (width : ℕ)
     (a b : HiddenCoins F) (u v : HiddenResponse Digest F F)
     (fa : a.opening.FitAt (hiddenSchedule S.m) S) (fb : b.opening.FitAt (hiddenSchedule S.m) S)
     (su : u.Shaped S.m) (sv : v.Shaped S.m)

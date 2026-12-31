@@ -70,7 +70,7 @@ theorem hidden_lane_pool {ι F Digest : Type} [Field F] [CharP F 2] [Extension F
     exact lost ⟨Classical.byContradiction fun nf => h (.inl nf), fun g near eq => h (.inr ⟨g, near, eq⟩)⟩
   · intro x y
     obtain ⟨point, batch, pair, prior⟩ := same x y
-    exact hidden_lane_order coin bits digest width _ _ _ _ (fit x) (fit y) (shape x) (shape y)
+    exact hidden_suffix_lane_order coin bits digest width _ _ _ _ (fit x) (fit y) (shape x) (shape y)
       point batch pair (order x y) l pos hl prior
 
 end Constructions.FlockTyped
