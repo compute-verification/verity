@@ -52,9 +52,11 @@ variable (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 �
   (S : Constraints) (z : ZerocheckResponse E S) (l : LincheckResponse E S)
   (cz : ZerocheckCoins E S) (cl : LincheckCoins E S) (fold : RowFold E S)
 
-/-- Tabulate challenge-only inputs once. No witness or prover table is needed. -/
-def inputs : (Input S).Pos → E :=
-  let coeff := fold cz.z cz.ρ cl.α cl.β cl.rounds
+/-- The only row the verifier needs from the statement. -/
+def coefficients : Vector E 64 := fold cz.z cz.ρ cl.α cl.β cl.rounds
+
+/-- Take the computed row as a value so that reading a wire cannot refold the circuit. -/
+def inputs (coeff : Vector E 64) : (Input S).Pos → E :=
   Sum.elim (Zerocheck.inputs skip pinned S z cz) (Sum.elim (pair z.a z.b)
     (linearInputs cl.α cl.β l.rounds cl.rounds l.row (coeff.toArray.getD · 0) (lagrange cl.last)))
 
@@ -94,7 +96,7 @@ theorem sumchecks_eq :
     let (ev,p) := checkZerocheck skip pinned S z cz
     let (ab,es) := checkLincheck lagrange S ev l cl fold
     ∃ lhs rhs, es = [(lhs,rhs)] ∧
-      run (sumchecks S) (inputs lagrange skip pinned S z l cz cl fold) =
+      run (sumchecks S) (inputs lagrange skip pinned S z l cz cl (coefficients S cz cl fold)) =
         Sum.elim (pair p.claim (p.a * p.b)) (Sum.elim (pair lhs rhs) (pair ab.value ev.c)) := by
   refine ⟨_,_,rfl,?_⟩
   unfold inputs

@@ -120,7 +120,7 @@ def checkVerifier : IO Unit := do
     let (ab,[(lhs,rhs)]) := checkLincheck lagrange S ev l cl fold
       | throw (.userError "wrong equation count")
     let want := Sum.elim (pair p.claim (p.a*p.b)) (Sum.elim (pair lhs rhs) (pair ab.value ev.c))
-    let x := Plain.inputs lagrange skip pinned S z l cz cl fold
+    let x := Plain.inputs lagrange skip pinned S z l cz cl (Plain.coefficients S cz cl fold)
     replay (Plain.sumchecks S) x want [] (fun _ => pure ())
     return (p.claim == p.a*p.b, lhs == rhs)
   unless (← test zero empty) == (true,true) do throw (.userError "zero equations failed")

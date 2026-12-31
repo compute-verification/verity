@@ -25,8 +25,9 @@ def check (S : Constraints) (program : Arithmetic.Circuit (Input S) Output)
     (cap : List Digest) (links : Fin (2 * S.regions.length) → Claim E E S)
     (m : RepetitionResponse Digest E E S) (c : RepetitionCoins E S) (o : Openings Digest)
     (sch : List Level := schedule S.m) : Bool :=
-  let x := inputs lagrange skip pinned S m.zerocheck m.lincheck c.zerocheck c.lincheck (foldedRow lagrange S)
-  let y := Arithmetic.run program x
+  let row := coefficients S c.zerocheck c.lincheck (foldedRow lagrange S)
+  let x := inputs lagrange skip pinned S m.zerocheck m.lincheck c.zerocheck c.lincheck row
+  let y := Circuit.Program.runGates (M := Id) Arithmetic.eval (fun _ => false) program x
   let (b,es,p) := resume lagrange pinned packing S links m.ringSwitch c (basisTable packing S) y
   let (opens,paths) := checkOpeningOn ω packing.pack low node leaf saltBits S cap b.total b.sums m.opening c.opening o sch
     (Lanes.move step) (Lanes.finish product)
@@ -42,7 +43,9 @@ theorem check_eq (S : Constraints) (cap : List Digest) (links : Fin (2 * S.regio
   have h := front_eq lagrange skip pinned packing S links m.zerocheck m.lincheck m.ringSwitch c
     (foldedRow lagrange S) (basisTable packing S)
   dsimp only at h
-  simp only [check,h,Lanes.move_eq,Lanes.finish_eq]
+  rw [Arithmetic.run, Circuit.Program.run_eq_evaluate] at h
+  simp only [check,Circuit.Program.evaluate] at *
+  simp only [h,Lanes.move_eq,Lanes.finish_eq]
   rfl
 
 /-- Serialize once per shape and reuse the decoded programs for both

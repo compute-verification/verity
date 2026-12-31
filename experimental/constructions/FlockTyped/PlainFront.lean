@@ -32,7 +32,8 @@ def resume (y : Output.Pos → E) : Batched E E S form.Basis × List (Equation E
 agree with the original verifier, for any folded row and basis implementation. -/
 theorem front_eq :
     let (b,es,p) := checkFront lagrange skip pinned packing S links z l r c fold form
-    let x := inputs lagrange skip pinned S z l c.zerocheck c.lincheck fold
+    let row := coefficients S c.zerocheck c.lincheck fold
+    let x := inputs lagrange skip pinned S z l c.zerocheck c.lincheck row
     resume lagrange pinned packing S links r c form (run (sumchecks S) x) =
       (b,es,(p.claim,p.a * p.b)) := by
   obtain ⟨lhs,rhs,h,eval⟩ := sumchecks_eq lagrange skip pinned S z l c.zerocheck c.lincheck fold
