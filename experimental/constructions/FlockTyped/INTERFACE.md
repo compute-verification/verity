@@ -420,6 +420,16 @@ error is charged once for the whole session. This result assumes
 well-shaped verifier challenges and an arbitrary shaped default response
 for comparing partial runs. The default supplies no entries to extraction.
 
+[For later words](../../../security/Proofs/Constructions/FlockTyped/MaskedLaterRows.lean),
+fix one repetition and the challenges through the preceding fold’s lane
+rounds. These include the blinding pair and, for the second repetition,
+the entire first repetition. [This fixes the cap](../../../security/Proofs/Constructions/FlockTyped/MaskedCap.lean)
+before either sample point. Draw the fresh session and n reruns independently
+from any common list with that prefix. The chance of missing any verified
+position at this level is again at most 2ᵈ / (e·n). This bound is per
+level and repetition. Combining the pools still requires accounting for
+the joint choice of reruns and for collisions.
+
 ### Intermediate levels
 
 [The masked conversation](../../../security/Proofs/Constructions/FlockTyped/OpeningSuffixOrder.lean)
