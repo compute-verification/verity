@@ -30,6 +30,7 @@ class Config:
     prefix: bool = False  # vLLM's prefix caching
     cut: bool = False  # random samples with a top-k and a top-p of each request's own
     penalties: bool = False  # repetition, frequency and presence penalties of each request's own
+    processors: int = 0  # the vocabulary, for each request's own least number of tokens and logit bias; or zero
     spec: tuple = ()  # n-gram drafts: the most drafts, and the shortest and longest n-gram matched; or none
 
     @property
@@ -74,6 +75,13 @@ def penalized(asked):
                                       bases=(type(asked),))(*(getattr(asked, f.name) for f in dataclasses.fields(asked)), 1, 1, 1)
 
 
+def processed(asked, vocab):
+    """A request's inputs with the least number of tokens it makes before it may stop, and a bias for each token's
+    score, after them. A least of zero and biases of zero change nothing."""
+    return dataclasses.make_dataclass(type(asked).__name__ + "Processed", [("least", Wire), ("bias", Array)], bases=(type(asked),))(
+        *(getattr(asked, f.name) for f in dataclasses.fields(asked)), 1, array(vocab))
+
+
 @record
 class Request:
     seen: Wire
@@ -93,6 +101,7 @@ class Request:
     drawn: tuple      # for random sampling: the temperature, and the noise rows yet to be used
     hashed: tuple     # for prefix caching: the positions in its full blocks that vLLM has hashed
     penalties: tuple  # its repetition, frequency and presence penalties, and its prompt's length
+    processed: tuple  # its prompt's length, least number of tokens and logit bias
     drafts: tuple     # for speculative decoding: how many drafts it has, and the drafts
 
 
@@ -231,6 +240,8 @@ def program(c, model):
             pool, r, x, w, kept = s
             # The prompt and the tokens made so far, by position, for the penalties.
             seen = {"penalties": (absolute(r), r.known, *r.penalties)} if r.penalties else {}
+            if r.processed:  # vLLM's minimum of tokens and logit bias
+                seen["processors"] = (r.known, *r.processed, r.stop)
             if r.drawn:
                 temperature, noise, *cut = r.drawn
                 r.tokens[0] = model.sample(w, x, pool.zero, pool.one, temperature, noise[0], *cut, **seen)
@@ -638,6 +649,7 @@ def program(c, model):
             return zero, Request(*z, a.length, a.limit, a.stop, *[zero] * 4, a.prompt,
                                  fill(model.cache, zero), (a.temperature, a.noise, *((a.top_k, a.top_p) if c.cut else ())) if c.noise else (), (zero,) if c.prefix else (),
                                  (a.length, a.repetition, a.frequency, a.presence) if c.penalties else (),
+                                 (a.length, a.least, a.bias) if c.processors else (),
                                  (zero, fill(array(c.spec[0]), zero)) if c.spec else ())
         _, requests = scan(start, zero, asked)
         rows = fill(array(c.requests, Row(1, 1)), zero)
@@ -655,6 +667,7 @@ def inputs(c):
     asked = (Cut(array(c.positions), 1, 1, 1, 1, array(c.positions, array(c.noise)), 1, 1) if c.cut else
              Drawn(array(c.positions), 1, 1, 1, 1, array(c.positions, array(c.noise))) if c.noise else Asked(array(c.positions), 1, 1, 1))
     asked = penalized(asked) if c.penalties else asked
+    asked = processed(asked, c.processors) if c.processors else asked
     return array(c.requests, asked), array(c.steps, array(c.requests))
 
 

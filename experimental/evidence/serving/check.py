@@ -197,6 +197,23 @@ def penalized(kind):
                   f"{[tuple(p) for p in run['penalties']]}, greedy and drawn, bit for bit: {r['gates']} gates")
 
 
+def processed(kind):
+    """vLLM's least number of tokens and logit bias: the first request's stop token is kept out until it has made six,
+    and the second has two tokens biased."""
+    run = recorded("processed")
+    c, w = case.with_model(run, weights("processed")), len(weights("processed"))
+    each = run["positions"] + 4 + run["vocab"]  # prompt, lengths, stop, least, biases
+    if kind == "least":
+        c["inputs"][w + run["positions"] + 3] = 0
+    elif kind == "bias":
+        c["inputs"][w + each + run["positions"] + 4 + 63] = 0  # its bias of -5, which keeps that token out
+    (good,), (r,) = compute(f"processed-{kind}", "processed", [c])
+    if kind != "real":
+        return not good, f"a changed {'least number of tokens' if kind == 'least' else 'logit bias'} is caught"
+    return good, (f"least number of tokens and logit bias: {sum(map(len, run['outputs']))} tokens, greedy, bit for bit: "
+                  f"{r['gates']} gates")
+
+
 def spec(kind):
     """N-gram speculative decoding: drafts from the tokens so far, checked by sampling after each, and forgotten when
     rejected."""
@@ -249,7 +266,7 @@ if __name__ == "__main__":
     a = case.prepare(recorded("chunked"))["advice"]
     k = a.rfind("0", 0, len(a) // 2)
     jobs = [(tiny, k) for k in ("real", "output", "hidden number", "score", "advice", "weight")] + [
-        (sampled, k) for k in ("real", "temperature", "noise")] + [(prefix, k) for k in ("real", "prompt", "coverage")] + [(cut, k) for k in ("real", "top-k", "top-p")] + [(penalized, k) for k in ("real", "repetition", "presence")] + [(spec, k) for k in ("real", "draft", "prompt")] + [(positive, n) for n in reversed(RUNS)] + [
+        (sampled, k) for k in ("real", "temperature", "noise")] + [(prefix, k) for k in ("real", "prompt", "coverage")] + [(cut, k) for k in ("real", "top-k", "top-p")] + [(penalized, k) for k in ("real", "repetition", "presence")] + [(spec, k) for k in ("real", "draft", "prompt")] + [(processed, k) for k in ("real", "least", "bias")] + [(positive, n) for n in reversed(RUNS)] + [
         (reject, "token budget 7", dict(budget=7)), (reject, "chunk limit 4", dict(threshold=4)),
         (reject, "advice cut", None, a[:-1]), (reject, "advice with one bit flipped", None, a[:k] + "1" + a[k+1:])]
     with ThreadPoolExecutor(4) as pool:

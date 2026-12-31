@@ -177,6 +177,22 @@ def item(xs, k, zero, one):
                 (xs[0], zero, k, one), xs)[0][0]
 
 
+def process(scores, known, length, least, bias, stop, zero, one):
+    """vLLM's logit bias and minimum of tokens on a row of scores: each token's bias, if it has one, is added to its
+    score, and while the request has made fewer than `least` tokens its stop token's score is minus infinity."""
+    inf, early = gate("const", param=NEG_INF), gate("lt", gate("sub", known, length), least)
+
+    def each(s, x):
+        v, bias, stop, early, inf, zero, one = s
+        b = bias[0]
+        some = gate("flt", zero, b)
+        some = gate("select", some, some, gate("flt", b, zero))
+        x = gate("select", some, gate("fadd", x, b), x)
+        x = gate("select", gate("and", gate("eq", v, stop), early), inf, x)
+        return (gate("add", v, one), rotate(bias, 1), stop, early, inf, zero, one), x
+    return scan(each, (zero, bias, stop, early, inf, zero, one), scores)[1]
+
+
 def penalize(scores, tokens, length, known, repetition, frequency, presence, zero, one):
     """vLLM's penalties on a row of scores, given the request's tokens by position: its prompt is the first `length`,
     and what it has made runs to `known`. A score of a token seen in either is multiplied by 1 / repetition if it is
@@ -756,11 +772,13 @@ class Model:
     def scores(self, w, x):
         return self.translator(self.head, w, None, {self.head.given[0]: x}).get(self.head.made)[0]
 
-    def sample(self, w, x, zero, one, temperature=None, noise=None, top_k=None, top_p=None, penalties=None):
+    def sample(self, w, x, zero, one, temperature=None, noise=None, top_k=None, top_p=None, penalties=None, processors=None):
         """The first token with the largest score, or with `temperature` and a row of noise, vLLM's random sample:
         the first largest softmax(scores / temperature) / noise. Its bits are then learned, so later steps can depend
         on them."""
         scores = named("scores")(self.scores)(w, x)
+        if processors:
+            scores = process(scores, *processors, zero, one)
         if penalties:
             tokens, known, length, *by = penalties
             scores = penalize(scores, tokens, length, known, *by, zero, one)

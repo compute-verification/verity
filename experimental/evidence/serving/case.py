@@ -31,7 +31,7 @@ def load(run):
 
 
 def config(run):
-    return scheduler.Config(steps=STEPS, noise=run["vocab"] if run.get("random") else 0, prefix=run.get("prefix", False), cut="cut" in run, penalties="penalties" in run, spec=tuple(run.get("spec", ())), **{k: run[k] for k in (
+    return scheduler.Config(steps=STEPS, noise=run["vocab"] if run.get("random") else 0, prefix=run.get("prefix", False), cut="cut" in run, penalties="penalties" in run, spec=tuple(run.get("spec", ())), processors=run["vocab"] if "processors" in run else 0, **{k: run[k] for k in (
         "requests", "positions", "layers", "budget", "max_running", "blocks", "block_size", "threshold")})
 
 
@@ -191,6 +191,9 @@ def prepare(run):
     if "penalties" in run:
         f32 = lambda x: int(np.array(x, np.float32).view(np.uint32))
         extra = [d + [f32(x) for x in p] for d, p in zip(extra, run["penalties"] + [(1.0, 0.0, 0.0)] * len(spare))]
+    if "processors" in run:
+        f32 = lambda x: int(np.array(x, np.float32).view(np.uint32))
+        extra = [d + [least, *map(f32, bias)] for d, (least, bias) in zip(extra, run["processors"] + [(0, [0.0] * run["vocab"])] * len(spare))]
     inputs = [x for p, n, m, d in zip(run["prompts"] + [[] for _ in spare], known + spare, limit + spare, extra)
               for x in [*p, *[0] * (l - len(p)), n, m, run["eos"], *d]]
     inputs += [i < len(arrive) and arrive[i]["before_step"] <= t for t in range(STEPS) for i in range(q)]
