@@ -35,7 +35,7 @@ workloads=("${models[@]}" security/Proofs/Models/Training)
 rounds=(verity/protocols/{Dataflow,Composition,Verity,proof/SPOT,proof/Normalize,proof/Recursion}
   verity/protocols/accounting/{Attestation,memory/PoUS,memory/PoUB} verity/runtime/Runtime)
 implementation=("${basis[@]}" verity/{Layout,Named,circuits/Index,circuits/Wiring} verity/Projection verity/runtime/Endpoint verity/circuits/{Evaluation,Query,Growth,Composition,Repeat,Codec}
-  verity/protocols/{Encoding,policy/Inference} "${rounds[@]}"
+  verity/protocols/Encoding verity/circuits/Serialization verity/protocols/policy/Inference "${rounds[@]}"
   verity/protocols/accounting/compute/{Nominations,Ticket,Compute})
 matrix=(evidence/Constructions/{Opening,Traffic,Flock/Frames,Rows,Link}
   evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run})
@@ -44,7 +44,7 @@ accounting=(security/Proofs/Accounting/Compute/{Replay,Conditional,Bound,Samplin
   security/Proofs/Accounting/{Cut,Blocks,Hardware,Pebbling,Local,Coverage,Capacity,Producers,Compute/Block,BlockCost,Residual,Declared,Storage,Space,Probes,Tradeoff,Memory}
   security/Proofs/Transfer/{Dataflow,All})
 training=(security/Proofs/Training/{Bound,Cost,Rate,Labels,Prediction,Task,Export,Exclusion,Reconstruction,Recovery,Frontier,Enwik8,Joint})
-examples=(security/Proofs/Examples/{Boolean,Wiring,LocalComplexity,InputComplexity,Lookup,Forced,Scan,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving}
+examples=(security/Proofs/Examples/{Boolean,Wiring,Serialization,LocalComplexity,InputComplexity,Lookup,Forced,Scan,SPOT,Salted,Prefix,Audits,Changing,SharedWork,Program,Reuse,Blocks,Local,Pebbling,Tradeoff,WeightCircuit,Recovery,Moving}
   security/Proofs/Examples/Transfer/{And,Product,Matrix,TwoMul,TwoMulTransfer,Reads,TwoReads,Stacking,PairedSeed,Chosen,SharedSeed,ReadParity,Choice,DotTests,DotCheckpoints}
   security/Proofs/Examples/Transfer/{Guess,Builder,Counting,Outer,Hash,Interactive,Parity,Masks}
   security/Proofs/Examples/Transfer/{Honest,Wires,Correspondence,Support,OneBlock}

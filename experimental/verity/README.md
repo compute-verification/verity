@@ -93,6 +93,8 @@ A [bit program](circuits/Program.lean) specializes `Program` to explicit input, 
 
 A closed description has two ways to obtain the circuit of a run. `F.execute x` returns the circuit and trace on input `x`. `F.unroll a` returns the circuit and a partial trace assigning the tested wires. Missing, trailing or contradictory answers fail. [Unrolling the decisions read from a successful trace recovers the exact circuit](../security/Proofs/Unroll.lean), including repeated tests, every output wire and the nested calls actually reached.
 
+To save a program before its inputs are known, use [`serialize` and `deserialize`](circuits/README.md#saving-a-program) with a fixed operation basis. The checked file retains branches, scans and named calls.
+
 For static NAND programs, [`inspect`](circuits/Index.lean) indexes gates and calls without expanding scans. [`inspect_correct`](../security/Proofs/Index.lean) proves that compact indexing recovers the executed NAND inputs, output wires and output bits. `gate_correct` covers individual lookups, including indices past the end. The index rejects branches. Use `unroll` with advice to resolve them. [Compact circuit files](circuits/README.md#saving-a-circuit) can store wide call interfaces in blocks.
 
 The program bits include constants specified by the program, wiring and loop counts. For [local complexity](../security/Definitions/README.md#local-complexity-of-one-trace), fix the description before measuring any input. Each NAND, reached conditional and output bit costs one unit. Parsing, linking and traversing static wiring have no separate charge. This is a logical work model. Estimating interpreter or hardware overhead requires calibration.
