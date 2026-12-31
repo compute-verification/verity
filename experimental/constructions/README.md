@@ -283,6 +283,21 @@ adds terms in increasing order, multiplying the table entry by its weight.
 `Encoding.prove_eq` proves that replacing the encoder at every level of
 both repetitions preserves the whole IOP transcript.
 
+### Masked columns
+
+[Polynomial](FlockTyped/Polynomial.lean) uses the same circuit for
+`u + β * v` in two places. The prover applies it to the padded coefficients
+to obtain the polynomial Y. The verifier applies it to each opened pair and
+compares the result with Y evaluated at the requested point. In both
+programs the challenge is a shared input.
+
+[`inner_polynomial` and `checkInner_columns`](FlockTyped/MaskedIOP.lean)
+identify these outputs with the sent polynomial and the verifier's column
+equations, respectively. For unequal request and answer counts the equations
+use the same paired prefix as the verifier. The independent length check
+must still reject the mismatch. The batched row equation, authentication
+and refusal at zero β remain separate.
+
 ### Committing to a table in Circuit.Program
 
 [Three programs](Common/MerkleQueries.lean) work for any fixed row and
@@ -572,7 +587,7 @@ From `experimental/`, run `bash evidence/flock/lincheck.sh` with one option.
 | `--hash` | Run `--opening` with serialized encoding, SHA-512, HM96, tree construction, queries and checks. Replay the resulting messages. |
 | `--plain` | Include `--hash` and project all four phases on a 2,048-bit table and compare both repetitions to the IOP and its Merkle compilation. |
 | `--full` | Encode a [seven-gate statement](FlockTyped/Example/Toy.lean) with two ports, compare direct IOP reads, compiled replay and the fused prover on 2²² bits using the deployed schedule. |
-| `--columns` | Serialize, reload, unroll and execute the [Horner circuit](FlockTyped/Polynomial.lean) on empty, constant and padded rows. Check both pad columns together at zero, one and three points, including an out-of-order repeat. |
+| `--columns` | Serialize, reload, unroll and execute the [Horner circuit](FlockTyped/Polynomial.lean) on empty, constant and padded rows. Check both pad columns together at zero, one and three points, including an out-of-order repeat. Check the masked polynomial and detect a changed opening at a repeated point. |
 | `--masked` | Run the typed masked table prover, compile the commitments and verify both repetitions on the seven-gate example at 2²² bits. This size is below the completeness theorem's range. |
 | `--masked-large` | Run the same masked example at 2²⁵ bits with 1,536-bit salts. |
 

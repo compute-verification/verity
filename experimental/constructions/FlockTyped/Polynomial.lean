@@ -118,5 +118,92 @@ theorem table_eq (h μ xs : List E) :
   simp only [columns_eq h μ xs.get,Sum.elim_inl,Sum.elim_inr]
   apply List.ext_getElem <;> simp
 
+/-- The prover combines padded coefficients and the verifier combines
+opened evaluations by exactly the same operation. -/
+def mix : Circuit (Scalar.sum Pair) Scalar :=
+  program (β,u,v) do
+    let t ← mul (β,v)
+    let y ← add (u,t)
+    return y
+
+def combine (n : Nat) := mix.mapWith n
+
+def pairValues (z : E × E) : Pair.Pos → E :=
+  Sum.elim (fun _ => z.1) (fun _ => z.2)
+
+theorem mix_eq (β : E) (z : E × E) :
+    run mix (Sum.elim (fun _ => β) (pairValues z)) = fun _ => z.1 + β * z.2 := by
+  funext i
+  simp only [mix,run,Program.run_let,Program.run_ret,Program.feed,Function.comp_apply]
+  simp -index [← run.eq_def,runAdd,runMul,pairValues]
+
+def mixInputs (β : E) (zs : List (E × E)) : (batch zs.length Scalar Pair).Pos → E :=
+  Sum.elim (fun _ => β) fun (i,j) => pairValues (zs.get i) j
+
+def combined (β : E) (h μ : List E) : List E :=
+  let zs := h.zip μ
+  let out := run (combine zs.length) (mixInputs β zs)
+  List.ofFn fun i : Fin zs.length => out (i,0)
+
+theorem combine_eq (β : E) (zs : List (E × E)) (i : Fin zs.length) :
+    run (combine zs.length) (mixInputs β zs) (i,0) = (zs.get i).1 + β * (zs.get i).2 := by
+  unfold combine run
+  erw [Program.run_mapWith]
+  exact congrFun (mix_eq β (zs.get i)) 0
+
+theorem combined_eq (β : E) (h μ : List E) :
+    combined β h μ = List.zipWith (fun u v => u + β * v) h μ := by
+  unfold combined
+  dsimp only
+  simp only [combine_eq β (h.zip μ)]
+  apply List.ext_getElem <;> simp
+
+abbrev Query := Scalar.sum Pair
+
+/-- Compute both sides of the verifier's equation for one opening.
+The caller retains the original length checks and Merkle verification. -/
+def equation (n : Nat) : Circuit (((Coefficients n).sum Scalar).sum Query) Pair :=
+  program ((y,β),x,u,v) do
+    let lhs ← evaluate n (x,y)
+    let rhs ← mix (β,u,v)
+    return (lhs,rhs)
+
+def equations (n q : Nat) := (equation n).mapWith q
+
+theorem equation_eq (y : List E) (β x : E) (z : E × E) :
+    run (equation y.reverse.length)
+      (Sum.elim (Sum.elim (coefficients y) (fun _ => β)) (Sum.elim (fun _ => x) (pairValues z))) =
+      pairValues (codeAt y x,z.1 + β*z.2) := by
+  unfold equation run coefficients
+  refine Program.run_call (evaluate_eq x y) ?_
+  refine Program.run_call (mix_eq β z) ?_
+  simp only [pairValues,Program.run_ret,Program.inputs_pair,Program.inputs_left,Program.inputs_right,
+    Program.inputs_id,Sum.elim_inl,Sum.elim_inr]
+
+def equationInputs (point : Nat → E) (y : List E) (β : E) (qs : List (Nat × E × E)) :
+    (batch qs.length ((Coefficients y.reverse.length).sum Scalar) Query).Pos → E :=
+  Sum.elim (Sum.elim (coefficients y) (fun _ => β)) fun (i,j) =>
+    let q := qs.get i
+    Sum.elim (fun _ => point q.1) (pairValues q.2) j
+
+def checks (point : Nat → E) (y : List E) (β : E) (qs : List (Nat × E × E)) : List (E × E) :=
+  let out := run (equations y.reverse.length qs.length) (equationInputs point y β qs)
+  List.ofFn fun i : Fin qs.length => (out (i,.inl 0),out (i,.inr 0))
+
+theorem equations_eq (point : Nat → E) (y : List E) (β : E) (qs : List (Nat × E × E))
+    (i : Fin qs.length) (j : Pair.Pos) :
+    run (equations y.reverse.length qs.length) (equationInputs point y β qs) (i,j) =
+      pairValues (codeAt y (point (qs.get i).1),(qs.get i).2.1 + β*(qs.get i).2.2) j := by
+  unfold equations run
+  erw [Program.run_mapWith]
+  exact congrFun (equation_eq y β (point (qs.get i).1) (qs.get i).2) j
+
+theorem checks_eq (point : Nat → E) (y : List E) (β : E) (qs : List (Nat × E × E)) :
+    checks point y β qs = qs.map fun (i,u,v) => (codeAt y (point i),u + β*v) := by
+  unfold checks
+  dsimp only
+  simp only [equations_eq point y β qs,pairValues,Sum.elim_inl,Sum.elim_inr]
+  apply List.ext_getElem <;> simp
+
 end Polynomial
 end Constructions.FlockTyped

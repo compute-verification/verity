@@ -23,6 +23,26 @@ def inner {S : Constraints} (p : Pads E (padCount S)) (c : E)
   let y := List.zipWith (fun u v => u + ch.β * v) (withPadding p.h p.hPad) (withPadding p.μ p.μPad)
   ⟨c + p.h (Slot.c : Slot S).index,ρ,σ,τ,y⟩
 
+omit [Inv E] [Extension E] [DecidableEq E] in
+/-- The sent polynomial uses one challenge shared across all coefficients.
+The separate refusal test for a zero challenge still applies. -/
+theorem inner_polynomial {S : Constraints} (p : Pads E (padCount S)) (c : E)
+    (rows : List (Equation (Affine E (padCount S)))) (ch : InnerCoins E) :
+    Polynomial.combined ch.β (withPadding p.h p.hPad) (withPadding p.μ p.μPad) =
+      (inner p c rows ch).y :=
+  Polynomial.combined_eq ..
+
+omit [Inhabited D] [Inv E] [Extension E] in
+/-- All column equations of the verifier, even for malformed input.
+The first equation checks the batched row. The original Boolean check
+independently rejects invalid lengths, openings and zero challenges. -/
+theorem checkInner_columns [DecidableEq D] {S : Constraints} (root : D)
+    (rows : List (Equation (Affine E (padCount S)))) (r : InnerResponse E D)
+    (ch : InnerCoins E) (o : InnerOpenings E D) :
+    Polynomial.checks point r.y ch.β ((columnsAt (k := padCount S) low ch.columns).zip o.columns) =
+      (checkInner node leaf tauLeaf saltBits packing.bit point low root rows r ch o).1.tail :=
+  Polynomial.checks_eq ..
+
 def compileInner {k : Nat} (p : Pads E k) (cs : List E) (r : InnerResponse E E) :
     D × InnerOpenings E D × InnerResponse E D :=
   let t := compilePads node leaf packing point p

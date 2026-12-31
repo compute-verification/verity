@@ -29,3 +29,24 @@ def main : IO Unit := do
         let (u,v) := IOP.column point p (js.get i)
         unless y (i,.inl 0) == u && y (i,.inr 0) == v do
           throw (IO.userError "pad column disagrees")
+
+  let β := Example.coin 905 0
+  let pairs := h.zip μ
+  let y := List.zipWith (fun u v => u + β*v) h μ
+  FlockTest.persisted (E := F128) (Polynomial.combine pairs.length) [] fun _ execute => do
+    let mixed ← execute (Polynomial.mixInputs β pairs)
+    unless List.ofFn (fun i : Fin pairs.length => mixed (i,0)) == y do
+      throw (IO.userError "masked coefficients disagree")
+
+  let q := IOP.column point p 4
+  let queries := [(4,q),(1,IOP.column point p 1),(4,(q.1 + 1,q.2))]
+  FlockTest.persisted (E := F128) (Polynomial.equations y.reverse.length queries.length) [] fun _ execute => do
+    let sides ← execute (Polynomial.equationInputs point y β queries)
+    for i in List.finRange queries.length do
+      let (j,u,v) := queries.get i
+      let a := sides (i,.inl 0)
+      let b := sides (i,.inr 0)
+      unless a == codeAt y (point j) && b == u + β*v do
+        throw (IO.userError "masked equation disagrees")
+      unless (a == b) == (i.val != 2) do
+        throw (IO.userError "masked equation missed an altered column")
