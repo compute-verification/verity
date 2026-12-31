@@ -368,7 +368,17 @@ Fix any opening point of the prescribed length. The phase order fixes the
 unmasked value before batching. For each candidate that fails the original
 claim, equality after batching is an affine equation with nonzero constant
 term, so at most one challenge works. The same estimate holds for every
-point. Combining this with later levels and session extraction remains open.
+point.
+
+[The session count](../../../security/Proofs/Constructions/FlockTyped/MaskedStartCount.lean)
+uses this estimate in either repetition. Fix the link points and the
+other repetition's challenges. Choose one assignment of pads for that
+choice and recover the first word as a function of the root. The same
+assignment must work throughout the remaining draws. The prover can
+adapt to every earlier challenge. The proof groups the batch, first
+lanes and blinding pair together by permuting the actual draw list,
+including multiplicities. It fills stopped runs only to establish
+message order. The counted event requires a parsed reply.
 
 ### From the blinded claim to the next level
 
@@ -633,9 +643,13 @@ Charge that sum twice for the two repetitions. The events may overlap.
 The theorem assumes the list size and folding bounds, a nonempty list
 of distinct field elements, uniform low bits and pools fixed by the
 appropriate prefixes. Missing or conflicting rows are separate events.
-A table explaining the blinded claim need not itself be a witness.
-The remaining step is to connect that table to a candidate for the
-original statement through the padding and blinding argument.
+[Returning to the original batch](../../../security/Proofs/Constructions/FlockTyped/MaskedCandidate.lean)
+requires pads satisfying the product and row equations. Outside the row,
+blinded fold and initial padding errors, the front checks hold after
+unmasking and at least one padded candidate satisfies their batched claim.
+This conclusion concerns one repetition. Extracting a witness still
+requires the front soundness argument and a combined bound that also
+accounts for pad recovery.
 
 ### The final equation
 

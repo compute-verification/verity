@@ -12,6 +12,11 @@ open Verity
 def InBlocks {C T : Type} (xs : List C) (ts : List T) (valid : (T → C) → Prop) : Prop :=
   ∃ fs : List (T → C), xs.Perm (fs.flatMap fun f => ts.map f) ∧ ∀ f ∈ fs, valid f
 
+theorem InBlocks.perm {C T : Type} {xs ys : List C} {ts : List T} {v : (T → C) → Prop}
+    (p : xs.Perm ys) (h : InBlocks ys ts v) : InBlocks xs ts v := by
+  obtain ⟨fs, q, ok⟩ := h
+  exact ⟨fs, p.trans q, ok⟩
+
 namespace InBlocks
 variable {A C T : Type} {xs : List C} {ts : List T} {valid : (T → C) → Prop}
 

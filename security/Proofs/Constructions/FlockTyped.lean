@@ -296,6 +296,10 @@ public import Proofs.Constructions.FlockTyped.OpeningHandoverBound
 public import Proofs.Constructions.FlockTyped.MaskedHandover
 public import Proofs.Constructions.FlockTyped.MaskedSuffixCount
 public import Proofs.Constructions.FlockTyped.MaskedStartLaw
+public import Proofs.Constructions.FlockTyped.MaskedStartDraws
+public import Proofs.Constructions.FlockTyped.MaskedStartBound
+public import Proofs.Constructions.FlockTyped.MaskedStartCount
+public import Proofs.Constructions.FlockTyped.MaskedCandidate
 public import Proofs.Constructions.FlockTyped.MaskedTerminalTrials
 public import Proofs.Constructions.FlockTyped.OpeningHiddenDecode
 public import Proofs.Constructions.FlockTyped.OpeningHiddenMisses
@@ -531,6 +535,10 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `MaskedHandover` applies the count to the parsed session (`masked_handover_bound`).
 * `MaskedSuffixCount` counts from the blinded claim through the final query across both repetitions and root reruns (`masked_handover_trials`).
 * `MaskedStartLaw` recovers the front checks and the same blinded fold for every solution of the pad equations (`maskedFlock_start`).
+* `MaskedStartDraws` groups the batch, first lanes and blinding pair in the actual draw list (`masked_start_blocks`).
+* `MaskedStartBound` applies the padded list argument to the same causal family (`start_bound`).
+* `MaskedStartCount` counts the initial error for either repetition on parsed replies (`masked_start_count`).
+* `MaskedCandidate` obtains an original batch candidate outside the row and opening errors (`maskedFlock_candidate`).
 * `OpeningAgreement`: disagreement is exactly a missing or conflicting verified row (`verified_rows_iff`).
 * `Counts/Strata`, `Counts/Fibers`, `OpeningQueryBlock`, `OpeningQueryWeight`, `OpeningQueries`: the queries' count at a
   level, at fixed coins before them (`queries_block`, `hits_far`, `next_claim`, `queries_prefix`, `hits_strata_miss`,
