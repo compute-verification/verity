@@ -185,6 +185,28 @@ def prepare(run):
             "find": [["step", len(steps) - 1], ["row", len(rows) - 1], ["token", rows[-1][2] - 1], ["layer", run["layers"] - 1]]}
 
 
+def with_model(run, weights):
+    """The case for a program that holds the model too. Its advice is the tokens vLLM sampled, and nothing else.
+    They come in the order of the program's tests, which is the order vLLM's rows sampled them."""
+    bits = (max(max(t) for t in run["prompts"] + run["outputs"])).bit_length()
+    said = {a["request"]: iter(o) for a, o in zip(load(run)[0], run["outputs"])}
+    order = [next(said[r]) for s in load(run)[1] for r, _, _ in s["rows"] if s["emitted"].get(r)]
+    rings = []
+    for p, o in zip(run["prompts"], run["outputs"]):
+        # A ring ends turned to the last token, which was sampled and never computed.
+        ring, at = [*p, *o, *[0] * (run["positions"] - len(p) - len(o))], len(p) + len(o) - 1
+        rings += ring[at:] + ring[:at]
+    return {"inputs": [*weights, *prepare(run)["inputs"]], "unknown": len(weights), "outputs": rings,
+            "advice": "".join(word(t, bits) for t in order)}
+
+
+def rows(calls):
+    """Tokens in each row of each step, from the paths of the named calls. Also the layers in each token."""
+    step, row, token, layer = ([p for t, p in calls if scheduler.FAMILY.tags[t] == n] for n in CALLS)
+    within = lambda inner, outer: [p for p in inner if p[:len(outer)] == outer]
+    return [[len(within(token, r)) for r in within(row, s)] for s in step], {len(within(layer, t)) for t in token}
+
+
 def compare(run, result):
     want, spans = circuit(run)
     got, named, counts = model_gates(run, result)

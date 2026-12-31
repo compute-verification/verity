@@ -105,6 +105,6 @@ srcDir = "evidence/serving"
 root = "Serving.OpsRun"
 
 [[lean_exe]]
-name = "serving-layer"
+name = "serving-model"
 srcDir = "evidence/serving"
-root = "Serving.LayerRun"
+root = "Serving.ModelRun"

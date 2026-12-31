@@ -21,17 +21,19 @@ SCENARIOS = {
     "chunked": dict(reqs=[(17, 4, 0), (4, 9, 0), (12, 3, 1), (6, 5, 4)], budget=8, seqs=4, blocks=64, threshold=0),
     "capped": dict(reqs=[(6, 5, 0), (8, 7, 0), (5, 4, 0), (4, 6, 1), (7, 3, 2)], budget=16, seqs=2, blocks=64, threshold=6),
     "preempt": dict(reqs=[(28, 12, 0), (30, 12, 0), (25, 14, 0), (20, 16, 1)], budget=128, seqs=4, blocks=4, threshold=0),
+    # Small enough to compute every number of the model in Lean.
+    "tiny": dict(reqs=[(5, 3, 0), (3, 4, 1)], budget=4, seqs=2, blocks=8, threshold=0, hidden=32, heads=1, positions=16),
 }
 # The CPU attention kernel takes blocks in multiples of 32 and heads of 32 or more.
 POSITIONS, BLOCK = 64, 32
 
 
-def model(path):
+def model(hidden=64, heads=2, positions=POSITIONS, **_):
     torch.manual_seed(0)
-    cfg = LlamaConfig(vocab_size=VOCAB, hidden_size=64, intermediate_size=64, num_hidden_layers=LAYERS,
-                      num_attention_heads=2, num_key_value_heads=1, max_position_embeddings=POSITIONS,
+    cfg = LlamaConfig(vocab_size=VOCAB, hidden_size=hidden, intermediate_size=hidden, num_hidden_layers=LAYERS,
+                      num_attention_heads=heads, num_key_value_heads=1, max_position_embeddings=positions,
                       bos_token_id=1, eos_token_id=EOS, pad_token_id=0, tie_word_embeddings=False, initializer_range=0.5)
-    LlamaForCausalLM(cfg).to(torch.float32).save_pretrained(path)
+    return LlamaForCausalLM(cfg).to(torch.float32)
 
 
 def main(name, out):
@@ -42,10 +44,11 @@ def main(name, out):
     from vllm import EngineArgs, LLMEngine, SamplingParams
     from vllm.inputs import TokensPrompt
     sc = SCENARIOS[name]
+    positions = sc.get("positions", POSITIONS)
     with tempfile.TemporaryDirectory() as d:
-        model(d)
+        model(**sc).save_pretrained(d)
         engine = LLMEngine.from_engine_args(EngineArgs(
-            model=d, skip_tokenizer_init=True, dtype="float32", max_model_len=POSITIONS, block_size=BLOCK,
+            model=d, skip_tokenizer_init=True, dtype="float32", max_model_len=positions, block_size=BLOCK,
             max_num_batched_tokens=sc["budget"], max_num_seqs=sc["seqs"], long_prefill_token_threshold=sc["threshold"],
             enable_prefix_caching=False, enable_chunked_prefill=True, async_scheduling=False, enforce_eager=True,
             # vLLM keeps one block back as the null block.
@@ -66,7 +69,7 @@ def main(name, out):
             step += 1
         sched = trace.sched
         run = {"vllm": vllm.__version__, "torch": torch.__version__, "scenario": name, "trace": trace.records,
-               "requests": len(prompts), "positions": POSITIONS, "layers": LAYERS, "budget": sc["budget"],
+               "requests": len(prompts), "positions": positions, "layers": LAYERS, "budget": sc["budget"],
                "max_running": sc["seqs"], "blocks": sc["blocks"], "block_size": BLOCK, "threshold": sc["threshold"],
                "prompts": prompts, "outputs": [outputs[f"r{i}"] for i in range(len(prompts))], "eos": sc.get("eos", EOS),
                "header_blocks": sched.cache_config.num_gpu_blocks}
@@ -76,4 +79,5 @@ def main(name, out):
               sum(len(s["preempted"]) for s in steps), "outputs", run["outputs"], "pool", run["header_blocks"])
 
 
-main(*sys.argv[1:])
+if __name__ == "__main__":
+    main(*sys.argv[1:])

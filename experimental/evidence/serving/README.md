@@ -4,7 +4,7 @@ Can the new language describe vLLM's serving loop before the scheduler's decisio
 
 Python only builds the program. [`frontend.py`](frontend.py) turns ordinary functions of wires into definitions, and never reads, checks or runs one. [`Gates.lean`](Serving/Gates.lean) says what each gate number means.
 
-In the scheduler, model kernels are opaque gates, so this checks which operations ran and what they read. It does not compare numerical outputs. Prefix caching, asynchronous scheduling, speculation, priorities and distributed execution are not expressed.
+The five larger runs keep model kernels opaque, so they check which operations ran and what they read. A sixth, smaller run [computes the model too](#the-model-too). Prefix caching, asynchronous scheduling, speculation, priorities and distributed execution are not expressed.
 
 ## What is checked
 
@@ -20,16 +20,18 @@ In the scheduler, model kernels are opaque gates, so this checks which operation
 
 These runs test that the program describes vLLM. What a verifier must check about a sampled computation is a separate question.
 
-## A model layer from PyTorch
+## The model too
 
-[`from_torch.py`](from_torch.py) turns a layer traced by PyTorch's exporter into a program of float32 gates. One trace covers every cache length up to a fixed capacity: the length is an input, and the program loops over the entries in use. Operations that only move data become wiring. An operation it does not know is refused.
+[`llama.py`](llama.py) puts a real Llama into the same scheduler. PyTorch's exporter traces its layer, and its last norm and projection. [`from_torch.py`](from_torch.py) turns each trace into float32 gates. The embedding lookup and the choice of token are written by hand.
 
-[`layer.py`](layer.py) traces one layer of a random Llama. The recorded one is 8 wide with room for 16 cached positions. Lean runs the program, and every output bit equals [`fixed_order.py`](fixed_order.py), the same arithmetic written separately as Python loops, at cache lengths 2, 7 and 15.
+The recorded run `tiny` is small enough to compute in full: two requests, two layers, 32 wide, 13 tokens over 5 steps, with a prompt split across steps. Lean computes all 439,079 gates and gets the 7 tokens vLLM sampled, in vLLM's rows. The program is 8 kB, and its weights are inputs.
 
-- **Order of arithmetic:** ours. PyTorch does not promise one. Its own kernels agree to about 1e-7.
+- **Advice:** the sampled tokens, 6 bits each, and nothing else. The prompts, lengths and arrivals are known inputs. The program learns each token bit by bit after computing it, so a wrong token doesn't match.
+- **What agrees with vLLM:** the schedule and the tokens. The numbers inside are not compared, because vLLM's CPU kernels round in their own order.
+- **Which layer:** Hugging Face's Llama, with vLLM's weights. vLLM's own layer has its own attention code, which has not been traced.
+- **One trace, any cache length:** the length is a wire, up to a fixed capacity, and the program loops over the entries in use. Operations that only move data become wiring. An operation the translator does not know is refused.
+- **Order of arithmetic:** ours, since PyTorch does not promise one. The recorded `layer`, 8 wide, gives the same bits as [`fixed_order.py`](fixed_order.py), the same arithmetic written separately as Python loops, at cache lengths 2, 7 and 15. PyTorch's own kernels agree to about 1e-7.
 - **`exp`:** the C library's, so its last bit can depend on the machine. [`Arith.lean`](Serving/Arith.lean) treats it as one gate, like every float32 operation.
-- **Which layer:** Hugging Face's Llama. vLLM's has its own attention code, which has not been traced.
-- **Not joined yet:** the scheduler still uses opaque kernels.
 
 ## Run it
 
@@ -39,10 +41,10 @@ From `experimental/`, with Lean 4.34.0 and Python 3:
 bash evidence/serving/run.sh
 ```
 
-It builds the runner, audits the theorems' axioms, compares every recorded run, tries every one-bit change to its stop positions, and checks that wrong settings, advice, traces and files are rejected. Allow two minutes on four cores.
+It builds the runner, audits the theorems' axioms, compares every recorded run, tries every one-bit change to its stop positions, and checks that wrong settings, advice, traces and files are rejected. It also runs the model above and its negative cases. Allow three minutes on four cores.
 
 `serving-ops` measures single operations over NAND, such as reading one row of a table or stopping early, and checks their results. `state.py` measures how much earlier state one step reads.
 
 ## The recorded runs
 
-`recorded/*.json` come from [`record.py`](record.py): vLLM `d9105ea8001e0a6d77a96327d17515bb5791fb36` built for the CPU, a random two-layer Llama, and `StepTrace` from Verity `6220fa231fd50b6cb65b40a8ace95b73be71a082`. This tree's adapter has a different recorder. `fake.json` is written by hand in [`fake.py`](fake.py) to test the tools.
+`recorded/*.json` come from [`record.py`](record.py): vLLM `d9105ea8001e0a6d77a96327d17515bb5791fb36` built for the CPU, a random two-layer Llama, and `StepTrace` from Verity `6220fa231fd50b6cb65b40a8ace95b73be71a082`. This tree's adapter has a different recorder. `fake.json` is written by hand in [`fake.py`](fake.py) to test the tools. `llama.py` writes `tiny.bin`, `tiny.weights` and the `layer` files, with PyTorch 2.13 and transformers 5.27.1.
