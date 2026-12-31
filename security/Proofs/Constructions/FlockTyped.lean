@@ -262,6 +262,7 @@ public import Proofs.Constructions.FlockTyped.OpeningHiddenOrder
 public import Proofs.Constructions.FlockTyped.OpeningHiddenRows
 public import Proofs.Constructions.FlockTyped.OpeningLayout
 public import Proofs.Constructions.FlockTyped.OpeningRecovery
+public import Proofs.Constructions.FlockTyped.Counts.Comparison
 public import Proofs.Constructions.FlockTyped.OpeningFixedPool
 public import Proofs.Constructions.FlockTyped.MaskedPool
 public import Proofs.Constructions.FlockTyped.MaskedCap
@@ -317,6 +318,10 @@ public import Proofs.Constructions.FlockTyped.MaskedInnerDraws
 public import Proofs.Constructions.FlockTyped.MaskedPads
 public import Proofs.Constructions.FlockTyped.PadParameters
 public import Proofs.Constructions.FlockTyped.SessionSupport
+public import Proofs.Constructions.FlockTyped.PadDraws
+public import Proofs.Constructions.FlockTyped.PadColumns
+public import Proofs.Constructions.FlockTyped.PadSeals
+public import Proofs.Constructions.FlockTyped.PadRecovery
 public import Proofs.Constructions.FlockTyped.PassingPads
 public import Proofs.Constructions.FlockTyped.RecordedTrials
 public import Proofs.Constructions.FlockTyped.RecordedKnowledge
@@ -523,7 +528,8 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `OpeningHiddenRows`: authenticated rows in query order, including the extra words at level zero.
 * `OpeningLayout`: one list of checked caps and query positions for both modes (`checkedLevels`).
 * `OpeningRecovery`: lost positions and a collision finder for any verified row width (`rowsOn_recovered`).
-* `OpeningFixedPool`: one comparison word for the continuations of each cap (`fixed_rows`, `fix_by_prefix`).
+* `Counts.Comparison` fixes one set of reruns per prefix and counts conflicts on independent suffixes (`comparison_at_split`).
+* `OpeningFixedPool` chooses one comparison word for the continuations of each cap (`fixed_rows`).
 * `MaskedPool`: lost positions across both live repetitions (`hits_masked_lost`).
 * `MaskedCap`: the challenges fixing each later cap (`hidden_cap_order`).
 * `MaskedLaterRows`: missing rows after each cap in either repetition (`hits_masked_later`).
@@ -575,6 +581,9 @@ named counts not all proved. A line is a group of files, what it proves, and its
 * `MaskedPads` chooses pads before the front and bounds inconsistent equations given recovered openings (`masked_pad_count`).
 * `PadParameters` verifies the decoding radius and challenge distribution (`pad_parameters`).
 * `SessionSupport` derives nonempty session draws from a nonempty challenge source (`masked_session_ne_nil`).
+* `PadDraws` splits the session at the two pad commitments (`column_split`, `seal_split`).
+* `PadColumns` and `PadSeals` bound missing openings and count conflicting ones (`column_rate`, `seal_rate`).
+* `PadRecovery` combines the two comparisons without independence (`pad_recovery`).
 * `PassingPads` bounds invalid pads in parsed sessions (`passing_pads`).
 * `RecordedTrials` transfers the bound to the executable verifier and recorded extractor (`recorded_trials`).
 * `RecordedKnowledge` instantiates Core knowledge soundness with explicit collision experiments and a seed-restricted extractor (`recorded_knowledge_sound`).

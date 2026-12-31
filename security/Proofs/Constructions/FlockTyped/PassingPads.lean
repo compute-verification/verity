@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.FlockTyped.MaskedPads
+public import Proofs.Constructions.FlockTyped.PadRecovery
 public import Proofs.Constructions.FlockTyped.PadParameters
 public import Proofs.Constructions.FlockTyped.MaskedRecorded
 public import Proofs.Constructions.FlockTyped.SessionSupport
@@ -23,13 +23,17 @@ noncomputable def sessionPadCost (S : Constraints) (count : ℕ) :=
   let N := 2 ^ innerDepth (padCount S)
   count * padCost S coinList (9 * N / 16) / (everyInner coinList).length
 
+noncomputable def padRecoveryCost {S : Constraints} (second : Bool)
+    (sent : MaskedSessionCoins F128 S → MaskedSessionResponse (ByteDigest 64) F128 S)
+    (u v count : ℕ) :=
+  ⌊(columnRate sizedNode sizedLeaf 1536 second sent coinList u +
+    sealRate sizedTau second sent coinList v) * count⌋₊
+
 theorem passing_pads (second : Bool) (σ : Strategy)
     (d : MaskedSessionResponse (ByteDigest 64) F128 (shape))
     (shaped : (maskedSessionPhase numberCodec 128 digestCodec 512 (shape)).Shaped d)
     (large : 25 ≤ (shape).m) (small : (shape).m ≤ 35)
-    (pool : LinkPoints F128 (shape) → MaskedCoins F128 (shape) → List (MaskedSessionCoins F128 (shape)))
-    (seals : LinkPoints F128 (shape) → MaskedCoins F128 (shape) → RepetitionCoins F128 (shape) →
-      Wide F128 × Wide F128 → F128 → (Fin 10 → F128) → List (F128 × List Bool)) :
+    (u v : ℕ) (hu : 0 < u) (hv : 0 < v) :
     let S := shape
     let cs := everyMaskedSession coinList S
     let run := maskedRunResponse numberCodec 128 digestCodec 512 D commit setup s σ
@@ -37,25 +41,31 @@ theorem passing_pads (second : Bool) (σ : Strategy)
     let pass := fun c m => maskedFlock D commit setup lagrange skip pinned packing omega Flock.Zk.PAD_C
       sizedNode sizedLeaf sizedTau 1536 innerPoint low s m c = true
     ∃ pads, hits cs (fun c => ∃ m, run c = some m ∧ pass c m ∧ InvalidPads second pads c m) ≤
-      hits cs (fun c => ∃ m, run c = some m ∧ pass c m ∧
-        ¬ PadsRecovered sizedNode sizedLeaf sizedTau 1536 second sent pool seals c) +
+      padRecoveryCost second sent u v cs.length +
       sessionPadCost S cs.length := by
   intro S cs run sent pass
+  have many : coinList ≠ [] := List.length_pos_iff.mp (by rw [coinList_length]; positivity)
+  obtain ⟨pool, seals, recoveredBound⟩ := pad_recovery sizedNode sizedLeaf sizedTau 1536 second
+    numberCodec 128 digestCodec 512 σ d shaped coinList (masked_session_ne_nil many S) u v hu hv
   obtain ⟨dom, points, fits, radius, limit, uniform⟩ := pad_parameters S large small
   obtain ⟨pads, bound⟩ := masked_pad_count numberCodec 128 digestCodec 512 Flock.Zk.PAD_C
     sizedNode sizedLeaf sizedTau 1536 innerPoint second σ d shaped pool seals dom points fits
     (7 / 16) radius _ limit coinList coinList_nodup uniform
-  have pos := List.length_pos_iff.mpr (inner_ne_nil (xs := coinList)
-    (List.length_pos_iff.mp (by rw [coinList_length]; positivity)))
-  refine ⟨pads, (hits.split cs ?_).trans (Nat.add_le_add le_rfl ((Nat.le_div_iff_mul_le pos).mpr bound))⟩
+  have pos := List.length_pos_iff.mpr (inner_ne_nil many)
+  refine ⟨pads, (hits.split cs ?_).trans
+    (Nat.add_le_add (Nat.le_floor recoveredBound) ((Nat.le_div_iff_mul_le pos).mpr bound))⟩
   rintro c ⟨m, parsed, ok, invalid⟩
+  have eq : sent c = m :=
+    masked_sent_reads numberCodec 128 digestCodec 512 D commit setup s σ c d m shaped parsed
+  subst m
+  have test := maskedFlock_repetition D commit setup lagrange skip pinned packing omega Flock.Zk.PAD_C
+    sizedNode sizedLeaf sizedTau 1536 innerPoint low s (sent c) c second ok
   by_cases recovered : PadsRecovered sizedNode sizedLeaf sizedTau 1536 second sent pool seals c
-  · have eq : sent c = m :=
-      masked_sent_reads numberCodec 128 digestCodec 512 D commit setup s σ c d m shaped parsed
-    subst m
-    have test := maskedFlock_repetition D commit setup lagrange skip pinned packing omega Flock.Zk.PAD_C
-      sizedNode sizedLeaf sizedTau 1536 innerPoint low s (sent c) c second ok
-    exact .inr ⟨test.1, test.2, invalid, recovered⟩
-  · exact .inl ⟨m, parsed, ok, recovered⟩
+  · exact .inr ⟨test.1, test.2, invalid, recovered⟩
+  · refine .inl ⟨?_, recovered⟩
+    have inner := (checkMaskedRepetition_inner lagrange skip pinned packing omega Flock.Zk.PAD_C
+      sizedNode sizedLeaf sizedTau 1536 innerPoint low _ _ _ _ _ _ test.1 test.2).2
+    simp only [checkInner, Bool.and_eq_true, beq_iff_eq] at inner
+    exact inner.1.2
 
 end Constructions.FlockTyped.Deployed

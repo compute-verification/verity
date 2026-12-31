@@ -30,14 +30,11 @@ def recordedWithin (second : Bool) (d : MaskedSessionResponse (ByteDigest 64) F1
   let cs := everyMaskedSession coinList S
   let caps := Transfer.pairs [false, true] (List.finRange (levelsAt S.m - 1))
   let level := fun i : (Cap) => (hiddenSchedule S.m).getD (i.2.val + 1) noLevel
-  ∀ (pool : LinkPoints F128 S → MaskedCoins F128 S → List (Draw))
-    (seals : LinkPoints F128 S → MaskedCoins F128 S → RepetitionCoins F128 S →
-      Wide F128 × Wide F128 → F128 → (Fin 10 → F128) → List (F128 × List Bool))
-    (n : ℕ), 0 < n → ∀ budget : (Cap) → ℕ, (∀ i, 0 < budget i) →
+  ∀ (u v n : ℕ), 0 < u → 0 < v → 0 < n → ∀ budget : (Cap) → ℕ, (∀ i, 0 < budget i) →
     let error := (caps.map fun i => ((2 ^ (level i).d : ℕ) : ℝ) / (Real.exp 1 * budget i) +
       rate i σ (budget i)).sum
     (hits (Transfer.pairs cs (seqs cs n)) event : ℝ) ≤
-      recordedError C s least second σ d pool seals n error
+      recordedError C s least second σ d u v n error
 
 /-- The collision experiments and extractor are fixed before the prover.
 The efficiency predicate restricts oracle access only. -/
@@ -62,8 +59,8 @@ theorem recorded_knowledge_sound (second : Bool)
   refine ⟨rate, rates, (fun _ => recordedExtractor C s least rep), recordedExtractor_usesSeed C s least rep, ?_⟩
   intro σ x
   unfold Verity.Security.Sound recordedWithin
-  intro S sessions caps level pool seals n pos budget positive error
+  intro S sessions caps level u v n hu hv pos budget positive error
   obtain ⟨later, stable, few⟩ := bound σ budget positive
-  exact recorded_trials C s least second σ d shaped large small later stable pool seals n pos error few
+  exact recorded_trials C s least second σ d shaped large small later stable u v hu hv n pos error few
 
 end Constructions.FlockTyped.Deployed

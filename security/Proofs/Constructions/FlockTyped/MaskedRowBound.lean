@@ -21,16 +21,6 @@ private theorem sum_events {I C : Type} (cs : List C) (indices : List I)
     simp only [List.map_cons, List.sum_cons, Nat.cast_add, add_mul]
     exact add_le_add (each i) ih
 
-private theorem rate_bound {X Y : Type} (xs : List X) (ys : List Y) (nonempty : ys ≠ [])
-    (a b : ℕ) (r : ℝ)
-    (bound : (a : ℝ) * ys.length ≤ r * (Transfer.pairs xs ys).length + b) (many : xs ≠ []) :
-    (a : ℝ) ≤ (r + b / (Transfer.pairs xs ys).length) * xs.length := by
-  have hx : (0 : ℝ) < xs.length := by exact_mod_cast List.length_pos_iff.mpr many
-  have hy : (0 : ℝ) < ys.length := by exact_mod_cast List.length_pos_iff.mpr nonempty
-  apply (mul_le_mul_iff_left₀ hy).mp
-  refine bound.trans_eq ?_
-  rw [Transfer.pairs_length, Nat.cast_mul, mul_assoc, add_mul, div_mul_cancel₀ _ (by positivity)]
-
 variable {F Digest : Type} [DecidableEq Digest] [OfNat F 0] {S : Constraints}
   (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : ℕ)
 
@@ -103,16 +93,7 @@ theorem masked_later_bound [Add F] [Mul F] [OfNat F 1]
     refine ⟨fun c => pool σ (read c) (pick (read c)), ?_, ?_⟩
     · intro a b h
       exact congrArg (fun x => pool σ x (pick x)) ((same a b).mpr h)
-    · have hy : ys ≠ [] := by
-        intro eq
-        have len := split.length_eq
-        rw [List.length_map, Transfer.pairs_length, eq, List.length_nil, Nat.mul_zero] at len
-        exact many (List.length_eq_zero_iff.mp len)
-      have nonempty : seqs ys n ≠ [] := by
-        apply List.ne_nil_of_length_pos
-        rw [length_seqs]
-        exact pow_pos (List.length_pos_iff.mpr hy) n
-      exact rate_bound cs (seqs ys n) nonempty _ _ _ small many
+    · exact split.rerun_rate many n _ _ _ small
   choose rate spec using each
   refine ⟨rate, fun i => (spec i).1, ?_⟩
   intro σ n pos

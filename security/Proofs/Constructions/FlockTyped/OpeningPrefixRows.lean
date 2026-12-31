@@ -12,13 +12,6 @@ open Verity Common
 
 variable {C P Q Digest : Type}
 
-private theorem on_split (cs : List C) (xs : List P) (ys : List Q) (join : P → Q → C)
-    (split : Splits cs xs ys join) (event : C → Prop) :
-    hits cs event = hits (Transfer.pairs xs ys) (fun p => event (join p.1 p.2)) := by
-  classical
-  exact (show hits cs event = hits ((Transfer.pairs xs ys).map fun p => join p.1 p.2) event from
-    split.countP_eq _).trans (hits_map _ _ _)
-
 variable [DecidableEq Digest] (node : Digest → Digest → Digest)
   (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (lv : Level) (width l : ℕ)
 
@@ -65,37 +58,12 @@ theorem rows_at_split (cs : List C) (many : cs ≠ []) (xs : List P) (ys : List 
         hits (Transfer.pairs cs reruns) (fun t => (findRowCollision node leaf saltBits lv width l
           (pool (read t.1) t.2) (answers t.1)).isSome) := by
   intro reruns pool
-  have len := split.length_eq
-  rw [List.length_map, Transfer.pairs_length] at len
-  have hy : ys ≠ [] := by
-    intro eq
-    exact many (List.length_eq_zero_iff.mp (by simp [len, eq]))
-  let bad := fun x y zs => rowDisagrees node leaf saltBits lv width l (pool x zs) (answers (join x y))
-  let clash := fun x (t : Q × List Q) =>
-    (findRowCollision node leaf saltBits lv width l (pool x t.2) (answers (join x t.1))).isSome = true
-  let loss := ((2 ^ lv.d : ℕ) : ℝ) / (Real.exp 1 * n) * (Transfer.pairs ys reruns).length
-  obtain ⟨pick, mem, bound⟩ := fix_by_prefix xs ys reruns [] bad clash loss (fun x hx => by
-    simp only [clash, findRowCollision_iff]
-    exact fixed_rows node leaf saltBits lv width l ys hy n (fun y => answers (join x y)) (lost x hx))
-  refine ⟨pick, mem, ?_⟩
-  have changeCount (E : P → C → Prop) :
-      hits cs (fun c => E (read c) c) = hits (Transfer.pairs xs ys) (fun p => E p.1 (join p.1 p.2)) := by
-    rw [on_split cs xs ys join split]
-    exact hits_congr _ fun p hp => by rw [back p.1 (mem_pairs.mp hp).1]
-  have collisionCount (E : P → C → List Q → Prop) :
-      hits (Transfer.pairs cs reruns) (fun t => E (read t.1) t.1 t.2) =
-        hits (Transfer.pairs xs (Transfer.pairs ys reruns)) (fun t => E t.1 (join t.1 t.2.1) t.2.2) := by
-    rw [Transfer.pairs, hits.columns, Transfer.pairs, hits.rows]
-    simp only [Transfer.pairs, hits.columns]
-    have each (zs : List Q) := changeCount (fun x c => E x c zs)
-    simp only [each, Transfer.pairs, hits.rows]
-    exact sum_swap reruns xs (fun zs x => hits ys fun y => E x (join x y) zs)
-  rw [changeCount (fun x c => rowDisagrees node leaf saltBits lv width l (pool x (pick x)) (answers c)),
-    collisionCount (fun x c zs => (findRowCollision node leaf saltBits lv width l (pool x zs) (answers c)).isSome)]
-  refine bound.trans_eq ?_
-  unfold loss
-  rw [Transfer.pairs_length, Transfer.pairs_length, len]
-  push_cast
-  ring
+  refine comparison_at_split cs many xs ys join read split back n
+    (((2 ^ lv.d : ℕ) : ℝ) / (Real.exp 1 * n))
+    (fun x c zs => rowDisagrees node leaf saltBits lv width l (pool x zs) (answers c))
+    (fun x c zs => (findRowCollision node leaf saltBits lv width l (pool x zs) (answers c)).isSome) ?_
+  intro x hx hy
+  simp only [findRowCollision_iff]
+  exact fixed_rows node leaf saltBits lv width l ys hy n (fun y => answers (join x y)) (lost x hx)
 
 end Constructions.FlockTyped

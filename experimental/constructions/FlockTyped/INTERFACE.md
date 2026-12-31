@@ -711,14 +711,18 @@ $$
   + \Pr[\text{root row collision found}].
 $$
 
-* $P$ counts passing sessions where the selected repetition lacks
-  [consistent pad openings](../../../security/Proofs/Constructions/FlockTyped/MaskedPads.lean).
-  This includes missing openings of the sealed value, missing authenticated
-  columns and detected collisions. The column pool may depend on the link
-  points and the other repetition. The sealed value's openings can also
-  depend on the front, blinding pair, sacrifice and batch challenges.
+* $P$ bounds passing sessions with [missing or conflicting pad openings](../../../security/Proofs/Constructions/FlockTyped/PadRecovery.lean).
+  For $M$ column positions, choose any positive numbers $u,v$ of
+  comparison runs. The bound is
+  $P/N \le M/(eu) + 1/(ev) + p_{\rm column} + p_{\rm seal}$.
+  The [column experiment](../../../security/Proofs/Constructions/FlockTyped/PadColumns.lean)
+  fixes the link points and the other repetition, then resamples the chosen
+  repetition $u$ times. The [sealed value experiment](../../../security/Proofs/Constructions/FlockTyped/PadSeals.lean)
+  fixes everything through the seal and resamples the evaluation challenge
+  and column positions $v$ times. The two probabilities count collisions
+  found by comparing authenticated openings in the live and resampled sessions.
 * $B$ bounds the remaining [invalid pad equations](../../../security/Proofs/Constructions/FlockTyped/PassingPads.lean).
-  For $M$ column positions and $q=2^{128}$ field elements, the inner
+  For $q=2^{128}$ field elements, the inner
   count gives $B/N \le (M+3)/q + (\lfloor 9M/16 \rfloor/M)^{168}$.
   [The code](../../../security/Proofs/Constructions/FlockTyped/PadParameters.lean)
   has rate at most $1/8$, so its unique decoding radius is at least $7/16$.
@@ -738,6 +742,11 @@ $$
     \Pr[\text{row collision found at cap } i]\right).
 $$
 
+[One averaging argument](../../../security/Proofs/Constructions/FlockTyped/Counts/Comparison.lean)
+covers rows, columns and sealed values. For each fixed prefix, some choice
+of reruns does at least as well as the average over independent suffixes.
+Using that choice in the proof costs no factor for the number of prefixes.
+
 The collision experiments are fixed before choosing the prover strategy.
 Their probabilities can depend on that strategy. Only the root reruns
 go into the extractor. The later comparisons and the pad openings are
@@ -748,7 +757,7 @@ keeps the recovered word fixed for each root. [Averaging](../../../security/Proo
 then charges the shared root once. Neither step assumes independence
 between repetitions. The theorem requires a well-shaped default reply,
 used to complete partial histories in the proof. A numerical security
-claim still needs bounds on pad recovery and collision probabilities,
+claim still needs bounds on collision probabilities,
 choices of rerun counts, and an evaluation of $A$. The list search has no efficiency guarantee.
 
 ### The final equation
