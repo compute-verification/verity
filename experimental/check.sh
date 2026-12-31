@@ -2,13 +2,30 @@
 set -euo pipefail
 shopt -s globstar
 cd "$(dirname "$0")"
+# The fast checks inspect the combined checkout. Isolated Lean checks stay self-contained.
+if [[ $# == 0 || ${1:-} == --quick ]]; then
+  (
+    cd ..
+    python3 -c 'from tools.verity.cli.verity_cli import judge
+raise SystemExit(judge.main(["experimental", "security/Proofs"]))' &
+    jobs=("$!")
+    for check in duplicates names vocabulary; do
+      python3 "experimental/constructions/$check.py" &
+      jobs+=("$!")
+    done
+    status=0
+    for job in "${jobs[@]}"; do wait "$job" || status=1; done
+    exit "$status"
+  )
+  if [[ ${1:-} == --quick ]]; then exit 0; fi
+fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export LEAN_PATH="$work"
 lean --version
 # The only shared inputs to the mathematical statements are data types, sampling designs
 # and circuit evaluation. No scheduler, executable verifier or proof file.
-basis=(verity/Family verity/protocols/accounting/compute/Batch verity/Wires verity/Program verity/Instruction verity/circuits/Partition verity/protocols/Message verity/protocols/proof/Sampling verity/circuits/{Description,Program,ProgramCode})
+basis=(verity/Family verity/protocols/accounting/compute/Batch verity/Wires verity/Program/Notation verity/Program verity/Instruction verity/circuits/Partition verity/protocols/Message verity/protocols/proof/Sampling verity/circuits/{Description,Program,ProgramCode})
 definitions=(security/Definitions/{Goals,Finite,Composition,Causality,Correspondence,Complexity,Reads,LocalComplexity,InputComplexity,Task,Communication,Declared,Transfer,Cost}
   security/Definitions/Models/Hardware
   security/Definitions/Protocols/{Registration,Policy,SPOT,Recursion,Hashing,Leakage,Commitment,Compute,PoUB,PoUS,Network})
@@ -34,8 +51,8 @@ workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
 rounds=(verity/protocols/{Dataflow,Composition,Verity,proof/SPOT,proof/Normalize,proof/Recursion}
   verity/protocols/accounting/{Attestation,memory/PoUS,memory/PoUB} verity/runtime/Runtime)
-implementation=("${basis[@]}" verity/{Layout,Named,circuits/Index,circuits/Wiring} verity/Projection verity/runtime/Endpoint verity/circuits/{Evaluation,Query,Growth,Composition,Repeat,Codec}
-  verity/protocols/Encoding verity/circuits/{Shape,Definitions,Structured,Serialization,Traversal} verity/protocols/policy/Inference "${rounds[@]}"
+implementation=("${basis[@]}" verity/math/{Blocks,Sums} verity/{Layout,Named,circuits/Index,circuits/Wiring} verity/Projection verity/runtime/Endpoint verity/circuits/{Evaluation,Query,Growth,Composition,Repeat,Codec}
+  verity/protocols/Encoding verity/circuits/{Shape,Definitions,Structured,Notation,Combinators,Serialization,Traversal} verity/protocols/policy/Inference "${rounds[@]}"
   verity/protocols/accounting/compute/{Nominations,Ticket,Compute})
 matrix=(evidence/Constructions/{Opening,Traffic,Flock/Frames,Rows,Link}
   evidence/Examples/Matrix/{Pearl,Circuit,Memory,Batch,Run})

@@ -1,6 +1,7 @@
 module
 
 public import verity.circuits.Traversal
+public import verity.circuits.Combinators
 public import security.Proofs.Unroll
 public import security.Proofs.Index
 public import security.Proofs.Projection
@@ -39,6 +40,103 @@ theorem buildIndex_correct (p : Program BitOp I O) (select : Nat → Bool)
   exact Dataflow.Program.buildIndex_correct p.graph select p.orders h x
 
 open Dataflow.Projection Endpoint
+section
+variable [DecidableEq L] {A B : Shape}
+
+/-- Projection can assign every intermediate result for any input ownership. -/
+def Projectable (location : Nat → Option L) (p : Program Op I O) :=
+  let g := p.graph.filterMapAnnotations location
+  let d := Dataflow.Program.Orders.filterMap location p.graph p.orders
+  let e := expose g d
+  ∀ s : I.Pos → L, (Dataflow.Projection.build e.1 e.2 s none).isSome = true
+
+variable {location : Nat → Option L}
+
+theorem Projectable.let {p : Program Op A B} {w : Wiring I A}
+    {q : Program Op (I.sum B) O} (hp : Projectable location p) (hq : Projectable location q) :
+    Projectable location (.let p w q) := by
+  intro s
+  specialize hp (s ∘ w.get)
+  obtain ⟨⟨mid, first⟩, h⟩ := Option.isSome_iff_exists.mp hp
+  obtain ⟨⟨dst, rest⟩, k⟩ := Option.isSome_iff_exists.mp (hq (Sum.elim s mid))
+  let a := expose (p.graph.filterMapAnnotations location)
+    (Dataflow.Program.Orders.filterMap location p.graph p.orders)
+  let b := expose (q.graph.filterMapAnnotations location)
+    (Dataflow.Program.Orders.filterMap location q.graph q.orders)
+  change (Dataflow.Projection.build (.let a.1 w.get b.1) (a.2,b.2) s none).isSome = true
+  erw [Dataflow.Projection.build]
+  erw [h]
+  simp only [Option.bind_eq_bind, Option.bind_some]
+  erw [k]
+  rfl
+
+theorem Projectable.ret {w : Wiring I O} : Projectable (Op := Op) location (.ret w) := by
+  intro s
+  rfl
+
+/-- A local body can be placed at its owner for every assignment of its inputs. -/
+theorem Projectable.annotate (p : Program Op I O) {tag : Nat} {owner : L}
+    (placed : location tag = some owner)
+    (h : localTo owner (p.graph.filterMapAnnotations location) = true) :
+    Projectable location (.annotate tag p) := by
+  intro s
+  let g := p.graph.filterMapAnnotations location
+  let d := Dataflow.Program.Orders.filterMap location p.graph p.orders
+  simp only [graph_annotate, Dataflow.Program.filterMapAnnotations,
+    Dataflow.Program.Orders.filterMap]
+  rw [placed]
+  change (Dataflow.Projection.build (.annotate owner g) (I.order,O.order,d) s none).isSome = true
+  erw [Dataflow.Projection.build]
+  change localTo owner g = true at h
+  simp [h]
+
+theorem Projectable.project {p : Program Op I O} (h : p.Projectable location)
+    (src : I.Pos → L) (dst : O.Pos → L) : ∃ net, p.project? location src dst = some net := by
+  obtain ⟨⟨mid, net⟩, ok⟩ := Option.isSome_iff_exists.mp (h src)
+  unfold project? Dataflow.project?
+  simp only [ok, Option.bind_eq_bind, Option.bind_some]
+  exact ⟨_,rfl⟩
+
+/-- The part of the delivery plan before the results are sent to their destinations.
+    As with Projection.plan, use this description with a successful projection. -/
+def route (location : Nat → Option L) (eval : ∀ {n}, Op n → (Fin n → V) → V)
+    (test : V → Bool) (p : Program Op I O) (s : I.Pos → L) (x : I.Pos → V) :=
+  let g := p.graph.filterMapAnnotations location
+  let d := Dataflow.Program.Orders.filterMap location p.graph p.orders
+  let e := expose g d
+  describe (interpret eval) test e.1 e.2 s x
+
+variable {eval : ∀ {n}, Op n → (Fin n → V) → V} {test : V → Bool}
+
+theorem route_let (p : Program Op A B) (w : Wiring I A)
+    (q : Program Op (I.sum B) O) (s : I.Pos → L) (x : I.Pos → V) :
+    route location @eval test (.let p w q) s x = do
+      let (mid, a) ← p.route location @eval test (s ∘ w.get) (x ∘ w.get)
+      let (dst, b) ← q.route location @eval test (Sum.elim s mid)
+        (Sum.elim x (p.run @eval test (x ∘ w.get)))
+      return (dst, a ++ b) := by
+  let e := expose (p.graph.filterMapAnnotations location)
+    (Dataflow.Program.Orders.filterMap location p.graph p.orders)
+  have h : e.1.run (m := Id) (interpret @eval) test (x ∘ w.get) =
+      p.run @eval test (x ∘ w.get) := by
+    unfold e
+    rw [run_expose, Dataflow.Program.run_filterMapAnnotations, run_graph]
+  rw [← h]
+  rfl
+
+theorem route_ret (w : Wiring I O) (s : I.Pos → L) (x : I.Pos → V) :
+    route location @eval test (.ret w) s x = some (s ∘ w.get, []) := by rfl
+
+theorem route_annotate (p : Program Op I O) (k : Nat) (s : I.Pos → L) (x : I.Pos → V) :
+    route location @eval test (.annotate k p) s x =
+      match location k with
+      | none => p.route location @eval test s x
+      | some l => some (fun _ => l, @deliveries _ _ _ _ I.order s (fun _ => l) x) := by
+  unfold route
+  simp only [graph_annotate, Dataflow.Program.Orders.filterMap, Dataflow.Program.filterMapAnnotations]
+  cases location k <;> rfl
+
+end
 
 /-- Projection uses only the placement annotations. Its delivery plan and
     local outputs refer to the original graph, including unused arguments. -/

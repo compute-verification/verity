@@ -201,12 +201,12 @@ theorem ract_sess {s : ℕ} (hs : s < nS x) {xs : List Msg} {off : ℕ} {xO : Ms
   have hip : innerPairs (IV.k (xIOf x) + kS x) (((run H P (V IV st) x ω r).msgs.take (off + j)).map Prod.fst ++ [pa])
       ((List.range (off + j + 1)).map (coinSeq r)) = (run H P (V IV st) x ω r).msgs.take (IV.k (xIOf x) + kS x) :=
     innerPairs_reach H IV st x P ω r hx (by omega) hl.le [pa] (range_map_take _ (by omega))
-  have hloc : locate ((vstar st x (innerPairs (IV.k (xIOf x) + kS x) (((run H P (V IV st) x ω r).msgs.take (off + j)).map Prod.fst ++ [pa])
+  have hloc : List.locate ((vstar st x (innerPairs (IV.k (xIOf x) + kS x) (((run H P (V IV st) x ω r).msgs.take (off + j)).map Prod.fst ++ [pa])
       ((List.range (off + j + 1)).map (coinSeq r)))).map VO.k)
       ((((run H P (V IV st) x ω r).msgs.take (off + j)).map Prod.fst ++ [pa]).length - 1 - (IV.k (xIOf x) + kS x)) = some (s, j) := by
     rw [hip, ← hxs, hlen, show off + j + 1 - 1 - (IV.k (xIOf x) + kS x) = ((xs.map VO.k).take s).sum + j by
       rw [← List.map_take]; omega]
-    exact locate_eq _ (by simp only [List.length_map]; omega)
+    exact List.locate_of_getD _ (by simp only [List.length_map]; omega)
       (by rw [getD_map_k xs (s := s) (by omega), ← hxO]; exact hj)
   rw [ract_eq (st := st) hx (by rw [hlen]; omega) hloc, hip, ← hxs, hlen,
     show off + j + 1 - 1 - j = off by omega, ← hxO]

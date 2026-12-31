@@ -1,6 +1,7 @@
 module
 
 import all verity.circuits.Structured
+import verity.circuits.Notation
 public import verity.circuits.Serialization
 public import security.Proofs.Structured
 meta import verity.circuits.Serialization

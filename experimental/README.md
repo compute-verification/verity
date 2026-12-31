@@ -65,6 +65,8 @@ The [two-period example](security/Proofs/HARDWARE.md#when-can-a-transfer-replace
 
 ## Reproduce
 
+Run `verity check --quick` from the repository root before pushing and on the proposed merge. This checks the sources and review records of both Lean packages and runs the duplicate, name and vocabulary checks. The full experimental check and construction builds run it automatically. For an occasional review of similar proof families use `python3 experimental/constructions/duplicates.py --review`. Similarity alone does not fail the check.
+
 Use Bash and Lean 4.34.0 from `experimental/`. Each command treats warnings as errors and audits theorem dependencies.
 
 | Command | Scope |

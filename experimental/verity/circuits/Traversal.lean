@@ -12,11 +12,45 @@ namespace Verity.Circuit.Program
 namespace Visit
 open Verity
 open Verity.Program (Node Binding Code recordAnnotations)
-open Verity.Dataflow (iterateM)
+open Verity.Dataflow (iterateM Numbering)
+
+/-- Look f up once at each position. Very wide bundles are left alone. -/
+@[noinline] private def table {α I : Type} (o : Numbering I) (f : I → α) : Array α :=
+  if o.size ≤ 65536 then Array.ofFn (f ∘ o.name) else #[]
+
+private def look {α I : Type} (o : Numbering I) (f : I → α) (t : Array α) (i : I) : α :=
+  if h : (o.index i).val < t.size then t[(o.index i).val] else f i
+
+/-- The table is an argument, so that it is built once and not on every read. -/
+@[noinline] private def withTable {α I β : Type} (o : Numbering I) (f : I → α) (t : Array α) (k : (I → α) → β) : β :=
+  k (look o f t)
+
+@[inline] private def memo {α I β : Type} (o : Numbering I) (f : I → α) (k : (I → α) → β) : β := withTable o f (table o f) k
+
+private theorem memo_eq {α I β : Type} (o : Numbering I) (f : I → α) (k : (I → α) → β) : memo o f k = k f := by
+  suffices look o f (table o f) = f by simp [memo, withTable, this]
+  funext i
+  unfold look table
+  split <;> simp [o.name_index]
+
 variable {Op : Nat → Type} {Tag I O : Type}
   {V : Type} {m : Type → Type} [Monad m]
   (eval : ∀ {X Y}, Instruction (Node Op) Binding X Y → (X → V) → m (Y → V))
   (choose : ∀ {Y : Type}, V → (Unit → m (Y → V)) → (Unit → m (Y → V)) → m (Y → V))
+
+/-- The results of a branch or a named call have a known order, so they can be tabulated. -/
+private def results {α β : Type} : {I O : Type} → (p : Dataflow.Program (Instruction Op GatesOnly) Tag I O) → p.Orders → (O → α) → ((O → α) → β) → β
+  | _, _, .branch .., d, f, k => memo d.1 f k
+  | _, _, .annotate .., d, f, k => memo d.2.1 f k
+  | _, _, .let _ _ rest, d, f, k => results rest d.2 f k
+  | _, _, .prim _, _, f, k | _, _, .ret _, _, f, k | _, _, .scan .., _, f, k => k f
+
+private theorem results_eq {α β I O : Type} (p : Dataflow.Program (Instruction Op GatesOnly) Tag I O) (d : p.Orders) (f : O → α) (k : (O → α) → β) :
+    results p d f k = k f := by
+  induction p with
+  | branch | annotate => exact memo_eq _ f k
+  | «let» _ _ rest _ ih => exact ih d.2 f k
+  | _ => rfl
 
 private def wrap (tag : Option Nat) (ins : Family I) (outs : Family O)
     (body : (I → V) → m (O → V)) (path : Option (List Nat) := none) (x : I → V) :
@@ -34,7 +68,7 @@ private def go (tag : Tag → Nat) (path : List Nat) (slot : Option Nat) :
   | _, _, .let p args rest, d, x => do
     let i := slot.getD 0
     let y ← go tag (path ++ [i]) none p d.1 (x ∘ args)
-    go tag path (some (i+1)) rest d.2 (Sum.elim x y)
+    results p d.1 y fun y => go tag path (some (i+1)) rest d.2 (Sum.elim x y)
   | _, _, .branch b y n, d, x =>
     let here := path ++ slot.toList
     choose (x b) (fun _ => go tag (here ++ [0]) none y d.2.1 x)
@@ -45,7 +79,7 @@ private def go (tag : Tag → Nat) (path : List Nat) (slot : Option Nat) :
       (some (path ++ slot.toList)) x
   | _, _, .annotate t p, d, x =>
     wrap eval (some (tag t)) ⟨_,d.1.name⟩ ⟨_,d.2.1.name⟩
-      (go tag [] (some 0) p d.2.2) (some (path ++ slot.toList)) x
+      (fun x => memo d.1 x (go tag [] (some 0) p d.2.2)) (some (path ++ slot.toList)) x
 
 private def run (p : Code Op I O) (x : I → V) :=
   p.runWith eval (fun _ => choose) x
@@ -76,13 +110,13 @@ private theorem correct (tag : Tag → Nat) (path : List Nat) (slot : Option Nat
   | ret w => funext x; simp only [go,recordAnnotations.go,run,Dataflow.Program.runWith]
   | «let» p args rest hp hr =>
     funext x
-    simp only [go,recordAnnotations.go,hp,hr,run,Dataflow.Program.runWith]
+    simp only [go,recordAnnotations.go,results_eq,hp,hr,run,Dataflow.Program.runWith]
   | branch b y n hy hn =>
     funext x
     simp only [go,recordAnnotations.go,hy,hn,run,Dataflow.Program.runWith]
   | annotate t p hp =>
     funext x
-    simp only [go,recordAnnotations.go,hp,wrap_run]
+    simp only [go,recordAnnotations.go,memo_eq,hp,wrap_run]
   | scan n p hp =>
     funext x
     simp only [go,recordAnnotations.go,Verity.Program.scan]
@@ -105,31 +139,34 @@ def close (p : Program Op I O) (ports : List O.Pos) : Verity.Program Op I.width 
 
 section
 variable {V : Type} {m : Type → Type} [Monad m]
-  (eval : ∀ {X Y}, Instruction (Verity.Program.Node Op) Verity.Program.Binding X Y →
-    (X → V) → m (Y → V))
+  (perform : ∀ {n}, Node Op n → (Fin n → V) → m V)
+  (compute : ∀ {n K}, Binding n K → (Fin n → V) → m (Thunk (K → V)))
   (choose : ∀ {Y : Type}, V → (Unit → m (Y → V)) → (Unit → m (Y → V)) → m (Y → V))
 
-private def visit (p : Program Op I O) (ports : List O.Pos) (x : Fin I.width → V) :
+/-- Run the chosen handlers on reached gates and call boundaries. -/
+def traverse (p : Program Op I O) (ports : List O.Pos) (x : Fin I.width → V) :
     m (Fin 0 → V) := do
-  let y ← Visit.go eval choose id [] none p.graph p.orders (x ∘ I.order.index)
-  Visit.run eval choose (emit (O := O) I ports) (Sum.elim x y)
+  let y ← Visit.go (dispatch perform compute) choose id [] none p.graph p.orders (x ∘ I.order.index)
+  Visit.memo O.order y fun y =>
+    Visit.run (dispatch perform compute) choose (emit (O := O) I ports) (Sum.elim x y)
 
-private theorem visit_eq (p : Program Op I O) (ports : List O.Pos) (x : Fin I.width → V) :
-    visit eval choose p ports x = Visit.run eval choose (p.close ports) x := by
-  unfold visit
-  rw [Visit.correct]
-  simp only [close,Visit.run,Dataflow.Program.runWith,recordAnnotations]
+/-- Caching and recording calls as they are reached preserve every handler effect. -/
+theorem traverse_eq (p : Program Op I O) (ports : List O.Pos) (x : Fin I.width → V) :
+    traverse perform compute choose p ports x =
+      (p.close ports).foldActions perform compute (fun _ => choose) x := by
+  simp only [traverse, Visit.memo_eq, Visit.correct]
+  rfl
 end
 
 private def read (p : Program Op I O) (ports : List O.Pos) : Unroll.Result Op :=
-  visit (m := Unroll.M Op) (dispatch Unroll.step record) Unroll.branch p ports Fin.val
+  traverse (m := Unroll.M Op) Unroll.step record Unroll.branch p ports Fin.val
     (fun _ h a => some (h.2.circuit,a))
     ⟨_,.start (fun _ : Fin I.width => (.constant,()))⟩
 
 private theorem read_eq (p : Program Op I O) (ports : List O.Pos) :
     read p ports = Unroll.read (p.close ports) := by
   unfold read
-  rw [visit_eq]
+  rw [traverse_eq]
   rfl
 
 /-- Recover the selected circuit and the partial assignment on tested wires. -/
@@ -155,13 +192,13 @@ variable {D : Type} [BooleanValue D] (interpret : ∀ {n}, Op n → (Fin n → D
 
 private def start (p : Program Op I O) (ports : List O.Pos) (x : Fin I.width → Initial × D) :
     State Op D :=
-  visit (m := Build Op D) (dispatch (perform interpret) record) recordBranch p ports Fin.val
+  traverse (m := Build Op D) (perform interpret) record recordBranch p ports Fin.val
     (fun _ => .done) ⟨_,.start x⟩
 
 private theorem start_eq (p : Program Op I O) (ports : List O.Pos) (x : Fin I.width → Initial × D) :
     start interpret p ports x = Verity.Program.start interpret (p.close ports) x := by
   unfold start
-  rw [visit_eq]
+  rw [traverse_eq]
   rfl
 
 /-- Execute using the structured input coordinates. Repeated output

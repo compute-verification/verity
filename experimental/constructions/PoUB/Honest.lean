@@ -56,7 +56,7 @@ def honestReply (S : Scheme) (D : Params) (P : Witness) (ms : List (List Nat)) :
   else if ms.length = openingsIx t then
     ((S.sample w.coin (size D t w.roots.length) D.samples).mapM fun u => do
       let r ← receiptAt S D t w u
-      let (i,_) ← place (lengths D t w.roots.length) u
+      let (i,_) ← List.locate (lengths D t w.roots.length) u
       some [P.unit r.unit,P.storePath r.unit,P.passPath (receipts S D P t i r.seed) r.position]).map List.flatten
   else none
 

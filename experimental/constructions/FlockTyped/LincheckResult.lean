@@ -59,17 +59,4 @@ abbrev target := owners (A := Tables 64) (B := Scalar)
 
 def projected (n : Nat) := (rounds n).project? some (source n) target
 
-def fieldOp : ∀ {I O}, Verity.Instruction Gate Verity.GatesOnly I O → (I → E) → O → E
-  | _, _, .action g, x, _ => eval g x
-  | _, _, .compute w, _, _ => nomatch w
-
-theorem run_graph {I O : Shape} (p : Circuit I O) (x : I.Pos → E) :
-    p.graph.run (m := Id) fieldOp (fun _ => false) x = run p x := by
-  unfold run Program.run
-  congr 2
-  funext i o g xs j
-  cases g with
-  | action a => rfl
-  | compute w => exact nomatch w
-
 end Constructions.FlockTyped.Linear

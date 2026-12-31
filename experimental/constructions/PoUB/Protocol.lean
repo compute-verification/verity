@@ -1,5 +1,6 @@
 module
 
+public import verity.math.Blocks
 public import verity.protocols.Composition
 public import constructions.Common.Chain
 
@@ -88,11 +89,6 @@ def lengths (D : Params) (t k : Nat) : List Nat := (List.range k).map fun i => (
 /-- The receipts of window t when it has k passes. -/
 def size (D : Params) (t k : Nat) : Nat := (lengths D t k).sum
 
-/-- The pass and the position in it of a window's u-th receipt. -/
-def place : List Nat → Nat → Option (Nat × Nat)
-  | [], _ => none
-  | n :: ns, u => if u < n then some (0,u) else (place ns (u - n)).map fun (i,p) => (i+1,p)
-
 /-- A receipt as the verifier sees it: its pass's seed and root, its position and the unit there. -/
 structure Receipt where
   seed : Nat
@@ -104,7 +100,7 @@ structure Receipt where
 /-- The u-th receipt of window t. Pass i's seed is of the window's challenge, i, and the root sent
     before pass i's: the previous pass's, or the root before the window. -/
 def receiptAt (S : Scheme) (D : Params) (t : Nat) (w : Window) (u : Nat) : Option Receipt := do
-  let (i,p) ← place (lengths D t w.roots.length) u
+  let (i,p) ← List.locate (lengths D t w.roots.length) u
   let g ← (D.plan t i)[p]?
   let root ← w.roots[i]?
   some ⟨S.seed w.challenge i ((w.previous :: w.roots).getD i 0),root,p,g⟩

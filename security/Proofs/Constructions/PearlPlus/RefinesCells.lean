@@ -1,5 +1,6 @@
 module
 
+public import verity.math.Blocks
 public import Proofs.Properties.Pouw.PearlPlus.Tie
 
 /-!
@@ -74,54 +75,14 @@ theorem tileCount_cells (p : Pass) : (cellsOf p).length = p.tileCount := by
 
 /-! ## The run's tiles as one list -/
 
-/-- A place in a sequence of blocks of the given lengths: the block and the place in it. -/
-def locate : List ℕ → ℕ → Option (ℕ × ℕ)
-  | [], _ => none
-  | n :: ns, u => if u < n then some (0, u) else (locate ns (u - n)).map fun x => (x.1 + 1, x.2)
-
-theorem getElem?_flatMap_locate {α β : Type} (f : α → List β) : ∀ (L : List α) (u : ℕ),
-    (L.flatMap f)[u]? = (locate (L.map fun a => (f a).length) u).bind fun x => L[x.1]?.bind fun a => (f a)[x.2]?
-  | [], _ => rfl
-  | a :: L, u => by
-    rw [List.flatMap_cons, List.map_cons, locate]
-    by_cases h : u < (f a).length
-    · rw [List.getElem?_append_left h, ite_eq_left h]
-      simp
-    · rw [List.getElem?_append_right (by omega), ite_eq_right h, getElem?_flatMap_locate f L]
-      cases locate (L.map fun a => (f a).length) (u - (f a).length) <;> simp
-
-theorem locate_lt : ∀ (ns : List ℕ) (u : ℕ) (x : ℕ × ℕ), locate ns u = some x → ∃ n, ns[x.1]? = some n ∧ x.2 < n
-  | [], _, _, h => by cases h
-  | n :: ns, u, x, h => by
-    unfold locate at h
-    by_cases lt : u < n
-    · rw [ite_eq_left lt] at h
-      cases h
-      exact ⟨n, rfl, lt⟩
-    · rw [ite_eq_right lt] at h
-      obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.1 h
-      obtain ⟨m, hm, l⟩ := locate_lt ns _ y hy
-      exact ⟨m, by simpa using hm, l⟩
-
-theorem locate_sum : ∀ (ns : List ℕ) (j n t : ℕ), ns[j]? = some n → t < n → locate ns ((ns.take j).sum + t) = some (j, t)
-  | [], _, _, _, h, _ => by cases h
-  | m :: ns, 0, n, t, h, lt => by
-    cases h
-    simp [locate, lt]
-  | m :: ns, j + 1, n, t, h, lt => by
-    simp only [List.getElem?_cons_succ] at h
-    rw [List.take_succ_cons, List.sum_cons, locate, ite_eq_right (by omega),
-      show m + (ns.take j).sum + t - m = (ns.take j).sum + t by omega, locate_sum ns j n t h lt]
-    rfl
-
 /-- The run's tile at a place among every pass's tiles in order: its pass and its id in the pass. -/
-def slot (ps : List Pass) (u : ℕ) : Option (ℕ × ℕ) := locate (ps.map fun p => (cellsOf p).length) u
+def slot (ps : List Pass) (u : ℕ) : Option (ℕ × ℕ) := List.locate (ps.map fun p => (cellsOf p).length) u
 
 /-- Every tile of a pass has a place among the ticket's tiles. -/
 theorem slot_of {ps : List Pass} {j tid : ℕ} {p : Pass} (hp : ps[j]? = some p) (lt : tid < (cellsOf p).length) :
     ∃ u, slot ps u = some (j, tid) :=
   ⟨((ps.map fun p => (cellsOf p).length).take j).sum + tid,
-    locate_sum _ j _ tid (by rw [List.getElem?_map, hp]; rfl) lt⟩
+    List.locate_of_getElem? (n := (cellsOf p).length) (by rw [List.getElem?_map, hp]; rfl) lt⟩
 
 /-! ## The run's tickets -/
 
@@ -162,14 +123,14 @@ theorem tickets_ids (ps : List Pass) (u : ℕ) (h : u < (tickets ps).length) :
     some ((tickets ps)[u]).1 = slot ps u := by
   have e := congrArg (·[u]?) (tickets_fst ps)
   simp only [List.getElem?_map, List.getElem?_eq_getElem h, Option.map_some] at e
-  rw [e, getElem?_flatMap_locate, slot]
+  rw [e, List.getElem?_flatMap_locate, slot]
   simp only [List.length_map, List.length_range]
   rw [show (ps.zipIdx.map fun x => (cellsOf x.1).length) = ps.map fun p => (cellsOf p).length from
     map_zipIdx_fst (fun p => (cellsOf p).length) ps 0]
-  cases h : locate (ps.map fun p => (cellsOf p).length) u with
+  cases h : List.locate (ps.map fun p => (cellsOf p).length) u with
   | none => rfl
   | some x =>
-    obtain ⟨n, hn, lt⟩ := locate_lt _ u x h
+    obtain ⟨n, hn, lt⟩ := (List.locate_eq_some_iff.mp h).1
     rw [List.getElem?_map] at hn
     obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.1 hn
     simp [List.getElem?_zipIdx, hp, lt]

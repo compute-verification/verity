@@ -109,7 +109,7 @@ def entriesOf (n : ℕ) : List (ByteArray × ℕ) :=
 
 /-- The transcript a place among the ticket's tiles is in, by the root word's counts, and the place in it. -/
 def entryAt (root i : ℕ) : Option ((ByteArray × ℕ) × ℕ) :=
-  (locate ((entriesOf root).map (·.2)) i).bind fun x => ((entriesOf root)[x.1]?).map fun e => (e, x.2)
+  (List.locate ((entriesOf root).map (·.2)) i).bind fun x => ((entriesOf root)[x.1]?).map fun e => (e, x.2)
 
 /-- The deployed sample on the library's words: the run's key `drawKey` of the source on the commitment the ticket's
 root carries, then sample `j`'s integer below the total from its stream `("u", j)` (`DrawIsOnItsStreams`). A stream
@@ -265,9 +265,9 @@ theorem tiles_slot (declared : List (ℕ × ByteArray)) {ps : List Pass} {u j ti
     {x : (UnitRecord × ℕ) × (List ℕ × List ℕ)} (hu : slot ps u = some (j, tid)) (hp : ps[j]? = some p)
     (hx : (cellsOf p)[tid]? = some x) : (PearlPlus.tiles (deployed width t) (ticketOf declared ps))[u]? =
       some (callOf declared (ticketDen ps) p x.1, ⟨x.2.1, x.2.2⟩) := by
-  rw [tiles_ticketOf, getElem?_flatMap_locate]
+  rw [tiles_ticketOf, List.getElem?_flatMap_locate]
   simp only [List.length_map]
-  rw [show locate (ps.map fun p => (cellsOf p).length) u = some (j, tid) from hu]
+  rw [show List.locate (ps.map fun p => (cellsOf p).length) u = some (j, tid) from hu]
   simp [hp, hx]
 
 /-- The root word places the ticket's tile `u` in the transcript of the pass `slot` names, at its id, where every
@@ -279,7 +279,7 @@ theorem entryAt_slot (declared : List (ℕ × ByteArray)) {ps : List Pass} {u j 
     rw [List.map_map]
     exact List.map_congr_left fun q mq => (counted q mq).symm
   simp only [entryAt, ticketOf, entriesOf_runRoot, hc]
-  rw [show locate (ps.map fun p => (cellsOf p).length) u = some (j, tid) from hu]
+  rw [show List.locate (ps.map fun p => (cellsOf p).length) u = some (j, tid) from hu]
   simp [hp]
 
 /-! ## One tile -/
@@ -414,7 +414,7 @@ theorem converse_tile {declared : List (ℕ × ByteArray)} {ps : List Pass} {j u
     (noY : ∀ pos rows cols, p.tile? tid = some (pos, rows, cols) → p.yRoots[pos]! = none)
     (eq : PearlPlus.Tile.Holds (deployed width t) (rootsOf declared) (code p.salt) (ticketOf declared ps) u O true) :
     ∃ pos rows cols, p.tile? tid = some (pos, rows, cols) ∧ TileEquation p tid (tileOpeningOf rows cols tid O) none := by
-  obtain ⟨n, hn, lt⟩ := locate_lt _ _ _ hu
+  obtain ⟨n, hn, lt⟩ := (List.locate_eq_some_iff.mp hu).1
   rw [List.getElem?_map, hp] at hn
   cases hn
   obtain ⟨⟨⟨_, pos⟩, rows, cols⟩, hx⟩ : ∃ x, (cellsOf p)[tid]? = some x := ⟨_, List.getElem?_eq_getElem lt⟩
@@ -510,7 +510,7 @@ theorem drawn_of_run (r : AcceptedRun B P select) (declared : List (ℕ × ByteA
     Option.getD_some, weights_ticketOf, owner_pickIdx, at_]
   have hid := tickets_ids r.passes _ (c ⟨j, hj⟩).1.isLt
   refine ⟨_, hid.symm, picks_todo r.decoded.planned ?_ ?_⟩
-  · obtain ⟨_, h, -⟩ := locate_lt _ _ _ hid.symm
+  · obtain ⟨_, h, -⟩ := (List.locate_eq_some_iff.mp hid.symm).1
     exact (by simpa using (List.getElem?_eq_some_iff.1 h).1 : _ < r.passes.length)
   · rw [hpicks]
     exact List.mem_ofFn.2 ⟨_, rfl⟩

@@ -51,43 +51,21 @@ theorem permute {xs : List X} {f : X → X}
 
 theorem count_rows (xs : List X) (ys : List Y) (E : X × Y → Prop) :
     hits (pairs xs ys) E = (xs.map fun x => hits ys (fun y => E (x,y))).sum := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [pairs,hits,List.flatMap_cons,List.countP_append,List.countP_map,
-      List.map_cons,List.sum_cons,Function.comp_def] at ih ⊢
-    rw [ih]
+  simp only [hits.sumBy, pairs, List.sumBy_flatMap, List.sumBy_map]
+  rfl
 
 theorem swap (xs : List X) (ys : List Y) (E : X × Y → Prop) :
     hits (pairs xs ys) E = hits (pairs ys xs) (fun p => E p.swap) := by
-  induction xs with
-  | nil => rw [count_rows,count_rows]; simp [hits,List.map_const',List.sum_replicate_nat]
-  | cons x xs ih =>
-    have split : hits (pairs (x::xs) ys) E =
-        hits ys (fun y => E (x,y)) + hits (pairs xs ys) E := by
-      rw [count_rows,count_rows,List.map_cons,List.sum_cons]
-    rw [split,ih,count_rows,count_rows]
-    clear ih split
-    induction ys with
-    | nil => simp [hits]
-    | cons y ys prev =>
-      simp only [List.map_cons,List.sum_cons,Prod.swap,hits,List.countP_cons,
-        decide_eq_true_eq] at prev ⊢
-      omega
+  simp only [hits.sumBy, pairs, List.sumBy_flatMap, List.sumBy_map, Prod.swap]
+  exact List.sumBy_comm xs ys (fun x y => if E (x,y) then 1 else 0)
 
 theorem bound_rows (xs : List X) (ys : List Y) (E : X × Y → Prop) (D : X → Prop)
     (a b : Nat) (h : ∀ x ∈ xs, a * hits ys (fun y => E (x,y)) ≤ if D x then b else 0) :
     a * hits (pairs xs ys) E ≤ hits xs D * b := by
-  rw [count_rows]
-  induction xs with
-  | nil => simp [hits]
-  | cons x xs ih =>
-    have hx := h x (by simp)
-    have rest := ih (fun z hz => h z (List.mem_cons_of_mem _ hz))
-    simp only [List.map_cons,List.sum_cons,Nat.mul_add,hits,List.countP_cons,decide_eq_true_eq,
-      Nat.add_mul] at rest ⊢
-    by_cases d : D x <;> simp only [d,ite_true,ite_false,Nat.zero_mul,Nat.one_mul] at hx ⊢
-    all_goals simp only [hits] at hx; omega
+  rw [count_rows, ← List.sumBy, hits.sumBy xs D, Nat.mul_comm _ b, ← List.sumBy_mul, ← List.sumBy_mul]
+  apply List.sumBy_mono
+  intro x hx
+  simpa only [apply_ite (b * ·), Nat.mul_one, Nat.mul_zero] using h x hx
 
 /-- If no complete orbit fits in E, at most 15 of the 16 variants can
 work. Saturate the event by forgetting the tested bits, then repeat. -/

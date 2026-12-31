@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Refuse a definition or theorem stated in two files, one of them ours: Core, Common, the construction libraries, the
+"""Check definitions and statements across files, including pairs within Core: Core, Common, the construction libraries, the
 evidence and the proofs about both; and a library's own definition of a name Common defines. Run by check.sh; reads the
-sources alone. `--deployed` adds every other Lean file of `security/`, and takes a minute. `--near` instead lists the
+sources alone. `--review` reports similar proof families across the tree without failing.
+`--deployed` adds every other Lean file of `security/`, and takes a minute. `--near` instead lists the
 families of near copies among our declarations: one argument at two parameters, whatever its names. `--restated` lists
 our theorems that a deployed one gives as it stands: one conclusion, whatever the binders and the names, and no premise
 ours lacks."""
@@ -11,12 +12,38 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 PROOFS = ROOT.parent / "security/Proofs"
 
-# The exceptions: our copies in one group, by name, and why they stay. A row that matches no group fails.
+# Each key names the entire collision. A new copy or a stale exemption fails.
+ARCHIVE = "Exchange examples are built in isolation from the current protocols"
 TWICE = {
-    "RowOp Verity.Flock.Argument.Op": "the old Flock library imports the deployed verifier and "
-        "is parked at the hand-over; this row goes with it",
-    "locate place": "same function in another construction; to move "
-        "into constructions/Common after the port to the new shared head",
+    "RowOp Verity.Flock.Argument.Op": "The old Flock library imports the deployed verifier while FlockTyped builds independently",
+    "Verity.Commitment Verity.Security.Commitment": ARCHIVE,
+    "Verity.Learning.product Verity.Security.Hashing.trials":
+        "Training counts examples and hashing enumerates trials in independent proof layers",
+    "Verity.Example.Lookup.count Verity.Learning.size":
+        "Lookup enumerates lists of bits, training enumerates functions on Fin",
+    "Verity.Example.Moving.valid Verity.Example.WorkInputs.valid":
+        "The two examples use different local circuits, evaluators and traces",
+    "Verity.Transfer.FiveExample.populated Verity.Transfer.SaltedExample.populated":
+        "Distinct tape and hash types instantiate the shared experiment theorem",
+    "Verity.Learning.flip Verity.Transfer.FullHash.flip":
+        "Training labels and the standalone transfer example are checked independently",
+    "Verity.Transfer.LongDot.Cell Verity.Transfer.Outer.Addr":
+        "A product coordinate and an address have distinct meanings",
+    "Verity.Transfer.LongDot.Example.samples Verity.Transfer.LongDot.Shared.Example.samples":
+        "These draws use different tile parameters in their respective namespaces",
+    "Verity.Transfer.LongDot.Example.populated Verity.Transfer.LongDot.Shared.Example.populated":
+        "Different sample spaces instantiate nonempty_draws",
+    "Exchange.Examples.Composition.encode Rounds.Examples.Matrix.encode": ARCHIVE,
+    "Exchange.Examples.Composition.read Exchange.Matrix.Shared.read":
+        "These private fixtures belong to archived Exchange programs",
+    "Rounds.Examples.Matrix.data Verity.Matrix.Example.data": ARCHIVE,
+    "Rounds.Examples.Matrix.check Verity.Matrix.Example.verify": ARCHIVE,
+    "Rounds.Examples.Matrix.bits Verity.Matrix.Example.bits":
+        "The standalone matrix and four-party fixtures build independently",
+    "Rounds.Examples.Batch.Argument Rounds.Examples.Declaration.Graph":
+        "Input denotes a different private input type in each protocol",
+    "Verity.Flock.Argument.Verifier.lm_throw Verity.Flock.Argument.Verifier.thrown":
+        "Flock is retiring the old verifier modules with the typed implementation",
 }
 # The same for a copy of a deployed declaration, read under `--deployed`.
 MATHLIB = "ours is built without Mathlib, which the deployed file imports"
@@ -29,13 +56,19 @@ DEPLOYED = {
     "Verity.Local.ok_bind": "`Flow.lean` reads Core alone",
     "Verity.Local.bind_eq_ok": "`Flow.lean` reads Core alone",
     "Verity.Local.error_bind": MATHLIB,
-    "Verity.Flock.Argument.Verifier.lm_throw": MATHLIB,
+    "Verity.Flock.Argument.Verifier.extraClaims_size": "The two instances use their own Stmt and Claim types",
+    "Verity.Rows.lengthHM": "The row reader is built independently of the deployed proofs",
+    "Run.fail": "Separate executables define a private IO error helper",
+    "Verity.Serving.positionBits": "The serving decoder is independent of deployed FP8 definitions",
+    "Verity.Constructions.Merkle.append_inj": HEAVY + "the deployed timed storage audit",
+    "Verity.Constructions.PearlPlus.toOption_eq_some": HEAVY + "the deployed certifier",
+    "Verity.Constructions.PearlPlus.Prove.join": HEAVY + "the deployed Flock prover",
+    "Verity.Constructions.PoUB.rowInput": HEAVY + "the deployed storage protocol",
     "Verity.Flock.Argument.Verifier.openingInit": MATHLIB,
     "Verity.Flock.Argument.Verifier.pointOf": MATHLIB,
     "Verity.Flock.Argument.Verifier.check_ok": MATHLIB,
     "Verity.Rows.length512": "the programs that read a row are built without the proofs",
     "Verity.Constructions.PoUB.get!_modify": HEAVY + "Flock's proofs",
-    "Verity.Constructions.PearlPlus.Refines.locate": HEAVY + "Flock's recursion",
     "FlockArgument.tableOut": HEAVY + "a hundred modules of Flock's proofs",
     "FlockArgument.Direct.view": HEAVY + "`Replay/LigeritoModel.lean`, nine hundred modules, below every file of ours",
     "FlockArgument.Direct.Keeps.bind": OTHERS + "`Keeps`",
@@ -153,28 +186,41 @@ def declarations(path, place):
         i = end
 
 
+# Recognize typed Lean binders of any length. The short-name rule also catches
+# pattern variables. Keep global heads and field names, even on a renamed binder.
+BINDERS = re.compile(r"(?:[({⦃∀]|\bfun\b)\s*([^\W\d][\w']*(?:\s+[^\W\d][\w']*)*)\s*(?=:(?!=)|=>|,)")
+
+
 def normal(d, text):
-    """The tokens of a text, with short names numbered by first appearance and its own name masked."""
+    """A source-level candidate key. It makes no claim of Lean definitional equality."""
+    binders = {name for group in BINDERS.findall(text) for name in group.split()}
     seen, out = {}, []
     for token in TOKEN.findall(text):
-        if token == d.name.split(".")[-1]:
-            token = "SELF"
-        elif re.match(r"[^\W\d]", token) and len(token.rstrip("'0123456789₀₁₂₃₄₅₆₇₈₉")) <= 2:
-            token = seen.setdefault(token, f"v{len(seen)}")
+        root, dot, rest = token.partition(".")
+        if root == d.name.split(".")[-1]:
+            token = "SELF" + dot + rest
+        elif root in binders or (not dot and re.match(r"[^\W\d]", root)
+                                and len(root.rstrip("'0123456789₀₁₂₃₄₅₆₇₈₉")) <= 2):
+            token = seen.setdefault(root, f"v{len(seen)}") + dot + rest
         out.append(token)
     return tuple(out)
 
 
 def head(d):
-    """The statement: up to the first := outside brackets, or the first equation's bar."""
-    depth = 0
-    for m in re.finditer(r"[(\[{⟨]|[)\]}⟩]|:=|\n\s*\|", d.text):
+    """Skip a let-bound value in the result type before looking for the proof."""
+    depth = lets = 0
+    for m in re.finditer(r"[(\[{⟨]|[)\]}⟩]|\blet\b|:=|\n\s*\|", d.text):
         if m[0] in "([{⟨":
             depth += 1
         elif m[0] in ")]}⟩":
             depth -= 1
         elif not depth:
-            return d.text[:m.start()]
+            if m[0] == "let":
+                lets += 1
+            elif m[0] == ":=" and lets:
+                lets -= 1
+            else:
+                return d.text[:m.start()]
     return d.text
 
 
@@ -197,7 +243,10 @@ def read(deployed):
     libraries = sorted(p.stem for p in HERE.glob("*.lean"))
     places = [("Core", files(ROOT / area)) for area in ("verity", "security")]
     places += [("Core", files(ROOT / "evidence" / area)) for area in ("legacy", "Examples", "Proofs")]
-    places += [(library, files(HERE / library)) for library in libraries]
+    for path in files(HERE):
+        area = path.stem if path.parent == HERE else path.relative_to(HERE).parts[0]
+        places.append((area, [path]))
+    places.append(("Core", sorted(ROOT.glob("*.lean"))))
     places += [("evidence", files(ROOT / "evidence", ("legacy", "Examples", "Proofs")))]
     places += [("proofs", files(PROOFS / "Constructions"))]
     if deployed:
@@ -215,12 +264,12 @@ def runs(d):
                     for t in tokens[i:i + RUN])
 
 
-def near():
+def near(review=False):
     """Print the families of near copies, the largest first, and fail on one NEAR has no row for."""
     size = lambda d: len(d.text.rstrip().split("\n"))
     core = files(ROOT / "evidence" / "Constructions")
-    found = [d for d in read(False)[0] if (d.place != "Core") and size(d) >= LINES
-             and (d.place != "evidence" or d.file in core)]
+    found = [d for d in read(False)[0] if size(d) >= LINES and
+             (review or (d.place != "Core" and (d.place != "evidence" or d.file in core)))]
     counts = [collections.Counter(runs(d)) for d in found]
     holders, shared = collections.defaultdict(list), collections.Counter()
     for i, count in enumerate(counts):
@@ -249,11 +298,17 @@ def near():
     rows, bad = set(NEAR), False
     for family in sorted((f for f in families.values() if len(f) > 1), key=saved, reverse=True):
         row = " ".join(sorted(d.name for d in family))
+        if review:
+            print(f"{saved(family)} lines alike: " + ", ".join(
+                f"{d.file.relative_to(ROOT.parent)}:{d.line} {d.name}" for d in family))
+            continue
         bad |= row not in rows
         print(f"{saved(family)} lines alike: {NEAR.get(row, 'NOT ACCEPTED: state it once, or add its row to NEAR')}")
         for d in family:
             print(f"  {size(d):4} {d.file.relative_to(ROOT.parent)}:{d.line} {d.name}")
         rows.discard(row)
+    if review:
+        return False
     for row in rows:
         print(f"the row {row!r} of NEAR matches no family: delete it")
     return bad or bool(rows)
@@ -328,6 +383,8 @@ def restated():
 def main():
     if "--restated" in sys.argv[1:]:
         return restated()
+    if "--review" in sys.argv[1:]:
+        return near(review=True)
     if "--near" in sys.argv[1:]:
         return near()
     deployed = "--deployed" in sys.argv[1:]
@@ -340,14 +397,17 @@ def main():
     errors, reported, excused = [], set(), set()
     allowed = {**TWICE, **(DEPLOYED if deployed else {})}
     for (kind, _), copies in groups.items():
-        ours = [d for d in copies if d.place not in ("Core", "deployed")]
+        ours = [d for d in copies if d.place != "deployed"]
+        if any(d.place == "deployed" for d in copies):
+            # --deployed has its own list of allowed cross-package dependencies.
+            ours = [d for d in ours if d.place != "Core"]
         named = tuple(where(d) for d in copies)
         if not ours or len({d.file for d in copies}) < 2 or named in reported:
             continue
         reported.add(named)
         # A row excuses our declarations by name, so one more copy of ours is a new group.
         row = " ".join(sorted(d.name for d in ours))
-        if row in allowed and (row in TWICE or any(d.place == "deployed" for d in copies)):
+        if allowed.get(row, "").strip() and (row in TWICE or any(d.place == "deployed" for d in copies)):
             excused.add(row)
         else:
             errors.append(f"one {kind} in {len(copies)} places: " + "; ".join(named) + ". Keep the deployed one, "

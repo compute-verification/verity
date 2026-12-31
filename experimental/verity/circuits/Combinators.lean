@@ -1,15 +1,17 @@
 module
 
-public import verity.circuits.Structured
-public import security.Proofs.Dataflow
+public import verity.circuits.Notation
 
-/-! Evaluation rules for the finite programs used by the local computations. -/
+/-! Wiring, evaluation and array operations on finite circuits. -/
 @[expose] public section
 set_option autoImplicit false
 namespace Verity.Circuit.Program
 open Shape
 variable {Op : Nat → Type} [GateCodec Op] {I O X Y S : Shape} {V : Type}
   {eval : ∀ {n}, Op n → (Fin n → V) → V} {test : V → Bool}
+
+theorem run_graph (p : Program Op I O) :
+    p.graph.run (m := Id) (interpret @eval) test = p.run @eval test := rfl
 
 /-- Values presented to a call by its input wiring. -/
 def feed (w : Wiring I O) (x : I.Pos → V) : O.Pos → V := x ∘ w.get
@@ -31,6 +33,13 @@ theorem run_let (p : Program Op X Y) (w : Wiring I X) (q : Program Op (.sum I Y)
       q.run @eval test (Sum.elim x (p.run @eval test (feed w x))) := by
   unfold run
   rw [graph_let]
+  rfl
+
+theorem run_branch (i : I.Pos) (yes no : Program Op I O) (x : I.Pos → V) :
+    (branch i yes no).run @eval test x =
+      if test (x i) then yes.run @eval test x else no.run @eval test x := by
+  unfold run
+  rw [graph_branch]
   rfl
 
 theorem inputs_pair {A B : Shape} (x : I.Pos → V) (a : Wiring I A) (b : Wiring I B) :
@@ -89,6 +98,43 @@ theorem run_scan (n : Nat) (p : Program Op (.sum S X) (.sum S Y)) (x : (batch n 
   rw [graph_scan]
   rfl
 
+/-- If the carry is unchanged, each output depends only on that item and the initial carry. -/
+theorem run_scan_fixed (p : Program Op (.sum S X) (.sum S Y))
+    (keep : ∀ x s, p.run @eval test x (.inl s) = x (.inl s))
+    (n : Nat) (x : (batch n S X).Pos → V) (i : Fin n) (j : Y.Pos) :
+    (scan n p).run @eval test x (.inr (i,j)) =
+      p.run @eval test (Sum.elim (fun k => x (.inl k)) (fun k => x (.inr (i,k)))) (.inr j) := by
+  rw [run_scan]
+  exact Dataflow.iterateM_fixed _ keep n x i j
+
+/-- Run a reduction in the order of a right fold. -/
+def reverseInputs (n : Nat) (s : S.Pos → V) (f : Nat → X.Pos → V) :
+    (batch n S X).Pos → V :=
+  Sum.elim s fun (i,j) => f (n - (i.val + 1)) j
+
+/-- A right fold on any one carry wire. Other wires can evolve independently. -/
+theorem run_scan_foldr (p : Program Op (S.sum X) (S.sum Y)) (f : Nat → X.Pos → V)
+    (n : Nat) (s : S.Pos → V) (j : S.Pos) (combine : Nat → V → V)
+    (step : ∀ (v : S.Pos → V) i,
+      p.run @eval test (Sum.elim v (f i)) (.inl j) = combine i (v j)) :
+    (scan n p).run @eval test (reverseInputs (S := S) (X := X) n s f) (.inl j) =
+      (List.range n).foldr combine (s j) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih =>
+    let first := p.run @eval test (Sum.elim s (f n))
+    rw [List.range_succ, List.foldr_append, List.foldr_cons, List.foldr_nil, ← step s n]
+    let u := reverseInputs (S := S) (X := X) (n+1) s f
+    let a := Sum.elim (fun k => u (.inl k)) (fun k => u (.inr (0,k)))
+    let t : (batch n S X).Pos → V :=
+      Sum.elim (fun k => p.run @eval test a (.inl k)) (fun v => u (.inr (v.1.succ,v.2)))
+    change (scan n p).run @eval test t (.inl j) = _
+    have ht : t = reverseInputs (S := S) (X := X) n (fun k => first (.inl k)) f := by
+      funext i
+      cases i <;> simp [t, a, u, reverseInputs, first, Nat.succ_sub_succ_eq_sub]
+    rw [ht]
+    exact ih (fun k => first (.inl k))
+
 /-- Present two named scalar wires to a gate in left-to-right order. -/
 def binary (g : Op 2) : Program Op (sum (axis 1) (axis 1)) (axis 1) :=
   .ret (.ofFn fun i : Fin 2 => if i == 0 then .inl 0 else .inr 0) ≫ .prim g
@@ -108,10 +154,10 @@ theorem run_mapWith (p : Program Op (.sum S X) Y) (n : Nat)
     (p.mapWith n).run @eval test x (i,j) =
       p.run @eval test (Sum.elim (fun s => x (.inl s)) (fun a => x (.inr (i,a)))) j := by
   unfold mapWith
-  erw [run_seq, run_ret, run_scan]
+  erw [run_seq, run_ret]
   unfold feed
   erw [Function.comp_apply, Wiring.get_right, Wiring.get_id]
-  erw [Dataflow.Program.iterateM_fixed _ (by
+  erw [run_scan_fixed _ (by
     intro v b
     rw [run_let, run_ret]
     simp only [inputs_pair, inputs_left, inputs_id, Sum.elim_inl])]

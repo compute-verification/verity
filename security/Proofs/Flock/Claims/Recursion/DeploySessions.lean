@@ -595,23 +595,6 @@ theorem decided_of_msg (H : Msg → Msg) {xO : Msg} {as : List Msg} {cs : List C
 
 /-! ## The compiled verifier's step -/
 
-theorem locate_eq : ∀ (ks : List ℕ) {s j : ℕ}, s < ks.length → j < ks.getD s 0 →
-    locate ks ((ks.take s).sum + j) = some (s, j)
-  | [], _, _, h, _ => by simp at h
-  | k :: ks, 0, j, _, hj => by
-    simp only [List.getD_cons_zero] at hj
-    simp [locate, hj]
-  | k :: ks, s + 1, j, hs, hj => by
-    simp only [List.length_cons] at hs
-    simp only [List.getD_cons_succ] at hj
-    have := locate_eq ks (by omega) hj
-    rw [List.take_succ_cons, List.sum_cons]
-    simp only [locate]
-    split_ifs with h
-    · omega
-    · rw [show k + (ks.take s).sum + j - k = (ks.take s).sum + j by omega, this]
-      rfl
-
 theorem ract_inner {IV : Claims.Verifier Coin} {st : Stage} {x : Msg} {as : List Msg} {cs : List Coin} {xr : XR}
     {c : Coin} (hx : readX x = some xr) (hk : as.length ≤ (IV.k (xIOf x) + kS x)) (hc : cs.getLast? = some c) :
     ract IV st x as cs = .coin c := by
@@ -621,11 +604,11 @@ theorem ract_inner {IV : Claims.Verifier Coin} {st : Stage} {x : Msg} {as : List
   rw [ite_eq_left hk, hc]
 
 open Classical in
-/-- **The compiled verifier's step past the inner rounds**, at the round `locate` places: part `s`'s numbers check,
+/-- **The compiled verifier's step past the inner rounds**, at the round `List.locate` places: part `s`'s numbers check,
 then at a session's first round the session before it, then the session's round. -/
 theorem ract_eq {IV : Claims.Verifier Coin} {st : Stage} {x : Msg} {as : List Msg} {cs : List Coin} {xr : XR}
     (hx : readX x = some xr) (hk : IV.k (xIOf x) + kS x < as.length) {s j : ℕ}
-    (hl : locate ((vstar st x (innerPairs (IV.k (xIOf x) + kS x) as cs)).map VO.k)
+    (hl : List.locate ((vstar st x (innerPairs (IV.k (xIOf x) + kS x) as cs)).map VO.k)
       (as.length - 1 - (IV.k (xIOf x) + kS x)) = some (s, j)) :
     ract IV st x as cs =
       if numsOf (staged st x (innerPairs (IV.k (xIOf x) + kS x) as cs) s) ≠ nums st x s then RAct.rej
@@ -765,12 +748,12 @@ theorem run_round (hacc : (run H P (V IV st) x ω r).out = .acc) {s off : ℕ} {
     innerPairs_run H IV st x P ω r hacc (by omega) hlt.le [pa] (range_map_take _ (by omega))
   have hlen : ((R.msgs.take off).map Prod.fst ++ [pa]).length = off + 1 := by
     simp only [List.length_append, hml, List.length_singleton]
-  have hl : locate ((vstar st x (innerPairs (IV.k (xIOf x) + kS x) ((R.msgs.take off).map Prod.fst ++ [pa])
+  have hl : List.locate ((vstar st x (innerPairs (IV.k (xIOf x) + kS x) ((R.msgs.take off).map Prod.fst ++ [pa])
       ((List.range (off + 1)).map (coinSeq r)))).map VO.k)
       (((R.msgs.take off).map Prod.fst ++ [pa]).length - 1 - (IV.k (xIOf x) + kS x)) = some (s, 0) := by
     rw [hip, ← hxs, hlen, show off + 1 - 1 - (IV.k (xIOf x) + kS x) = ((xs.map VO.k).take s).sum + 0 by
       rw [← List.map_take]; omega]
-    exact locate_eq _ (by simp only [List.length_map]; omega) (by rw [getD_map_k xs (s := s) (by omega)]; exact hpos)
+    exact List.locate_of_getD _ (by simp only [List.length_map]; omega) (by rw [getD_map_k xs (s := s) (by omega)]; exact hpos)
   have hnr : ract IV st x ((R.msgs.take off).map Prod.fst ++ [pa]) ((List.range (off + 1)).map (coinSeq r)) ≠
       .rej := by
     intro h0
@@ -881,7 +864,7 @@ theorem session_core (H : Msg → Msg) (hO : OuterAtEnd H) (IV : Claims.Verifier
     have hk' : IV.k (xIOf x) + kS x < (((run H P (V IV st) x ω r).msgs.take off).map Prod.fst ++ bs).length := by
       rw [hlen]
       omega
-    have hl : locate ((vstar st x (innerPairs (IV.k (xIOf x) + kS x)
+    have hl : List.locate ((vstar st x (innerPairs (IV.k (xIOf x) + kS x)
         (((run H P (V IV st) x ω r).msgs.take off).map Prod.fst ++ bs)
         ((List.range (off + bs.length)).map (coinSeq (Claims.Recursion.fork off r d))))).map VO.k)
         ((((run H P (V IV st) x ω r).msgs.take off).map Prod.fst ++ bs).length - 1 - (IV.k (xIOf x) + kS x)) =
@@ -889,7 +872,7 @@ theorem session_core (H : Msg → Msg) (hO : OuterAtEnd H) (IV : Claims.Verifier
       rw [hip bs _ (hcI bs.length), ← hxs, hlen,
         show off + bs.length - 1 - (IV.k (xIOf x) + kS x) = ((xs.map VO.k).take s).sum + (bs.length - 1) by
           rw [← List.map_take]; omega]
-      exact locate_eq _ (by simp only [List.length_map]; omega)
+      exact List.locate_of_getD _ (by simp only [List.length_map]; omega)
         (by rw [getD_map_k xs (s := s) (by omega), ← hxO]; omega)
     have hract : ract IV st x (((run H P (V IV st) x ω r).msgs.take off).map Prod.fst ++ bs)
         ((List.range (off + bs.length)).map (coinSeq (Claims.Recursion.fork off r d))) =
@@ -925,7 +908,7 @@ theorem session_core (H : Msg → Msg) (hO : OuterAtEnd H) (IV : Claims.Verifier
       rw [hlen]
       omega
     have hpos1 := VO_k_pos (xs.getD (s + 1) [])
-    have hl : locate ((vstar st x (innerPairs (IV.k (xIOf x) + kS x)
+    have hl : List.locate ((vstar st x (innerPairs (IV.k (xIOf x) + kS x)
         (((run H P (V IV st) x ω r).msgs.take off).map Prod.fst ++ (bs ++ [a]))
         ((List.range (off + (VO.k xO + 1))).map (coinSeq (Claims.Recursion.fork off r d))))).map VO.k)
         ((((run H P (V IV st) x ω r).msgs.take off).map Prod.fst ++ (bs ++ [a])).length - 1 - (IV.k (xIOf x) + kS x)) =
@@ -933,7 +916,7 @@ theorem session_core (H : Msg → Msg) (hO : OuterAtEnd H) (IV : Claims.Verifier
       rw [hip (bs ++ [a]) _ (hcI (VO.k xO + 1)), ← hxs, hlen,
         show off + (VO.k xO + 1) - 1 - (IV.k (xIOf x) + kS x) = ((xs.map VO.k).take (s + 1)).sum + 0 by
           rw [← List.map_take]; omega]
-      exact locate_eq _ (by simp only [List.length_map]; omega)
+      exact List.locate_of_getD _ (by simp only [List.length_map]; omega)
         (by rw [getD_map_k xs (s := s + 1) (by omega)]; exact hpos1)
     rw [hbn] at hm
     have hd := decided_of_msg H hm

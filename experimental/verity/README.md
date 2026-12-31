@@ -41,7 +41,7 @@ bundles between local programs. In the [read](../constructions/ForcedReads/Respo
 the decoder and digest share the same encoding wires.
 
 ```lean
-import verity.circuits.Structured
+import verity.circuits.Notation
 
 open Verity.Circuit Shape
 open scoped Verity.Circuit.Program
@@ -91,7 +91,7 @@ The response gets the initial input and the challenge. `Sum.inl b` selects an in
 
 ### Implementing a backend
 
-Use `runWith` to give gates and branches a meaning. A branch handler can inspect the operations in both arms. The message runtime uses this to determine who receives a decision. The [instruction helpers](Instruction.lean) specialize `expand`, `operations` and `runWith` to `mapActions`, `actions` and `foldActions`. The [composition laws](../security/Proofs/Dataflow.lean) cover both the graph structure and the order of effects.
+Use `execute` for a circuit run, `unroll` for branch advice and `traverse` for a custom interpreter. The [internal interpreter](Instruction.lean) specializes `runWith` to numbered operands. Its branch handler can inspect both arms so the runtime can determine who receives a decision. The [composition laws](../security/Proofs/Dataflow.lean) cover both the graph structure and the order of effects.
 
 Projection and call indexing use an invertible [numbering](Wires.lean) to enumerate wires at a boundary. Standard bundles supply this automatically. The [named branch example](../evidence/Examples/Rounds/Dataflow.lean) uses `useful` and `response` as its two output names. Evaluation and normalization can use those names directly.
 
@@ -372,6 +372,11 @@ For a fixed design, [`computeWithSpot`](protocols/accounting/compute/Compute.lea
 If the declaration determines the design, prove coverage for every eligible declaration and prove that the verifier checks that choice. Combining two arbitrary graphs in a period cannot establish that agreement. The [security argument](../security/README.md#compute-accounting-with-spot) explains the count and the separate cost of recovering the remaining computation.
 
 In the [matrix example](../evidence/Examples/Rounds/Matrix.lean), each of four candidate bits depends on one tile with two multiply-adds. The threshold is three surviving positions. [Changing two outputs](../evidence/Examples/Rounds/Run.lean) while the product check samples an unaffected tile gives six positive verdicts in eight SPOT sample pairs. An error limit of $3/4$ allows this design. A limit of $5/8$ rules it out. These numbers test the sampling rule. They give no estimate of the computation required for a multiplication.
+
+## Shared list mathematics
+
+* [`List.locate`](math/Blocks.lean) takes block lengths and a zero-based position. Use `List.locate_eq_some_iff` to go between a global position and a block with an offset. Empty blocks retain their indices. Positions at or beyond the total length return `none`.
+* [`List.sumBy`](math/Sums.lean) sums a natural number for each occurrence in a list. Use `List.sumBy_comm` to exchange two sums and `List.sumBy_flatMap` to sum over a concatenation. [`hits.sumBy`](../security/Proofs/Finite.lean) applies this arithmetic to events in a finite experiment.
 
 ## What to check
 

@@ -91,8 +91,8 @@ theorem prefixes {k : Nat} (v : Fin k → E) (x p : E) (i : Fin k) :
 theorem partials_eq {k : Nat} (v : Fin k → E) (x p : E) :
     run (partials k) (Sum.elim (pair x p) v) = before v x p := by
   simp only [partials,run,Program.run_let,Program.run_ret,Program.feed]
-  simp -index only [← run.eq_def, getAppend,getLeft,getRight,getId,Function.comp_id,assoc,
-    Sum.comp_elim,Sum.elim_comp_inl,Sum.elim_comp_inr]
+  simp -index only [← run.eq_def, Wiring.get_append,Wiring.get_left_eq,Wiring.get_right_eq,Wiring.get_id_eq,
+    Function.comp_id, assoc, Sum.comp_elim,Sum.elim_comp_inl,Sum.elim_comp_inr]
   funext i
   simp -index only [Function.comp_apply, Wiring.get_ofFn]
   have h : v ∘ (Wiring.ofFn (I := axis k) (O := prod (axis k) Scalar) Prod.fst).get =
@@ -106,8 +106,8 @@ theorem interpolate_eq (nodes : Fin 64 → E) (scale one x : E) :
     funext i
     simp
   simp only [interpolate,wires,run,Program.run_let,Program.run_ret,Program.feed]
-  simp -index only [← run.eq_def, basis,pair,getAppend,getLeft,getRight,getId,Function.comp_id,assoc,
-    Sum.comp_elim,Sum.elim_comp_inl,Sum.elim_comp_inr,rev]
+  simp -index only [← run.eq_def, basis,pair,Wiring.get_append,Wiring.get_left_eq,Wiring.get_right_eq,Wiring.get_id_eq,
+    Function.comp_id, assoc, Sum.comp_elim,Sum.elim_comp_inl,Sum.elim_comp_inr,rev]
   erw [partials_eq nodes x scale, partials_eq (nodes ∘ Fin.rev) x one]
   funext i
   simp -index only [Function.comp_apply, Wiring.get_ofFn]

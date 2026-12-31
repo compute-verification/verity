@@ -1,5 +1,6 @@
 module
 
+public import verity.math.Sums
 public import verity.protocols.Message
 public import security.Definitions.Finite
 
@@ -22,6 +23,11 @@ theorem count (runs : List Run) {event : Run → Prop} (test : Run → Bool)
   funext w
   apply Bool.eq_iff_iff.mpr
   simpa only [decide_eq_true_eq] using agrees w
+
+theorem sumBy (runs : List Run) (event : Run → Prop) [DecidablePred event] :
+    hits runs event = runs.sumBy (fun x => if event x then 1 else 0) := by
+  rw [count _ (fun x => decide (event x)) (by simp), ← List.sumBy_indicator]
+  simp only [decide_eq_true_eq]
 
 theorem mono (runs : List Run) {a b : Run → Prop} (sub : ∀ w, a w → b w) :
     hits runs a ≤ hits runs b := by

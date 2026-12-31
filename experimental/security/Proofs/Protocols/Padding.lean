@@ -14,6 +14,7 @@ set_option backward.privateInPublic.warn false
 set_option autoImplicit false
 namespace Rounds.Normalized
 open Verity
+open List (sumBy)
 variable {I : Inputs} {p v : Party} {n : Nat}
 
 -- Each tape lists one message per reserved challenge. The verifier
@@ -37,65 +38,22 @@ def fill (reply : List Message → Option Message) :
     fill reply ss (xs ++ [if active xs then r else d]) rs ds
   | .challenge .. :: _,_,_,_ => none
 
-section
-variable {A B : Type}
-
-private def total (xs : List A) (f : A → Nat) := (xs.map f).sum
-
-private theorem total_add (xs : List A) (f g : A → Nat) :
-    total xs (fun x => f x + g x) = total xs f + total xs g := by
-  induction xs with
-  | nil => rfl
-  | cons a as ih =>
-    simp only [total,List.map_cons,List.sum_cons] at *
-    omega
-
-private theorem total_mul (xs : List A) (k : Nat) (f : A → Nat) :
-    total xs (fun x => k * f x) = k * total xs f := by
-  induction xs with
-  | nil => simp [total]
-  | cons a as ih => simp [total,Nat.mul_add] at *; exact ih
-
-private theorem exchange (xs : List A) (ys : List B) (f : A → B → Nat) :
-    total xs (fun x => total ys (f x)) = total ys (fun y => total xs (fun x => f x y)) := by
-  induction xs with
-  | nil => simp [total,List.map_const',List.sum_replicate_nat]
-  | cons x xs ih =>
-    simp only [show ∀ g, total (x :: xs) g = g x + total xs g from fun _ => rfl]
-    rw [total_add,ih]
-
-private theorem total_pairs {C : Type} (ms : List A) (ts : List B) (pair : A → B → C) (f : C → Nat) :
-    total (ms.flatMap fun m => ts.map (pair m)) f =
-      total ms (fun m => total ts (fun t => f (pair m t))) := by
-  induction ms with
-  | nil => rfl
-  | cons m ms ih =>
-    simp only [total,List.flatMap_cons,List.map_append,List.sum_append,List.map_map,
-      Function.comp_def,List.map_cons,List.sum_cons] at *
-    rw [ih]
-
-end
-
-private theorem total_const {A : Type} (xs : List A) (k : Nat) :
-    total xs (fun _ => k) = xs.length * k := by
-  simp [total,List.map_const',List.sum_replicate_nat]
-
 private theorem extend (ms : List Message) (ts : List Tape)
     (f : Tape → Tape → Nat) :
     let us := ms.flatMap fun m => ts.map (m :: ·)
-    total us (fun d => total us (f d)) =
-      total ms (fun d => total ms (fun r => total ts (fun ds =>
-        total ts (fun rs => f (d :: ds) (r :: rs))))) := by
+    sumBy us (fun d => sumBy us (f d)) =
+      sumBy ms (fun d => sumBy ms (fun r => sumBy ts (fun ds =>
+        sumBy ts (fun rs => f (d :: ds) (r :: rs))))) := by
   dsimp only
-  simp only [total_pairs]
+  simp only [List.sumBy_flatMap,List.sumBy_map]
   congr 1
   funext d
-  exact exchange ts ms (fun ds r => total ts (fun rs => f (d :: ds) (r :: rs)))
+  exact List.sumBy_comm ts ms (fun ds r => sumBy ts (fun rs => f (d :: ds) (r :: rs)))
 
 private theorem choose (ms : List Message) (active : Bool) (f : Message → Nat) :
-    total ms (fun d => total ms (fun r => f (if active then r else d))) =
-      ms.length * total ms f := by
-  cases active <;> simp [total_const,total_mul]
+    sumBy ms (fun d => sumBy ms (fun r => f (if active then r else d))) =
+      ms.length * sumBy ms f := by
+  cases active <;> simp [List.sumBy_const,List.sumBy_mul]
 
 variable (samples : Nat → List Message) (reply : List Message → Option Message)
 
@@ -104,33 +62,25 @@ variable (samples : Nat → List Message) (reply : List Message → Option Messa
 private theorem average (slots : List (Slot I p v)) (xs : List Message)
     (f : Option (List Message) → Nat) :
     let ts := tapes samples slots
-    total ts (fun ds => total ts (fun rs => f (fill reply slots xs rs ds))) =
-      ts.length * total ts (fun rs => f (fill reply slots xs rs rs)) := by
+    sumBy ts (fun ds => sumBy ts (fun rs => f (fill reply slots xs rs ds))) =
+      ts.length * sumBy ts (fun rs => f (fill reply slots xs rs rs)) := by
   induction slots generalizing xs with
-  | nil => simp [tapes,total]
+  | nil => simp [tapes,sumBy]
   | cons s ss ih =>
     cases s with
     | reply =>
       simp only [tapes,fill]
       cases reply xs with
       | some m => exact ih (xs ++ [m])
-      | none => simp [total_const]
+      | none => simp [List.sumBy_const]
     | challenge c active =>
       rcases c with ⟨_,width⟩
       simp only [tapes]
-      rw [extend _ _ (fun ds rs => f (fill reply _ xs rs ds)),total_pairs]
-      simp only [fill,ih,List.length_flatMap,List.length_map,List.map_const',
+      rw [extend _ _ (fun ds rs => f (fill reply _ xs rs ds)),List.sumBy_flatMap]
+      simp only [List.sumBy_map,fill,ih,List.length_flatMap,List.length_map,List.map_const',
         List.sum_replicate_nat,ite_self]
-      rw [choose _ _ (fun m => (tapes samples ss).length * total (tapes samples ss)
-        (fun rs => f (fill reply ss (xs ++ [m]) rs rs))),total_mul,Nat.mul_assoc]
-
-private theorem hits_total {A : Type} (xs : List A) (event : A → Prop) [DecidablePred event] :
-    hits xs event = total xs (fun x => if event x then 1 else 0) := by
-  rw [hits.count _ (fun x => Decidable.decide (event x)) (by simp)]
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    by_cases hx : event x <;> simp [total,hx] at * <;> omega
+      rw [choose _ _ (fun m => (tapes samples ss).length * sumBy (tapes samples ss)
+        (fun rs => f (fill reply ss (xs ++ [m]) rs rs))),List.sumBy_mul,Nat.mul_assoc]
 
 /-- Averaging over independent private draws reproduces the exact
     padded transcript law. All continuations have their original weight.
@@ -144,7 +94,7 @@ theorem distribution (slots : List (Slot I p v)) (xs : List Message)
   classical
   have law := average samples reply slots xs (fun out => if event out then 1 else 0)
   dsimp only at law ⊢
-  rw [hits_total,hits_total,total_pairs]
+  simp only [hits.sumBy,List.sumBy_flatMap,List.sumBy_map]
   exact law
 
 private theorem nonempty (available : ∀ width, samples width ≠ []) (slots : List (Slot I p v)) :

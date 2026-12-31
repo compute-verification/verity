@@ -76,4 +76,23 @@ def iterateM {m : Type → Type w} [Monad m] {V : Type} :
       | ⟨0,_⟩ => first (.inr y)
       | ⟨j+1,h⟩ => tail (.inr (⟨j,Nat.lt_of_succ_lt_succ h⟩,y))
 
+/-- Each item sees the same shared wires if the step returns them unchanged. -/
+theorem iterateM_fixed {V : Type} (f : (S ⊕ X → V) → (S ⊕ Y → V))
+    (keep : ∀ x s, f x (.inl s) = x (.inl s))
+    (n : Nat) (x : Batch S n X → V) (i : Fin n) (y : Y) :
+    iterateM (m := Id) (fun _ => f) x (.inr (i,y)) =
+      f (Sum.elim (fun s => x (.inl s)) fun a => x (.inr (i,a))) (.inr y) := by
+  induction n with
+  | zero => exact Fin.elim0 i
+  | succ n ih =>
+    cases i using Fin.cases with
+    | zero => rfl
+    | succ i =>
+      let a := Sum.elim (fun s => x (.inl s)) fun k => x (.inr (0,k))
+      let t := Sum.elim (fun s => f a (.inl s)) fun u : Fin n × X => x (.inr (u.1.succ,u.2))
+      change iterateM (m := Id) (fun _ => f) t (.inr (i,y)) = _
+      refine (ih t i).trans ?_
+      simp only [t, Sum.elim_inl, Sum.elim_inr, keep]
+      rfl
+
 end Verity.Dataflow

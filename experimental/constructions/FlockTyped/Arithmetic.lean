@@ -1,6 +1,6 @@
 module
 
-public import constructions.Common.Program
+public import verity.circuits.Combinators
 
 /-! Scalar arithmetic in a finite circuit. The gate codes fix the operations.
 The evaluator supplies the field. One port carries one field element. -/
@@ -58,33 +58,5 @@ theorem runMul (x : Pair.Pos → E) (i : Fin 1) :
 theorem runZero (x : I.Pos → E) (i : Fin 1) :
     run (zero I) x i = 0 := by
   simp [zero, run, Program.run_let, Program.run_ret, Program.feed, Program.run_prim, eval]
-
-
-/-- Run a reduction in the order of a right fold. -/
-def backwards (n : Nat) (s : S.Pos → E) (f : Nat → X.Pos → E) :
-    (batch n S X).Pos → E :=
-  Sum.elim s fun (i,j) => f (n - (i.val + 1)) j
-
-theorem reduce (p : Circuit (S.sum X) (S.sum Y)) (f : Nat → X.Pos → E)
-    (n : Nat) (s : S.Pos → E) (j : S.Pos) (term : Nat → E)
-    (step : ∀ (v : S.Pos → E) i,
-      run p (Sum.elim v (f i)) (.inl j) = term i + v j) :
-    run (.scan n p) (backwards (S := S) (X := X) n s f) (.inl j) =
-      (List.range n).foldr (fun i a => term i + a) (s j) := by
-  induction n generalizing s with
-  | zero => rfl
-  | succ n ih =>
-    let first := run p (Sum.elim s (f n))
-    rw [List.range_succ, List.foldr_append, List.foldr_cons, List.foldr_nil, ← step s n]
-    let u := backwards (S := S) (X := X) (n+1) s f
-    let a := Sum.elim (fun k => u (.inl k)) (fun k => u (.inr (0,k)))
-    let t : (batch n S X).Pos → E :=
-      Sum.elim (fun k => run p a (.inl k)) (fun v => u (.inr (v.1.succ,v.2)))
-    change run (.scan n p) t (.inl j) = _
-    have ht : t = backwards (S := S) (X := X) n (fun k => first (.inl k)) f := by
-      funext i
-      cases i <;> simp [t, a, u, backwards, first, Nat.succ_sub_succ_eq_sub]
-    rw [ht]
-    exact ih (fun k => first (.inl k))
 
 end Constructions.FlockTyped.Arithmetic

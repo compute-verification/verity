@@ -23,7 +23,7 @@ def bump (w : Circuit I Scalar) (p : Circuit I (axis k)) (j : Fin k) :
     let a ← select (I := axis k) j v
     let b ← w x
     let c ← add (a,b)
-    let out ← (.ret (.ofFn fun i => if j = i then .inr 0 else .inl i) :
+    let out ← (.ret (.update j) :
       Circuit ((axis k).sum Scalar) (axis k)) (v,c)
     return out
 
@@ -39,7 +39,7 @@ theorem bump_eq (x : I.Pos → E) (w : Circuit I Scalar) (p : Circuit I (axis k)
   simp only [put,vectorOf,Vector.getElem_set,Vector.getElem_ofFn,bump,select,run,
     Program.run_let, Program.run_ret, Program.feed]
   simp -index [← run.eq_def, Fin.ext_iff]
-  split <;> simp_all -index [runAdd, getLeft, getRight, getId, assoc] <;> rfl
+  split <;> simp_all -index [runAdd, Wiring.get_left_eq, Wiring.get_right_eq, Wiring.get_id_eq, assoc] <;> rfl
 
 abbrev BatchInputs (k : Nat) := Pair.sum (axis k)
 
