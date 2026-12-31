@@ -30,6 +30,10 @@ SCENARIOS = {
     # ("CPU Generator does not use offset"), so the seeded one fits in a step.
     "sampled": dict(reqs=[(5, 4, 0), (3, 4, 1), (4, 3, 1)], budget=4, seqs=2, blocks=8, threshold=0, hidden=16, heads=2, positions=16,
                     layers=3, fixed=True, sampling=[(1.3, None), (0.8, 7), (0.0, None)]),
+    # As sampled, with (temperature, seed, top-k, top-p) for each request: one with both, one with only top-k, one
+    # with only top-p, and a greedy one.
+    "cut": dict(reqs=[(5, 4, 0), (3, 4, 1), (4, 3, 1), (2, 3, 2)], budget=4, seqs=3, blocks=8, threshold=0, hidden=16, heads=2,
+                positions=16, layers=3, fixed=True, sampling=[(1.1, None, 5, 0.6), (0.9, 7, 3, 1.0), (1.4, None, 0, 0.35), (0.0, None, 0, 1.0)]),
     # As tiny, with prefix caching and room for two blocks of 32. The second request shares the first's first block
     # while the first runs. The third shares it after both have finished, when no running request holds it.
     # `shared` gives, for a request, whose prompt it starts with and for how many tokens.
@@ -87,9 +91,9 @@ def main(name, out):
     outputs, step, k = {}, 0, 0
     while k < len(prompts) or llm.has_unfinished_requests():
         while k < len(prompts) and sc["reqs"][k][2] <= step:
-            temperature, seed = sc["sampling"][k] if "sampling" in sc else (0.0, None)
+            temperature, seed, top_k, top_p = (*sc["sampling"][k], 0, 1.0)[:4] if "sampling" in sc else (0.0, None, 0, 1.0)
             llm.add_request(f"r{k}", TokensPrompt(prompt_token_ids=prompts[k]),
-                               SamplingParams(temperature=temperature, seed=seed, max_tokens=sc["reqs"][k][1], detokenize=False,
+                               SamplingParams(temperature=temperature, seed=seed, top_k=top_k, top_p=top_p, max_tokens=sc["reqs"][k][1], detokenize=False,
                                               stop_token_ids=[sc.get("eos", EOS)]))
             k += 1
         drawn = len(fixed_order.NOISE) if sc.get("fixed") else 0
@@ -110,7 +114,9 @@ def main(name, out):
     if sc.get("prefix"):
         run["prefix"] = True
     if "sampling" in sc:
-        run |= {"random": True, "temperatures": [t for t, _ in sc["sampling"]], "noise": noise}
+        run |= {"random": True, "temperatures": [t for t, *_ in sc["sampling"]], "noise": noise}
+        if any(len(s) > 2 for s in sc["sampling"]):
+            run["cut"] = [[s[2] or VOCAB, s[3]] for s in sc["sampling"]]  # vLLM's own: no top-k is the vocabulary
     json.dump(run, open(out, "w"))
     steps = [r for r in trace.records if r["kind"] == "step"]
     print(name, "steps", len(steps), "tokens", sum(s["T"] for s in steps), "preempted",

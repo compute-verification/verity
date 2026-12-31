@@ -154,6 +154,59 @@ def first_largest(xs, zero, one):
 
 # vLLM's `_SAMPLING_EPS` as a float32: a smaller temperature samples greedily.
 EPS = int(np.array(1e-5, np.float32).view(np.uint32))
+NEG_INF, ONE = 0xFF800000, 0x3F800000
+
+
+def ranks(xs, zero, one):
+    """Each number's place when the row is sorted from the least. Of equal numbers, the first comes first."""
+    def place(s, x):
+        i, xs, zero, one = s
+
+        def before(t, y):
+            n, h, x, i, zero, one = t
+            first = gate("and", gate("eq", y, x), gate("lt", h, i))
+            more = gate("select", gate("flt", y, x), one, gate("select", first, one, zero))
+            return (gate("add", n, more), gate("add", h, one), x, i, zero, one), ()
+        return (gate("add", i, one), xs, zero, one), scan(before, (zero, zero, x, i, zero, one), xs)[0][0]
+    return scan(place, (zero, xs, zero, one), xs)[1]
+
+
+def item(xs, k, zero, one):
+    """Item k of a row."""
+    return scan(lambda s, x: ((gate("select", gate("eq", s[1], s[2]), x, s[0]), gate("add", s[1], s[3]), *s[2:]), ()),
+                (xs[0], zero, k, one), xs)[0][0]
+
+
+def cut(xs, k, p, zero, one):
+    """vLLM's top-k and top-p on a row of scores: the scores outside them become minus infinity. Top-k keeps a score
+    unless k others are larger. Top-p sorts the row from the least, takes its softmax and running sums in that order,
+    and drops each place, but the last, whose sum is at most 1 - p."""
+    inf = gate("const", param=NEG_INF)
+
+    def keep(s, x):
+        xs, k, zero, one, inf = s
+        above = scan(lambda t, y: ((gate("add", t[0], gate("select", gate("flt", t[1], y), t[2], t[3])), *t[1:]), ()),
+                     (zero, x, one, zero), xs)[0][0]
+        return s, gate("select", gate("lt", above, k), x, inf)
+    xs = scan(keep, (xs, k, zero, one, inf), xs)[1]
+    rs = ranks(xs, zero, one)
+
+    def sort(s, _):
+        t, xs, rs, zero, one = s
+        found = scan(lambda u, x: ((gate("select", gate("eq", u[1][0], u[2]), x, u[0]), rotate(u[1], 1), u[2]), ()),
+                     (xs[0], rs, t), xs)[0][0]
+        return (gate("add", t, one), xs, rs, zero, one), found
+    ordered = scan(sort, (zero, xs, rs, zero, one), xs)[1]
+    sums = scan(lambda c, x: ((gate("fadd", c, x),) * 2), zero, short(zero, ordered))[1]
+    least = gate("fsub", gate("const", param=ONE), p)
+    last = gate("const", param=len(xs) - 1)
+
+    def drop(s, x):
+        rs, sums, least, last, zero, one, inf = s
+        r = rs[0]
+        x = gate("select", gate("eq", r, last), x, gate("select", gate("flt", least, item(sums, r, zero, one)), x, inf))
+        return (rotate(rs, 1), *s[1:]), x
+    return scan(drop, (rs, sums, least, last, zero, one, inf), xs)[1]
 
 
 def dot(zero, xs, ys):
@@ -675,18 +728,20 @@ class Model:
     def scores(self, w, x):
         return self.translator(self.head, w, None, {self.head.given[0]: x}).get(self.head.made)[0]
 
-    def sample(self, w, x, zero, one, temperature=None, noise=None):
+    def sample(self, w, x, zero, one, temperature=None, noise=None, top_k=None, top_p=None):
         """The first token with the largest score, or with `temperature` and a row of noise, vLLM's random sample:
         the first largest softmax(scores / temperature) / noise. Its bits are then learned, so later steps can depend
         on them."""
         scores = named("scores")(self.scores)(w, x)
         token = first_largest(scores, zero, one)
         if temperature is not None:
-            def draw(token, scores, temperature, noise, zero, one):
-                probs = short(zero, scan(lambda t, s: (t, gate("fdiv", s, t)), temperature, scores)[1])
+            def draw(token, scores, temperature, noise, zero, one, *kp):
+                scaled = scan(lambda t, s: (t, gate("fdiv", s, t)), temperature, scores)[1]
+                probs = short(zero, cut(scaled, *kp, zero, one) if kp else scaled)
                 return first_largest(scan(lambda q, p: (rotate(q, 1), gate("fdiv", p, q[0])), noise, probs)[1], zero, one)
+            kp = () if top_k is None else (top_k, top_p)
             token = cond(gate("flt", temperature, gate("const", param=EPS)), lambda token, *_: token, draw,
-                         token, scores, temperature, noise, zero, one)
+                         token, scores, temperature, noise, zero, one, *kp)
         return learn_count(token, (len(scores) - 1).bit_length(), zero)
 
 

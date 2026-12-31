@@ -99,6 +99,23 @@ def power(x, n):
     return x * x if n == 2 else x * x * x
 
 
+def ascending(x, dim=-1, descending=False, stable=None):
+    """Sorted from the least. Of equal ones, the first."""
+    assert dim in (-1, x.ndim - 1) and not descending
+    at = np.argsort(x, -1, kind="stable")
+    return np.take_along_axis(x, at, -1), at
+
+
+def running(x, dim, dtype=None):
+    """Running sums along a row, from its start."""
+    assert dim in (-1, x.ndim - 1)
+    out, acc = np.empty_like(x), np.zeros(x.shape[:-1], F)
+    for j in range(x.shape[-1]):
+        acc = (acc + x[..., j]).astype(F)
+        out[..., j] = acc
+    return out
+
+
 def largest(x, k, dim=-1, largest=True, sorted=True):
     """The k largest, the greatest first. Of equal ones, the first."""
     assert dim in (-1, x.ndim - 1) and largest
@@ -122,6 +139,8 @@ ORDERED = {
     "amax.default": lambda x, dims, keep=False: greatest(x, *dims, keep)[0],
     "max.dim": greatest,
     "topk.default": largest,
+    "sort.default": ascending, "sort.stable": lambda x, stable=None, dim=-1, descending=False: ascending(x, dim, descending),
+    "cumsum.default": running,
     "native_layer_norm.default": lambda *a: (layer_norm(*a),) * 3,  # the last two are never read
     "rsqrt.default": lambda x: F(1) / np.sqrt(x),
     "sigmoid.default": lambda x: F(1) / (F(1) + exp(-x)),
@@ -134,11 +153,12 @@ ORDERED = {
 
 # These move data, or round each entry once.
 EXACT = {f"{name}.{kind}" for kind, names in {
-    "Tensor": "add sub mul div add_ sub_ mul_ div_ slice split clamp index",
+    "Tensor": "add sub mul div add_ sub_ mul_ div_ slice split clamp index lt le masked_fill masked_fill_ sub_",
     "default": "embedding index_select _to_copy copy_ copy cat stack split_with_sizes view _unsafe_view alias detach t permute "
                "unsqueeze expand clone zeros_like full_like scalar_tensor repeat bitwise_not gather constant_pad_nd arange "
-               "empty_like empty_permuted full slice_scatter clamp neg _assert_tensor_metadata lift_fresh flip equal argmax",
-    "int": "select transpose", "dim": "squeeze", "dims": "squeeze", "self": "where", "value": "scatter scatter_", "Scalar": "eq gt remainder", "Tensor_mode": "div",
+               "empty_like empty_permuted full slice_scatter clamp neg _assert_tensor_metadata lift_fresh flip equal argmax "
+               "masked_fill_ index_put_ max",
+    "int": "select transpose", "dim": "squeeze", "dims": "squeeze", "self": "where", "value": "scatter scatter_", "src": "scatter scatter_", "Scalar": "eq gt remainder masked_fill masked_fill_ rsub", "Tensor_mode": "div",
     "memory_format": "empty", "start_step": "arange"}.items() for name in names.split()} | {
         # vLLM's attention operations call `update` and `forward` below. Attention itself is in order.
         "vllm.unified_kv_cache_update.default", "vllm.unified_attention_with_output.default",
@@ -327,10 +347,12 @@ def install():
     from vllm.v1.sample.ops.topk_topp_sampler import TopKTopPSampler
 
     def sample_at_random(self, logits, generators, k, p):
-        """vLLM's `forward_cpu`, with the softmax in the stated order. The noise is drawn as vLLM draws it, and kept."""
-        assert k is None and p is None, "top-k or top-p"
+        """vLLM's `forward_cpu`, with its top-k and top-p, sort and softmax in the stated order. The noise is drawn as
+        vLLM draws it, and kept."""
+        from vllm.v1.sample.ops.topk_topp_sampler import apply_top_k_top_p
         assert self.logprobs_mode == "raw_logprobs" and not self.use_fp64_gumbel
         with ordered():
+            logits = apply_top_k_top_p(logits, k, p)
             probs = logits.softmax(dim=-1, dtype=torch.float32)
         q = torch.empty_like(probs)
         q.exponential_()

@@ -28,6 +28,7 @@ class Config:
     threshold: int  # the longest prefill chunk, or zero
     noise: int = 0  # numbers of noise each random sample reads: the vocabulary, or zero for greedy sampling only
     prefix: bool = False  # vLLM's prefix caching
+    cut: bool = False  # random samples with a top-k and a top-p of each request's own
 
     @property
     def width(self):
@@ -54,6 +55,14 @@ class Drawn:
     stop: Wire
     temperature: Wire
     noise: Array
+
+
+@record
+class Cut(Drawn):
+    """As `Drawn`, with the request's top-k, a count, and its top-p, a number. A top-k of the vocabulary's size and a
+    top-p of one keep every token."""
+    top_k: Wire
+    top_p: Wire
 
 
 @record
@@ -210,9 +219,9 @@ def program(c, model):
         def sample(s):
             pool, r, x, w, kept = s
             if r.drawn:
-                temperature, noise = r.drawn
-                r.tokens[0] = model.sample(w, x, pool.zero, pool.one, temperature, noise[0])
-                r.drawn = temperature, rotate(noise, 1)
+                temperature, noise, *cut = r.drawn
+                r.tokens[0] = model.sample(w, x, pool.zero, pool.one, temperature, noise[0], *cut)
+                r.drawn = temperature, rotate(noise, 1), *cut
             else:
                 r.tokens[0] = model.sample(w, x, pool.zero, pool.one)
             r.known = gate("add", r.known, pool.one)
@@ -546,7 +555,7 @@ def program(c, model):
         def start(zero, a):
             z = [zero] * 5
             return zero, Request(*z, a.length, a.limit, a.stop, *[zero] * 4, a.prompt,
-                                 fill(model.cache, zero), (a.temperature, a.noise) if c.noise else (), (zero,) if c.prefix else ())
+                                 fill(model.cache, zero), (a.temperature, a.noise, *((a.top_k, a.top_p) if c.cut else ())) if c.noise else (), (zero,) if c.prefix else ())
         _, requests = scan(start, zero, asked)
         rows = fill(array(c.requests, Row(1, 1)), zero)
         (e, _), _ = scan(lambda s, here: ((step(s[0], here, s[1]), s[1]), ()), (Engine(pool, requests, rows), w), arrived)
@@ -560,7 +569,8 @@ def program(c, model):
 
 
 def inputs(c):
-    asked = Drawn(array(c.positions), 1, 1, 1, 1, array(c.positions, array(c.noise))) if c.noise else Asked(array(c.positions), 1, 1, 1)
+    asked = (Cut(array(c.positions), 1, 1, 1, 1, array(c.positions, array(c.noise)), 1, 1) if c.cut else
+             Drawn(array(c.positions), 1, 1, 1, 1, array(c.positions, array(c.noise))) if c.noise else Asked(array(c.positions), 1, 1, 1))
     return array(c.requests, asked), array(c.steps, array(c.requests))
 
 

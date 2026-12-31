@@ -162,6 +162,23 @@ def sampled(kind):
                   f"its own seed, and {len(c['advice']) // 6 - random} greedy, bit for bit: {r['gates']} gates, {r['advice']} bits of advice")
 
 
+def cut(kind):
+    """Top-k and top-p: each random sample keeps the scores vLLM's rule keeps, after sorting the row and summing it in order."""
+    run = recorded("cut")
+    c, w = case.with_model(run, weights("cut")), len(weights("cut"))
+    each = run["positions"] + 4 + run["positions"] * run["vocab"] + 2  # prompt, lengths, stop, temperature, noise, top-k, top-p
+    if kind == "top-k":
+        c["inputs"][w + each - 2] = run["vocab"]  # the first request's top-k of 5: now none
+    elif kind == "top-p":
+        c["inputs"][w + 3 * each - 1] = int(np.array(1.0, np.float32).view(np.uint32))  # the third request's top-p of 0.35: now none
+    (good,), (r,) = compute(f"cut-{kind}", "cut", [c])
+    if kind != "real":
+        return not good, f"a changed {kind} is caught"
+    drawn = sum(len(o) for o, (k, p) in zip(run["outputs"], run["cut"]) if k < run["vocab"] or p < 1)
+    return good, (f"top-k and top-p: {drawn} tokens drawn with top-k {[k for k, _ in run['cut']]} and top-p "
+                  f"{[p for _, p in run['cut']]} of a vocabulary of {run['vocab']}, bit for bit: {r['gates']} gates")
+
+
 def prefix(kind):
     """Prefix caching: requests that find their first block already computed start after it, and read its entries."""
     run = recorded("prefix")
@@ -183,7 +200,7 @@ if __name__ == "__main__":
     a = case.prepare(recorded("chunked"))["advice"]
     k = a.rfind("0", 0, len(a) // 2)
     jobs = [(tiny, k) for k in ("real", "output", "hidden number", "score", "advice", "weight")] + [
-        (sampled, k) for k in ("real", "temperature", "noise")] + [(prefix, k) for k in ("real", "prompt", "coverage")] + [(positive, n) for n in reversed(RUNS)] + [
+        (sampled, k) for k in ("real", "temperature", "noise")] + [(prefix, k) for k in ("real", "prompt", "coverage")] + [(cut, k) for k in ("real", "top-k", "top-p")] + [(positive, n) for n in reversed(RUNS)] + [
         (reject, "token budget 7", dict(budget=7)), (reject, "chunk limit 4", dict(threshold=4)),
         (reject, "advice cut", None, a[:-1]), (reject, "advice with one bit flipped", None, a[:k] + "1" + a[k+1:])]
     with ThreadPoolExecutor(4) as pool:

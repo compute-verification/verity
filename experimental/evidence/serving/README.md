@@ -4,7 +4,7 @@ Can the new language describe vLLM's serving loop before the scheduler's decisio
 
 Python only builds the program. [`frontend.py`](../../../integrations/program/verity_program/frontend.py) turns ordinary functions of wires into definitions, and never reads, checks or runs one. [`Gates.lean`](Serving/Gates.lean) says what each gate number means.
 
-The five larger runs keep model kernels opaque, so they check which operations ran and what they read. A sixth, smaller run [computes the model too](#the-model-too). Asynchronous scheduling, speculation, priorities and distributed execution are not expressed. [Random sampling](#random-sampling) and [prefix caching](#prefix-caching) are, with the tiny model.
+The five larger runs keep model kernels opaque, so they check which operations ran and what they read. A sixth, smaller run [computes the model too](#the-model-too). Asynchronous scheduling, speculation, priorities and distributed execution are not expressed. [Random sampling](#random-sampling), [top-k and top-p](#top-k-and-top-p) and [prefix caching](#prefix-caching) are, with the tiny model.
 
 ## What is checked
 
@@ -49,6 +49,10 @@ The recorded run `sampled` is the tiny Llama again, with three requests: one sam
 - **The generator is not described.** Deriving the noise from a seed means describing PyTorch's generator and its exponential transform, which is left for later.
 - **vLLM on the CPU:** a request with its own seed fails when its prompt is split across steps ("CPU Generator does not use offset"), so the seeded request's prompt fits in one step.
 - **Not yet:** top-k, top-p, min-p, penalties and logit bias.
+
+## Top-k and top-p
+
+The recorded run `cut` is the tiny Llama with four requests: one with a top-k of 5 and a top-p of 0.6, one with only a top-k of 3 and its own seed, one with only a top-p of 0.35, and a greedy one. vLLM's sampler on the CPU runs as it is, with its sort, softmax and running sums in a stated order. The program keeps a score unless k others are larger, then sorts the row from the least, takes its softmax and running sums in that order, and drops each place but the last whose sum is at most 1 - p, as vLLM does. The 11 tokens drawn with a cut match bit for bit, and a changed top-k or top-p is caught. Of equal scores, the program sorts the first first; vLLM leaves their order open, which changes nothing unless the cut falls between them.
 
 ## Prefix caching
 
