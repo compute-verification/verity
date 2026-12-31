@@ -161,19 +161,8 @@ done
 
 # Inspect Lean's transitive imports, including proof-only dependencies.
 check_imports() {
-  local root=$1
-  shift
-  [[ -f "$work/${root//.//}.olean" ]] || return 0
-  {
-    echo "import $root"
-    echo 'import Lean.Elab.BuiltinCommand'
-    echo 'open Lean'
-    echo 'run_elab do'
-    echo '  let modules := (← getEnv).header.modules'
-    for name in "$@"; do
-      printf '  if modules.any (·.module == `%s) then throwError "%s depends on %s"\n' "$name" "$root" "$name"
-    done
-  } | lean -j1 -DwarningAsError=true --stdin
+  [[ -f "$work/${1//.//}.olean" ]] || return 0
+  ./audit.sh --forbid-imports "$@"
 }
 check_imports security.Proofs.Examples.Transfer.Declared \
   security.Definitions.Task security.Definitions.Transfer security.Definitions.Cost \

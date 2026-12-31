@@ -26,8 +26,17 @@ done
 
 if [[ " $* " == *" ForcedReads "* && " $* " == *" PearlPlus "* ]]; then
   lake build ConstructionExamples
-  LEAN_PATH=.lake/build/lib/lean ./audit.sh constructions.examples.Accounting
-  lake env lean -DwarningAsError=true constructions/examples/Accounting.lean
-  lake env lean -DwarningAsError=true constructions/examples/ReadAndMultiply.lean
-  lake env lean -DwarningAsError=true constructions/examples/Recursion.lean
+  examples=(constructions/examples/*.lean)
+  modules=("${examples[@]%.lean}")
+  export LEAN_PATH=.lake/build/lib/lean
+  ./audit.sh "${modules[@]//\//.}"
+  ./audit.sh --forbid-imports constructions.examples.ReadAndMultiply \
+    verity.protocols.Dataflow constructions.ForcedReads.Protocol constructions.PearlPlus.Protocol \
+    security.Definitions.Task security.Definitions.Transfer
+  ./audit.sh --forbid-imports constructions.ForcedReads.Complete \
+    constructions.ForcedReads.Device constructions.ForcedReads.Synchronous
+  ./audit.sh --forbid-imports constructions.examples.Accounting constructions.ForcedReads.Frontier
+  for example in "${examples[@]}"; do
+    lake env lean -DwarningAsError=true "$example"
+  done
 fi

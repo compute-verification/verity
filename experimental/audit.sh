@@ -2,7 +2,25 @@
 # Audit the theorems of the given modules, which LEAN_PATH must hold built:
 # no axiom of their own, and no dependency beyond Lean's three.
 #   audit.sh MODULE...   (names as Lean imports them)
+#   audit.sh --forbid-imports ROOT MODULE...   (including transitive imports)
 set -euo pipefail
+if [[ ${1:-} == --forbid-imports ]]; then
+  [[ $# -ge 3 ]] || { echo "Expected a root and at least one forbidden import" >&2; exit 2; }
+  root=$2
+  shift 2
+  {
+    echo "import $root"
+    echo 'import Lean.Elab.BuiltinCommand'
+    echo 'open Lean'
+    echo 'run_elab do'
+    echo '  let modules := (← getEnv).header.modules'
+    for name in "$@"; do
+      printf '  if modules.any (·.module == `%s) then throwError "%s depends on %s"\n' "$name" "$root" "$name"
+    done
+  } | lean -j1 -DwarningAsError=true --stdin
+  exit 0
+fi
+
 {
   printf 'import %s\n' "$@"
   cat <<'END'
