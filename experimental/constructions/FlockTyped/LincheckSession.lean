@@ -75,7 +75,7 @@ theorem readAt_eq (row : Fin 64 → E) (last : E) (w : Nat → E)
     (hw : run skip (Sum.elim (scalar last) constants) = fun i => w i.val) :
     run (readAt skip) (Sum.elim row (Sum.elim (scalar last) constants)) = reading row w := by
   simp only [readAt, run, Program.run_let, Program.run_ret, Program.feed]
-  simp -index only [← run.eq_def, getAppend, getLeft, getRight, getId, Function.comp_id, assoc,
+  simp -index only [← run.eq_def, Wiring.get_append, Wiring.get_left_eq, Wiring.get_right_eq, Wiring.get_id_eq, Function.comp_id, assoc,
     Sum.comp_elim, Sum.elim_comp_inl, Sum.elim_comp_inr, hw]
   erw [readRow row w]
   rfl
@@ -85,7 +85,7 @@ theorem finish_eq (row : Fin 64 → E) (coeff : Nat → E) (last : E) (w : Nat �
     run (finish skip) (Sum.elim row (Sum.elim (fun i => coeff i.val) (Sum.elim (scalar last) constants))) =
       Sum.elim (reading row w) (pair (dot row coeff) last) := by
   simp only [finish, run, Program.run_let, Program.run_ret, Program.feed]
-  simp -index only [← run.eq_def, getAppend, getLeft, getRight, getId, Function.comp_id, assoc,
+  simp -index only [← run.eq_def, Wiring.get_append, Wiring.get_left_eq, Wiring.get_right_eq, Wiring.get_id_eq, Function.comp_id, assoc,
     Sum.comp_elim, Sum.elim_comp_inl, Sum.elim_comp_inr]
   erw [readRow row coeff,readAt_eq skip constants row last w hw]
   rfl
@@ -113,7 +113,7 @@ theorem session_eq (data : P.Pos → E) (a b : E) (coeff : Nat → E)
   rw [lincheckTables_eq]
   simp only [lincheckProgram, sessionInput, wires, run, Program.run_let,
     Program.run_annotate, Program.run_ret, Program.feed]
-  simp -index only [← run.eq_def, getAppend, getLeft, getRight, getId, Function.comp_id, assoc,
+  simp -index only [← run.eq_def, Wiring.get_append, Wiring.get_left_eq, Wiring.get_right_eq, Wiring.get_id_eq, Function.comp_id, assoc,
     Sum.comp_elim, Sum.elim_comp_inl, Sum.elim_comp_inr, hp, initial_eq]
   erw [rounds_eq n c z (a * α + b + β) r]
   simp only [tables, Sum.elim_comp_inl, Sum.elim_comp_inr]

@@ -61,7 +61,7 @@ def check (n : Nat) (connect : Bool) : IO Unit := do
   (← IO.getStdout).flush
   let some net := p.project? some (source n) target | throw (.userError "placement failed")
   unless connect do return
-  let peers := Dataflow.Projection.start net fieldOp (fun _ => false) x
+  let peers := Dataflow.Projection.start net (Program.interpret Arithmetic.eval) (fun _ => false) x
   let (a,b) ← checkDeliveries peers (roundMessages messages r)
   unless b ⟨.inr 0,rfl⟩ == y &&
       (List.ofFn (Tables 64).order.name).all (fun i => a ⟨.inl i,rfl⟩ == want (.inl i)) do
@@ -111,7 +111,7 @@ def checkPhase : IO Unit := do
   (← IO.getStdout).flush
   let some net := p.project? some (sessionSource _) sessionTarget
     | throw (.userError "phase did not project")
-  let peers := Dataflow.Projection.start net fieldOp (fun _ => false) x
+  let peers := Dataflow.Projection.start net (Program.interpret Arithmetic.eval) (fun _ => false) x
   let expected := [(verifier,ch.α),(verifier,ch.β)] ++
     roundMessages msg.rounds ch.rounds ++
     (List.ofFn fun i => (prover,msg.row i)) ++ [(verifier,ch.last)]

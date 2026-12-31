@@ -55,14 +55,15 @@ theorem product_eq (k : Nat) (x y : Nat → E) :
     rw [Function.comp_apply, Wiring.get_ofFn]
     cases j <;> rfl
   simp only [product, run, Program.run_let, Program.run_ret, Program.feed]
-  simp -index only [← run.eq_def, getAppend, getLeft, getRight, getId, Function.comp_id, assoc,
+  simp -index only [← run.eq_def, Wiring.get_append, Wiring.get_left_eq, Wiring.get_right_eq, Wiring.get_id_eq, Function.comp_id, assoc,
     Sum.comp_elim, Sum.elim_comp_inl, Sum.elim_comp_inr, xy, zeros]
   funext i
   have hi : i = 0 := Subsingleton.elim _ _
   subst i
-  change run (.scan k mac) (backwards (S := Scalar) (X := Pair) k (scalar 0)
+  change run (.scan k mac) (Program.reverseInputs (S := Scalar) (X := Pair) k (scalar 0)
     (fun i => pair (x i) (y i))) (.inl 0) = _
-  exact reduce _ _ _ _ _ (fun i => x i * y i) (fun s i => mac_eq s _ _)
+  exact Program.run_scan_foldr (eval := eval) (test := fun _ => false) mac (fun i => pair (x i) (y i)) k (scalar 0) 0
+    (fun i a => x i * y i + a) (fun s i => mac_eq s _ _)
 
 abbrev Row := axis 64
 

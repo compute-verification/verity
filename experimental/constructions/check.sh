@@ -4,9 +4,7 @@
 #   constructions/check.sh [Name...]
 set -euo pipefail
 cd "$(dirname "$0")/.."
-python3 constructions/duplicates.py
-python3 constructions/vocabulary.py
-python3 constructions/names.py
+bash check.sh --quick
 [ $# -gt 0 ] || set -- $(ls constructions/*.lean | xargs -n1 basename | sed 's/\.lean$//')
 # Flock calls the deployed verifier, so it builds from the package that requires both. Its prover's evaluated checks
 # (`*Check.lean`) are evidence/flock/verifier.sh's, which runs them compiled.

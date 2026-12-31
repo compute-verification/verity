@@ -1,7 +1,8 @@
 module
 
 public import verity.circuits.Serialization
-public import Serving.Speed
+public import verity.circuits.Traversal
+public import verity.circuits.Combinators
 
 /-! Individual operations over Core's NAND basis, each with a uniform program.
     `lookup` reads one row of a table. `upto` runs a body a known number of times.
@@ -19,7 +20,7 @@ abbrev One := axis 1
 variable {S X : Shape}
 
 def nand : Bit (sum One One) One :=
-  .ret (.ofFn fun i : Fin 2 => if i = 0 then .inl 0 else .inr 0) ≫ .prim .nand
+  Circuit.Program.binary BitOp.nand
 
 /-- Carry a state through n items and return the last state. -/
 def fold (n : Nat) (step : Bit (sum S X) S) : Bit (batch n S X) S :=
@@ -102,7 +103,7 @@ structure Cost where
 def cost {I O : Shape} (p : Bit I O) (ports : List O.Pos) (x : I.Pos → Bool) : Option (Cost × List Bool) := do
   let bytes := p.serialize
   let some (p : Bit I O) := Circuit.Program.deserialize bytes | none
-  let c ← Speed.execute p ports BitOp.eval x
+  let c ← p.execute BitOp.eval ports x
   return (⟨p.definitions, bytes.size, c.circuit.size - I.width, c.circuit.tests.length⟩, List.ofFn (c.trace ∘ c.circuit.output))
 
 end Verity.Serving.Ops

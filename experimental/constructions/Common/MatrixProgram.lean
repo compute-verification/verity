@@ -1,6 +1,6 @@
 module
 
-public import constructions.Common.Program
+public import verity.circuits.Combinators
 public import constructions.Common.Matmul
 
 /-! Each matrix entry is a single wire. Its value type and the evaluation of

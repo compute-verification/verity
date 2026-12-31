@@ -78,9 +78,9 @@ def knownControl : ∀ {k}, Op k → (Fin k → Option Val) → Option Val := Op
 
 def ofFile {I O : Circuit.Shape} (p : Circuit.Program Op I O) : Subject :=
   let outs := List.ofFn O.order.name
-  ⟨I.width, fun e x => Speed.execute p outs e (x ∘ I.order.index), Speed.unroll p outs,
-    fun a => lengthened (Speed.walk p outs knownControl fromBits (fun _ => none) a),
-    fun next x w => (Speed.walk p outs knownControl next (fun i => some (x i)) w).bind fun (_, w) => guard w.isEmpty⟩
+  ⟨I.width, fun e x => p.execute e outs (x ∘ I.order.index), p.unroll outs,
+    fun a => lengthened (walkCircuit p outs knownControl fromBits (fun _ => none) a),
+    fun next x w => (walkCircuit p outs knownControl next (fun i => some (x i)) w).bind fun (_, w) => guard w.isEmpty⟩
 
 def main (args : List String) : IO UInt32 := do
   if let ["load", file, requests, positions, steps] := args then

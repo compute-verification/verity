@@ -41,7 +41,7 @@ bundles between local programs. In the [read](../constructions/ForcedReads/Respo
 the decoder and digest share the same encoding wires.
 
 ```lean
-import verity.circuits.Structured
+import verity.circuits.Notation
 
 open Verity.Circuit Shape
 open scoped Verity.Circuit.Program
@@ -91,7 +91,7 @@ The response gets the initial input and the challenge. `Sum.inl b` selects an in
 
 ### Implementing a backend
 
-Use `runWith` to give gates and branches a meaning. A branch handler can inspect the operations in both arms. The message runtime uses this to determine who receives a decision. The [instruction helpers](Instruction.lean) specialize `expand`, `operations` and `runWith` to `mapActions`, `actions` and `foldActions`. The [composition laws](../security/Proofs/Dataflow.lean) cover both the graph structure and the order of effects.
+Use `execute` for a circuit run, `unroll` for branch advice and `traverse` for a custom interpreter. The [internal interpreter](Instruction.lean) specializes `runWith` to numbered operands. Its branch handler can inspect both arms so the runtime can determine who receives a decision. The [composition laws](../security/Proofs/Dataflow.lean) cover both the graph structure and the order of effects.
 
 Projection and call indexing use an invertible [numbering](Wires.lean) to enumerate wires at a boundary. Standard bundles supply this automatically. The [named branch example](../evidence/Examples/Rounds/Dataflow.lean) uses `useful` and `response` as its two output names. Evaluation and normalization can use those names directly.
 

@@ -3,6 +3,7 @@
     verity check [ARGS]             the whole check, run on `main` after each landing (tools/check/check.py)
     verity check PART... [ARGS]     only those parts of it, tests, circuits or lean (their jobs in tools/check/ci.toml)
     verity check --record [ARGS]    the check recorded as an Attempt (check.py --record; a lane's own: --on M --pool NAME)
+    verity check --quick            experimental Lean sources, duplicates and terminology, without building Lean
     verity check move BASE HEAD     certify a pure move (tools/check/move_check.py)
     verity ci ls [--hours H]        recent check runs, running and ended, from the store's live records (tools/check/live.py)
     verity ci inspect RUN           a check's steps: state, elapsed, an ETA from each step's recorded median, and its reds so far
@@ -104,6 +105,8 @@ def _run(argv: list[str]) -> int:
 
 
 def _check(args: list[str]) -> int:
+    if args == ["--quick"]:
+        return _run(["bash", "experimental/check.sh", "--quick"])
     if args and args[0] == "move":
         return _run([sys.executable, str(CHECK / "move_check.py"), *args[1:]])
     return _run([sys.executable, str(CHECK / "check.py"), *args])
