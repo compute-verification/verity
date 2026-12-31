@@ -15,7 +15,7 @@ import torch
 import loops, scheduler
 from verity_program import places
 from verity_program.frontend import (Array, Wire, array, build, cond, fill, gate, here, join, named, pack, rotate, scan, scan_with, shape,
-                      size, unpack, write)
+                      size, unpack, when, write)
 from verity_program.gates import number, scalars
 from verity_program.places import Places
 from scheduler import advance, learn_count, times
@@ -644,6 +644,24 @@ class Model:
                         w, token, position, count, cache)
         return self.route(self.body, w, token, position, count, cache)
 
+    def shift(self, cache, n):
+        """Drop the n newest entries of every cache, so the older ones come first."""
+        assert all(self.room(node) == self.capacity for node in self.caches), "a sliding window"
+        for j, bit in scheduler.bits(n, self.capacity.bit_length()):
+            cache = when(bit, lambda cache: self.rotated(cache, 2 ** j), cache)
+        return cache
+
+    def rotated(self, cache, k):
+        at, parts = 0, []
+        for node in self.caches:
+            shape = [self.room(node) if isinstance(s, torch.SymInt) else int(s) for s in node.meta["val"].shape]
+            size = self.size(node)
+            axis, = [i for i, s in enumerate(node.meta["val"].shape) if isinstance(s, torch.SymInt)]
+            p = Places(cache[at:at + size].wires.runs).reshape(shape)
+            parts.append(Wire(cache.wires.scope, places.concat([p.along(axis, k, None), p.along(axis, 0, k)], axis).runs()))
+            at += size
+        return Array(len(cache), 1, join(parts))
+
     def route(self, trace, w, token, position, count, cache):
         """A trace's caches are found by the order of the first's."""
         given, at = dict(zip(trace.given, (token, position))), 0
@@ -692,8 +710,8 @@ def serving_program(c, model):
 
     def main(flat):
         w, asked, arrived = unpack(parts, flat.wires)
-        rings = scheduler.program(c, model)(asked, arrived, w)
-        return Array(size(shape(rings)), 1, rings.wires)
+        out = scheduler.program(c, model)(asked, arrived, w)
+        return Array(size(shape(out)), 1, pack(out))
     return build(FAMILY, main, array(size(parts)))
 
 

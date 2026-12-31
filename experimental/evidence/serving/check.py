@@ -162,11 +162,28 @@ def sampled(kind):
                   f"its own seed, and {len(c['advice']) // 6 - random} greedy, bit for bit: {r['gates']} gates, {r['advice']} bits of advice")
 
 
+def prefix(kind):
+    """Prefix caching: requests that find their first block already computed start after it, and read its entries."""
+    run = recorded("prefix")
+    c, w = case.with_model(run, weights("prefix")), len(weights("prefix"))
+    if kind == "prompt":
+        c["inputs"][w + run["positions"] + 3 + 5] ^= 1  # the second request's sixth token: its first block is no longer shared
+    elif kind == "coverage":
+        c["outputs"][-1] = 0
+    (good,), (r,) = compute(f"prefix-{kind}", "prefix", [c])
+    if kind != "real":
+        return not good, f"a changed {kind} is caught"
+    steps = case.load(run)[1]
+    return good, (f"prefix caching: two requests find a block of {run['block_size']} computed, one while its first holder runs and one "
+                  f"after it has finished, and vLLM's {sum(s['T'] for s in steps)} computed tokens, numbers and tokens match: "
+                  f"{r['gates']} gates, {r['advice']} bits of advice")
+
+
 if __name__ == "__main__":
     a = case.prepare(recorded("chunked"))["advice"]
     k = a.rfind("0", 0, len(a) // 2)
     jobs = [(tiny, k) for k in ("real", "output", "hidden number", "score", "advice", "weight")] + [
-        (sampled, k) for k in ("real", "temperature", "noise")] + [(positive, n) for n in reversed(RUNS)] + [
+        (sampled, k) for k in ("real", "temperature", "noise")] + [(prefix, k) for k in ("real", "prompt", "coverage")] + [(positive, n) for n in reversed(RUNS)] + [
         (reject, "token budget 7", dict(budget=7)), (reject, "chunk limit 4", dict(threshold=4)),
         (reject, "advice cut", None, a[:-1]), (reject, "advice with one bit flipped", None, a[:k] + "1" + a[k+1:])]
     with ThreadPoolExecutor(4) as pool:

@@ -30,6 +30,11 @@ SCENARIOS = {
     # ("CPU Generator does not use offset"), so the seeded one fits in a step.
     "sampled": dict(reqs=[(5, 4, 0), (3, 4, 1), (4, 3, 1)], budget=4, seqs=2, blocks=8, threshold=0, hidden=16, heads=2, positions=16,
                     layers=3, fixed=True, sampling=[(1.3, None), (0.8, 7), (0.0, None)]),
+    # As tiny, with prefix caching and room for two blocks of 32. The second request shares the first's first block
+    # while the first runs. The third shares it after both have finished, when no running request holds it.
+    # `shared` gives, for a request, whose prompt it starts with and for how many tokens.
+    "prefix": dict(reqs=[(36, 3, 0), (35, 3, 1), (37, 2, 6)], budget=64, seqs=2, blocks=4, threshold=0, hidden=16, heads=2,
+                   positions=64, layers=3, fixed=True, prefix=True, shared={1: (0, 32), 2: (0, 33)}),
 }
 # The CPU attention kernel takes blocks in multiples of 32 and heads of 32 or more.
 POSITIONS, BLOCK = 64, 32
@@ -54,7 +59,7 @@ def engine(sc):
         return LLMEngine.from_engine_args(EngineArgs(
             model=d, skip_tokenizer_init=True, dtype="float32", max_model_len=sc.get("positions", POSITIONS), block_size=BLOCK,
             max_num_batched_tokens=sc["budget"], max_num_seqs=sc["seqs"], long_prefill_token_threshold=sc["threshold"],
-            enable_prefix_caching=False, enable_chunked_prefill=True, async_scheduling=False, enforce_eager=True,
+            enable_prefix_caching=sc.get("prefix", False), enable_chunked_prefill=True, async_scheduling=False, enforce_eager=True,
             # vLLM keeps one block back as the null block.
             num_gpu_blocks_override=sc["blocks"] + 1, seed=0, disable_log_stats=True))
 
@@ -77,6 +82,8 @@ def main(name, out):
     trace = StepTrace(request_id=lambda r: r.split("-")[0]).install(llm)
     rng = random.Random(1)
     prompts = [[rng.randrange(3, VOCAB) for _ in range(n)] for n, _, _ in sc["reqs"]]
+    for k, (source, n) in sc.get("shared", {}).items():
+        prompts[k][:n] = prompts[source][:n]
     outputs, step, k = {}, 0, 0
     while k < len(prompts) or llm.has_unfinished_requests():
         while k < len(prompts) and sc["reqs"][k][2] <= step:
@@ -100,6 +107,8 @@ def main(name, out):
            "header_blocks": sched.cache_config.num_gpu_blocks}
     if passes is not None:
         run["made"] = passes
+    if sc.get("prefix"):
+        run["prefix"] = True
     if "sampling" in sc:
         run |= {"random": True, "temperatures": [t for t, _ in sc["sampling"]], "noise": noise}
     json.dump(run, open(out, "w"))

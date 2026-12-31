@@ -27,6 +27,7 @@ class Config:
     block_size: int
     threshold: int  # the longest prefill chunk, or zero
     noise: int = 0  # numbers of noise each random sample reads: the vocabulary, or zero for greedy sampling only
+    prefix: bool = False  # vLLM's prefix caching
 
     @property
     def width(self):
@@ -72,6 +73,7 @@ class Request:
     tokens: Array     # the next token to compute comes first
     cache: tuple      # as the model lays it out
     drawn: tuple      # for random sampling: the temperature, and the noise rows yet to be used
+    hashed: tuple     # for prefix caching: the positions in its full blocks that vLLM has hashed
 
 
 @record
@@ -86,6 +88,7 @@ class Pool:
     left: Wire
     zero: Wire
     one: Wire
+    cached: tuple     # for prefix caching: blocks ever taken from the free queue, and whether the run is covered
 
 
 @record
@@ -158,6 +161,10 @@ class Opaque:
     def sample(self, w, x, zero, one):
         return gate("sample", x)
 
+    def shift(self, cache, n):
+        """Drop the n newest entries of every layer's cache, so the older ones come first."""
+        return scan(lambda n, entries: (n, advance(entries, n, self.width)), n, cache)[1]
+
     def layer(self, x, position, count, entries):
         entries = concat(fill(array(1), gate("kv", x, position)), entries[:-1])
         return gate("mlp", self.attention(x, count, entries), x), entries
@@ -175,7 +182,13 @@ class Opaque:
 
 
 def program(c, model):
-    """The program for these settings. Its inputs are the requests, who has arrived by each step, and any weights."""
+    """The program for these settings. Its inputs are the requests, who has arrived by each step, and any weights.
+
+    With prefix caching it also says whether the run is one this program covers: no request was preempted, no block
+    that had been freed was taken again, and no request found blocks whose entries were still to be computed. Outside
+    that, vLLM's choice of block depends on its queue of free blocks, which the program doesn't keep."""
+    bs = c.block_size
+    assert not c.prefix or bs & (bs - 1) == 0, "blocks of a power of two"
     @named("token")
     def token(r, one, w, several):
         """One position of a request through the model. `several` says whether its row has more than one token."""
@@ -185,7 +198,7 @@ def program(c, model):
         return x, r
 
     @named("row")
-    def row(pool, r, w):
+    def row(pool, r, w, kept):
         """Compute the granted tokens, then sample if they reach the last known one."""
         # Only a model that computes a row of several tokens by another route asks.
         several = gate("lt", pool.one, r.todo) if getattr(model, "prompt", None) else ()
@@ -195,7 +208,7 @@ def program(c, model):
             return *token(r, one, w, several), one, w, several
 
         def sample(s):
-            pool, r, x, w = s
+            pool, r, x, w, kept = s
             if r.drawn:
                 temperature, noise = r.drawn
                 r.tokens[0] = model.sample(w, x, pool.zero, pool.one, temperature, noise[0])
@@ -205,15 +218,16 @@ def program(c, model):
             r.known = gate("add", r.known, pool.one)
             stopped = learn(gate("eq", r.tokens[0], r.stop))
             ended = gate("lt", pool.zero, gate("add", stopped, gate("eq", r.known, r.limit)))
-            return *when(ended, leave, (pool, r)), x, w
+            return *when(ended, leave, (pool, r, kept))[:2], x, w, kept
 
         def leave(s):
-            pool, r = s
-            pool.freed, pool.left = gate("add", pool.freed, r.held), gate("add", pool.left, pool.one)
+            pool, r, kept = s
+            freed = r.held if isinstance(kept, tuple) else gate("sub", r.held, kept)
+            pool.freed, pool.left = gate("add", pool.freed, freed), gate("add", pool.left, pool.one)
             r.done, r.run, r.held = pool.one, pool.zero, pool.zero
-            return pool, r
+            return pool, r, kept
         x, r, _, w, _ = times(r.todo, c.width, one, (fill(model.hidden, pool.zero), r, pool.one, w, several))
-        return when(gate("eq", r.computed, r.known), sample, (pool, r, x, w))[:2]
+        return when(gate("eq", r.computed, r.known), sample, (pool, r, x, w, kept))[:2]
 
     # The scheduler.
     def plan(pool, r):
@@ -228,11 +242,49 @@ def program(c, model):
         pool.free, r.held = gate("sub", pool.free, need), gate("add", r.held, need)
         pool.budget = gate("sub", pool.budget, chunk)
         r.scheduled, r.todo = pool.one, chunk
+        if c.prefix:  # vLLM hashes the full blocks of what it schedules
+            r.hashed = floor_block(gate("add", r.computed, chunk)),
+            pool.cached = gate("add", pool.cached[0], need), pool.cached[1]
         return pool, r
+
+    # Prefix caching.
+    def floor_block(x):
+        """Rounded down to whole blocks."""
+        for j in range(bs.bit_length() - 1):
+            x = when(gate("bit", x, param=j), lambda x: gate("sub", x, const(2 ** j)), x)
+        return x
+
+    def absolute(r):
+        """Its tokens by position."""
+        return advance(r.tokens, r.computed, c.width, -1)
+
+    def common(a, b):
+        """Positions in the leading full blocks where two requests' tokens agree. vLLM compares the blocks' hashes."""
+        n, still = const(0), flag(True)
+        for k in range(c.positions // bs):
+            for p in range(k * bs, (k + 1) * bs):
+                still = gate("and", still, gate("eq", a[p], b[p]))
+            n = when(still, lambda n: gate("add", n, const(bs)), n)
+        return n
+
+    def shared(e, mine, limit):
+        """For the request at the head: the most positions any other request has hashed in common with it, that
+        one's computed count and cache, and the most blocks of those that a running request holds."""
+        best, got, source, hold = e.pool.zero, e.pool.zero, e.requests[0].cache, e.pool.zero
+        for k in range(1, c.requests):
+            j = e.requests[k]
+            same = gate("min", gate("min", common(mine, absolute(j)), j.hashed[0]), limit)
+            best, got, source = when(gate("lt", best, same), lambda s: (s[3], s[4], s[5], *s[3:]),
+                                     (best, got, source, same, j.computed, j.cache))[:3]
+            blocks = gate("min", gate("ceilDiv", same, param=bs), j.held)
+            hold = when(gate("and", j.run, gate("lt", hold, blocks)), lambda s: (s[1], s[1]), (hold, blocks))[0]
+        return best, got, source, hold
 
     @named("preempt")
     def preempt(pool, r, need):
         """Drop a request's cache and return it to the queue. Its tokens stay."""
+        if c.prefix:
+            pool.cached = pool.cached[0], pool.zero
         pool.free, r.held = gate("add", pool.free, r.held), pool.zero
         r.tokens = advance(r.tokens, r.computed, c.width, -1)
         r.computed, r.run = pool.zero, pool.zero
@@ -306,6 +358,49 @@ def program(c, model):
             return when(r.seen, lambda s: unless(s[1].done, lambda s: unless(s[1].run, lambda s: unless(
                 s[0].closed, consider, s), s), s), (pool, r))
         return unless(pool.preempted, lambda s: scan(each, *s), (pool, requests))
+
+    @named("waiting")
+    def admit_cached(e):
+        """As `admit_waiting`, where a request first finds the longest run of full blocks already hashed, up to one
+        token short of its known ones. Those it doesn't compute. A found block that no running request holds is
+        taken back from the free queue."""
+        def look(e):
+            r, pool = e.requests[0], e.pool
+            mine = absolute(r)
+            hit, got, source, hold = shared(e, mine, floor_block(gate("sub", r.known, pool.one)))
+            blocks = gate("ceilDiv", hit, param=bs)
+            back = gate("sub", blocks, gate("min", blocks, hold))
+            # Entries still to be computed in this step would be read before they exist.
+            pool.cached = pool.cached[0], gate("and", pool.cached[1], gate("eq", gate("lt", got, hit), pool.zero))
+            room = gate("and", gate("lt", pool.running, const(c.max_running)), gate("lt", pool.zero, pool.budget))
+            short = gate("lt", pool.free, gate("add", gate("sub", gate("ceilDiv", r.known, param=bs), blocks), back))
+
+            def admit(s):
+                e, mine, hit, got, source, blocks, back = s
+                pool, r = e.pool, e.requests[0]
+                r.run, pool.running = pool.one, gate("add", pool.running, pool.one)
+                r.computed, r.tokens, r.held = hit, advance(mine, hit, c.width), blocks
+                r.cache = when(gate("lt", pool.zero, hit), lambda s: (model.shift(s[0], gate("sub", s[1], s[2])), *s[1:]),
+                               (source, got, hit))[0]
+                chunk, need, _ = plan(pool, r)
+                pool, r = grant(pool, r, chunk, need)
+                pool.free = gate("sub", pool.free, back)
+                e.pool, e.requests[0] = pool, r
+                return e, mine, hit, got, source, blocks, back
+
+            def close(s):
+                s[0].pool.closed = s[0].pool.one
+                return s
+            e.pool, e.requests[0] = pool, r
+            s = e, mine, hit, got, source, blocks, back
+            return cond(room, lambda short, s: cond(short, close, admit, s), lambda short, s: close(s), short, s)[0]
+
+        def visit(e):
+            waiting = lambda f: lambda e: unless(e.requests[0].run, f, e)
+            e = when(e.requests[0].seen, lambda e: unless(e.requests[0].done, waiting(lambda e: unless(
+                e.pool.closed, look, e)), e), e)
+            return turn(e, 1)
+        return unless(e.pool.preempted, lambda e: loop(c.requests, visit, e), e)
 
     @named("arrivals")
     def arrivals(requests, arrived, zero):
@@ -426,12 +521,17 @@ def program(c, model):
             return zero, r
         _, e.requests = scan(reset, pool.zero, requests)
         e = continue_running(e)
-        e.pool, e.requests = admit_waiting(e.pool, e.requests)
+        if c.prefix:
+            e = admit_cached(e)
+        else:
+            e.pool, e.requests = admit_waiting(e.pool, e.requests)
         e = place(e)
 
         def compute(s):
             e, who, w = s
-            e.pool, e.requests[0] = row(e.pool, e.requests[0], w)
+            # A block another running request holds stays when this one leaves.
+            kept = shared(e, absolute(e.requests[0]), e.requests[0].hashed[0])[3] if c.prefix else ()
+            e.pool, e.requests[0] = row(e.pool, e.requests[0], w, kept)
             return e, who, w
         e, w = each_row(lambda s: when(s[0].rows[0].full, lambda s: holder(s[0], compute, s[1]), s), (e, w))
         e.pool.free = gate("add", e.pool.free, e.pool.freed)
@@ -441,17 +541,21 @@ def program(c, model):
     def main(asked, arrived, *weights):
         w, = weights or ((),)
         zero, one, free = flag(False), flag(True), const(c.blocks)
-        pool = Pool(free, *[zero] * 8, one)
+        pool = Pool(free, *[zero] * 8, one, (zero, one) if c.prefix else ())
 
         def start(zero, a):
             z = [zero] * 5
             return zero, Request(*z, a.length, a.limit, a.stop, *[zero] * 4, a.prompt,
-                                 fill(model.cache, zero), (a.temperature, a.noise) if c.noise else ())
+                                 fill(model.cache, zero), (a.temperature, a.noise) if c.noise else (), (zero,) if c.prefix else ())
         _, requests = scan(start, zero, asked)
         rows = fill(array(c.requests, Row(1, 1)), zero)
         (e, _), _ = scan(lambda s, here: ((step(s[0], here, s[1]), s[1]), ()), (Engine(pool, requests, rows), w), arrived)
         # The token rings.
-        return scan(lambda s, r: (s, r.tokens), (), e.requests)[1]
+        rings = scan(lambda s, r: (s, r.tokens), (), e.requests)[1]
+        if not c.prefix:
+            return rings
+        taken, covered = e.pool.cached
+        return rings, gate("and", covered, gate("eq", gate("lt", const(c.blocks), taken), zero))
     return main
 
 

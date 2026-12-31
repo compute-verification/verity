@@ -4,7 +4,7 @@ Can the new language describe vLLM's serving loop before the scheduler's decisio
 
 Python only builds the program. [`frontend.py`](../../../integrations/program/verity_program/frontend.py) turns ordinary functions of wires into definitions, and never reads, checks or runs one. [`Gates.lean`](Serving/Gates.lean) says what each gate number means.
 
-The five larger runs keep model kernels opaque, so they check which operations ran and what they read. A sixth, smaller run [computes the model too](#the-model-too). Prefix caching, asynchronous scheduling, speculation, priorities and distributed execution are not expressed.
+The five larger runs keep model kernels opaque, so they check which operations ran and what they read. A sixth, smaller run [computes the model too](#the-model-too). Asynchronous scheduling, speculation, priorities and distributed execution are not expressed. [Random sampling](#random-sampling) and [prefix caching](#prefix-caching) are, with the tiny model.
 
 ## What is checked
 
@@ -49,6 +49,14 @@ The recorded run `sampled` is the tiny Llama again, with three requests: one sam
 - **The generator is not described.** Deriving the noise from a seed means describing PyTorch's generator and its exponential transform, which is left for later.
 - **vLLM on the CPU:** a request with its own seed fails when its prompt is split across steps ("CPU Generator does not use offset"), so the seeded request's prompt fits in one step.
 - **Not yet:** top-k, top-p, min-p, penalties and logit bias.
+
+## Prefix caching
+
+The recorded run `prefix` is the tiny Llama with vLLM's prefix caching on, blocks of 32 and room for four. Its second request starts with the first's first 32 tokens and arrives while the first runs. Its third starts with the same 33 and arrives after both have finished. vLLM computes 49 tokens of the 112 known, and so does the program: at admission a request finds the longest run of full blocks that another request has hashed, up to one token short of its known ones, starts after them and reads their entries. A found block no running request holds comes back from the free queue, and a leaving request keeps the blocks another running request holds. The tokens, hidden numbers and scores match, and a prompt changed so that its block is no longer shared is caught.
+
+- **Blocks are compared, not hashed.** vLLM compares hashes of the blocks' tokens. The program compares the tokens, which is the same unless two blocks' hashes collide.
+- **What the program covers:** it keeps counts of blocks, not vLLM's queue of free blocks. So it covers runs where no request is preempted, no block that was freed is taken again, and no request finds blocks still to be computed in the same step. An output says whether the run was one of those.
+- **Not yet:** sliding windows with prefix caching, and runs that need the queue's order.
 
 ## Run it
 

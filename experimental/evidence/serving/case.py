@@ -31,7 +31,7 @@ def load(run):
 
 
 def config(run):
-    return scheduler.Config(steps=STEPS, noise=run["vocab"] if run.get("random") else 0, **{k: run[k] for k in (
+    return scheduler.Config(steps=STEPS, noise=run["vocab"] if run.get("random") else 0, prefix=run.get("prefix", False), **{k: run[k] for k in (
         "requests", "positions", "layers", "budget", "max_running", "blocks", "block_size", "threshold")})
 
 
@@ -221,7 +221,8 @@ def with_model(run, weights):
         ring, at = [*p, *o, *[0] * (run["positions"] - len(p) - len(o))], len(p) + len(o) - 1
         rings += ring[at:] + ring[:at]
     rings += [0] * run["positions"] * (run["requests"] - len(run["prompts"]))
-    return {"inputs": [*weights, *prepare(run)["inputs"]], "unknown": len(weights), "outputs": rings,
+    covered = [1] if run.get("prefix") else []  # the run is one the program covers
+    return {"inputs": [*weights, *prepare(run)["inputs"]], "unknown": len(weights), "outputs": rings + covered,
             "advice": "".join(advice),
             # What vLLM's model made, in the order of the program's calls.
             "made": [["token", [x for p in run["made"] for x in p["hidden"]]], ["scores", scores]]}
