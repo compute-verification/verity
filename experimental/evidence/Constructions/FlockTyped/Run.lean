@@ -310,6 +310,14 @@ def constraints : Constraints :=
 local instance : BEq (Wide F128) := ⟨fun a b => a.c0 == b.c0 && a.c1 == b.c1⟩
 local instance : Inhabited (Wide F128) := ⟨0⟩
 
+def projectedSample (g : Nat → F128) (point : List F128) : IO ((Nat → Wide F128) × F128) := do
+  let value := (sample g point).2
+  let (out,_) ← duplex (Lanes.evaluateAt point.length) (Lanes.sampleInputs g point)
+    (Sum.elim (scalar value) (fun i => eqList point i.val)) [prover]
+    (Sum.elim (fun _ => verifier) (fun _ => prover)) (Sum.elim (fun _ => verifier) (fun _ => prover))
+    ((point.map fun a => (verifier,a)) ++ [(prover,value)])
+  return Lanes.sampled out
+
 -- Each round reads its incoming claim more than once. Without sharing,
 -- even this short scan would repeatedly evaluate the whole prefix.
 def checkSharing : IO Unit := do
@@ -325,13 +333,9 @@ def checkSharing : IO Unit := do
     let rows := weightTable alpha
     let table := Example.coins 11 (2^n)
     let g := fun i => table.getD i 0
-    let value := (sample g alpha).2
-    let _ ← duplex (Lanes.evaluateAt alpha.length) (Lanes.sampleInputs g alpha)
-      (Sum.elim (scalar value) (fun i => eqList alpha i.val)) [prover]
-      (Sum.elim (fun _ => verifier) (fun _ => prover)) (Sum.elim (fun _ => verifier) (fun _ => prover))
-      ((alpha.map fun a => (verifier,a)) ++ [(prover,value)])
+    let (weights,_) ← projectedSample g alpha
     for i in List.range (2^n + 3) do
-      unless cols i == eqList fold i && rows i == eqList alpha i do
+      unless cols i == eqList fold i && rows i == eqList alpha i && weights i == Wide.ofE (rows i) do
         throw (.userError "equality weight differs")
   let rs := Example.wideCoins 3 64
   let ms := (Example.wideCoins 4 64).zip (Example.wideCoins 5 64)
@@ -368,9 +372,8 @@ def receiveChallenge (r : Wide F128) (f : Front F128) : IO (Front F128) := do
 /-- Consume the actual folded tables, including across level boundaries.
 The IOP uses no digests, salts or authentication paths. -/
 def checkOpening (S : Constraints) (table : Memo F128)
-    (b : Batched F128 F128 S) (c : OpeningCoins F128) : IO (OpeningResponse IOP.Row F128) := do
-  let (start,value) := firstFront S table.fn b c
-  IOP.openFromM omega low receiveChallenge sendCoefficients encodeTable levels start value c
+    (b : Batched F128 F128 S) (c : OpeningCoins F128) : IO (OpeningResponse IOP.Row F128) :=
+  IOP.openTableM omega low receiveChallenge sendCoefficients projectedSample encodeTable levels S table b c
 
 def projected (S : Constraints) (z : Table S) (table : Memo F128)
     (samples : Option ((Zerocheck.Samples (S.m-6)).Pos → F128))

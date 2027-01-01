@@ -337,7 +337,7 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E
 /-- **The weight before level l's lanes reads only the batched claim, the point, the batch and the levels below l.** -/
 theorem weightAt_congr (atLevel : ℕ → Level) (S : Constraints) (b : Batched E E S) (c c' : OpeningCoins E) (point : c.point = c'.point)
     (batch : c.batch = c'.batch) : ∀ l, c.folds.take l = c'.folds.take l → weightAt ω low S b c l atLevel = weightAt ω low S b c' l atLevel
-  | 0, _ => by simp only [weightAt, firstFront, point, batch]
+  | 0, _ => by simp only [weightAt, firstFront, initialFront, point, batch]
   | l + 1, folds => by
     have below : c.folds.take l = c'.folds.take l := by
       have := congrArg (List.take l) folds

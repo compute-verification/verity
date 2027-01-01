@@ -139,17 +139,19 @@ theorem evaluateAt_eq (g : Nat → E) (z : List E) :
   cases j <;> simp -index only [Program.feed,Function.comp_apply,Wiring.get_append,Wiring.get_right,
     Wiring.get_left,Wiring.get_id,Sum.elim_inl,Sum.elim_inr,eqList]
 
+def sampled {n : Nat} (out : (Scalar.sum (Size n)).Pos → E) : (Nat → Wide E) × E :=
+  (Wide.ofE ∘ entryMod (Vector.ofFn (fun i => out (.inr i))),out (.inl 0))
+
 def readSample (g : Nat → E) (z : List E) : (Nat → Wide E) × E :=
   letI : Zero E := ⟨0⟩
-  collect (M := Id) (evaluateAt z.length) (sampleInputs g z) fun out =>
-    (Wide.ofE ∘ entryMod (Vector.ofFn (fun i => out (.inr i))),out (.inl 0))
+  collect (M := Id) (evaluateAt z.length) (sampleInputs g z) sampled
 
 @[csimp] theorem sample_circuit : @sample = @readSample := by
   funext E _ _ _ _ g z
   letI : Zero E := ⟨0⟩
   unfold readSample
   erw [collect_eq,evaluateAt_eq]
-  simp only [sample_eq,Sum.elim_inr,Sum.elim_inl,scalar]
+  simp only [sampled,sample_eq,Sum.elim_inr,Sum.elim_inl,scalar]
   refine Prod.ext (funext fun i => ?_) rfl
   simp only [Function.comp_apply,entryMod,Vector.getElem_ofFn,eqList]
   exact congrArg Wide.ofE (eqAt_congr _ fun j hj => by simp [Nat.testBit_mod_two_pow,hj])
@@ -317,18 +319,21 @@ def levelsFrom (sch : List Level) (tape : List Bool) (f : Front E) (cm : Committ
 /-- The table the opening commits: entry y is bits 128y to 128y + 127 of the table, packed. -/
 def packed {S : Constraints} (w : Witness S) : Nat → E := fun y => pack fun v => bit w.table (128 * y + v.val)
 
-/-- **Level 0's front**: the table, and the basis with level 0's out-of-domain sample batched in; and the sample's
-    value. -/
-def firstFront (S : Constraints) (g : Nat → E) (b : Batched E E S) (c : OpeningCoins E) : Front E × E :=
+/-- Start the opening from the actual sample, retaining the weights locally. -/
+def initialFront (S : Constraints) (g : Nat → E) (b : Batched E E S) (β : E)
+    (more : Nat → Wide E) : Front E :=
   let basis : Nat → E := fun y => if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0
+  (⟨2 ^ (S.m - 7), Wide.ofE ∘ g, fun y => Wide.ofE (basis y) + more y * β⟩ : Front E).tabled
+
+def firstFront (S : Constraints) (g : Nat → E) (b : Batched E E S) (c : OpeningCoins E) : Front E × E :=
   let (more, value) := sample g c.point
-  ((⟨2 ^ (S.m - 7), Wide.ofE ∘ g, fun y => Wide.ofE (basis y) + more y * c.batch⟩ : Front E).tabled, value)
+  (initialFront S g b c.batch more, value)
 
 omit [Inv E] [Extension E] in
 theorem firstFront_eq (S : Constraints) (g : Nat → E) (b : Batched E E S) (c : OpeningCoins E) : firstFront S g b c =
     (⟨2 ^ (S.m - 7), Wide.ofE ∘ g, fun y => Wide.ofE (if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0) +
       (sample g c.point).1 y * c.batch⟩, (sample g c.point).2) := by
-  simp only [firstFront, Front.tabled_eq]
+  simp only [firstFront, initialFront, Front.tabled_eq]
 
 /-- Compute once, before the first challenge. Keep the packed table and tree
 private. Send only the cap, shared by both repetitions. -/

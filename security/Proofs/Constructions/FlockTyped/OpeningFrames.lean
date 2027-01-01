@@ -250,10 +250,13 @@ private theorem rounds_result (split : Bool) (f : Front E) (rs : List (Wide E)) 
     · exact ih _
     · intros; rfl
 
-include recv_ok send_ok in
+variable (atPoint : (Nat → E) → List E → StateM S ((Nat → Wide E) × E))
+  (point_ok : ∀ g z s, ((atPoint g z).run s).1 = sample g z)
+
+include recv_ok send_ok point_ok in
 private theorem step_result (f : Front E) (x : Nat × FoldCoins E) (log : S) :
-    ((step ω low receive send table sch f x).run log).1 =
-      Id.run (step ω low Front.halve Front.message table sch f x) := by
+    ((step ω low receive send atPoint table sch f x).run log).1 =
+      Id.run (step ω low Front.halve Front.message sample table sch f x) := by
   unfold step
   apply bind_result
   · exact rounds_result receive send recv_ok send_ok _ _ _
@@ -262,6 +265,9 @@ private theorem step_result (f : Front E) (x : Nat × FoldCoins E) (log : S) :
   · apply fold_result
     intro x y t
     apply bind_result
+    · exact point_ok _ _
+    intro w u
+    apply bind_result
     · exact send_ok _
     · intros; rfl
   intro b t
@@ -269,11 +275,11 @@ private theorem step_result (f : Front E) (x : Nat × FoldCoins E) (log : S) :
   · exact send_ok _
   · intros; rfl
 
-include recv_ok send_ok in
+include recv_ok send_ok point_ok in
 /-- The local fold and response laws suffice for the entire opening,
 even with arbitrary auxiliary state carried across levels. -/
 theorem openFromM_eq (start : Front E) (value : E) (c : OpeningCoins E) (log : S) :
-    ((openFromM ω low receive send table sch start value c).run log).1 =
+    ((openFromM ω low receive send atPoint table sch start value c).run log).1 =
       openFrom ω low table sch start value c := by
   unfold openFrom openFromM
   apply bind_result
@@ -283,18 +289,31 @@ theorem openFromM_eq (start : Front E) (value : E) (c : OpeningCoins E) (log : S
   · apply fold_result
     intro x y t
     apply bind_result
-    · exact step_result ω low table sch receive send recv_ok send_ok _ _
+    · exact step_result ω low table sch receive send recv_ok send_ok atPoint point_ok _ _
     · intros; rfl
   intro a t
   apply bind_result
   · exact rounds_result receive send recv_ok send_ok _ _ _
   · intros; rfl
 
+include recv_ok send_ok point_ok in
+/-- The three local laws suffice from the initial sample all the way
+to the final word. They impose no restriction on the auxiliary state. -/
+theorem openTableM_eq (T : Constraints) (g : Memo E) (b : Batched E E T)
+    (c : OpeningCoins E) (log : S) :
+    ((openTableM ω low receive send atPoint table sch T g b c).run log).1 =
+      openTable ω low table sch T g b c := by
+  unfold openTable openTableM
+  apply bind_result
+  · exact point_ok _ _
+  intro pair t
+  exact openFromM_eq ω low table sch receive send recv_ok send_ok atPoint point_ok _ _ _ _
+
 /-- Recording the projected deliveries preserves the entire response,
 including every intermediate codeword. -/
 theorem openFrom_record (start : Front E) (value : E) (c : OpeningCoins E)
     (log : List (Delivery Nat (Wide E))) :
-    ((openFromM ω low recordReceive recordSend table sch start value c).run log).1 =
+    ((openFromM ω low recordReceive recordSend (fun g z => pure (readSample g z)) table sch start value c).run log).1 =
       openFrom ω low table sch start value c := by
   apply openFromM_eq
   · intro r f s
@@ -302,5 +321,8 @@ theorem openFrom_record (start : Front E) (value : E) (c : OpeningCoins E)
   · intro f s
     change reply coefficient f = _
     rw [reply_eq]
+  · intro g z s
+    rw [sample_circuit]
+    rfl
 
 end Constructions.FlockTyped.IOP

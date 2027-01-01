@@ -72,14 +72,14 @@ theorem hidden_start_bound {Digest : Type} {S : Constraints}
   rw [Nat.mul_one]
   let W := weightAt omega low S b (c β 0).opening 0
   have size : W.size = 2 ^ lv.lanes * 2 ^ lv.cols := by
-    simp only [W, weightAt, firstFront, Front.tabled_eq, dims, pow_add]
+    simp only [W, weightAt, firstFront, initialFront, Front.tabled_eq, dims, pow_add]
   refine (hits.mono _ ?_).trans (hidden_fold_bound coin bits digest width lv hd cols hy hk hr
     radius within xs nd count pos W size padding word rep h b.total (c β) (m β) (coins β)
     (fun x y => (points β x).trans (points β y).symm)
     (fun x y => (batch β x).trans (batch β y).symm) (shape β) (order β))
   rintro ⟨x, p⟩ ⟨a, u, sa, ord, held, eq, plen, near⟩
   have same : weightAt omega low S b (c β x).opening 0 = W := by
-    simp only [W, weightAt, firstFront, points, batch]
+    simp only [W, weightAt, firstFront, initialFront, points, batch]
   rw [same] at eq
   refine ⟨a, u, sa, ord β x, ?_, held, eq, plen, near⟩
   intro M mem matchClaim

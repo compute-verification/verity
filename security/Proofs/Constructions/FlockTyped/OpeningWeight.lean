@@ -77,7 +77,7 @@ theorem openingLevels_weight (S : Constraints) (w : Witness S) (b : Batched F F 
       ((List.range ((schedule S.m).length - 1)).zip c.folds).foldl (fun W p => stepW ω low (schedule S.m) p.1 p.2 W)
         (fun y => Wide.ofE (if h : y < 2 ^ (S.m - 7) then b.basis[y] else 0) +
           Wide.ofE (eqList c.point y) * c.batch) := by
-  simp only [openingLevels, prepareOpening, firstFront, memo_fn, Front.tabled_eq, sample_eq]
+  simp only [openingLevels, prepareOpening, firstFront, initialFront, memo_fn, Front.tabled_eq, sample_eq]
   refine (foldl_front _ (fun (p : ℕ × FoldCoins F) W => stepW ω low (schedule S.m) p.1 p.2 W)
     (fun x a => ?_) _ _).trans rfl
   exact foldLevel_weight ω node leaf saltBits low unpack _ a.1 w.tape x.2.1 x.1 a.2

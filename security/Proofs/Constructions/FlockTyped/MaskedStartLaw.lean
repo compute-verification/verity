@@ -71,7 +71,7 @@ theorem maskedFlock_start (rad : ℕ → ℕ) (pool : ℕ → List (Entry Digest
       exact read_eq.2.1
     change ¬ HandoverMatches packing ω low padding S (if second then 1 else 0) rad
       (fun _ => word) b r k.opening
-    simp only [HandoverMatches, weightAt, firstFront, same] at missing ⊢
+    simp only [HandoverMatches, weightAt, firstFront, initialFront, same] at missing ⊢
     exact missing
 
 end Constructions.FlockTyped
