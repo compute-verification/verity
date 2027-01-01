@@ -30,9 +30,32 @@ def messageView (a : Witness) (tape : List Bool) (q : Endpoint Party Bool A) :=
     (connect prover verifier ((phase).peer reply) (Phase.messageAuditor (phase).turns q)).1
   else []
 
+/-- The auditor already knows its own challenges. Retain only complete prover
+frames, including the unread suffix when it stops during a reply. -/
+def replyView (a : Witness) (tape : Message) (q : Endpoint Party Bool A) :=
+  sentValues prover (messageView C s least a tape q)
+
+/-- The same public request drives the live prover and the simulator.
+Only the source of the replies changes. -/
+def replayLog (q : Endpoint Party Bool A) (answers : List Message) :=
+  let request := sessionRequest shape (zeroCoins shape)
+  (connect prover verifier (answerTo verifier (fun i _ => answers[i]?) request 0 []) q).1
+
+theorem replayLog_eq (q : Endpoint Party Bool A) (log : List (Party × Message)) :
+    replayLog C s least q (sentValues prover log) = Phase.bitView (phase).turns q log := by
+  have widths := sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back
+    shape (zeroCoins shape) (zeroCoins_fit shape)
+  let reply := fun (i : Nat) (_ : Message) => (sentValues prover log)[i]?
+  unfold replayLog
+  dsimp only
+  rw [← answerTo_fragment, sessionRequest_eq shape _ (zeroCoins_fit shape), answerTo_fragment]
+  exact congrArg (fun p => (connect prover verifier p q).1)
+    (Phase.answerTo_request reply (sessionTurns shape 128) _ _ [] [] 0 widths (fun _ => rfl))
+
 theorem compiled_log (a : Witness) (tape : List Bool) (q : Endpoint Party Bool A) :
     (connect prover verifier (compiledProver C s least a tape) q).1 =
-      Phase.bitView (phase).turns q (messageView C s least a tape q) := by
+      replayLog C s least q (replyView C s least a tape q) := by
+  rw [replyView,replayLog_eq]
   unfold messageView
   split
   · rename_i enough
@@ -48,7 +71,7 @@ auditor's full state there, even halfway through either party's message. -/
 theorem compiled_prefix (a : Witness) (tape : List Bool) (q : Endpoint Party Bool A)
     (ss : List Party) (guard : Delivery Party Bool → Bool) :
     replayPair prover verifier q ss guard
-      (Phase.bitView (phase).turns q (messageView C s least a tape q)) =
+      (replayLog C s least q (replyView C s least a tape q)) =
       let r := executePrefix (Phase.peers (compiledProver C s least a tape) q) ss guard
       (r.1,some (r.2 verifier)) := by
   rw [← compiled_log]
@@ -62,11 +85,11 @@ abbrev Interruptions (A : Type) :=
     List (Delivery Party Bool) × Option (Endpoint Party Bool A)
 
 /-- Replay uses only the public statement, the auditor's own state
-and a whole-message transcript. One sample answers all interruptions. -/
+and a list of complete replies. One sample answers all interruptions. -/
 def replayView {T : Type} (q : T → Endpoint Party Bool A)
-    (z : T × List (Party × Message)) :=
+    (z : T × List Message) :=
   let peer := q z.1
-  let log := Phase.bitView (phase).turns peer z.2
+  let log := replayLog C s least peer z.2
   (z.1, fun ss guard => replayPair prover verifier peer ss guard log)
 
 def interruptedView (a : Witness) (salt : Message) (q : Endpoint Party Bool A)
@@ -76,7 +99,7 @@ def interruptedView (a : Witness) (salt : Message) (q : Endpoint Party Bool A)
 
 theorem replayView_eq {T : Type} (q : T → Endpoint Party Bool A)
     (a : Witness) (salt : Message) (t : T) :
-    replayView C s least q (t,messageView C s least a salt (q t)) =
+    replayView C s least q (t,replyView C s least a salt (q t)) =
       (t,interruptedView C s least a salt (q t)) := by
   refine Prod.ext ?_ ?_
   · rfl
@@ -92,8 +115,8 @@ theorem argument_simulated {Public Auditor Ω T : Type}
     (real : Auditor → Public → Witness → PMF Ω)
     (salt : Public → Ω → Message) (tape : Auditor → Public → Ω → T)
     (q : Auditor → Public → T → Endpoint Party Bool A)
-    (efficient : (Public → PMF (T × List (Party × Message))) → Prop)
-    (close : PMF (T × List (Party × Message)) → PMF (T × List (Party × Message)) → Prop)
+    (efficient : (Public → PMF (T × List Message)) → Prop)
+    (close : PMF (T × List Message) → PMF (T × List Message) → Prop)
     (cost : (Public → PMF (T × Interruptions A)) → Prop)
     (compareView : PMF (T × Interruptions A) → PMF (T × Interruptions A) → Prop)
     (cheap : ∀ y sim, efficient sim → cost fun x =>
@@ -103,7 +126,7 @@ theorem argument_simulated {Public Auditor Ω T : Type}
       compareView (p.map f) (r.map f))
     (messages : Simulated (fun y x a => (real y x a).map fun ω =>
       let t := tape y x ω
-      (t,messageView C (statement x) least a (salt x ω) (q y x t))) supported efficient close) :
+      (t,replyView C (statement x) least a (salt x ω) (q y x t))) supported efficient close) :
     Simulated (fun y x a => (real y x a).map fun ω =>
       let t := tape y x ω
       (t,interruptedView C (statement x) least a (salt x ω) (q y x t))) supported cost compareView := by
@@ -114,15 +137,15 @@ theorem argument_simulated {Public Auditor Ω T : Type}
   have h := stable y x _ _ (works x a ok)
   simpa only [PMF.map_comp,Function.comp_def,replayView_eq] using h
 
-/-- Any joint simulator for the tape and whole-message view transfers
+/-- Any joint simulator for the tape and complete replies transfers
 with the same error to all interruptions simultaneously. This does not
 assert that Flock has such a simulator. -/
 theorem compiled_prefix_private {Ω T : Type} (supported : Witness → Prop)
     (real : Witness → PMF Ω) (salt : Ω → List Bool)
     (q : T → Endpoint Party Bool A) (tape : Ω → T)
-    {sim : PMF (T × List (Party × Message))} {ε : ℝ≥0∞}
+    {sim : PMF (T × List Message)} {ε : ℝ≥0∞}
     (close : ∀ a, supported a → StatClose ε ((real a).map fun ω =>
-      (tape ω, messageView C s least a (salt ω) (q (tape ω)))) sim) :
+      (tape ω, replyView C s least a (salt ω) (q (tape ω)))) sim) :
     ∃ view : PMF (T × Interruptions A),
       ∀ a, supported a → StatClose ε ((real a).map fun ω =>
         (tape ω, interruptedView C s least a (salt ω) (q (tape ω)))) view := by

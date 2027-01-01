@@ -105,7 +105,13 @@ private def bufferedTest : IO Unit := do
         let log := (connect prover verifier bits (sendFrames audit widths)).1
         unless Phase.rebuild audit widths (Phase.payload log) == ms do
           throw (.userError "the incoming bits failed to reconstruct the message view")
-        unless Phase.bitView ts q ms == (connect prover verifier bits q).1 do
+        let actual := (connect prover verifier bits q).1
+        let answers := sentValues prover ms
+        let request := Phase.request ts [[false,false],[]]
+        let replay := answerTo verifier (fun i _ => answers[i]?) request 0 []
+        unless (connect prover verifier replay q).1 == actual do
+          throw (.userError "replaying only prover replies changed the interrupted exchange")
+        unless Phase.bitView ts q ms == actual do
           throw (.userError "the message view failed to reconstruct the interrupted bit view")
         count := count + 1
   IO.println s!"{count} bidirectional auditor checks passed"

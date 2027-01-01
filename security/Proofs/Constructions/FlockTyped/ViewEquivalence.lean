@@ -25,6 +25,19 @@ private theorem connect_peers {α β : Type} (p : Endpoint Party Bool α) (q : E
     (connect prover verifier (Phase.peers p q prover) (Phase.peers p q verifier)).1 =
       (connect prover verifier p q).1 := rfl
 
+private theorem replies_of_messages {Ω T : Type} (supported : Witness → Prop)
+    (real : Witness → PMF Ω) (salt : Ω → List Bool) (tape : Ω → T) (ε : ℝ≥0∞)
+    (q : T → Endpoint Party Bool A) {sim : PMF (T × List (Party × Message))}
+    (close : ∀ a, supported a → StatClose ε ((real a).map fun ω =>
+      (tape ω,messageView C s least a (salt ω) (q (tape ω)))) sim) :
+    ∃ replies : PMF (T × List Message), ∀ a, supported a → StatClose ε ((real a).map fun ω =>
+      (tape ω,replyView C s least a (salt ω) (q (tape ω)))) replies := by
+  let read := fun z : T × List (Party × Message) => (z.1,sentValues prover z.2)
+  refine ⟨sim.map read,fun a ha => ?_⟩
+  have h := (close a ha).map read
+  rw [PMF.map_comp] at h
+  exact h
+
 /-- Statistical simulation for all adaptive auditors is invariant under
 framing, including joint observations of all interruptions and residual
 auditor states. The reverse direction changes the auditor. For a fixed
@@ -55,6 +68,29 @@ theorem compiled_private_iff (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     rw [PMF.map_comp] at h
     simp only [Function.comp_def,read,ps,connect_peers,b,buffered_view C s least lo hi] at h
     exact h
+  · intro all B q
+    obtain ⟨_,close⟩ := all B q
+    obtain ⟨_,answers⟩ := replies_of_messages C s least supported real salt tape ε q close
+    exact compiled_prefix_private C s least supported real salt q tape answers
+
+/-- Across all adaptive auditors it suffices, and is necessary, to simulate
+their prior state and the complete prover replies. Challenge bits need
+no independent simulation. The reverse implication uses a buffering auditor. -/
+theorem compiled_replies_private_iff (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
+    {Ω T : Type} (supported : Witness → Prop) (real : Witness → PMF Ω)
+    (salt : Ω → List Bool) (tape : Ω → T) (ε : ℝ≥0∞) :
+    (∀ (A : Type) (q : T → Endpoint Party Bool A),
+      ∃ sim : PMF (T × Interruptions A),
+        ∀ a, supported a → StatClose ε ((real a).map fun ω =>
+          (tape ω, interruptedView C s least a (salt ω) (q (tape ω)))) sim) ↔
+    (∀ (A : Type) (q : T → Endpoint Party Bool A),
+      ∃ sim : PMF (T × List Message), ∀ a, supported a →
+        StatClose ε ((real a).map fun ω =>
+          (tape ω,replyView C s least a (salt ω) (q (tape ω)))) sim) := by
+  constructor
+  · intro all B q
+    obtain ⟨_,close⟩ := (compiled_private_iff C s least lo hi supported real salt tape ε).mp all B q
+    exact replies_of_messages C s least supported real salt tape ε q close
   · intro all B q
     obtain ⟨_,close⟩ := all B q
     exact compiled_prefix_private C s least supported real salt q tape close

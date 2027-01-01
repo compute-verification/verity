@@ -447,9 +447,9 @@ For composition, fix a circuit description and let each public input
 select a statement. `argument_complete` and `argument_knowledge_sound`
 provide Core's two guarantees on the same `recordArgument`. The
 extractor has a fixed query schedule and unrestricted local computation.
-`argument_simulated` transfers Core's `Simulated` from messages to all
-interruptions if replay preserves the comparison and fits the simulator
-budget. It requires a message simulator for the given auditor family.
+`argument_simulated` transfers Core's `Simulated` from complete prover replies and
+the auditor’s prior state to all interruptions if replay preserves the comparison and fits the simulator
+budget. The auditor supplies its own challenges during replay.
 
 * `tapeVerifier_causal`, `tapeVerifier_delivers` and `tapeVerifier_fresh`
   describe the interrupted endpoint, the prefix received by the peer
@@ -465,8 +465,10 @@ budget. It requires a message simulator for the given auditor family.
   fixed peer. `QueriesSeed.count` bounds its interaction exactly. The offline
   search is unbounded. Its error includes three counted terms in addition to 2⁻²⁰⁰.
   `verifier_tapes` identifies the independent uniform samples for reruns.
-* `compiled_private_iff` transfers statistical simulation between messages
-  and interrupted bit views. Proving privacy still requires a message simulator.
+* `compiled_replies_private_iff` characterizes statistical simulation across
+  all adaptive auditors by simulation of the auditor state and complete replies.
+  `compiled_private_iff` gives the corresponding result for both parties’ messages.
+  Neither theorem constructs a simulator for the replies.
 
 The remaining sections cover the underlying mathematical protocol,
 the masked variant, and the separate deployed byte format.

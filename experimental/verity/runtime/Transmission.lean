@@ -87,6 +87,10 @@ def answerTo (peer : L) (reply : Nat → List B → Option (List B)) :
       | none => .done none
       | some m => answerTo peer reply q i (bs ++ m)
 
+/-- The values delivered by one side of a two-party connection, in order. -/
+def sentValues [DecidableEq L] (sender : L) (log : List (L × V)) : List V :=
+  log.filterMap fun (l,v) => if l = sender then some v else none
+
 /-- Forget boundaries between outgoing messages. Incoming message
 boundaries are retained because they can determine the continuation. -/
 def fragment : Endpoint L (List B) α → Endpoint L (List B) α

@@ -20,7 +20,7 @@ theorem send_replies (ts : List Move) (p : Endpoint Party Message A) (ds : List 
   cases p with
   | send l m q =>
     by_cases h : l = verifier <;>
-      simp [replies,request,Endpoint.connect,h,Ne.symm verifier_ne_prover]
+      simp [replies,Endpoint.sentValues,request,Endpoint.connect,h,Ne.symm verifier_ne_prover]
   | done | recv => rfl
 
 theorem draw_replies (n : Nat) (ts : List Move) (p : Endpoint Party Message A)
@@ -32,7 +32,7 @@ theorem draw_replies (n : Nat) (ts : List Move) (p : Endpoint Party Message A)
   cases p with
   | recv l q =>
     by_cases h : l = verifier <;>
-      simp [replies,request,Endpoint.connect,h,Ne.symm verifier_ne_prover,verifier_ne_prover]
+      simp [replies,Endpoint.sentValues,request,Endpoint.connect,h,Ne.symm verifier_ne_prover,verifier_ne_prover]
   | done | send => rfl
 
 theorem no_challenge (n : Nat) (ts : List Move) (p : Endpoint Party Message A) :

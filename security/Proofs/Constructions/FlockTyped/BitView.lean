@@ -25,49 +25,65 @@ def messageAuditor : List Move → Endpoint Party Bool A → Endpoint Party Mess
     | some (some d,r) => .send prover d (messageAuditor ts r)
     | _ => .done ()
 
-/-- Replay the same auditor on the recorded replies. Even a challenge
-that never reached the message prover may have transferred some bits. -/
-def bitView : List Move → Endpoint Party Bool A → List (Party × Message) → List (Party × Bool)
-  | [], _, _ => []
-  | .send :: _, _, [] => []
-  | .send :: ts, q, (_,m) :: log =>
-    let p := sendAll verifier m
-    (connect prover verifier p q).1 ++
-      match runAgainst prover verifier p q with
-      | some (_,r) => bitView ts r log
-      | none => []
-  | .draw n :: ts, q, log =>
-    let p := receiveFixed verifier some n
-    (connect prover verifier p q).1 ++
-      match runAgainst prover verifier p q with
-      | some (some _,r) => bitView ts r log.tail
-      | _ => []
+/-- A recorded answer can be longer than the part consumed by the bit auditor.
+Running that auditor again determines precisely the delivered prefix. -/
+def bitView (ts : List Move) (q : Endpoint Party Bool A) (log : List (Party × Message)) :=
+  let answers := sentValues prover log
+  (connect prover verifier (sendFrames (serve (fun i _ => answers[i]?) ts 0 [[]]) (drawWidths ts)) q).1
+
+private theorem replay_log (ts : List Move) (q : Endpoint Party Bool A)
+    (f : Nat → List Message → Option Message) (k : Nat) (xs : List Message)
+    (g : Nat → List Message → Option Message) (j : Nat) (ys : List Message)
+    (recorded : ∀ i zs, g (j+i) zs = (sentValues prover
+      (connect prover verifier (serve f ts k xs) (messageAuditor ts q)).1)[i]?) :
+    (connect prover verifier (sendFrames (serve f ts k xs) (drawWidths ts)) q).1 =
+      (connect prover verifier (sendFrames (serve g ts j ys) (drawWidths ts)) q).1 := by
+  induction ts generalizing q k xs j ys with
+  | nil => rfl
+  | cons t ts ih =>
+    cases t with
+    | send =>
+      rw [serve,messageAuditor] at recorded
+      rw [serve,serve]
+      cases h : f k xs with
+      | none =>
+        have stop := recorded 0 ys
+        rw [Nat.add_zero,h] at stop
+        rw [stop]
+        rfl
+      | some m =>
+        rw [h,connect,ite_eq_left (by decide)] at recorded
+        simp only [sentValues,List.filterMap_cons,ite_true] at recorded
+        have now := recorded 0 ys
+        rw [Nat.add_zero,List.getElem?_cons_zero] at now
+        rw [now,drawWidths,sendFrames,sendFrames,connect_bind_log,connect_bind_log]
+        cases step : runAgainst prover verifier (sendAll verifier m) q with
+        | none => rfl
+        | some v =>
+          obtain ⟨_,r⟩ := v
+          refine congrArg (_ ++ ·) (ih r _ _ _ _ ?_)
+          intro i zs
+          have next := recorded (i+1) zs
+          rw [step,List.getElem?_cons_succ] at next
+          rw [Nat.add_assoc,Nat.add_comm 1]
+          exact next
+    | draw n =>
+      rw [serve,messageAuditor] at recorded
+      rw [serve,serve,drawWidths,sendFrames,sendFrames,connect_bind_log,connect_bind_log]
+      cases step : runAgainst prover verifier (receiveFixed verifier some n) q with
+      | none => rfl
+      | some v =>
+        obtain ⟨_|d,r⟩ := v
+        · rfl
+        rw [step] at recorded
+        exact congrArg (_ ++ ·) (ih r _ _ _ _ recorded)
 
 theorem bitView_eq (ts : List Move) (q : Endpoint Party Bool A)
     (f : Nat → List Message → Option Message) (k : Nat) (xs : List Message) :
     (connect prover verifier (sendFrames (serve f ts k xs) (drawWidths ts)) q).1 =
       bitView ts q (connect prover verifier (serve f ts k xs) (messageAuditor ts q)).1 := by
-  induction ts generalizing q k xs with
-  | nil => cases q <;> rfl
-  | cons t ts ih =>
-    cases t with
-    | send =>
-      rw [serve]
-      cases h : f k xs with
-      | none => cases q <;> rfl
-      | some m =>
-        rw [sendFrames, drawWidths, connect_bind_log, messageAuditor, connect, ite_eq_left (by decide), bitView]
-        cases runAgainst prover verifier (sendAll verifier m) q with
-        | none => rfl
-        | some v => obtain ⟨_,r⟩ := v; exact congrArg (_ ++ ·) (ih r _ _)
-    | draw n =>
-      rw [serve, drawWidths, sendFrames, connect_bind_log, messageAuditor, bitView]
-      cases runAgainst prover verifier (receiveFixed verifier some n) q with
-      | none => rfl
-      | some v =>
-        obtain ⟨_|d,r⟩ := v
-        · cases r <;> rfl
-        exact congrArg (_ ++ ·) (ih r _ _)
+  unfold bitView
+  exact replay_log ts q f k xs _ _ _ (fun i _ => by rw [Nat.zero_add])
 
 open Game
 open scoped ENNReal
