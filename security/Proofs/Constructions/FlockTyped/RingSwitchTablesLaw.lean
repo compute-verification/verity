@@ -49,7 +49,7 @@ theorem coordinate_add (a b : F) (i : Fin 128) : p.coordinate i (a + b) = p.coor
 omit facts in
 theorem columnStep_get (r : Wide F) (x : F) (a : Vector (Wide F) 128) (i : Fin 128) :
     (columnStep p r x a)[i] = a[i] * ((1 : Wide F) + r) + ∑ j, a[j] * Wide.ofE (p.coordinate i (p.basis j * x)) := by
-  simp only [columnStep, Fin.getElem_fin, Vector.getElem_ofFn, Fin.foldl_eq_finRange_foldl]
+  simp only [columnStep_eq, Fin.getElem_fin, Vector.getElem_ofFn, Fin.foldl_eq_finRange_foldl]
   refine (finRange_foldl_ite (fun j : Fin 128 => p.bit (p.basis j * x) i) (fun j => a[j]) (a[i] * ((1 : Wide F) + r))).trans ?_
   have entry : ∀ j : Fin 128, (if p.bit (p.basis j * x) i then a[j] else 0) = a[j] * Wide.ofE (p.coordinate i (p.basis j * x)) := by
     intro j

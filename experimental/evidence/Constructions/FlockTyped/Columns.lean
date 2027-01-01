@@ -1,3 +1,4 @@
+import constructions.FlockTyped.ColumnVerifier
 import evidence.Constructions.FlockTyped.Arithmetic
 import constructions.FlockTyped.InnerProgram
 import constructions.FlockTyped.MaskedCompile
@@ -7,8 +8,32 @@ open Constructions.FlockTyped
 open Flock (F128)
 local instance : Zero F128 := ⟨F128.zero⟩
 
+private def checkColumnUpdates : IO Unit := do
+  for n in [0,1,4,9] do
+    let js := List.finRange n
+    let some p := Arithmetic.reload (Switch.updateColumns n js.length)
+      | throw (.userError "column update reader")
+    let ports := (List.finRange n).map fun i => (i,0)
+    let a := fun i : Fin n => i.val + 2
+    for pattern in [0,1,2] do
+      let use := fun i j : Fin n => pattern == 1 || (pattern == 2 && (i.val + j.val) % 3 == 0)
+      let x := Switch.columnInput js 1 3 a fun i j => (use i j,a j)
+      let some t := p.execute FlockTest.tokenOp ports x | throw (.userError "column update flags")
+      let some bits := t.advice? | throw (.userError "column update advice")
+      let some ⟨d,_⟩ := p.unroll ports bits | throw (.userError "column update unrolling")
+      unless bits.length == n*n && d.size == t.circuit.size && d.calls == t.circuit.calls do
+        throw (.userError "column update trace")
+      let out := Switch.applyColumns 1 3 a use
+      for i in js do
+        let expected := js.foldl (fun s j => if use i j then s + a j else s) (a i * 4)
+        if h : i.val < t.circuit.outputCount then
+          unless out[i] == expected && t.trace (t.circuit.output ⟨i.val,h⟩) == .inr expected do
+            throw (.userError "column update value")
+        else throw (.userError "column update output")
+
 /-- Exercise empty, constant, asymmetric and padded polynomials through the reader. -/
 def main : IO Unit := do
+  checkColumnUpdates
   let x := Example.coin 901 0
   let p := Example.pads 8 0 902
   for cs in [[],[x],Example.coins 903 5,withPadding p.h p.hPad,withPadding p.μ p.μPad] do

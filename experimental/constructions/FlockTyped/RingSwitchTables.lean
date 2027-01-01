@@ -1,6 +1,6 @@
 module
 
-public import constructions.FlockTyped.BasisVerifier
+public import constructions.FlockTyped.ColumnVerifier
 
 /-! The ring switch's basis, read by its sums alone. The opening reads the basis at a point of K whose last coordinates
 are the bits of an entry y: Σ_u eq(point, u)·basis(u + 2^k·y). Claim by claim the basis at an index is a sum over bits i of
@@ -18,9 +18,15 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1]
 /-- One coordinate more, r of the point and x of the claim's: column i becomes (1 + r)·a(i) plus the columns j whose
     element times x has bit i. -/
 def columnStep [Extension E] (p : Packing E) (r : Wide E) (x : E) (a : Vector (Wide E) 128) : Vector (Wide E) 128 :=
-  let moved := Vector.ofFn fun j => p.basis j * x
-  let stay : Wide E := (1 : Wide E) + r
-  Vector.ofFn fun i => Fin.foldl 128 (fun acc j => if p.bit moved[j] i then acc + a[j] else acc) (a[i] * stay)
+  letI : Zero E := ⟨0⟩
+  let moved := Switch.scaleBasis p x
+  Switch.applyColumns (1 : Wide E) r (fun i : Fin 128 => a[i]) (fun i j => p.bit moved[j] i)
+
+theorem columnStep_eq [Extension E] (p : Packing E) (r : Wide E) (x : E) (a : Vector (Wide E) 128) :
+    columnStep p r x a = Vector.ofFn fun i =>
+      Fin.foldl 128 (fun s j => if p.bit (p.basis j * x) i then s + a[j] else s)
+        (a[i] * ((1 : Wide E) + r)) := by
+  simp only [columnStep,Switch.scaleBasis_eq,Switch.applyColumns_eq,Fin.getElem_fin,Vector.getElem_ofFn]
 
 /-- Σ_u eq(point, u)·(bit i of eq(x, u)), for the 128 bits i, x read from coordinate `at_` on. -/
 def columnSum [Extension E] (p : Packing E) (x : Nat → E) : List (Wide E) → Nat → Vector (Wide E) 128
