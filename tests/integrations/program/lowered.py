@@ -6,31 +6,22 @@ Each operation runs alone on random and awkward inputs. Then one program puts th
 The C library's exp, log and tanh, which Lean uses, are not always the nearest float32. The circuits' are, so those may differ from
 Lean's by a step or two where the circuit is right. Usage: lowered.py [OPERATION ...]
 """
-import json
 import math
 import random
 import struct
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).parents[3]
-RUNNER = ROOT / "experimental/.lake/build/bin/program-values"
 sys.path[:0] = [str(ROOT / p) for p in (".", "library/circuits", "integrations/program")]
 from bitrun import evaluate  # noqa: E402
 from verity_program import gates, lower  # noqa: E402
 from verity_program.frontend import Array, Wire, array, build, gate, join, loop, named, scan, when, write  # noqa: E402
+from verity_program.lean import execute  # noqa: E402
 
 
 def run(mode, family, defs, cases, outputs):
-    with tempfile.TemporaryDirectory() as d:
-        Path(d, "p").write_bytes(write(family, defs))
-        Path(d, "x").write_text(json.dumps(cases))
-        p = subprocess.run(["bash", "-c", 'ulimit -s unlimited; exec "$@"', "run", RUNNER, mode, d + "/p", d + "/x", str(outputs)],
-                           capture_output=True, text=True)
-    assert not p.returncode, f"exit {p.returncode}: {p.stderr[:300]}"
-    return [json.loads(line)["outputs"] for line in p.stdout.splitlines()]
+    return [r["outputs"] for r in execute(write(family, defs), cases, outputs, mode)]
 
 
 def both(f, kind, cases, *shapes, check=True):

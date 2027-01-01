@@ -23,7 +23,7 @@ def room(run):
 
 def config(run):
     return scheduler.Config(steps=room(run), noise=run["vocab"] if run.get("random") else 0, prefix=run.get("prefix", False), cut="cut" in run, min_p="min_p" in run, penalties="penalties" in run, spec=tuple(run.get("spec", ())), processors=run["vocab"] if "processors" in run else 0,
-                            logprobs=run.get("top", 0), stops=run.get("ends", 1), leave=run.get("leave", False), split=run.get("split", 0), **{k: run[k] for k in (
+                            logprobs=run.get("top", 0), stops=run.get("ends", 1), leave=run.get("leave", False), tick=tuple(run.get("tick", ())), split=run.get("split", 0), **{k: run[k] for k in (
         "requests", "positions", "layers", "budget", "max_running", "blocks", "block_size", "threshold")})
 
 
@@ -103,7 +103,9 @@ def asked(run):
     inputs = [x for p, n, m, stop, d in zip(run["prompts"] + [[] for _ in spare], known + spare, limit + spare, stops + [[]] * len(spare), extra)
               for x in [*p, *[0] * (l - len(p)), n, m, *held(stop), *d]]
     gone = {(r["before_step"], r["request"]) for r in run["trace"] if r["kind"] == "leave"}
-    for t in range(room(run)):
+    if run.get("tick"):  # when each is released. A place not used is released after any step could end
+        inputs += run["released"] + [2 ** 32 - 1] * len(spare)
+    for t in range(room(run)) if not run.get("tick") else ():
         inputs += [i < len(arrive) and arrive[i]["before_step"] <= t for i in range(q)]
         if run.get("leave"):
             inputs += [i < len(arrive) and (t, arrive[i]["request"]) in gone for i in range(q)]

@@ -193,7 +193,7 @@ EXACT = {f"{name}.{kind}" for kind, names in {
         # vLLM's attention operations call `update` and `forward` below. Attention itself is in order.
         "vllm.unified_kv_cache_update.default", "vllm.unified_attention_with_output.default",
         "vllm.unified_mla_kv_cache_update.default", "vllm.unified_mla_attention_with_output.default",
-        "verity.forced_matmul.default",  # `accounting.py` states its order
+        "verity.forced_read.default", "verity.drawn.default", "verity.forced_matmul.default", "verity.put.default",  # `accounting.py` states their order
         "verity.round_fp8.default", "verity.outside.default", "verity.shares.default"}  # and `sparse.py` these
 
 
@@ -359,7 +359,6 @@ def by_score(scores, top_k, renormalize, bias, scale=1.0):
 
 LINEAR = [torch.nn.functional.linear]  # the linear layers' kernel, which `gpu.py` replaces
 KEPT = None  # if a dictionary: by row of the pass, each attention layer's keys and values so far, the newest first
-ANSWERS = []  # what each accounting kernel answered besides its product, in call order
 NOISE = []  # each random sample's noise rows, one list for each call
 
 

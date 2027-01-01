@@ -1,7 +1,7 @@
 """Serve a tiny random Llama with vLLM on the CPU and record what its scheduler decided.
 
-Usage: record.py SCENARIO OUT.json, with vLLM built for the CPU. Everything but the scenarios is the
-adapter's own (`verity_vllm.integration`).
+Usage: record.py SCENARIO OUT.json, and then record.py again OUT.json FOLDER for the program of a run on a model, with vLLM
+built for the CPU. Everything but the scenarios is the adapter's own (`verity_vllm.integration`).
 """
 import json, os, sys, tempfile
 
@@ -13,6 +13,8 @@ import case  # sets the path
 import torch
 from transformers import LlamaConfig, LlamaForCausalLM
 from verity_vllm.integration import VerityVLLM
+from verity_vllm.mirror import fixed_order, from_torch
+from verity_vllm.mirror.model import attentions, entry, export, kind, window
 from verity_vllm.mirror.schedule import Notes
 from verity_vllm.mirror.serve import Request, Room, check_all, engine, record, serve, settings
 
@@ -145,6 +147,49 @@ def requests(sc):
     return out
 
 
+def save(folder, run, program, weights):
+    """What `check.py` needs of a run on a model: the run, the program and the model's weights."""
+    name = f"{folder}/{run['scenario']}"
+    json.dump(run, open(f"{name}.json", "w"))
+    open(f"{name}.bin", "wb").write(program)
+    weights.astype("<u4").tofile(f"{name}.weights")
+    return name
+
+
+def remake(recorded, folder):
+    """Write a recorded run's program again, and its weights. The run itself stays as it was."""
+    run = json.load(open(recorded))
+    c = case.config(run)
+
+    def write_all(model):
+        traces = export(model, c.positions)
+        ours = from_torch.Model(c.positions, *traces)
+        name = save(folder, run, from_torch.serving(c, ours), ours.numbers)
+        if run["scenario"] != "tiny":  # the one whose tokens are also checked alone
+            return
+        open(f"{name}-token.bin", "wb").write(from_torch.one_token(ours))
+        json.dump(list(token_cases(model, traces[0], ours)), open(f"{name}-token.json", "w"))
+    sc = SCENARIOS[run["scenario"]]
+    fixed_order.install()
+    with tempfile.TemporaryDirectory() as d:
+        engine(arguments(sc, d)).apply_model(write_all)
+
+
+def token_cases(model, forward, ours):
+    """One token after 2, 7 and as many cached entries as fit. The weights are left out."""
+    torch.manual_seed(0)
+    flat = lambda ts: [b for t in ts for b in from_torch.bits(t).tolist()]
+    rooms = [ours.room(n) for n in ours.caches]
+    for n in (2, 7, ours.capacity - 1):
+        old = [[torch.randn(heads, min(n, window(m, ours.capacity) - 1), width, dtype=kind(model)) for heads, width in entry(m)]
+               for m in attentions(model)]
+        with fixed_order.InOrder(), torch.no_grad():
+            hidden, new, _ = forward.module()(torch.tensor([5]), torch.tensor([n]), old)
+        full = lambda pairs: flat(torch.cat([t[:, :room], torch.zeros(len(t), room - min(room, t.shape[1]), t.shape[2], dtype=t.dtype)], 1)
+                                  for t, room in zip(ours.in_order([t for pair in pairs for t in pair]), rooms))
+        yield {"inputs": [*full(old), 5, n], "outputs": [*flat([hidden]), *full(new)]}
+
+
 def main(name, out):
     sc = SCENARIOS[name]
     with tempfile.TemporaryDirectory() as d:
@@ -164,4 +209,4 @@ def main(name, out):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:])
+    remake(*sys.argv[2:]) if sys.argv[1] == "again" else main(*sys.argv[1:])

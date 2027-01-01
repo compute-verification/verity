@@ -1,17 +1,11 @@
-"""Run a translated program in Lean. `lake build program-values` in `experimental` makes the runner."""
-
-import json
-import subprocess
-import tempfile
-from pathlib import Path
+"""Run a translated program in Lean."""
 
 import jax
 import numpy as np
 from verity_jax import derive, trace
 from verity_program.count import measure
 from verity_program.frontend import write
-
-RUNNER = Path(__file__).parents[3] / "experimental/.lake/build/bin/program-values"
+from verity_program.lean import execute
 
 
 def words(tree):
@@ -27,16 +21,7 @@ def run(fn, *args):
     """The outputs of the program and of JAX, as words. The gate count has to be the one read off the definitions."""
     family, defs = derive(trace(fn, *args))
     expected = [int(w) for w in words(fn(*args))]
-    with tempfile.TemporaryDirectory() as d:
-        Path(d, "p").write_bytes(write(family, defs))
-        Path(d, "x").write_text(json.dumps([words(args)]))
-        p = subprocess.run(
-            [RUNNER, "words", d + "/p", d + "/x", str(len(expected))],
-            capture_output=True,
-            text=True,
-        )
-    assert not p.returncode, p.stderr
-    got = json.loads(p.stdout)
+    (got,) = execute(write(family, defs), [words(args)], len(expected))
     assert got["gates"] == measure(family, defs)[0].total()
     return got["outputs"], expected
 

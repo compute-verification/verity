@@ -37,6 +37,7 @@ class Config:
     stops: int = 1  # how many stop tokens a request may have
     leave: bool = False  # requests may leave before they finish
     split: int = 0  # rows of up to this many generated tokens go before the others, as vLLM has it for some layers; or zero
+    tick: tuple = ()  # requests are released by a clock: what it gains in a step that leaves one waiting, and in any other
     spec: tuple = ()  # n-gram drafts: the most drafts, and the shortest and longest n-gram matched; or none
 
     @property
@@ -119,7 +120,7 @@ class Request:
     tokens: Array     # the next token to compute comes first
     cache: tuple      # as the model lays it out
     drawn: tuple      # for random sampling: the temperature, and the noise rows yet to be used
-    hashed: tuple     # for prefix caching: the positions in its full blocks that vLLM has hashed
+    hashed: tuple     # for prefix caching: the positions in its full blocks that vLLM has hashed, and those found and not yet copied
     penalties: tuple  # its repetition, frequency and presence penalties, and its prompt's length
     logprobs: tuple   # for log probabilities: a record for each sample, in a ring turned to the next
     processed: tuple  # its prompt's length, least number of tokens and logit bias
@@ -153,6 +154,7 @@ class Engine:
     pool: Pool
     requests: Array
     rows: Array
+    clock: tuple      # with releases: the time, and each request's release
 
 
 def const(k):
@@ -235,9 +237,8 @@ class Opaque:
 def program(c, model):
     """The program for these settings. Its inputs are the requests, who has arrived by each step, and any weights.
 
-    With prefix caching it also says whether the run is one this program covers: no request was preempted, no block
-    that had been freed was taken again, and no request found blocks whose entries were still to be computed. Outside
-    that, vLLM's choice of block depends on its queue of free blocks, which the program doesn't keep."""
+    With prefix caching it also says whether the run is one this program covers: no request was preempted, and no block
+    that had been freed was taken again. Outside that, vLLM's choice of block depends on its queue of free blocks, which the program doesn't keep."""
     bs = c.block_size
     assert not c.prefix or bs & (bs - 1) == 0, "blocks of a power of two"
     @named("token")
@@ -377,7 +378,7 @@ def program(c, model):
                 r.tokens[1 + j] = when(gate("lt", const(j), scheduled), lambda s: (s[1], s[1]), (r.tokens[1 + j], drafts[j]))[0]
             r.drafts = pool.zero, drafts
         if c.prefix:  # vLLM hashes the full blocks of what it schedules
-            r.hashed = floor_block(gate("add", r.computed, chunk)),
+            r.hashed = floor_block(gate("add", r.computed, chunk)), *r.hashed[1:]
             pool.cached = gate("add", pool.cached[0], need), pool.cached[1]
         return pool, r
 
@@ -413,6 +414,23 @@ def program(c, model):
             blocks = gate("min", gate("ceilDiv", same, param=bs), j.held)
             hold = when(gate("and", j.run, gate("lt", hold, blocks)), lambda s: (s[1], s[1]), (hold, blocks))[0]
         return best, got, source, hold
+
+    @named("copy")
+    def copy(e):
+        """The head's row is next. Copy the entries it found when it was admitted: an earlier row of the same step may only
+        just have computed them."""
+        r = e.requests[0]
+        mine, hit, got, source, found = absolute(r), r.hashed[1], e.pool.zero, r.cache, e.pool.zero
+        for k in range(1, c.requests):
+            j = e.requests[k]
+            has = gate("min", common(mine, absolute(j)), gate("sub", j.computed, j.hashed[1]))
+            got, source, found = cond(gate("lt", has, hit), lambda s, new: s, lambda s, new: new,
+                                      (got, source, found), (j.computed, j.cache, e.pool.one))
+        r.cache = model.shift(source, gate("sub", got, hit))
+        r.hashed = r.hashed[0], e.pool.zero
+        e.pool.cached = e.pool.cached[0], gate("and", e.pool.cached[1], found)
+        e.requests[0] = r
+        return e
 
     @named("preempt")
     def preempt(pool, r, need):
@@ -503,32 +521,29 @@ def program(c, model):
         def look(e):
             r, pool = e.requests[0], e.pool
             mine = absolute(r)
-            hit, got, source, hold = shared(e, mine, floor_block(gate("sub", r.known, pool.one)))
+            hit, _, _, hold = shared(e, mine, floor_block(gate("sub", r.known, pool.one)))
             blocks = gate("ceilDiv", hit, param=bs)
             back = gate("sub", blocks, gate("min", blocks, hold))
-            # Entries still to be computed in this step would be read before they exist.
-            pool.cached = pool.cached[0], gate("and", pool.cached[1], gate("eq", gate("lt", got, hit), pool.zero))
             room = gate("and", gate("lt", pool.running, const(c.max_running)), gate("lt", pool.zero, pool.budget))
             short = gate("lt", pool.free, gate("add", gate("sub", gate("ceilDiv", r.known, param=bs), blocks), back))
 
             def admit(s):
-                e, mine, hit, got, source, blocks, back = s
+                e, mine, hit, blocks, back = s
                 pool, r = e.pool, e.requests[0]
                 r.run, pool.running = pool.one, gate("add", pool.running, pool.one)
                 r.computed, r.tokens, r.held = hit, advance(mine, hit, c.width), blocks
-                r.cache = when(gate("lt", pool.zero, hit), lambda s: (model.shift(s[0], gate("sub", s[1], s[2])), *s[1:]),
-                               (source, got, hit))[0]
+                r.hashed = r.hashed[0], hit
                 chunk, need, _ = plan(pool, r)
                 pool, r = grant(pool, r, chunk, need)
                 pool.free = gate("sub", pool.free, back)
                 e.pool, e.requests[0] = pool, r
-                return e, mine, hit, got, source, blocks, back
+                return e, mine, hit, blocks, back
 
             def close(s):
                 s[0].pool.closed = s[0].pool.one
                 return s
             e.pool, e.requests[0] = pool, r
-            s = e, mine, hit, got, source, blocks, back
+            s = e, mine, hit, blocks, back
             return cond(room, lambda short, s: cond(short, close, admit, s), lambda short, s: close(s), short, s)[0]
 
         def visit(e):
@@ -556,6 +571,37 @@ def program(c, model):
             arrived, zero = s
             return (rotate(arrived, 1), zero), unless(r.seen, meet, (r, arrived[0], zero))[0]
         return scan(each, (arrived, zero), requests)[1]
+
+    @named("releases")
+    def released(e):
+        """Who is released by now. With nothing to serve, the clock moves to the next release."""
+        zero, one = e.pool.zero, e.pool.one
+        now, closes = e.clock
+
+        def look(s, r):
+            busy, found, following, closes, zero, one = s
+            new = gate("eq", r.seen, zero)
+            busy = gate("add", busy, gate("and", r.seen, gate("eq", r.done, zero)))
+            found, following = when(gate("and", new, gate("eq", found, zero)), lambda s: (s[2], s[3], *s[2:]), (found, following, one, closes[0]))[:2]
+            return (busy, found, following, rotate(closes, 1), zero, one), ()
+        busy, _, following, *_ = scan(look, (zero, zero, zero, closes, zero, one), e.requests)[0]
+        now = when(gate("and", gate("eq", busy, zero), gate("lt", now, following)), lambda s: (s[1], s[1]), (now, following))[0]
+        e.clock = now, closes
+        return e, scan(lambda end, close: (end, gate("lt", close, end)), gate("add", now, one), closes)[1]
+
+    @named("clock")
+    def advanced(e):
+        """After a step that computes, the clock gains what was registered for it."""
+        def look(zero, r):
+            return zero, gate("and", gate("and", r.seen, gate("eq", r.done, zero)), gate("eq", r.run, zero))
+        left = scan(lambda n, one: (gate("add", n, one), ()), e.pool.zero, scan(look, e.pool.zero, e.requests)[1])[0]
+
+        def gain(s):
+            now, left, zero = s
+            return cond(gate("lt", zero, left), *(lambda now, k=k: gate("add", now, const(k)) for k in c.tick), now), left, zero
+        now = when(gate("lt", e.pool.budget, const(c.budget)), gain, (e.clock[0], left, e.pool.zero))[0]
+        e.clock = now, e.clock[1]
+        return e
 
     @named("departures")
     def departures(e, gone):
@@ -721,6 +767,8 @@ def program(c, model):
         pool = e.pool
         pool.budget = const(c.budget)
         pool.full = pool.closed = pool.preempted = pool.freed = pool.left = pool.zero
+        if c.tick:
+            e, arrived = released(e)
         arrived, gone = arrived if c.leave else (arrived, None)
         requests = arrivals(e.requests, arrived, pool.zero)
 
@@ -738,6 +786,8 @@ def program(c, model):
         e = place(e)
         if c.split:
             e = named("reorder")(reorder)(e)
+        if c.tick:
+            e = advanced(e)
 
         answers, said = (), ()
         if challenge:
@@ -749,6 +799,8 @@ def program(c, model):
 
         def compute(s):
             e, who, w, said = s
+            if c.prefix:
+                e = when(gate("lt", e.pool.zero, e.requests[0].hashed[1]), copy, e)
             # A block another running request holds stays when this one leaves.
             kept = shared(e, absolute(e.requests[0]), e.requests[0].hashed[0])[3] if c.prefix else ()
             e.pool, e.requests[0], said = row(e.pool, e.requests[0], w, kept, said)
@@ -766,21 +818,23 @@ def program(c, model):
         def start(zero, a):
             z = [zero] * 5
             return zero, Request(*z, a.length, a.limit, a.stop, *[zero] * 4, a.prompt,
-                                 fill(model.cache, zero), (a.temperature, a.noise, *((a.top_k, a.top_p) if c.cut else ()), *((a.min_p,) if c.min_p else ())) if c.noise else (), (zero,) if c.prefix else (),
+                                 fill(model.cache, zero), (a.temperature, a.noise, *((a.top_k, a.top_p) if c.cut else ()), *((a.min_p,) if c.min_p else ())) if c.noise else (), (zero, zero) if c.prefix else (),
                                  (a.length, a.repetition, a.frequency, a.presence) if c.penalties else (),
                                  (fill(array(c.positions, array(2 + 2 * c.logprobs)), zero),) if c.logprobs else (),
                                  (a.length, a.least, a.bias) if c.processors else (),
                                  (zero, fill(array(c.spec[0]), zero)) if c.spec else (), (a.length,) if c.split else ())
         _, requests = scan(start, zero, asked)
         rows = fill(array(c.requests, Row(1, 1)), zero)
+        clock = (zero, arrived) if c.tick else ()
+        arrived = Array(c.steps, ("record", tuple, ()), Wire(None, ())) if c.tick else arrived
         if challenges:
             def each(s, here):
                 e, w, challenges = s
                 e, *answers = step(e, here, w, challenges[0])
                 return (e, w, rotate(challenges, 1)), tuple(answers)
-            (e, *_), answered = scan(each, (Engine(pool, requests, rows), w, *challenges), arrived)
+            (e, *_), answered = scan(each, (Engine(pool, requests, rows, clock), w, *challenges), arrived)
         else:
-            (e, _), _ = scan(lambda s, here: ((step(s[0], here, s[1]), s[1]), ()), (Engine(pool, requests, rows), w), arrived)
+            (e, _), _ = scan(lambda s, here: ((step(s[0], here, s[1]), s[1]), ()), (Engine(pool, requests, rows, clock), w), arrived)
         # The token rings.
         rings = scan(lambda s, r: (s, r.tokens), (), e.requests)[1]
         if challenges:
@@ -804,6 +858,9 @@ def inputs(c):
              Drawn(array(c.positions), 1, 1, stop, 1, array(c.positions, array(c.noise))) if c.noise else Asked(array(c.positions), 1, 1, stop))
     asked = penalized(asked) if c.penalties else asked
     asked = processed(asked, c.processors) if c.processors else asked
+    if c.tick:  # when each request is released
+        assert not c.leave
+        return array(c.requests, asked), array(c.requests)
     # For each step, who has arrived by then and, where requests may leave, who leaves just before it.
     return array(c.requests, asked), array(c.steps, array(2, array(c.requests)) if c.leave else array(c.requests))
 

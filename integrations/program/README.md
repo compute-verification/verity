@@ -6,6 +6,10 @@ from ordinary Python, with loops, branches and named calls; [`gates.py`](verity_
 reads any program file back and analyzes it without running it. The vLLM study, the JAX translator and the
 dataset in `library/programs` all write through it.
 
+What an integration, such as vLLM or JAX training, gives Verity is in [`execution.py`](verity_program/execution.py): a
+program, a run's inputs, outputs and advice, and the values at the edges of its kernel calls.
+[`lean.py`](verity_program/lean.py) holds any run to Lean's.
+
 ## Gates
 
 A file holds one of two families of gates.

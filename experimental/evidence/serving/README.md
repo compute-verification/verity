@@ -35,30 +35,37 @@ The recorded run `tiny` is a random Llama small enough to compute in full: two r
 
 ## Accounting inside vLLM
 
-An accounting protocol changes what vLLM computes, and each step it gets a challenge and answers it. [`integration.py`](../../../adapters/vllm/verity_vllm/integration.py) puts protocols into vLLM and into its program together:
+There are two ways in, and neither changes a file of vLLM's:
 
 ```python
-model = VerityVLLM(engine_arguments, Room(requests=2), accounting=[ForcedReads(), ForcedMatmul()])
+model = VerityVLLM(engine_arguments, Room(requests=5), gate=TickGate(tick, hold_s=60))  # network: when a request starts
+model = VerityVLLM(engine_arguments, Room(requests=2), linear=BOTH)                     # compute and memory: what a layer computes
 model.program                            # fixed before anything is served
-run = model.serve(requests, challenge)   # challenge(step) is asked once the step's schedule is fixed
-run.outputs, run.responses, run.advice
-run.replay([("step", 3), ("row", 1), ("token", 0), ("forced matmul", 5)])
+run = model.serve(requests, verifier)    # verifier(step, answers) gives a step's fresh words
+run.inputs, run.outputs, run.advice      # of the program
+run.materialize(run.kernels()[:3])       # the values at the edges of any kernel calls
 ```
 
-[`example.py`](example.py) does this for a tiny bfloat16 Llama with both protocols in all 18 linear layers of its body. The programs of the two protocols are the constructions' own, saved from Lean by [`Supplied.lean`](Serving/Supplied.lean). Only their gates are exchanged: the read keeps its 16-bit words, and the multiply runs on float32 numbers.
+The last four lines are all Verity relies on ([`execution.py`](../../../integrations/program/verity_program/execution.py)). JAX training has them too ([`training.py`](../../../integrations/jax/verity_jax/training.py)).
 
-- **Forced read:** vLLM keeps the layers' weights encoded, in 18 blocks. Each step decodes them all and answers a digest of each encoding. Between steps no layer holds its weights.
+[`example.py`](example.py) serves a tiny bfloat16 Llama five ways, and Lean runs each program: vLLM's tokens, hidden numbers, scores and answers, and the values at the edges of 48 kernel calls of each run, agree bit for bit. `EVERY=1` compares all of a run's kernel calls.
+
+- **Composition:** [`accounting.py`](../../../adapters/vllm/verity_vllm/mirror/accounting.py) writes a layer with both protocols as one function of three kernels. vLLM runs that function, installed once through its registry of quantization methods, and the program is traced from it.
+- **Kernels:** only these have two descriptions, a fast one and a program. The programs of the read and the multiply are the constructions' own, saved from Lean by [`Supplied.lean`](Serving/Supplied.lean). Only their gates are exchanged: the read keeps its 16-bit words, and the multiply runs on float32 numbers.
+- **Forced read:** vLLM keeps the layers' weights encoded. Each step decodes them once and answers a digest of each encoding. No layer holds its weights.
 - **Forced multiply:** each step's challenge makes noise, which masks both operands of every multiply. The layer answers with the masked product and takes the masks off to go on.
-- **What matches:** Lean runs the whole program. vLLM's tokens, its hidden numbers and scores, and its 5,184 answers to 5 challenges agree bit for bit. The 42 bits of advice are the sampled tokens, as without accounting, and unroll to the same circuit.
+- **Network:** [`network.py`](../../../adapters/vllm/verity_vllm/network.py) puts accounting's own gate in front of vLLM's scheduler, through the setting for the scheduler's class. A request starts once the registered clock passes its certified release. The program has the same clock and takes the releases as inputs, so when a request reached the server is in neither its inputs nor its advice. Three deliveries of the same releases give the same case.
 - **Late challenges:** a challenge is an input that only its own step reads. Another challenge at step 3 changes both protocols' answers at step 3 and none before. This is tested on the run, not proved, and nothing here shows when a real challenge was sent.
-- **Replay:** a part is computed again from the closest copy of the cache vLLM kept, here one every second step. Its program is cut out of the registered one and is the constructions' own. Lean runs it on the replayed inputs and gets what vLLM answered. A changed input is caught. The copies are of vLLM's own attention. A model with other layers is computed again from the request's first token.
+- **Materializing:** vLLM computes a token again from the closest copy of its cache, here one every second step. The copies are of vLLM's own attention. A model with other layers is computed again from the request's first token.
+
+[`stock.py`](stock.py) puts the same additions into vLLM as it comes: compiled by Inductor, with prefix caching. All 12 layers answer each challenge and no token changes, and four deliveries of the same releases give the same batches. vLLM's own kernels have no program yet, so Lean does not check these runs.
 
 What this is not:
 
 - **Not secure.** The noise comes from a 16-bit generator, the read's key from a fixed seed and its digest is linear. One left mask serves every row of a step.
 - **The multiply's theorem does not carry over.** The constructions prove it for arithmetic without rounding. In float32 the masks do not cancel exactly. Here every number vLLM kept in bfloat16 came out as without accounting, but that is this run, not a guarantee.
 - **The read's theorem does.** Its words are 16 bits, as there, which is why other number formats are refused.
-- **Outside both protocols:** the embedding, the layer norms and the scores' matrix.
+- **Outside both protocols:** the cache of keys and values, the embedding, the layer norms and the scores' matrix.
 - **Not expressed together with accounting:** prefix caching, speculative decoding, log probabilities, layers that keep a state between tokens, and DeepSeek's compressed attention, which multiplies its cached entries again for every later token. `VerityVLLM` refuses them.
 
 ## Any model
@@ -156,7 +163,7 @@ The 15 tokens, every hidden number and every score match bit for bit. Of the 5 d
 The recorded run `prefix` is the tiny Llama with vLLM's prefix caching on, blocks of 32 and room for four. Its second request starts with the first's first 32 tokens and arrives while the first runs. Its third starts with the same 33 and arrives after both have finished. vLLM computes 49 tokens of the 112 known, and so does the program: at admission a request finds the longest run of full blocks that another request has hashed, up to one token short of its known ones, starts after them and reads their entries. A found block no running request holds comes back from the free queue, and a leaving request keeps the blocks another running request holds. The tokens, hidden numbers and scores match, and a prompt changed so that its block is no longer shared is caught.
 
 - **Blocks are compared, not hashed.** vLLM compares hashes of the blocks' tokens. The program compares the tokens, which is the same unless two blocks' hashes collide.
-- **What the program covers:** it keeps counts of blocks, not vLLM's queue of free blocks. So it covers runs where no request is preempted, no block that was freed is taken again, and no request finds blocks still to be computed in the same step. An output says whether the run was one of those.
+- **What the program covers:** it keeps counts of blocks, not vLLM's queue of free blocks. So it covers runs where no request is preempted and no block that was freed is taken again. Requests that arrive together may share a prefix: the later row reads what the earlier one computes in the same step, as in the second live run. An output says whether the run was one of those.
 - **Not yet:** sliding windows with prefix caching, and runs that need the queue's order.
 
 ## Run it
@@ -173,7 +180,7 @@ It builds the runner, audits the theorems' axioms, compares every recorded run, 
 
 ## The recorded runs
 
-`recorded/*.json` come from [`record.py`](record.py): vLLM `d9105ea8001e0a6d77a96327d17515bb5791fb36` built for the CPU, and a random Llama. Those that compute the model are served through [`VerityVLLM`](../../../adapters/vllm/verity_vllm/integration.py), and the rest by the same code with vLLM's own kernels. `model.py` writes the other `tiny` files, in the same environment.
+`recorded/*.json` come from [`record.py`](record.py): vLLM `d9105ea8001e0a6d77a96327d17515bb5791fb36` built for the CPU, and a random Llama. Those that compute the model are served through [`VerityVLLM`](../../../adapters/vllm/verity_vllm/integration.py), and the rest by the same code with vLLM's own kernels. `record.py again` writes their programs.
 
 To run the models on a GPU's kernels, run `on_gpu.py OUT.json --run`, which takes about 40 minutes. `real_step.py OUT.json` takes six.
 

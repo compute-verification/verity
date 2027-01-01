@@ -6,7 +6,7 @@ in front. A layer that keeps a state of one size reads and hands back that. Weig
 """
 import contextlib, inspect, types
 import torch
-from . import fixed_order, recurrent, sparse
+from . import accounting, fixed_order, recurrent, sparse
 
 
 def attentions(model):
@@ -138,18 +138,20 @@ class OneToken(torch.nn.Module):
         at = {m.layer_name: k for k, m in enumerate(layers) if hasattr(m, "layer_name")}
         for m in readers:
             m.forward = attention(m, lambda k=at[shares(m)]: new[k], None, position)
-        fixed_order.ANSWERS.clear()
+        accounting.TRACED = answers = []
         try:
             with override_forward_context(context):
                 # What another worker's layers made, which some models insist on being told: none.
                 more = {k: None for k in ("intermediate_tensors",) if k in inspect.signature(self.model.forward).parameters}
                 hidden = self.model.forward(input_ids=token, positions=position, **more)
         finally:
+            accounting.TRACED = None
             for m in layers + readers:
                 vars(m).pop(place(m), None)
+        self.answered = [(m, name, each) for m, name, each, _ in answers]
         assert len(new) == len(layers), "a layer not used"
         assert isinstance(hidden, torch.Tensor), "more than one hidden state"
-        return hidden, [new[k] for k in range(len(layers))], list(fixed_order.ANSWERS)
+        return hidden, [new[k] for k in range(len(layers))], [a for *_, a in answers]
 
 
 class Scores(torch.nn.Module):
@@ -234,7 +236,9 @@ def export(model, capacity):
     given = torch.tensor([5]), torch.tensor([7]), [pair if recurrent.is_state(m) else [
         torch.randn(heads, min(7, room - 1), width, dtype=kind(model)) for heads, width in entry(m)] for m, room, pair in zip(layers, rooms, empty(model))]
     with plain(model), whole():
-        hidden, *_ = OneToken(model)(*given)
+        token = OneToken(model)
+        hidden, *_ = token(*given)
+        model.verity_answers = token.answered
         trace = lambda prompt: torch.export.export(OneToken(model, prompt), given, strict=False, dynamic_shapes=(
             None, None, [[{} if recurrent.is_state(m) else {1: dims[room]}] * len(entry(m)) for m, room in zip(layers, rooms)])).run_decompositions()
         scores = torch.export.export(Scores(model), (hidden,), strict=False).run_decompositions()

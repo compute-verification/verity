@@ -54,14 +54,12 @@ def main(folder):
         text = lambda a: a if a == "left" else (lambda c: c["text"] if "text" in c else c["message"]["content"])(a[1]["choices"][0])
         said = {i: text(a) for i, a in said.items()}
         # Every answer a client got is the text of a request's tokens.
-        made = [" ".join(f"w{t}" for t in o if t > 2) for r in server.runs for o in r.outputs]
+        made = [" ".join(f"w{t}" for t in o if t > 2) for r in server.runs for o in r.tokens]
         assert all(a == "left" or any(m.startswith(a.strip()) for m in made) for a in said.values()), (said, made)
     assert any(e["kind"] == "leave" for r in server.runs for e in r.recorded["trace"])
     for r in server.runs:
-        print([(e["request"], e["before_step"]) for e in r.recorded["trace"] if e["kind"] == "leave"], [[tuple(x) for x in s["rows"]] for s in r.steps], r.outputs, len(r.advice), "bits")
-    json.dump({"scenario": "live", "runs": [r.recorded for r in server.runs]}, open(f"{folder}/live.json", "w"))
-    open(f"{folder}/live.bin", "wb").write(program)
-    model.stored.tofile(f"{folder}/live.weights")
+        print([(e["request"], e["before_step"]) for e in r.recorded["trace"] if e["kind"] == "leave"], [[tuple(x) for x in s["rows"]] for s in r.steps], r.tokens, len(r.advice), "bits")
+    record.save(folder, {"scenario": "live", "runs": [r.recorded for r in server.runs]}, program, model.stored)
 
 
 if __name__ == "__main__":

@@ -3,10 +3,10 @@ unrolled circuit, and its named calls, to that. It never sees the program run.""
 import contextlib, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "../../..")
-sys.path[:0] = [HERE, f"{ROOT}/adapters/vllm", f"{ROOT}/integrations/program"]
+sys.path[:0] = [HERE, f"{ROOT}/adapters/vllm", f"{ROOT}/integrations/program", ROOT]
 from verity_program import frontend
 from verity_vllm.mirror import scheduler
-from verity_vllm.mirror.case import config, lengths, load, part, prepare, room, with_model
+from verity_vllm.mirror.case import config, interfaces, lengths, load, part, prepare, room, with_model
 LAKE = os.path.join(HERE, "../../.lake")
 BIN, OUT = LAKE + "/build/bin/serving", LAKE + "/serving"
 os.makedirs(OUT, exist_ok=True)

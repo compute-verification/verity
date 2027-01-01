@@ -1,248 +1,211 @@
-"""A forced read and a forced multiply, inside vLLM and inside its program.
+"""What vLLM's linear layers compute with accounting in them: one function for a layer, written out of kernels.
 
-A protocol says what changes in every linear layer of the model's body, twice: as the program the constructions wrote
-(`supplied.py`), and as the code vLLM runs. `verity_vllm.integration` puts both in together. Each step has its
-own challenge, given to `begin` once the step's schedule is fixed.
+    def both(x, fresh, key, encoded, tweak):
+        weight, receipt = forced_read(key, encoded, fresh[:ROWS])
+        left, right = masks(fresh[ROWS:], tweak, weight)
+        y, checkpoint = forced_matmul(x, weight, left, right)
+        return y, receipt, checkpoint
 
-    attach(sites)        change vLLM's layers, given as (name, module)
-    begin(challenge)     make what the layers read in this step, and give the answers known before they run
-    program(...)         the same, in the program
-    stored, numbers      what the program is given instead of the weights a protocol keeps
+vLLM runs this function, and its program is traced from it. Each kernel has a program of its own (`verity_program.constructions`),
+and only such a pair has two descriptions. `Linear` adds what a layer holds instead of its weight, and how many words
+are fresh in each step. `install` puts it in every linear layer through vLLM's registry of quantization methods, which
+is public. vLLM then treats it as it does FP8 or AWQ, and compiles it.
 
-These show where a protocol plugs in. They are not secure: the noise is a 16-bit generator, one left mask serves every row
-of a step, and the read's digest is a linear one.
+The kernels show where accounting plugs in. They are not secure: the masks come from a generator with 16 bits of state, one
+left mask serves every row of a step, and the read's receipt is a linear digest.
 """
-import math
+import dataclasses
+from typing import Callable
 import numpy as np
 import torch
-from . import from_torch, supplied
+from . import from_torch
 from .from_torch import Tensor
-from verity_program import frontend, places
-from verity_program.frontend import Array, Wire, array, gate, named, pack, scan_with, size
-from verity_program.places import Places
+from ..errors import Refused
+from verity_program import constructions, places
+from verity_program.constructions import ROWS
+from verity_program.frontend import Array, array, gate, scan, scan_with
 
-def sites(model):
-    """The linear layers of the model's body. The layer that scores tokens is not one, nor is a convolution, whose weight
-    vLLM's Mamba layers keep in the same kind of module."""
-    from vllm.model_executor.layers.linear import LinearBase
-    return [(name, m) for name, m in model.named_modules() if isinstance(m, LinearBase) and m.weight.dim() == 2]
-
-
-class ForcedReads:
-    """The layers' weights are kept encoded. Each step decodes every block and answers the challenge on its encoding.
-    A block is `rows` × `columns` 16-bit words, and a bfloat16 weight is one word."""
-    name, rows, columns = "forced read", 16, 16
-    challenge = rows
-
-    def attach(self, sites):
-        self.sites, area = sites, self.rows * self.columns
-        assert all(m.weight.dtype == torch.bfloat16 for _, m in sites), "only bfloat16 weights are one word each"
-        words = np.concatenate([m.weight.detach().contiguous().view(torch.int16).numpy().view(np.uint16).ravel() for _, m in sites])
-        blocks = np.pad(words, (0, -len(words) % area)).reshape(-1, self.rows, self.columns)
-        self.key = np.random.default_rng(0).integers(0, 1 << 16, blocks.shape, np.uint16)
-        self.encoded = self.key - blocks
-        self.stored = array(len(blocks), ("record", tuple, (array(area), array(area))))
-        self.answers = len(blocks) * self.columns
-        self.end()
-
-    @property
-    def numbers(self):
-        return np.stack([self.key, self.encoded], 1).astype(np.uint32).ravel()
-
-    def begin(self, s):
-        self.fill((self.key - self.encoded).ravel())
-        return (np.array(s, np.uint16)[:, None] * self.encoded).sum(1, dtype=np.uint16).ravel().tolist()
-
-    def part(self, k, s, answers):
-        """One block's read: its inputs and outputs, in its program's order."""
-        flat = lambda x: x.astype(np.uint32).ravel().tolist()
-        return (flat(self.key[k]) + flat(self.encoded[k]) + list(s),
-                flat(self.key[k] - self.encoded[k]) + self.answer(k, answers))
-
-    def answer(self, k, answers):
-        return answers[k * self.columns:(k + 1) * self.columns]
-
-    def end(self):
-        """Between steps no layer holds its weights."""
-        self.fill(np.full(sum(m.weight.numel() for _, m in self.sites), 0x7FC0, np.uint16))
-
-    def fill(self, words):
-        at = 0
-        for _, m in self.sites:
-            w = m.weight.data
-            w.copy_(torch.from_numpy(words[at:at + w.numel()].view(np.int16).copy()).view(torch.bfloat16).view(w.shape))
-            at += w.numel()
-
-    def program(self, stored, s, zero):
-        area = self.rows * self.columns
-
-        def read(s, state, block):
-            block, digest = supplied.read(*block, s)
-            return state, (frontend.scan(lambda _, w: ((), gate("to32", w)), (), block)[1], digest)
-        made = scan_with(read, s, (), stored)[1]
-        out = Places(pack(made).runs).reshape(len(stored), -1)
-        words, tensors, at = out[:, :area].reshape(-1), {}, 0
-        for name, m in self.sites:
-            tensors[f"{name}.weight"], at = words[at:at + m.weight.numel()], at + m.weight.numel()
-        return tensors, out[:, area:].reshape(-1)
+# The kernels. A 16-bit word is held in an int32.
+@torch.library.custom_op("verity::forced_read", mutates_args=())
+def forced_read(key: torch.Tensor, encoded: torch.Tensor, challenge: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    weight, receipt = constructions.read_on_arrays(key, encoded, challenge)
+    return torch.from_numpy(weight.view(np.int16)).view(torch.bfloat16), torch.from_numpy(receipt.astype(np.int32))
 
 
-A, C, BASE = 25173, 13849, 0x3F80  # a generator of 16-bit words, and the bfloat16 one
-ROW = 64
+@forced_read.register_fake
+def _(key, encoded, challenge):
+    return key.new_empty(key.shape, dtype=torch.bfloat16), key.new_empty(-(-key.numel() // ROWS ** 2), ROWS)
 
 
-def noise(salt, n):
-    """Float32 noise from -1/2 to 1/2, from a 16-bit salt."""
-    out = np.empty(n, np.uint32)
-    for i in range(n):
-        salt = (salt * A + C) % (1 << 16)
-        out[i] = BASE + -(-salt // 512) << 16
-    return out.view(np.float32) - np.float32(1.5)
+@torch.library.custom_op("verity::drawn", mutates_args=())
+def drawn(salt: torch.Tensor, tweak: torch.Tensor, n: int) -> torch.Tensor:
+    return torch.from_numpy(constructions.masks_on_arrays(salt, tweak, n))
 
 
-def in_order(a, b):
-    """Rows times columns in float32: each sum starts at zero and runs from the first entry."""
-    out = np.zeros((len(a), b.shape[1]), np.float32)
-    for i in range(len(b)):
-        out = out + a[:, i:i + 1] * b[i]
-    return out
-
-
-def product(x, weight, left, right):
-    """The masked product and the word it is checked by, as the constructions' `masked` has them. `weight` and `right`
-    are held as vLLM holds them, a row for each output."""
-    x, b, l, r = (t.detach().float().numpy() for t in (x, weight.t(), left[None], right.t()))
-    masked = b + r
-    checked = in_order(x + l, masked)
-    return torch.from_numpy(checked - (in_order(x, r) + in_order(l, masked))), torch.from_numpy(checked)
+@drawn.register_fake
+def _(salt, tweak, n):
+    return salt.new_empty(n, dtype=torch.float32)
 
 
 @torch.library.custom_op("verity::forced_matmul", mutates_args=())
 def forced_matmul(x: torch.Tensor, weight: torch.Tensor, left: torch.Tensor, right: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-    y, checked = product(x, weight, left, right)
-    return y.to(x.dtype), checked
+    """The product, and the masked product it is made from. `weight` and `right` have a row for each output, as vLLM's do."""
+    y, checked = constructions.multiply_on_arrays(*(t.detach().float().numpy() for t in (left, right.t(), x, weight.t())))
+    return torch.from_numpy(y).to(x.dtype), torch.from_numpy(checked)
 
 
 @forced_matmul.register_fake
 def _(x, weight, left, right):
-    return x.new_empty(len(x), len(weight)), x.new_empty(len(x), len(weight), dtype=torch.float32)
+    made = x.shape[0], weight.shape[0]  # `len` would fix the number of rows when vLLM compiles this
+    return x.new_empty(made), x.new_empty(made, dtype=torch.float32)
 
 
-def in_program(t, node, x, weight, left, right):
-    """`forced_matmul` in a program: the constructions' own, for each row."""
-    (n, k), rows = weight.at.shape, []
+# Their programs.
+def read_in_program(t, node, key, encoded, challenge):
+    def each(s, _, block):
+        weight, receipt = constructions.read(*block, s)
+        return (), (scan(lambda _, w: ((), gate("to32", w)), (), weight)[1], receipt)
+    shape, size, area = key.at.shape, key.at.size, ROWS ** 2
+    pad = [t.constant(0.0).at.broadcast((-size % area,))] * (size % area > 0)
+    given = places.concat([places.concat([a.at.reshape(-1), *pad]).reshape(-1, area) for a in (key, encoded)], 1)
+    given = Array(len_ := given.shape[0], ("record", tuple, (array(area), array(area))), t.wires(given))
+    made = from_torch.located(scan_with(each, t.one(challenge.at), (), given)[1]).reshape(len_, -1)
+    return [Tensor(made[:, :area].reshape(-1)[:size].reshape(shape)), Tensor(made[:, area:])]
+
+
+def masks_in_program(t, node, salt, tweak, n):
+    return Tensor(from_torch.located(constructions.masks(t.wires(salt.at), t.wires(tweak.at), n)))
+
+
+def matmul_in_program(t, node, x, weight, left, right):
+    """The constructions' program, for each row."""
     turned = [t.one(w.at.transpose((1, 0))) for w in (right, weight)]
-    for i in range(x.at.shape[0]):
-        rows.append(from_torch.located(supplied.multiply(t.one(left.at), turned[0], t.one(x.at[i]), turned[1])))
-    both = places.concat(rows).reshape(-1, 2, n)
+    rows = [from_torch.located(constructions.multiply(t.one(left.at), turned[0], t.one(x.at[i]), turned[1])) for i in range(x.at.shape[0])]
+    both = places.concat(rows).reshape(-1, 2, weight.at.shape[0])
     return [Tensor(both[:, 0]), Tensor(both[:, 1])]
 
 
-from_torch.SUPPLIED["verity.forced_matmul.default"] = in_program
+from_torch.SUPPLIED |= {"verity.forced_read.default": read_in_program, "verity.drawn.default": masks_in_program,
+                        "verity.forced_matmul.default": matmul_in_program}
+from_torch.MOVES |= {"verity.forced_read.default"}  # its weight is already a bfloat16
+from_torch.COMPUTE |= {"verity.forced_read.default", "verity.drawn.default"}
 
 
-class ForcedMatmul:
-    """Each layer multiplies masked operands and takes the masks off again. It answers with the masked product."""
-    name, challenge, stored, answers = "forced matmul", 1, (), 0  # its answers come from the layers, token by token
-    numbers = np.empty(0, np.uint32)
-
-    def attach(self, sites):
-        from . import fixed_order
-        self.sites, self.seen = sites, None
-
-        def kernel(name, m):
-            def linear(x, weight, bias):
-                if self.seen is not None:
-                    self.seen.append((name, x.clone(), weight.clone(), m.verity_left.clone(), m.verity_right.clone()))
-                y, checked = forced_matmul(x, weight, m.verity_left, m.verity_right)
-                fixed_order.ANSWERS.append(checked)
-                return y if bias is None else y + bias
-            return linear
-        for name, m in sites:
-            n, k = m.weight.shape
-            m.register_buffer("verity_left", torch.zeros(k))
-            m.register_buffer("verity_right", torch.zeros(n, k))
-            m.cpu_linear = kernel(name, m)
-        self.total = sum(math.prod(t.shape) for _, m in sites for t in (m.verity_left, m.verity_right))
-
-    def begin(self, salt):
-        made, at = torch.from_numpy(noise(*salt, self.total)), 0
-        for _, m in self.sites:
-            for t in (m.verity_left, m.verity_right):
-                t.copy_(made[at:at + t.numel()].view(t.shape))
-                at += t.numel()
-        return []
-
-    def part(self, seen):
-        """One multiply: its inputs and outputs, in its program's order."""
-        _, x, weight, left, right = seen
-        assert len(x) == 1
-        flat = lambda *ts: [b for t in ts for b in from_torch.bits(t).tolist()]
-        return flat(left, right.t(), x, weight.t()), flat(*product(x, weight, left, right))
-
-    def answer(self, seen, k, said):
-        """Call k's masked product, among a token's. `seen` are the token's calls, in the order the layers run."""
-        at = sum(len(weight) for _, _, weight, *_ in seen[:k])
-        return said[at:at + len(seen[k][2])]
-
-    def end(self):
-        pass
-
-    def program(self, stored, salt, zero):
-        def one(shared, word, _):
-            a, c, base, middle = shared
-            word = gate("add16", gate("mul16", word, a), c)
-            return word, gate("fsub", gate("to32", gate("add16", base, gate("ceilDiv", word, param=512))), middle)
-
-        def row(shared, word, _):  # Lean looks up a long loop's values through every earlier step, so it is cut in rows
-            return named("noise")(lambda shared, word: scan_with(one, shared, word, times(ROW)))(shared, word)
-        times = lambda n: Array(n, ("record", tuple, ()), Wire(None, ()))
-        shared = *(gate("const", param=v) for v in (A, C, BASE)), from_torch.const(1.5)
-        made = Places(pack(scan_with(row, shared, salt[0], times(-(-self.total // ROW)))[1]).runs)
-        tensors, at = {}, 0
-        for name, m in self.sites:
-            for part in ("verity_left", "verity_right"):
-                n = getattr(m, part).numel()
-                tensors[f"{name}.{part}"], at = made[at:at + n], at + n
-        return tensors, made[:0]
+# What vLLM's layers run. These compose the kernels, and nothing else says how.
+def reads(x, fresh, key, encoded):
+    weight, receipt = forced_read(key, encoded, fresh)
+    return torch.nn.functional.linear(x, weight), receipt
 
 
-class Accounted(from_torch.Model):
-    """A traced model whose layers these protocols changed. Its weights are what is stored, and `begin` makes the
-    tensors the trace reads from them and from the step's challenge."""
-    def __init__(self, capacity, *traces, accounting):
-        super().__init__(capacity, *traces)
-        self.accounting, self.begun = accounting, size(self.weights)
-        self.challenge = sum(p.challenge for p in accounting)
-        self.answers, self.said = sum(p.answers for p in accounting), sum(map(self.size, self.answered))
-        made = {f"model.{name}.{part}" for p in accounting for name, _ in p.sites
-                for part in (("weight",) if p.stored else ("verity_left", "verity_right"))}
-        self.sources = {}  # by place: the tensor's name if a protocol makes it, or none
-        for t in (self.body, self.head):
-            for n in t.names.keys() & self.at.keys():
-                self.sources[self.at[n]] = t.names[n].removeprefix("model.") if t.names[n] in made else None
-        self.kept = [t for t, name in zip(self.tables, self.in_place()) if name is None]
-        self.weights = "record", tuple, (array(sum(t.numel() for t in self.kept)), *(p.stored or array(0) for p in accounting))
+def multiplies(x, fresh, weight, tweak):
+    left, right = masks(fresh, tweak, weight)
+    return forced_matmul(x, weight, left, right)
 
-    def in_place(self):
-        return [name for _, name in sorted(self.sources.items())]
 
-    @property
-    def numbers(self):
-        return np.concatenate([*map(from_torch.bits, self.kept), *(p.numbers for p in self.accounting)])
+def both(x, fresh, key, encoded, tweak):
+    weight, receipt = forced_read(key, encoded, fresh[:ROWS])
+    left, right = masks(fresh[ROWS:], tweak, weight)
+    y, checkpoint = forced_matmul(x, weight, left, right)
+    return y, receipt, checkpoint
 
-    def begin(self, stored, challenge, zero):
-        (kept, *stored), made, answers, at = stored, {}, [], 0
-        for p, own in zip(self.accounting, stored):
-            tensors, answer = p.program(own, challenge[at:at + p.challenge], zero)
-            made, at = made | tensors, at + p.challenge
-            answers.append(answer.runs())
-        parts, at = [], 0
-        for name, t in zip(self.in_place(), self.tables, strict=True):
-            if name is None:
-                parts.append(kept[at:at + t.numel()].wires.runs)
-                at += t.numel()
-            else:
-                parts.append(made[name].runs())
-        wires = lambda parts: Wire(frontend.here(), tuple(r for p in parts for r in p))
-        return Array(self.begun, 1, wires(parts)), Array(self.answers, 1, wires(answers))
+
+def masks(salt, tweak, weight):
+    n, k = weight.shape
+    made = drawn(salt, tweak, k + n * k)
+    return made[:k], made[k:].view(n, k)
+
+
+# What they hold.
+DRAW = np.random.default_rng(0)
+
+
+def encode(weight):
+    """A key, and the key less the weight, as 16-bit words."""
+    if weight.dtype != torch.bfloat16:
+        raise Refused("setting-mismatch", "a forced read of weights that are not bfloat16 is not expressed")
+    key = DRAW.integers(0, 1 << 16, weight.shape, np.uint16)
+    encoded = key - weight.contiguous().view(torch.int16).numpy().view(np.uint16)
+    return {"key": torch.from_numpy(key.astype(np.int32)), "encoded": torch.from_numpy(encoded.astype(np.int32))}
+
+
+def tweak():
+    return torch.from_numpy(DRAW.integers(0, 1 << 16, 1).astype(np.int32))
+
+
+@dataclasses.dataclass(frozen=True)
+class Linear:
+    """`compute(x, fresh, **held)` gives a layer's product and then its answers. `hold(weight)` is what the layer keeps
+    instead of its weight. `fresh` is how many 16-bit words each step brings, the same for every layer."""
+    compute: Callable
+    hold: Callable
+    fresh: int
+
+
+READS = Linear(reads, encode, ROWS)
+MULTIPLIES = Linear(multiplies, lambda w: {"weight": w, "tweak": tweak()}, 1)
+BOTH = Linear(both, lambda w: {**encode(w), "tweak": tweak()}, ROWS + 1)
+
+
+# In vLLM.
+@torch.library.custom_op("verity::put", mutates_args=("room",))
+def put(room: torch.Tensor, value: torch.Tensor) -> None:
+    """Leave an answer where it is read after the step. On a GPU this is a copy inside the step's graph."""
+    room[:len(value)] = value
+
+
+@put.register_fake
+def _(room, value):
+    pass
+
+
+TRACED = None  # while the model is traced: each answer and its layer, in the order they are made
+
+
+def install(linear):
+    """Register `linear` under a name for vLLM's `quantization` setting. Every process that loads the model has to."""
+    from vllm.model_executor.layers.linear import LinearBase, UnquantizedLinearMethod
+    from vllm.model_executor.layers.quantization import register_quantization_config
+    from vllm.model_executor.layers.quantization.base_config import QuantizationConfig
+    fresh = torch.zeros(linear.fresh, dtype=torch.int32)
+
+    class Method(UnquantizedLinearMethod):
+        def process_weights_after_loading(self, layer):
+            held, (_, k), dtype = linear.hold(layer.weight.data), layer.weight.shape, layer.weight.dtype
+            del layer.weight
+            layer.verity_held = tuple(held)
+            for name, t in {**held, "fresh": fresh}.items():
+                layer.register_buffer(f"verity_{name}", t, persistent=False)
+            # A call on one row, and one on two, say which answers there is one of for each token.
+            one, two = (self.compute(layer, torch.zeros(n, k, dtype=dtype))[1:] for n in (1, 2))
+            layer.verity_answers = [(f"verity_answer{i}", len(a) != len(b)) for i, (a, b) in enumerate(zip(one, two))]
+            for (name, each), a in zip(layer.verity_answers, one):
+                layer.register_buffer(name, torch.zeros(self.tokens if each else len(a), *a.shape[1:], dtype=a.dtype), persistent=False)
+
+        def compute(self, layer, x):
+            return linear.compute(x, layer.verity_fresh, **{n: getattr(layer, f"verity_{n}") for n in layer.verity_held})
+
+        def apply(self, layer, x, bias=None):
+            y, *answers = self.compute(layer, x)
+            for (name, each), a in zip(layer.verity_answers, answers):
+                if TRACED is None:
+                    put(getattr(layer, name), a)
+                else:
+                    TRACED.append((layer, name, each, a))
+            return y if bias is None else y + bias
+
+    @register_quantization_config("verity")
+    class Config(QuantizationConfig):
+        get_name = lambda self: "verity"
+        get_supported_act_dtypes = lambda self: [torch.bfloat16, torch.float32]
+        get_min_capability = classmethod(lambda cls: 0)
+        get_config_filenames = staticmethod(lambda: [])
+        from_config = classmethod(lambda cls, config: cls())
+
+        def get_quant_method(self, layer, prefix):
+            if not isinstance(layer, LinearBase):
+                return None
+            from vllm.config import get_current_vllm_config
+            method = Method()
+            method.tokens = get_current_vllm_config().scheduler_config.max_num_batched_tokens
+            return method
+    return fresh

@@ -77,8 +77,9 @@ def used_outside(nodes, inside=None):
     return [i for i, n in enumerate(nodes) if any((computes(u) or u.op == "output") and u not in inside for u in n.users)]
 
 
-def link(copies):
-    """The loop over these copies, or None when one reads something a loop cannot give it. A copy is a list of layers."""
+def link(copies, given=()):
+    """The loop over these copies, or None when one reads something a loop cannot give it. A copy is a list of layers.
+    `given` are values made before all of them."""
     flat = [[n for layer in c for n in layer] for c in copies]
     forms, reads = zip(*map(form, flat))
     if len(set(forms)) > 1:
@@ -91,7 +92,7 @@ def link(copies):
             shared.append(slot[0])
         elif len(before) == 1 and None not in before:
             carried.append((slot[0], *before))
-        elif all(n.op == "placeholder" for n in slot):
+        elif all(n.op == "placeholder" or n in given for n in slot):
             items.append(slot)
         else:
             return None
@@ -109,7 +110,7 @@ def link(copies):
     return Loop(body, flat, shared, carried, [list(c) for c in zip(*items)] or [[] for _ in flat], sorted(made))
 
 
-def fold(layers):
+def fold(layers, given=()):
     """Loops over neighbouring layers, each chosen to cover the most copies. What is left stays as it is."""
     forms, i = [form(l)[0] for l in layers], 0
     while i < len(layers):
@@ -121,7 +122,7 @@ def fold(layers):
             if n > 1:
                 found.append(((n - 1) * period, -period, n))
         for _, period, n in sorted(found, reverse=True):
-            if loop := link([layers[i + k * -period:i + (k + 1) * -period] for k in range(n)]):
+            if loop := link([layers[i + k * -period:i + (k + 1) * -period] for k in range(n)], given):
                 yield loop
                 i += n * -period
                 break
@@ -130,10 +131,10 @@ def fold(layers):
             i += 1
 
 
-def parts(graph):
-    """The trace in order, as operations, layers and loops."""
-    steps = [n for n in list(graph.nodes) if computes(n)]
+def parts(graph, given=(), only=None):
+    """The trace in order, as operations, layers and loops: all of it but what is `given`, or `only` some of it."""
+    steps = [n for n in list(graph.nodes) if computes(n) and n not in given and (only is None or n in only)]
     cut = [(where, list(ns)) for where, ns in itertools.groupby(steps, home)]
     for listed, run in itertools.groupby(cut, lambda c: c[0] and c[0][0]):
         nodes = [ns for _, ns in run]
-        yield from fold(nodes) if listed else itertools.chain(*nodes)
+        yield from fold(nodes, given) if listed else itertools.chain(*nodes)

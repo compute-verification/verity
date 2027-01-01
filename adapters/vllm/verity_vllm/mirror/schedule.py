@@ -12,6 +12,7 @@ class Notes:
     """A request is known by its place in the order of arrival: r0, r1, ..."""
     def __init__(self):
         self.records, self.steps = [], 0
+        self.found = False  # whether a request of this step starts with entries that another computed
         self.requests, self.outputs, self.likely, self.noise = [], [], [], []
 
     @contextlib.contextmanager
@@ -23,7 +24,9 @@ class Notes:
             core.step()
         assert scheduler.reset_prefix_cache()
         fixed_order.NOISE.clear()
-        add, plan, update, drop = scheduler.add_request, scheduler.schedule, scheduler.update_from_output, scheduler.finish_requests
+        # Behind a gate, a request arrives when the gate admits it.
+        adding = "admit" if hasattr(scheduler, "admit") else "add_request"
+        add, plan, update, drop = getattr(scheduler, adding), scheduler.schedule, scheduler.update_from_output, scheduler.finish_requests
 
         def add_request(request, *a, **k):
             fresh = request.request_id not in scheduler.requests
@@ -42,6 +45,7 @@ class Notes:
             out = plan(*a, **k)
             if out.total_num_scheduled_tokens:  # a schedule of no tokens is not a step
                 start = {r.req_id: r.num_computed_tokens for r in out.scheduled_new_reqs}
+                self.found = any(start.values())
                 start |= zip(out.scheduled_cached_reqs.req_ids, out.scheduled_cached_reqs.num_computed_tokens)
                 pending[id(out)], self.steps = (self.steps, start), self.steps + 1
             return out
@@ -73,7 +77,7 @@ class Notes:
             out = drop(*a, **k)
             self.records += [{"kind": "leave", "request": f"r{place[r.request_id]}", "before_step": self.steps} for r in out]
             return out
-        changed = {"add_request": add_request, "schedule": schedule, "update_from_output": update_from_output,
+        changed = {adding: add_request, "schedule": schedule, "update_from_output": update_from_output,
                    "finish_requests": finish_requests}
         vars(scheduler).update(changed)
         try:

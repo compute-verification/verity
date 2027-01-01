@@ -12,15 +12,12 @@ import multiprocessing as mp
 import random
 import runpy
 import signal
-import subprocess
 import sys
-import tempfile
 import time
 from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).parents[3]
-RUNNER = ROOT / "experimental/.lake/build/bin/program-values"
 LIMIT, CASES = 150_000, 3
 FORK = mp.get_context("fork")
 sys.path[:0] = [
@@ -85,6 +82,7 @@ def check(name, recorded):
     from verity_program import library
     from verity_program.count import measure
     from verity_program.frontend import write
+    from verity_program.lean import execute
 
     fn = circuit(name)
     family, defs = library.translate(fn)
@@ -108,15 +106,10 @@ def check(name, recorded):
         want = [bits(evaluate(fn, x), made) for x in xs]
     except Exception as e:  # the reference refuses inputs outside its domain
         return row | dict(domain=f"{type(e).__name__}: {e}"[:120])
-    with tempfile.TemporaryDirectory() as d:
-        Path(d, "p").write_bytes(data)
-        Path(d, "x").write_text(json.dumps([bits(x, given) for x in xs]))
-        p = subprocess.run(
-            [RUNNER, "bits", d + "/p", d + "/x", str(sum(made))], capture_output=True, text=True
-        )
-    if p.returncode:
-        return row | dict(error=p.stderr[:200] or f"exit {p.returncode}")
-    got = [json.loads(line) for line in p.stdout.splitlines()]
+    try:
+        got = execute(data, [bits(x, given) for x in xs], sum(made), "bits")
+    except AssertionError as e:
+        return row | dict(error=str(e))
     return row | dict(values=[g["outputs"] for g in got] == want and got[0]["gates"] == size)
 
 

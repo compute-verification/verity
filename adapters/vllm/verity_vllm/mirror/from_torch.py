@@ -9,7 +9,7 @@ An operation this file does not know is refused. The arithmetic order is ours: P
 Sums start at zero and run from the first entry, which in a cache is the newest. `fixed_order.py` is the same arithmetic
 written separately in Python, and vLLM runs with it.
 """
-import dataclasses, math
+import dataclasses, itertools, math
 import numpy as np
 import torch
 from . import loops, scheduler
@@ -21,7 +21,7 @@ from verity_program.places import Places
 from .scheduler import advance, learn_count, times
 
 TAGS = ["add", "sub", "mul", "div", "neg", "pow", "abs", "clamp", "where", "compare", "rsqrt", "exp", "log", "tanh", "sigmoid", "relu",
-        "gelu", "mean", "sum", "max", "matmul", "softmax", "layer_norm", "topk", "gather", "scatter"]
+        "gelu", "mean", "sum", "max", "matmul", "softmax", "layer_norm", "topk", "gather", "scatter", "kernel"]
 
 # Operations with a program of their own, by name: f(translator, node, *arguments).
 SUPPLIED = {}
@@ -352,7 +352,22 @@ class Translator:
             elif isinstance(p, loops.Layer):
                 self.layer(p)
             else:
-                self.env[p] = self.rounded(p, self.node(p))
+                self.env[p] = self.kernel(p) if launched(p) else self.rounded(p, self.node(p))
+
+    def kernel(self, m):
+        """One operation that computes is one call: its rounding and any loop over rows are inside. Its inputs are the
+        tensors the operation reads and its outputs those it makes, so a run can give both (`Kernel`)."""
+        k = Kernel(m, self.rooms)
+        rooms = list(self.counts) if k.cached else []
+
+        def body(zero, *rest):
+            inner = Translator(self.rooms, zero, dict(zip(rooms, rest)), {})
+            inner.bind(k.reads, rest[len(rooms):])
+            made = inner.rounded(m, inner.node(m))
+            return tuple(inner.one(t.at) for t in (made if k.several else [made]) if t is not None)
+        out = named("kernel")(body)(self.zero, *(self.counts[n] for n in rooms), *self.get(k.reads))
+        made = [self.like(m, located(a), i if k.several else None) for i, a in zip(k.makes, out, strict=True)]
+        return made if k.several else made[0]
 
     def rounded(self, m, made):
         """A bfloat16 is held as the float32 it equals. An operation that makes one, but for moving numbers, rounds
@@ -797,6 +812,49 @@ class Translator:
                                   + f" ({', '.join(str(getattr(x, 'meta', {}).get('val', x).shape) if isinstance(x, torch.fx.Node) else repr(x) for x in m.args)})"[:300])
 
 
+# Operations that compute nothing by themselves, and those whose result decides what is read next.
+STILL = {"full.default", "full_like.default", "scalar_tensor.default", "empty.memory_format", "empty_permuted.default", "arange.start_step"}
+CHOOSE = {"topk.default", "max.dim", "embedding.default", "index.Tensor", "index_select.default", "index_put.default", "gather.default", "scatter.value"}
+
+
+def launched(m):
+    """Whether an operation computes on numbers, and so is a kernel's launch. One that only changes a type does not, nor
+    does one on counts and places."""
+    op = op_name(m)
+    if op in COMPUTE:
+        return True
+    if any(v.dtype in (torch.int32, torch.int64) for n in m.all_input_nodes for v in [n.meta["val"]] if isinstance(v, torch.Tensor)):
+        return False
+    if op == "_to_copy.default":
+        was, now = m.args[0].meta["val"].dtype, m.meta["val"].dtype
+        return now == torch.bfloat16 and was == torch.float32 or torch.bool in (was, now)
+    return op not in (MOVES - {"where.self"}) | STILL | CHOOSE
+
+
+class Kernel:
+    """An operation's ports in its call, and their values from the tensors a run had."""
+    def __init__(self, m, rooms):
+        self.rooms, val = rooms, m.meta["val"]
+        self.several = isinstance(val, (list, tuple))
+        self.reads = [n for n in m.all_input_nodes if loops.tensors(n)]
+        self.makes = [i for i, v in enumerate(val if self.several else [val]) if isinstance(v, torch.Tensor)]
+        self.node, self.cached = m, any(isinstance(s, torch.SymInt) for n in (m, *self.reads) for v in ([n.meta["val"]] if isinstance(
+            n.meta["val"], torch.Tensor) else n.meta["val"]) for s in v.shape)
+
+    def words(self, tensor, like):
+        """A tensor as the program has it: a varying dimension filled up to its room with zeros."""
+        pads = [(0, room_of(self.rooms, s) - n if isinstance(s, torch.SymInt) else 0) for s, n in zip(like.shape, tensor.shape)]
+        flat = bits(tensor).reshape(tensor.shape)
+        return np.pad(flat, pads).ravel().tolist() if any(b for _, b in pads) else flat.ravel().tolist()
+
+    def ports(self, values, counts):
+        """The inputs and the outputs, as words."""
+        made, val = values[self.node], self.node.meta["val"]
+        ins = [0, *(counts if self.cached else []), *(w for n in self.reads for w in self.words(values[n], n.meta["val"]))]
+        outs = [w for i in self.makes for w in self.words(made[i] if self.several else made, val[i] if self.several else val)]
+        return ins, outs
+
+
 class Trace:
     """One exported graph: its parts, the tensors it holds, the values it is given and those it returns."""
     def __init__(self, exported):
@@ -810,12 +868,56 @@ class Trace:
         self.made = [n for n in torch.utils._pytree.tree_leaves(exported.graph.output_node().args)]
         # A dimension takes at most one entry less than its room: the token's own is added to it.
         self.rooms = {str(k): int(r.upper) + 1 for k, r in exported.range_constraints.items() if r.upper.is_Integer}
-        self.parts = list(loops.parts(exported.graph))
+        self.graph = exported.graph
+        self.fresh = [n for n in self.held if self.names[n].endswith(".verity_fresh")]
+        self.once = self.early(exported.graph)
+        self.first, self.parts = list(loops.parts(exported.graph, only=self.once)) if self.once else [], list(loops.parts(exported.graph, self.once))
 
-    def order(self, nodes):
+    def early(self, graph):
+        """What is made from a step's fresh words and from what is stored alone. It is the same for every token, so it is
+        computed once in a step, as vLLM computes it once in a pass."""
+        late, early = {n for n in graph.nodes if n.op == "placeholder" and n not in self.held}, dict.fromkeys(self.fresh)
+        for n in graph.nodes:
+            if loops.computes(n) and any(i in early for i in n.all_input_nodes):
+                if any(i in late or i not in self.held and i not in early for i in n.all_input_nodes):
+                    late.add(n)
+                else:
+                    early[n] = None
+        return dict.fromkeys(n for n in early if n not in self.held)
+
+    def launches(self, parts):
+        """Each kernel of these parts, by its calls: ("layer", 2), ("kernel", 5) is the sixth kernel of the third layer."""
+        layers, lone = itertools.count(), itertools.count()
+        for p in parts:
+            if isinstance(p, loops.Loop):
+                sizes = [len(layer.nodes) for layer in p.body]
+                split = lambda c: [c[sum(sizes[:i]):][:n] for i, n in enumerate(sizes)]
+                groups = [nodes for c in p.copies for nodes in split(c)]
+            elif isinstance(p, loops.Layer):
+                groups = [p.nodes]
+            else:
+                if launched(p):
+                    yield (("kernel", next(lone)),), Kernel(p, self.rooms)
+                continue
+            for nodes in groups:
+                at = next(layers)
+                for k, n in enumerate(filter(launched, nodes)):
+                    yield (("layer", at), ("kernel", k)), Kernel(n, self.rooms)
+
+    def run(self, given, fresh=()):
+        """Every value of the trace, made by the kernels vLLM runs."""
+        values, held = dict(zip(self.given, given, strict=True)), lambda n: fresh if n in self.fresh else self.held[n]
+        values |= {n: held(n) for n in self.held}
+        for n in self.graph.nodes:
+            if n.op == "call_function" and "_assert" not in str(n.target):
+                put = lambda x: torch.fx.node.map_arg(x, values.__getitem__)
+                values[n] = n.target(*put(n.args), **put(n.kwargs))
+        return values
+
+    def order(self, nodes, parts=None):
         """These inputs as the program first reads them, so a loop finds each copy's beside the last one's."""
         read = {}
-        for p in self.parts:
+        for p in self.parts if parts is None else parts:
             if isinstance(p, loops.Loop):
                 read |= dict.fromkeys([*p.shared, *(n for n, _ in p.carried), *(n for copy in p.items for n in copy)])
             else:
@@ -823,31 +925,56 @@ class Trace:
         return [n for n in read if n in nodes]
 
 
+class Tables:
+    """Tensors and values in one array. One used twice has one place."""
+    def __init__(self, size):
+        self.tables, self.at, self.size, self.measure = [], {}, 0, size
+
+    def place(self, t):
+        if id(t) not in self.at:
+            self.at[id(t)] = self.size
+            self.tables.append(t)
+            self.size += self.measure(t) if isinstance(t, torch.fx.Node) else t.numel()
+        return self.at[id(t)]
+
+
 class Model:
     """What the scheduler asks of a model, from its two traces: a token to a hidden state, and a hidden state to scores.
     Weights, tables and other constants are inputs of the program, in one array."""
-    challenge = 0  # words that arrive in each step: none without accounting
-
     def __init__(self, capacity, forward, scores, prompt=None):
         """`prompt` is a token in a row of several, where vLLM takes another route."""
         self.capacity, self.body, self.head = capacity, Trace(forward), Trace(scores)
         self.prompt = prompt and Trace(prompt)
         self.rooms = self.body.rooms
-        self.hidden, self.at, self.tables, place, total = array(self.size(self.body.made[0])), {}, [], {}, 0
-        for t in (self.body, self.head, *[self.prompt] * bool(self.prompt)):
-            for n in t.order(t.held):
-                held = t.held[n]
-                if id(held) not in place:  # a table used twice is held once
-                    place[id(held)] = total
-                    self.tables.append(held)
-                    total += held.numel()
-                self.at[n] = place[id(held)]
-        self.weights = array(total)
-        caches = len(self.body.given) - 1
+        caches, traces = len(self.body.given) - 1, (self.body, self.head, *[self.prompt] * bool(self.prompt))
+        assert not any(t.once for t in traces[1:]), "fresh words outside a token's layers, or with two routes for it"
+        found = Tables(self.size)  # where a token finds each
+        self.at = {n: found.place(t.held.get(n, n)) for t in traces for n in t.order({**t.held, **t.once})}
+        self.hidden = array(self.size(self.body.made[0]))
         self.after = dict(zip(self.body.given[2:], self.body.made[1:caches], strict=True))
-        self.answered = self.body.made[caches:]  # what an accounting kernel says besides its product
         self.caches = self.body.order(self.after)
         self.cache = array(sum(map(self.size, self.caches)))
+        # What accounting answers besides the layers' products: once in a step, and for each token.
+        self.answered = [n for n in self.body.made[caches:] if n not in self.body.once]
+        self.receipts = [n for n in self.body.made[caches:] if n in self.body.once]
+        self.answers, self.said = sum(map(self.size, self.receipts)), sum(map(self.size, self.answered))
+        # Without fresh words, a token finds what is stored. With them, `begin` makes what it finds.
+        self.challenge, self.begun, stored = 0, found.size, found
+        if self.body.fresh:
+            self.challenge, stored = self.size(self.body.fresh[0]), Tables(self.size)
+            self.stored = {n: stored.place(self.body.held[n]) for n in self.body.order(self.body.held, self.body.first) if n not in self.body.fresh}
+            self.found = [(t, None if isinstance(t, torch.fx.Node) else stored.place(t)) for t in found.tables]
+        self.tables, self.weights = stored.tables, array(stored.size)
+
+    def begin(self, w, fresh, zero):
+        """A step's own part: what its tokens find, and the answers made before them."""
+        t = Translator(self.rooms, const(0.0), {}, {})
+        t.bind(self.stored, [w[at:at + self.size(n)] for n, at in self.stored.items()])
+        t.bind(self.body.fresh, [fresh] * len(self.body.fresh))
+        t.run(self.body.first)
+        flat = lambda runs: Wire(here(), tuple(r for p in runs for r in p))
+        found = flat(t.env[n].at.runs() if at is None else w[at:at + n.numel()].wires.runs for n, at in self.found)
+        return Array(self.begun, 1, found), Array(self.answers, 1, flat(t.env[n].at.runs() for n in self.receipts))
 
     @property
     def numbers(self):
@@ -873,7 +1000,7 @@ class Model:
     def translator(self, trace, w, count, given):
         t = Translator(trace.rooms, const(0.0), self.counts(count) if count is not None else {}, {})
         t.bind(given, given.values())
-        held = [n for n in trace.held if n in self.at]
+        held = [n for n in (*trace.held, *trace.once) if n in self.at]
         t.bind(held, [w[self.at[n]:self.at[n] + self.size(n)] for n in held])
         t.run(trace.parts)
         return t
@@ -940,6 +1067,10 @@ class Model:
                          token, scores, temperature, noise, zero, one, *kp)
         token = learn_count(token, (len(scores) - 1).bit_length(), zero)
         return (token, log_probabilities(raw, token, logprobs, zero, one)) if logprobs else token
+
+
+# Operations that compute whatever they read.
+COMPUTE = set()
 
 
 def op_name(m):

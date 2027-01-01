@@ -34,6 +34,10 @@ gates, calls = measure(family, defs)
 print(sum(price(gates).values()), len(write(family, defs)))
 ~~~
 
+A period of training is a [`Training`](verity_jax/training.py): one step, compiled by XLA and run as often as its program
+says. [`accounting.py`](verity_jax/accounting.py) exchanges its matrix products, forward and backward, for forced ones.
+The accounted kernels have to be calls XLA does not compile, because it changes their rounding.
+
 - `trace` returns a closed Jaxpr. Keep weights, data, randomness and masks explicit.
   Inputs and outputs follow JAX pytree leaf order. The program takes them as one list,
   each array in row-major order.

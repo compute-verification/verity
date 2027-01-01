@@ -6,11 +6,12 @@
 from verity_vllm import Request, Room, VerityVLLM
 from vllm import SamplingParams
 
-model = VerityVLLM(dict(model=path, dtype="bfloat16", max_model_len=64), Room(requests=8), accounting=[])
+model = VerityVLLM(dict(model=path, dtype="bfloat16", max_model_len=64), Room(requests=8))
 model.program                                       # fixed before anything is served
 run = model.serve([Request(prompt, SamplingParams(temperature=0, max_tokens=8))])
-run.outputs, run.responses, run.advice
-run.replay([("step", 2), ("row", 0), ("token", 1), ("forced matmul", 5)])
+run.tokens
+run.inputs, run.outputs, run.advice                 # of the program
+run.materialize(run.kernels()[:3])                  # the values at the edges of any kernel calls
 
 with model.listen() as server:                      # vLLM's own HTTP server, at server.address
     ...
@@ -18,6 +19,8 @@ server.runs                                         # each a run of the same pro
 ~~~
 
 `VerityVLLM` takes vLLM's own engine arguments and sampling parameters. `Room` is the most the program holds.
+`gate=` puts network accounting in front of vLLM's scheduler, and `linear=` puts compute and memory accounting in its
+linear layers. Neither changes a file of vLLM's.
 The scheduler is written once in `mirror/scheduler.py`, and the model is traced from the one vLLM loaded.
 [The evidence](../../experimental/evidence/serving/README.md) compares it with vLLM bit for bit and says what is not
 expressed. It runs tiny models on a CPU, with kernels whose order of additions is stated. It does not describe a GPU's

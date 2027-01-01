@@ -6,7 +6,7 @@ the calls that no kernel rule covers, which keep the arithmetic of `fixed_order.
 kernels is compared with vLLM bit for bit: the hidden state and scores of each token's pass, then the tokens of the whole
 serving program. With `--lean`, Lean runs the last prompt token's program too.
 """
-import functools, json, os, pathlib, resource, subprocess, sys
+import functools, os, pathlib, sys
 os.environ.setdefault("SURVEY_DTYPE", "bfloat16")
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT), str(ROOT / "library/circuits")]
@@ -65,16 +65,9 @@ def words(x, kinds):
     return made
 
 
-def in_lean(name, program, x, made):
+def in_lean(program, x, made):
     """Lean's result for the program is the same."""
-    file = f"{case.OUT}/gpu-{name}"
-    open(f"{file}.bin", "wb").write(program)
-    json.dump([x], open(f"{file}.json", "w"))
-    room = lambda: resource.setrlimit(resource.RLIMIT_AS, (11 << 30, 11 << 30))  # so that a big one fails alone
-    p = subprocess.run(["bash", "-c", 'ulimit -s unlimited; exec "$0" "$@"', str(ROOT / "experimental/.lake/build/bin/program-values"), "values",
-                        f"{file}.bin", f"{file}.json", str(len(made))], capture_output=True, text=True, preexec_fn=room)
-    assert p.returncode == 0, p.stderr[-300:]
-    return json.loads(p.stdout)["outputs"] == [int(b) for b in made]
+    return lean.execute(program, [x], len(made), "values", limit=11 << 30)[0]["outputs"] == [int(b) for b in made]
 
 
 def tokens_alone(arch, ours, passes, tokens):
@@ -90,7 +83,7 @@ def tokens_alone(arch, ours, passes, tokens):
         made, gates = run(x)
         got = words(made, out)
         if LEAN and n == last:
-            found["Lean agrees"] = in_lean(arch, data, x, made)
+            found["Lean agrees"] = in_lean(data, x, made)
         want = hidden[n] + (scores[n - last] if n >= last else [])
         found["token's gates"].append(gates)
         found["wrong by token"].append(sum(a != b for a, b in zip(got, want)))
@@ -132,7 +125,7 @@ def compute(arch, run, ours):
 
 if __name__ == "__main__":
     import compiled
-    from verity_program import frontend, library, lower
+    from verity_program import frontend, lean, library, lower
     out, *rest = sys.argv[1:]
     RUN, LEAN = "--run" in rest, "--lean" in rest
     survey.CARD, survey.compute = "sm_120a", compute

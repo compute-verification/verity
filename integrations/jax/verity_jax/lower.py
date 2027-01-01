@@ -4,6 +4,7 @@ Operations that only move data become wiring. The rest become named calls made o
 here. JAX's loops stay loops, so a program's size does not depend on the size of its arrays or the number of its layers.
 An operation this file does not know is refused.
 """
+import functools
 from math import prod
 
 import numpy as np
@@ -16,8 +17,22 @@ from .structure import matrix
 
 
 
-def program(graph):
-    """The family and definitions of a closed trace. All inputs come as one array, in order, and so do all outputs."""
+KERNELS = None  # while a program is made whose kernel calls can be found: the names of the functions that are calls too
+SUPPLIED = {}  # programs for functions that have their own, by name: `verity_jax.accounting` adds its kernels
+
+
+def program(graph, calls=None):
+    """The family and definitions of a closed trace. All inputs come as one array, in order, and so do all outputs.
+    With `calls`, each operation that computes is one call named "kernel", and so is each jitted function named there."""
+    global KERNELS
+    before, KERNELS = KERNELS, calls
+    try:
+        return defined(graph)
+    finally:
+        KERNELS = before
+
+
+def defined(graph):
     g = graph.jaxpr
     if g.effects or g.constvars:
         raise NotImplementedError("effects and captured arrays require explicit inputs")
@@ -216,13 +231,31 @@ def emit(graph, args):
             ys = [x.along(axis, a, b) for a, b in zip(ends, ends[1:])]
         elif e.primitive.name == "scan":
             ys = loop(e, xs)
-        elif e.primitive.name == "jit":
-            ys = emit(e.params["jaxpr"], xs)
+        elif e.primitive.name == "jit" and e.params["name"] not in SUPPLIED:
+            ys = call(e.params["name"], lambda *a: emit(e.params["jaxpr"], a), e, xs) if KERNELS and e.params["name"] in KERNELS else \
+                emit(e.params["jaxpr"], xs)
         else:
-            ys = [operation(e, xs)]
+            f = functools.partial(SUPPLIED[e.params["name"]], e) if e.primitive.name == "jit" else lambda *a: [operation(e, a)]
+            ys = f(*xs) if KERNELS is None or e.primitive.name in MOVES else call("kernel", f, e, xs)
         for v, y in zip(e.outvars, ys, strict=True):
             env[v] = reshape(y, v.aval.shape)
     return [get(v) for v in g.outvars]
+
+
+MOVES = {"stop_gradient", "copy", "reshape", "squeeze", "transpose", "broadcast_in_dim", "slice", "concatenate", "split"}
+
+
+def call(name, f, e, xs):
+    """One call, whose inputs are the arrays the equation reads and whose outputs are those it makes."""
+    lone = {i: v for i, v in enumerate(e.invars) if isinstance(v, Literal)}
+
+    def body(*given):
+        given = iter(given)
+        ys = f(*(whole(number(float(v.val)) if v.aval.dtype == np.float32 else gate("const", param=int(v.val)), ())
+                 if (v := lone.get(i)) is not None else reshape(whole(next(given).wires), e.invars[i].aval.shape) for i in range(len(xs))))
+        return tuple(array_of(reshape(y, v.aval.shape)) for y, v in zip(ys, e.outvars, strict=True))
+    made = named(name)(body)(*(array_of(x) for i, x in enumerate(xs) if i not in lone))
+    return [whole(a.wires) for a in made]
 
 
 def loop(e, xs):

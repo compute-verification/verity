@@ -147,7 +147,8 @@ def attention_rule(entries, heads, width, kv_heads, cap):
 
 
 def linear_rule(k, n):
-    """vLLM's persistent Triton matmul, one chain over the row whatever the number of rows."""
+    """cuBLASLt with its split along K off, which is what vLLM's batch-invariant mode calls: one chain over the row whatever the
+    number of rows."""
     return key("linear", library().matmul.launch_statics({"kernel": "nosplit"}, depth=k, width=n, step=library().dot))
 
 

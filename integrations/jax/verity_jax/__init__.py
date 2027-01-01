@@ -13,8 +13,9 @@ def trace(fn, *examples):
     return jax.make_jaxpr(fn)(*examples)
 
 
-def derive(graph):
-    """Translate a supported trace into a Verity program: its family and definitions."""
+def derive(graph, calls=None):
+    """Translate a supported trace into a Verity program: its family and definitions. With `calls`, a run can find each
+    kernel in it, and each function named there (`lower.program`)."""
     from .lower import program
 
-    return program(graph)
+    return program(graph, calls)

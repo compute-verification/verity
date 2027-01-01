@@ -10,11 +10,12 @@ request, served with the kernels of `fixed_order.py`. A model reaches the last o
 
 Nothing here is specific to a model.
 """
-import contextlib, inspect, json, pathlib, multiprocessing as mp, multiprocessing.connection, os, re, signal, subprocess, sys, tempfile, time, traceback
+import contextlib, inspect, json, pathlib, multiprocessing as mp, multiprocessing.connection, os, re, signal, sys, tempfile, time, traceback
 import record  # sets vLLM's environment
 import numpy as np
 import torch
 import case
+from verity_program import lean
 from verity_vllm.mirror import fixed_order, from_torch, gpu, loops, model
 
 # Small values for the names configurations use. Only the names a configuration already has are set.
@@ -252,16 +253,11 @@ def recorded(passes, tokens, layers):
 
 def compute(arch, run, ours):
     """Run the scheduler and the model as one program in Lean, with vLLM's tokens and choices of experts as advice."""
-    file = f"{case.OUT}/survey-{arch}"
     data = from_torch.serving(case.config(run), ours)
-    open(f"{file}.bin", "wb").write(data)
-    c = case.with_model(run, ours.numbers.tolist())
-    json.dump([c], open(f"{file}.json", "w"))
-    p = subprocess.run([f"{case.BIN}-model", f"{file}.bin", f"{file}.json"], capture_output=True, text=True)
-    assert p.returncode in (0, 1) and p.stdout, p.stderr[-300:]
-    r = json.loads(p.stdout)
-    return {"level": "exact" if p.returncode == 0 else "traced", "bytes": len(data), "weights": len(ours.numbers), "gates": r["gates"],
-            "tests": r["tests"], "advice": r["advice"]} | ({} if p.returncode == 0 else {"why": f"Lean disagrees: {r['wrong']} wrong tokens, "
+    r, = lean.check(data, [case.with_model(run, ours.numbers.tolist())])
+    good = lean.exact(r)
+    return {"level": "exact" if good else "traced", "bytes": len(data), "weights": len(ours.numbers), "gates": r["gates"],
+            "tests": r["tests"], "advice": r["advice"]} | ({} if good else {"why": f"Lean disagrees: {r['wrong']} wrong tokens, "
             f"numbers agree: {r['calls agree']}, the advice settles every test: {r['unrolls to the same circuit']}"})
 
 

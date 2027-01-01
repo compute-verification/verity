@@ -9,6 +9,7 @@ says what its configuration starts from.
 import json, os, re, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 import survey, case, record
+from verity_program import lean
 
 
 def one(arch, wanted):
@@ -31,11 +32,8 @@ def one(arch, wanted):
             max_num_batched_tokens=5, max_num_seqs=2, enable_prefix_caching=False, num_gpu_blocks_override=17, seed=0, disable_log_stats=True),
             Room(requests=3, steps=12))
         run = model.serve([ask([5, 6, 7, 8, 9, 3], 2, 0), ask([9, 4, 11], 3, 1), ask([12, 5], 2, 2)])
-        open(f"{d}/program.bin", "wb").write(model.program)
-        json.dump([run.case], open(f"{d}/case.json", "w"))
-        p = subprocess.run([f"{case.BIN}-model", f"{d}/program.bin", f"{d}/case.json"], capture_output=True, text=True)
-    r = json.loads(p.stdout)
-    print("==" + json.dumps({"exact": p.returncode == 0, "gates": r["gates"], "wrong tokens": r["wrong"], "numbers agree": r["calls agree"]}), flush=True)
+        r, = lean.check(model.program, [run.case])
+    print("==" + json.dumps({"exact": lean.exact(r), "gates": r["gates"], "wrong tokens": r["wrong"], "numbers agree": r["calls agree"]}), flush=True)
     os._exit(0)
 
 
