@@ -502,10 +502,17 @@ applies this to any chosen set of accepting runs of a fixed bit prover. One
 initial table works for both repetitions across that set. Each later table
 depends only on the challenges received before its commitment.
 
-This gives existence. It supplies neither an efficient extractor nor a
-bound on the probability of inconsistent openings. Computational binding
-alone does not assert agreement over all continuations of an unbounded
-prover. Failed openings yield no rows.
+[Deployed.projected_oracles_bound](../../security/Proofs/Constructions/FlockTyped/ProjectedBound.lean)
+chooses the tables for any finite list of challenges. For each address
+and commitment history, let $b$ count ordered pairs of accepting runs
+showing different authenticated rows there. Include a run paired with
+itself. One choice of tables explains all but at most
+$\sum \lfloor\sqrt{b}\rfloor$ well-shaped accepting runs. The proof
+chooses a row that the fewest runs contradict at each address.
+
+This is an existence bound. It can be vacuous. Bounding conflicts for a
+particular hash and giving an efficient extractor remain separate tasks.
+Failed openings yield no rows.
 
 ### Flock with serialized sumchecks
 

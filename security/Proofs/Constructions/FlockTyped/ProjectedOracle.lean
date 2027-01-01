@@ -107,6 +107,15 @@ private theorem fixed_caps :
         List.getElem?_eq_none (show (n.rep v).opening.folds.length ≤ j by
         rw [folds_length C s least limit p good v]; omega)]
 
+/-- The actual replies pass the IOP verifier with one shared initial
+table and later tables indexed only by the history before their queries. -/
+def oracleReplay (initial : IOP.Codeword) (next : Fin 2 → Nat → List Message → IOP.Codeword)
+    (c : Coins) : Prop :=
+  ∃ m : Reply, projectedExchange C s least limit p c = some m ∧
+    let tables := fun w i => next w i (coinsBefore numberCodec 128 c (closeMove shape 128 w i))
+    IOP.accepts lagrange skip pinned packing omega low shape
+      ⟨initial, IOP.interpret (tables 0) m.first, IOP.interpret (tables 1) m.second⟩ c = true
+
 /-- For a fixed arbitrary bit prover, agreement of authenticated answers
 on overlapping queries suffices to choose all tables before their queries.
 The root table is common to both repetitions and all retained challenges.
@@ -116,10 +125,7 @@ theorem projected_oracles (keep : Coins → Prop)
     ∃ (initial : IOP.Codeword) (next : Fin 2 → Nat → List Message → IOP.Codeword),
       ∀ (c : Coins), keep c → c.Fit →
       (Endpoint.runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst = true →
-      ∃ m : Reply, projectedExchange C s least limit p c = some m ∧
-        let tables := fun w i => next w i (coinsBefore numberCodec 128 c (closeMove shape 128 w i))
-        IOP.accepts lagrange skip pinned packing omega low shape
-          ⟨initial, IOP.interpret (tables 0) m.first, IOP.interpret (tables 1) m.second⟩ c = true := by
+      oracleReplay C s least limit p initial next c := by
   obtain ⟨table,real⟩ := (IOP.consistent_iff sizedNode sizedLeaf 1536 _).mp agree
   obtain ⟨cap,fixed⟩ := fixed_caps C s least limit p
   let sch := schedule (shape).m
@@ -139,7 +145,7 @@ theorem projected_oracles (keep : Coins → Prop)
           IOP.after table (history c w) sch (m.rep w).opening.folds := by
       funext i
       exact congrArg (table (history c w (i+1)) (sch.getD (i+1) noLevel)) (fixed c m ok w (i+1))
-    refine ⟨m,rfl,?_⟩
+    refine ⟨m,run,?_⟩
     dsimp only
     rw [root,later 0,later 1]
     exact IOP.accepts_of_replay low sizedNode sizedLeaf 1536 _ table real lagrange skip pinned packing omega
