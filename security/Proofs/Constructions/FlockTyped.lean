@@ -446,6 +446,8 @@ its own salt tape and receives challenges through the channel.
 * `tapeVerifier_causal`, `tapeVerifier_delivers` and `tapeVerifier_fresh`
   describe the interrupted endpoint, the prefix received by the peer
   and the conditional distribution of the next challenge bits.
+* `tapeVerifier_iff_direct` characterizes acceptance for every opening and
+  pair of tapes by the direct IOP verdict and three public length checks.
 * `verifyTape_run` proves that replaying the verifier's private record
   agrees with live execution. The record contains the entire verifier
   tape and the delivered prover bits. A record alone cannot establish

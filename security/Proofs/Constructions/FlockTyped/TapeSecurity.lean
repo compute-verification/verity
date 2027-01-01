@@ -52,6 +52,24 @@ theorem verifyTape_run {A : Type} (p : Endpoint Party Bool A) (bs : Message) :
       le_rfl p _ (session_fit shape _ (challengeTape_complete shape bs h).1)]
   · simp [verifyTape,recordTape,tapeVerifier,h,runAgainst]
 
+/-- Pointwise agreement from raw verifier randomness all the way back
+to the uncommitted IOP. This requires neither a valid witness nor a
+distribution assumption. Each failed length check rules out acceptance. -/
+theorem tapeVerifier_iff_direct (limit : Nat) (a : Opening D (Blind := Bits blindBits))
+    (salts bs : Message) :
+    (runAgainst verifier prover (tapeVerifier C s least limit bs)
+      (compiledProver C s least a salts)).any Prod.fst = true ↔
+      bs.length = challengeBits shape ∧ tapeBits 1536 shape ≤ salts.length ∧
+      budget ≤ limit ∧
+      let c := completeCoins numberCodec 128 shape bs
+      IOP.accepts lagrange skip pinned packing omega low shape
+        (IOP.prove lagrange skip pinned packing omega low shape (encode C s least a) c) c = true := by
+  by_cases len : bs.length = challengeBits shape
+  · rw [tapeVerifier_eq C s least limit bs len,and_iff_right len]
+    exact projected_iff_direct C s least limit a salts _
+      (session_fit shape _ (challengeTape_complete shape bs len).1)
+  · simp [tapeVerifier,len,runAgainst]
+
 theorem tape_complete (large : 22 ≤ least) (small : least ≤ 35)
     (space : (maskSlot C s).start + 2 ^ maskLog ≤ 2 ^ 35)
     (tape : List Bool) (long : tapeBits 1536 shape ≤ tape.length) :
