@@ -190,21 +190,27 @@ theorem evaluateClaim_eq (s : Fin 128 → E) :
 
 variable (cs : Fin S.claims → Claim E A S) [Sent E A] (form : BasisForm E S)
 
+abbrev Inputs (k : Nat) := (Projection k).sum (Scalar.sum (prod (axis k) ClaimInput))
+abbrev Results (k : Nat) := Scalar.sum (axis k)
+
 /-- Both sides use the same response. Neither depends on the other's result. -/
 def verifyClaims (k : Nat) :
-    Circuit ((Projection k).sum (Scalar.sum (prod (axis k) ClaimInput))) (Scalar.sum (axis k)) :=
+    Circuit (Inputs k) (Results k) :=
   (total k).parallel (mapScalar evaluateClaim k)
 
-def checkClaims : Batched E A S form.Basis × List (Equation A) :=
+def arguments : (Inputs S.claims).Pos → E :=
   let args := fun i => Sum.elim (scalar (cs i).low) (Sum.elim (cs i).skip (m.slices i))
-  let x := Sum.elim (projectionInput p S m c) (Sum.elim (scalar 1) fun (i,j) => args i j)
-  collect (E := E) (M := Id) (verifyClaims S.claims) x fun y =>
-    (⟨(Sent.zero E : A) + y (.inl 0), form.of cs c⟩,
-      (List.finRange S.claims).map fun i => ((Sent.zero E : A) + y (.inr i), (cs i).value))
+  Sum.elim (projectionInput p S m c) (Sum.elim (scalar 1) fun (i,j) => args i j)
 
-theorem checkClaims_eq : checkClaims p S m c cs form = checkRingSwitch p S cs m c form := by
+def result (y : (Results S.claims).Pos → E) : Batched E A S form.Basis × List (Equation A) :=
+  (⟨(Sent.zero E : A) + y (.inl 0), form.of cs c⟩,
+    (List.finRange S.claims).map fun i => ((Sent.zero E : A) + y (.inr i), (cs i).value))
+
+theorem result_eq :
+    result S c cs form (run (verifyClaims S.claims) (arguments p S m c cs)) =
+      checkRingSwitch p S cs m c form := by
   conv => rhs; simp [checkRingSwitch]
-  simp only [checkClaims,collect_eq,verifyClaims,run]
+  simp only [result,arguments,verifyClaims,run]
   erw [Program.run_parallel]
   simp only [← run.eq_def,total_eq,Sum.elim_inl,Sum.elim_inr]
   congr 1
@@ -214,5 +220,11 @@ theorem checkClaims_eq : checkClaims p S m c cs form = checkRingSwitch p S cs m 
     (fun j => Sum.elim (scalar (cs j).low) (Sum.elim (cs j).skip (m.slices j))) i,
     evaluateClaim_eq S (cs i)]
   rfl
+
+def checkClaims : Batched E A S form.Basis × List (Equation A) :=
+  collect (M := Id) (verifyClaims S.claims) (arguments p S m c cs) (result S c cs form)
+
+theorem checkClaims_eq : checkClaims p S m c cs form = checkRingSwitch p S cs m c form := by
+  rw [checkClaims,collect_eq,result_eq]
 
 end Constructions.FlockTyped.Switch
