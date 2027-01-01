@@ -312,6 +312,43 @@ theorem MaskedMessages.get_congr (m m' : MaskedMessages Digest F F S) (c' : F) (
     m.get c' s = m'.get c' s := by
   cases s <;> simp [MaskedMessages.get, hz, hl, hv, hf, hls, hh]
 
+omit [DecidableEq F] [CharP F 2] in
+/-- A covered slot ignores the opening tape and the later, public answers. -/
+theorem clearRun_at (r : Fin 2) (z : Table S) (bl : Blinds F) (t : List Bool)
+    (lig : Above Digest F) (s : Slot S) :
+    let run := clearRun lagrange skip pinned packing ω padding node leaf saltBits low S c r z bl
+    let fr := frontPhases lagrange skip pinned packing S c r z
+    let o := (openHidden ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩ bl r.val
+      fr.2.2.1 (c.rep r).opening).2
+    let m : MaskedMessages Digest F F S := ⟨fr.1.2, fr.2.1.2, fr.2.2.2,
+      { o with after := lig.after, folds := lig.folds, last := lig.last, word := lig.word }⟩
+    run.1.at run.2 s.index.val = m.get fr.1.1.c s := by
+  intro run fr o m
+  rw [MaskedMessages.at_index]
+  obtain ⟨hv, hf, hl, hh⟩ := openHidden_front ω padding node leaf saltBits low packing.pack packing.bit S
+    z [] t bl r.val fr.2.2.1 (c.rep r).opening
+  exact MaskedMessages.get_congr S _ _ _ rfl rfl hv hf hl hh s
+
+omit [DecidableEq F] [CharP F 2] [Extension F] in
+theorem exposedAt_add (v : Fin (exposedCount S) → F)
+    (free : (Fin (exposedCount S) → F) × F × F) (padh padμ : Fin innerPadding → F)
+    (μ : FlockSoundness.ZK.PadIdx (exposedCount S) → F) (i : Fin (padCount S)) (hi : i.val < exposedCount S) :
+    exposedAt (fun j => v j + free.1 j) i =
+      v ⟨i.val, hi⟩ + closePads S (padsAt S free padh padμ μ).h i := by
+  have hp : i ≠ (Slot.product : Slot S).index := by
+    intro h; subst i; simp only [Slot.index, exposedCount, padCount] at hi; omega
+  have hw : i ≠ (Slot.w : Slot S).index := by
+    intro h; subst i; simp only [Slot.index, exposedCount, padCount] at hi; omega
+  simp only [exposedAt, closePads, hp, hw, ↓reduceIte, padsAt, toPadIdx, hi, ↓reduceDIte]
+
+omit [DecidableEq F] in
+theorem vals_at (r : Fin 2) (w : Table S) (u : MaskAt S sl) (vis : VisAt (F := F) S)
+    (i : Fin (exposedCount S)) :
+    let run := clearRun lagrange skip pinned packing ω padding node leaf saltBits low S c r
+      (filledAt S sl w u) (blindsAt S vis)
+    (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).vals
+      r w u vis i = run.1.at run.2 i.val := rfl
+
 omit [DecidableEq F] in
 /-- The core's messages before the inner row, at its randomness κ. -/
 theorem view_pre (w : Table S)
@@ -320,6 +357,30 @@ theorem view_pre (w : Table S)
     (T.view w κ).pre = (T.nu w + T.maskHom κ.1, fun r i => T.vals r w κ.1 κ.2.1 i + (κ.2.2.1 r).1 i,
       T.y1' w κ.1 κ.2.1.2.1, T.ybar κ.2.1.1 κ.2.1.2.2, fun r => T.innerMsg r (κ.2.2.1 r),
       fun r => T.lig r (T.y1' w κ.1 κ.2.1.2.1 r) (κ.2.2.2.2.2.2.2.2.2.2.2.2.2.2 r)) := rfl
+
+omit [DecidableEq F] in
+/-- Each exposed slot is the clear prover value plus its own pad. -/
+theorem slots_view (r : Fin 2) (w : Table S)
+    (κ : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Rand)
+    (t : List Bool) :
+    let T := tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M
+    let z := filledAt S sl w κ.1
+    let fr := frontPhases lagrange skip pinned packing S c r z
+    let o := (openHidden ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩ (blindsAt S κ.2.1) r.val
+      fr.2.2.1 (c.rep r).opening).2
+    let p := closePads S (padsAt S (κ.2.2.1 r) (κ.2.2.2.1 r) (κ.2.2.2.2.1 r) (κ.2.2.2.2.2.1 r)).h
+    let lig := (T.view w κ).pre.2.2.2.2.2 r
+    let m : MaskedMessages Digest F F S := ⟨fr.1.2, fr.2.1.2, fr.2.2.2,
+        { o with after := lig.after, folds := lig.folds, last := lig.last, word := lig.word }⟩
+    ∀ s : Slot S, s.index.val < exposedCount S →
+      exposedAt ((T.view w κ).pre.2.1 r) s.index = m.get fr.1.1.c s + p s.index := by
+  intro T z fr o p lig m s hs
+  exact (exposedAt_add S
+      (T.vals r w κ.1 κ.2.1) (κ.2.2.1 r) (κ.2.2.2.1 r) (κ.2.2.2.2.1 r) (κ.2.2.2.2.2.1 r) s.index hs).trans
+      (congrArg (· + p s.index) ((vals_at lagrange skip pinned packing ω padding node leaf tauLeaf
+        saltBits point low S sl c M r w κ.1 κ.2.1 ⟨s.index.val, hs⟩).trans
+        (clearRun_at lagrange skip pinned packing ω padding node leaf saltBits low S c r z
+          (blindsAt S κ.2.1) t lig s)))
 
 /-- **The rebuilt messages are the honest prover's**: at a table with public regions and the core's randomness κ, the
     messages `messagesAt` rebuilds from the core's view are the honest prover's covered messages, with the numbers it
@@ -339,21 +400,10 @@ theorem messages_view (r : Fin 2) (w : Table S)
       cover p ⟨fr.1.2, fr.2.1.2, fr.2.2.2,
         { o with after := lig.after, folds := lig.folds, last := lig.last, word := lig.word }⟩ := by
   intro T z fr o p lig
-  rw [view_pre]
-  unfold messagesAt cover
   have hc : (c.rep r).plain.opening.lanes0.length = firstLanes S.m := lanes0_length _ hfit.1 h1 h2
+  unfold messagesAt cover
   apply MaskedMessages.over_eq_of (c₁ := 0) (c₂ := fr.1.1.c)
-  · intro s hs
-    simp only [exposedAt, hs, ↓reduceDIte]
-    rw [show p s.index = _ from closePads_padsAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point
-      low S sl c M _ _ _ _ s.index]
-    simp only [toPadIdx, hs, ↓reduceDIte, FlockSoundness.ZK.Table.hFull]
-    congr 1
-    show (clearRun lagrange skip pinned packing ω padding node leaf saltBits low S c r z (blindsAt S κ.2.1)).1.at
-      (clearRun lagrange skip pinned packing ω padding node leaf saltBits low S c r z (blindsAt S κ.2.1)).2
-      s.index.val = _
-    rw [MaskedMessages.at_index]
-    exact MaskedMessages.get_congr S _ _ _ rfl rfl rfl rfl rfl rfl s
+  · exact slots_view lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M r w κ t
   · show (⟨_⟩ : RingSwitchResponse F S) = ⟨fr.2.2.2.slices⟩
     congr 1
     funext k v
