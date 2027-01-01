@@ -69,7 +69,7 @@ private def openingTest : IO Unit := do
     let S : Constraints := ⟨8,b,by decide,fun _ => [],fun _ => [],0,[]⟩
     let c := Example.openingCoins S 37
     let ts := openingTurns S.m 128
-    let p := Lanes.openingRequest numberCodec 128 S.m c
+    let p := Lanes.openingRequest numberCodec 128 c
     let q := Phase.request ts (openingDraws numberCodec 128 S.m c)
     let t := ts.map fun m => match m with
       | .send => some [false,true]
