@@ -408,6 +408,73 @@ end Verity.Endpoint
 namespace Verity.Endpoint
 variable {L B A C : Type} [DecidableEq L] (a b : L)
 
+section
+variable {V X Y : Type}
+
+omit [DecidableEq L] in
+private theorem remaining_length {l : L} {bs : List V} {p : Endpoint L (List V) X} {n : Nat}
+    (fixed : ∀ ans, (sentStream (.send l bs p) ans).length = n) :
+    ∃ m, bs.length + m = n ∧ ∀ ans, (p.sentStream ans).length = m := by
+  simp only [sentStream,List.length_append] at fixed
+  refine ⟨_,fixed (fun _ => []),fun ans => Nat.add_left_cancel (n := bs.length) ?_⟩
+  exact (fixed ans).trans (fixed (fun _ => [])).symm
+
+private theorem sent_sendAll_le (ne : a ≠ b) (q : Endpoint L V Y) (m : List V)
+    (k : Unit → Endpoint L V X) {n : Nat}
+    (rest : ∀ r : Endpoint L V Y, (sentValues b (connect a b (k ()) r).1).length ≤ n) :
+    (sentValues b (connect a b (sendAll b m >>= k) q).1).length ≤ n := by
+  induction m generalizing q with
+  | nil => exact rest q
+  | cons v vs ih =>
+    change (sentValues b (connect a b (.send b v (sendAll b vs >>= k)) q).1).length ≤ n
+    cases q <;> simp only [connect] <;> try exact Nat.zero_le _
+    split
+    · simp only [sentValues,List.filterMap_cons,ite_eq_right ne]
+      apply ih
+    · exact Nat.zero_le _
+
+private theorem sent_receiveFixed_le (q : Endpoint L V Y) (m : Nat) (decode : List V → Option (List V))
+    (k : Option (List V) → Endpoint L V X) {n : Nat}
+    (rest : ∀ x, ∀ r : Endpoint L V Y, (sentValues b (connect a b (k x) r).1).length ≤ n) :
+    (sentValues b (connect a b (receiveFixed b decode m >>= k) q).1).length ≤ m + n := by
+  induction m generalizing decode q with
+  | zero => rw [Nat.zero_add]; exact rest (decode []) q
+  | succ m ih =>
+    change (sentValues b (connect a b (.recv b fun v =>
+      receiveFixed b (fun vs => decode (v :: vs)) m >>= k) q).1).length ≤ m.succ + n
+    cases q <;> simp only [connect] <;> try exact Nat.zero_le _
+    split
+    · simp only [sentValues,List.filterMap_cons,ite_true,List.length_cons,Nat.succ_add]
+      apply Nat.succ_le_succ
+      apply ih
+    · exact Nat.zero_le _
+
+/-- A request whose outgoing length is fixed bounds the challenges a
+responding endpoint can receive, even when a transfer is interrupted. -/
+theorem sentValues_answerTo_length (ne : a ≠ b) (q : Endpoint L V Y)
+    (f : Nat → List V → Option (List V)) (p : Endpoint L (List V) X) (i : Nat) (xs : List V)
+    {n : Nat} (fixed : ∀ answer, (p.sentStream answer).length = n) :
+    (sentValues b (connect a b (answerTo b f p i xs) q).1).length ≤ n := by
+  induction p generalizing i xs n q with
+  | done => cases q <;> exact Nat.zero_le _
+  | recv l k ih =>
+    rw [answerTo]
+    cases f i xs with
+    | none => cases q <;> exact Nat.zero_le _
+    | some m =>
+      apply sent_sendAll_le a b ne
+      intro r
+      exact ih m r (i+1) xs (fun ans => fixed (fun | 0 => m | j+1 => ans j))
+  | send l d p ih =>
+    obtain ⟨m,len,rest⟩ := remaining_length fixed
+    rw [answerTo,← len]
+    apply sent_receiveFixed_le
+    intro opt r
+    cases opt with
+    | none => cases r <;> exact Nat.zero_le _
+    | some ys => exact ih r i (xs ++ ys) rest
+end
+
 /-- Complete replies offered before a bit peer stops. The peer sees a reply
 one bit at a time. A partially received challenge never triggers a new reply.
 Only the request determines the order, even when it depends on earlier replies. -/
@@ -814,13 +881,7 @@ theorem sends_readFrames {F : Type} (read : L → F → Endpoint L B (Option (Li
   induction p generalizing fs n with
   | done => exact fun _ => (fixed (fun _ => [])).symm
   | send l bs q ih =>
-    let m := (q.sentStream (fun _ => [])).length
-    have len : bs.length + m = n := by
-      simpa only [sentStream,List.length_append] using fixed (fun _ => [])
-    have rest : ∀ a, (q.sentStream a).length = m := by
-      intro a
-      apply Nat.add_left_cancel (n := bs.length)
-      simpa only [sentStream,List.length_append] using (fixed a).trans len.symm
+    obtain ⟨m,len,rest⟩ := remaining_length fixed
     rw [← len,readFrames]
     exact (ih fs m input rest).sendAll l bs
   | recv l k ih =>

@@ -6,34 +6,7 @@ public import Proofs.Constructions.FlockTyped.BitLog
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Phase
-open Verity Endpoint Rounds Game
-open scoped ENNReal
-variable {A : Type}
-
-/-- For one adaptive auditor, a single simulator for the message view
-across all supported witnesses gives one simulator for every runtime
-prefix. The latter also returns the auditor's residual endpoint.
-The scheduler and the delivery predicate are fixed by the auditor tape. -/
-theorem bit_prefix_private {W Ω T : Type} (supported : W → Prop) (ts : List Move)
-    (q : T → Endpoint Party Bool A) (tape : Ω → T)
-    (f : W → Ω → Nat → List Message → Option Message) (real : W → PMF Ω)
-    (ss : T → List Party) (guard : T → Delivery Party Bool → Bool)
-    {sim : PMF (T × List (Party × Message))} {ε : ℝ≥0∞}
-    (close : ∀ w, supported w → StatClose ε ((real w).map fun ω =>
-      (tape ω, (connect prover verifier (serve (f w ω) ts 0 [[]])
-        (messageAuditor ts (q (tape ω)))).1)) sim) :
-    ∃ view : PMF (T × List (Delivery Party Bool) × Option (Endpoint Party Bool A)),
-      ∀ w, supported w → StatClose ε ((real w).map fun ω =>
-        let p := sendFrames (serve (f w ω) ts 0 [[]]) (drawWidths ts)
-        let r := executePrefix (Endpoint.peers verifier_ne_prover.symm p (q (tape ω))) (ss (tape ω)) (guard (tape ω))
-        (tape ω,r.1,some (r.2 verifier))) view := by
-  let bits := sim.map fun x => (x.1, bitView ts (q x.1) x.2)
-  refine ⟨bits.map fun x => (x.1, replayPair prover verifier (q x.1) (ss x.1) (guard x.1) x.2), ?_⟩
-  intro w hw
-  let net := fun ω => Endpoint.peers verifier_ne_prover.symm (sendFrames (serve (f w ω) ts 0 [[]]) (drawWidths ts)) (q (tape ω))
-  exact prefix_private prover verifier net q tape ss guard (fun _ => rfl)
-    (fun _ => Endpoint.peers_idle verifier_ne_prover.symm _ _) (bit_private q tape (f w) (close w hw))
-
+open Verity Endpoint Rounds
 
 /-- Forget prover bit values after applying the runtime's refusal rule. -/
 def publicPrefix (ss : List Party) (guard : Delivery Party Bool → Bool) (log : List (Party × Bool)) :=

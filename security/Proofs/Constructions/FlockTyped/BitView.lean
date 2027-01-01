@@ -1,7 +1,6 @@
 module
 
 public import Proofs.Constructions.FlockTyped.BitChannel
-public import Proofs.Core.Game.StatClose
 public import security.Proofs.Transmission
 
 @[expose] public section
@@ -161,12 +160,6 @@ theorem bitView_of_prefix {B : Type} (ts : List Move) (q : Endpoint Party Bool A
   unfold bitView
   exact replay_log ts q f k xs _ _ _ _ pre (fun i _ => by rw [Nat.zero_add])
 
-theorem bitView_eq (ts : List Move) (q : Endpoint Party Bool A)
-    (f : Nat → List Message → Option Message) (k : Nat) (xs : List Message) :
-    (connect prover verifier (sendFrames (serve f ts k xs) (drawWidths ts)) q).1 =
-      bitView ts q (connect prover verifier (serve f ts k xs) (messageAuditor ts q)).1 :=
-  bitView_of_prefix ts q f k xs _ (List.prefix_refl _)
-
 /-- When the challenge bits actually delivered form a prefix of the
 fixed vector, every message seen by the bit auditor's proxy is part of
 the exchange at that vector. A refused challenge can be partially delivered. -/
@@ -216,27 +209,5 @@ theorem messageAuditor_prefix (ts : List Move) (ds : List Message) (q : Endpoint
           subst d
           rw [connect,ite_eq_left (by decide),connect,ite_eq_left (by decide)]
           exact List.cons_prefix_cons.mpr ⟨rfl,ih ds r _ _ widths.2 ⟨tail,List.append_cancel_left eq⟩⟩
-
-open Game
-open scoped ENNReal
-
-/-- Any joint simulation of the message auditor's tape and transcript
-gives the same statistical error for the adaptive bit auditor. The
-postprocessing uses only the auditor and the public schedule. -/
-theorem bit_private {Ω T : Type} {ts : List Move}
-    (q : T → Endpoint Party Bool A) (tape : Ω → T)
-    (f : Ω → Nat → List Message → Option Message)
-    {real : PMF Ω} {sim : PMF (T × List (Party × Message))} {ε : ℝ≥0∞}
-    (close : StatClose ε (real.map fun ω =>
-      (tape ω, (connect prover verifier (serve (f ω) ts 0 [[]])
-        (messageAuditor ts (q (tape ω)))).1)) sim) :
-    StatClose ε (real.map fun ω =>
-      (tape ω, (connect prover verifier (sendFrames (serve (f ω) ts 0 [[]]) (drawWidths ts))
-        (q (tape ω))).1))
-      (sim.map fun x => (x.1, bitView ts (q x.1) x.2)) := by
-  have h := close.map fun x => (x.1, bitView ts (q x.1) x.2)
-  rw [PMF.map_comp] at h
-  simp only [bitView_eq]
-  exact h
 
 end Constructions.FlockTyped.Phase

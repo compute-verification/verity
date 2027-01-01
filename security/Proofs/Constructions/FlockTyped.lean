@@ -209,6 +209,7 @@ public import Proofs.Constructions.FlockTyped.UnreadSuffix
 public import Proofs.Constructions.FlockTyped.BitView
 public import Proofs.Constructions.FlockTyped.Refusal
 public import Proofs.Constructions.FlockTyped.SessionPrivacy
+public import Proofs.Constructions.FlockTyped.AdaptivePrivacy
 public import Proofs.Constructions.FlockTyped.TreeSimulation
 public import Proofs.Constructions.FlockTyped.FoldedSides
 public import Proofs.Constructions.FlockTyped.VerifyTables
@@ -476,7 +477,11 @@ must pay for replay and its comparison must survive replay.
 * `compiled_replies_private_iff` characterizes statistical simulation across
   all adaptive auditors by simulation of the auditor state and complete replies.
   `compiled_private_iff` gives the corresponding result for both parties’ messages.
-  Constructing a simulator for the replies remains a separate obligation.
+  Constructing a simulator for the unmasked replies remains a separate obligation.
+* For masked Flock, `adaptive_simulation` guesses among K public tapes and
+  checks the resulting deliveries with the original verifier. The cost of n
+  trials and the bound (1 − 1/K)ⁿ + η + Kε enter `masked_simulated`.
+  `all_paths_simulation` removes the miss probability η at exponential K.
 
 The remaining sections cover the underlying mathematical protocol,
 the masked variant, and the separate deployed byte format.

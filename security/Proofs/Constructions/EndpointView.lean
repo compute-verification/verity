@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Constructions.EndpointPrefix
+public import Proofs.Core.Game.StatClose
 public import verity.runtime.Transmission
 public import verity.math.Determination
 

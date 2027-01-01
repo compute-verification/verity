@@ -739,28 +739,41 @@ into Merkle commitments and openings. `maskedBits_eq` proves equality with
 the reference endpoint before choosing a verifier. Even a refused session
 can have a nonempty prefix.
 
-`masked_stopping_simulation` lets the verifier fix its challenge vector
-before the run and decide whether to continue after **each bit**. One
-simulator works for every valid opening. It samples one transcript and
-replays every interruption of that run, including partial challenges,
-partial replies and refusals. Its statistical error is the larger of the
-prefix and full transcript errors. The theorem assumes HM96 hiding for
-the deployed key, a fitting challenge vector, 25 ≤ `least` ≤ 35 and
-`blockLog C s + 3 ≤ least`. The prover samples a fresh uniform tape.
+[Adaptive privacy](../../security/Proofs/Constructions/FlockTyped/AdaptivePrivacy.lean).
+For each public statement and verifier state, choose K candidate challenge
+tapes. Assign each possible sequence of delivered challenge bits to one
+candidate. Even a prefix common to every tape gets just one index. Let η
+bound the chance that the assigned tape fails to extend that sequence,
+for every valid opening and prior state.
 
-`masked_interruptions_simulation` also allows departures from that vector
-and adds their probability bound once. `masked_simulated` puts this result
-in Core's `Simulated` form. For each verifier one simulator works across the
-public family. Its efficiency, a uniform error bound and the deviation
-bound for every valid opening are explicit premises.
+`maskedSimulator` samples the prior state once. Each trial picks a uniform
+index, simulates that tape with fresh randomness, and uses Core’s `next?`
+to check the resulting deliveries against the original verifier. It keeps
+the log only if the verifier agrees and the log selects that index.
+After n unsuccessful trials it uses an empty log. It replays one retained
+log for every interruption, including partial replies and refusals.
+A pending challenge comes from the original verifier.
 
-The simulator and the real prover both use Core's `answerTo` on the same
-public request. `maskedSimulator_eq` identifies the simulator's distribution
-with replay of the reference transcript against the same bit verifier.
+For fixed-tape error ε, [bounded retry](../../security/Proofs/Core/Game/Retry.lean)
+gives `adaptive_simulation` the bound **(1 − 1/K)ⁿ + η + Kε**.
+A covered real log has exactly one successful guess. This accounts for
+the geometric tail and charges the uncovered probability only once.
+
+* With one tape and one trial, `masked_interruptions_simulation` gives η + ε.
+  A verifier that fixes its challenges but stops adaptively has η = 0.
+* With two possible tapes, a verifier may choose between them after a reply.
+  If the selected tape always extends the delivered bits, the error is at most 2⁻ⁿ + 2ε.
+* For any bit verifier, `all_paths_simulation` uses all 2ᵐ tapes of the public
+  width m. Zero extension gives η = 0. Both the trial count needed for a small
+  tail and the error multiplier can be exponential.
+
+`masked_simulated` supplies Core’s `Simulated` across all supported openings.
+It assumes HM96 hiding, 25 ≤ `least` ≤ 35, `blockLog C s + 3 ≤ least`,
+and explicit cost and error bounds. ε is the larger of the prefix and
+full-log errors. Efficient simulation for unrestricted verifiers remains open.
 The live endpoints and simulator run without `Phase` or `Move`. The reference
-transcript and the checks for old whole-message logs still use them.
-Equivalence to a single projected masked circuit, efficient simulation and
-obtaining the vector from a malicious verifier remain separate obligations.
+transcript still uses them. Equivalence to a single projected masked
+circuit remains separate.
 
 Plain Flock supplies no simulator here. `argument_bits_simulated` requires
 one for the delivered bits, with a budget that covers replay and a comparison
@@ -882,18 +895,6 @@ identifies the entire receiving endpoint with the reference parser. Thus both
 release challenges at the same point, even when the peer later stalls.
 The endpoint driver and final typed decoding still run in Lean. Rechecking
 every prefix is expensive for large limits.
-
-[Adaptive observation](../../security/Proofs/Constructions/FlockTyped/BitView.lean).
-For a prover lowered by `sendFrames`, `bitView_eq` reproduces the exact Core
-delivery log against any bit verifier. The corresponding message verifier
-gets each whole reply, feeds it to the bit verifier, and forwards only complete
-challenges. Replay retains the bits transferred before a stop in either direction.
-`bit_private` therefore transfers a joint simulator for that message verifier's
-tape and transcript with unchanged statistical error. It assumes a public turn
-order and challenge widths. It covers delivered bits and their direction.
-Timing, resource use and transport errors outside Core are unmodelled.
-The honest-verifier simulator alone does not supply the required adaptive
-message simulator. Plain Flock has no privacy claim here.
 
 ### Messages split across deliveries
 

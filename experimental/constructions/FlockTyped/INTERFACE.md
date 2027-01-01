@@ -29,9 +29,9 @@ The [plain](../../../security/Proofs/Constructions/FlockTyped/TapeSecurity.lean)
 and [masked](../../../security/Proofs/Constructions/FlockTyped/MaskedTapeSecurity.lean)
 theorems use Core’s `Complete` and `KnowledgeSound` with uniform verifier
 bits. Their frame budgets, size conditions and error terms differ.
-For [masked privacy](../../../security/Proofs/Constructions/FlockTyped/SessionPrivacy.lean),
-`masked_simulated` uses Core’s `Simulated` with separate hiding, simulator
-efficiency and challenge deviation hypotheses.
+For [masked privacy](../../../security/Proofs/Constructions/FlockTyped/AdaptivePrivacy.lean),
+`masked_simulated` uses Core’s `Simulated`. For each verifier, one simulator
+works for every supported opening. Its cost and error bounds are hypotheses.
 
 ## Framing
 
@@ -73,12 +73,11 @@ running the public receiver on this input. Its running time remains unbounded.
 The standalone check rejects trailing bits in a supplied buffer. Sends after
 the live verifier returns were never delivered and do not belong in that buffer.
 
-[Prefix privacy](../../../security/Proofs/Constructions/FlockTyped/BitPrefix.lean)
-is conditional. Given a joint simulation of the auditor’s tape and the corresponding
-whole-message exchange, `bit_prefix_private` preserves the statistical error
-for the delivered bits and residual auditor state. It covers the modeled sender
-schedule and delivery filter. It makes no claim about timing, simulator cost
-or zero knowledge of plain Flock.
+[Interruption privacy](../../../security/Proofs/Constructions/EndpointView.lean)
+concerns every cut of the same execution. The unrestricted delivery log and the
+verifier’s prior state determine its pending offers and local result at each cut.
+A verifier that stops after one bit need never see the rest of the message.
+A proof about plain Flock still needs a simulator for its delivered bits.
 
 ## Message formats
 
@@ -328,13 +327,14 @@ has its own hypotheses.
 | Masked completeness | At most 2⁻¹²² + 4m·2⁻¹²⁸ fail. The masks need enough words and the supplied tapes must satisfy the width and shape checks. |
 | Plain knowledge soundness | For any bit prover, the extractor reads the challenge tape and delivered prover bits on its reruns. Missing deliveries reject. The [four-term bound](../../../security/Proofs/Constructions/FlockTyped/SoundBounds.lean) retains the algebraic error, two collision counts and a loss that depends on the number of reruns. |
 | Masked knowledge soundness | The same access restriction holds. The bound includes the costs of recovering pads and rows and counts conflicting openings. |
-| Masked privacy | For covered statements and challenges sampled in advance, the simulator reproduces the ordered deliveries, stops and final verdict up to the leaf hiding error and the probability that all attempted completions stop. |
+| Masked privacy | For K candidate challenge tapes and n trials, the error is at most (1 − 1/K)ⁿ + η + Kε. Here ε is the larger of the fixed-tape prefix and full-log errors. η bounds the chance that the tape selected from the delivered challenges fails to extend them. |
 
 The extractor searches every table. The theorem gives no polynomial time
 bound, and the algebraic term 2⁻²⁰⁰ alone is not the knowledge error.
-Hiding of the deployed leaf is an assumption. The privacy result gives no
-simulator runtime bound and does not cover adaptive challenge selection,
-timing or transport metadata. The adaptive transfer requires separate hypotheses.
+Privacy assumes HM96 hiding for the deployed leaf. The verifier may adapt
+its challenges after each bit. All possible tapes give η = 0, but K can be
+exponential and the bound can exceed one. Efficient simulation against
+unrestricted verifiers remains open. Timing and transport metadata are omitted.
 
 ### What the dishonest prover can do
 

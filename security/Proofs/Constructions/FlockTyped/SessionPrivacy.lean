@@ -204,21 +204,6 @@ noncomputable def maskedInterruptions (a : Witness) (r : Tape) (q : Endpoint Par
 
 variable {T : Type}
 
-private theorem fixed_interruptions {Ω U : Type} (real : PMF Ω) (sim : PMF U)
-    (p : Ω → Endpoint Party Bool (Option Unit))
-    (ts : List Move) (q : T → Endpoint Party Bool A) (t : T) (ds : Message)
-    (record : Ω → Log) (render : U → Log) {ε η : ℝ≥0∞}
-    (close : StatClose ε (real.map record) (sim.map render))
-    (small : real.toOuterMeasure {r | ¬ sentValues verifier (connect prover verifier (p r) (q t)).1 <+: ds} ≤ η)
-    (law : ∀ r, sentValues verifier (connect prover verifier (p r) (q t)).1 <+: ds →
-      (connect prover verifier (p r) (q t)).1 = Phase.bitView ts (q t) (record r)) :
-    StatClose (η + ε)
-      (real.map fun r => (t,interruptions verifier (peers verifier_ne_prover.symm (p r) (q t))))
-      ((sim.map render).map fun log => replayView prover verifier (Phase.bitView ts) q (t,log)) :=
-  replayView_close prover verifier real (fun r => peers verifier_ne_prover.symm (p r) (q t))
-    (fun _ => peers_idle verifier_ne_prover.symm _ _) (Phase.bitView ts) q t (fun _ => rfl)
-    record close _ small (fun r ok => (law r (Classical.byContradiction ok)).symm)
-
 /-- Draw the verifier's prior state once. All interruptions concern the
 same run with the same prover randomness. -/
 noncomputable def maskedExecution (prior : PMF T) (q : T → Endpoint Party Bool A) (a : Witness) :=
@@ -269,105 +254,31 @@ theorem simulatedBits_eq (dummy : Witness) (c : Draw) (u : Randomness)
   simp only [simulatedBits,masked_answers,simulatedReply_eq]
   rfl
 
-/-- The simulator uses the same execution and observations as the
-prover. It knows the challenge vector before interacting with the peer. -/
-noncomputable def maskedSimulator (dummy : Witness) (prior : PMF T)
-    (q : T → Endpoint Party Bool A) (c : T → Draw) :=
-  prior.bind fun t => (PMF.uniformOfFintype (Randomness)).map fun u =>
-    (t,interruptions verifier (peers verifier_ne_prover.symm
-      (simulatedBits C s least dummy (c t) u) (q t)))
+/-- Simulate the delivered bits on one chosen challenge path. The verifier
+still controls the next transfer and may stop halfway through a message. -/
+noncomputable def simulatedBitLog (dummy : Witness) (q : Endpoint Party Bool A)
+    (stop : A) (c : Draw) :=
+  (PMF.uniformOfFintype (Randomness)).map fun u =>
+    (connect prover verifier (simulatedBits C s least dummy c u)
+      (supply stop q (maskedChallengeTape (shape) c.1))).1
 
-theorem maskedSimulator_eq (dummy : Witness) (prior : PMF T)
-    (q : T → Endpoint Party Bool A) (c : T → Draw) :
-    maskedSimulator C s least dummy prior q c =
-      prior.bind fun t => ((PMF.uniformOfFintype (Randomness)).map
-        (simulatorTranscript C s least dummy (c t))).map fun log =>
-          replayView prover verifier (Phase.bitView (scheduleM)) q (t,log) := by
-  unfold maskedSimulator
-  apply congrArg (PMF.bind prior)
-  funext t
-  rw [PMF.map_comp]
-  apply congrArg (fun f => (PMF.uniformOfFintype (Randomness)).map f)
-  funext u
-  exact (replayView_of_log prover verifier
-    (peers_idle verifier_ne_prover.symm (simulatedBits C s least dummy (c t) u) (q t))
-    (Phase.bitView (scheduleM)) q t _ rfl (simulatedBits_eq C s least dummy (c t) u (q t)).symm).symm
-
-/-- A single simulator for every valid opening and every interruption.
-Only delivered challenge bits count towards deviation. A refusal by the
-masked prover already has a simulation at that same challenge vector. -/
-theorem masked_interruptions_simulation {δ η : ℝ≥0∞}
+theorem simulatedBitLog_close {δ : ℝ≥0∞}
     (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
     (large : 25 ≤ least) (small : least ≤ 35) (blocks : blockLog C s + 3 ≤ least)
-    (dummy : Witness) (prior : PMF T) (q : T → Endpoint Party Bool A) (c : T → Draw)
-    (a : Witness) (rel : Relation D RowOp.eval commit s.toCircuitStatement a)
-    (deviation : ∀ t, (PMF.uniformOfFintype (Tape)).toOuterMeasure {r | ¬ sentValues verifier
-      (connect prover verifier (maskedBits C s least a r) (q t)).1 <+:
-        maskedChallengeTape (shape) (c t).1} ≤ η) :
-    StatClose (η + max (prefixError C s least δ) (logError δ))
-      (maskedExecution C s least prior q a)
-      (maskedSimulator C s least dummy prior q c) := by
-  rw [maskedSimulator_eq]
-  unfold maskedExecution
-  apply StatClose.bind_right
-  intro t
-  have h := session_simulation C s least hide ((covered_iff C s least).mpr ⟨large,small,blocks⟩)
-    dummy (c t) a rel
-  unfold realLog at h
-  have dev := deviation t
-  rw [maskedChallengeTape_eq _ _ (c t).2] at dev
-  exact fixed_interruptions (PMF.uniformOfFintype (Tape)) (PMF.uniformOfFintype (Randomness))
-    (maskedBits C s least a) (scheduleM) q t (maskedSessionDraws numberCodec 128 (c t).1).flatten
-    (sessionLog C s least a (c t)) (simulatorTranscript C s least dummy (c t)) h dev
-    (fun r => masked_bit_log C s least a r (q t) (c t))
-
-/-- Fix the challenge tape at the start, but let the auditor choose
-whether to continue after each bit. No deviation term or distributional
-assumption on the challenges is needed. -/
-theorem masked_stopping_simulation {δ : ℝ≥0∞}
-    (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
-    (large : 25 ≤ least) (small : least ≤ 35) (blocks : blockLog C s + 3 ≤ least)
-    (dummy : Witness) (prior : PMF T) (q : T → Endpoint Party Bool A) (stop : A) (c : T → Draw)
+    (dummy : Witness) (q : Endpoint Party Bool A) (stop : A) (c : Draw)
     (a : Witness) (rel : Relation D RowOp.eval commit s.toCircuitStatement a) :
-    let peer := fun t => supply stop (q t) (maskedChallengeTape (shape) (c t).1)
     StatClose (max (prefixError C s least δ) (logError δ))
-      (maskedExecution C s least prior peer a)
-      (maskedSimulator C s least dummy prior peer c) := by
-  intro peer
-  rw [← zero_add (max (prefixError C s least δ) (logError δ))]
-  apply masked_interruptions_simulation C s least hide large small blocks dummy prior peer c a rel
-  intro t
-  simp only [peer,sentValues_supply_prefix,not_true,Set.ofPred_false]
-  simp
-
-/-- One simulator per verifier across the public family, in Core's
-`Simulated` interface. The efficiency premise includes choosing the
-challenge vector from public data and prior state, and replaying the view.
-The deviation bound must hold for every valid opening. -/
-theorem masked_simulated {Public Auditor : Type}
-    (statement : Public → DecidedStatement D commit)
-    (dummy : Public → Witness) (prior : Auditor → Public → PMF T)
-    (peer : Auditor → Public → T → Endpoint Party Bool A)
-    (draws : Auditor → (x : Public) → T → FitCoins (E := F128) (constraints C (statement x) least))
-    (efficient : (Public → PMF (T × Interruptions Party Bool A)) → Prop)
-    (cost : ∀ v, efficient (fun x => maskedSimulator C (statement x) least (dummy x)
-      (prior v x) (peer v x) (draws v x)))
-    {δ η ε : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
-    (large : 25 ≤ least) (small : least ≤ 35) (blocks : ∀ x, blockLog C (statement x) + 3 ≤ least)
-    (deviation : ∀ v x a, Relation D RowOp.eval commit (statement x).toCircuitStatement a →
-      ∀ t, (PMF.uniformOfFintype (Window F128 (constraints C (statement x) least)
-        (maskSlot C (statement x)) 1536)).toOuterMeasure {r | ¬ sentValues verifier
-          (connect prover verifier (maskedBits C (statement x) least a r) (peer v x t)).1 <+:
-          maskedChallengeTape _ (draws v x t).1} ≤ η)
-    (bound : ∀ x, η + max (prefixError C (statement x) least δ) (logError δ) ≤ ε) :
-    Simulated (fun v x => maskedExecution C (statement x) least (prior v x) (peer v x))
-      (fun x => Relation D RowOp.eval commit (statement x).toCircuitStatement) efficient (StatClose ε) := by
-  intro v
-  refine ⟨_,cost v,?_⟩
-  intro x a rel
-  refine StatClose.mono ?_ (bound x)
-  apply masked_interruptions_simulation C (statement x) least hide large small (blocks x)
-    (dummy x) (prior v x) (peer v x) (draws v x) a rel
-  exact deviation v x a rel
+      ((PMF.uniformOfFintype (Tape)).map fun r => (connect prover verifier (maskedBits C s least a r)
+        (supply stop q (maskedChallengeTape (shape) c.1))).1)
+      (simulatedBitLog C s least dummy q stop c) := by
+  let peer := supply stop q (maskedChallengeTape (shape) c.1)
+  have h := (session_simulation C s least hide ((covered_iff C s least).mpr ⟨large,small,blocks⟩)
+    dummy c a rel).map (Phase.bitView (maskedSessionTurns (shape) 128) peer)
+  unfold realLog at h
+  have eq (r : Tape) := masked_bit_log C s least a r peer c (by
+    rw [← maskedChallengeTape_eq (shape) c.1 c.2]
+    exact sentValues_supply_prefix prover verifier stop _ _ _)
+  simp only [PMF.map_comp,Function.comp_def,← eq,← simulatedBits_eq C s least dummy c] at h
+  exact h
 
 end Constructions.FlockTyped.Deployed

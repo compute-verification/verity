@@ -1,7 +1,6 @@
 module
 
 public import security.Proofs.Rendezvous
-public import Proofs.Core.Game.StatClose
 
 /-! Recover an interrupted two-party run from its unrestricted log.
 Other endpoints must be idle. Neither peer has to return. -/
@@ -84,12 +83,14 @@ theorem Step.pair {e : Delivery L V} (step : Step net next e)
     ((e.src = a ∧ e.dst = b) ∨ (e.src = b ∧ e.dst = a)) ∧
     (∀ l, l ≠ a → l ≠ b → ∃ x, next l = .done x) := by
   have src : e.src = a ∨ e.src = b := by
-    by_contra! bad
+    refine Classical.byContradiction fun h => ?_
+    have bad := not_or.mp h
     obtain ⟨_,no⟩ := idle _ bad.1 bad.2
     rw [step.sender] at no
     contradiction
   have dst : e.dst = a ∨ e.dst = b := by
-    by_contra! bad
+    refine Classical.byContradiction fun h => ?_
+    have bad := not_or.mp h
     obtain ⟨_,no⟩ := idle _ bad.1 bad.2
     obtain ⟨_,recv,_⟩ := step.receiver
     rw [recv] at no
@@ -224,31 +225,6 @@ theorem replayPair_eq (idle : ∀ l, l ≠ a → l ≠ b → ∃ x, net l = .don
   dsimp only
   rw [replay_prefix h b]
   rfl
-
-open Game
-open scoped ENNReal
-
-/-- The auditor chooses its own behaviour, the list of attempted senders
-and the delivery test using its tape. The simulation retains its entire
-continuation at the cut, including a pending send or a local return. -/
-theorem prefix_private {Ω T : Type} (a b : L)
-    (ps : Ω → ∀ l, Endpoint L V (A l)) (q : T → Endpoint L V (A b)) (tape : Ω → T)
-    (ss : T → List L) (guard : T → Delivery L V → Bool)
-    (fixed : ∀ ω, ps ω b = q (tape ω))
-    (idle : ∀ ω l, l ≠ a → l ≠ b → ∃ x, ps ω l = .done x)
-    {real : PMF Ω} {sim : PMF (T × List (L × V))} {ε : ℝ≥0∞}
-    (close : StatClose ε (real.map fun ω =>
-      (tape ω, (connect a b (ps ω a) (q (tape ω))).1)) sim) :
-    StatClose ε (real.map fun ω =>
-      let r := executePrefix (ps ω) (ss (tape ω)) (guard (tape ω))
-      (tape ω, r.1, some (r.2 b)))
-      (sim.map fun x => (x.1, replayPair a b (q x.1) (ss x.1) (guard x.1) x.2)) := by
-  have h := close.map fun x => (x.1, replayPair a b (q x.1) (ss x.1) (guard x.1) x.2)
-  rw [PMF.map_comp] at h
-  have eq (ω : Ω) := replayPair_eq (idle ω) (ss (tape ω)) (guard (tape ω))
-  simp only [fixed] at eq
-  simp only [Function.comp_def,eq] at h
-  exact h
 
 theorem connect_senders (a b : L) {X Y : Type} (p : Endpoint L V X) (q : Endpoint L V Y) :
     ∀ e ∈ (connect a b p q).1, e.1 = b ∨ e.1 = a := by
