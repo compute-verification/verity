@@ -18,6 +18,25 @@ private theorem requests_length (sch : List Level) (c : OpeningCoins E)
     (requests low sch c).length = sch.length-1+1 := by
   simp [requests,rounds,hc]
 
+/-- On a complete schedule the final query is exactly the one following
+the folds. The circuit can therefore route challenges by level index. -/
+theorem requests_by_level (sch : List Level) (c : OpeningCoins E)
+    (pos : 0 < sch.length) (hc : c.folds.length = sch.length-1) :
+    requests low sch c = sch.zipIdx.map fun (lv,i) =>
+      (lv,positions low lv ((c.folds.map (·.query)).getD i c.query).queries) := by
+  apply List.ext_getElem
+  · rw [requests_length low sch c hc]; simp; omega
+  intro i hi hj
+  have lt : i < sch.length := by simpa using hj
+  have len : (rounds sch c).length = sch.length-1 := by simp [rounds,hc]
+  by_cases h : i < sch.length-1
+  · simp [requests,requestAt,List.getElem_append_left,rounds,hc,h,lt,List.getD_eq_getElem?_getD]
+  · have e : i = sch.length-1 := by omega
+    subst i
+    simp only [requests]
+    rw [List.getElem_append_right (by simp [len])]
+    simp [len,requestAt,lt,List.getD_eq_getElem?_getD,List.getElem?_eq_none (show c.folds.length ≤ sch.length-1 by omega)]
+
 /-- The cap at a level always authenticates the addresses requested at that level. -/
 theorem checked_requests (sch : List Level) (cap : List D)
     (fs : List (Fold D E)) (c : OpeningCoins E)
@@ -30,19 +49,7 @@ theorem checked_requests (sch : List Level) (cap : List D)
     · simp [xs,hf,hc]
     · intros; simp [xs]
   have idx : (requests low sch c).map Prod.fst = sch := by
-    apply List.ext_getElem
-    · rw [List.length_map,requests_length low sch c hc]; omega
-    · intro i hi hj
-      rw [List.getElem_map]
-      have len : (rounds sch c).length = sch.length-1 := by simp [rounds,hc]
-      by_cases h : i < sch.length-1
-      · simp [requests,requestAt,List.getElem_append_left,
-          rounds,List.getD_eq_getElem?_getD,List.getElem?_eq_getElem hj,hc,h]
-      · have e : i = sch.length-1 := by omega
-        subst i
-        simp only [requests]
-        rw [List.getElem_append_right (by simp [len])]
-        simp [len,requestAt,List.getD_eq_getElem?_getD,List.getElem?_eq_getElem hj]
+    simp [requests_by_level low sch c pos hc,Function.comp_def,List.map_map]
   have qs : (requests low sch c).map Prod.snd =
       (xs.map fun z => positions low (sch.getD z.1 noLevel) z.2.2.query.queries) ++
         [positions low (sch.getD (sch.length-1) noLevel) c.query.queries] := by

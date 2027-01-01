@@ -289,4 +289,35 @@ theorem projected_knowledge_sound {A : Type} (limit : Nat)
   exact withinBound_onSupport lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
     before points coins reruns _ _ x bad bad' (fun c hc => by rw [same c hc]) events
 
+/-- In either terminal query, only the addresses affect honest replies.
+The result includes refusal for any frame limit or salt tape. The verifier
+still needs its own batching challenges to decide the equations. -/
+theorem projectedReplies_terminal (limit : Nat)
+    (a : Opening D (Blind := Bits blindBits)) (tape : List Bool)
+    (c : SessionCoins F128 shape) (x y : QueryCoins F128) (fit : c.Fit)
+    (fit' : ({c with first.opening.query := x, second.opening.query := y} :
+      SessionCoins F128 shape).Fit)
+    (left : positions low ((schedule (shape).m).getLastD noLevel) x.queries =
+      positions low ((schedule (shape).m).getLastD noLevel) c.first.opening.query.queries)
+    (right : positions low ((schedule (shape).m).getLastD noLevel) y.queries =
+      positions low ((schedule (shape).m).getLastD noLevel) c.second.opening.query.queries) :
+    projectedReplies C s least limit (compiledProver C s least a tape)
+        {c with first.opening.query := x, second.opening.query := y} =
+      projectedReplies C s least limit (compiledProver C s least a tape) c := by
+  apply Option.ext
+  intro ms
+  rw [projected_transcript_iff C s least limit a tape _ fit' ms,
+    projected_transcript_iff C s least limit a tape _ fit ms]
+  let sch := schedule (shape).m
+  have last : sch.getD (sch.length-1) noLevel = sch.getLastD noLevel := by
+    simp only [List.getD_eq_getElem?_getD,List.getLastD_eq_getLast?,List.getLast?_eq_getElem?]
+  have h := IOP.compileM_terminal (M := Id) 1536 low (IOP.prepareTree sizedNode sizedLeaf)
+    Merkle.Tree.cap answersAt lagrange skip pinned packing omega sch (IOP.encode packing omega)
+    (encode C s least a) tape c x y
+    (by rw [IOP.requestAt,IOP.requestAt,last]; exact congrArg (_,·) left)
+    (by rw [IOP.requestAt,IOP.requestAt,last]; exact congrArg (_,·) right)
+  dsimp only at h
+  unfold IOP.compile
+  rw [h]
+
 end Constructions.FlockTyped.Deployed
