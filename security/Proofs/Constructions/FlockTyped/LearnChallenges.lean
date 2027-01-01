@@ -1,6 +1,7 @@
 module
 public import security.Definitions.Protocols.Commitment
 public import Proofs.Constructions.FlockTyped.AdaptivePrivacy
+public import Proofs.Constructions.EndpointWire
 
 /-! Predict the verifier’s next challenges from independent executions
 with public dummy data. The verifier can stop after any delivered bit. -/
@@ -229,34 +230,60 @@ theorem probeMiss_le (dummy : Witness) (q : Endpoint Party Bool A) (n : Nat) :
     (fun bs => maskedChallengeTape (shape) (maskedPath (shape) (fun i => bs[i.val]?.getD false)).1)
     (fun r => maskedPath_extends _ _ (masked_challenge_bound C s least dummy r q))
 
-/-- The verifier sees its original certificates and residual endpoint,
-including a pending refused offer. The prior fixes the receipts before
-the probes. This is a synchronous checked channel with atomic openings. -/
-theorem checked_simulation {M W : Type} (pad : W) (receipt : T → Nat → M)
-    (check : Nat → M → Bool → W → Bool)
+/-- An arbitrary bit verifier can stop during an opening or request
+the wrong direction. The real experiment runs the framed prover. Only
+the simulation reconstructs its wire log from a checked exchange. -/
+theorem checked_simulation {M : Type} (size : Nat) (receipt : T → Nat → M)
+    (check : Nat → M → Bool → List Bool → Bool)
     (binding : ∀ i, Verity.Commitment.Binding (fun m b => ∃ w, check i m b w = true))
     {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
     (large : 25 ≤ least) (small : least ≤ 35) (blocks : blockLog C s + 3 ≤ least)
-    (dummy : Witness) (prior : PMF T) (q : T → Endpoint Party (Bool × W) A)
+    (dummy : Witness) (prior : PMF T) (q : T → Endpoint Party Bool A)
     (n : Nat) (a : Witness) (rel : Relation D RowOp.eval commit s.toCircuitStatement a) :
-    let peer := fun t => checkedOffers pad (fun i => check i (receipt t i)) (q t) 0
-    let observe := fun z : T × Interruptions Party Bool (Option A) =>
-      replayView prover verifier (certifiedLog prover verifier pad) q
-        (z.1,recoverView prover verifier (peer z.1) z.2)
+    let read := readOffer verifier size
+    let valid := fun t i => check i (receipt t i)
+    let peer := fun t => checkedOffers [] (valid t) (groupOffers prover verifier read (q t) verifier read) 0
+    let observe := fun z : T × Interruptions Party Bool (Option Unit) =>
+      let log := recoverView prover verifier (peer z.1) z.2
+      let p := serve verifier read (valid z.1) (followLog prover verifier log) 0
+      replayView prover verifier (fun _ l => l) q (z.1,(connect prover verifier p (q z.1)).1)
     let risk := ∑' t, prior t *
       recordRisk n (fun r => (maskedChallenges C s least dummy (peer t) r).length)
+    let live := (prior.bind fun t => (PMF.uniformOfFintype (Tape)).map fun r =>
+        (t,interruptions verifier (peers verifier_ne_prover.symm
+          (serve verifier read (valid t) (maskedBits C s least a r) 0) (q t))))
     StatClose (risk + prefixError C s least δ + max (prefixError C s least δ) (logError δ))
-      ((maskedExecution C s least prior peer a).map observe)
+      live
       ((probeSimulator C s least dummy prior peer none n).map observe) := by
-  intro peer observe risk
-  apply StatClose.map
-  apply probe_simulation C s least hide large small blocks dummy prior peer none n a rel
-  apply ENNReal.tsum_le_tsum
-  intro t
-  apply mul_le_mul_right
-  have zero : challengeConflict C s least dummy (peer t) = 0 :=
-    checked_conflict_zero C s least pad (receipt t) check dummy (q t) binding
-  simpa only [zero,mul_zero,add_zero] using probeMiss_le C s least dummy (peer t) n
+  intro read valid peer observe risk live
+  suffices real : (maskedExecution C s least prior peer a).map observe = live by
+    rw [← real]
+    apply StatClose.map
+    apply probe_simulation C s least hide large small blocks dummy prior peer none n a rel
+    apply ENNReal.tsum_le_tsum
+    intro t
+    apply mul_le_mul_right
+    have zero : challengeConflict C s least dummy (peer t) = 0 :=
+      checked_conflict_zero C s least [] (receipt t) check dummy
+        (groupOffers prover verifier read (q t) verifier read) binding
+    simpa only [zero,mul_zero,add_zero] using probeMiss_le C s least dummy (peer t) n
+  unfold maskedExecution live
+  rw [PMF.map_bind]
+  apply congrArg (PMF.bind prior)
+  funext t
+  rw [PMF.map_comp]
+  apply congrArg (PMF.map · (PMF.uniformOfFintype (Tape)))
+  funext r
+  let p := maskedBits C s least a r
+  have eq : recoverView prover verifier (peer t) (maskedInterruptions C s least a r (peer t)) =
+      (connect prover verifier p (peer t)).1 :=
+    recover_prefix prover verifier (peers verifier_ne_prover.symm p (peer t))
+      (peers_idle verifier_ne_prover.symm p (peer t))
+  dsimp only [Function.comp_def,observe]
+  rw [eq]
+  exact replayView_of_log prover verifier
+    (peers_idle verifier_ne_prover.symm (serve verifier read (valid t) p 0) (q t))
+    (fun _ l => l) q t _ rfl (serve_log prover verifier verifier_ne_prover.symm size (valid t) p (q t)).symm
 
 /-- A single simulator across all supported witnesses. The assumptions
 about challenge selection and simulator cost mention only public data.

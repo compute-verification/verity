@@ -809,13 +809,18 @@ bits at the same slot. It scans the shared prefix and returns the first
 difference. Core’s perfect binding gives ρ(t) = 0 (`challengeConflict_zero`).
 Computational binding must cover the two runs and certificate recovery.
 
-`checkedOffers` enforces the check before delivery. A failed offer remains
-pending at the verifier, and no bit enters the prover. `checked_simulation`
-uses perfect binding to eliminate the disagreement term. Its observation
-replays the original verifier with certificates, including interruptions.
-This assumes atomic (bit, certificate) offers, fixed receipts and a trusted
-check. It gives no framing theorem for a partially transmitted certificate
-or soundness guarantee for the commitment round.
+[`serve`](../../security/Proofs/Constructions/EndpointWire.lean) implements
+an optional bit protocol. A zero requests one reply bit. A one introduces
+a challenge bit and a fixed-width opening. The receiver reads the request
+before consulting the prover, even after the prover finishes. An invalid
+or partial opening contributes its delivered bits to the wire log and no
+challenge to the prover. A request in the wrong direction ends the exchange.
+
+`serve_log` reconstructs the exact wire log from checked deliveries against
+an arbitrary bit endpoint. `checked_simulation` applies this to masked Flock,
+including all interruptions. Perfect binding removes the disagreement term.
+Receipts are fixed in the prior. This does not prove soundness of an initial
+commitment round or bound the simulator's running time.
 
 If every state
 reaches its maximum length at least half the time, 128 probes give a record
