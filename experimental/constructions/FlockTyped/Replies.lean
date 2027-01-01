@@ -32,97 +32,76 @@ theorem Format.queries_eq (c : Codec Digest) (w : Nat) :
 
 end formats
 
-namespace Replies
+namespace Format
+
+/-- Exactly one message. Decoding must exhaust the message. -/
+def frame {X : Type} (f : Format X) : Format X Message where
+  write x := [f.write x]
+  read := Replies.next f
+
+def frames {X : Type} (f : Format X) (n : Nat) : Format (Fin n → X) Message where
+  write v := List.ofFn fun i => f.write (v i)
+  read := vectorM (Replies.next f) n
+
+/-- The public indices select the format of each consecutive block. -/
+def indexed {I X : Type} (is : List I) (f : I → Format X Message) : Format (List X) Message where
+  write xs := (is.zip xs).flatMap fun (i,x) => (f i).write x
+  read := is.mapM (m := Replies) fun i => (f i).read
+
+def parse {X B : Type} (f : Format X B) : StateT (List B) Option X := f.read
+
 variable {E D : Type} (f : Format E)
 
-def zerocheck (S : Constraints) : Replies (ZerocheckResponse E S) := do
+def zerocheck (S : Constraints) : Format (ZerocheckResponse E S) Message :=
   let row := f.vector 64
-  let (ab,c) ← next (row.pair row)
-  let rounds ← vectorM (next (f.pair f)) (S.m - 6)
-  let (a,b) ← next (f.pair f)
-  return ⟨ab,c,rounds,a,b⟩
+  let pair := f.pair f
+  ((row.pair row).frame.pair ((pair.frames (S.m - 6)).pair pair.frame)).map
+    (fun ((ab,c),rounds,a,b) => ⟨ab,c,rounds,a,b⟩)
+    (fun z => ((z.rowAB,z.rowC),z.rounds,z.a,z.b))
 
-def lincheck (S : Constraints) : Replies (LincheckResponse E S) := do
-  let rounds ← vectorM (next (f.pair f)) (S.kLog - 6)
-  return ⟨rounds,← next (f.vector 64)⟩
+def lincheck (S : Constraints) : Format (LincheckResponse E S) Message :=
+  (((f.pair f).frames (S.kLog - 6)).pair (f.vector 64).frame).map
+    (fun (rounds,row) => ⟨rounds,row⟩) (fun l => (l.rounds,l.row))
 
-def ringSwitch (S : Constraints) : Replies (RingSwitchResponse E S) := do
-  return ⟨← vectorM (next (f.vector 128)) S.claims⟩
+def ringSwitch (S : Constraints) : Format (RingSwitchResponse E S) Message :=
+  ((f.vector 128).frames S.claims).map (fun slices => ⟨slices⟩) (·.slices)
+
+def front (S : Constraints) :=
+  (f.zerocheck S).pair ((f.lincheck S).pair (f.ringSwitch S))
 
 /-- The last lanes share a frame with the next cap or the final word. -/
-def lanes {X : Type} (k : Nat) (last : Format X) : Replies (List (Said E) × X) := do
-  let head ← vectorM (next f.said) (k - 1)
-  let (tail,x) ← next ((Format.list f.said).pair last)
-  return (List.ofFn head ++ tail,x)
+def lanes {X : Type} (k : Nat) (last : Format X) :=
+  (f.said.frames (k - 1)).pair ((list f.said).pair last).frame
 
-def fold (cap : Format (List D)) (m l : Nat) : Replies (Fold D E) := do
-  let (rounds,root) ← lanes f (lanesAt m l) cap
-  let samples ← vectorM (next (f.pair f.said)) 2
-  return ⟨rounds,root,List.ofFn samples,← next f.said⟩
-
-variable (coin : Codec E) (bits : Nat) (digest : Codec D) (db : Nat)
-local notation "num" => Format.number coin bits
-local notation "cap" => Format.fixedList digest db
-
-def opening (m : Nat) : Replies (OpeningResponse D E) := do
-  let value ← next num
-  let first ← next (num).said
-  let folds ← (List.range (levelsAt m - 1)).mapM (fold num cap m)
-  let (last,word) ← lanes num (lanesAt m (levelsAt m - 1))
-    ((num).fields bits (Format.width_number coin bits))
-  return ⟨value,first,folds,last,word⟩
-
-def repetition (S : Constraints) : Replies (RepetitionResponse D E E S) := do
-  return ⟨← zerocheck num S,← lincheck num S,← ringSwitch num S,← opening coin bits digest db S.m⟩
-
-def session (S : Constraints) : Replies (SessionResponse D E E S) := do
-  let root ← next cap
-  let first ← repetition coin bits digest db S
-  let second ← repetition coin bits digest db S
-  let answers := next (Format.queries digest db)
-  return ⟨root,first,second,(← answers,← answers)⟩
-
-end Replies
-
-namespace Messages
-variable {E D : Type} (f : Format E)
-
-def front {S : Constraints} (z : ZerocheckResponse E S) (l : LincheckResponse E S)
-    (r : RingSwitchResponse E S) : List Message :=
-  let row := f.vector 64
-  let pair := (f.pair f).write
-  (row.pair row).write (z.rowAB,z.rowC) ::
-    (List.ofFn fun i => pair (z.rounds i)) ++ [pair (z.a,z.b)] ++
-    (List.ofFn fun i => pair (l.rounds i)) ++ [row.write l.row] ++
-    (List.ofFn fun i => (f.vector 128).write (r.slices i))
-
-def lanes {X : Type} (k : Nat) (last : Format X) (rounds : List (Said E)) (pad : Said E)
-    (x : X) : List Message :=
-  let head := List.ofFn fun i : Fin (k - 1) => f.said.write (rounds.getD i.val pad)
-  head ++ [((Format.list f.said).pair last).write (rounds.drop (k - 1),x)]
-
-def fold (cap : Format (List D)) (m l : Nat) (r : Fold D E) : List Message :=
-  let samples := List.ofFn fun i : Fin 2 =>
-    (f.pair f.said).write (r.samples.getD i.val (r.batch.1.c0,r.batch))
-  lanes f (lanesAt m l) cap r.rounds r.batch r.cap ++ samples ++ [f.said.write r.batch]
+def fold (cap : Format (List D)) (m l : Nat) : Format (Fold D E) Message :=
+  let k := lanesAt m l
+  ((f.lanes k cap).pair (((f.pair f.said).frames 2).pair f.said.frame)).map
+    (fun ((head,tail,root),samples,batch) => ⟨List.ofFn head ++ tail,root,List.ofFn samples,batch⟩)
+    (fun r => ((fun i => r.rounds.getD i.val r.batch,r.rounds.drop (k-1),r.cap),
+      fun i => r.samples.getD i.val (r.batch.1.c0,r.batch),r.batch))
 
 variable (coin : Codec E) (bits : Nat) (digest : Codec D) (db : Nat)
-local notation "num" => Format.number coin bits
-local notation "cap" => Format.fixedList digest db
+local notation "num" => number coin bits
+local notation "cap" => fixedList digest db
 
-def opening (m : Nat) (r : OpeningResponse D E) : List Message :=
-  let folds := ((List.range (levelsAt m - 1)).zip r.folds).flatMap fun (l,v) => fold num cap m l v
-  (num).write r.value :: (num).said.write r.first :: folds ++
-    lanes num (lanesAt m (levelsAt m - 1)) ((num).fields bits (Format.width_number coin bits))
-      r.last r.first r.word
+def opening (m : Nat) : Format (OpeningResponse D E) Message :=
+  let k := lanesAt m (levelsAt m - 1)
+  let folds := indexed (List.range (levelsAt m - 1)) (fold num cap m)
+  let last := lanes num k ((num).fields bits (width_number coin bits))
+  ((num).frame.pair ((num).said.frame.pair (folds.pair last))).map
+    (fun (value,first,fs,head,tail,word) => ⟨value,first,fs,List.ofFn head ++ tail,word⟩)
+    (fun r => (r.value,r.first,r.folds,fun i => r.last.getD i.val r.first,r.last.drop (k-1),r.word))
 
-def repetition {S : Constraints} (r : RepetitionResponse D E E S) : List Message :=
-  front num r.zerocheck r.lincheck r.ringSwitch ++ opening coin bits digest db S.m r.opening
+def repetition (S : Constraints) : Format (RepetitionResponse D E E S) Message :=
+  ((front num S).pair (opening coin bits digest db S.m)).map
+    (fun ((z,l,r),o) => ⟨z,l,r,o⟩) (fun r => ((r.zerocheck,r.lincheck,r.ringSwitch),r.opening))
 
-def session {S : Constraints} (r : SessionResponse D E E S) : List Message :=
-  let answers := (Format.queries digest db).write
-  (cap).write r.root :: repetition coin bits digest db r.first ++
-    repetition coin bits digest db r.second ++ [answers r.openings.1,answers r.openings.2]
+def session (S : Constraints) : Format (SessionResponse D E E S) Message :=
+  let rep := repetition coin bits digest db S
+  let answers := (queries digest db).frame
+  ((cap).frame.pair (rep.pair (rep.pair (answers.pair answers)))).map
+    (fun (root,first,second,opens) => ⟨root,first,second,opens⟩)
+    (fun r => (r.root,r.first,r.second,r.openings))
 
-end Messages
+end Format
 end Constructions.FlockTyped

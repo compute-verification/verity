@@ -109,4 +109,18 @@ theorem fits_default (p : Phase R C) (m : Message) {c : C} (ok : p.Fits c) :
 
 end Phase
 
+/-- Exactly the responses representable by the public schedule. This
+constrains the structure of the two openings, independently of their validity. -/
+theorem Format.session_range {E D : Type} {coin : Codec E} {bits : Nat} {digest : Codec D} {db : Nat}
+    (codecs : Codecs coin bits digest db) (S : Constraints) (r : SessionResponse D E E S) :
+    (∃ ms, Replies.all (Format.session coin bits digest db S).parse ms = some r) ↔
+      r.first.opening.Shaped S.m ∧ r.second.opening.Shaped S.m := by
+  constructor
+  · rintro ⟨ms,h⟩
+    rw [← Replies.session_eq] at h
+    exact (sessionPhase_shaped coin bits digest db S r).mp
+      (Phase.reply_shaped (sessionPhase coin bits digest db S) h)
+  · rintro ⟨a,b⟩
+    exact ⟨_,Replied.all (Format.session_reads codecs S r a b)⟩
+
 end Constructions.FlockTyped

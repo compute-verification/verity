@@ -14,12 +14,6 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Rounds Common
 
-theorem codec_back {V : Type} {f : Format V} {x : V} (reads : Reads (Draws.next f) (f.write x) x) :
-    f.codec.decode (f.codec.encode x) = some x := by
-  have h := reads []
-  simp only [Draws.next, StateT.run, List.append_nil] at h
-  simp [Format.codec, h]
-
 theorem bits_length (n : ℕ) (b : Fin n → Bool) : ((Format.vector .bit n).write b).length = n :=
   (length_writeVector Format.bit 1 (fun _ => rfl) n b).trans (Nat.mul_one n)
 
@@ -40,15 +34,11 @@ open _root_.Flock (F128)
 (`run_law`, `honest_law`, `masked_run_law`) apply here. The digest is `ByteDigest 64`, the byte strings of size 64, and
 not the deployed verifier's `ByteArray`, and `node` and `leaf` below are arbitrary functions into it: nothing here is
 stated of the deployed hash. `Example/Converse.lean` runs at the deployed hash, its 64 bytes in this type. -/
-theorem deployed_codecs : Codecs numberCodec 128 digestCodec 512 where
-  long e := bits_length 128 (packing.bit e)
-  back e := by
-    unfold numberCodec
-    exact codec_back (reads_map _ _ (packing_facts.pack_bit e) (reads_word _))
-  longDigest d := bytes_length 64 d
-  backDigest d := by
-    unfold digestCodec
-    exact codec_back (reads_bytes 64 d)
+theorem deployed_codecs : Codecs numberCodec 128 digestCodec 512 :=
+  Codecs.of_formats (Format.word.map packing.pack packing.bit) (Format.bytes 64) 128 (8 * 64)
+    (fun e => bits_length 128 (packing.bit e))
+    (fun e => reads_map packing.pack packing.bit (packing_facts.pack_bit e) (reads_word _))
+    (bytes_length 64) (reads_bytes 64)
 
 variable {D : CircuitDescription RowOp} {blindBits width : ℕ} {commit : Commitment (Bits blindBits) width}
   (C : CommitmentCircuit commit) (s : DecidedStatement D commit) (ω : ℕ → F128)

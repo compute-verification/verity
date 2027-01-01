@@ -105,10 +105,9 @@ and the extractor's list of rerun tapes. See verifier_tapes for their law. -/
 def tapeBound {A : Type} (reruns : Nat) (p : Endpoint Party Bool A)
     (bad : Message × List Message → Prop) : Prop :=
   let S := shape
-  let play := projectedReplies (A := A) C s least budget
   withinBound lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
     (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1)))
-    points coins reruns (fun c => (play p c).bind (phase).reply.all) ()
+    points coins reruns (projectedExchange C s least budget p) ()
       (fun r => bad (Prod.map (challengeTape S) (List.map (challengeTape S)) r))
 
 theorem tapeBound.mono {A : Type} (reruns : Nat) (p : Endpoint Party Bool A)
@@ -148,9 +147,13 @@ theorem tape_knowledge_sound {A : Type}
     rw [recordTape_eq C s least _ _ _ len,verifyTape_iff,completeCoins_tape S c (fit c hc),and_iff_right len]
     rfl
   · intro p x bad bad' events
-    exact withinBound_onSupport lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
+    refine withinBound_onSupport lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
       (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1))) points coins reruns
-      (fun c => (play p c).bind (phase).reply.all) _ x bad bad' (fun _ _ => rfl) events
+      (fun c => (play p c).bind (phase).reply.all) (projectedExchange C s least budget p)
+      x bad bad' ?_ events
+    intro c _
+    rw [projectedExchange,← Replies.session_eq]
+    rfl
 
 section
 variable {Public : Type} (statement : Public → DecidedStatement D commit)

@@ -13,6 +13,20 @@ open Verity Rounds
 def Reads {B X : Type} (r : StateT (List B) Option X) (m : List B) (x : X) : Prop :=
   ∀ rest, r.run (m ++ rest) = some (x, rest)
 
+theorem codec_back {V : Type} {f : Format V} {x : V} (reads : Reads (Draws.next f) (f.write x) x) :
+    f.codec.decode (f.codec.encode x) = some x := by
+  have h := reads []
+  simp only [Draws.next, StateT.run, List.append_nil] at h
+  simp [Format.codec, h]
+
+theorem Codecs.of_formats {E D : Type} (number : Format E) (digest : Format D) (w n : Nat)
+    (long : ∀ e, (number.write e).length = w)
+    (back : ∀ e, Reads (Draws.next number) (number.write e) e)
+    (longDigest : ∀ d, (digest.write d).length = n)
+    (backDigest : ∀ d, Reads (Draws.next digest) (digest.write d) d) :
+    Codecs number.codec w digest.codec n :=
+  ⟨long, fun e => codec_back (back e), longDigest, fun d => codec_back (backDigest d)⟩
+
 theorem prepend_succ {X : Type} {n : Nat} (v : Fin (n + 1) → X) : prepend (v 0) (fun i => v i.succ) = v :=
   funext fun ⟨i, _⟩ => by cases i <;> rfl
 

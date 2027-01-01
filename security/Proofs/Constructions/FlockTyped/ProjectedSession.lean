@@ -77,7 +77,7 @@ def programReply (a : Opening D (Blind := Bits blindBits)) (tape : Message)
     (i : Nat) (bs : Message) : Option Message := do
   let c ← readPrefix shape bs
   let out ← compileResponse C s least a tape c
-  (Messages.session numberCodec 128 digestCodec 512 out)[i]?
+  ((Format.session numberCodec 128 digestCodec 512 shape).write out)[i]?
 
 local notation "messagesAt" => fun a t c =>
   sessionMessages numberCodec 128 digestCodec 512 shape
@@ -175,7 +175,8 @@ theorem projectedVerifier_record {A : Type} (limit : Nat) (p : Endpoint Party Bo
 /-- Parse the frames delivered by projection, consuming the full list. -/
 def projectedExchange {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 shape) :=
-  (projectedReplies C s least limit p c).bind (readSession numberCodec 128 digestCodec 512 shape).all
+  (projectedReplies C s least limit p c).bind
+    (Replies.all (Format.session numberCodec 128 digestCodec 512 shape).parse)
 
 /-- Replay is exact before introducing any tables or cryptographic assumptions. -/
 theorem projectedVerifier_replay {A : Type} (limit : Nat)
@@ -183,8 +184,7 @@ theorem projectedVerifier_replay {A : Type} (limit : Nat)
     (Endpoint.runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst =
       (projectedExchange C s least limit p c).any fun m =>
         Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low shape m c := by
-  rw [projectedVerifier_record,checkBits_eq]
-  rfl
+  rw [projectedVerifier_record,checkBits_eq,Replies.session_eq,projectedExchange]
 
 /-- Against any bit prover, failed transport and failed parsing reject.
 For a parsed reply the additional tests beyond the IOP are precisely the

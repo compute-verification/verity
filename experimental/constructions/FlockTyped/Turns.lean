@@ -20,10 +20,11 @@ structure Codec (X : Type) where
 
 /-! ## Formats: how a value is written on a wire, and read back from the front of one -/
 
-/-- A value written as bits, and read from the front of a message, with what is left. -/
-structure Format (X : Type) where
-  write : X → Message
-  read : Message → Option (X × Message)
+/-- Write a value or read it from the front of a stream. A field is
+a stream of bits. A transcript is a stream of complete messages. -/
+structure Format (X : Type) (B : Type := Bool) where
+  write : X → List B
+  read : List B → Option (X × List B)
 
 def Codec.bit : Codec Bool := ⟨fun b => [b], List.head?⟩
 
@@ -64,11 +65,11 @@ def readFixed (c : Codec X) (width : Nat) : Format X where
   simp only [Frame.splitField_eq, List.splitAt_eq, List.length_take]
   split <;> split <;> first | rfl | omega
 
-def pair (f : Format X) (g : Format Y) : Format (X × Y) where
+def pair {B : Type} (f : Format X B) (g : Format Y B) : Format (X × Y) B where
   write p := f.write p.1 ++ g.write p.2
   read m := (f.read m).bind fun (x, m) => (g.read m).map fun (y, m) => ((x, y), m)
 
-def map (f : Format X) (to : X → Y) (back : Y → X) : Format Y where
+def map {B : Type} (f : Format X B) (to : X → Y) (back : Y → X) : Format Y B where
   write := f.write ∘ back
   read m := (f.read m).map fun (x, m) => (to x, m)
 

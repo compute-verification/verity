@@ -25,7 +25,7 @@ local notation "Reply" => SessionResponse (ByteDigest 64) F128 F128 shape
 private theorem exchange_response (c : Coins) (fit : c.Fit) :
     response numberCodec 128 digestCodec 512 D commit setup s (bitStrategy shape limit p) c =
       projectedExchange C s least limit p c := by
-  rw [projectedExchange, projectedReplies_eq C s least limit p c fit]
+  rw [projectedExchange, projectedReplies_eq C s least limit p c fit, ← Replies.session_eq]
   exact bitStrategy_response C s least limit p c fit
 
 /-- Both repetitions share the initial commitment. Each later commitment
@@ -60,8 +60,7 @@ private theorem folds_length {c : Coins} {m : Reply}
   have h := ok.2.1
   unfold projectedExchange at h
   obtain ⟨ms,_,read⟩ := Option.bind_eq_some_iff.mp h
-  have sh := (sessionPhase_shaped numberCodec 128 digestCodec 512 shape m).mp
-    (Phase.reply_shaped (sessionPhase numberCodec 128 digestCodec 512 shape) read)
+  have sh := (Format.session_range deployed_codecs shape m).mp ⟨ms,read⟩
   unfold SessionResponse.rep
   split
   · exact sh.1.1

@@ -18,6 +18,24 @@ private def fixtures {R C : Type} : Phase R C → List Message
   | .list xs p => xs.flatMap fun x => fixtures (p x)
   | .via p .. => fixtures p
 
+-- A prefix reader leaves the following session alone. The standalone
+-- reader must consume exactly one session, including the final frame.
+private def checkSessionFormat (S : Constraints) (bit : Codec Nat) : IO Unit := do
+  let reference := sessionPhase bit 1 bit 1 S
+  let ms := fixtures reference
+  let f := Format.session bit 1 bit 1 S
+  let some (reply,rest) := f.read (ms ++ ms) | throw (.userError "session prefix refused")
+  unless rest == ms && f.write reply == ms && reference.messages reply == ms do
+    throw (.userError "session boundary or encoding changed")
+  let read := Replies.all f.parse
+  unless (read ms).isSome && (read (ms ++ [[]])).isNone && (read ms.dropLast).isNone do
+    throw (.userError "session did not consume exactly its frames")
+  for i in List.range ms.length do
+    for bad in [[],(ms[i]?.getD []) ++ [false]] do
+      if (read (ms.set i bad)).isSome then
+        throw (.userError s!"accepted malformed frame {i}")
+  IO.println s!"{ms.length} reply frames checked in both directions"
+
 private def checkPhase {R C : Type} (name : String) (phase : Phase R C) (c : C) : IO Unit := do
   let ms := fixtures phase
   let reply := fun (k : Nat) (_ : List Message) => ms[k]?
@@ -434,5 +452,6 @@ def main : IO Unit := do
     unless (t.exchange peer (true,())).isNone do throw (IO.userError "unexpected reply")
   let S : Constraints := ⟨14,11,by decide,fun _ => [],fun _ => [],0,[]⟩
   let bit : Codec Nat := ⟨fun n => [n != 0], fun m => m.head?.map Bool.toNat⟩
+  checkSessionFormat S bit
   checkPhase "plain" (sessionPhase bit 1 bit 1 S) (zeroCoins S)
   checkPhase "masked" (maskedSessionPhase bit 1 bit 1 S) (zeroMaskedCoins S)
