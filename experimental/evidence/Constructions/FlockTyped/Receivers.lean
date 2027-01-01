@@ -1,3 +1,4 @@
+import constructions.FlockTyped.FrameSizes
 import Proofs.Constructions.FlockTyped.ProjectedView
 import Proofs.Constructions.FlockTyped.Example.Draws
 
@@ -166,6 +167,10 @@ private def sessionTest (S : Constraints) : IO Unit := do
   let reference := (sessionPhase numberCodec 128 digestCodec 512 S).template c
   unless challengeBlocks reference [] == some actual do
     throw (.userError "session challenges or reply boundaries differ")
+  let sizes := Frame.replyBits 128 512 1536 S
+  unless sizes.length + 1 == actual.length do
+    throw (.userError "public frame count differs from the projected session")
+  IO.println s!"m={S.m}, {sizes.sum} reply bits, largest frame {Frame.budget 128 512 1536 S} bits"
   IO.println s!"m={S.m}, {actual.length - 1} receives, {(actual.map List.length).sum} challenge bits"
 
 -- Exercise the first actual circuit reader and the transition to the

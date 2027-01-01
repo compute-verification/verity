@@ -665,6 +665,14 @@ supported challenges. Each tape must supply the salts for the shared tree
 and both repetitions, and the limit must cover the longest reply. With a
 short tape the compiled prover stops before sending the first bit.
 
+[Frame sizes](FlockTyped/FrameSizes.lean) depend only on the public
+schedule and encoding widths. On fitted challenges, every passing bit
+peer sends exactly these lengths, including the count delimiters, rows,
+salts and Merkle paths. [`projected_budget`](../../security/Proofs/Constructions/FlockTyped/Budget.lean)
+proves the maximum is the exact threshold for any run that can pass.
+`projected_complete_at_budget` preserves the deployed completeness bound
+without enumerating witnesses or challenges to configure the verifier.
+
 `projected_public_prefix` reproduces the sender sequence and challenge
 bits with a dummy opening and a tape of the same length. This includes
 the exposed prefix of an oversized reply. The delivery guard must treat

@@ -1,6 +1,7 @@
 module
 public import Proofs.Constructions.FlockTyped.Network
 public import constructions.FlockTyped.FieldMessages
+public import constructions.FlockTyped.FrameSizes
 
 /-! From a Flock phase to its field deliveries. A reply is decoded at
 its last field, even when the next turn has no challenge fields. -/
@@ -345,11 +346,6 @@ theorem switch_trace (S : Constraints) (r : RingSwitchResponse E S) (ch : RingSw
   · rw [ts,field_rounds c bits pos width back,field_draw c bits pos width back]
     simp only [switchLog,List.append_nil,show fieldLog c bits [] [] [] = [] from rfl]
     rfl
-
-/-- Numbers of prover fields per reply, in order. -/
-def frontLengths (S : Constraints) : List Nat :=
-  (128 :: (List.replicate (S.m-6) 2 ++ [2])) ++
-    ((List.replicate (S.kLog-6) 2 ++ [64]) ++ List.replicate S.claims 128)
 
 /-- The three projected delivery lists in protocol order. -/
 def frontLog (S : Constraints)

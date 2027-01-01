@@ -38,13 +38,14 @@ endpoint remains suspended. The experiment `verifyBits` counts an unfinished
 run as a rejection. `verifyBits_record` proves that checking the recorded
 replies gives exactly the same decision.
 
-[Completeness](../../../security/Proofs/Constructions/FlockTyped/BitHonest.lean)
-holds with the original 2⁻¹²² error bound at all sufficiently large public
-limits under the deployed size hypotheses. For each draw, an all-zero opening and a zero
-tape of the same length give the exact honest reply lengths. Taking their
-maximum across the draw support gives the minimum limit covering every
-honest reply for any opening (`frameLimit_le_iff`). Enumerating that support
-is impractical.
+[Completeness](../../../security/Proofs/Constructions/FlockTyped/Budget.lean)
+holds with the original 2⁻¹²² error bound at any limit at least
+`Frame.budget 128 512 1536 S` under the deployed size hypotheses.
+Compute this maximum from the public shape before drawing challenges.
+For any fixed peer and fitted challenges, a run that passes at some
+limit passes exactly at limits covering this budget. This describes
+the final verdict. A smaller limit can interrupt a different prefix.
+
 [Knowledge soundness](../../../security/Proofs/Constructions/FlockTyped/BitSound.lean)
 holds for every fixed limit and arbitrary Core bit peers. Reruns use the
 same starting peer. The extractor gets the public challenges and raw replies

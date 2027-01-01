@@ -70,13 +70,13 @@ section lengths
 variable (coin : Codec E) (bits : Nat) (digest : Codec Digest) (db : Nat)
   (width : ∀ x, (coin.encode x).length = bits) (dw : ∀ x, (digest.encode x).length = db)
 
-private theorem length_list {X : Type} (f : Format X) (k : Nat) (h : ∀ x, (f.write x).length = k)
+theorem length_list {X : Type} (f : Format X) (k : Nat) (h : ∀ x, (f.write x).length = k)
     (xs : List X) : ((Format.list f).write xs).length = xs.length + (xs.length * k + 1) := by
   simp only [Format.list,List.length_append,List.length_replicate,List.length_cons,← List.flatMap_def,
     length_flatMap_const _ _ k h]
 
 include width in
-private theorem length_said (x : Said E) :
+theorem length_said (x : Said E) :
     ((Format.number coin bits).said.write x).length = 4 * bits := by
   simp only [Format.said,Format.pair,List.length_append,length_wide coin bits width]
   omega
