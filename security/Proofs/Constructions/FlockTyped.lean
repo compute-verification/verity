@@ -154,6 +154,7 @@ public import Proofs.Constructions.FlockTyped.ProverPrefix
 public import Proofs.Constructions.FlockTyped.SaltUse
 public import Proofs.Constructions.FlockTyped.DeployedPrefix
 public import Proofs.Constructions.FlockTyped.TreePrefix
+public import Proofs.Constructions.FlockTyped.ChallengeRead
 public import Proofs.Constructions.FlockTyped.ChallengeSchedule
 public import Proofs.Constructions.FlockTyped.HashCausal
 public import Proofs.Constructions.FlockTyped.CommitmentCausal

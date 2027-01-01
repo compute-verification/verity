@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.TreePrefix
+public import Proofs.Constructions.FlockTyped.ChallengeRead
 
 @[expose] public section
 set_option autoImplicit false
@@ -127,6 +128,69 @@ theorem challenge_schedule (read : List FlockDeploy.Coin → Draw)
     rw [drawsIn_throughDraws]
     exact lt_of_le_of_lt (min_le_left _ _) (early j hj)
   · simp only [last, throughDraws_all]
+
+/-- For a fixed block schedule, a decoder can produce the typed session
+exactly when each position is possible. The same reader as the honest
+prover works on every prefix, with no choice of witnesses at run time. -/
+theorem challenge_reader_iff (unpack : List FlockDeploy.Coin → List Message)
+    (x : Msg) (n : ℕ → ℕ) (last : n (refK x) = drawCount turns)
+    (early : ∀ j < refK x, n j < drawCount turns)
+    (size : ∀ cs : List FlockDeploy.Coin, cs.length ≤ refK x → (unpack cs).length = n cs.length)
+    (stable : ∀ a b : List FlockDeploy.Coin, b.length = refK x →
+      List.IsPrefix a b → List.IsPrefix (unpack a) (unpack b)) :
+    let cut := fun j => throughDraws turns (n j)
+    (∃ read : List FlockDeploy.Coin → Draw,
+      ReadsThrough C s least read unpack cut x ∧ BeforeFinal C s least cut (refK x) ∧
+      cut (refK x) = (turns).length ∧
+      ∀ cs : List FlockDeploy.Coin, cs.length ≤ refK x →
+        (read cs).1 = completeMaskedCoins numberCodec 128 shape (unpack cs).flatten) ↔
+    ∀ cs : List FlockDeploy.Coin, cs.length = refK x →
+      ∀ i < (unpack cs).length, ∃ c : Draw,
+        (maskedSessionDraws numberCodec 128 c.1)[i]? = (unpack cs)[i]? := by
+  intro cut
+  constructor
+  · rintro ⟨read, reads, _, _, _⟩ cs len i hi
+    have h := reads cs len cs.length le_rfl
+    rw [List.take_length] at h
+    have lt : i < drawsIn turns (cut cs.length) := by
+      rw [h, List.length_take] at hi
+      exact (lt_min_iff.mp hi).1
+    exact ⟨read cs, (List.getElem?_take_of_lt lt).symm.trans
+      (congrArg (fun xs => xs[i]?) h.symm)⟩
+  intro each
+  let parse := fun cs => completeMaskedCoins numberCodec 128 shape (unpack cs).flatten
+  have valid (cs : List FlockDeploy.Coin) (le : cs.length ≤ refK x) :
+      (parse cs).Fit ∧ (maskedSessionDraws numberCodec 128 (parse cs)).take (unpack cs).length = unpack cs := by
+    apply (completeMaskedCoins_iff numberCodec 128 deployed_codecs.long deployed_codecs.back shape (unpack cs)).mpr
+    constructor
+    · rw [size cs le]
+      rcases le.eq_or_lt with e | lt
+      · rw [e, last]
+      · exact (early _ lt).le
+    · intro i hi
+      let full := cs ++ List.replicate (refK x - cs.length) (default : FlockDeploy.Coin)
+      have len : full.length = refK x := by
+        simp only [full, List.length_append, List.length_replicate]
+        omega
+      have h := stable cs full len (List.prefix_append ..)
+      obtain ⟨c, hc⟩ := each full len i (hi.trans_le h.length_le)
+      refine ⟨c.1, c.2, hc.trans ?_⟩
+      rw [List.getElem?_eq_getElem hi]
+      exact List.prefix_iff_getElem?.mp h i hi
+  let read := fun cs : List FlockDeploy.Coin =>
+    (⟨parse (cs.take (refK x)), (valid _ (List.length_take_le ..)).1⟩ : Draw)
+  have eq (cs : List FlockDeploy.Coin) (le : cs.length ≤ refK x) : (read cs).1 = parse cs :=
+    congrArg parse (List.take_of_length_le le)
+  have decode (cs : List FlockDeploy.Coin) (len : cs.length = refK x) :
+      unpack cs = maskedSessionDraws numberCodec 128 (read cs).1 := by
+    rw [eq cs len.le]
+    have h := (valid cs len.le).2
+    have count := masked_draws_back numberCodec 128 shape (parse cs) (valid cs len.le).1
+    rw [drawsIn_length] at count
+    rw [size cs len.le, len, last, count, List.take_length] at h
+    exact h.symm
+  obtain ⟨reads, before, done⟩ := challenge_schedule C s least read unpack x n last early decode size stable
+  exact ⟨read, reads, before, done, eq⟩
 
 end Deployed
 end Constructions.FlockTyped
