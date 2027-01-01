@@ -126,19 +126,13 @@ theorem challengeTape_complete (bs : Message) (len : bs.length = challengeBits S
 /-- Use the public request to fill only the unread suffix. Reject
 excess bits. A short input can end even inside a field element. -/
 def readPrefix (bs : Message) : Option (SessionCoins F128 S) :=
-  if bs.length ≤ challengeBits S then
-    (readSessionCoins numberCodec 128 S).all (bs ++ (challengeTape S (zeroCoins S)).drop bs.length)
-  else none
-
-private theorem padded_length (bs : Message) (short : bs.length ≤ challengeBits S) :
-    (bs ++ (challengeTape S (zeroCoins S)).drop bs.length).length = challengeBits S := by
-  rw [List.length_append,List.length_drop]
-  exact Nat.add_sub_of_le short
+  ChallengePrefix.read (readSessionCoins numberCodec 128 S).all (challengeTape S (zeroCoins S)) bs
 
 theorem readPrefix_eq (bs : Message) (short : bs.length ≤ challengeBits S) :
     readPrefix S bs = some (completeCoins numberCodec 128 S bs) := by
-  have read := (challengeTape_complete S _ (padded_length S bs short)).2.2
-  rw [readPrefix,ite_eq_left short]
+  have read := (challengeTape_complete S _ (ChallengePrefix.padded_length (pad := challengeTape S (zeroCoins S)) short)).2.2
+  change bs.length ≤ (challengeTape S (zeroCoins S)).length at short
+  rw [readPrefix,ChallengePrefix.read,ite_eq_left short]
   unfold completeCoins
   rw [← challengeTape_eq S _ (zeroCoins_fit S),read]
   rfl
@@ -149,12 +143,10 @@ theorem readPrefix_spec (bs : Message) :
       if bs.length ≤ challengeBits S then
         some (bs ++ (challengeTape S (zeroCoins S)).drop bs.length)
       else none := by
-  unfold readPrefix
-  split
-  · rename_i short
-    obtain ⟨_,eq,read⟩ := challengeTape_complete S _ (padded_length S bs short)
-    rw [read,Option.map_some,eq]
-  · rfl
+  apply ChallengePrefix.read_spec
+  intro xs len
+  obtain ⟨_,eq,read⟩ := challengeTape_complete S xs len
+  rw [read,Option.map_some,eq]
 
 theorem decoded_tapes :
     ((seqs [false,true] (challengeBits S)).map (completeCoins numberCodec 128 S)).Perm

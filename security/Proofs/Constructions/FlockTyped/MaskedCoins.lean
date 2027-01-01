@@ -39,7 +39,8 @@ theorem completeMaskedCoins_mixed [OfNat E 0] (long : ∀ e, (coin.encode e).len
       maskedSessionDraws coin numberBits c'' =
         (maskedSessionDraws coin numberBits c).take j ++ (maskedSessionDraws coin numberBits (zeroMaskedCoins S)).drop j ∧
       completeMaskedCoins coin numberBits S ((maskedSessionDraws coin numberBits c).take j).flatten = c'' :=
-  complete_mixed (mixes_maskedSession coin numberBits S) (maskedSessionDraws_widths coin numberBits long back S)
+  ChallengePrefix.complete_mixed (readMaskedSessionCoins coin numberBits S).all
+    (mixes_maskedSession coin numberBits S).2 (maskedSessionDraws_widths coin numberBits long back S)
     (readMaskedSessionCoins_back coin numberBits long back S) fit (zeroMaskedCoins_fit S) j
 
 end Constructions.FlockTyped

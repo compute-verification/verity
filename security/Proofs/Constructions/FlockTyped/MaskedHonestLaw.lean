@@ -27,6 +27,43 @@ variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec D
   (padding : E) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
   (tauLeaf : Word → List Bool → Digest) (saltBits : Nat) (point : Nat → E) (low : E → Nat)
 
+local notation "deliveredReplies" => fun s a tape (c : MaskedSessionCoins E (constraints s)) =>
+  List.take (sentBefore (maskedSessionTurns (constraints s) numberBits)
+    (MaskedSessionCoins.stopsAt pinned packing (slot s) numberBits c))
+    (maskedSessionMessages coin numberBits digest digestBits (constraints s)
+      (Prod.fst (maskedResponse D commit constraints encode slot lagrange skip pinned packing ω padding node leaf
+        tauLeaf saltBits point low s a tape c)))
+
+omit [DecidableEq Digest] in
+theorem maskedReplies_agree (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
+    (tape : MaskedTape E (constraints s)) (codecs : Codecs coin numberBits digest digestBits)
+    (c d : MaskedSessionCoins E (constraints s)) (fc : c.Fit) (fd : d.Fit) :
+    Agrees (maskedSessionTurns (constraints s) numberBits)
+      (maskedSessionDraws coin numberBits c) (maskedSessionDraws coin numberBits d)
+      ((deliveredReplies) s a tape c) ((deliveredReplies) s a tape d) :=
+  agrees_take (maskedSession_agrees coin numberBits digest digestBits lagrange skip pinned packing ω padding
+    node leaf tauLeaf saltBits point low D commit constraints encode slot codecs.long codecs.back s a tape c d fc fd)
+    (sentBefore_agrees _ (fun t h => MaskedSessionCoins.stopsAt_fixed coin numberBits
+      pinned packing (slot s) codecs.long codecs.back c d fc fd t h))
+
+omit [DecidableEq Digest] in
+/-- On two well-shaped challenge tapes the bits already delivered
+determine both the next reply and whether the prover refuses it. -/
+theorem maskedReply_prefix (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
+    (tape : MaskedTape E (constraints s)) (codecs : Codecs coin numberBits digest digestBits)
+    (c d : MaskedSessionCoins E (constraints s)) (fc : c.Fit) (fd : d.Fit) (i : Nat) :
+    let ts := maskedSessionTurns (constraints s) numberBits
+    let n := ((drawWidths ts).take (drawsBeforeSend ts i)).sum
+    (maskedSessionDraws coin numberBits c).flatten.take n =
+      (maskedSessionDraws coin numberBits d).flatten.take n →
+    ((deliveredReplies) s a tape c)[i]? = ((deliveredReplies) s a tape d)[i]? := by
+  intro ts n same
+  have widths := maskedSessionDraws_widths coin numberBits codecs.long codecs.back (constraints s)
+  exact ChallengePrefix.reply_prefix (maskedSessionDraws coin numberBits)
+    (fun x => ((deliveredReplies) s a tape x)[i]?) (drawsBeforeSend ts i) (widths c fc) (widths d fd) same
+    (maskedReplies_agree coin numberBits digest digestBits D commit constraints encode slot lagrange skip
+      pinned packing ω padding node leaf tauLeaf saltBits point low s a tape codecs c d fc fd i)
+
 omit [DecidableEq Digest] in
 private theorem masked_turn (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
     (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s))
@@ -70,19 +107,11 @@ private theorem masked_turn (s : DecidedStatement D commit) (a : Opening D (Blin
       rw [e, drawsBeforeSend_at, e'']
       exact List.take_left' (List.length_take_of_le j)
     have cc' : completeMaskedCoins coin numberBits (constraints s) (ds.take (drawCount a')).flatten = c'' := cc
-    have ag : (msgs c'')[sendCount a']? = (msgs c)[sendCount a']? :=
-      maskedSession_agrees coin numberBits digest digestBits lagrange skip pinned packing ω padding node leaf tauLeaf
-        saltBits point low D commit constraints encode slot long back s a tape c'' c f'' fit (sendCount a') same
     show (if sendCount a' < sentBefore ts _ then _ else none) = _
     simp only [List.tail_cons, hs, cc']
-    rw [List.getElem?_take, ag]
-    by_cases lt : sendCount a' < n
-    · rw [ite_eq_left lt, ite_eq_left ((sentBefore_agrees ts (fun t h => MaskedSessionCoins.stopsAt_fixed coin
-        numberBits
-        pinned packing (slot s) long back c'' c f'' fit t h) _ same).mpr lt)]
-    · rw [ite_eq_right lt, ite_eq_right (mt (sentBefore_agrees ts (fun t h => MaskedSessionCoins.stopsAt_fixed coin
-        numberBits
-        pinned packing (slot s) long back c'' c f'' fit t h) _ same).mp lt)]
+    rw [← List.getElem?_take]
+    exact maskedReplies_agree coin numberBits digest digestBits D commit constraints encode slot lagrange skip
+      pinned packing ω padding node leaf tauLeaf saltBits point low s a tape codecs c'' c f'' fit (sendCount a') same
   exact answer
 
 omit [DecidableEq Digest] in

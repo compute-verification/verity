@@ -1,5 +1,6 @@
 module
 
+public import security.Proofs.Transmission
 public import Proofs.Constructions.FlockTyped.HonestRun
 public import Proofs.Constructions.FlockTyped.PhaseDomain
 public import Proofs.Constructions.FlockTyped.OpeningCausal
@@ -11,24 +12,6 @@ coins of the schedule's lengths, drawn the same up to there (`completeCoins_mixe
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
-
-/-- **Coins completed from a prefix of their draws**, z's after it: where the draws of any two such coins mix, have the
-same widths and read back, coins that fit, drawn as c up to draw j and as z after it. -/
-theorem complete_mixed {C : Type} {reader : Draws C} {draws : C → List Message} {fit : C → Prop} {ws : List Nat}
-    (mix : Mixes draws fit) (widths : ∀ c, fit c → (draws c).map List.length = ws)
-    (back : ∀ c, fit c → reader.all (draws c).flatten = some c) {c z : C} (fc : fit c) (fz : fit z) (j : Nat) :
-    ∃ c'', fit c'' ∧ draws c'' = (draws c).take j ++ (draws z).drop j ∧
-      (reader.all (((draws c).take j).flatten ++ (draws z).flatten.drop ((draws c).take j).flatten.length)).getD z =
-      c'' := by
-  obtain ⟨c'', f'', e''⟩ := mix.2 c z fc fz j
-  refine ⟨c'', f'', e'', ?_⟩
-  have len : ((draws c).take j).flatten.length = ((draws z).take j).flatten.length := by
-    rw [List.length_flatten, List.length_flatten, List.map_take, List.map_take, widths c fc, widths z fz]
-  have cut : (draws z).flatten.drop ((draws z).take j).flatten.length = ((draws z).drop j).flatten := by
-    conv => lhs; rw [← List.take_append_drop j (draws z), List.flatten_append]
-    simp
-  rw [len, cut, ← List.flatten_append, ← e'', back c'' f'']
-  rfl
 
 /-! ## The coins the honest prover completes -/
 
@@ -54,7 +37,8 @@ theorem completeCoins_mixed (S : Constraints) (c : SessionCoins E S) (fit : c.Fi
       sessionDraws coin numberBits c'' =
         (sessionDraws coin numberBits c).take j ++ (sessionDraws coin numberBits (zeroCoins S)).drop j ∧
       completeCoins coin numberBits S ((sessionDraws coin numberBits c).take j).flatten = c'' :=
-  complete_mixed (mixes_session coin numberBits S) (sessionDraws_widths coin numberBits long back S)
+  ChallengePrefix.complete_mixed (readSessionCoins coin numberBits S).all
+    (mixes_session coin numberBits S).2 (sessionDraws_widths coin numberBits long back S)
     (readSessionCoins_back coin numberBits long back S) fit (zeroCoins_fit S) j
 
 end complete

@@ -121,3 +121,13 @@ def sentStream : Endpoint L (List B) α → (Nat → List B) → List B
   | .recv _ k, answer => sentStream (k (answer 0)) (fun i => answer (i+1))
 
 end Verity.Endpoint
+
+namespace Verity.ChallengePrefix
+variable {B A : Type}
+
+/-- Complete the unread suffix from a public tape. Reject excess
+input before calling the decoder. -/
+def read (decode : List B → Option A) (pad xs : List B) : Option A :=
+  if xs.length ≤ pad.length then decode (xs ++ pad.drop xs.length) else none
+
+end Verity.ChallengePrefix

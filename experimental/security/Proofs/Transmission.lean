@@ -759,3 +759,113 @@ theorem receiveUntil_take (test : List B → Bool) (n k : Nat) (le : k ≤ n)
 end
 
 end Verity.Endpoint
+
+namespace Verity.ChallengePrefix
+variable {B A : Type}
+
+theorem padded_length {xs pad : List B} (short : xs.length ≤ pad.length) :
+    (xs ++ pad.drop xs.length).length = pad.length := by
+  rw [List.length_append,List.length_drop]
+  exact Nat.add_sub_of_le short
+
+theorem read_take (decode : List B → Option A) {xs pad : List B}
+    (len : xs.length = pad.length) (n : Nat) :
+    read decode pad (xs.take n) = read decode pad (xs.take n ++ pad.drop n) := by
+  by_cases h : n ≤ xs.length
+  · have size : (xs.take n ++ pad.drop n).length = pad.length := by
+      rw [List.length_append,List.length_take_of_le h,List.length_drop]
+      exact Nat.add_sub_of_le (by omega : n ≤ pad.length)
+    rw [read,read,size,ite_eq_left (Nat.le_refl _),List.drop_eq_nil_of_le (Nat.le_refl _),List.append_nil,
+      List.length_take_of_le h,ite_eq_left (by omega : n ≤ pad.length)]
+  · rw [List.drop_eq_nil_of_le (by omega : pad.length ≤ n),List.append_nil]
+
+theorem read_spec (decode : List B → Option A) (encode : A → List B) (pad xs : List B)
+    (back : ∀ bs : List B, bs.length = pad.length → (decode bs).map encode = some bs) :
+    (read decode pad xs).map encode =
+      if xs.length ≤ pad.length then some (xs ++ pad.drop xs.length) else none := by
+  unfold read
+  split
+  · exact back _ (padded_length ‹_›)
+  · rfl
+
+/-- Evaluation on a partially supplied tape is independent of the
+chosen completion exactly when full evaluations agree on that prefix.
+Every completion can be selected as its own padding. -/
+theorem padding_iff (reply : List B → A) (n total : Nat) :
+    (∀ xs pad : List B, xs.length = total → pad.length = total →
+      reply (xs.take n ++ pad.drop n) = reply xs) ↔
+    (∀ xs ys : List B, xs.length = total → ys.length = total →
+      xs.take n = ys.take n → reply xs = reply ys) := by
+  constructor
+  · intro xsFull xs ys hx hy same
+    rw [← xsFull xs ys hx hy, same, List.take_append_drop]
+  · intro same xs pad hx hp
+    by_cases fits : n ≤ total
+    · have len : (xs.take n).length = n := by simp [hx, fits]
+      apply same _ _ _ hx
+      · exact List.take_left' len
+      · rw [List.length_append, len, List.length_drop, hp, Nat.add_sub_of_le fits]
+    · rw [List.take_of_length_le (by omega : xs.length ≤ n),
+        List.drop_eq_nil_of_le (by omega : pad.length ≤ n),List.append_nil]
+
+/-- Equal prefixes of bits identify the same sequence of complete
+blocks. Widths need only agree up to this cut. -/
+theorem blocks {xs ys : List (List B)} (n : Nat)
+    (widths : (xs.take n).map List.length = (ys.take n).map List.length)
+    (same : xs.flatten.take (xs.take n).flatten.length =
+      ys.flatten.take (xs.take n).flatten.length) :
+    xs.take n = ys.take n := by
+  induction n generalizing xs ys with
+  | zero => simp
+  | succ n ih =>
+    cases xs <;> cases ys <;> simp at widths ⊢
+    rename_i x xs y ys
+    obtain ⟨len,rest⟩ := widths
+    simp only [List.take_succ_cons,List.flatten_cons,List.length_append] at same
+    have cut (a b : List B) (k : Nat) :
+        (a ++ b).take (a.length + k) = a ++ b.take k := by
+      simp [List.take_append,List.take_of_length_le (Nat.le_add_right a.length k)]
+    rw [cut,len,cut] at same
+    have xy := congrArg (List.take x.length) same
+    rw [List.take_left, len, List.take_left] at xy
+    subst y
+    exact ⟨rfl, ih (by simpa using rest) (List.append_cancel_left same)⟩
+
+/-- With public challenge boundaries, agreement through the first
+j challenges suffices for equality at the corresponding bit cut.
+Only the two histories being compared have to decode successfully. -/
+theorem reply_prefix {C : Type} (draws : C → List (List B)) (reply : C → A)
+    {x y : C} {widths : List Nat} (j : Nat)
+    (left : (draws x).map List.length = widths)
+    (right : (draws y).map List.length = widths)
+    (same : (draws x).flatten.take (widths.take j).sum =
+      (draws y).flatten.take (widths.take j).sum)
+    (causal : (draws x).take j = (draws y).take j → reply x = reply y) :
+    reply x = reply y := by
+  apply causal
+  apply blocks j
+  · rw [List.map_take,List.map_take,left,right]
+  · rw [List.length_flatten,List.map_take,left]
+    exact same
+
+/-- At a block boundary, filling the missing suffix of the flattened
+tape has the same effect as completing the sequence of challenges. -/
+theorem complete_mixed {C : Type} {draws : C → List (List B)} {fit : C → Prop}
+    {widths : List Nat} (read : List B → Option C)
+    (mix : ∀ x y, fit x → fit y → ∀ j, ∃ d, fit d ∧ draws d = (draws x).take j ++ (draws y).drop j)
+    (shape : ∀ x, fit x → (draws x).map List.length = widths)
+    (back : ∀ x, fit x → read (draws x).flatten = some x)
+    {x y : C} (fx : fit x) (fy : fit y) (j : Nat) :
+    ∃ d, fit d ∧ draws d = (draws x).take j ++ (draws y).drop j ∧
+      (read (((draws x).take j).flatten ++ (draws y).flatten.drop ((draws x).take j).flatten.length)).getD y = d := by
+  obtain ⟨d,fd,e⟩ := mix x y fx fy j
+  refine ⟨d,fd,e,?_⟩
+  have len : ((draws x).take j).flatten.length = ((draws y).take j).flatten.length := by
+    rw [List.length_flatten,List.length_flatten,List.map_take,List.map_take,shape x fx,shape y fy]
+  have cut : (draws y).flatten.drop ((draws y).take j).flatten.length = ((draws y).drop j).flatten := by
+    conv => lhs; rw [← List.take_append_drop j (draws y),List.flatten_append]
+    simp
+  rw [len,cut,← List.flatten_append,← e,back d fd]
+  rfl
+
+end Verity.ChallengePrefix
