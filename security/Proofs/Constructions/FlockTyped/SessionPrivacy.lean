@@ -47,9 +47,8 @@ private theorem map_render {Ω M L : Type} (μ : PMF Ω) (f : Ω → L) (g : Ω 
 
 theorem stopped_simulation {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
     (cov : Covered D commit setup (maskSlot C) s) (dummy : Witness)
-    (reg : RegionsPublic shape (encode C s least dummy))
     (c : Draw) (stop : c.1.stops packing pinned (maskSlot C s) = true)
-    (a : Witness) (rel : Relation D RowOp.eval commit s.toCircuitStatement a) :
+    (a : Witness) :
     StatClose (prefixError C s least δ) (realLog C s least a c) (realLog C s least dummy c) := by
   let render := fun ms => Phase.transcript (maskedSessionTurns shape 128) ms (maskedSessionDraws numberCodec 128 c.1)
   have law (w : Witness) : realLog C s least w c =
@@ -57,7 +56,7 @@ theorem stopped_simulation {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedL
     exact map_render (PMF.uniformOfFintype (Tape)) (sessionLog C s least w c)
       (preReplies C s least w c) render (stopped_log C s least c stop w)
   rw [law a, law dummy]
-  exact (fixed_preReplies C s least hide cov a dummy (encode_correct C least s a rel).regionsPublic reg c).map render
+  exact (fixed_preReplies C s least hide cov a dummy c).map render
 
 /-- A refused session is already a prefix. Run the dummy prover on
 the exact challenges. Only a completed session needs simulated openings. -/
@@ -69,7 +68,7 @@ noncomputable def simulatorTranscript (dummy : Witness) (c : Draw) (u : Randomne
 
 theorem session_simulation {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
     (cov : Covered D commit setup (maskSlot C) s) (dummy : Witness)
-    (reg : RegionsPublic shape (encode C s least dummy)) (c : Draw)
+    (c : Draw)
     (a : Witness) (rel : Relation D RowOp.eval commit s.toCircuitStatement a) :
     StatClose (max (prefixError C s least δ) (logError δ)) (realLog C s least a c)
       ((PMF.uniformOfFintype (Randomness)).map (simulatorTranscript C s least dummy c)) := by
@@ -77,7 +76,7 @@ theorem session_simulation {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedL
   by_cases stop : c.1.stops packing pinned (maskSlot C s) = true
   · simp only [stop, ↓reduceIte]
     rw [SimWindow.uniform_dummy (sessionLog C s least dummy c)]
-    exact (stopped_simulation C s least hide cov dummy reg c stop a rel).mono (le_max_left _ _)
+    exact (stopped_simulation C s least hide cov dummy c stop a).mono (le_max_left _ _)
   · have self : repair [] c = c := by
       have e := completeFrom_eq numberCodec 128 deployed_codecs.long deployed_codecs.back
         pinned packing (maskSlot C s) c c (fun _ _ => rfl)
@@ -88,5 +87,21 @@ theorem session_simulation {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedL
     rw [PMF.monad_map_eq_map, PMF.map_comp, self] at h
     simp only [stop]
     exact h.mono (le_max_right _ _)
+
+/-- Any public distribution of challenges, including one that always
+causes refusal. The view includes the actual verifier result or its absence. -/
+theorem session_view_simulation {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
+    (large : 25 ≤ least) (small : least ≤ 35) (blocks : blockLog C s + 3 ≤ least)
+    (dummy : Witness) (draws : PMF (Draw))
+    (a : Witness) (rel : Relation D RowOp.eval commit s.toCircuitStatement a) :
+    StatClose (max (prefixError C s least δ) (logError δ))
+      ((draws.bind fun c => (realLog C s least a c).map (Prod.mk c)).map (maskedView C s least))
+      ((draws.bind fun c => ((PMF.uniformOfFintype (Randomness)).map
+        (simulatorTranscript C s least dummy c)).map (Prod.mk c)).map (maskedView C s least)) := by
+  apply StatClose.map
+  apply StatClose.bind_right
+  intro c
+  exact (session_simulation C s least hide ((covered_iff C s least).mpr ⟨large, small, blocks⟩)
+    dummy c a rel).map (Prod.mk c)
 
 end Constructions.FlockTyped.Deployed

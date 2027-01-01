@@ -219,6 +219,7 @@ public import Proofs.Constructions.FlockTyped.DeployedMaskedFrontSwitch
 public import Proofs.Constructions.FlockTyped.StatementRows
 public import Proofs.Constructions.FlockTyped.StatementLayout
 public import Proofs.Constructions.FlockTyped.StatementLaw
+public import Proofs.Constructions.FlockTyped.StatementPrivacy
 public import Proofs.Constructions.FlockTyped.StatementMask
 public import Proofs.Constructions.FlockTyped.Example.Run
 public import Proofs.Constructions.FlockTyped.Example.Converse

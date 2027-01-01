@@ -109,15 +109,14 @@ local notation "Tape" => Window F128 (shape) (slot) 1536
 /-- Fixing the challenges is a special case of adaptive prefix privacy. -/
 theorem fixed_preReplies {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
     (cov : Covered D commit setup (maskSlot C) s)
-    (a b : Witness) (reg : RegionsPublic shape (encode C s least a))
-    (reg' : RegionsPublic shape (encode C s least b)) (c : Draw) :
+    (a b : Witness) (c : Draw) :
     let view := fun w => (PMF.uniformOfFintype (Tape)).map (preReplies C s least w c)
     StatClose (2 * (Fintype.card (SaltIndex shape) : ℝ≥0∞) * δ) (view a) (view b) := by
   let readOne := fun _ : Fin 1 → Unit => c
   let frameOne := fun (_ : Fin 1 → Unit) (ms : List Message) (_ : Fin 1) => ms
   exact fixed_close (preReplies C s least a) (preReplies C s least b) c
     (preMasked C s least readOne frameOne a) (preMasked C s least readOne frameOne b) _
-    (preReplies_close C s least readOne frameOne hide cov a b reg reg')
+    (preReplies_close C s least readOne frameOne hide cov a b)
 
 end Deployed
 end Constructions.FlockTyped

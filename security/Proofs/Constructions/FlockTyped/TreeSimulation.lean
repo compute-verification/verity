@@ -126,14 +126,14 @@ theorem tree_renders (nr : Msg → ℕ → ℕ) (read : List FlockDeploy.Coin �
     (unpack : List FlockDeploy.Coin → List Message) (cut : ℕ → ℕ) (frame : Log → ℕ → Msg)
     (dummy : Witness)
     {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
-    (cov : Covered D commit setup (maskSlot C) s) (reg : RegionsPublic shape (encode C s least dummy))
+    (cov : Covered D commit setup (maskSlot C) s)
     (H : Msg → Msg) (x : Msg)
     (reads : ReadsThrough C s least read unpack cut x) :
     RendersLogs C s least (treeSession C s least nr read unpack cut frame dummy) H x
       (max (prefixError C s least δ) (logError δ)) := by
   intro ν cs
   refine ⟨read (List.ofFn cs), fun log => (List.range (refK x + 1)).map (frameThrough cut frame log),
-    _, session_simulation C s least hide cov dummy reg (read (List.ofFn cs)), ?_, ?_⟩
+    _, session_simulation C s least hide cov dummy (read (List.ofFn cs)), ?_, ?_⟩
   · intro a _
     unfold realLog
     rw [PMF.map_comp]
@@ -158,7 +158,7 @@ theorem tree_malicious (nr : Msg → ℕ → ℕ) (read : List FlockDeploy.Coin 
     (unpack : List FlockDeploy.Coin → List Message) (cut : ℕ → ℕ) (frame : Log → ℕ → Msg)
     (dummy : Witness)
     {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
-    (cov : Covered D commit setup (maskSlot C) s) (reg : RegionsPublic shape (encode C s least dummy))
+    (cov : Covered D commit setup (maskSlot C) s)
     (finite : max (prefixError C s least δ) (logError δ) ≠ ⊤)
     (H : Msg → Msg) (x : Msg) (reads : ReadsThrough C s least read unpack cut x)
 
@@ -173,6 +173,6 @@ theorem tree_malicious (nr : Msg → ℕ → ℕ) (read : List FlockDeploy.Coin 
     apply wrap_binding
   exact (malicious_simulation C s least finite
     (treeSession C s least nr read unpack cut frame dummy) H x
-    (tree_renders C s least nr read unpack cut frame dummy hide cov reg H x reads) δA hPrefix binding t ht).1
+    (tree_renders C s least nr read unpack cut frame dummy hide cov H x reads) δA hPrefix binding t ht).1
 
 end Constructions.FlockTyped.Deployed

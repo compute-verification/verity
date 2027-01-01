@@ -19,10 +19,10 @@ def RegionsPublic (S : Constraints) (z : Table S) : Prop :=
 
 theorem regionsPublic_publicTable (S : Constraints) : RegionsPublic S (publicTable S) := fun _ _ _ _ _ _ => rfl
 
-/-- At a satisfying table, the public table is the table at every region position. -/
-theorem publicTable_at (S : Constraints) (z : Table S) (hz : Satisfies S z) {R : Region S.kLog S.blocksLog}
-    (mem : R ∈ S.regions) (o : Fin (2 ^ S.blocksLog)) {c : Fin (2 ^ S.kLog)} {i : Fin (2 ^ R.free.length)}
-    (at_ : R.At c i) : publicTable S o c = z o c := by
+/-- Only the region equations matter, even when the gate equations fail. -/
+theorem RegionsPublic.of_bits {S : Constraints} {z : Table S}
+    (hz : ∀ R ∈ S.regions, ∀ o c i, R.At c i → z o c = R.bits o i) : RegionsPublic S z := by
+  intro R mem o c i at_
   have allAt : ∀ (R' : Region S.kLog S.blocksLog) (i' : Fin (2 ^ R'.free.length)),
       ((List.finRange S.kLog).all fun j => c.val.testBit j.val == R'.bitAt i'.val j) = true ↔ R'.At c i' := by
     intro R' i'
@@ -31,10 +31,10 @@ theorem publicTable_at (S : Constraints) (z : Table S) (hz : Satisfies S z) {R :
   · obtain ⟨R', mem', h⟩ := List.any_eq_true.mp h
     obtain ⟨i', -, h⟩ := List.any_eq_true.mp h
     rw [Bool.and_eq_true, allAt] at h
-    rw [hz.2.2 R' mem' o c i' h.1]
+    rw [hz R' mem' o c i' h.1]
     exact h.2
   · refine List.any_eq_true.mpr ⟨R, mem, List.any_eq_true.mpr ⟨i, List.mem_finRange _, ?_⟩⟩
-    rw [Bool.and_eq_true, allAt, ← hz.2.2 R mem o c i at_]
+    rw [Bool.and_eq_true, allAt, ← hz R mem o c i at_]
     exact ⟨at_, h⟩
 
 variable {F : Type} [Field F]
@@ -66,7 +66,7 @@ theorem regionTail_off [CharP F 2] (S : Constraints) (R : Region S.kLog S.blocks
   cases e : ((128 * y + v) % 2 ^ S.kLog).testBit j.val <;> cases f : R.fixed.testBit j.val <;> simp_all
 
 theorem Satisfies.regionsPublic {S : Constraints} {z : Table S} (hz : Satisfies S z) : RegionsPublic S z :=
-  fun _ mem o _ _ at_ => publicTable_at S z hz mem o at_
+  RegionsPublic.of_bits hz.2.2
 
 /-- **The link claims' slices are public** at every table holding the public bits at the region positions, on regions
     of whole words that do not read the slot, filled from any bits. -/

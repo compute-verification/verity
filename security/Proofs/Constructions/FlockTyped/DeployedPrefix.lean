@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Constructions.FlockTyped.StatementPrivacy
 public import Proofs.Constructions.FlockTyped.SaltedPrivacy
 public import Proofs.Constructions.FlockTyped.DeployedLeaves
 public import Proofs.Constructions.FlockTyped.SaltUse
@@ -75,9 +76,7 @@ theorem preMasked_real (a : Witness) (r : Tape) (y : Index → SaltBits 1536) (u
 /-- The verifier can choose its answers from the messages so far. Only the
 public framing of the two runs and causality of the masked runs remain. -/
 theorem preReplies_close {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
-    (cov : Covered D commit setup (maskSlot C) s)
-    (a b : Witness) (reg : RegionsPublic (shape) (encode C s least a))
-    (reg' : RegionsPublic (shape) (encode C s least b))
+    (cov : Covered D commit setup (maskSlot C) s) (a b : Witness)
     (P Q : Strategy (Tape) M A n) (V : Responder M A n)
     (hp : ∀ r u, P.msg r u = frame u (preReplies C s least a (readChallenges u) r))
     (hq : ∀ r u, Q.msg r u = frame u (preReplies C s least b (readChallenges u) r))
@@ -86,6 +85,8 @@ theorem preReplies_close {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLea
     (hu' : U'.msg = preMasked C s least readChallenges frame b) :
     let view := fun R : Strategy (Tape) M A n => (PMF.uniformOfFintype (Tape)).map (FlockSoundness.ZK.run R V)
     StatClose (2 * (Fintype.card (Index) : ℝ≥0∞) * δ) (view P) (view Q) := by
+  have reg := encode_regionsPublic C s least a
+  have reg' := encode_regionsPublic C s least b
   refine salted_prefinal sizedLeaf 1536 (shape) (slot) deployedLeaf lagrange skip pinned packing omega
     _root_.Flock.Zk.PAD_C sizedNode sizedTau innerPoint low 128 cov.2.1 hide packing_facts cov.1 cov.2.2.1
     _ _ reg reg' P Q V readChallenges (fun u => preDigests C s least a (readChallenges u))

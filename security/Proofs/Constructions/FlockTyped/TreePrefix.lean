@@ -112,13 +112,12 @@ private theorem masked_causal (reads : ReadsThrough C s least read unpack cut x)
 theorem tree_prefix_hides {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
     (cov : Covered D commit setup (maskSlot C) s)
     (reads : ReadsThrough C s least read unpack cut x) (early : BeforeFinal C s least cut (refK x))
-    (reg : RegionsPublic shape (encode C s least dummy))
     (finite : 2 * (Fintype.card (SaltIndex shape) : ℝ≥0∞) * δ ≠ ⊤) :
     (session).PrefixHides H (atStatement s x)
       (fun _ => (2 * (Fintype.card (SaltIndex shape) : ℝ≥0∞) * δ).toReal) := by
   apply Claims.ZKMal.Proto.prefixHides_of_statClose _ H _
     (fun _ => 2 * (Fintype.card (SaltIndex shape) : ℝ≥0∞) * δ) (fun _ => finite)
-  rintro y a ⟨same, rel⟩ ν V
+  rintro y a ⟨same, _⟩ ν V
   subst y
   have causal := masked_causal C s least nr read unpack cut frame dummy H x reads
   let U := fun w : Witness =>
@@ -126,29 +125,29 @@ theorem tree_prefix_hides {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLe
       FlockSoundness.ZK.Strategy (seeds) Msg Out (refK x + 1))
   have real := tree_replies C s least nr read unpack cut frame dummy H x reads early ν
   exact preReplies_close C s least (draw) (display ν) hide cov a dummy
-    (encode_correct C least s a rel).regionsPublic reg
     ((session).preStrat H x ν ((session).msg x a ν))
     ((session).preStrat H x ν ((session).dmsg x ν))
     V (real a) (real dummy) (U a) (U dummy) rfl rfl
 
 /-- One session against an arbitrary classical verifier. The two public
 schedule conditions cover every sequence of challenges. Refusal needs
-no completion. ZKmalR charges inconsistent challenge openings separately. -/
+no completion. Any fixed dummy opening works, including all zeros.
+ZKmalR charges inconsistent challenge openings separately. -/
 theorem private_session {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
-    (finite : δ ≠ ⊤) (cov : Covered D commit setup (maskSlot C) s)
-    (reg : RegionsPublic shape (encode C s least dummy))
+    (finite : δ ≠ ⊤) (large : 25 ≤ least) (small : least ≤ 35) (room : blockLog C s + 3 ≤ least)
     (reads : ReadsThrough C s least read unpack cut x) (early : BeforeFinal C s least cut (refK x))
     (t : ℕ) (ht : 0 < t) :
     let G := session
     let ε := prefixError C s least δ
     Claims.ZKmalR H G.k G.prover (atStatement s x) (G.simulatorE t (t * 3 ^ t))
       (fun _ => 4 * ε.toReal + 4 * t * (max ε (logError δ)).toReal + 2 * (1 / 3) ^ t) (fun _ => 4 * t * 3 ^ t) := by
+  have cov := (covered_iff C s least).mpr ⟨large, small, room⟩
   have bound (n : ℕ) : 2 * (n : ℝ≥0∞) * δ ≠ ⊤ :=
     ENNReal.mul_ne_top (ENNReal.mul_ne_top (by simp) (ENNReal.natCast_ne_top n)) finite
-  have small : max (prefixError C s least δ) (logError δ) ≠ ⊤ :=
+  have finiteError : max (prefixError C s least δ) (logError δ) ≠ ⊤ :=
     ne_of_lt (max_lt (lt_top_iff_ne_top.mpr (bound _)) (lt_top_iff_ne_top.mpr (bound _)))
-  exact tree_malicious C s least nr read unpack cut frame dummy hide cov reg
-    small H x reads _ (tree_prefix_hides C s least nr read unpack cut frame dummy H x
-      hide cov reads early reg (bound _)) t ht
+  exact tree_malicious C s least nr read unpack cut frame dummy hide cov
+    finiteError H x reads _ (tree_prefix_hides C s least nr read unpack cut frame dummy H x
+      hide cov reads early (bound _)) t ht
 
 end Constructions.FlockTyped.Deployed

@@ -13,6 +13,15 @@ open Verity Verity.Security
 variable {D : CircuitDescription RowOp} {blindBits width : ℕ} {commit : Commitment (Bits blindBits) width}
   (C : CommitmentCircuit commit) (s : DecidedStatement D commit)
 
+/-- The encoder reserves 64 words per block. Count a positive number
+of extra block bits directly from the requested table size. -/
+theorem mask_capacity_iff (least b : ℕ) (positive : 0 < b) :
+    2 ^ b * 64 ≤ 2 ^ (constraints C s least).blocksLog * 2 ^ ((maskSlot C s).log - 7) ↔
+      blockLog C s + b ≤ least := by
+  change 2 ^ b * 64 ≤ 2 ^ (least - blockLog C s) * 64 ↔ _
+  rw [Nat.mul_le_mul_right_iff (by decide : 0 < 64), Nat.pow_le_pow_iff_right (by decide : 1 < 2)]
+  omega
+
 theorem maskSlot_has (c : ℕ) : (maskSlot C s).has c = true ↔
     (maskSlot C s).start ≤ c ∧ c < (maskSlot C s).start + 2 ^ maskLog := by
   rw [MaskSlot.has, Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff]; rfl

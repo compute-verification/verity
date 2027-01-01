@@ -21,11 +21,6 @@ variable {Digest : Type} (coin : Codec F128) (numberBits : Nat) (digest : Codec 
   (ω : ℕ → F128) [Inhabited Digest] [DecidableEq Digest] (node : Digest → Digest → Digest)
   (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (low : F128 → ℕ)
 
-/-- The statement's mask slot lies inside the block. -/
-theorem maskSlot_inside (least : ℕ) :
-    (maskSlot C s).start + 2 ^ (maskSlot C s).log ≤ 2 ^ (constraints C s least).kLog :=
-  (le_logUp _).trans (Nat.pow_le_pow_right (by norm_num) (le_max_right _ _))
-
 /-- **The rank test's count at a circuit statement** (a check on the parameters: 1024 slot words or more): it fails on at
     most 4·m in 2^128 of the uniform draws. -/
 theorem rankFails_le (least : ℕ) (tapes : List (MaskedTape F128 (constraints C s least)))
@@ -33,7 +28,7 @@ theorem rankFails_le (least : ℕ) (tapes : List (MaskedTape F128 (constraints C
     hits (maskedUniformDraws everyNumber tapes) (RankFails packing pinned (maskSlot C s)) ≤
       4 * (constraints C s least).m * (maskedUniformDraws everyNumber tapes).length / 2 ^ 128 :=
   hits.of_rate _ (by positivity) (length_everyNumber ▸
-    rankFails_count _ _ tapes ⟨_, rfl⟩ (maskSlot_inside C s least) (le_refl _) many)
+    rankFails_count _ _ tapes ⟨_, rfl⟩ (mask_le C s) (le_refl _) many)
 
 /-- **Masked Flock is complete for circuit statements, with a closed error** (checks on the parameters: `least` from 25
     to 35, the columns within 2^35 bits, 1024 slot words or more; a check on the draws: each tape holds the salts,
