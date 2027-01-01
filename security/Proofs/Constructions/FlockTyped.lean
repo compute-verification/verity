@@ -150,6 +150,7 @@ public import Proofs.Constructions.FlockTyped.DeployedLeaves
 public import Proofs.Constructions.FlockTyped.PrefinalPrivacy
 public import Proofs.Flock.Claims.ZK.Statistical
 public import Proofs.Constructions.FlockTyped.SaltedPrivacy
+public import Proofs.Constructions.FlockTyped.ProverPrefix
 public import Proofs.Constructions.FlockTyped.DeployedCodes
 public import Proofs.Constructions.FlockTyped.DeployedMaskedFrontContract
 public import Proofs.Constructions.FlockTyped.DeployedMaskedOpeningContract

@@ -321,13 +321,13 @@ theorem view_pre (w : Table S)
       T.y1' w κ.1 κ.2.1.2.1, T.ybar κ.2.1.1 κ.2.1.2.2, fun r => T.innerMsg r (κ.2.2.1 r),
       fun r => T.lig r (T.y1' w κ.1 κ.2.1.2.1 r) (κ.2.2.2.2.2.2.2.2.2.2.2.2.2.2 r)) := rfl
 
-/-- **The rebuilt messages are the honest prover's**: at a satisfying table and the core's randomness κ, the
+/-- **The rebuilt messages are the honest prover's**: at a table with public regions and the core's randomness κ, the
     messages `messagesAt` rebuilds from the core's view are the honest prover's covered messages, with the numbers it
     sends in the clear from T' on the core's. -/
 theorem messages_view (r : Fin 2) (w : Table S)
     (κ : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Rand)
     (t : List Bool) (whole : S.WholeWords) (al : sl.Aligned S) (unread : sl.Unread S) (h1 : 25 ≤ S.m) (h2 : S.m ≤ 35)
-    (hz : Satisfies S w) (hfit : (c.rep r).Fit) :
+    (hz : RegionsPublic S w) (hfit : (c.rep r).Fit) :
     let T := tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M
     let z := filledAt S sl w κ.1
     let fr := frontPhases lagrange skip pinned packing S c r z
@@ -358,7 +358,7 @@ theorem messages_view (r : Fin 2) (w : Table S)
     congr 1
     funext k v
     exact slices_view lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M r w κ.1 al
-      whole unread hz.regionsPublic k v
+      whole unread hz k v
   · exact blinded_eq lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M r w κ.1 κ.2.1
       t (κ.2.2.2.2.2.2.2.2.2.2.2.2.2.2 r) hc h1 h2
   · show List.ofFn _ = (blindsAt S κ.2.1).padding (hiddenLevel0 S.m) r.val (c.rep r).plain.opening.lanes0 (c.rep r).pair
@@ -474,12 +474,12 @@ theorem innerMsg_view (r : Fin 2) (w : Table S)
   rfl
 
 omit [DecidableEq Digest] in
-/-- **The core's replay is the honest prover's batched inner row**: at a satisfying table and the core's randomness,
+/-- **The core's replay is the honest prover's batched inner row**: at a table with public regions and the core's randomness,
     the verifier's replay from the core's messages is the row the honest prover batches from its own, on any tape. -/
 theorem replay_view (r : Fin 2) (w : Table S)
     (κ : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Rand)
     (t : List Bool) (whole : S.WholeWords) (al : sl.Aligned S) (unread : sl.Unread S) (h1 : 25 ≤ S.m) (h2 : S.m ≤ 35)
-    (hz : Satisfies S w) (hfit : (c.rep r).Fit) :
+    (hz : RegionsPublic S w) (hfit : (c.rep r).Fit) :
     let T := tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M
     let z := filledAt S sl w κ.1
     let fr := frontPhases lagrange skip pinned packing S c r z
@@ -536,7 +536,7 @@ theorem inner_holds_rep (w : Table S) (whole : S.WholeWords) (al : sl.Aligned S)
     rw [e] at fails
     simpa using fails
   have rv := replay_view lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M r w κ t
-    whole al unread h1 h2 hz hfit
+    whole al unread h1 h2 hz.regionsPublic hfit
   have cl := fun j => closePads_padsAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M
     (κ.2.2.1 r) (κ.2.2.2.1 r) (κ.2.2.2.2.1 r) (κ.2.2.2.2.2.1 r) j
   have hp : (fun j => T.hFull (κ.2.2.1 r) (toPadIdx S j)) = p := funext fun j => (cl j).symm

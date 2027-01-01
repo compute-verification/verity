@@ -107,12 +107,10 @@ theorem maskedResponse_reading (s : DecidedStatement D commit) (a : Opening D (B
   simp only [MaskedTape.reading, maskedRepetitionResponse_zeroProducts]
   rfl
 
-/-- **Link 1a: on the honest tape, the honest answer is the core's real view, assembled.** At a covered statement, a
-    satisfying encoded table and coins of the deployed lengths where the prover does not stop, for every core
-    randomness κ and hidden leaves' salts. -/
+/-- Rebuilding the prover response requires public regions alone. A dummy table may
+    violate other constraints, and the challenge list may trigger a refusal. -/
 def HonestPointwise : Prop := ∀ (M : Hm96Leaf leaf saltBits) s a (c : MaskedSessionCoins F (constraints s)),
-  Covered D commit constraints slot s → Satisfies (constraints s) (encode s a) → c.Fit →
-  c.stops packing pinned (slot s) = false →
+  Covered D commit constraints slot s → RegionsPublic (constraints s) (encode s a) → c.Fit →
   ∀ κ ys, (maskedResponse D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf
       saltBits point low s a (honestTape lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
         (constraints s) (slot s) c M κ ys) c).1 =
@@ -154,10 +152,10 @@ theorem honest_assembled
       slot) :
     HonestAssembled lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D commit constraints
       encode slot := by
-  intro M s a c cov hz hc hst Ev
+  intro M s a c cov hz hc _ Ev
   obtain ⟨J, J', iJ, iJ', nJ, nJ', Φ, hΦ⟩ := hw M s c cov hc
   refine prCoin_relabel Φ _ _ (fun x => ?_) Ev
-  rw [← maskedResponse_reading, hΦ x, hp M s a c cov hz hc hst]
+  rw [← maskedResponse_reading, hΦ x, hp M s a c cov hz.regionsPublic hc]
 
 end link
 

@@ -420,7 +420,7 @@ theorem messages_honest (r : Fin 2) (w : Table S)
           (((hiddenSchedule S.m).take 1).map fun lv => 2 ^ lv.d * saltBits).sum) =
       List.ofFn fun i => decide (κ.2.2.2.2.2.2.2.2.2.2.2.2.2.2 r i = 1))
     (whole : S.WholeWords) (al : sl.Aligned S) (unread : sl.Unread S) (h1 : 25 ≤ S.m) (h2 : S.m ≤ 35)
-    (hz : Satisfies S w) (hfit : (c.rep r).Fit) :
+    (hz : RegionsPublic S w) (hfit : (c.rep r).Fit) :
     let z := filledAt S sl w κ.1
     let fr := frontPhases lagrange skip pinned packing S c r z
     let o := (openHidden ω padding node leaf low saltBits packing.pack packing.bit S ⟨z, t⟩ (blindsAt S κ.2.1) r.val
@@ -442,10 +442,10 @@ theorem messages_honest (r : Fin 2) (w : Table S)
   exact congrArg (fun x => cover p ⟨fr.1.2, fr.2.1.2, fr.2.2.2, x⟩) (e _ _ _ _ ea.symm ef.symm el.symm ew.symm)
 
 
-/-- **Repetition r on the honest tape is `assemble`'s**: at a satisfying table whose regions are of whole words, on an
+/-- **Repetition r on the honest tape is `assemble`'s**: at a table with public regions whose regions are of whole words, on an
     aligned slot they do not read, and coins of the deployed lengths. -/
 theorem honest_rep (w : Table S) (whole : S.WholeWords) (al : sl.Aligned S) (unread : sl.Unread S) (h1 : 25 ≤ S.m)
-    (h2 : S.m ≤ 35) (hz : Satisfies S w) (r : Fin 2) (hfit : (c.rep r).Fit)
+    (h2 : S.m ≤ 35) (hz : RegionsPublic S w) (r : Fin 2) (hfit : (c.rep r).Fit)
     (κ : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Rand)
     (ys : (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).Hid →
       SaltBits saltBits) :
@@ -577,7 +577,7 @@ omit [Fintype F] in
 /-- **Link 1a holds** (`HonestPointwise`). -/
 theorem honest_pointwise : HonestPointwise lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D
     commit constraints encode slot := by
-  intro M s a c cov hz hc _ κ ys
+  intro M s a c cov hz hc κ ys
   obtain ⟨whole, al, unread, h1, h2⟩ := cov
   have r0 := honest_rep lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s)
     (slot s) c M (encode s a) whole al unread h1 h2 hz 0 hc.1 κ ys
