@@ -26,21 +26,30 @@ def Format.queried (paths : Format (List (List Digest))) : Format (Queried Diges
   (Format.rows.pair (Format.salts.pair paths)).map
     (fun p => ⟨p.1, p.2.1, p.2.2⟩) fun q => (q.rows, q.salts, q.paths)
 
-/-- A level sends rows, salts and paths in that order. The suffix after all
-levels is empty in a plain reply and starts the inner proof in masked mode. -/
-def Frame.queries (w n : Nat) :=
+/-- One level sends rows, salts and paths in that order. -/
+def Frame.queried (w n : Nat) :=
   let part (bits : Nat) := Frame.loop (Frame.block n bits)
-  Frame.loop (Circuit.Program.seq (part 128) (Frame.next
-    (Circuit.Program.seq (part 1) (Frame.next (part w)))))
+  Circuit.Program.seq (part 128) (Frame.next
+    (Circuit.Program.seq (part 1) (Frame.next (part w))))
 
-def Frame.skipQueries (w : Nat) :=
+def Frame.skipQueried (w : Nat) (m : Rounds.Message) :=
   let part (bits : Nat) := Frame.skipList (Frame.skipBlock bits)
-  Frame.skipList fun m => (part 128 m).bind fun t => (part 1 t).bind (part w)
+  (part 128 m).bind fun t => (part 1 t).bind (part w)
+
+theorem Frame.advances_queried (w n : Nat) :
+    Frame.Advances (Frame.queried w n) (Frame.skipQueried w) :=
+  (Frame.advances_block n 128).loop.seq
+    ((Frame.advances_block n 1).loop.seq (Frame.advances_block n w).loop)
+
+/-- The suffix after all levels is empty in a plain reply and starts the
+inner proof in masked mode. -/
+def Frame.queries (w n : Nat) := Frame.loop (Frame.queried w n)
+
+def Frame.skipQueries (w : Nat) := Frame.skipList (Frame.skipQueried w)
 
 theorem Frame.advances_queries (w n : Nat) :
     Frame.Advances (Frame.queries w n) (Frame.skipQueries w) :=
-  ((Frame.advances_block n 128).loop.seq
-    ((Frame.advances_block n 1).loop.seq (Frame.advances_block n w).loop)).loop
+  (Frame.advances_queried w n).loop
 
 def Format.queries (c : Codec Digest) (w : Nat) : Format (List (Queried Digest)) :=
   Format.framed (.list (.queried (.paths c w))) (Frame.queries w)

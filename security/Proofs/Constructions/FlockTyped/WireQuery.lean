@@ -90,10 +90,6 @@ private theorem suffixSalts : Format.Suffix Format.bits.read (skipBlock 1) := by
     rw [Format.bits_eq]
     exact Format.suffix_bit.block
 
-private theorem suffixPaths : Format.Suffix (Format.fixedList digestCodec 512).read (skipBlock 512) := by
-    rw [Format.fixedList, Format.fields_eq]
-    exact Format.suffix_digest.block
-
 theorem checkBatch_eq (lv : Level) (w : Nat) (pos : List Nat)
     (cap reply : Message) (hc : cap.length ≤ n) (fit : reply.length ≤ n)
     (roots : List (ByteDigest 64)) (tail : Message)
@@ -114,7 +110,7 @@ theorem checkBatch_eq (lv : Level) (w : Nat) (pos : List Nat)
   cases e
   obtain ⟨eb,hb⟩ := splitBlocks suffixRows reply fit rs b rread
   obtain ⟨ez,hz⟩ := splitBlocks suffixSalts b hb ss z sread
-  obtain ⟨ep,_⟩ := splitBlocks suffixPaths z hz ps _ pread
+  obtain ⟨ep,_⟩ := splitBlocks Format.suffix_digestBlock z hz ps _ pread
   obtain ⟨er,le⟩ := Format.listSize_eq reply fit rs b rread
   have es := (Format.listSize_eq b hb ss z sread).1
   have et := (Format.listSize_eq z hz ps _ pread).1
@@ -142,7 +138,7 @@ theorem checkBatch_eq (lv : Level) (w : Nat) (pos : List Nat)
         rs[j] (List.getElem?_eq_getElem (by omega))
       obtain ⟨l,_,hl,sl,el⟩ := atBlock_eq suffixSalts b hb ss z sread j (by omega)
         ss[j] (List.getElem?_eq_getElem (by omega))
-      obtain ⟨y,_,hy,py,ey⟩ := atBlock_eq suffixPaths z hz ps _ pread j (by omega)
+      obtain ⟨y,_,hy,py,ey⟩ := atBlock_eq Format.suffix_digestBlock z hz ps _ pread j (by omega)
         ps[j] (List.getElem?_eq_getElem (by omega))
       simp [checkEntry, ea, el, ey, fields]
       rw [checkedPath_eq _ _ _ _ _ _ _ _ cap a l y hc ha hl hy, capOk, ra, sl, py]
@@ -188,7 +184,7 @@ theorem checkBatch_read (lv : Level) (w : Nat) (pos : List Nat)
           obtain ⟨ss,z⟩ := pair
           obtain ⟨ez,hz⟩ := splitBlocks suffixSalts b hb ss z hs
           cases hp : (Format.fixedList digestCodec 512).list.read z with
-          | none => simp [checkBatch, eb, ez, afterBlocks_eq suffixPaths z hz, hp]
+          | none => simp [checkBatch, eb, ez, afterBlocks_eq Format.suffix_digestBlock z hz, hp]
           | some pair => simp [hr,hs,hp] at ok
 
 end Deployed

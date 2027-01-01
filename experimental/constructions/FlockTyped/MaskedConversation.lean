@@ -36,19 +36,32 @@ def Format.maskedOpenings (n : Format E) (table : Format (List (Queried Digest))
 open scoped Circuit.Program in
 /-- The inner opening follows the table with no intervening message boundary.
 It contains τ, its salt, pairs of field elements, salts and paths. -/
-def Frame.maskedReply (bits width n : Nat) :=
+def Frame.innerReply (bits width n : Nat) :=
   let columns := Frame.block n (bits + bits)
   let salts := Frame.loop (Frame.block n 1)
   let paths := Frame.loop (Frame.block n width)
-  Frame.queries width n ≫ Frame.next (Frame.fixed n bits ≫
-    Frame.next (Frame.block n 1 ≫ Frame.next (columns ≫ Frame.next (salts ≫ Frame.next paths))))
+  Frame.fixed n bits ≫ Frame.next
+    (Frame.block n 1 ≫ Frame.next (columns ≫ Frame.next (salts ≫ Frame.next paths)))
+
+def Frame.skipInner (bits w : Nat) (m : Message) :=
+  (Frame.skipFixed bits m).bind fun t =>
+    (Frame.skipBlock 1 t).bind fun u =>
+      (Frame.skipBlock (bits+bits) u).bind fun v =>
+        (Frame.skipList (Frame.skipBlock 1) v).bind (Frame.skipList (Frame.skipBlock w))
+
+theorem Frame.advances_inner (bits w n : Nat) :
+    Frame.Advances (Frame.innerReply bits w n) (Frame.skipInner bits w) :=
+  (Frame.advances_fixed n bits).seq ((Frame.advances_block n 1).seq
+    ((Frame.advances_block n (bits+bits)).seq
+      ((Frame.advances_block n 1).loop.seq (Frame.advances_block n w).loop)))
+
+def Frame.maskedReply (bits width n : Nat) :=
+  Circuit.Program.seq (Frame.queries width n) (Frame.next (Frame.innerReply bits width n))
 
 def Format.maskedReply (coin : Codec E) (bits : Nat) (digest : Codec Digest) (w : Nat) :=
   Format.framed (.maskedOpenings (.number coin bits) (.queries digest w) (.paths digest w))
     (Frame.maskedReply bits w)
-    (fun n => (Frame.advances_queries w n).seq ((Frame.advances_fixed n bits).seq
-      ((Frame.advances_block n 1).seq ((Frame.advances_block n (bits+bits)).seq
-        ((Frame.advances_block n 1).loop.seq (Frame.advances_block n w).loop)))))
+    (fun n => (Frame.advances_queries w n).seq (Frame.advances_inner bits w n))
     (by
       unfold Format.maskedOpenings
       apply Format.Tracks.map

@@ -81,6 +81,13 @@ theorem chain_fixed (i j : Nat) (m : Message) :
   · rw [ite_eq_right (by omega)]
     rfl
 
+theorem Suffix.fixedPair {w v : Nat} (a : Suffix f.read (Frame.skipFixed w))
+    (b : Suffix g.read (Frame.skipFixed v)) :
+    Suffix (f.pair g).read (Frame.skipFixed (w+v)) := by
+  intro u
+  rw [← chain_fixed]
+  exact a.pair b u
+
 theorem Suffix.block {w : Nat} (h : Suffix f.read (Frame.skipFixed w)) :
     Suffix (Format.list f).read (Frame.skipBlock w) := by
   have step (c : Nat) : Suffix (readCount f c) (Frame.skipFixed (c*w)) := by
@@ -146,14 +153,17 @@ theorem suffix_paths {c : Codec X} {w : Nat} (h : Suffix (fixed c w).read (Frame
   rw [paths_eq, fixedList, fields_eq]
   exact h.block.list
 
-theorem suffix_queries {c : Codec X} {w : Nat} (h : Suffix (fixed c w).read (Frame.skipFixed w)) :
-    Suffix (queries c w).read (Frame.skipQueries w) := by
-  rw [queries_eq]
-  apply Suffix.list
+theorem suffix_queried {c : Codec X} {w : Nat} (h : Suffix (fixed c w).read (Frame.skipFixed w)) :
+    Suffix (queried (paths c w)).read (Frame.skipQueried w) := by
   unfold queried
   rw [rows_eq, words_eq]
   apply Suffix.map
   exact suffix_word.block.list.pair (suffix_salts.pair (suffix_paths h))
+
+theorem suffix_queries {c : Codec X} {w : Nat} (h : Suffix (fixed c w).read (Frame.skipFixed w)) :
+    Suffix (queries c w).read (Frame.skipQueries w) := by
+  rw [queries_eq]
+  exact (suffix_queried h).list
 
 theorem Suffix.decides {n : Nat}
     {p : Circuit.Program Circuit.BoolGate (Frame.buffer n) (Frame.cursor n)}
@@ -174,18 +184,12 @@ theorem maskedReply_wellFormed {coin : Codec X} {digest : Codec Y} {bits w n : N
     (Frame.complete (Frame.maskedReply bits w n)).run @Circuit.BoolGate.eval id (Frame.delivered n m) 0 =
       ((maskedReply coin bits digest w).codec.decode m).isSome := by
   rw [maskedReply_eq]
-  refine Suffix.decides ((Frame.advances_queries w n).seq ((Frame.advances_fixed n bits).seq
-    ((Frame.advances_block n 1).seq ((Frame.advances_block n (bits+bits)).seq
-      ((Frame.advances_block n 1).loop.seq (Frame.advances_block n w).loop))))) ?_ m fit
+  refine Suffix.decides ((Frame.advances_queries w n).seq (Frame.advances_inner bits w n)) ?_ m fit
   unfold maskedOpenings
   rw [bits_eq]
   apply Suffix.map
-  have two : Suffix ((number coin bits).pair (number coin bits)).read (Frame.skipFixed (bits+bits)) := by
-    intro u
-    rw [← chain_fixed]
-    exact a.pair a u
   exact (suffix_queries b).pair (a.pair (suffix_bit.block.pair
-    (two.block.pair (suffix_salts.pair (suffix_paths b)))))
+    ((a.fixedPair a).block.pair (suffix_salts.pair (suffix_paths b)))))
 
 open Deployed
 
@@ -197,6 +201,10 @@ theorem suffix_digest : Suffix (fixed digestCodec 512).read (Frame.skipFixed 512
   unfold bytes
   apply Suffix.map
   exact suffix_bit.vector (8*64)
+
+theorem suffix_digestBlock : Suffix (fixedList digestCodec 512).read (Frame.skipBlock 512) := by
+  rw [fixedList, fields_eq]
+  exact suffix_digest.block
 
 theorem plain_opening_parse {n : Nat} (m : Message) (fit : m.length ≤ n) :
     (Frame.complete (Frame.queries 512 n)).run @Circuit.BoolGate.eval id (Frame.delivered n m) 0 =
