@@ -1,7 +1,7 @@
 module
 
 public import constructions.Common.MerkleProver
-public import constructions.FlockTyped.Compile
+public import Proofs.Constructions.FlockTyped.Compile
 public import Proofs.Constructions.FlockTyped.HashInput
 
 /-! One prepared SHA-512 tree implements every legal batch of Flock queries. -/
@@ -106,5 +106,53 @@ theorem treeProgram_eq (lv : Level) (rows : IOP.Codeword) (salts : List (List Bo
   refine TreeProgram.batch_eq lv (IOP.prepareTree sizedNode sizedLeaf lv rows salts) w _ is ?_
   intro i hi
   exact ⟨eq.2 i (safe i hi),valid i (safe i hi)⟩
+
+
+namespace TreeProgram
+abbrev Handle := List (ByteDigest 64) × (Level → List Nat → Option (Queried (ByteDigest 64)))
+
+/-- Only the depth and the addresses affect an answer. The level supplies
+the depth independently of the tree's private state. -/
+def prepare (lv : Level) (rows : IOP.Codeword) (salts : List (List Bool)) : Option Handle :=
+  if lv.cap ≤ lv.d ∧ rows.length = 2^lv.d ∧ salts.length = rows.length ∧
+      (∀ r ∈ rows, r.length = 2^lv.lanes) ∧ (∀ s ∈ salts, s.length = 1536) then
+    let p := treeProgram lv rows salts
+    some (p.1,fun l is =>
+      if l.d-l.cap = lv.d-lv.cap ∧ (∀ i ∈ is, i < rows.length) then some (p.2 is) else none)
+  else none
+
+theorem correct : IOP.CorrectTrees sizedNode sizedLeaf prepare Prod.fst Prod.snd := by
+  intro lv rows salts h returned
+  change prepare lv rows salts = some h at returned
+  unfold prepare at returned
+  split at returned
+  · rename_i shape
+    obtain ⟨d,n,m,w,b⟩ := shape
+    obtain ⟨cap,batch⟩ := treeProgram_eq lv rows salts d n m w b
+    cases Option.some.inj returned
+    refine ⟨cap,?_⟩
+    intro l is x hx
+    change (if l.d-l.cap = lv.d-lv.cap ∧ (∀ i ∈ is, i < rows.length) then
+        some ((treeProgram lv rows salts).2 is) else none) = some x at hx
+    split at hx
+    · rename_i valid
+      rw [← Option.some.inj hx,batch is valid.2]
+      change answersAt _ lv is = answersAt _ l is
+      unfold answersAt
+      rw [valid.1]
+      rfl
+    · contradiction
+  · contradiction
+
+/-- Every session returned by the checked programs agrees with compilation
+of the pure IOP, for both repetitions and any challenge values. -/
+theorem compile_eq {E : Type} {S : Constraints} (low : E → Nat)
+    (sch : List Level) (tape : List Bool) (c : SessionCoins E S) (m : IOP.Transcript E S)
+    {out : SessionResponse (ByteDigest 64) E E S}
+    (ok : IOP.compileM 1536 low prepare Prod.fst Prod.snd tape c m sch = some out) :
+    out = IOP.compile sizedNode sizedLeaf 1536 low tape c m sch :=
+  IOP.compileM_refines sizedNode sizedLeaf 1536 low prepare Prod.fst Prod.snd correct sch tape c m out ok
+
+end TreeProgram
 
 end Constructions.FlockTyped.Deployed
