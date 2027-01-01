@@ -71,6 +71,52 @@ theorem challengeTape_prefix (c : SessionCoins F128 S) (xs : List Message) :
   have h := Endpoint.repliesTo_sentStream (sessionRequest S c) xs
   rwa [session_sends S c] at h
 
+/-- The public request determines the challenge budget of reply i.
+The contents of the i preceding replies are irrelevant. -/
+def challengeBitsBefore (i : Nat) : Nat :=
+  (((sessionRequest S (zeroCoins S)).repliesTo (List.replicate i [])).flatMap Prod.snd).length
+
+private theorem request_length (ts : List Move) (ds xs : List Message)
+    (widths : ds.map List.length = drawWidths ts) :
+    (((Phase.request ts ds).repliesTo xs).flatMap Prod.snd).length =
+      ((drawWidths ts).take (drawsBeforeSend ts xs.length)).sum := by
+  induction ts generalizing ds xs with
+  | nil => rfl
+  | cons t ts ih =>
+    cases t with
+    | send =>
+      cases xs with
+      | nil => rfl
+      | cons x xs => exact ih ds xs widths
+    | draw n =>
+      cases ds with
+      | nil => contradiction
+      | cons d ds =>
+        rw [List.map_cons,drawWidths,List.cons.injEq] at widths
+        rw [Phase.request,Endpoint.repliesTo,List.flatMap_cons,List.length_append,
+          ih ds xs widths.2,drawWidths,drawsBeforeSend,Nat.add_comm 1,List.take_succ_cons,List.sum_cons]
+        exact congrArg (· + _) widths.1
+
+private theorem challenge_length (c : SessionCoins F128 S) (fit : c.Fit) (xs : List Message) :
+    (((sessionRequest S c).repliesTo xs).flatMap Prod.snd).length =
+      ((drawWidths (sessionTurns S 128)).take (drawsBeforeSend (sessionTurns S 128) xs.length)).sum := by
+  rw [← Endpoint.repliesTo_fragment,sessionRequest_eq S c fit,Endpoint.repliesTo_fragment]
+  exact request_length (sessionTurns S 128) (sessionDraws numberCodec 128 c) xs
+    (sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S c fit)
+
+theorem challengeBitsBefore_eq (i : Nat) :
+    challengeBitsBefore S i =
+      ((drawWidths (sessionTurns S 128)).take (drawsBeforeSend (sessionTurns S 128) i)).sum := by
+  rw [challengeBitsBefore,challenge_length S _ (zeroCoins_fit S),List.length_replicate]
+
+/-- Exactly the available challenge bits after any given replies,
+including when those replies are malformed. -/
+theorem challenges_before (c : SessionCoins F128 S) (fit : c.Fit) (xs : List Message) :
+    ((sessionRequest S c).repliesTo xs).flatMap Prod.snd =
+      (challengeTape S c).take (challengeBitsBefore S xs.length) := by
+  have eq := List.prefix_iff_eq_take.mp (challengeTape_prefix S c xs)
+  rwa [challenge_length S c fit,← challengeBitsBefore_eq] at eq
+
 theorem challengeBits_eq : challengeBits S = (drawWidths (sessionTurns S 128)).sum := by
   rw [challengeBits,challengeTape_eq S _ (zeroCoins_fit S),List.length_flatten,
     sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S _ (zeroCoins_fit S)]

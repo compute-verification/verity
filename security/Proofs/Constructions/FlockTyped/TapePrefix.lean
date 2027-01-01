@@ -80,11 +80,12 @@ local notation "shape" => constraints C s least
 /-- Any tape of the public length can supply the unrevealed challenges. -/
 theorem programReply_padding (a : Opening D (Blind := Bits blindBits)) (tape : Message)
     (enough : tapeBits 1536 shape ≤ tape.length) (i : Nat) :
-    let ts := sessionTurns shape 128
-    let n := ((drawWidths ts).take (drawsBeforeSend ts i)).sum
+    let n := challengeBitsBefore shape i
     ∀ bs pad : Message, bs.length = challengeBits shape → pad.length = challengeBits shape →
       programReply C s least a tape i (bs.take n ++ pad.drop n) = programReply C s least a tape i bs := by
-  intro ts n
+  rw [challengeBitsBefore_eq]
+  let ts := sessionTurns shape 128
+  intro n
   apply (ChallengePrefix.padding_iff _ _ _).mpr
   intro xs ys hx hy same
   rw [programReply_eq C s least a tape enough i xs hx.le,
@@ -111,14 +112,28 @@ In particular the choice of padding cannot affect the reply. -/
 theorem programReply_prefix (a : Opening D (Blind := Bits blindBits)) (tape : Message)
     (enough : tapeBits 1536 shape ≤ tape.length) (i : Nat) (bs : Message)
     (len : bs.length = challengeBits shape) :
-    let ts := sessionTurns shape 128
-    let n := ((drawWidths ts).take (drawsBeforeSend ts i)).sum
+    let n := challengeBitsBefore shape i
     programReply C s least a tape i (bs.take n) = programReply C s least a tape i bs := by
-  intro ts n
+  intro n
   let pad := challengeTape shape (zeroCoins shape)
   refine Eq.trans ?_ (programReply_padding C s least a tape enough i bs pad len rfl)
   unfold programReply readPrefix
   rw [ChallengePrefix.read_take _ (pad := pad) len n]
+
+/-- After any i replies, the request exposes exactly enough challenges
+to compute reply i. The earlier reply values may be arbitrary. -/
+theorem programReply_request (a : Opening D (Blind := Bits blindBits)) (tape : Message)
+    (enough : tapeBits 1536 shape ≤ tape.length)
+    (c : SessionCoins _root_.Flock.F128 shape) (fit : c.Fit) (xs : List Message) :
+    let challenges := ((sessionRequest shape c).repliesTo xs).flatMap Prod.snd
+    programReply C s least a tape xs.length challenges =
+      (compileResponse C s least a tape c).bind fun out =>
+        ((Format.session numberCodec 128 digestCodec 512 shape).write out)[xs.length]? := by
+  have len := challengeTape_length shape c fit
+  dsimp only
+  rw [challenges_before shape c fit,programReply_prefix C s least a tape enough _ _ len,
+    programReply,readPrefix_eq shape _ len.le,completeCoins_tape shape c fit]
+  rfl
 
 theorem tapeVerifier_eq (limit : Nat) (bs : Message) (len : bs.length = challengeBits shape) :
     tapeVerifier C s least limit bs =

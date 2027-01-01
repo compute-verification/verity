@@ -227,6 +227,24 @@ theorem sentStream_fragment (p : Endpoint L (List B) A) (answer : Nat → List B
     | nil => exact ih answer
     | cons b bs step => rw [List.foldr_cons,sentStream,step]; rfl
 
+/-- Fragmenting outgoing frames preserves all values available before
+the next input, including on a request which adapts to the inputs. -/
+theorem repliesTo_fragment (p : Endpoint L (List B) A) (xs : List (List B)) :
+    ((fragment p).repliesTo xs).flatMap Prod.snd = (p.repliesTo xs).flatMap Prod.snd := by
+  induction p generalizing xs with
+  | done => rfl
+  | recv l k ih =>
+    cases xs with
+    | nil => rfl
+    | cons x xs => exact ih x xs
+  | send l bs q ih =>
+    rw [fragment,repliesTo,List.flatMap_cons]
+    induction bs with
+    | nil => exact ih xs
+    | cons b bs step =>
+      rw [List.foldr_cons,repliesTo,List.flatMap_cons,step]
+      rfl
+
 /-- Stopping at a missing reply exposes a prefix of the outgoing
 stream. Only the hypothetical continuation uses the empty replies. -/
 theorem repliesTo_sentStream (p : Endpoint L (List B) A) (xs : List (List B)) :

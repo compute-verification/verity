@@ -57,12 +57,16 @@ private def adaptiveTest : IO Unit := do
   for b in [false,true] do
     let p : Endpoint Party Bool (Option Unit) := .send verifier b (.recv verifier fun x =>
       .send verifier x (.done (some ())))
-    let net := Phase.peers p q
+    let net := Endpoint.peers verifier_ne_prover.symm p q
     let log := (connect prover verifier p q).1
     unless log == [(prover,b),(verifier,!b),(prover,!b)] do throw (.userError "adaptive")
-    let restored := Endpoint.recover prover verifier q fun ss l =>
+    let restored := Endpoint.recover prover verifier q fun ss offer =>
+      let l := if offer.isSome then verifier else prover
       ((executePrefix net (ss ++ [l])).1[ss.length]?).map Delivery.value
     unless restored == log do throw (.userError "prefix recovery failed")
+    let data := compactLog prover verifier log
+    unless recover prover verifier q (readDelivery prover verifier data) == log do
+      throw (.userError "adaptive log did not round-trip")
     let leak : Delivery Party Bool → Bool := fun e => e.value
     lengths := lengths ++ [(executePrefix net [prover] leak).1.length]
     for ss in [[],[prover],[prover,verifier],[prover,verifier,prover],
@@ -82,6 +86,12 @@ private def adaptiveTest : IO Unit := do
           throw (.userError "resumed exchange changed the result")
         count := count + 1
   unless lengths == [0,1] do throw (.userError "unexpected refusal")
+  let offer : Endpoint Party Bool Unit := .send prover true (.done ())
+  let stop : Endpoint Party Bool Unit := .done ()
+  let wait := Endpoint.recv verifier fun _ => stop
+  let record := fun p : Endpoint Party Bool Unit => compactLog prover verifier (connect prover verifier p offer).1
+  unless record stop == (0,[]) && record wait == (1,[]) do
+    throw (.userError "a refused challenge looked like a completed transfer")
   IO.println s!"{count} runs matched, refusal lengths {lengths}"
 
 -- Stop before, within and after a challenge or reply. The buffering
@@ -103,7 +113,7 @@ private def bufferedTest : IO Unit := do
         let audit := Phase.messageAuditor ts q
         let ms := (connect prover verifier p audit).1
         let log := (connect prover verifier bits (sendFrames audit widths)).1
-        unless Phase.rebuild audit widths (Phase.payload log) == ms do
+        unless Phase.rebuild audit widths (sentValues prover log) == ms do
           throw (.userError "the incoming bits failed to reconstruct the message view")
         let actual := (connect prover verifier bits q).1
         let answers := sentValues prover ms
@@ -134,7 +144,7 @@ private def answerTest : IO Unit := do
         unless log == [(verifier,b),(prover,b),(verifier,!b),(prover,b),(prover,!b)] do
           throw (.userError "template affected the actual reply")
         for n in [:6] do
-          let (ds,r) := executePrefix (Phase.peers p q) (order.take n) (fun _ => true)
+          let (ds,r) := executePrefix (Endpoint.peers verifier_ne_prover.symm p q) (order.take n) (fun _ => true)
           let some (ok,rest) := runAgainst verifier prover (r verifier) (r prover)
             | throw (.userError "incomplete answer")
           unless ds.length == n && ok && sameNext (A := Option Unit) rest (.done (some ())) do
@@ -226,6 +236,9 @@ private def sessionTest (S : Constraints) : IO Unit := do
   let reference := (sessionPhase numberCodec 128 digestCodec 512 S).template c
   unless challengeBlocks reference [] == some actual do
     throw (.userError "session challenges or reply boundaries differ")
+  for i in [0,1,actual.length / 2,actual.length-1,actual.length] do
+    unless challengeBitsBefore S i == ((actual.take (i+1)).map List.length).sum do
+      throw (.userError "reply used the wrong challenge prefix")
   let tape := actual.flatten
   unless tape.length == challengeBits S && tape == challengeTape S c do
     throw (.userError "projected sends differ from the random tape")
