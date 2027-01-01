@@ -481,9 +481,9 @@ would fit a table. No single table could have been fixed beforehand.
 | The same condition for arbitrary possible Merkle responses under one cap | [`Merkle.table_iff`](Common/Consistency.lean) |
 | The condition for Flock’s actual path check, including its row and salt widths | [`paths_table_iff`](FlockTyped/Authentication.lean) |
 | Correct rows of the right width at every requested level give the same complete read | [`IOP.read_of_queries`](FlockTyped/Read.lean) |
-| If the serialized verifier accepts and the tables give those reads, the IOP accepts with the same challenges and algebraic messages | [`IOP.accepts_of_replay`](FlockTyped/Read.lean) |
+| When reads agree, replay equals the IOP decision conjoined with both Merkle checks | [`IOP.replay_eq_of_reads`](FlockTyped/Read.lean) |
 
-The last implication holds for arbitrary prover messages on the standard
+The last equality holds for arbitrary prover messages on the standard
 schedule. It requires a single initial table shared by both repetitions.
 The theorem takes the read equalities as premises. To transfer a soundness
 bound one must also show that the chosen tables can be fixed at the times

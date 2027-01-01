@@ -1,5 +1,6 @@
 module
 
+public import constructions.FlockTyped.Read
 public import Proofs.Constructions.FlockTyped.BitHonest
 public import Proofs.Constructions.FlockTyped.FrontEndpoint
 
@@ -52,6 +53,24 @@ theorem projectedReplies_budget {A : Type} (k n : Nat) (width : 128 * 128 ≤ k)
   rw [projectedReplies_eq C s least k width p c fit,projectedReplies_eq C s least n (width.trans le) p c fit]
   exact Phase.bitReplies_budget _ _ k n le p _ ms
 
+/-- Every delivered frame is exactly the encoding of the compiled IOP
+response, including both repetitions and their shared initial commitment.
+A short tape can affect the verdict, but the correspondence still holds. -/
+theorem projected_transcript_iff (limit : Nat) (width : 128 * 128 ≤ limit)
+    (a : Opening D (Blind := Bits blindBits)) (tape : List Bool)
+    (c : SessionCoins F128 shape) (fit : c.Fit) (ms : List Message) :
+    projectedReplies C s least limit (honestBits C s least a tape) c = some ms ↔
+      ms = (phase).messages (IOP.compile sizedNode sizedLeaf 1536 low tape c
+        (IOP.prove lagrange skip pinned packing omega low shape (encode C s least a) c)) ∧
+      ∀ m ∈ ms, m.length ≤ limit := by
+  let n := max limit (frameLimit C s least [(tape,c)])
+  have big := (frameLimit_le_iff C s least [(tape,c)] a n).mp (le_max_right ..) (tape,c) (by simp)
+  rw [projectedReplies_budget C s least limit n width (le_max_left ..) _ _ fit,
+    projectedReplies_eq C s least n (width.trans (le_max_left ..)) _ _ fit,
+    bitReplies_honest C s least n a tape c fit big,Option.some.injEq,
+    IOP.compile_prove sizedNode sizedLeaf 1536 low lagrange skip pinned packing omega setup (encode C · least) s a]
+  exact and_congr_left' eq_comm
+
 /-- Exact transport threshold. Under the public front width requirement,
 every supported run produces its entire honest transcript iff the budget
 covers the longest frame. This says nothing about the algebraic verdict. -/
@@ -60,14 +79,10 @@ theorem projected_honest_iff (limit : Nat) (width : 128 * 128 ≤ limit)
     (a : Opening D (Blind := Bits blindBits)) :
     (∀ d ∈ draws, ∃ ms, projectedReplies C s least limit (honestBits C s least a d.1) d.2 = some ms) ↔
       frameLimit C s least draws ≤ limit := by
-  let n := max limit (frameLimit C s least draws)
-  have big := (frameLimit_le_iff C s least draws a n).mp (le_max_right ..)
   rw [frameLimit_le_iff C s least draws a limit]
   refine forall_congr' fun d => forall_congr' fun mem => ?_
-  simp only [projectedReplies_budget C s least limit n width (le_max_left ..) _ _ (fit d mem),
-    projectedReplies_eq C s least n (width.trans (le_max_left ..)) _ _ (fit d mem),
-    bitReplies_honest C s least n a d.1 d.2 (fit d mem) (big d mem),Option.some.injEq]
-  simp only [exists_eq_left']
+  simp only [projected_transcript_iff C s least limit width a d.1 d.2 (fit d mem),
+    IOP.compile_prove sizedNode sizedLeaf 1536 low lagrange skip pinned packing omega setup (encode C · least) s a, exists_eq_left]
   rfl
 
 theorem projectedVerifier_record {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
@@ -76,6 +91,36 @@ theorem projectedVerifier_record {A : Type} (limit : Nat) (p : Endpoint Party Bo
       checkBits C s least (c,projectedReplies C s least limit p c) := by
   rw [projectedVerifier,Endpoint.runAgainst_bind,projectedReplies]
   cases Endpoint.runAgainst verifier prover (projectedSession shape limit c) p <;> rfl
+
+/-- Against any bit prover, failed transport and failed parsing reject.
+For a parsed reply the additional tests beyond the IOP are precisely the
+two authentications, provided direct reads agree on the addressed rows.
+This equality alone does not extract tables fixed before the challenges. -/
+theorem projectedVerifier_iop {A : Type} (limit : Nat) (large : 128 * 128 ≤ limit)
+    (p : Endpoint Party Bool A) (c : SessionCoins F128 shape) (fit : c.Fit)
+    (initial : IOP.Codeword) (left right : Nat → IOP.Codeword)
+    (same : ∀ m, (phase).exchangeBits limit p c = some m →
+      IOP.ReadsFrom low initial left m.first c.first m.openings.1 ∧
+      IOP.ReadsFrom low initial right m.second c.second m.openings.2) :
+    (Endpoint.runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst =
+      ((phase).exchangeBits limit p c).any fun m =>
+        let links := fun i => (link shape c.points i).lift (A := F128)
+        let auth := IOP.authenticates omega low lagrange skip pinned packing sizedNode sizedLeaf 1536 m.root links
+        IOP.accepts lagrange skip pinned packing omega low shape
+          ⟨initial,IOP.interpret left m.first,IOP.interpret right m.second⟩ c &&
+        auth m.first c.first m.openings.1 && auth m.second c.second m.openings.2 := by
+  rw [← bitVerifier_projected C s least limit large c fit,
+    ← verifyBits,verifyBits_eq C s least limit p c fit]
+  have pointwise {T : Type} (x : Option T) (f g : T → Bool)
+      (eq : ∀ m, x = some m → f m = g m) : x.any f = x.any g := by
+    cases x with
+    | none => rfl
+    | some m => exact eq m rfl
+  refine pointwise _ _ _ fun m h => ?_
+  obtain ⟨first,second⟩ := same m h
+  exact (Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low setup s m c).symm.trans
+    (IOP.replay_eq_of_reads omega low lagrange skip pinned packing sizedNode sizedLeaf 1536
+      m c initial left right first second)
 
 /-- Acceptance in the extraction experiment is equivalent to reaching a
 positive verifier return under some runtime schedule. Refusal can prevent
