@@ -12,6 +12,75 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped.Phase
 open Verity Endpoint Rounds
 
+/-- Composing before or after framing gives identical endpoints.
+Only the first part must be supplied exactly its readers and challenges. -/
+theorem requestBits_append (ts us : List Move)
+    (fs gs : List (Endpoint Party Bool (Option Message))) (ds es : List Message)
+    (nf : fs.length = sendCount ts) (nd : ds.length = drawCount ts) :
+    requestBits (ts ++ us) (fs ++ gs) (ds ++ es) =
+      appendFrames (requestBits ts fs ds) (requestBits us gs es) := by
+  induction ts generalizing fs ds with
+  | nil =>
+    have e : fs = [] := List.length_eq_zero_iff.mp nf
+    have d : ds = [] := List.length_eq_zero_iff.mp nd
+    subst fs ds
+    change requestBits us gs es = (requestBits us gs es >>= fun ns => .done (ns.map ([] ++ ·)))
+    have eq : (fun ns : Option (List Message) =>
+        (Endpoint.done (ns.map ([] ++ ·)) : Endpoint Party Bool _)) = pure := by
+      funext ns; cases ns <;> rfl
+    rw [eq,bind_pure]
+  | cons t ts ih =>
+    cases t with
+    | draw n =>
+      rw [sendCount_draw] at nf
+      rw [drawCount_draw] at nd
+      cases ds with
+      | nil => simp at nd
+      | cons d ds =>
+        rw [List.cons_append,List.cons_append,requestBits_draw,requestBits_draw,
+          ih fs ds nf (Nat.succ.inj nd),appendFrames,appendFrames,bind_assoc]
+    | send =>
+      rw [sendCount_send] at nf
+      rw [drawCount_send] at nd
+      cases fs with
+      | nil => simp at nf
+      | cons f fs =>
+        rw [List.cons_append,List.cons_append,requestBits_send,requestBits_send,
+          ih fs ds (Nat.succ.inj nf) nd,appendFrames,appendFrames,bind_assoc]
+        congr 1
+        funext x
+        cases x with
+        | none => rfl
+        | some m =>
+          dsimp only
+          rw [bind_assoc,bind_assoc]
+          congr 1
+          funext a
+          cases a with
+          | none => rfl
+          | some ms =>
+            dsimp only
+            rw [bind_assoc]
+            change _ = (requestBits us gs es >>= fun ns => .done (ns.map ((m :: ms) ++ ·)))
+            congr 1
+            funext b
+            cases b <;> rfl
+
+/-- The semantic endpoint, independent of which circuit implements each reader. -/
+def receiver {R C : Type} (p : Phase R C) (limit : Nat) (c : C) :=
+  requestBits p.turns (p.frames limit) (p.draws c)
+
+theorem receiver_append {R C U V : Type} (p : Phase R C) (q : Phase U V)
+    (limit : Nat) (c : C) (d : V) (fit : p.Fits c) :
+    (p.append q).receiver limit (c,d) = appendFrames (p.receiver limit c) (q.receiver limit d) := by
+  simp only [receiver,turns_append,draws,frames,readers,List.map_append]
+  exact requestBits_append _ _ _ _ _ _ (by rw [List.length_map,length_readers]) (p.length_draws c fit)
+
+theorem receiver_via {R C U V : Type} (p : Phase R C) (r : R → U) (s : U → R)
+    (c : C → V) (d : V → C) (hr : ∀ a, s (r a) = a) (hc : ∀ a, d (c a) = a)
+    (limit : Nat) (v : V) :
+    (p.via r s c d hr hc).receiver limit v = p.receiver limit (d v) := rfl
+
 private theorem fixed_suffix (f : Message → Bool) (limit n : Nat) (xs : Message) :
     receiveUntil f limit xs = receiveFixed prover (fun ys => some (xs ++ ys)) n ↔
     n ≤ limit ∧ ∀ ys : Message, ys.length ≤ n → (f (xs ++ ys) = true ↔ ys.length = n) := by
@@ -96,28 +165,36 @@ private theorem plan_draw (d : Message) (es : Plan) (k : Message → Peer) :
 
 private theorem plan_reply (xs m : Message) (es : Plan) (k : Message → Peer)
     (f : Option Message → Peer)
-    (cont : ∀ a, f (some a) = receivePlan es (fun ys => k (a ++ ys))) :
+    (cont : ∀ a : Message, a.length = xs.length + m.length → f (some a) = receivePlan es (fun ys => k (a ++ ys))) :
     (receiveFixed prover (fun ys => some (xs ++ ys)) m.length >>= f) =
       receivePlan ((m.map fun b => ⟨Linear.prover,Linear.verifier,b⟩) ++ es)
         (fun ys => k (xs ++ ys)) := by
   induction m generalizing xs with
-  | nil => simpa [receiveFixed,show ∀ a, (Endpoint.done a >>= f) = f a from fun _ => rfl] using cont xs
+  | nil => simpa [receiveFixed,show ∀ a, (Endpoint.done a >>= f) = f a from fun _ => rfl] using cont xs (by simp)
   | cons b bs ih =>
     simp only [List.length_cons,receiveFixed,List.map_cons,List.cons_append,receivePlan,ite_true]
     apply congrArg (Endpoint.recv prover)
     funext x
-    simpa only [List.append_assoc,List.singleton_append] using! ih (xs ++ [x])
+    simpa only [List.append_assoc,List.singleton_append] using! ih (xs ++ [x]) (fun a ha => cont a (by
+      simp only [List.length_append,List.length_cons,List.length_nil] at ha ⊢
+      omega))
 
 def fixedFrames (limit : Nat) (ms : List Message) :=
   ms.map fun m => receiveChecked limit (Frame.checkWidth m.length)
 
+/-- A continuation may use the individual reply boundaries or just the
+stream. It only has to agree on the prescribed public lengths. -/
 theorem request_plan (ts : List Move) (ms ds : List Message) (limit : Nat)
     (hm : ms.length = sendCount ts) (hd : ds.length = drawCount ts)
-    (fit : ∀ m ∈ ms, m.length ≤ limit) (k : Option Message → Peer) :
-    (requestBits ts (fixedFrames limit ms) ds >>= fun a => k (a.map List.flatten)) =
-      receivePlan (packets Linear.prover Linear.verifier id id ts ms ds) (fun ys => k (some ys)) := by
-  induction ts generalizing ms ds k with
-  | nil => rfl
+    (fit : ∀ m ∈ ms, m.length ≤ limit) (k : Option (List Message) → Peer) (g : Message → Peer)
+    (agree : ∀ xs : List Message, xs.map List.length = ms.map List.length → k (some xs) = g xs.flatten) :
+    (requestBits ts (fixedFrames limit ms) ds >>= k) =
+      receivePlan (packets Linear.prover Linear.verifier id id ts ms ds) g := by
+  induction ts generalizing ms ds k g with
+  | nil =>
+    have eq : ms = [] := List.length_eq_zero_iff.mp hm
+    subst ms
+    exact agree [] rfl
   | cons t ts ih =>
     cases t with
     | draw w =>
@@ -126,7 +203,7 @@ theorem request_plan (ts : List Move) (ms ds : List Message) (limit : Nat)
       cases ds with
       | nil => simp at hd
       | cons d ds =>
-        rw [requestBits_draw,bind_assoc,ih ms ds hm (Nat.succ.inj hd) fit]
+        rw [requestBits_draw,bind_assoc,ih ms ds hm (Nat.succ.inj hd) fit k g agree]
         exact (plan_draw d _ _).symm
     | send =>
       rw [sendCount_send] at hm
@@ -140,17 +217,13 @@ theorem request_plan (ts : List Move) (ms ds : List Message) (limit : Nat)
           rw [Frame.runCheck_eq,Frame.checkWidth_eq _ _ _ (by simpa using h)])]
         rw [(receiveUntil_fixed_iff _ _ m.length).mpr ⟨fit m (by simp), by simp⟩]
         refine plan_reply [] m
-          (packets Linear.prover Linear.verifier id id ts ms ds) (fun a => k (some a)) _ ?_
-        intro a
+          (packets Linear.prover Linear.verifier id id ts ms ds) g _ ?_
+        intro a size
         dsimp only
         rw [bind_assoc]
-        have go := ih ms ds (Nat.succ.inj hm) hd (fun y h => fit y (by simp [h]))
-          (fun r => k (r.map (a ++ ·)))
-        convert go using 1
-        apply congrArg (fun g : Option (List Message) → Peer => requestBits ts (fixedFrames limit ms) ds >>= g)
-        funext r
-        cases r <;> rfl
-        rfl
+        apply ih ms ds (Nat.succ.inj hm) hd (fun y h => fit y (by simp [h]))
+        intro xs lengths
+        exact agree (a :: xs) (by simp [lengths,show a.length = m.length by simpa using size])
 
 /-- The endpoint is determined by the projected plan alone, whenever the
 checks only test widths and the public budget accommodates every frame. -/
@@ -160,16 +233,22 @@ theorem FieldTrace.endpoint {E R C : Type} (c : Codec E) (bits : Nat) (pos : 0 <
     (trace : FieldTrace c bits phase r ch sizes log)
     (checks : Phase.Checks phase)
     (fixed : checks.tests = sizes.map fun n => Frame.checkWidth (n * bits))
-    (limit : Nat) (fit : ∀ n ∈ sizes, n * bits ≤ limit) (k : Option Message → Peer) :
-    (checks.endpoint limit ch >>= fun a => k (a.map List.flatten)) =
-      receivePlan (log.flatMap (Delivery.expand c.encode)) (fun ys => k (some ys)) := by
+    (limit : Nat) (fit : ∀ n ∈ sizes, n * bits ≤ limit)
+    (k : Option (List Message) → Peer) (g : Message → Peer)
+    (agree : ∀ xs : List Message, xs.map List.length = sizes.map (· * bits) → k (some xs) = g xs.flatten) :
+    (checks.endpoint limit ch >>= k) =
+      receivePlan (log.flatMap (Delivery.expand c.encode)) g := by
   obtain ⟨ms,ds,hm,hd,rfl,_,draws,rfl⟩ := trace
   rw [Checks.endpoint, ← draws, fieldLog_bits c bits pos width back _ _ _ hm hd]
   have h : checks.tests.map (receiveChecked limit) = fixedFrames limit (ms.map (pack c)) := by
     rw [fixed,fixedFrames]
     simp only [List.map_map,Function.comp_def,pack_length c bits width]
   rw [h]
-  apply request_plan _ _ _ _ (by simpa using hm) (by simpa using hd)
+  refine request_plan _ _ _ _ (by simpa using hm) (by simpa using hd) ?_ k g ?_
+  case refine_2 =>
+    intro xs lens
+    apply agree
+    simpa only [List.map_map,Function.comp_def,pack_length c bits width] using lens
   intro m mem
   obtain ⟨xs,hxs,rfl⟩ := List.mem_map.mp mem
   rw [pack_length c bits width]

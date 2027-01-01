@@ -68,11 +68,11 @@ local instance (n : Nat) : Phase.Checks (.send (.vector num n)) := fixed (suffix
 local instance (n : Nat) : Phase.Checks (.send ((Format.vector num n).pair (.vector num n))) :=
   fixed ((suffix_number.vector n).fixedPair (suffix_number.vector n))
 local instance : Phase.Checks (.send (.fixed digestCodec 512)) := fixed suffix_digest
-local instance : Phase.Checks (.send cap) := block suffix_digestBlock
+local instance capChecks : Phase.Checks (.send cap) := block suffix_digestBlock
 local instance : Phase.Checks (.send numbers) := block numberBlock
 local instance : Phase.Checks (.send ((num).said.list.pair cap)) := tailChecks suffix_digestBlock
 local instance : Phase.Checks (.send ((num).said.list.pair numbers)) := tailChecks numberBlock
-local instance : Phase.Checks (.send (.queries digestCodec 512)) :=
+local instance queryChecks : Phase.Checks (.send (.queries digestCodec 512)) :=
   send (fun n => Frame.complete (Frame.queries 512 n)) fun _ m fit => Format.plain_opening_parse m fit
 local instance : Phase.Checks (.send (.maskedReply numberCodec 128 digestCodec 512)) :=
   send (fun n => Frame.complete (Frame.maskedReply 128 512 n)) fun _ m fit => Format.masked_opening_parse m fit
@@ -91,8 +91,12 @@ local instance (m : Nat) : Phase.Checks (hiddenOpeningPhase numberCodec 128 dige
   dsimp only [hiddenOpeningPhase,lastPhase,lanesPhase,closePhase,samplePhase,Phase.rounds]
   infer_instance
 
+local instance openingChecks (m : Nat) : Phase.Checks (openingPhase numberCodec 128 digestCodec 512 m) := by
+  dsimp only [openingPhase,lastPhase,lanesPhase,Phase.rounds]
+  infer_instance
+
 local instance (S : Constraints) : Phase.Checks (repetitionPhase numberCodec 128 digestCodec 512 S) := by
-  dsimp only [repetitionPhase,openingPhase,lastPhase,lanesPhase,Phase.rounds]
+  dsimp only [repetitionPhase]
   infer_instance
 
 local instance (S : Constraints) : Phase.Checks (maskedRepetitionPhase numberCodec 128 digestCodec 512 S) := by

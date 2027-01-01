@@ -1,5 +1,7 @@
 module
 
+public import Mathlib.Data.List.SplitLengths
+public import Proofs.Constructions.FlockTyped.DrawsBack
 public import Proofs.Constructions.FlockTyped.FixedPlan
 public import Proofs.Constructions.FlockTyped.DeployedFrontPlan
 
@@ -19,22 +21,84 @@ theorem front_tests (S : Constraints) :
 
 open _root_.Flock (F128 phi8 den6Inv)
 
-/-- No access to the witness is needed to produce this endpoint. Any
-table gives the same result, and incoming bits come from the live peer.
-The largest reply is a pair of 64-element rows or one 128-element slice. -/
-theorem front_endpoint {A : Type} (S : Constraints) (z : Table S) (points : LinkPoints F128 S)
+private theorem split_flatten (ms : List Message) :
+    (ms.map List.length).splitLengths ms.flatten = ms := by
+  induction ms with
+  | nil => rfl
+  | cons m ms ih => simp [ih]
+
+/-- Incoming values come from the live peer. The projected table can be
+arbitrary. Public widths recover even the original message boundaries. -/
+def frontReceiver (S : Constraints) (z : Table S) (points : LinkPoints F128 S)
+    (ch : RepetitionCoins F128 S) (ve : Evaluations F128 F128 S)
+    (vc : Fin S.claims → Claim F128 F128 S) :=
+  let log := frontPlan S z (fun j => phi8 j.val) den6Inv circuitSkip pinned (Link.claims S points)
+    ch ve vc (Linear.verifierRow S circuitLagrange)
+  receivePlan (log.flatMap (Delivery.expand numberCodec.encode))
+    (fun ys => .done (some (((frontLengths S).map (· * 128)).splitLengths ys)))
+
+variable (S : Constraints) (z : Table S) (points : LinkPoints F128 S)
     (ch : RepetitionCoins F128 S) (ve : Evaluations F128 F128 S)
     (vc : Fin S.claims → Claim F128 F128 S) (limit : Nat) (fit : 128 * 128 ≤ limit)
-    (k : Option Message → Endpoint Party Bool A) :
-    let log := frontPlan S z (fun j => phi8 j.val) den6Inv circuitSkip pinned (Link.claims S points)
-      ch ve vc (Linear.verifierRow S circuitLagrange)
-    ((frontChecks S).endpoint limit (ch.zerocheck,ch.lincheck,ch.ringSwitch) >>= fun a =>
-      k (a.map List.flatten)) =
-    receivePlan (log.flatMap (Delivery.expand numberCodec.encode)) (fun ys => k (some ys)) := by
+
+include fit in
+theorem front_endpoint :
+    (frontChecks S).endpoint limit (ch.zerocheck,ch.lincheck,ch.ringSwitch) =
+      frontReceiver S z points ch ve vc := by
+  unfold frontReceiver
+  rw [← bind_pure ((frontChecks S).endpoint _ _)]
   refine FieldTrace.endpoint numberCodec 128 (by decide) deployed_codecs.long deployed_codecs.back
-    (projected_front_trace S z points ch ve vc) (frontChecks S) (front_tests S) limit ?_ k
-  intro n hn
-  simp [frontLengths,List.mem_replicate] at hn
-  omega
+    (projected_front_trace S z points ch ve vc) (frontChecks S) (front_tests S) limit ?_ _ _ ?_
+  · intro n hn
+    simp [frontLengths,List.mem_replicate] at hn
+    omega
+  · intro xs h
+    rw [← h,split_flatten]
+    rfl
+
+/-- The compiler can use public zero inputs for projection. Neither a
+witness nor the prover's anticipated responses are parameters. -/
+def projectedRepetition (S : Constraints) (limit : Nat) (points : LinkPoints F128 S)
+    (ch : RepetitionCoins F128 S) :=
+  appendFrames (frontReceiver S (fun _ _ => false) points ch
+    ⟨0,fun _ => 0,fun _ => 0,0,0,0⟩ (fun _ => ⟨0,fun _ => 0,fun _ => 0⟩))
+    ((openingChecks S.m).endpoint limit ch.opening)
+
+include fit in
+theorem repetition_endpoint :
+    (repetitionPhase numberCodec 128 digestCodec 512 S).receiver limit ch =
+      projectedRepetition S limit points ch := by
+  unfold repetitionPhase projectedRepetition
+  rw [Phase.receiver_via,Phase.receiver_append _ _ _ _ _ (front_fits ..),
+    ← front_endpoint _ _ _ _ _ _ limit fit,(frontChecks S).endpoint_eq,(openingChecks S.m).endpoint_eq]
+  rfl
+
+local notation "cap" => Phase.send (Format.fixedList digestCodec 512)
+local notation "owed" => Phase.send (Format.queries digestCodec 512)
+local notation "links" => Phase.draw (2 * (24 + S.blocksLog) * 128)
+  (Format.vector (Format.vector (Format.number numberCodec 128) (24 + S.blocksLog)) 2)
+
+def projectedSession (limit : Nat) (c : SessionCoins F128 S) :=
+  appendFrames (capChecks.endpoint limit ()) <|
+    appendFrames ((links).receiver limit c.points) <|
+    appendFrames (projectedRepetition S limit c.points c.first) <|
+    appendFrames (projectedRepetition S limit c.points c.second) <|
+    appendFrames (queryChecks.endpoint limit ()) (queryChecks.endpoint limit ())
+
+include fit in
+theorem session_endpoint (c : SessionCoins F128 S) (hc : c.Fit) :
+    (sessionChecks S).endpoint limit c = projectedSession S limit c := by
+  rw [Phase.Checks.endpoint_eq]
+  change (sessionPhase numberCodec 128 digestCodec 512 S).receiver limit c = _
+  unfold sessionPhase twicePhase
+  rw [Phase.receiver_via]
+  rw [Phase.receiver_append cap _ _ _ _ trivial,Phase.receiver_append links _ _ c.points _ (by rw [Phase.Fits]; trivial),
+    Phase.receiver_append _ _ _ _ _ ((repetitionPhase_fits numberCodec 128 digestCodec 512 S c.first).mpr hc.1),
+    Phase.receiver_append _ _ _ _ _ ((repetitionPhase_fits numberCodec 128 digestCodec 512 S c.second).mpr hc.2),
+    Phase.receiver_append owed _ _ _ _ trivial,
+    repetition_endpoint S c.points c.first limit fit,repetition_endpoint S c.points c.second limit fit]
+  unfold projectedSession
+  rw [capChecks.endpoint_eq,queryChecks.endpoint_eq]
+  rfl
 
 end Constructions.FlockTyped.Deployed

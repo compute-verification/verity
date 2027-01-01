@@ -57,4 +57,11 @@ def receiveRuns {I : Type} [DecidableEq I] (sender : I) (peer : L)
 def Delivery.expand (encode : V → List B) (e : Delivery L V) : List (Delivery L B) :=
   (encode e.value).map fun b => ⟨e.src, e.dst, b⟩
 
+/-- Bind two independently compiled receivers. A failed first part
+halts immediately. Its successful frames precede the second part's. -/
+def appendFrames (p q : Endpoint L B (Option (List V))) : Endpoint L B (Option (List V)) :=
+  p >>= fun
+    | none => .done none
+    | some ms => q >>= fun ns => .done (ns.map (ms ++ ·))
+
 end Verity.Endpoint

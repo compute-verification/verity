@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Constructions.FlockTyped.FrontEndpoint
 public import Proofs.Constructions.FlockTyped.BitChannel
 public import Proofs.Constructions.FlockTyped.DeployedEndpoint
 public import Proofs.Constructions.FlockTyped.Live
@@ -55,6 +56,18 @@ def checkBits (t : SessionCoins F128 shape × Option (List Message)) : Bool :=
 and its own challenges. It returns without asking the prover to disconnect. -/
 def bitVerifier (limit : Nat) (c : SessionCoins F128 shape) : Endpoint Party Bool Bool :=
   readBits C s least limit c >>= fun ms => .done (checkBits C s least (c,ms))
+
+/-- Both repetitions can take their first three phases directly from
+projection. Equality precedes connection, so the peer may be arbitrary,
+and applies at every interruption as well as to the final decision. -/
+theorem bitVerifier_projected (limit : Nat) (large : 128 * 128 ≤ limit)
+    (c : SessionCoins F128 shape) (fit : c.Fit) :
+    bitVerifier C s least limit c =
+      (projectedSession shape limit c >>= fun ms => .done (checkBits C s least (c,ms))) := by
+  rw [bitVerifier,← session_endpoint shape limit large c fit]
+  unfold readBits
+  dsimp only
+  rw [Phase.Checks.endpoint_eq,Phase.Checks.endpoint_eq,wireNumber_eq,wireDigest_eq]
 
 /-- A stalled peer and a frame exceeding the public limit both reject. -/
 def verifyBits {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
