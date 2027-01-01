@@ -59,10 +59,16 @@ theorem replayMaskedMessages_eq {ms : List Message} {m}
     Fin.isValue, ↓reduceIte, opened_eq sizedNode sizedLeaf 1536 pathProgram_agrees,
     FlockTyped.read, MaskedMessages.over, HiddenResponse.over, guarded_masked]
 
+theorem masked_width (S : Constraints) :
+    Draws.Exact (Draws.maskedSession (Format.number numberCodec 128) S) (maskedChallengeBits S) := by
+  rw [maskedChallengeBits_eq,← Draws.maskedSession_eq]
+  exact Phase.challenges_exact _ (masked_session_exact S)
+
 def verifyMaskedMessages (drawn : Message) (ms : List Message) : Bool :=
   let S := constraints s
-  decideFramed (maskedSessionPhase wireNumber 128 wireDigest 512 S) (maskedSessionChecks S).tests
-    (fun m c => replayMaskedMessages S ms m c) drawn ms
+  decideFramed (maskedChallengeBits S) (maskedFrames S).tests
+    (Draws.maskedSession (Format.number wireNumber 128) S)
+    (Format.maskedSession wireNumber 128 wireDigest 512 S).parse (replayMaskedMessages S ms) drawn ms
 
 theorem masked_messages_decision :
     verifyMaskedMessages constraints s =
@@ -72,8 +78,40 @@ theorem masked_messages_decision :
   funext drawn ms
   unfold verifyMaskedMessages verifyMasked
   dsimp only
-  rw [wireNumber_eq, wireDigest_eq, ← Draws.maskedSession_eq, ← Replies.maskedSession_eq]
-  apply decideFramed_eq (masked_session_exact (constraints s)) (maskedSessionChecks (constraints s))
-  exact fun _ h c => replayMaskedMessages_eq constraints s h c
+  rw [wireNumber_eq,wireDigest_eq]
+  apply decideFramed_eq (masked_width _) (maskedFrames _).correct
+  intro m h c
+  rw [← Replies.maskedSession_eq] at h
+  exact replayMaskedMessages_eq constraints s h c
+
+/-- A verifier with a per-reply budget. It reads the challenge bits from
+the public request and rejects incomplete replies. -/
+def projectedMaskedVerifier (limit : Nat) (c : MaskedSessionCoins F128 (constraints s)) :
+    Endpoint Party Bool Bool :=
+  projectedMaskedSession (constraints s) limit c >>= fun ms =>
+    .done (ms.any (verifyMaskedMessages constraints s (maskedChallengeTape (constraints s) c)))
+
+/-- Endpoint equality includes every interrupted delivery. It requires
+only the public challenge lengths, with no condition on the prover. -/
+theorem projectedMaskedVerifier_eq (limit : Nat) (c : MaskedSessionCoins F128 (constraints s)) (fit : c.Fit) :
+    let S := constraints s
+    let p := maskedSessionPhase numberCodec 128 digestCodec 512 S
+    projectedMaskedVerifier constraints s limit c =
+      (Phase.requestBits p.turns (p.frames limit) (p.draws c) >>= fun ms =>
+        .done ((ms.bind (readMaskedSession numberCodec 128 digestCodec 512 S).all).any fun r =>
+          maskedFlock D commit constraints lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C
+            sizedNode sizedLeaf sizedTau 1536 innerPoint low s r c)) := by
+  intro S p
+  rw [projectedMaskedVerifier,← masked_session_endpoint _ _ c fit,Phase.Checks.endpoint_eq,
+    maskedChallengeTape_eq _ _ fit,masked_messages_decision]
+  apply congrArg (fun k => Phase.requestBits p.turns (p.frames limit) (p.draws c) >>= k)
+  funext ms
+  cases ms with
+  | none => rfl
+  | some xs =>
+    unfold decideMaskedSession decideBy
+    dsimp only [Option.any,Option.bind_some]
+    rw [readMaskedSessionCoins_back numberCodec 128 deployed_codecs.long deployed_codecs.back _ _ fit]
+    cases (readMaskedSession numberCodec 128 digestCodec 512 (constraints s)).all xs <;> rfl
 
 end Constructions.FlockTyped.Deployed

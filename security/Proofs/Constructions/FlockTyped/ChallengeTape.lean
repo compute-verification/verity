@@ -80,6 +80,13 @@ theorem maskedChallengeTape_eq (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
   exact request_sends (maskedSessionTurns S 128) (maskedSessionDraws numberCodec 128 c)
     (by rw [← masked_draws_back numberCodec 128 S c fit,drawsIn_length]) _
 
+def maskedChallengeBits : Nat := (maskedChallengeTape S (zeroMaskedCoins S)).length
+
+theorem maskedChallengeBits_eq :
+    maskedChallengeBits S = (drawWidths (maskedSessionTurns S 128)).sum := by
+  rw [maskedChallengeBits,maskedChallengeTape_eq S _ (zeroMaskedCoins_fit S),List.length_flatten,
+    maskedSessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S _ (zeroMaskedCoins_fit S)]
+
 /-- Fill only the missing suffix. The masked reference prover defaults
 to the zero vector on decoding failure. -/
 def readMaskedPrefix (bs : Message) :=

@@ -652,7 +652,8 @@ a witness nor intermediate prover evaluations. Grouping the fields before
 encoding preserves the bit request by `fragment_receiveRuns`.
 The opening uses projected lane
 rounds and sample exchanges. The query exchange distinguishes the terminal
-level explicitly. `Phase` still supplies formats and the reference schedule.
+level explicitly. The reference transcript proofs still use `Phase` to
+describe the schedule.
 
 [The compiled prover and projected verifier](../../security/Proofs/Constructions/FlockTyped/ProjectedSession.lean)
 use this request differently. The prover needs only the public order and
@@ -752,10 +753,13 @@ in Core's `Simulated` form. For each verifier one simulator works across the
 public family. Its efficiency, a uniform error bound and the deviation
 bound for every valid opening are explicit premises.
 
-The framed wire verifier and the
-transcript proofs still use `Phase`. Equivalence to a single projected
-masked circuit, efficient simulation and obtaining the vector from a
-malicious verifier remain separate obligations.
+The simulator and the real prover both use Core's `answerTo` on the same
+public request. `maskedSimulator_eq` identifies the simulator's distribution
+with replay of the reference transcript against the same bit verifier.
+The live endpoints and simulator run without `Phase` or `Move`. The reference
+transcript and the checks for old whole-message logs still use them.
+Equivalence to a single projected masked circuit, efficient simulation and
+obtaining the vector from a malicious verifier remain separate obligations.
 
 Plain Flock supplies no simulator here. `argument_bits_simulated` requires
 one for the delivered bits, with a budget that covers replay and a comparison
@@ -817,6 +821,14 @@ leaves at least one reply missing because the session ends with a prover send.
   of an oversized frame. `honest_public_log` proves independence of the
   witness and tape contents for fixed tape length, even outside the
   deployed size range.
+
+Both message verifiers derive their frame checks from the typed reply format.
+[`plain_tests` and `masked_tests`](../../security/Proofs/Constructions/FlockTyped/SessionChecks.lean)
+prove equality of the entire lists of circuits with the reference checks.
+[`projectedMaskedVerifier_eq`](../../security/Proofs/Constructions/FlockTyped/WireMaskedReplay.lean)
+proves equality of verifier endpoints for every per-reply budget and fitting
+challenge vector. This includes interruptions and malformed input. It does
+not establish that a particular budget suffices for honest replies.
 
 For each reply the verifier uses one Boolean circuit at the public limit.
 It runs that circuit on each prefix, including the empty prefix.

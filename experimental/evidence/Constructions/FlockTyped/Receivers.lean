@@ -322,9 +322,9 @@ private def sessionTest (S : Constraints) : IO Unit := do
 -- Exercise the first actual circuit reader and the transition to the
 -- link challenges. A well-framed empty cap can advance the transport
 -- without passing the later authentication check.
-private def capTest (S : Constraints) : IO Unit := do
-  let c := Example.sessionCoins S
-  let start := projectedSession S 1 c
+private def checkCap (receive : Nat → Endpoint Party Bool (Option (List Message))) (first : Bool) : IO Unit := do
+  let .done none := (receive 0).head | throw (.userError "zero budget")
+  let start := receive 1
   let .recv l := start.head | throw (.userError "cap missing")
   unless l == prover do throw (.userError "cap sender")
   let some (_,short) := Endpoint.replay verifier start [some true]
@@ -333,9 +333,14 @@ private def capTest (S : Constraints) : IO Unit := do
   let some (_,empty) := Endpoint.replay verifier start [some false]
     | throw (.userError "empty cap not delivered")
   let .send l b := empty.head | throw (.userError "no link challenge")
+  unless l == prover && b == first do throw (.userError "wrong first challenge bit")
+
+private def capTest (S : Constraints) : IO Unit := do
+  let c := Example.sessionCoins S
   let (x :: _) :: _ := sessionDraws numberCodec 128 c | throw (.userError "empty points")
-  unless l == prover && b == x do throw (.userError "wrong first challenge bit")
-  let .done none := (projectedSession S 0 c).head | throw (.userError "zero budget")
+  checkCap (fun limit => projectedSession S limit c) x
+  let some d := readMaskedPrefix S [true] | throw (.userError "masked challenge missing")
+  checkCap (fun limit => projectedMaskedSession S limit d) true
   for bit in [false,true] do
     let one := tapeSession S 1 [bit]
     let some (_,more) := Endpoint.replay verifier one [some false]
@@ -345,7 +350,7 @@ private def capTest (S : Constraints) : IO Unit := do
     let some (_,endpt) := Endpoint.replay verifier more [none]
       | throw (.userError "challenge not delivered")
     let .done none := endpt.head | throw (.userError "read past the tape")
-  IO.println s!"m={S.m}, cap framing and one-bit interruptions checked"
+  IO.println s!"m={S.m}, plain and masked cap framing and one-bit interruptions checked"
 
 -- The fold tail consists of two counted lists. Neither list is expected
 -- to be empty, yet two zero counts are a complete frame. A third bit

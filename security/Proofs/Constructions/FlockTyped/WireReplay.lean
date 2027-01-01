@@ -7,7 +7,7 @@ public import Proofs.Constructions.FlockTyped.WireEquations
 public import Proofs.Constructions.FlockTyped.ChallengeWidth
 public import Proofs.Constructions.FlockTyped.OpeningLayout
 public import Proofs.Constructions.FlockTyped.SessionChecks
-public import Proofs.Constructions.FlockTyped.DrawsBack
+public import Proofs.Constructions.FlockTyped.ChallengeTape
 
 @[expose] public section
 set_option autoImplicit false
@@ -91,10 +91,15 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescriptio
   {commit : Commitment Blind width} (constraints : DecidedStatement D commit → Constraints)
   (s : DecidedStatement D commit)
 
+theorem plain_width (S : Constraints) :
+    Draws.Exact (readSessionCoins numberCodec 128 S) (challengeBits S) := by
+  rw [challengeBits_eq,← Draws.session_eq numberCodec 128 digestCodec 512 S]
+  exact Phase.challenges_exact _ (session_exact S)
+
 def verifyMessages (drawn : Message) (ms : List Message) : Bool :=
   let S := constraints s
-  decideFramed (sessionPhase wireNumber 128 wireDigest 512 S) (Frame.replyChecks 128 512 S)
-    (replayMessages S ms) drawn ms
+  decideFramed (challengeBits S) (plainFrames S).tests (readSessionCoins wireNumber 128 S)
+    (Format.session wireNumber 128 wireDigest 512 S).parse (replayMessages S ms) drawn ms
 
 theorem messages_decision :
     verifyMessages constraints s =
@@ -103,10 +108,10 @@ theorem messages_decision :
   funext drawn ms
   unfold verifyMessages decideSession
   dsimp only
-  rw [wireNumber_eq, wireDigest_eq, ← session_tests,
-    ← Draws.session_eq numberCodec 128 digestCodec 512 (constraints s)]
-  apply decideFramed_eq (session_exact (constraints s)) (sessionChecks (constraints s))
+  rw [wireNumber_eq,wireDigest_eq,Replies.session_eq]
+  apply decideFramed_eq (plain_width _) (plainFrames _).correct
   intro m h c
+  rw [← Replies.session_eq] at h
   rw [replayMessages_eq h, Plain.flock_eq lagrange skip pinned packing omega sizedNode
     sizedLeaf 1536 low constraints s]
 

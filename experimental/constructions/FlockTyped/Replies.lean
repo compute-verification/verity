@@ -50,6 +50,37 @@ def indexed {I X : Type} (is : List I) (f : I → Format X Message) : Format (Li
 
 def parse {X B : Type} (f : Format X B) : StateT (List B) Option X := f.read
 
+section
+variable {X Y B : Type}
+
+theorem parse_pair (f : Format X B) (g : Format Y B) :
+    (f.pair g).parse = (do pure (← f.parse, ← g.parse)) := by
+  funext m
+  simp [parse,pair,StateT.bind,StateT.pure,Bind.bind,Pure.pure,Option.bind]
+  cases f.read m <;> simp
+  split <;> simp_all
+
+theorem parse_map (f : Format X B) (pack : X → Y) (back : Y → X) :
+    (f.map pack back).parse = (do pure (pack (← f.parse))) := by
+  funext m
+  simp [parse,map,StateT.bind,StateT.pure,Bind.bind,Pure.pure,Option.bind]
+  cases f.read m <;> rfl
+
+theorem parse_frame (f : Format X) : f.frame.parse = Replies.next f := rfl
+
+theorem parse_frames (f : Format X) (n : Nat) :
+    (f.frames n).parse = vectorM (Replies.next f) n := rfl
+
+theorem parse_indexed {I : Type} (is : List I) (f : I → Format X Message) :
+    (indexed is f).parse = is.mapM (fun i => (f i).parse) := rfl
+
+theorem write_pair (f : Format X B) (g : Format Y B) (p : X × Y) :
+    (f.pair g).write p = f.write p.1 ++ g.write p.2 := rfl
+
+theorem write_map (f : Format X B) (pack : X → Y) (back : Y → X) (y : Y) :
+    (f.map pack back).write y = f.write (back y) := rfl
+end
+
 variable {E D : Type} (f : Format E)
 
 def zerocheck (S : Constraints) : Format (ZerocheckResponse E S) Message :=

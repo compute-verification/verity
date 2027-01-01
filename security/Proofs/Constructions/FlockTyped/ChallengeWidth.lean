@@ -89,59 +89,61 @@ theorem challenges_exact {R C : Type} (p : Phase R C) (h : p.ExactChallenges) :
       exact (one i).join ih List.cons
   | via p _ _ f _ _ _ a => exact (a h).map f
 
-variable {R C : Type}
+end Phase
 
-def inputChecks (p : Phase R C) (tests : List Frame.Check) : List Frame.Check :=
-  Frame.checkWidth (drawWidths p.turns).sum :: tests
+section
+variable {R C : Type} {draws : Draws C} {replies : Replies R}
+  {bits : Nat} {tests : List Frame.Check}
 
-variable {p : Phase R C}
+/-- A single fixed-width challenge tape followed by the reply frames.
+No assumption on the order of delivery is needed to validate the inputs. -/
+def Frame.inputChecks (bits : Nat) (tests : List Frame.Check) : List Frame.Check :=
+  Frame.checkWidth bits :: tests
 
-theorem Checks.input_eq (x : p.Checks) (h : p.ExactChallenges) (drawn : Message) (ms : List Message) :
-    Frame.validate (p.inputChecks x.tests) (drawn :: ms) =
-      ((p.coins.all drawn).isSome && (p.reply.all ms).isSome) := by
-  rw [inputChecks, Frame.validate_cons, x.valid_eq, Frame.checkWidth_eq _ _ _ (Nat.le_refl _)]
-  have width := (p.challenges_exact h).all_iff drawn
+theorem Replies.Checks.input_eq (x : replies.Checks tests) (h : draws.Exact bits) (drawn : Message) (ms : List Message) :
+    Frame.validate (Frame.inputChecks bits tests) (drawn :: ms) =
+      ((draws.all drawn).isSome && (replies.all ms).isSome) := by
+  rw [Frame.inputChecks, Frame.validate_cons, Frame.validate_eq, ← x.all, Frame.checkWidth_eq _ _ _ (Nat.le_refl _)]
+  have width := h.all_iff drawn
   apply Bool.eq_iff_iff.mpr
   simp only [Bool.and_eq_true, decide_eq_true_eq, width]
 
-theorem Checks.decision_iff (x : p.Checks) (h : p.ExactChallenges)
+theorem Replies.Checks.decision_iff (x : replies.Checks tests) (h : draws.Exact bits)
     (drawn : Message) (ms : List Message) (body : Bool) (test : R → C → Bool) :
-    (Frame.validate (p.inputChecks x.tests) (drawn :: ms) && body) =
-      decideBy p.coins p.reply test drawn ms ↔
-      ∀ r, p.reply.all ms = some r → ∀ c, p.coins.all drawn = some c → body = test r c := by
+    (Frame.validate (Frame.inputChecks bits tests) (drawn :: ms) && body) =
+      decideBy draws replies test drawn ms ↔
+      ∀ r, replies.all ms = some r → ∀ c, draws.all drawn = some c → body = test r c := by
   rw [x.input_eq h, decideBy]
-  cases p.coins.all drawn <;> cases p.reply.all ms <;> simp
+  cases draws.all drawn <;> cases replies.all ms <;> simp
 
 open Verity.Circuit
 
 /-- The continuation receives the same wires as the parser. Its behaviour
 on malformed inputs is immaterial. -/
-theorem Checks.program_iff (x : p.Checks) (h : p.ExactChallenges)
+theorem Replies.Checks.program_iff (x : replies.Checks tests) (h : draws.Exact bits)
     (drawn : Message) (ms : List Message)
     (body : Program BoolGate (Frame.buffers ((drawn :: ms).map List.length)) (Shape.axis 1))
     (test : R → C → Bool) :
     Frame.runCheck (Program.guardThen
-      (Frame.checkAll (p.inputChecks x.tests) ((drawn :: ms).map List.length)) body)
-      (Frame.deliveries (drawn :: ms)) = decideBy p.coins p.reply test drawn ms ↔
-      ∀ r, p.reply.all ms = some r → ∀ c, p.coins.all drawn = some c →
+      (Frame.checkAll (Frame.inputChecks bits tests) ((drawn :: ms).map List.length)) body)
+      (Frame.deliveries (drawn :: ms)) = decideBy draws replies test drawn ms ↔
+      ∀ r, replies.all ms = some r → ∀ c, draws.all drawn = some c →
         body.run @BoolGate.eval id (Frame.deliveries (drawn :: ms)) 0 = test r c := by
   rw [Frame.runCheck_guardThen, Frame.runCheck_eq body]
   exact x.decision_iff h drawn ms _ test
 
-end Phase
-
-def replayFields {R C : Type} (p : Phase R C) (test : R → C → Bool)
+def replayFields (draws : Draws C) (replies : Replies R) (test : R → C → Bool)
     (drawn : Message) (ms : List Message) : Bool :=
-  (p.coins drawn).any fun c => (p.reply ms).any fun r => test r.1 c.1
+  (draws drawn).any fun c => (replies ms).any fun r => test r.1 c.1
 
-def decideFramed {R C : Type} (p : Phase R C) (tests : List Frame.Check) (test : R → C → Bool)
-    (drawn : Message) (ms : List Message) : Bool :=
-  Frame.validate (p.inputChecks tests) (drawn :: ms) && replayFields p test drawn ms
+def decideFramed (bits : Nat) (tests : List Frame.Check) (draws : Draws C) (replies : Replies R)
+    (test : R → C → Bool) (drawn : Message) (ms : List Message) : Bool :=
+  Frame.validate (Frame.inputChecks bits tests) (drawn :: ms) && replayFields draws replies test drawn ms
 
-theorem decideFramed_eq {R C : Type} {p : Phase R C} (h : p.ExactChallenges) (x : p.Checks)
+theorem decideFramed_eq (h : draws.Exact bits) (x : replies.Checks tests)
     {f g : R → C → Bool} {drawn : Message} {ms : List Message}
-    (same : ∀ r, p.reply.all ms = some r → ∀ c, f r c = g r c) :
-    decideFramed p x.tests f drawn ms = decideBy p.coins p.reply g drawn ms := by
+    (same : ∀ r, replies.all ms = some r → ∀ c, f r c = g r c) :
+    decideFramed bits tests draws replies f drawn ms = decideBy draws replies g drawn ms := by
   apply (x.decision_iff h drawn ms _ g).mpr
   intro r hr c hc
   rw [← same r hr c]
@@ -150,6 +152,8 @@ theorem decideFramed_eq {R C : Type} {p : Phase R C} (h : p.ExactChallenges) (x 
   unfold replayFields
   split at hr <;> simp_all only [Option.some.injEq, reduceCtorEq]
   split at hc <;> simp_all
+
+end
 
 namespace Deployed
 open Format (suffix_number Suffix)

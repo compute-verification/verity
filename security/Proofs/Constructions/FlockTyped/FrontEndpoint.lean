@@ -332,4 +332,15 @@ theorem session_endpoint (c : SessionCoins F128 S) (hc : c.Fit) :
   rw [projectedSession,Network.receiveSession,← session_tests,← readFrames_fragment,eq,readFrames_fragment]
   rfl
 
+/-- The verifier reads exactly the frames derived from the masked reply
+format, using the same public request that drives the masked prover. -/
+def projectedMaskedSession (limit : Nat) (c : MaskedSessionCoins F128 S) :=
+  (maskedRequest numberCodec 128 S c).readFrames (fun _ reader => reader)
+    ((maskedFrames S).tests.map (Frame.receiveChecked prover limit))
+
+theorem masked_session_endpoint (c : MaskedSessionCoins F128 S) (hc : c.Fit) :
+    (maskedSessionChecks S).endpoint limit c = projectedMaskedSession S limit c := by
+  rw [projectedMaskedSession,← masked_tests,← readFrames_fragment,maskedRequest_eq S c hc,readFrames_fragment]
+  rfl
+
 end Constructions.FlockTyped.Deployed

@@ -210,9 +210,12 @@ def release (earlier : List (MaskedCoins E S)) (c : MaskedCoins E S) (base k : N
   (decide (k < base + beforeBlinding S) || independent c.pair) &&
   (decide (k < base + (maskedRepetitionCount S - 1)) || !decide (c.inner.β = 0))
 
+/-- The cap, two repetitions, and two openings. No reply can follow
+the second opening or the first public refusal. -/
 def releaseReply (c : MaskedSessionCoins E S) (k : Nat) : Bool :=
-  release S pinned packing sl [] c.first 1 k &&
-    release S pinned packing sl [c.first] c.second (1 + maskedRepetitionCount S) k
+  decide (k < 1 + 2 * maskedRepetitionCount S + 2) &&
+    (release S pinned packing sl [] c.first 1 k &&
+      release S pinned packing sl [c.first] c.second (1 + maskedRepetitionCount S) k)
 
 private theorem check_at (n : Nat → Nat) (j k : Nat) (bad : Bool) :
     (∀ t, n t ≤ k → ((t == j) && bad) = false) ↔
@@ -254,18 +257,21 @@ private theorem release_iff (earlier : List (MaskedCoins E S)) (c : MaskedCoins 
 
 theorem releaseReply_eq (c : MaskedSessionCoins E S) (k : Nat) :
     k < sentBefore (maskedSessionTurns S 128) (c.stopsAt pinned packing sl 128) ↔
-      k < sendCount (maskedSessionTurns S 128) ∧ releaseReply S pinned packing sl c k = true := by
+      releaseReply S pinned packing sl c k = true := by
   let head : List Move := [.send,.draw (2 * (24 + S.blocksLog) * 128)]
   let tail : List Move := [.send,.send]
   have one := release_iff S pinned packing sl [] c.first head (repTurns ++ tail) k
   have two := release_iff S pinned packing sl [c.first] c.second (head ++ repTurns) tail k
   rw [List.append_assoc head] at two
   rw [List.length_append,sendCount_append,rep_count] at two
-  rw [lt_sentBefore_iff]
+  have count : sendCount (maskedSessionTurns S 128) = 1 + 2 * maskedRepetitionCount S + 2 := by
+    obtain ⟨_,split,count,_⟩ := masked_session_split S 128
+    rw [split,sendCount_append,count,rep_count]
+    rfl
+  rw [lt_sentBefore_iff,releaseReply,Bool.and_eq_true,decide_eq_true_eq,← count]
   apply and_congr_right
   intro _
-  simp only [MaskedSessionCoins.stopsAt,Bool.or_eq_false_iff,imp_and,forall_and,shifted,
-    releaseReply,Bool.and_eq_true]
+  simp only [MaskedSessionCoins.stopsAt,Bool.or_eq_false_iff,imp_and,forall_and,shifted,Bool.and_eq_true]
   rw [maskedSessionTurns_eq,List.append_assoc head]
   exact and_congr one two
 

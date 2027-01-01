@@ -26,8 +26,9 @@ def maskedRecorded (σ : Strategy) (c : Challenges) :=
   (c, chainMessages (maskedSessionTurns shape 128) σ (maskedSessionDraws numberCodec 128 c))
 
 def maskedPasses (log : List (Option Message)) : Prop :=
-  decideRecorded (maskedSessionTurns shape 128) (maskedSessionPhase wireNumber 128 wireDigest 512 shape)
-    (maskedSessionChecks shape).tests (replayMaskedMessages shape) log = true
+  decideRecorded (maskedSessionTurns shape 128) (maskedChallengeBits shape) (maskedFrames shape).tests
+    (Draws.maskedSession (Format.number wireNumber 128) shape)
+    (Format.maskedSession wireNumber 128 wireDigest 512 shape).parse (replayMaskedMessages shape) log = true
 
 /-- The executable verifier passes exactly when the log parses and
 the mathematical verifier passes on the actual challenges. -/

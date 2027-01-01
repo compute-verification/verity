@@ -14,6 +14,30 @@ ends the log, even if more challenges were available. -/
 def transcript (ts : List Move) (ms ds : List Message) : List (Party × Message) :=
   (ts.map fun t => if t.isDraw then verifier else prover).zip (weave ts ms ds)
 
+/-- Reading the prover side of a transcript commutes with cutting off
+the replies. In particular, the last challenge can go unanswered. -/
+theorem sent_transcript (ts : List Move) (ms ds : List Message)
+    (enough : drawCount ts ≤ ds.length) :
+    Endpoint.sentValues prover (transcript ts ms ds) = ms.take (sendCount ts) := by
+  induction ts generalizing ms ds with
+  | nil => rfl
+  | cons t ts ih =>
+    cases t with
+    | send =>
+      rw [drawCount_send] at enough
+      cases ms with
+      | nil => rw [List.take_nil]; rfl
+      | cons m ms =>
+        rw [sendCount_send,List.take_succ_cons]
+        exact congrArg (List.cons m) (ih ms ds enough)
+    | draw w =>
+      rw [drawCount_draw] at enough
+      cases ds with
+      | nil => simp at enough
+      | cons d ds =>
+        rw [sendCount_draw]
+        exact ih ms ds (by simpa using enough)
+
 /-- A turn function need only agree with the proposed replies up to
 and including its first refusal. -/
 theorem serve_transcript (f : Nat → List Message → Option Message)
