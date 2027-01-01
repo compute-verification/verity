@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.Live
-public import Proofs.Flock.Claims.ZK.GKExp
+public import Proofs.Flock.Claims.ZK.Statistical
 
 /-! From a fixed challenge transcript to the committed-challenge protocol.
 The verifier may stop or give an invalid opening after any prefix. -/
@@ -11,26 +11,6 @@ namespace Constructions.FlockTyped.Deployed
 open Verity Verity.Security Rounds Rounds.Execution Common
 open _root_.Flock (F128)
 open scoped ENNReal
-
-private theorem eventPr {T V : Type} [Fintype T] [Nonempty T] (f : T → V) (E : V → Prop) :
-    Claims.Pr (fun t => E (f t)) =
-      (((PMF.uniformOfFintype T).map f).toOuterMeasure {v | E v}).toReal := by
-  classical
-  rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_uniformOfFintype_apply,
-    ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_natCast, Fintype.card_subtype]
-  rfl
-
-private theorem eventBound {T U V : Type} [Fintype T] [Nonempty T] [Fintype U] [Nonempty U]
-    {f : T → V} {g : U → V} {ε : ℝ≥0∞} (finite : ε ≠ ⊤)
-    (h : StatClose ε ((PMF.uniformOfFintype T).map f) ((PMF.uniformOfFintype U).map g)) (E : V → Prop) :
-    |Claims.Pr (fun t => E (f t)) - Claims.Pr (fun u => E (g u))| ≤ ε.toReal := by
-  rw [eventPr f E, eventPr g E, abs_sub_le_iff]
-  have side (p q : PMF V) (h : p.toOuterMeasure {v | E v} ≤ q.toOuterMeasure {v | E v} + ε) :
-      (p.toOuterMeasure {v | E v}).toReal - (q.toOuterMeasure {v | E v}).toReal ≤ ε.toReal := by
-    have hq := ne_top_of_le_ne_top ENNReal.one_ne_top (toOuterMeasure_le_one q {v | E v})
-    rw [sub_le_iff_le_add, add_comm, ← ENNReal.toReal_add hq finite]
-    exact ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨hq,finite⟩) h
-  exact ⟨side _ _ (h _).1,side _ _ (h _).2⟩
 
 private theorem at_fixed {I V : Type} (c : I) (bad : I → Bool) (ok : bad c = false)
     (p q : I → PMF V) (ε : ℝ≥0∞)
@@ -98,6 +78,19 @@ def RendersLogs (G : Proto (Witness)) (H : Msg → Msg) (x : Msg) (refs : List (
       (PMF.uniformOfFintype (G.SimRand x)).map (fun u => ((G.sim x ν cs u).eval H).1) =
         (simulatedLog C s least refs c).map render
 
+/-- Simulation at each fixed challenge vector is independent of the
+commitment scheme and of the verifier's decision to continue. -/
+theorem fixed_challenges {δ : ℝ≥0∞} (hide : LeafHides sizedLeaf 1536 δ)
+    (cov : Covered D commit setup (maskSlot C) s) (finite : logError δ ≠ ⊤)
+    (G : Proto (Witness)) (H : Msg → Msg) (x : Msg) (refs : List (Draw))
+    (logs : RendersLogs C s least G H x refs) :
+    G.SHVZK H (atStatement s x) (fun _ => (logError δ).toReal) := by
+  apply G.shvzk_of_statClose H _ (fun _ => logError δ) (fun _ => finite)
+  rintro y a ⟨rfl, rel⟩ ν cs
+  obtain ⟨c, render, live, real, sim⟩ := logs ν cs
+  rw [real a rel, sim]
+  exact (fixed_log_simulation C s least hide cov refs c live a rel).map render
+
 /-- The committed protocol against an arbitrary verifier with auxiliary state.
 The fork term in ZKmalR charges inconsistent openings. SimCost counts
 expected oracle calls. Prefix hiding is a separate adaptive hypothesis. -/
@@ -110,12 +103,8 @@ theorem malicious_simulation {δ : ℝ≥0∞} (hide : LeafHides sizedLeaf 1536 
       (fun y => 4 * δA y + 4 * t * (logError δ).toReal + 2 * (1 / 3) ^ t) (fun _ => 4 * t * 3 ^ t) ∧
     ∀ cChk cMsg cSim, G.CostLe H cChk cMsg cSim →
       SimCost H (G.simulatorE t (t * 3 ^ t)) fun y => (1 + 5 * t) * G.runBound cChk cMsg cSim y := by
-  refine ⟨G.gkE_zk_pow H _ t ht δA (fun _ => (logError δ).toReal) hPrefix ?_
+  exact ⟨G.gkE_zk_pow H _ t ht δA (fun _ => (logError δ).toReal) hPrefix
+    (fixed_challenges C s least hide cov finite G H x refs logs)
     (fun _ => ENNReal.toReal_nonneg) binding, fun _ _ _ hc => G.gkE_costExp H t _ _ _ _ hc⟩
-  rintro y a ⟨rfl, rel⟩ ν cs E
-  obtain ⟨c, render, live, real, sim⟩ := logs ν cs
-  refine eventBound finite ?_ E
-  rw [real a rel, sim]
-  exact (fixed_log_simulation C s least hide cov refs c live a rel).map render
 
 end Constructions.FlockTyped.Deployed
