@@ -316,6 +316,11 @@ def checkSharing : IO Unit := do
   for n in [0,1,3,6] do
     let fold := Example.wideCoins 3 n
     let alpha := Example.coins 4 n
+    let row := omega 13
+    let valueAt := fun k => (List.range k).foldl (fun y j => y*y + alpha.getD j 0*y) row
+    let _ ← replay (.scan n Subspace.step) (Subspace.inputs n alpha 0 row Inv.inv)
+      (Sum.elim (scalar (valueAt n)) fun (j,_) => valueAt j.val * (alpha.getD j.val 0)⁻¹) []
+      (fun _ => pure ())
     let cols := weightTable fold
     let rows := weightTable alpha
     let table := Example.coins 11 (2^n)

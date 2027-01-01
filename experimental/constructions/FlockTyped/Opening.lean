@@ -1,6 +1,7 @@
 module
 
 public import constructions.FlockTyped.Multilinear
+public import constructions.FlockTyped.Subspace
 public import constructions.FlockTyped.Memo
 public import constructions.FlockTyped.OpeningPaths
 public import constructions.FlockTyped.Zerocheck
@@ -51,28 +52,6 @@ def Wide.lift [Sent E A] (a : Wide E) : Wide A := ⟨(Sent.zero E : A) + a.c0, (
 
 def Said.add [Add A] (m n : Said A) : Said A := (m.1 + n.1, m.2 + n.2)
 end field
-
-/-! ## The domain: the novel basis's normalisers and its polynomials at a row's point -/
-section domain
-variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E]
-
-/-- The first k subspace polynomials' steps from y: y ← y² + sv[j]·y. -/
-def sIter (sv : List E) : Nat → E → E
-  | 0, y => y
-  | k + 1, y => let z := sIter sv k y; z * z + sv.getD k 0 * z
-
-/-- The normalisers s_i(v_i), i < n; `ω q` is the domain's q-th point, `ω (2^i)` the basis vector v_i. -/
-def svTable (ω : Nat → E) : Nat → List E
-  | 0 => []
-  | n + 1 => let sv := svTable ω n; sv ++ [sIter sv n (ω (2 ^ n))]
-
-def whatsGo (sv : List E) : Nat → Nat → E → List E → List E
-  | 0, _, _, out => out
-  | fuel + 1, i, s, out => whatsGo sv fuel (i + 1) (s * s + sv.getD i 0 * s) (out ++ [s * (sv.getD i 0)⁻¹])
-
-/-- Ŵ_i(ω_q), i < n. -/
-def whats (ω : Nat → E) (sv : List E) (q n : Nat) : List E := whatsGo sv n 0 (ω q) []
-end domain
 
 /-! ## The check's pieces, in the order the verifier runs them -/
 section check
