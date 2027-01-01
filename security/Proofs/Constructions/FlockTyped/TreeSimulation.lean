@@ -68,9 +68,11 @@ def ReadsThrough (read : List FlockDeploy.Coin → Draw)
     unpack (cs.take j) =
       (maskedSessionDraws numberCodec 128 (read cs).1).take (drawsIn (maskedSessionTurns shape 128) (cut j))
 
-local notation "logOf" => maskedLog numberCodec 128 digestCodec 512 D commit setup (encode C · least)
+noncomputable def sessionLog : Witness → Draw → Tape → Log := maskedLog numberCodec 128 digestCodec 512 D commit setup (encode C · least)
   (maskSlot C) lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
   1536 innerPoint low s
+local notation "logOf" => sessionLog C s least
+
 
 /-- This equality also holds for the dummy opening, which need not
 satisfy the relation. -/
@@ -82,7 +84,7 @@ theorem proverRound_eq (read : List FlockDeploy.Coin → Draw)
     proverRound C s least unpack cut frame a r (cs.take j) (cs.take j).length =
       frameThrough cut frame (logOf a (read cs) r) j := by
   rw [List.length_take, Nat.min_eq_left hj]
-  unfold proverRound frameThrough maskedLog
+  unfold proverRound frameThrough sessionLog maskedLog
   simp only [Phase.connect_take]
   rw [reads cs len j hj]
   rfl

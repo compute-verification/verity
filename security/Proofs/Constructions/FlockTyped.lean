@@ -153,6 +153,11 @@ public import Proofs.Constructions.FlockTyped.SaltedPrivacy
 public import Proofs.Constructions.FlockTyped.ProverPrefix
 public import Proofs.Constructions.FlockTyped.SaltUse
 public import Proofs.Constructions.FlockTyped.DeployedPrefix
+public import Proofs.Constructions.FlockTyped.TreePrefix
+public import Proofs.Constructions.FlockTyped.HashCausal
+public import Proofs.Constructions.FlockTyped.CommitmentCausal
+public import Proofs.Constructions.FlockTyped.PrefixLog
+public import Proofs.Flock.Claims.ZK.PrefixFrame
 public import Proofs.Constructions.FlockTyped.DeployedCodes
 public import Proofs.Constructions.FlockTyped.DeployedMaskedFrontContract
 public import Proofs.Constructions.FlockTyped.DeployedMaskedOpeningContract

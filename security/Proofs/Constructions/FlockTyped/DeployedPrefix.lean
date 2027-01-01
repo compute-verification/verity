@@ -13,7 +13,7 @@ open _root_.Flock (F128)
 open FlockSoundness.ZK (Strategy Responder)
 open scoped ENNReal
 
-variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
+variable [Inhabited (ByteDigest 64)] {D : CircuitDescription RowOp} {blindBits width : ℕ}
   {commit : Commitment (Bits blindBits) width} (C : CommitmentCircuit commit)
   (s : DecidedStatement D commit) (least : Nat)
 

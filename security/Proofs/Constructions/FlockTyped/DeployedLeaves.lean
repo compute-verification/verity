@@ -64,6 +64,8 @@ def sessionDigests (w : Table S) (r : Tape) (τ : Fin 2 → Word) : SaltIndex S 
   Sum.elim (fun i => deployedLeaf.dig (rows (.inl i))) (Sum.elim
     (fun ri => deployedLeaf.dig (rows (.inr ri))) (fun j => tauDigest (τ j)))
 
+variable [Inhabited (ByteDigest 64)]
+
 def sessionRoots (hashes : SaltIndex S → ByteDigest 64) :=
   (rootsFromLeaves S sizedNode (fun i => hashes (Sum.map id Sum.inl i)),
     fun j => hashes (.inr (.inr j)))
