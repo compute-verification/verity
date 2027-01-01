@@ -74,11 +74,9 @@ def cutRows (lanes : Nat) (o : Openings Digest) : Openings Digest :=
     the clear; and the bit, that every list of the response whose length a phase reads has the masked schedule's
     length, level 0's lane messages one fewer than its lanes and its fold's round messages none, the pair's coins are
     independent and every path verifies. -/
-def checkHiddenOn [DecidableEq E] [DecidableEq Digest] (node : Digest → Digest → Digest)
-    (leaf : List Word → List Bool → Digest) (saltBits : Nat) (S : Constraints) (rep : Nat) (cap : List Digest)
+def checkHiddenWith [DecidableEq E] (S : Constraints) (rep : Nat) (cap : List Digest)
     (claim : Wide A) (basis : BasisSums E) (r : HiddenResponse Digest E A) (k : HiddenCoins E) (o : Openings Digest)
-    (authenticate : CheckPath Digest := opens node leaf saltBits) :
-    List (Equation A) × List (Equation E) × Bool :=
+    (tables : CheckTables Digest) : List (Equation A) × List (Equation E) × Bool :=
   let sch := hiddenSchedule S.m
   let lv := sch.getD 0 noLevel
   let q := (k.opening.folds.headD ⟨[], [], ⟨[], [], 0⟩⟩).query
@@ -91,8 +89,15 @@ def checkHiddenOn [DecidableEq E] [DecidableEq Digest] (node : Digest → Digest
   (handOver claim r.handOver k.pair, eqs,
     shapes && rep < 2 && r.lanes.length + 1 == lv.lanes && (r.folds.take 1).all (·.rounds.isEmpty) &&
       r.handOver.padding.length == lv.tPad &&
-      independent k.pair &&
-      opened node leaf saltBits (fun l lv => 2 ^ lv.lanes + if l = 0 then extraLanes else 0) levels o authenticate)
+      independent k.pair && tables levels)
+
+def checkHiddenOn [DecidableEq E] [DecidableEq Digest] (node : Digest → Digest → Digest)
+    (leaf : List Word → List Bool → Digest) (saltBits : Nat) (S : Constraints) (rep : Nat) (cap : List Digest)
+    (claim : Wide A) (basis : BasisSums E) (r : HiddenResponse Digest E A) (k : HiddenCoins E) (o : Openings Digest)
+    (authenticate : CheckPath Digest := opens node leaf saltBits) :
+    List (Equation A) × List (Equation E) × Bool :=
+  checkHiddenWith ω pack low c S rep cap claim basis r k o fun levels =>
+    opened node leaf saltBits (fun l lv => 2 ^ lv.lanes + if l = 0 then extraLanes else 0) levels o authenticate
 
 /-- Masked Flock's opening check of a batched claim. -/
 def checkHidden [DecidableEq E] [DecidableEq Digest] (node : Digest → Digest → Digest)

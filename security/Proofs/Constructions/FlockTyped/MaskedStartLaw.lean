@@ -58,7 +58,7 @@ theorem maskedFlock_start (rad : ℕ → ℕ) (pool : ℕ → List (Entry Digest
     packing ω padding node leaf tauLeaf saltBits point low (if second then 1 else 0)
     m.root links u k o h closed eqs bit fixed
   refine ⟨product, front, hand, ?_, ?_⟩
-  · simp only [checkHidden, checkHiddenOn, Bool.and_eq_true, beq_iff_eq] at shape
+  · simp only [checkHidden, checkHiddenOn, checkHiddenWith, Bool.and_eq_true, beq_iff_eq] at shape
     exact shape.1.1.2
   · obtain ⟨_, passed⟩ := masked_terminal_check lagrange skip pinned packing ω padding node leaf tauLeaf
       saltBits point low (if second then 1 else 0) m.root links u k o eqs bit

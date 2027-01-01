@@ -36,7 +36,7 @@ theorem hidden_last {F Digest : Type} [Field F] [CharP F 2] [Extension F] [Decid
         (W.rounds false k.opening.rounds).1.weight y +
           consistency ω lv (positions low lv last.queries) last.alpha (2 * y) * last.batch⟩ : Front F).inner := by
   intro sch first q extra initial msg R lv W last
-  simp only [checkHidden, checkHiddenOn, Bool.and_eq_true] at bit
+  simp only [checkHidden, checkHiddenOn, checkHiddenWith, Bool.and_eq_true] at bit
   exact checkFrom_last packing ω low S sch cap b initial msg k.opening (cutRows (2 ^ first.lanes) o)
     h1 h2 (hiddenSchedule_length S.m)
     (fun l hl => ⟨(hiddenSchedule_shape S.m l hl).1, (hiddenSchedule_shape S.m l hl).2.1⟩)

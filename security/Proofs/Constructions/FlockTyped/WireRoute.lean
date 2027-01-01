@@ -168,15 +168,15 @@ theorem checkMessages_eq (masked : Bool) (sch : List Level) (pos : List (List Na
 
 local notation "plainAt" => repetitionPhase numberCodec 128 digestCodec 512
 
-def plainTables (S : Constraints) (ms : List Message) (w : Fin 2) (sch : List Level)
+def checkPlainTables (S : Constraints) (ms : List Message) (w : Fin 2) (sch : List Level)
     (pos : List (List Nat)) :=
   checkMessages false sch pos (ms.headD [])
     (plainFolds S (repetitionMessages (plainAt S) ms w)) (deferredMessage (plainAt S) ms w)
 
-theorem plainTables_eq {S : Constraints} {ms : List Message} {r}
+theorem checkPlainTables_eq {S : Constraints} {ms : List Message} {r}
     (h : (readSession numberCodec 128 digestCodec 512 S).all ms = some r)
     (w : Fin 2) (sch : List Level) (pos : List (List Nat)) :
-    plainTables S ms w sch pos =
+    checkPlainTables S ms w sch pos =
       opened sizedNode sizedLeaf 1536 (fun _ lv => 2^lv.lanes)
         (sch.zip ((r.root :: (if w = 0 then r.first else r.second).opening.folds.map (·.cap)).zip pos))
         (if w = 0 then r.openings.1 else r.openings.2) := by
@@ -185,7 +185,7 @@ theorem plainTables_eq {S : Constraints} {ms : List Message} {r}
   · rename_i y e
     cases h
     obtain ⟨a, ⟨_, b⟩, c⟩ := twiceMessages (Phase.reply_via e) w
-    rw [plainTables, checkMessages_eq, plainCaps_eq a b]
+    rw [checkPlainTables, checkMessages_eq, plainCaps_eq a b]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [c]
     rfl

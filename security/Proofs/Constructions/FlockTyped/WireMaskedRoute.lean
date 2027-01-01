@@ -46,15 +46,15 @@ theorem maskedCaps_eq {S : Constraints} {ms rest : List Message} {r} {msg : Mess
   erw [f]
   rfl
 
-def maskedTables (S : Constraints) (ms : List Message) (w : Fin 2) (sch : List Level)
+def checkMaskedTables (S : Constraints) (ms : List Message) (w : Fin 2) (sch : List Level)
     (pos : List (List Nat)) :=
   checkMessages true sch pos (ms.headD [])
     (maskedFolds S (repetitionMessages (maskedAt S) ms w)) (deferredMessage (maskedAt S) ms w)
 
-theorem maskedTables_eq {S : Constraints} {ms : List Message} {r}
+theorem checkMaskedTables_eq {S : Constraints} {ms : List Message} {r}
     (h : (readMaskedSession numberCodec 128 digestCodec 512 S).all ms = some r)
     (w : Fin 2) (sch : List Level) (pos : List (List Nat)) :
-    maskedTables S ms w sch pos =
+    checkMaskedTables S ms w sch pos =
       opened sizedNode sizedLeaf 1536 (fun l lv => 2^lv.lanes + if l = 0 then extraLanes else 0)
         (sch.zip ((r.root :: (if w = 0 then r.first else r.second).covered.opening.folds.map (·.cap)).zip pos))
         (if w = 0 then r.openings.1 else r.openings.2).table := by
@@ -63,7 +63,7 @@ theorem maskedTables_eq {S : Constraints} {ms : List Message} {r}
   · rename_i y e
     cases h
     obtain ⟨a, ⟨_, b⟩, c⟩ := twiceMessages (Phase.reply_via e) w
-    rw [maskedTables, checkMessages_eq, maskedCaps_eq a b]
+    rw [checkMaskedTables, checkMessages_eq, maskedCaps_eq a b]
     simp only [↓reduceIte]
     rw [c]
     rfl

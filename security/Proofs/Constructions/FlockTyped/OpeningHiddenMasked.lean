@@ -88,7 +88,7 @@ theorem masked_checkHidden (S : Constraints) (rep : ℕ) (cap : List Digest) (b 
     let v' := checkHidden ω pack low c node leaf saltBits S rep cap ⟨b.total.eval h, b.basis⟩ (r.eval h) kc o
     v.1.map (fun e => (e.1.eval h, e.2.eval h)) = v'.1 ∧ v.2 = v'.2 := by
   refine ⟨?_, ?_⟩
-  · simp only [checkHidden, checkHiddenOn, handOver, List.map_cons, List.map_nil]
+  · simp only [checkHidden, checkHiddenOn, checkHiddenWith, handOver, List.map_cons, List.map_nil]
     have hc := eval_laneClaim h b.total r kc.opening
     have e : ((laneClaim b.total r kc.opening + r.handOver.e0 * kc.pair.1 + r.handOver.e1 * kc.pair.2).eval h) =
         laneClaim (b.total.eval h) (r.eval h) kc.opening + (r.eval h).handOver.e0 * kc.pair.1 +
@@ -104,7 +104,7 @@ theorem masked_checkHidden (S : Constraints) (rep : ℕ) (cap : List Digest) (b 
       show (Wide.lift r.handOver.blinded : Wide (Affine F k)).c1.eval h =
         ((Wide.lift r.handOver.blinded : Wide (Affine F k)).eval h).c1 from rfl, e, l]
     rfl
-  · simp only [checkHidden, checkHiddenOn, HiddenResponse.eval, List.length_map]
+  · simp only [checkHidden, checkHiddenOn, checkHiddenWith, HiddenResponse.eval, List.length_map]
     rfl
 
 end Constructions.FlockTyped

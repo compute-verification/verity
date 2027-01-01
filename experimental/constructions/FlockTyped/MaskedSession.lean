@@ -101,17 +101,22 @@ def maskedSession [Inhabited Digest] (s : DecidedStatement D commit) (a : Openin
       saltBits point low s a tape c
     if answer.2 then none else some answer.1
 
+def maskedChecks {S : Constraints} (m : MaskedSessionResponse Digest E S) (c : MaskedSessionCoins E S)
+    (check : Fin 2 → MaskedResponse Digest E S → MaskedCoins E S → MaskedOpenings Digest E →
+      List (Equation E) × Bool) : Bool :=
+  let (es₁, ok₁) := check 0 m.first c.first m.openings.1
+  let (es₂, ok₂) := check 1 m.second c.second m.openings.2
+  ok₁ && ok₂ && (es₁ ++ es₂).all fun e => decide (e.1 = e.2)
+
 /-- **Masked Flock** accepts when every equation both repetitions check in the clear holds, and every path and
     commitment opens. -/
 def maskedFlock [Inhabited Digest] [DecidableEq Digest] (s : DecidedStatement D commit)
     (m : MaskedSessionResponse Digest E (constraints s)) (c : MaskedSessionCoins E (constraints s))
     (authenticate : CheckPath Digest := opens node leaf saltBits)
     (parts : CheckParts E (constraints s) := plainParts lagrange packing (constraints s)) : Bool :=
-  let check := fun rep cap links m c o => checkMaskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf
-    saltBits point low (constraints s) rep cap links m c o parts Wide.tabulate authenticate
-  let (es₁, ok₁) := check 0 m.root (link (constraints s) c.points) m.first c.first m.openings.1
-  let (es₂, ok₂) := check 1 m.root (link (constraints s) c.points) m.second c.second m.openings.2
-  ok₁ && ok₂ && (es₁ ++ es₂).all fun e => decide (e.1 = e.2)
+  maskedChecks m c fun rep r k o =>
+    checkMaskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
+      (constraints s) rep.val m.root (link (constraints s) c.points) r k o parts Wide.tabulate authenticate
 
 /-- The coins have the deployed lengths: the opening's the masked schedule's, and the inner argument's one batching coin
     for each of its ten rows and one coin a column. -/

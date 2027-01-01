@@ -213,7 +213,7 @@ theorem masked_session_correct :
     exact good
   obtain ⟨a₁, b₁⟩ := R 0 c.first o₁ m₁ hc₁ run₁
   obtain ⟨a₂, b₂⟩ := R 1 c.second o₂ m₂ hc₂ run₂
-  simp only [maskedFlock, Wide.tabulate_id, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, List.mem_append]
+  simp only [maskedFlock, maskedChecks, Wide.tabulate_id, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, List.mem_append]
   exact ⟨⟨b₁, b₂⟩, fun e he => he.elim (a₁ e) (a₂ e)⟩
 
 include facts fixed pf in

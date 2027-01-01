@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.MaskedExtract
-public import Proofs.Constructions.FlockTyped.PathProgram
+public import Proofs.Constructions.FlockTyped.WireMaskedReplay
 public import Proofs.Constructions.FlockTyped.DeployedCodecs
 public import Proofs.Constructions.FlockTyped.StatementLaw
 public import security.Proofs.Argument
@@ -27,7 +27,7 @@ def maskedRecorded (σ : Strategy) (c : Challenges) :=
 def maskedPasses (log : List (Option Message)) : Prop :=
   ∃ ms, log = ms.map some ∧
     let sides := split (maskedSessionTurns shape 128) ms
-    verifyMasked setup s nativePath sizedTau sides.2.flatten sides.1 = true
+    verifyMaskedMessages setup s sides.2.flatten sides.1 = true
 
 /-- The executable verifier passes exactly when the log parses and
 the mathematical verifier passes on the actual challenges. -/
@@ -37,7 +37,7 @@ theorem masked_recorded_iff (σ : Strategy) (c : Challenges) (fit : c.Fit) :
         maskedFlock D commit setup lagrange skip pinned packing omega Flock.Zk.PAD_C
           sizedNode sizedLeaf sizedTau 1536 innerPoint low s r c := by
   unfold maskedPasses maskedRecorded
-  rw [native_decision]
+  rw [masked_messages_decision]
   exact (verdict_true σ (maskedSessionDraws numberCodec 128 c) _ _).symm.trans
     (masked_run_law numberCodec 128 digestCodec 512 D commit setup lagrange skip pinned packing
       omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s σ c deployed_codecs fit)

@@ -31,7 +31,8 @@ omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq 
   [Inhabited Digest] [DecidableEq Digest] in
 /-- **The masked session's order** (`MaskedSessionOrder`). -/
 theorem masked_session_order : MaskedSessionOrder (E := E) coin numberBits := fun S σ c c' fit _ =>
-  twicePhase_order coin numberBits .nothing 0 S (maskedRepetitionPhase coin numberBits .nothing 0 S) _ σ c.points c'.points
-    _ _ _ _ ((maskedRepetitionPhase_fits ..).mpr fit.1)
+  twicePhase_order coin numberBits .nothing 0 S (maskedRepetitionPhase coin numberBits .nothing 0 S)
+    (.maskedReply coin numberBits .nothing 0) σ c.points c'.points
+    c.first c'.first c.second c'.second ((maskedRepetitionPhase_fits coin numberBits .nothing 0 S c.first).mpr fit.1)
 
 end Constructions.FlockTyped

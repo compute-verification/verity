@@ -132,7 +132,7 @@ theorem maskedRepetition_answers
     · exact congrArg (fun x : InnerOpenings F Digest × InnerResponse F Digest =>
         some ((⟨r.1, x.1⟩ : MaskedOpenings Digest F),
           (⟨padsRoot node leaf packing.bit point p, cover p.h m, x.2⟩ : MaskedResponse Digest F S))) hr
-  · simp only [checkMaskedRepetition, riC]
+  · simp only [checkMaskedRepetition, checkMaskedWith, riC]
     refine ⟨fun e he => ?_, ?_⟩
     · rcases List.mem_append.mp he with he | he
       · rcases List.mem_append.mp he with he | he

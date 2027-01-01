@@ -36,6 +36,18 @@ theorem checkedLevels_positions {E A D : Type} (low : E → Nat) (sch : List Lev
     (positions low (sch.getD (sch.length - 1) noLevel) c.query.queries)
     (List.range (sch.length - 1)) fs c.folds sch root
 
+theorem decideBy_congr {C R : Type} {draws : Draws C} {replies : Replies R}
+    {f g : R → C → Bool} {drawn : Message} {ms : List Message}
+    (same : ∀ r, replies.all ms = some r → ∀ c, f r c = g r c) :
+    decideBy draws replies f drawn ms = decideBy draws replies g drawn ms := by
+  unfold decideBy
+  cases draws.all drawn with
+  | none => rfl
+  | some c =>
+    cases h : replies.all ms with
+    | none => rfl
+    | some r => exact same r h c
+
 namespace Deployed
 open Verity.Security
 open _root_.Flock (F128)
@@ -44,7 +56,7 @@ local instance : Zero F128 := ⟨F128.zero⟩
 def replayMessages (S : Constraints) (ms : List Message)
     (m : SessionResponse (ByteDigest 64) F128 F128 S) (c : SessionCoins F128 S) :=
   Plain.replayWith lagrange skip pinned packing omega low S m c (schedule S.m)
-    fun w _ levels => plainTables S ms w (schedule S.m) (levels.map (·.2.2))
+    fun w _ levels => checkPlainTables S ms w (schedule S.m) (levels.map (·.2.2))
 
 theorem replayMessages_eq {S : Constraints} {ms : List Message} {m}
     (h : (readSession numberCodec 128 digestCodec 512 S).all ms = some m) (c : SessionCoins F128 S) :
@@ -52,7 +64,7 @@ theorem replayMessages_eq {S : Constraints} {ms : List Message} {m}
       Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S m c := by
   simp only [replayMessages, Plain.replay, Plain.replayWith, Arithmetic.reload,
     Circuit.Program.deserialize_serialize, Plain.checkWith, checkOpeningWith,
-    Lanes.move_eq, Lanes.finish_eq, checkFrom_levels, plainTables_eq h, (show (1 : Fin 2) ≠ 0 by decide),
+    Lanes.move_eq, Lanes.finish_eq, checkFrom_levels, checkPlainTables_eq h, (show (1 : Fin 2) ≠ 0 by decide),
     Fin.isValue, ↓reduceIte, checkedLevels_positions]
 
 variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescription Op}
@@ -69,16 +81,12 @@ theorem messages_decision :
       decideSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing
         omega sizedNode sizedLeaf 1536 low s := by
   funext drawn ms
-  unfold verifyMessages decideSession decideBy
-  dsimp only
-  cases (readSessionCoins numberCodec 128 (constraints s)).all drawn with
-  | none => rfl
-  | some c =>
-    cases h : (readSession numberCodec 128 digestCodec 512 (constraints s)).all ms with
-    | none => rfl
-    | some m =>
-      simp only [replayMessages_eq h, Plain.flock_eq lagrange skip pinned packing omega sizedNode
-        sizedLeaf 1536 low constraints s, Option.getD_some]
+  unfold verifyMessages decideSession
+  apply decideBy_congr
+  intro m h c
+  rw [replayMessages_eq h, Plain.flock_eq lagrange skip pinned packing omega sizedNode
+    sizedLeaf 1536 low constraints s]
+  rfl
 
 end Deployed
 end Constructions.FlockTyped

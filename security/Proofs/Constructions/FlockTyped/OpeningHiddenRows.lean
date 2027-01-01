@@ -31,7 +31,7 @@ theorem hidden_rows_words {F Digest : Type} [Field F] [Extension F] [DecidableEq
           (o.getD l ⟨[], [], []⟩).rows = pos.map (wordAt w₀ ws l) ∧
           ∀ p ∈ pos, (wordAt w₀ ws l p).length = width l lv := by
   intro sch width folds levels
-  simp only [checkHidden, checkHiddenOn, Bool.and_eq_true] at bit
+  simp only [checkHidden, checkHiddenOn, checkHiddenWith, Bool.and_eq_true] at bit
   obtain ⟨⟨⟨⟨⟨⟨shapes, _⟩, _⟩, _⟩, _⟩, _⟩, paths⟩ := bit
   obtain ⟨rf, cf, _, _⟩ := checkFrom_shapes ω low pack sch S cap b.sums folds r.last r.word k.opening
     (cutRows (2 ^ (sch.getD 0 noLevel).lanes) o) _ shapes

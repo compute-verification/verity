@@ -46,7 +46,7 @@ theorem masked_terminal_check (rep : ℕ) (cap : List Digest)
   intro test b checked eqs ok
   refine ⟨fun e he => eqs e (List.mem_append_left _ (List.mem_append_right _ he)), ?_⟩
   have h := (Bool.and_eq_true_iff.mp ok).1
-  simpa only [test, checked, b, openingBasis, checkMaskedRepetition, checkHidden, checkHiddenOn,
+  simpa only [test, checked, b, openingBasis, checkMaskedRepetition, checkMaskedWith, checkHidden, checkHiddenOn, checkHiddenWith,
     read, MaskedMessages.over, HiddenResponse.over, List.length_mapIdx] using! h
 
 end Constructions.FlockTyped

@@ -78,18 +78,27 @@ def maskedRepetition [Inhabited Digest] (S : Constraints) (w : Witness S) (cm : 
     the equations checked in the clear, and whether every length is the deployed one and every path and commitment
     opens. `parts` says how the front's costly parts are computed, and
     `keep` is `laneClaim`'s. -/
+def checkMaskedWith [Inhabited Digest] [DecidableEq Digest] (S : Constraints) (rep : Nat) (cap : List Digest)
+    (links : Fin (2 * S.regions.length) → Claim E E S) (m : MaskedResponse Digest E S) (c : MaskedCoins E S)
+    (o : MaskedOpenings Digest E) (parts : CheckParts E S := plainParts lagrange packing S)
+    (keep : Wide (Affine E (padCount S)) → Wide (Affine E (padCount S)) := id)
+    (authenticate : CheckPath Digest) (tables : CheckTables Digest) : List (Equation E) × Bool :=
+  let (b, clear, rows) := maskedFront lagrange skip pinned packing S links m.covered m.inner.c c.plain parts.fold parts.form
+  let r := (read m.covered).opening
+  let (hand, last, opens) := checkHiddenWith ω packing.pack low padding S rep cap
+    (laneClaim b.total r c.opening.opening keep) (parts.sums b.basis) r c.opening o.table tables
+  let (es, proved) :=
+    checkInner node leaf tauLeaf saltBits packing.bit point low m.pads (rows ++ hand) m.inner c.inner o.inner authenticate
+  (clear ++ last ++ es, opens && proved)
+
 def checkMaskedRepetition [Inhabited Digest] [DecidableEq Digest] (S : Constraints) (rep : Nat) (cap : List Digest)
     (links : Fin (2 * S.regions.length) → Claim E E S) (m : MaskedResponse Digest E S) (c : MaskedCoins E S)
     (o : MaskedOpenings Digest E) (parts : CheckParts E S := plainParts lagrange packing S)
     (keep : Wide (Affine E (padCount S)) → Wide (Affine E (padCount S)) := id)
     (authenticate : CheckPath Digest := opens node leaf saltBits) : List (Equation E) × Bool :=
-  let (b, clear, rows) := maskedFront lagrange skip pinned packing S links m.covered m.inner.c c.plain parts.fold parts.form
-  let r := (read m.covered).opening
-  let (hand, last, opens) := checkHiddenOn ω packing.pack low padding node leaf saltBits S rep cap
-    (laneClaim b.total r c.opening.opening keep) (parts.sums b.basis) r c.opening o.table authenticate
-  let (es, proved) :=
-    checkInner node leaf tauLeaf saltBits packing.bit point low m.pads (rows ++ hand) m.inner c.inner o.inner authenticate
-  (clear ++ last ++ es, opens && proved)
+  checkMaskedWith lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
+    S rep cap links m c o parts keep authenticate fun levels =>
+      opened node leaf saltBits (fun l lv => 2 ^ lv.lanes + if l = 0 then extraLanes else 0) levels o.table authenticate
 
 /-- One replacement law covers both the large table and the pads. -/
 theorem checkMaskedRepetition_eq [Inhabited Digest] [DecidableEq Digest] (S : Constraints)
@@ -100,6 +109,6 @@ theorem checkMaskedRepetition_eq [Inhabited Digest] [DecidableEq Digest] (S : Co
     checkMaskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
       S rep cap links m c o parts keep := by
   have single (root : Digest) := h [root] 0 rfl
-  simp only [checkMaskedRepetition, checkHiddenOn, opened_eq node leaf saltBits h, checkInner, single]
+  simp only [checkMaskedRepetition, checkMaskedWith, opened_eq node leaf saltBits h, checkInner, single]
 
 end Constructions.FlockTyped

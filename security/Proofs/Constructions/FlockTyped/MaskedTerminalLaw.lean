@@ -31,7 +31,7 @@ theorem maskedFlock_repetition :
     let test := checkMaskedRepetition lagrange skip pinned packing ω padding node leaf tauLeaf
       saltBits point low S (if second then 1 else 0) m.root (link S c.points) u k o
     Hold test.1 ∧ test.2 = true := by
-  simp only [maskedFlock, Wide.tabulate_id, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq,
+  simp only [maskedFlock, maskedChecks, Wide.tabulate_id, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq,
     List.mem_append] at ok
   cases second
   · exact ⟨fun e he => ok.2 e (.inl he), ok.1.1⟩

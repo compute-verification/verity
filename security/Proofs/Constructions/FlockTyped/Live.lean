@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.FlockTyped.WireReplay
+public import Proofs.Constructions.FlockTyped.WireMaskedReplay
 public import Proofs.Constructions.FlockTyped.ZkSimulation
 public import Proofs.Constructions.FlockTyped.DeployedCodecs
 public import Proofs.Constructions.FlockTyped.MaskedStatementClosed
@@ -55,12 +55,12 @@ theorem masked_complete (large : 25 ≤ least) (small : least ≤ 35)
       (fun _ a t => maskedHonestProver numberCodec 128 digestCodec 512 D commit setup (encode C · least)
         (maskSlot C) lagrange skip pinned packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
         1536 innerPoint low s a t) id
-      (fun σ c _ => verdictRun (maskedSessionTurns shape 128) (verifyMasked setup s) σ
+      (fun σ c _ => verdictRun (maskedSessionTurns shape 128) (verifyMaskedMessages setup s) σ
         (maskedSessionDraws numberCodec 128 c))
       (fun _ v => v = some [true]) (fun _ _ E => hits draws E ≤ draws.length / 2 ^ 122 +
         4 * (shape).m * draws.length / 2 ^ 128) := by
   dsimp only
-  simp only [native_decision]
+  simp only [masked_messages_decision]
   have h :=
     masked_conversation_statement_complete_closed numberCodec 128 digestCodec 512 C s omega sizedNode sizedLeaf
     1536 low deployed_codecs least large small fits many Flock.Zk.PAD_C sizedTau innerPoint tapes held
@@ -127,7 +127,7 @@ decision procedure on the completed exchange. Silence leaves no verdict. -/
 def maskedView (t : FitCoins (E := F128) shape × List (Party × Message)) :=
   let ts := maskedSessionTurns shape 128
   let sides := split ts (t.2.map Prod.snd)
-  (t, if t.2.length = ts.length then some (verifyMasked setup s nativePath sizedTau sides.2.flatten sides.1) else none)
+  (t, if t.2.length = ts.length then some (verifyMaskedMessages setup s sides.2.flatten sides.1) else none)
 
 /-- The same simulator serves every related opening. Including the result
 of the executable verifier adds no statistical error. Challenges are drawn

@@ -76,7 +76,7 @@ theorem maskedFlock_tables (h : CheckPath.Agrees node leaf saltBits check) (m c)
     maskedFlock D commit constraints lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
       s m c check (tableParts packing (constraints s) (foldedRow lagrange (constraints s))) =
     maskedFlock D commit constraints lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s m c := by
-  simp only [maskedFlock, checkMaskedRepetition_eq lagrange skip pinned packing ω padding node leaf tauLeaf
+  simp only [maskedFlock, maskedChecks, checkMaskedRepetition_eq lagrange skip pinned packing ω padding node leaf tauLeaf
     saltBits point low (constraints s) _ _ _ _ _ _ _ _ h,
     checkMaskedRepetition_tables lagrange skip pinned packing facts ω node leaf saltBits low (constraints s)
       _ rfl padding tauLeaf point]

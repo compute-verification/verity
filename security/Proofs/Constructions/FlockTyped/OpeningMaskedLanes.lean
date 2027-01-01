@@ -69,7 +69,7 @@ theorem hidden_lane_length [DecidableEq F] [DecidableEq Digest]
     (bit : (checkHidden ω pack low padding node leaf saltBits S rep cap b r k o).2.2 = true)
     (l : ℕ) (pos : 0 < l) (hl : l ≤ lastIndex S.m) :
     (laneMessages S ⟨r.value, r.first, r.folds, r.last, r.word⟩ l).length = (levelOf S.m l).lanes := by
-  simp only [checkHidden, checkHiddenOn, Bool.and_eq_true] at bit
+  simp only [checkHidden, checkHiddenOn, checkHiddenWith, Bool.and_eq_true] at bit
   obtain ⟨⟨⟨⟨⟨⟨shapes, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := bit
   obtain ⟨rf, _, _, last⟩ := checkFrom_shapes ω low pack (hiddenSchedule S.m) S cap b.sums _ _ _ _ _ _ shapes
   have n := levelsAt_ge S.m
