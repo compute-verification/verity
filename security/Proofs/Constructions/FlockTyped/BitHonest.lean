@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.FlockTyped.BitLog
+public import Proofs.Constructions.FlockTyped.BitPrefix
 public import Proofs.Constructions.FlockTyped.BitSound
 public import Proofs.Constructions.FlockTyped.HonestLaw
 public import Proofs.Constructions.FlockTyped.OpeningLengths
@@ -123,6 +123,30 @@ theorem honest_public_log (limit : Nat) (a b : Opening D (Blind := Bits blindBit
       honest_bit_log C s least limit b u c fit
         (fun m hm => budget _ (by rw [← sizes']; exact List.mem_map_of_mem hm))]
   exact Phase.public_log_eq _ _ _ _ (sizes.trans sizes'.symm)
+
+/-- The actual interrupted runtime retains the same sender sequence and
+challenge bits at every cut, provided the guard cannot inspect a hidden
+prover bit to decide whether the transfer occurs. -/
+theorem honest_public_prefix (limit : Nat) (a b : Opening D (Blind := Bits blindBits))
+    (t u : List Bool) (same : t.length = u.length)
+    (c : SessionCoins F128 shape) (fit : c.Fit)
+    (budget : ∀ n ∈ frameLengths C s least t.length c, n ≤ limit)
+    (ss : List Party) (guard : Endpoint.Delivery Party Bool → Bool)
+    (blind : guard ⟨prover,verifier,false⟩ = guard ⟨prover,verifier,true⟩) :
+    let visible := fun x tape =>
+      let net := Phase.peers (honestBits C s least x tape) (bitVerifier C s least limit c)
+      (Endpoint.executePrefix net ss guard).1.map fun e => Phase.publicBit (e.src,e.value)
+    visible a t = visible b u := by
+  have idle (x : Opening D (Blind := Bits blindBits)) (tape : List Bool) :
+      ∀ l, l ≠ verifier → l ≠ prover → ∃ y,
+        Phase.peers (honestBits C s least x tape) (bitVerifier C s least limit c) l = .done y :=
+    fun l hv hp => Phase.peers_idle _ _ l hp hv
+  dsimp only
+  rw [Endpoint.executePrefix_pair (idle a t),Endpoint.executePrefix_pair (idle b u)]
+  exact (Phase.publicPrefix_iff guard).mpr blind ss _ _
+    (Endpoint.connect_senders verifier prover (bitVerifier C s least limit c) (honestBits C s least a t))
+    (Endpoint.connect_senders verifier prover (bitVerifier C s least limit c) (honestBits C s least b u))
+    (honest_public_log C s least limit a b t u same c fit budget)
 
 /-- Exact budget for a given support. Enumerating all challenges is an
 expensive reference calculation, independent of the witness space. -/
