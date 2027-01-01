@@ -1,0 +1,87 @@
+import Proofs.Constructions.FlockTyped.ProjectedSession
+import Proofs.Constructions.FlockTyped.Example.Draws
+
+/-! Exercise the public endpoint equalities on small inputs without
+materializing a deployed prover table. -/
+open Verity Endpoint Rounds Constructions.FlockTyped Network Deployed
+
+private def sameNext {A : Type} [BEq A] (p q : Endpoint Party Bool A) : Bool :=
+  match p.head, q.head with
+  | .done x, .done y => x == y
+  | .send l x, .send k y => l == k && x == y
+  | .recv l, .recv k => l == k
+  | _, _ => false
+
+-- A zero-bit challenge and an empty reply leave no delimiter.
+private def fixedFramesTest : IO Unit := do
+  let ts : List Move := [.draw 0,.send,.send,.draw 2,.send]
+  let ms := [[false,false],[],[false]]
+  let ds := [[],[true,false]]
+  let plan := packets Linear.prover Linear.verifier id id ts ms ds
+  let q := Phase.requestBits ts (fixedFrames 2 ms) ds
+  let q' := receivePlan plan (fun xs => .done (some ((ms.map List.length).splitLengths xs)))
+  let mut count := 0
+  for i in [:8] do
+    let bits := [i.testBit 0,i.testBit 1,i.testBit 2]
+    let t := (bits.take 2).map some ++ [none,none] ++ (bits.drop 2).map some
+    for j in [:6] do
+      for extra in [[],[none],[some false],[some true]] do
+        let hist := t.take j ++ extra
+        match Endpoint.replay verifier q hist, Endpoint.replay verifier q' hist with
+        | none, none => pure ()
+        | some (left,x), some (right,y) =>
+          unless decide (left = right) && sameNext x y do throw (.userError "endpoint mismatch")
+        | _, _ => throw (.userError "different refusal")
+        count := count + 1
+    let some (_,r) := Endpoint.replay verifier q' t | throw (.userError "replay")
+    let .done (some bs) := r.head | throw (.userError "no reply")
+    unless bs == [bits.take 2,[],bits.drop 2] do throw (.userError "payload")
+  IO.println s!"{count} prefix and continuation checks passed"
+
+-- The guard may itself leak a bit by refusing only one value.
+private def adaptiveTest : IO Unit := do
+  let mut count := 0
+  let q : Endpoint Party Bool Bool := .recv prover fun b =>
+    .send prover (!b) (.recv prover fun x => .done (b == x))
+  let mut lengths := []
+  for b in [false,true] do
+    let p : Endpoint Party Bool (Option Unit) := .send verifier b (.recv verifier fun x =>
+      .send verifier x (.done (some ())))
+    let net := Phase.peers p q
+    let log := (connect prover verifier p q).1
+    unless log == [(prover,b),(verifier,!b),(prover,!b)] do throw (.userError "adaptive")
+    let leak : Delivery Party Bool → Bool := fun e => e.value
+    lengths := lengths ++ [(executePrefix net [prover] leak).1.length]
+    for ss in [[],[prover],[prover,verifier],[prover,verifier,prover],
+        [prover,prover],[verifier],["idle"],[prover,verifier,prover,verifier]] do
+      for guard in [(fun _ => true),(fun _ => false),leak,(fun e => e.src == prover),
+          (fun e => e.src == verifier),(fun e => !e.value)] do
+        let (delivered,r) := executePrefix net ss guard
+        let (seen,some rest) := replayPair prover verifier q ss guard log | throw (.userError "replay failed")
+        unless delivered == seen && sameNext (A := Bool) (r verifier) rest do throw (.userError "mismatch")
+        count := count + 1
+  unless lengths == [0,1] do throw (.userError "unexpected refusal")
+  IO.println s!"{count} runs matched, refusal lengths {lengths}"
+
+-- Compare all challenge values and directions through the final level.
+private def openingTest : IO Unit := do
+  for b in [0,3,8,11,17,21,27] do
+    let S : Constraints := ⟨8,b,by decide,fun _ => [],fun _ => [],0,[]⟩
+    let c := Example.openingCoins S 37
+    let ts := openingTurns S.m 128
+    let p := Lanes.openingRequest numberCodec 128 S.m c
+    let q := Phase.request ts (openingDraws numberCodec 128 S.m c)
+    let t := ts.map fun m => match m with
+      | .send => some [false,true]
+      | .draw _ => none
+    let some (l,s) := Endpoint.replay verifier p t | throw (.userError "projection failed")
+    let some (r,u) := Endpoint.replay verifier q t | throw (.userError "original failed")
+    unless decide (l = r) do throw (.userError "challenge mismatch")
+    let .done true := s.head | throw (.userError "projection incomplete")
+    let .done true := u.head | throw (.userError "reference incomplete")
+    IO.println s!"m={S.m}, {l.length} transfers matched"
+
+def main : IO Unit := do
+  fixedFramesTest
+  adaptiveTest
+  openingTest

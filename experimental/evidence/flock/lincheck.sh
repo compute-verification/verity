@@ -2,8 +2,8 @@
 # Incremental F128 checks. --plain continues through both openings and verifier replay.
 set -euo pipefail
 case "$*" in
-  ""|--proofs-only|--extended|--front|--interpolation|--lanes|--opening|--queries|--hash|--plain|--full|--channel|--inner|--columns|--pad-paths|--masked|--masked-circuit|--masked-large) ;;
-  *) echo "Usage: $0 [--proofs-only|--extended|--front|--interpolation|--lanes|--opening|--queries|--hash|--plain|--full|--channel|--inner|--columns|--pad-paths|--masked|--masked-circuit|--masked-large]" >&2; exit 2 ;;
+  ""|--proofs-only|--extended|--front|--interpolation|--lanes|--opening|--queries|--receivers|--hash|--plain|--full|--channel|--inner|--columns|--pad-paths|--masked|--masked-circuit|--masked-large) ;;
+  *) echo "Usage: $0 [--proofs-only|--extended|--front|--interpolation|--lanes|--opening|--queries|--receivers|--hash|--plain|--full|--channel|--inner|--columns|--pad-paths|--masked|--masked-circuit|--masked-large]" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/../.."
 masked=false
@@ -17,6 +17,13 @@ build_program_checks() {
   mkdir -p "$work/$(dirname "$programs")"
   lean -j1 -DwarningAsError=true -o "$work/$programs.olean" "$programs.lean"
 }
+if [[ "${1:-}" == --receivers ]]; then
+  testFile="$PWD/evidence/Constructions/FlockTyped/Receivers.lean"
+  cd ../security/Proofs
+  lake build +Proofs.Constructions.FlockTyped.{ProjectedSession,Example.Draws}
+  lake env lean -j1 -DwarningAsError=true --run "$testFile"
+  exit 0
+fi
 if [[ "${1:-}" == --channel ]]; then
   lake build +constructions.FlockTyped.{BitChannel,OpeningAddress,ReplyChecks,MaskedConversation} +verity.circuits.{Serialization,Traversal}
   export LEAN_PATH="$work:$PWD/.lake/build/lib/lean"
