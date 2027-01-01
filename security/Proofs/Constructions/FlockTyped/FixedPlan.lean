@@ -313,13 +313,28 @@ private theorem route_skip (m : Message) (es : Plan) :
   | nil => rfl
   | cons b bs ih => simpa only [List.map_cons,List.cons_append,receiveRuns,ite_true] using ih
 
-theorem request_runs (ts : List Move) (ms ds : List Message) (inside : Bool)
-    (hm : ms.length = sendCount ts) (hd : ds.map List.length = drawWidths ts)
-    (nonempty : ∀ m ∈ ms, m ≠ []) (sep : Separated ts inside) :
-    route (packets Linear.prover Linear.verifier id id ts ms ds) inside =
-      fragment (Phase.request ts ds) := by
+-- Probe with empty inputs to count receive nodes. These two plans ignore
+-- payloads, so a missing boundary strictly reduces the count.
+private def reads : Endpoint Party Message Bool → Nat
+  | .done _ => 0
+  | .recv _ k => reads (k []) + 1
+  | .send _ _ q => reads q
+
+private theorem reads_send (d : Message) (q : Endpoint Party Message Bool) :
+    reads (d.foldr (fun b => Endpoint.send prover [b]) q) = reads q := by
+  induction d <;> simp [reads, *]
+
+private theorem routes (ts : List Move) (ms ds : List Message) (inside : Bool)
+    (hm : ms.length = sendCount ts) (hd : ds.map List.length = drawWidths ts) :
+    let p := route (packets Linear.prover Linear.verifier id id ts ms ds) inside
+    let q := fragment (Phase.request ts ds)
+    (p = q ∧ (∀ m ∈ ms, m ≠ []) ∧ Separated ts inside) ∨
+      (reads p < reads q ∧ ¬ ((∀ m ∈ ms, m ≠ []) ∧ Separated ts inside)) := by
+  dsimp only
   induction ts generalizing ms ds inside with
-  | nil => rfl
+  | nil =>
+    have empty : ms = [] := List.eq_nil_of_length_eq_zero hm
+    exact .inl ⟨rfl,by simp [empty],trivial⟩
   | cons t ts ih =>
     cases t with
     | draw n =>
@@ -328,22 +343,49 @@ theorem request_runs (ts : List Move) (ms ds : List Message) (inside : Bool)
       | nil => contradiction
       | cons d ds =>
         simp only [List.map_cons,drawWidths,List.cons.injEq] at hd
-        rw [Phase.request,fragment,← ih ms ds (inside && n == 0) hm hd.2 nonempty sep]
-        exact (route_draw d _ inside).trans (by rw [hd.1]; rfl)
+        rw [Phase.request,fragment]
+        have step : route (packets Linear.prover Linear.verifier id id (.draw n :: ts) ms (d :: ds))
+            inside = _ := route_draw d (packets Linear.prover Linear.verifier id id ts ms ds) inside
+        rw [step,hd.1,reads_send,reads_send]
+        rcases ih ms ds (inside && n == 0) hm hd.2 with ⟨e,a,b⟩|lt
+        · exact .inl ⟨by rw [e],a,b⟩
+        · exact .inr lt
     | send =>
       rw [sendCount_send] at hm
-      obtain ⟨rfl,sep⟩ := sep
       cases ms with
       | nil => simp at hm
       | cons m ms =>
-        have ne := nonempty m (by simp)
-        have tail := ih ms ds true (Nat.succ.inj hm) hd (fun x h => nonempty x (by simp [h])) sep
+        rw [Phase.request,fragment,reads]
+        have tail := fun flag => ih ms ds flag (Nat.succ.inj hm) hd
+        have bound (flag) : reads (route (packets Linear.prover Linear.verifier id id ts ms ds) flag) ≤
+            reads (fragment (Phase.request ts ds)) := by
+          rcases tail flag with ⟨e,_⟩|lt
+          · exact le_of_eq (congrArg reads e)
+          · exact Nat.le_of_lt lt.1
         cases m with
-        | nil => contradiction
+        | nil => exact .inr ⟨Nat.lt_succ_of_le (bound inside),fun h => h.1 [] (by simp) rfl⟩
         | cons b bs =>
-          rw [Phase.request,fragment,← tail]
-          exact congrArg (fun q => Endpoint.recv prover fun _ : Message => q) (route_skip bs _)
+          cases inside
+          · rcases tail true with ⟨e,a,s⟩|lt
+            · refine .inl ⟨?_,by rw [List.forall_mem_cons]; exact ⟨List.cons_ne_nil _ _,a⟩,rfl,s⟩
+              rw [← e]
+              exact congrArg (fun q => Endpoint.recv prover fun _ : Message => q) (route_skip bs _)
+            · refine .inr ⟨?_,fun h => lt.2 ⟨fun m hm => h.1 m (by simp [hm]),h.2.2⟩⟩
+              exact Nat.succ_lt_succ (lt_of_eq_of_lt (congrArg reads (route_skip bs
+                (packets Linear.prover Linear.verifier id id ts ms ds))) lt.1)
+          · refine .inr ⟨?_,by simp [Separated]⟩
+            exact Nat.lt_succ_of_le (Nat.le_trans (Nat.le_of_eq (congrArg reads (route_skip (b::bs)
+              (packets Linear.prover Linear.verifier id id ts ms ds)))) (bound true))
 
+/-- Maximal runs recover exactly one receive per reply precisely when each
+reply contributes bits and successive replies have a challenge bit between them. -/
+theorem request_runs (ts : List Move) (ms ds : List Message) (inside : Bool)
+    (hm : ms.length = sendCount ts) (hd : ds.map List.length = drawWidths ts) :
+    route (packets Linear.prover Linear.verifier id id ts ms ds) inside =
+      fragment (Phase.request ts ds) ↔ (∀ m ∈ ms, m ≠ []) ∧ Separated ts inside := by
+  rcases routes ts ms ds inside hm hd with ⟨e,ok⟩|⟨lt,bad⟩
+  · exact iff_of_true e ok
+  · exact iff_of_false (fun e => (Nat.ne_of_lt lt) (congrArg reads e)) bad
 
 /-- A projected field trace gives the request for both parties. When
 replies are nonempty and separated, direction changes recover boundaries.
@@ -357,7 +399,7 @@ theorem FieldTrace.request {E R C : Type} (c : Codec E) (bits : Nat) (pos : 0 < 
       fragment (Phase.request p.turns (p.draws ch)) := by
   obtain ⟨ms,ds,hm,hd,rfl,_,draws,rfl⟩ := trace
   rw [← draws, fieldLog_bits c bits pos width back _ _ _ hm hd]
-  refine request_runs _ _ _ false (by simpa using hm) (by rw [draws,lens]) ?_ sep
+  refine (request_runs _ _ _ false (by simpa using hm) (by rw [draws,lens])).mpr ⟨?_,sep⟩
   intro m mem
   obtain ⟨xs,hxs,rfl⟩ := List.mem_map.mp mem
   intro h

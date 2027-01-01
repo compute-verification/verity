@@ -1,7 +1,6 @@
 module
 
-public import Mathlib.Data.List.Forall2
-public import constructions.FlockTyped.Transmission
+public import verity.runtime.Transmission
 public import security.Proofs.Rendezvous
 
 @[expose] public section
@@ -63,60 +62,6 @@ theorem Follows.transmit {p : Endpoint L V α} {t : List (Delivery L V)} {a : α
     | nil => exact ih
     | cons b bs more => exact .skip ns nd more
 
-/-- Match the supplied readers to incoming deliveries in order. -/
-def ReadsLog [DecidableEq L] {F : Type} (l : L)
-    (read : L → F → Endpoint L B (Option (List B))) (fs : List F)
-    (t : List (Delivery L (List B))) : Prop :=
-  List.Forall₂ (fun e f => Follows l (read e.src f) (e.expand id) (some e.value))
-    (t.filter (fun e => decide (l = e.dst))) fs
-
-/-- Each reader is responsible only for its own incoming frame. The
-message endpoint can choose its continuation from the received value. -/
-theorem Follows.readFrames [DecidableEq L] {F : Type}
-    {p : Endpoint L (List B) Bool} {t : List (Delivery L (List B))} {ok : Bool}
-    (h : Follows l p t ok) {read : L → F → Endpoint L B (Option (List B))} {fs : List F}
-    (valid : ReadsLog l read fs t) :
-    Follows l (p.readFrames read fs) (t.flatMap (Delivery.expand id))
-      (if ok then some (receivedBy l t) else none) := by
-  unfold ReadsLog at valid
-  induction h generalizing fs with
-  | done => exact .done _
-  | @send d v p t x ne _ ih =>
-    simp only [List.filter_cons,ne,decide_false,Bool.false_eq_true,ite_false] at valid
-    simp only [Endpoint.readFrames,List.flatMap_cons,receivedBy,List.filterMap_cons,ne,ite_false]
-    exact (follows_sendAll ne v).bind (ih valid)
-  | @recv s v k t x ne _ ih =>
-    simp only [List.filter_cons,decide_true,ite_true] at valid
-    cases valid with
-    | cons first rest =>
-      rw [Endpoint.readFrames,List.flatMap_cons]
-      apply first.bind
-      apply (ih rest).map
-      cases x <;> simp [receivedBy]
-  | @skip s d v p t x ns nd _ ih =>
-    simp only [List.filter_cons,nd,decide_false,Bool.false_eq_true,ite_false] at valid
-    have tail := ih valid
-    simp only [List.flatMap_cons,Delivery.expand,id_eq,receivedBy,List.filterMap_cons,nd,ite_false]
-    clear valid
-    induction v with
-    | nil => exact tail
-    | cons b bs more => exact .skip ns nd more
-
-/-- With matching readers at each party, an interruption exposes exactly
-the allowed prefix of the expanded message log, including partial frames. -/
-theorem readFrames_prefix [DecidableEq L] {F : Type}
-    {p : L → Endpoint L (List B) Bool} {t : List (Delivery L (List B))} {ok : L → Bool}
-    (h : ∀ l, Follows l (p l) t (ok l))
-    {read : L → L → F → Endpoint L B (Option (List B))} {fs : L → List F}
-    (valid : ∀ l, ReadsLog l (read l) (fs l) t)
-    (allow : Delivery L B → Bool) :
-    let u := t.flatMap (Delivery.expand id)
-    (executePrefix (fun l => (p l).readFrames (read l) (fs l)) (u.map Delivery.src) allow).1 =
-      u.takeWhile allow := by
-  intro u
-  have ran := (execute_iff (fun l => (h l).readFrames (valid l)) u _).mpr ⟨fun _ => rfl,rfl⟩
-  exact executePrefix_takeWhile ran allow
-
 section
 theorem Delivery.senders_expand {n : Nat} (width : ∀ v, (encode v).length = n)
     (e : Delivery L V) :
@@ -167,13 +112,6 @@ theorem Delivery.length_expand {n : Nat} (width : ∀ v, (encode v).length = n)
   | cons e t ih =>
     rw [List.flatMap_cons, List.length_append, ih, Delivery.expand, List.length_map, width,
       List.length_cons, Nat.succ_mul, Nat.add_comm]
-
-/-- Forget boundaries between outgoing messages. Incoming message
-boundaries are retained because they can determine the continuation. -/
-def fragment : Endpoint L (List B) α → Endpoint L (List B) α
-  | .done x => .done x
-  | .recv l k => .recv l fun m => fragment (k m)
-  | .send l bs q => bs.foldr (fun b => .send l [b]) (fragment q)
 
 theorem readFrames_fragment {F : Type} (read : L → F → Endpoint L B (Option (List B)))
     (p : Endpoint L (List B) Bool) (fs : List F) :
@@ -259,4 +197,34 @@ theorem fragment_idem (p : Endpoint L (List B) A) :
     induction bs with
     | nil => exact ih
     | cons b bs step => rw [List.foldr_cons,fragment,step]; rfl
+end Verity.Endpoint
+
+namespace Verity.Endpoint
+variable {L V A B C : Type} [DecidableEq L]
+
+/-- The observable prefix survives a failed rendezvous. Only local
+completion permits any transfers from the continuation. -/
+theorem connect_bind_log (a b : L) (p : Endpoint L V A) (k : A → Endpoint L V B)
+    (q : Endpoint L V C) :
+    (connect a b (p >>= k) q).1 = (connect a b p q).1 ++
+      match runAgainst a b p q with
+      | some (x,r) => (connect a b (k x) r).1
+      | none => [] := by
+  change (connect a b (Endpoint.bind p k) q).1 = _
+  induction p generalizing q with
+  | done x => cases q <;> rfl
+  | send l v p ih =>
+    cases q <;> simp only [Endpoint.bind,connect,runAgainst,and_true,List.nil_append]
+    split <;> simp [ih]
+  | recv l f ih =>
+    cases q <;> simp only [Endpoint.bind,connect,runAgainst,and_true,List.nil_append]
+    split <;> simp [ih]
+
+theorem connect_return_log {L V A B C : Type} [DecidableEq L] (a b : L)
+    (p : Endpoint L V A) (q : Endpoint L V B) (f : A → C) :
+    (connect a b (p >>= fun x => .done (f x)) q).1 = (connect a b p q).1 := by
+  rw [connect_bind_log]
+  cases runAgainst a b p q with
+  | none => exact List.append_nil _
+  | some z => obtain ⟨x,r⟩ := z; cases r <;> exact List.append_nil _
 end Verity.Endpoint

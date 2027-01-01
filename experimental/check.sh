@@ -33,7 +33,7 @@ models=(security/Definitions/Models/{Inference,Training,Enwik8})
 reference=(evidence/Reference/{Round,Schedule,Recursion,Fixed})
 comparisons=(evidence/Proofs/Reference/{Interact,Schedule,Fixed,Challenges,Padding,Conceal,Matrix})
 properties=(security/Properties/{Execution,Computation,Period,Policy,SPOT,Recursion,Schedule,Slots})
-claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Foundations,Index,Dataflow,Projection,Rendezvous,Program,Unroll,Structured,Correspondence,Complexity,LocalComplexity,Finite,Task,Communication,InputComplexity,InputComplexity/Search,InputComplexity/Delivery,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
+claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Foundations,Index,Dataflow,Projection,Rendezvous,Transmission,Program,Unroll,Structured,Correspondence,Complexity,LocalComplexity,Finite,Task,Communication,InputComplexity,InputComplexity/Search,InputComplexity/Delivery,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
   security/Proofs/Complexity/{Layer,Trace,Subtract,Prepared,Cone}
   security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Replacement,Padding,Conceal,Privacy,Sampling,Compute,PoUB,Memory,Network})
 transfer=(security/Proofs/Transfer/{Cut,Declared,Finite,Density,LocalTests,External,Imports,Whole,TwoBits}
@@ -51,7 +51,7 @@ workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
 rounds=(verity/protocols/{Dataflow,Composition,Verity,proof/SPOT,proof/Normalize,proof/Recursion}
   verity/protocols/accounting/{Attestation,memory/PoUS,memory/PoUB} verity/runtime/Runtime)
-implementation=("${basis[@]}" verity/math/{Blocks,Sums} verity/{Layout,Named,circuits/Index,circuits/Wiring} verity/Projection verity/runtime/Endpoint verity/circuits/{Query,Growth,Composition,Repeat,Codec}
+implementation=("${basis[@]}" verity/math/{Blocks,Sums} verity/{Layout,Named,circuits/Index,circuits/Wiring} verity/Projection verity/runtime/{Endpoint,Transmission} verity/circuits/{Query,Growth,Composition,Repeat,Codec}
   verity/protocols/{Encoding,Exact} verity/circuits/{Shape,Definitions,Jump,Structured,Translation,Notation,Combinators,Serialization,Traversal} verity/runtime/Circuit verity/protocols/policy/Inference "${rounds[@]}"
   verity/protocols/accounting/compute/{Nominations,Ticket,Compute})
 matrix=(evidence/Constructions/{Opening,Traffic,Flock/Frames,Rows,Link}

@@ -5,15 +5,6 @@ public import Proofs.Constructions.FlockTyped.BitCompleteness
 
 @[expose] public section
 set_option autoImplicit false
-namespace Verity.Endpoint
-theorem connect_return_log {L V A B C : Type} [DecidableEq L] (a b : L)
-    (p : Endpoint L V A) (q : Endpoint L V B) (f : A → C) :
-    (connect a b (p >>= fun x => .done (f x)) q).1 = (connect a b p q).1 := by
-  rw [connect_bind_log]
-  cases runAgainst a b p q with
-  | none => exact List.append_nil _
-  | some z => obtain ⟨x,r⟩ := z; cases r <;> exact List.append_nil _
-end Verity.Endpoint
 
 namespace Constructions.FlockTyped.Phase
 open Verity Endpoint Rounds

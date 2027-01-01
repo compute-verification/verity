@@ -1,4 +1,4 @@
-import Proofs.Constructions.FlockTyped.ProjectedSession
+import Proofs.Constructions.FlockTyped.ProjectedView
 import Proofs.Constructions.FlockTyped.Example.Draws
 
 /-! Exercise the public endpoint equalities on small inputs without
@@ -50,6 +50,9 @@ private def adaptiveTest : IO Unit := do
     let net := Phase.peers p q
     let log := (connect prover verifier p q).1
     unless log == [(prover,b),(verifier,!b),(prover,!b)] do throw (.userError "adaptive")
+    let restored := Endpoint.recover prover verifier q fun ss l =>
+      ((executePrefix net (ss ++ [l])).1[ss.length]?).map Delivery.value
+    unless restored == log do throw (.userError "prefix recovery failed")
     let leak : Delivery Party Bool → Bool := fun e => e.value
     lengths := lengths ++ [(executePrefix net [prover] leak).1.length]
     for ss in [[],[prover],[prover,verifier],[prover,verifier,prover],
@@ -57,6 +60,10 @@ private def adaptiveTest : IO Unit := do
       for guard in [(fun _ => true),(fun _ => false),leak,(fun e => e.src == prover),
           (fun e => e.src == verifier),(fun e => !e.value)] do
         let (delivered,r) := executePrefix net ss guard
+        let raw := delivered.map fun e => (e.src,e.value)
+        let expected := if raw.length == 3 then some false else none
+        unless localResult verifier prover q raw == expected do
+          throw (.userError "partial history returned the wrong verdict")
         let (seen,some rest) := replayPair prover verifier q ss guard log | throw (.userError "replay failed")
         unless delivered == seen && sameNext (A := Bool) (r verifier) rest do throw (.userError "mismatch")
         let some (answer,peer) := runAgainst verifier prover (r verifier) (r prover)

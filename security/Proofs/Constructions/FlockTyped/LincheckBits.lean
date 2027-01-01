@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.FlockTyped.Transmission
+public import Proofs.Constructions.Transmission
 public import Proofs.Constructions.FlockTyped.LincheckProgram
 public import Proofs.Constructions.FlockTyped.DeployedCodecs
 

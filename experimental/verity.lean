@@ -27,5 +27,6 @@ public import verity.protocols.accounting.memory.PoUS
 public import verity.protocols.policy.Inference
 public import verity.protocols.proof.Recursion
 public import verity.runtime.Endpoint
+public import verity.runtime.Transmission
 public import verity.runtime.Circuit
 public import verity.runtime.Runtime

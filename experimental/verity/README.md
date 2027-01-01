@@ -200,6 +200,15 @@ The program fixes order at each endpoint. The [runtime](runtime/Endpoint.lean) t
 
 For fixed inputs and total honest endpoints, [`project_execute_iff`](../security/Proofs/Rendezvous.lean) characterizes complete runs in both directions. At every location the subsequence of sends and receives must match the program exactly, including repeated values. This condition suffices, and the final outputs agree with direct evaluation. Independent pairs may interleave. No scheduler is part of `Program`.
 
+[Transmission](runtime/Transmission.lean) lowers an endpoint to smaller transfers.
+`transmit` pairs an encoder with a reader. For variable reply formats,
+`readFrames` uses a reader per incoming message and `answerTo` derives the
+other party’s order from the same public request. The reply function sees
+the actual incoming symbols. [The laws](../security/Proofs/Transmission.lean)
+cover complete deliveries, interruption inside a message and splitting
+outgoing messages into individual symbols. Readers must recover exactly
+one intended message before continuing.
+
 The [two-commitment example](../evidence/Examples/Rounds/Dataflow.lean) makes one verifier computation consume both commitments and return two challenges. Each commitment crosses once. Two separate computations requesting the same two remote wires cause four commitment deliveries. Use an explicit local copy to share a received value across calls.
 
 ## How parties compose

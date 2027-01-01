@@ -14,7 +14,7 @@ public import Proofs.Constructions.FlockTyped.TableRoundsLaw
 public import Proofs.Constructions.FlockTyped.LincheckLaw
 public import Proofs.Constructions.FlockTyped.LincheckProgram
 public import Proofs.Constructions.FlockTyped.LincheckBits
-public import Proofs.Constructions.FlockTyped.TransmissionPrivacy
+public import Proofs.Constructions.Transmission
 public import Proofs.Constructions.FlockTyped.OpeningFrames
 public import Proofs.Constructions.FlockTyped.Compile
 public import Proofs.Constructions.FlockTyped.Replay

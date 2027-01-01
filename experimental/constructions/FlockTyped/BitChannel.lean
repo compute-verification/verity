@@ -2,7 +2,7 @@ module
 
 public import constructions.FlockTyped.Channel
 public import constructions.FlockTyped.ReplyChecks
-public import constructions.FlockTyped.Transmission
+public import verity.runtime.Transmission
 
 @[expose] public section
 
@@ -68,18 +68,3 @@ def exchangeBits {R C A : Type} (phase : Phase R C) (limit : Nat)
   (bitReplies phase.turns (phase.frames limit) p (phase.draws c)).bind phase.reply.all
 
 end Constructions.FlockTyped.Phase
-
-namespace Verity.Endpoint
-variable {L B A : Type}
-
-/-- Lower a peer that sends self-delimiting messages and receives a
-public sequence of fixed-width challenges. -/
-def sendFrames : Endpoint L (List B) A → List Nat → Endpoint L B (Option A)
-  | .done a, _ => .done (some a)
-  | .send l m q, ns => sendAll l m >>= fun _ => sendFrames q ns
-  | .recv _ _, [] => .done none
-  | .recv l k, n :: ns => receiveFixed l some n >>= fun
-    | none => .done none
-    | some d => sendFrames (k d) ns
-
-end Verity.Endpoint

@@ -632,9 +632,13 @@ preserves the local result and the remaining peer. The verifier stops after
 its last required reply. Further sends by the peer are irrelevant to its decision.
 
 [One request](../../security/Proofs/Constructions/FlockTyped/FrontEndpoint.lean)
-drives both parties. In the first three phases each nonempty reply is
-separated from the next by at least one challenge bit. Changes of sender
-therefore recover the reply boundaries. The opening uses projected lane
+drives both parties through [Core transmission](../verity/runtime/Transmission.lean).
+[The shared framing laws](../../security/Proofs/Constructions/Transmission.lean)
+relate each reader to its intended incoming delivery.
+[Network.request_runs](../../security/Proofs/Constructions/FlockTyped/FixedPlan.lean)
+characterizes grouping by sender. It recovers one receive per reply
+exactly when every reply is nonempty and at least one challenge bit
+separates successive replies. The first three phases satisfy both conditions. The opening uses projected lane
 rounds and sample exchanges. The query exchange distinguishes the terminal
 level explicitly. `Phase` still supplies formats and the reference schedule.
 
@@ -660,13 +664,21 @@ whole-message transcript and the same auditor recover these for every
 schedule and delivery guard, even if the auditor stops mid-challenge.
 `compiled_prefix_private` transfers a joint statistical simulation of the
 auditor tape and whole-message transcript with unchanged error.
-Flock supplies no such simulator here. Timing and local resource use
-are outside the observation.
+[Endpoint.prefixes_private_iff](../../security/Proofs/Constructions/EndpointView.lean)
+equates simulation of the unrestricted **bit** log with joint simulation
+of every interruption. Recovery queries successive prefixes of one sample.
+Independently sampled prefixes would lose that consistency. Plain Flock
+supplies no message simulator here. Timing and local resource use are
+outside the observation.
 
 `projectedVerifier_schedule` equates a positive result in the extraction
 experiment with reaching a positive verifier return under some Core schedule.
 No scheduling or delivery policy can create an additional positive result.
 Completeness assumes that enabled transfers can proceed.
+[delivered_knowledge_sound](../../security/Proofs/Constructions/FlockTyped/ProjectedView.lean)
+gives the extractor just the challenges and the sender and value of each
+delivered bit. Core replay recovers the verifier’s frames. This preserves
+the error terms and seed restriction. Extraction time remains unbounded.
 
 [The reduction](../../security/Proofs/Constructions/FlockTyped/BitChannel.lean)
 turns any bit peer into one whole-message peer, fixed before the challenges.

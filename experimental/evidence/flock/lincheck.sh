@@ -20,7 +20,7 @@ build_program_checks() {
 if [[ "${1:-}" == --receivers ]]; then
   testFile="$PWD/evidence/Constructions/FlockTyped/Receivers.lean"
   cd ../security/Proofs
-  lake build +Proofs.Constructions.FlockTyped.{ProjectedSession,Example.Draws}
+  lake build +Proofs.Constructions.FlockTyped.{ProjectedView,Example.Draws}
   lake env lean -j1 -DwarningAsError=true --run "$testFile"
   exit 0
 fi

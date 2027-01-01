@@ -2,7 +2,7 @@ module
 
 public import Proofs.Constructions.FlockTyped.FieldDelivery
 public import Proofs.Constructions.FlockTyped.PhaseDelivery
-public import Proofs.Constructions.FlockTyped.Transmission
+public import Proofs.Constructions.Transmission
 
 @[expose] public section
 set_option autoImplicit false

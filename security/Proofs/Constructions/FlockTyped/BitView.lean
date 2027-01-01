@@ -2,32 +2,10 @@ module
 
 public import Proofs.Constructions.FlockTyped.BitChannel
 public import Proofs.Core.Game.StatClose
+public import security.Proofs.Transmission
 
 @[expose] public section
 set_option autoImplicit false
-
-namespace Verity.Endpoint
-variable {L V A B C : Type} [DecidableEq L]
-
-/-- The observable prefix survives a failed rendezvous. Only local
-completion permits any transfers from the continuation. -/
-theorem connect_bind_log (a b : L) (p : Endpoint L V A) (k : A → Endpoint L V B)
-    (q : Endpoint L V C) :
-    (connect a b (p >>= k) q).1 = (connect a b p q).1 ++
-      match runAgainst a b p q with
-      | some (x,r) => (connect a b (k x) r).1
-      | none => [] := by
-  change (connect a b (Endpoint.bind p k) q).1 = _
-  induction p generalizing q with
-  | done x => cases q <;> rfl
-  | send l v p ih =>
-    cases q <;> simp only [Endpoint.bind,connect,runAgainst,and_true,List.nil_append]
-    split <;> simp [ih]
-  | recv l f ih =>
-    cases q <;> simp only [Endpoint.bind,connect,runAgainst,and_true,List.nil_append]
-    split <;> simp [ih]
-
-end Verity.Endpoint
 
 namespace Constructions.FlockTyped.Phase
 open Verity Endpoint Rounds Rounds.Execution Common
