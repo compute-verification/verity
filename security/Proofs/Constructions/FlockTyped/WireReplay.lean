@@ -62,7 +62,7 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescriptio
 
 def verifyMessages (drawn : Message) (ms : List Message) : Bool :=
   let S := constraints s
-  decideFramed (sessionPhase numberCodec 128 digestCodec 512 S)
+  decideFramed (sessionPhase wireNumber 128 wireDigest 512 S)
     (fun m c => (replayMessages S ms m c).getD false) drawn ms
 
 theorem messages_decision :
@@ -71,6 +71,7 @@ theorem messages_decision :
         omega sizedNode sizedLeaf 1536 low s := by
   funext drawn ms
   unfold verifyMessages decideSession
+  rw [wireNumber_eq, wireDigest_eq]
   apply decideFramed_eq (session_exact (constraints s))
   intro m h c
   rw [replayMessages_eq h, Plain.flock_eq lagrange skip pinned packing omega sizedNode

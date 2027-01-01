@@ -24,19 +24,62 @@ theorem bits_write (b : Bits w) : (Format.vector .bit w).write b = List.ofFn b :
     rw [Format.writeVector, ih, List.ofFn_succ]
     rfl
 
+def Codec.ofBits (pack : Bits w → α) (repr : α → Bits w) : Codec α where
+  encode x := List.ofFn (repr x)
+  decode m := (Frame.readBits w m).map pack
+
+theorem Codec.ofBits_eq (pack : Bits w → α) (repr : α → Bits w) :
+    Codec.ofBits pack repr = ((Format.vector .bit w).map pack repr).codec := by
+  have width := ((Format.suffix_bit.vector w).map pack repr)
+  rw [Nat.mul_one] at width
+  unfold Codec.ofBits Format.codec
+  congr 1
+  · funext x
+    exact (bits_write (repr x)).symm
+  · funext m
+    rw [Frame.readBits_eq]
+    split
+    · rename_i len
+      have read := reads_next_vector _ reads_bit w (Frame.padded w m) []
+      rw [bits_write, Frame.padded_eq w m len.ge, List.take_of_length_le len.le,
+        List.append_nil] at read
+      change (Format.vector .bit w).read m = some (_, []) at read
+      simp [Format.map, read]
+    · rename_i len
+      have eq := width.decode m
+      have bad : Frame.skipFixed w m ≠ some [] := by
+        unfold Frame.skipFixed
+        split <;> simp [List.drop_eq_nil_iff]
+        omega
+      rw [decide_eq_false bad, Option.isSome_eq_false_iff, Option.isNone_iff_eq_none] at eq
+      exact eq.symm
+
 theorem mapped_bits (pack : Bits w → α) (repr : α → Bits w)
     (inv : ∀ b, repr (pack b) = b) :
     Codec.OnWires ((Format.vector .bit w).map pack repr).codec repr := by
   intro b
-  have read := reads_next_vector _ reads_bit w b []
-  rw [bits_write, List.append_nil] at read
-  change (Format.vector .bit w).read (List.ofFn b) = some (b,[]) at read
-  simp [Format.codec, Format.map, read, inv]
+  rw [← Codec.ofBits_eq]
+  have same : Frame.padded w (List.ofFn b) = b := by
+    funext i
+    simp [Frame.padded]
+  simp [Codec.ofBits, Frame.readBits_eq, same, inv]
 
 namespace Deployed
 
 def digestBits (d : ByteDigest w) : Bits (8*w) :=
   fun i => Bits.ofBytes d.val (i.cast (by rw [d.property]))
+
+def wireNumber := Codec.ofBits packing.pack packing.bit
+
+def wireDigest : Codec (ByteDigest 64) :=
+  Codec.ofBits (fun b => ⟨Bits.toBytes b, by rw [Bits.toBytes_size]⟩) digestBits
+
+theorem wireNumber_eq : wireNumber = numberCodec :=
+  Codec.ofBits_eq _ _
+
+theorem wireDigest_eq : wireDigest = digestCodec := by
+  rw [wireDigest, Codec.ofBits_eq]
+  rfl
 
 theorem number_wires : numberCodec.OnWires packing.bit :=
   mapped_bits packing.pack packing.bit (fun b => funext (packing_facts.bit_pack b))

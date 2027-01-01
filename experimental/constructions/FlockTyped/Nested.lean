@@ -388,21 +388,28 @@ theorem allPresent_eq (n : Nat) (flags : Message) :
     rw [lastFlag, header_eq]
     simp [Nat.succ_le_iff]
 
-def readExact (w : Nat) (m : Message) : Option Message :=
+def readBits (w : Nat) (m : Message) : Option (Bits w) :=
   match Program.deserialize (Op := BoolGate) (I := buffer (w+1)) (O := (Bit).sum (axis w))
     (exactField w).serialize with
   | none => none
   | some p =>
     let y := p.run @BoolGate.eval id (delivered (w+1) m)
-    if y (.inl 0) then some (List.ofFn (y ∘ Sum.inr)) else none
+    if y (.inl 0) then some (y ∘ Sum.inr) else none
+
+theorem readBits_eq (w : Nat) (m : Message) :
+    readBits w m = if m.length = w then some (padded w m) else none := by
+  simp only [readBits, Program.deserialize_serialize, exactField_eq,
+    Sum.elim_inl, decide_eq_true_eq, Function.comp_def, Sum.elim_inr]
+
+def readExact (w : Nat) (m : Message) : Option Message :=
+  (readBits w m).map List.ofFn
 
 theorem readExact_eq (w : Nat) (m : Message) :
     readExact w m = if m.length = w then some m else none := by
-  simp only [readExact, Program.deserialize_serialize, exactField_eq,
-    Sum.elim_inl, decide_eq_true_eq, Function.comp_def, Sum.elim_inr]
+  rw [readExact, readBits_eq]
   split
   · rename_i h
-    rw [padded_eq w m (by omega), List.take_of_length_le (by omega)]
+    rw [Option.map_some, padded_eq w m (by omega), List.take_of_length_le (by omega)]
   · rfl
 
 end Constructions.FlockTyped.Frame
