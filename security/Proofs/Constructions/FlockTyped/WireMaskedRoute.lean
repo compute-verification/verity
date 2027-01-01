@@ -47,16 +47,16 @@ theorem maskedCaps_eq {S : Constraints} {ms rest : List Message} {r} {msg : Mess
   rfl
 
 def checkMaskedTables (S : Constraints) (ms : List Message) (w : Fin 2) (sch : List Level)
-    (pos : List (List Nat)) :=
-  checkMessages true sch pos (ms.headD [])
+    (challenges : OpeningCoins _root_.Flock.F128) :=
+  checkMessages true sch challenges (ms.headD [])
     (maskedFolds S (repetitionMessages (maskedAt S) ms w)) (deferredMessage (maskedAt S) ms w)
 
 theorem checkMaskedTables_eq {S : Constraints} {ms : List Message} {r}
     (h : (readMaskedSession numberCodec 128 digestCodec 512 S).all ms = some r)
-    (w : Fin 2) (sch : List Level) (pos : List (List Nat)) :
-    checkMaskedTables S ms w sch pos =
+    (w : Fin 2) (sch : List Level) (challenges : OpeningCoins _root_.Flock.F128) :
+    checkMaskedTables S ms w sch challenges =
       opened sizedNode sizedLeaf 1536 (fun l lv => 2^lv.lanes + if l = 0 then extraLanes else 0)
-        (sch.zip ((r.root :: (if w = 0 then r.first else r.second).covered.opening.folds.map (·.cap)).zip pos))
+        (sch.zip ((r.root :: (if w = 0 then r.first else r.second).covered.opening.folds.map (·.cap)).zip ((requests (levelChallenges sch challenges)).map Prod.snd)))
         (if w = 0 then r.openings.1 else r.openings.2).table := by
   unfold Replies.all at h
   split at h

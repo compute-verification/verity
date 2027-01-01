@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.FlockTyped.WireOpening
+public import Proofs.Constructions.FlockTyped.LevelChallenges
 public import Proofs.Constructions.FlockTyped.PhaseLaw
 
 @[expose] public section
@@ -145,16 +145,18 @@ theorem messageWidth_ge {m : Message} {ms : List Message} (h : m ∈ ms) :
     · exact Nat.le_max_left _ _
     · exact Nat.le_trans (ih h) (Nat.le_max_right _ _)
 
-def checkMessages (masked : Bool) (sch : List Level) (pos : List (List Nat))
+def checkMessages (masked : Bool) (sch : List Level) (challenges : OpeningCoins _root_.Flock.F128)
     (root : Message) (folds : List Message) (reply : Message) :=
   let n := messageWidth (root :: reply :: folds)
-  authenticateTables n masked sch pos (delivered n root) (folds.map (delivered n)) (delivered n reply)
+  let ms := capMessages n masked (delivered n root) (folds.map (delivered n))
+  let rs := levelChallenges sch challenges
+  runTables masked ms rs (delivered n reply)
 
-theorem checkMessages_eq (masked : Bool) (sch : List Level) (pos : List (List Nat))
+theorem checkMessages_eq (masked : Bool) (sch : List Level) (challenges : OpeningCoins _root_.Flock.F128)
     (root : Message) (folds : List Message) (reply : Message) :
-    checkMessages masked sch pos root folds reply =
+    checkMessages masked sch challenges root folds reply =
     (capValues masked root folds).any fun roots =>
-      let levels := sch.zip (roots.zip pos)
+      let levels := sch.zip (roots.zip ((requests (levelChallenges sch challenges)).map Prod.snd))
       if masked then
         ((Format.maskedReply numberCodec 128 digestCodec 512).codec.decode reply).any fun o =>
           opened sizedNode sizedLeaf 1536
@@ -163,22 +165,27 @@ theorem checkMessages_eq (masked : Bool) (sch : List Level) (pos : List (List Na
         ((Format.queries digestCodec 512).codec.decode reply).any fun o =>
           opened sizedNode sizedLeaf 1536 (fun _ lv => 2^lv.lanes) levels o := by
   unfold checkMessages
-  exact authenticateTables_eq _ _ _ _ _ _ (messageWidth_ge (by simp))
+  rw [runTables_eq]
+  have eq := fieldTables_eq (n := messageWidth (root :: reply :: folds)) masked
+    (levelChallenges sch challenges) root folds reply (messageWidth_ge (by simp))
     (fun _ h => messageWidth_ge (by simp [h])) (messageWidth_ge (by simp))
+  dsimp only at eq
+  rw [requests_schedule] at eq
+  exact eq
 
 local notation "plainAt" => repetitionPhase numberCodec 128 digestCodec 512
 
 def checkPlainTables (S : Constraints) (ms : List Message) (w : Fin 2) (sch : List Level)
-    (pos : List (List Nat)) :=
-  checkMessages false sch pos (ms.headD [])
+    (challenges : OpeningCoins _root_.Flock.F128) :=
+  checkMessages false sch challenges (ms.headD [])
     (plainFolds S (repetitionMessages (plainAt S) ms w)) (deferredMessage (plainAt S) ms w)
 
 theorem checkPlainTables_eq {S : Constraints} {ms : List Message} {r}
     (h : (readSession numberCodec 128 digestCodec 512 S).all ms = some r)
-    (w : Fin 2) (sch : List Level) (pos : List (List Nat)) :
-    checkPlainTables S ms w sch pos =
+    (w : Fin 2) (sch : List Level) (challenges : OpeningCoins _root_.Flock.F128) :
+    checkPlainTables S ms w sch challenges =
       opened sizedNode sizedLeaf 1536 (fun _ lv => 2^lv.lanes)
-        (sch.zip ((r.root :: (if w = 0 then r.first else r.second).opening.folds.map (·.cap)).zip pos))
+        (sch.zip ((r.root :: (if w = 0 then r.first else r.second).opening.folds.map (·.cap)).zip ((requests (levelChallenges sch challenges)).map Prod.snd)))
         (if w = 0 then r.openings.1 else r.openings.2) := by
   unfold Replies.all at h
   split at h

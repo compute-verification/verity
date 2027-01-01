@@ -9,20 +9,33 @@ open Verity Verity.Security Rounds
 open _root_.Flock (F128)
 local instance : Zero F128 := ⟨F128.zero⟩
 
-private theorem masked_positions {E A D : Type} (low : E → Nat) (sch : List Level)
-    (root : List D) (fs : List (Fold D A)) (c : OpeningCoins E) :
-    let levels := checkedLevels low sch root (fs.modifyHead fun f => {f with rounds := []}) c
-    sch.zip ((root :: fs.map (·.cap)).zip (levels.map (·.2.2))) = levels := by
-  have e := checkedLevels_positions low sch root (fs.modifyHead fun f => {f with rounds := []}) c
-  cases fs <;> exact e
+private theorem guarded_masked (sch : List Level) (S : Constraints) (cap : List (ByteDigest 64))
+    (basis : BasisSums F128) (fs : List (Fold (ByteDigest 64) F128))
+    (last : List (Said F128)) (word : List F128) (c : OpeningCoins F128)
+    (cut o : Openings (ByteDigest 64)) (start : Carried F128 F128)
+    (width : Nat → Level → Nat) (rep lanes rounds padding independent : Bool) :
+    let folds := fs.modifyHead fun f => {f with rounds := []}
+    let ok := (checkFrom omega packing.pack low sch S cap basis folds last word c cut start).2.1
+    (ok && rep && lanes && rounds && padding && independent &&
+      opened sizedNode sizedLeaf 1536 width
+      (sch.zip ((cap :: fs.map (·.cap)).zip ((requests (levelChallenges sch c)).map Prod.snd))) o) =
+    (ok && rep && lanes && rounds && padding && independent &&
+      opened sizedNode sizedLeaf 1536 width
+      (checkedLevels low sch cap folds c) o) := by
+  intro folds ok
+  by_cases h : ok = true
+  · obtain ⟨rf,cf,_⟩ := checkFrom_shapes omega low packing.pack sch S cap basis folds last word c cut start h
+    have same : fs.map (·.cap) = folds.map (·.cap) := by cases fs <;> rfl
+    rw [same, scheduled_levels sch cap folds c rf cf]
+  · simp [h]
 
 def replayMaskedMessages (S : Constraints) (ms : List Message)
     (m : MaskedSessionResponse (ByteDigest 64) F128 S) (c : MaskedSessionCoins F128 S) :=
   maskedChecks m c checkEquations fun w r k o =>
     checkMaskedWith lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C
       sizedNode sizedLeaf tauProgram 1536 innerPoint low S w.val m.root (link S c.points) r k o
-      (tableParts packing S (foldedRow lagrange S)) Wide.tabulate pathProgram fun levels =>
-        checkMaskedTables S ms w (hiddenSchedule S.m) (levels.map (·.2.2))
+      (tableParts packing S (foldedRow lagrange S)) Wide.tabulate pathProgram fun _ =>
+        checkMaskedTables S ms w (hiddenSchedule S.m) k.opening.opening
 
 variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescription Op}
   {commit : Commitment Blind width} (constraints : DecidedStatement D commit → Constraints)
@@ -38,7 +51,7 @@ theorem replayMaskedMessages_eq {ms : List Message} {m}
   simp only [replayMaskedMessages, maskedFlock, maskedChecks, checkEquations_eq, checkMaskedRepetition, checkMaskedWith,
     checkHiddenWith, checkFrom_levels, checkMaskedTables_eq h, (show (1 : Fin 2) ≠ 0 by decide),
     Fin.isValue, ↓reduceIte, opened_eq sizedNode sizedLeaf 1536 pathProgram_agrees,
-    FlockTyped.read, MaskedMessages.over, HiddenResponse.over, masked_positions]
+    FlockTyped.read, MaskedMessages.over, HiddenResponse.over, guarded_masked]
 
 def verifyMaskedMessages (drawn : Message) (ms : List Message) : Bool :=
   let S := constraints s

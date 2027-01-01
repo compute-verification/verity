@@ -43,10 +43,33 @@ open Verity.Security
 open _root_.Flock (F128)
 local instance : Zero F128 := ⟨F128.zero⟩
 
+theorem scheduled_levels (sch : List Level) (cap : List (ByteDigest 64))
+    (fs : List (Fold (ByteDigest 64) F128)) (c : OpeningCoins F128)
+    (rf : fs.length = sch.length - 1) (cf : c.folds.length = sch.length - 1) :
+    sch.zip ((cap :: fs.map (·.cap)).zip ((requests (levelChallenges sch c)).map Prod.snd)) =
+      checkedLevels low sch cap fs c := by
+  rw [requests_positions sch cap fs c rf cf, checkedLevels_positions]
+
+theorem guarded_tables (sch : List Level) (S : Constraints) (cap : List (ByteDigest 64))
+    (basis : BasisSums F128) (fs : List (Fold (ByteDigest 64) F128))
+    (last : List (Said F128)) (word : List F128) (c : OpeningCoins F128)
+    (o : Openings (ByteDigest 64)) (start : Carried F128 F128)
+    (width : Nat → Level → Nat) :
+    let ok := (checkFrom omega packing.pack low sch S cap basis fs last word c o start).2.1
+    (ok && opened sizedNode sizedLeaf 1536 width
+      (sch.zip ((cap :: fs.map (·.cap)).zip ((requests (levelChallenges sch c)).map Prod.snd))) o) =
+    (ok && opened sizedNode sizedLeaf 1536 width (checkedLevels low sch cap fs c) o) := by
+  dsimp only
+  cases h : (checkFrom omega packing.pack low sch S cap basis fs last word c o start).2.1 with
+  | false => rfl
+  | true =>
+    obtain ⟨rf,cf,_⟩ := checkFrom_shapes omega low packing.pack sch S cap basis fs last word c o start h
+    rw [scheduled_levels sch cap fs c rf cf]
+
 def replayMessages (S : Constraints) (ms : List Message)
     (m : SessionResponse (ByteDigest 64) F128 F128 S) (c : SessionCoins F128 S) :=
   Plain.replayWith lagrange skip pinned packing omega low S m c (schedule S.m) checkEquations
-    fun w _ levels => checkPlainTables S ms w (schedule S.m) (levels.map (·.2.2))
+    fun w _ _ => checkPlainTables S ms w (schedule S.m) (if w = 0 then c.first else c.second).opening
 
 theorem replayMessages_eq {S : Constraints} {ms : List Message} {m}
     (h : (readSession numberCodec 128 digestCodec 512 S).all ms = some m) (c : SessionCoins F128 S) :
@@ -55,7 +78,7 @@ theorem replayMessages_eq {S : Constraints} {ms : List Message} {m}
   simp only [replayMessages, Plain.replay, Plain.replayWith, Arithmetic.reload, checkEquations_eq,
     Circuit.Program.deserialize_serialize, Plain.checkWith, checkOpeningWith,
     Lanes.move_eq, Lanes.finish_eq, checkFrom_levels, checkPlainTables_eq h, (show (1 : Fin 2) ≠ 0 by decide),
-    Fin.isValue, ↓reduceIte, checkedLevels_positions]
+    Fin.isValue, ↓reduceIte, guarded_tables]
 
 variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescription Op}
   {commit : Commitment Blind width} (constraints : DecidedStatement D commit → Constraints)
