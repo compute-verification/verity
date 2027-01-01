@@ -166,7 +166,9 @@ noncomputable def challengeConflict (dummy : Witness) (q : Endpoint Party Bool A
 /-- A prediction can fail only at a strict length record or a conflict
 with a probe. The probability bound involves just two dummy runs. -/
 theorem probeMiss_le (dummy : Witness) (q : Endpoint Party Bool A) (n : Nat) :
-    probeMiss C s least dummy q n ≤ ((n : ℝ≥0∞) + 1)⁻¹ + n * challengeConflict C s least dummy q :=
+    probeMiss C s least dummy q n ≤
+      recordRisk n (fun r => (maskedChallenges C s least dummy q r).length) +
+      n * challengeConflict C s least dummy q :=
   longestPrefix_miss (maskedChallenges C s least dummy q) n
     (fun bs => maskedChallengeTape (shape) (maskedPath (shape) (fun i => bs[i.val]?.getD false)).1)
     (fun r => maskedPath_extends _ _ (masked_challenge_bound C s least dummy r q))
@@ -184,10 +186,9 @@ theorem probe_simulated {Public Auditor : Type}
       (prior v x) (peer v x) stop (trials x)))
     {δ ε : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
     (large : 25 ≤ least) (small : least ≤ 35) (blocks : ∀ x, blockLog C (statement x) + 3 ≤ least)
-    (conflict : Auditor → Public → ℝ≥0∞)
-    (consistent : ∀ v x, (∑' t, prior v x t *
-      challengeConflict C (statement x) least (dummy x) (peer v x t)) ≤ conflict v x)
-    (bound : ∀ v x, ((trials x : ℝ≥0∞) + 1)⁻¹ + trials x * conflict v x +
+    (bound : ∀ v x, (∑' t, prior v x t *
+      (recordRisk (trials x) (fun r => (maskedChallenges C (statement x) least (dummy x) (peer v x t) r).length) +
+       trials x * challengeConflict C (statement x) least (dummy x) (peer v x t))) +
       prefixError C (statement x) least δ + max (prefixError C (statement x) least δ) (logError δ) ≤ ε) :
     Simulated (fun v x => maskedExecution C (statement x) least (prior v x) (peer v x))
       (fun x => Relation D RowOp.eval commit (statement x).toCircuitStatement) efficient (StatClose ε) := by
@@ -197,12 +198,7 @@ theorem probe_simulated {Public Auditor : Type}
   refine StatClose.mono ?_ (bound v x)
   apply probe_simulation C (statement x) least hide large small (blocks x)
     (dummy x) (prior v x) (peer v x) stop (trials x) a rel
-  refine le_trans (ENNReal.tsum_le_tsum fun t => mul_le_mul_right
-    (probeMiss_le C (statement x) least (dummy x) (peer v x t) (trials x)) (prior v x t)) ?_
-  simp only [mul_add,ENNReal.tsum_add,ENNReal.tsum_mul_right,(prior v x).tsum_coe,one_mul]
-  apply add_le_add le_rfl
-  simp_rw [mul_left_comm (prior v x _) (trials x : ℝ≥0∞)]
-  rw [ENNReal.tsum_mul_left]
-  exact mul_le_mul_right (consistent v x) _
+  exact ENNReal.tsum_le_tsum fun t => mul_le_mul_right
+    (probeMiss_le C (statement x) least (dummy x) (peer v x t) (trials x)) (prior v x t)
 
 end Constructions.FlockTyped.Deployed

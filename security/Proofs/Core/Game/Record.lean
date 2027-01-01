@@ -52,6 +52,34 @@ theorem uniform_record (n : Nat) (score : Ω → Nat) :
     ENNReal.le_div_iff_mul_le (Or.inl (by simp)) (Or.inl (by simp))]
   exact_mod_cast count
 
+/-- A strict record requires all earlier samples to have missed the
+maximum. Ties at the maximum count as successes, even at score zero. -/
+noncomputable def recordRisk (n : Nat) (score : Ω → Nat) :=
+  min (((n : ℝ≥0∞) + 1)⁻¹)
+    ((PMF.uniformOfFintype Ω).toOuterMeasure {x | ∃ y, score x < score y} ^ n)
+
+theorem uniform_record_risk (n : Nat) (score : Ω → Nat) :
+    (PMF.uniformOfFintype ((Fin n → Ω) × Ω)).toOuterMeasure
+      {z | ∀ i, score (z.1 i) < score z.2} ≤ recordRisk n score := by
+  classical
+  refine le_min (uniform_record n score) ?_
+  let E : Set ((Fin n → Ω) × Ω) := {z | ∀ i, score (z.1 i) < score z.2}
+  let B : Set Ω := {x | ∃ y, score x < score y}
+  let pack := fun z : E => ((fun i : Fin n => (⟨z.val.1 i,z.val.2,z.property i⟩ : B)),z.val.2)
+  have inj : Function.Injective pack := by
+    intro x y h
+    exact Subtype.ext (Prod.ext (funext fun i =>
+      congrArg Subtype.val (congrFun (congrArg Prod.fst h) i)) (show (pack x).2 = (pack y).2 from congrArg Prod.snd h))
+  have count := Fintype.card_le_of_injective _ inj
+  rw [Fintype.card_prod,Fintype.card_fun,Fintype.card_fin] at count
+  change (PMF.uniformOfFintype _).toOuterMeasure E ≤ (PMF.uniformOfFintype Ω).toOuterMeasure B ^ n
+  rw [PMF.toOuterMeasure_uniformOfFintype_apply,PMF.toOuterMeasure_uniformOfFintype_apply,
+    Fintype.card_prod,Fintype.card_fun,Fintype.card_fin,
+    div_eq_mul_inv,div_eq_mul_inv,mul_pow,← ENNReal.inv_pow,← div_eq_mul_inv,← div_eq_mul_inv,
+    ENNReal.div_le_iff (by simp [Fintype.card_ne_zero]) (ENNReal.natCast_ne_top _),Nat.cast_mul,Nat.cast_pow,
+    ← mul_assoc,ENNReal.div_mul_cancel (by simp [Fintype.card_ne_zero]) (by simp)]
+  exact_mod_cast count
+
 /-- Compare each of n independent samples with one further sample.
 The n tests can be dependent because they share that last sample. -/
 theorem uniform_any_pair (n : Nat) (bad : Set (Ω × Ω)) :

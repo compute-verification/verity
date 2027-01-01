@@ -782,16 +782,19 @@ the same verifier state. It keeps the longest delivered challenge prefix,
 fills the rest with zeros and runs the fixed-tape simulator once.
 Only this last simulation supplies the observed view.
 
-Draw the verifier state once from its prior. Let ρ be the probability that
-two independent dummy runs from this shared state
-disagree on a bit both delivered. A shorter prefix of the same tape counts
-as agreement. Let α be the error for the replies before the two final openings.
-Under the same hiding and size assumptions, `probe_simulated` gives error at most
-**1/(n+1) + nρ + α + ε**.
+Draw a verifier state t once from its prior. At that state let b(t) be the
+chance a dummy run delivers fewer challenge bits than the maximum possible
+on dummy runs. Let ρ(t) be the chance two independent runs disagree on a
+challenge bit both delivered. Stopping early alone is consistent.
+With prefix error α and fixed-tape error ε, `probe_simulated` gives
+
+**Eₜ[min(1/(n+1), b(t)ⁿ) + nρ(t)] + α + ε**.
 
 * A fresh dummy run can defeat the prediction by being strictly longer
-  than all n probes, or by disagreeing with one of them. Symmetry bounds
-  the first event, and a union bound gives nρ for the second.
+  than all n probes, or by disagreeing with one of them. By symmetry
+  the chance of a strict record is at most 1/(n+1). A record also requires
+  all n probes to miss the maximum, which has probability b(t)ⁿ.
+  A union bound gives nρ(t) for the second event.
 * For each fixed prediction, agreement can be tested before the final
   openings. `challenge_agreement_close` transfers that event from the
   dummy to any supported opening at cost α. This cost is paid once.
@@ -799,9 +802,10 @@ Under the same hiding and size assumptions, `probe_simulated` gives error at mos
   the exact public miss probability instead of the two-run bound.
 
 The cost premise includes restarting the verifier at the same state. A
-commitment implementation still has to bound ρ for the actual sessions.
-Even for ρ = 0, the inverse-linear term alone gives no negligible error
-guarantee with a polynomial number of probes.
+commitment implementation still has to bound disagreement. If every state
+reaches its maximum length at least half the time, 128 probes give a record
+term at most 2⁻¹²⁸. Rarely reached maxima can leave only the inverse-linear
+guarantee. Averaging b before taking the power would be unsound.
 
 Plain Flock supplies no simulator here. `argument_bits_simulated` requires
 one for the delivered bits, with a budget that covers replay and a comparison

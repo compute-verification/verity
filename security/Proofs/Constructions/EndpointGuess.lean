@@ -147,10 +147,10 @@ theorem longestPrefix_miss (probe : Ω → List V) (n : Nat) (fill : List V → 
     (extend : ∀ r, probe r <+: fill (probe r)) :
     (PMF.uniformOfFintype ((Fin n → Ω) × Ω)).toOuterMeasure
       {z | ¬ probe z.2 <+: fill (longestPrefix (probe ∘ z.1))} ≤
-      ((n : ℝ≥0∞) + 1)⁻¹ + n * (PMF.uniformOfFintype (Ω × Ω)).toOuterMeasure
+      recordRisk n (fun r => (probe r).length) + n * (PMF.uniformOfFintype (Ω × Ω)).toOuterMeasure
         {z | ¬ probe z.1 <+: probe z.2 ∧ ¬ probe z.2 <+: probe z.1} := by
   let bad : Set (Ω × Ω) := {z | ¬ probe z.1 <+: probe z.2 ∧ ¬ probe z.2 <+: probe z.1}
-  refine le_trans ?_ (add_le_add (uniform_record n (fun r => (probe r).length)) (uniform_any_pair n bad))
+  refine le_trans ?_ (add_le_add (uniform_record_risk n (fun r => (probe r).length)) (uniform_any_pair n bad))
   refine le_trans ?_ (MeasureTheory.measure_union_le (μ := (PMF.uniformOfFintype ((Fin n → Ω) × Ω)).toOuterMeasure) _ _)
   apply MeasureTheory.OuterMeasure.mono
   rintro ⟨xs,r⟩ miss

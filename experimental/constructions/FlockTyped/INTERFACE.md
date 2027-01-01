@@ -332,11 +332,11 @@ has its own hypotheses.
 | Masked privacy | For K candidate challenge tapes and n trials, the error is at most (1 − 1/K)ⁿ + η + Kε. Here ε is the larger of the fixed-tape prefix and full-log errors. η bounds the chance that the tape selected from the delivered challenges fails to extend them. |
 
 With no supplied tapes, n dummy probes give error at most
-1/(n+1) + nρ + α + ε. Here ρ bounds disagreement between two independent
-dummy sessions reset to the same verifier state, averaged over the prior.
+Eₜ[min(1/(n+1), b(t)ⁿ) + nρ(t)] + α + ε. For verifier state t, b(t) is
+the probability a dummy session stops short of the maximum challenge length
+attainable at t. Two independent dummy sessions from t disagree on a bit
+both delivered with probability ρ(t). Take the expectation over the prior.
 The prefix error is α.
-The two sessions must disagree at a bit they both delivered. Stopping
-earlier by itself costs no disagreement.
 
 The extractor searches every table. The theorem gives no polynomial time
 bound, and the algebraic term 2⁻²⁰⁰ alone is not the knowledge error.

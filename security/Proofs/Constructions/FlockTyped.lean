@@ -485,7 +485,8 @@ must pay for replay and its comparison must survive replay.
   `all_paths_simulation` removes the miss probability η at exponential K.
 * `probe_simulated` learns the challenges from n dummy runs. For two dummy
   runs that disagree with probability ρ on a challenge bit both delivered,
-  `probeMiss_le` bounds the prediction error by 1/(n+1) + nρ. The simulator
+  `probeMiss_le` bounds prediction error by min(1/(n+1), b^n) + nρ at each state,
+  where b is the chance of missing the maximum challenge length. The simulator
   needs restart access. It receives no challenge tape.
 
 The remaining sections cover the underlying mathematical protocol,
