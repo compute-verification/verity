@@ -21,22 +21,12 @@ variable {F : Type} [Field F] [CharP F 2] [Extension F] [DecidableEq F]
 
 local notation "𝒯" => tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M
 
-omit [Field F] [CharP F 2] [Extension F] [DecidableEq F] in
-theorem maskPoints_flat : ([c.first, c.second].flatMap (·.maskPoints pinned)).length = 4 := by
-  simp [MaskedCoins.maskPoints]
-
-omit [CharP F 2] [Extension F] [DecidableEq F] in
-/-- The masked claim i's point is the i-th of both repetitions' mask points. -/
-theorem maskPoints_flat_get (i : Fin 4) :
-    ([c.first, c.second].flatMap (·.maskPoints pinned))[i.val]'(by rw [maskPoints_flat]; exact i.isLt) =
-      ((c.rep (maskedClaim S i).1).maskPoints pinned).getD (maskedClaim S i).2.val fun _ => 0 := by
-  fin_cases i <;> simp [MaskedCoins.maskPoints, maskedClaim, MaskedSessionCoins.rep]
-
 omit [Extension F] [DecidableEq F] in
-/-- The masked claims' values of a GF(2) combination of the slot's words: the table's (`tableAt`) `eqw` against it. -/
-def combine : (Fin (maskWords S sl) → ZMod 2) →+ (Fin 4 → F) where
-  toFun u k := ∑ x : Fin (maskWords S sl), eqAt (((c.rep (maskedClaim S k).1).maskPoints pinned).getD
-    (maskedClaim S k).2.val fun _ => 0) ((sl.words S).getD x.val 0) * FlockSoundness.ZK.Table.castF (F := F) (u x)
+/-- Apply the mask to precisely the points tested so far. -/
+def combine (cs : List (MaskedCoins F S)) : (Fin (maskWords S sl) → ZMod 2) →+
+    (Fin (cs.flatMap (·.maskPoints pinned)).length → F) where
+  toFun u k := ∑ x : Fin (maskWords S sl), maskWeights pinned cs ((sl.words S).getD x.val 0) k *
+    FlockSoundness.ZK.Table.castF (F := F) (u x)
   map_zero' := funext fun _ => Finset.sum_eq_zero fun _ _ =>
     (congrArg (_ * ·) (map_zero (FlockSoundness.ZK.Table.castF (F := F)))).trans (mul_zero _)
   map_add' u u' := funext fun _ => by
@@ -44,43 +34,60 @@ def combine : (Fin (maskWords S sl) → ZMod 2) →+ (Fin 4 → F) where
     exact Finset.sum_congr rfl fun x _ =>
       (congrArg (_ * ·) (map_add FlockSoundness.ZK.Table.castF (u x) (u' x))).trans (mul_add _ _ _)
 
-omit [DecidableEq F] in
-/-- Where the rank test passes, the masked claims' weights reach every vector of their values, at a packing with its
-    facts. -/
-theorem rank_at_table (pf : PackingFacts packing) (ranked : maskRanked packing pinned S sl [c.first, c.second] = true) :
-    (𝒯).Rank := by
+omit [Extension F] in
+theorem combine_surjective (pf : PackingFacts packing) (cs : List (MaskedCoins F S))
+    (ranked : maskRanked packing pinned S sl cs = true) :
+    Function.Surjective (combine pinned S sl cs) := by
   classical
-  have span := (maskRanked_iff packing pf pinned S sl [c.first, c.second]).1 ranked
-  have hL := maskPoints_flat pinned S c
-  let e : (Fin ([c.first, c.second].flatMap (·.maskPoints pinned)).length → F) →+ (Fin 4 → F) :=
-    { toFun := fun v k => v (Fin.cast hL.symm k)
-      map_zero' := rfl
-      map_add' := fun _ _ => rfl }
-  have bij : Function.Bijective e := by
-    constructor
-    · intro v w h
-      funext i
-      exact congrFun h (Fin.cast hL i)
-    · intro T
-      exact ⟨fun i => T (Fin.cast hL i), rfl⟩
-  have top := (closure_map_bijective e bij _).2 span
-  let φ := combine pinned S sl c
-  have sub : AddSubgroup.closure (e '' {v | ∃ x ∈ sl.words S, maskWeights pinned [c.first, c.second] x = v}) ≤
-      φ.range := by
+  have top := (maskRanked_iff packing pf pinned S sl cs).1 ranked
+  let φ := combine pinned S sl cs
+  have sub : AddSubgroup.closure {v | ∃ x ∈ sl.words S, maskWeights pinned cs x = v} ≤ φ.range := by
     rw [AddSubgroup.closure_le]
-    rintro _ ⟨_, ⟨x, hx, rfl⟩, rfl⟩
+    rintro _ ⟨x, hx, rfl⟩
     obtain ⟨i, rfl⟩ := List.mem_iff_get.1 hx
     refine ⟨Pi.single i 1, funext fun k => ?_⟩
     show ∑ x : Fin (maskWords S sl), _ * FlockSoundness.ZK.Table.castF (F := F)
       ((Pi.single i (1 : ZMod 2) : Fin (maskWords S sl) → ZMod 2) x) = _
     simp only [Pi.single_apply, apply_ite, map_one, map_zero, mul_one, mul_zero, Finset.sum_ite_eq',
       Finset.mem_univ, ↓reduceIte]
-    show eqAt _ ((sl.words S).getD i.val 0) = eqAt _ _
-    rw [List.getD_eq_getElem _ _ i.isLt, ← maskPoints_flat_get pinned S c k]
+    show maskWeights pinned cs ((sl.words S).getD i.val 0) k = _
+    rw [List.getD_eq_getElem _ _ i.isLt]
     rfl
   intro v
   obtain ⟨u, hu⟩ := sub (top ▸ AddSubgroup.mem_top v)
   exact ⟨u, hu⟩
+
+omit [Extension F] [DecidableEq F] in
+/-- Solve for just the released claims. A refusal in the second repetition
+needs no rank assumption on the second pair of points. -/
+theorem rank_prefix (pf : PackingFacts packing) (t : Fin 3)
+    (ranked : maskRanked packing pinned S sl ([c.first, c.second].take t.val) = true)
+    (v : Fin 4 → F) :
+    ∃ u : Fin (maskWords S sl) → ZMod 2, ∀ k : Fin 4, k.val < 2 * t.val →
+      (∑ x : Fin (maskWords S sl), eqAt (((c.rep (maskedClaim S k).1).maskPoints pinned).getD
+        (maskedClaim S k).2.val fun _ => 0) ((sl.words S).getD x.val 0) *
+        FlockSoundness.ZK.Table.castF (F := F) (u x)) = v k := by
+  classical
+  let cs := [c.first, c.second].take t.val
+  have len : (cs.flatMap (·.maskPoints pinned)).length = 2 * t.val := by
+    fin_cases t <;> simp [cs, MaskedCoins.maskPoints]
+  have pt (k : Fin 4) (hk : k.val < 2 * t.val) :
+      (cs.flatMap (·.maskPoints pinned))[k.val]'(by rw [len]; exact hk) =
+        ((c.rep (maskedClaim S k).1).maskPoints pinned).getD (maskedClaim S k).2.val fun _ => 0 := by
+    fin_cases t <;> fin_cases k <;>
+      simp [cs, MaskedCoins.maskPoints, maskedClaim, MaskedSessionCoins.rep] at hk ⊢
+  obtain ⟨u, hu⟩ := combine_surjective pinned packing S sl pf cs ranked
+    (fun i => v ⟨i.val, by have := i.isLt; have := t.isLt; omega⟩)
+  refine ⟨u, fun k hk => ?_⟩
+  rw [← pt k hk]
+  exact congrFun hu ⟨k.val, by rw [len]; exact hk⟩
+
+omit [DecidableEq F] in
+theorem rank_at_table (pf : PackingFacts packing) (ranked : maskRanked packing pinned S sl [c.first, c.second] = true) :
+    (𝒯).Rank := by
+  intro v
+  obtain ⟨u, hu⟩ := rank_prefix pinned packing S sl c pf 2 ranked v
+  exact ⟨u, funext fun k => hu k k.isLt⟩
 
 end rank
 

@@ -63,7 +63,7 @@ theorem padsRoot_hides {δ : ℝ≥0∞} (hide : LeafHides leaf saltBits δ)
     (fun ds r => eq (digest ds) r.h)
 
 omit [Inhabited D] [Fintype F] in
-private theorem checks_perm (x y : MaskedMessages D F F S) :
+theorem checks_perm (x y : MaskedMessages D F F S) :
     ∃ f : Equiv.Perm (Fin (K) → F), ∀ h,
       let a := cover (closePads S h) x
       let b := cover (closePads S (f h)) y

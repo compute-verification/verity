@@ -186,6 +186,22 @@ theorem maskedClaim_pair (r : Fin 2) (k : Fin S.claims) (hk : k.val < 2) :
   simp only [maskedClaim, Prod.mk.injEq]
   constructor <;> apply Fin.ext <;> simp <;> omega
 
+/-- The region claims are independent of both the mask and the private table. -/
+theorem slices_public (r : Fin 2) (w : Table S) (u : MaskAt S sl)
+    (whole : S.WholeWords) (unread : sl.Unread S) (hreg : RegionsPublic S w)
+    (k : Fin S.claims) (v : Fin 128) (hk : ¬ k.val < 2) :
+    slicesAt lagrange skip pinned packing S sl c r (publicTable S) k v =
+      (frontPhases lagrange skip pinned packing S c r (filledAt S sl w u)).2.2.2.slices k v := by
+  obtain ⟨k, hk'⟩ := k
+  simp only at hk
+  have e : (⟨k, hk'⟩ : Fin S.claims) = linkClaim S ⟨k - 2, by unfold Constraints.claims at hk'; omega⟩ := by
+    apply Fin.ext; simp [linkClaim]; omega
+  rw [e, frontPhases_slices lagrange skip pinned packing S c r _ (fillSlot sl (fun _ => false) (publicTable S)), filledAt,
+    link_slices_at packing S sl w _ (fun _ => false) c.points _ _ _ _ v whole unread hreg]
+  simp only [slicesAt]
+  rw [frontPhases_slices lagrange skip pinned packing S c r (fillSlot sl (fun _ => false) (publicTable S))
+    (fillSlot sl (fun _ => false) (publicTable S))]
+
 /-- **The rebuilt messages' slices are the honest prover's**: the masked claims' from the core's ν + Φ(u), the region
     claims' the public ones, at a table holding the public bits at the region positions, whose regions are of whole
     words, on an aligned slot they do not read. -/
@@ -202,15 +218,7 @@ theorem slices_view (M : Hm96Leaf leaf saltBits) (r : Fin 2) (w : Table S) (u : 
     simp only [FlockSoundness.ZK.Table.maskHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk]
     simp only [tableAt, mc]
     rfl
-  · obtain ⟨k, hk'⟩ := k
-    simp only at hk
-    have e : (⟨k, hk'⟩ : Fin S.claims) = linkClaim S ⟨k - 2, by unfold Constraints.claims at hk'; omega⟩ := by
-      apply Fin.ext; simp [linkClaim]; omega
-    rw [e, frontPhases_slices lagrange skip pinned packing S c r _ (fillSlot sl (fun _ => false) (publicTable S)), filledAt,
-      link_slices_at packing S sl w _ (fun _ => false) c.points _ _ _ _ v whole unread hreg]
-    simp only [slicesAt]
-    rw [frontPhases_slices lagrange skip pinned packing S c r (fillSlot sl (fun _ => false) (publicTable S))
-      (fillSlot sl (fun _ => false) (publicTable S))]
+  · exact slices_public lagrange skip pinned packing S sl c r w u whole unread hreg k v hk
 
 end blinded
 
