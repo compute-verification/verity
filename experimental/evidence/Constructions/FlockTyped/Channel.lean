@@ -381,6 +381,18 @@ private def checkBitPeer : IO Unit := do
     throw (.userError "missing challenge")
   unless (Phase.bitReplies [.send] [] (.send verifier true (.done ())) []).isNone do
     throw (.userError "missing reader")
+  -- Projected values stand in for coefficients. The final frame can
+  -- contain any legal list, independently of the two projected values.
+  let plan : List (Endpoint.Delivery Nat Bool) :=
+    [⟨2,1,false⟩,⟨1,2,false⟩,⟨1,2,true⟩,⟨2,1,true⟩,⟨1,2,true⟩,⟨1,2,true⟩]
+  let runs := Endpoint.receiveRuns 1 prover (fun b => [b]) (.done true) plan false
+  let q := runs.readFrames (fun _ => read) [m.length,m.length]
+  for xs in [[false],m] do
+    let sender := Endpoint.recv verifier fun b =>
+      Endpoint.sendAll verifier m >>= fun _ => Endpoint.recv verifier fun d =>
+        Endpoint.sendAll verifier xs >>= fun _ => Endpoint.done (b,d)
+    unless (Endpoint.connect prover verifier sender q).2 == some ((false,true),some [m,xs]) do
+      throw (.userError "projected reply runs")
   let record := fun limit xs => Phase.bitReplies t.turns [read limit] (peer xs) [[true]]
   for limit in [m.length - 1, m.length, m.length + 1] do
     for k in List.range (m.length + 2) do

@@ -1,5 +1,6 @@
 module
 
+public import constructions.FlockTyped.IOP
 public import Proofs.Constructions.FlockTyped.OpeningDelivery
 public import Proofs.Constructions.FlockTyped.Counts.Draws
 public import Proofs.Constructions.FlockTyped.OpeningPhaseLaw
@@ -132,4 +133,162 @@ theorem sample_readStream (f : Front E) (y : E) (zcols : Nat)
     List.flatten_cons,List.flatten_nil,List.flatMap_cons,List.flatMap_nil,List.nil_append,
     List.append_nil,List.append_assoc] using h
 
+omit [Zero E] [Add E] [Mul E] [Extension E] in
+private theorem request_zip (inside : Bool) (encode : Wide E → Rounds.Message) (bits : Nat)
+    (ts : List Move) (ds : List Rounds.Message)
+    (rs : List (Wide E)) (ms : List (Said E)) (len : ms.length = rs.length) :
+    receiveRuns Linear.prover FlockTyped.prover encode (Phase.request ts ds) ((rs.zip ms).flatMap fun (r,a,b) =>
+      [⟨Linear.verifier,Linear.prover,r⟩,⟨Linear.prover,Linear.verifier,a⟩,
+       ⟨Linear.prover,Linear.verifier,b⟩]) inside =
+    Phase.request ((List.replicate rs.length [Move.draw bits,.send]).flatten ++ ts)
+      (rs.map encode ++ ds) := by
+  induction rs generalizing ms inside with
+  | nil => rfl
+  | cons r rs ih =>
+    cases ms with
+    | nil => simp at len
+    | cons m ms =>
+      obtain ⟨a,b⟩ := m
+      simp only [List.zip_cons_cons,List.flatMap_cons,List.cons_append,List.nil_append,
+        List.length_cons,List.replicate_succ,List.flatten_cons,List.map_cons]
+      simp only [receiveRuns, show Linear.verifier ≠ Linear.prover by decide,ite_false,
+        ite_true,Bool.false_eq_true,ih true ms (Nat.succ.inj len)]
+      rfl
+
+/-- The last incoming frame includes the following cap or final word.
+The same endpoint works for every reader list and continuation, even
+when a peer truncates a frame or changes its advertised list length. -/
+theorem rounds_endpoint [OfNat E 1] (split : Bool) (f : Front E) (k : Nat)
+    (r : Wide E) (rs : Fin (k - 1) → Wide E) (c : Codec E) (bits : Nat)
+    (ts : List Move) (ds : List Rounds.Message)
+    (fs : List (Endpoint Rounds.Party Bool (Option Rounds.Message))) :
+    let log := (f.roundsM split (r :: List.ofFn rs) recordReceive recordSend).run []
+    let p := lanesPhase c bits k
+    Phase.requestBits (p.turns ++ .send :: ts) fs (p.draws (r,rs) ++ ds) =
+      (receiveRuns Linear.prover FlockTyped.prover (Format.number c bits).wide.write (Phase.request ts ds) log.2 false).readFrames
+        (fun _ reader => reader) fs := by
+  dsimp only
+  rw [rounds_plan,List.nil_append,request_zip false _ (2 * bits) _ _ _ _ (Front.length_rounds _ _ _),
+    lanesPhase_draws,Phase.requestBits]
+  have shift (n : Nat) :
+      (List.replicate n [Move.send,.draw (2*bits)]).flatten ++ .send :: ts =
+        .send :: ((List.replicate n [Move.draw (2*bits),.send]).flatten ++ ts) := by
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate_succ,List.flatten_cons,List.append_assoc,ih]; rfl
+  simp only [lanesPhase,Phase.rounds,Phase.turns_append,Phase.turns_each,List.append_assoc,
+    List.length_cons,List.length_ofFn,List.replicate_succ,List.flatten_cons]
+  change (Phase.request (.draw (2*bits) :: ((List.replicate (k-1) [.send,.draw (2*bits)]).flatten ++
+    .send :: ts)) _).readFrames _ _ = _
+  rw [shift]
+  rfl
+
 end Constructions.FlockTyped.Lanes
+
+namespace Constructions.FlockTyped.IOP
+open Verity Endpoint Lanes
+
+private theorem bind_result {A B S : Type} {p : StateM S A} {q : Id A}
+    {f : A → StateM S B} {g : A → Id B}
+    (eq : ∀ s, (p.run s).1 = Id.run q)
+    (next : ∀ a s, ((f a).run s).1 = Id.run (g a)) (s : S) :
+    ((p >>= f).run s).1 = Id.run (q >>= g) := by
+  rw [StateT.run_bind]
+  change ((f (p.run s).1).run (p.run s).2).1 = _
+  rw [next,eq]
+  rfl
+
+private theorem fold_result {A B S : Type} (f : A → B → StateM S A) (g : A → B → Id A)
+    (eq : ∀ a b s, ((f a b).run s).1 = Id.run (g a b))
+    (xs : List B) (a : A) (s : S) :
+    ((xs.foldlM f a).run s).1 = Id.run (xs.foldlM g a) := by
+  induction xs generalizing a s with
+  | nil => rfl
+  | cons b bs ih =>
+    rw [List.foldlM_cons,List.foldlM_cons,StateT.run_bind]
+    change ((bs.foldlM f ((f a b).run s).1).run _).1 = _
+    rw [ih, eq]
+    rfl
+
+variable {E : Type} [Zero E] [Add E] [Mul E] [OfNat E 1] [Inv E] [Extension E]
+  (ω : Nat → E) (low : E → Nat) (table : Level → (Nat → E) → Codeword)
+  (sch : List Level)
+variable {S : Type} (receive : Wide E → Front E → StateM S (Front E))
+  (send : Front E → StateM S (Said E))
+  (recv_ok : ∀ r f s, ((receive r f).run s).1 = f.halve r)
+  (send_ok : ∀ f s, ((send f).run s).1 = f.message)
+
+include recv_ok send_ok in
+omit [Inv E] in
+private theorem rounds_result (split : Bool) (f : Front E) (rs : List (Wide E)) (s : S) :
+    ((f.roundsM split rs receive send).run s).1 =
+      Id.run (f.roundsM split rs Front.halve Front.message) := by
+  induction rs generalizing f s with
+  | nil => rfl
+  | cons r rs ih =>
+    rw [Front.roundsM,Front.roundsM]
+    apply bind_result
+    · exact recv_ok _ _
+    intro a t
+    apply bind_result
+    · exact send_ok _
+    intro m u
+    apply bind_result
+    · exact ih _
+    · intros; rfl
+
+include recv_ok send_ok in
+private theorem step_result (f : Front E) (x : Nat × FoldCoins E) (log : S) :
+    ((step ω low receive send table sch f x).run log).1 =
+      Id.run (step ω low Front.halve Front.message table sch f x) := by
+  unfold step
+  apply bind_result
+  · exact rounds_result receive send recv_ok send_ok _ _ _
+  intro a s
+  apply bind_result
+  · apply fold_result
+    intro x y t
+    apply bind_result
+    · exact send_ok _
+    · intros; rfl
+  intro b t
+  apply bind_result
+  · exact send_ok _
+  · intros; rfl
+
+include recv_ok send_ok in
+/-- The local fold and response laws suffice for the entire opening,
+even with arbitrary auxiliary state carried across levels. -/
+theorem openFromM_eq (start : Front E) (value : E) (c : OpeningCoins E) (log : S) :
+    ((openFromM ω low receive send table sch start value c).run log).1 =
+      openFrom ω low table sch start value c := by
+  unfold openFrom openFromM
+  apply bind_result
+  · exact send_ok _
+  intro m s
+  apply bind_result
+  · apply fold_result
+    intro x y t
+    apply bind_result
+    · exact step_result ω low table sch receive send recv_ok send_ok _ _
+    · intros; rfl
+  intro a t
+  apply bind_result
+  · exact rounds_result receive send recv_ok send_ok _ _ _
+  · intros; rfl
+
+/-- Recording the projected deliveries preserves the entire response,
+including every intermediate codeword. -/
+theorem openFrom_record (start : Front E) (value : E) (c : OpeningCoins E)
+    (log : List (Delivery Nat (Wide E))) :
+    ((openFromM ω low recordReceive recordSend table sch start value c).run log).1 =
+      openFrom ω low table sch start value c := by
+  apply openFromM_eq
+  · intro r f s
+    change Lanes.fold Linear.foldColumn r f = _
+    rw [Lanes.fold_eq]
+  · intro f s
+    change reply coefficient f = _
+    rw [reply_eq]
+
+end Constructions.FlockTyped.IOP

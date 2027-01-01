@@ -40,6 +40,19 @@ def readFrames {F : Type} (read : L → F → Endpoint L B (Option (List B))) :
     | none => .done none
     | some m => readFrames read (k m) fs >>= fun ms => .done (ms.map (m :: ·))
 
+/-- For a two-party plan where each maximal incoming run forms one
+frame, request that frame once. The plan contributes no incoming values.
+The flag records whether the current run has already been requested. -/
+def receiveRuns {I : Type} [DecidableEq I] (sender : I) (peer : L)
+    (encode : V → B) (next : Endpoint L B α) :
+    List (Delivery I V) → Bool → Endpoint L B α
+  | [], _ => next
+  | e :: es, inside =>
+    if e.src = sender then
+      if inside then receiveRuns sender peer encode next es true
+      else .recv peer fun _ => receiveRuns sender peer encode next es true
+    else .send peer (encode e.value) (receiveRuns sender peer encode next es false)
+
 /-- Expand a delivery in place, preserving sender, recipient and order. -/
 def Delivery.expand (encode : V → List B) (e : Delivery L V) : List (Delivery L B) :=
   (encode e.value).map fun b => ⟨e.src, e.dst, b⟩
