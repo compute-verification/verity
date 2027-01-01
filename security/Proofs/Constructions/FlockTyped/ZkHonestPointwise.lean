@@ -37,6 +37,25 @@ theorem block_flatMap {α : Type} (σ : ℕ → List α) (k : ℕ) :
     · rw [List.drop_left' hA]
       simp [List.take_of_length_le (h p (by omega)).le]
 
+/-- Level zero consumes exactly its own salt blocks, independently of
+all randomness reserved for later levels. -/
+theorem saltsAt_blocks (saltBits : ℕ) (S : Constraints) (σ : ℕ → List Bool)
+    (hl : ∀ q < 2 ^ (hiddenLevel0 S.m).d, (σ q).length = saltBits)
+    (X : List Bool) (p : ℕ) (hp : p < 2 ^ (hiddenLevel0 S.m).d) :
+    (saltsAt saltBits (hiddenSchedule S.m)
+      ((List.range (2 ^ (hiddenLevel0 S.m).d)).flatMap σ ++ X) 0).getD p [] = σ p := by
+  have hA := length_flatMap_blocks _ saltBits _ hl
+  have le : (p + 1) * saltBits ≤ 2 ^ (hiddenLevel0 S.m).d * saltBits := Nat.mul_le_mul_right _ hp
+  have e : ∀ t : List Bool,
+      (saltsAt saltBits (hiddenSchedule S.m) t 0).getD p [] = (t.drop (p * saltBits)).take saltBits :=
+    fun t => by
+      rw [saltsAt_eq]
+      rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range (by exact hp)]
+      simp
+  rw [e, List.drop_append_of_le_length (by rw [hA, Nat.add_mul] at *; omega),
+    List.take_append_of_le_length (by rw [List.length_drop, hA, Nat.add_mul] at *; omega)]
+  exact block_flatMap _ saltBits _ hl p hp
+
 section positions
 variable {α : Type} [Inhabited α] {n n' : ℕ} (d : ℕ) (opened : List ℕ) (a : Fin n → α) (b : Fin n' → α)
 
@@ -113,17 +132,7 @@ theorem saltsAt_honest
         0).getD p [] =
       honestSalts0 lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M κ ys p := by
   have hl := honestSalts0_length lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M κ ys
-  have hA := length_flatMap_blocks _ saltBits _ hl
-  have le : (p + 1) * saltBits ≤ 2 ^ (hiddenLevel0 S.m).d * saltBits := Nat.mul_le_mul_right _ hp
-  have e : ∀ t : List Bool,
-      (saltsAt saltBits (hiddenSchedule S.m) t 0).getD p [] = (t.drop (p * saltBits)).take saltBits :=
-    fun t => by
-      rw [saltsAt_eq]
-      rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range (by exact hp)]
-      simp
-  rw [e, List.drop_append_of_le_length (by rw [hA, Nat.add_mul] at *; omega),
-    List.take_append_of_le_length (by rw [List.length_drop, hA, Nat.add_mul] at *; omega)]
-  exact block_flatMap _ saltBits _ hl p hp
+  exact saltsAt_blocks saltBits S _ hl X p hp
 
 omit [DecidableEq F] in
 /-- **Repetition r's tape on the honest one**: level 0's salts, then its own salts above level 0. -/
