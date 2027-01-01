@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Constructions.FlockTyped.FieldSlices
 public import Proofs.Constructions.FlockTyped.WireEquations
 public import Proofs.Constructions.FlockTyped.ChallengeWidth
 public import Proofs.Constructions.FlockTyped.OpeningLayout
@@ -68,14 +69,15 @@ theorem guarded_tables (sch : List Level) (S : Constraints) (cap : List (ByteDig
 
 def replayMessages (S : Constraints) (ms : List Message)
     (m : SessionResponse (ByteDigest 64) F128 F128 S) (c : SessionCoins F128 S) :=
-  Plain.replayWith lagrange skip pinned packing omega low S m c (schedule S.m) checkEquations
+  Plain.replayWith lagrange skip pinned circuitPacking omega low S m c (schedule S.m) checkEquations
     fun w _ _ => checkPlainTables S ms w (schedule S.m) (if w = 0 then c.first else c.second).opening
 
 theorem replayMessages_eq {S : Constraints} {ms : List Message} {m}
     (h : (readSession numberCodec 128 digestCodec 512 S).all ms = some m) (c : SessionCoins F128 S) :
     replayMessages S ms m c =
       Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S m c := by
-  simp only [replayMessages, Plain.replay, Plain.replayWith, Arithmetic.reload, checkEquations_eq,
+  rw [replayMessages, circuitPacking_eq]
+  simp only [Plain.replay, Plain.replayWith, Arithmetic.reload, checkEquations_eq,
     Circuit.Program.deserialize_serialize, Plain.checkWith, checkOpeningWith,
     Lanes.move_eq, Lanes.finish_eq, checkFrom_levels, checkPlainTables_eq h, (show (1 : Fin 2) ≠ 0 by decide),
     Fin.isValue, ↓reduceIte, guarded_tables]

@@ -140,4 +140,22 @@ theorem packBits_eq (n : Nat) (x : Fin n → Bool) :
   erw [Function.comp_apply,Wiring.get_ofFn]
   rfl
 
+/-- Extract a masked part of either limb of a little-endian pair. -/
+def slice (high : Bool) (offset : Nat) (mask : UInt64) : Code Pair Limb :=
+  let source : Code Pair Limb := .ret (if high then .right _ (.id _) else .left _ (.id _))
+  program words do
+    let x ← source words
+    let shifted ← shr offset x
+    let m ← literal Limb mask x
+    let result ← band (shifted,m)
+    return result
+
+theorem slice_eq (high : Bool) (offset : Nat) (mask lo hi : UInt64) :
+    run (slice high offset mask) (Sum.elim (fun _ => lo) (fun _ => hi)) 0 =
+      ((if high then hi else lo) >>> offset.toUInt64) &&& mask := by
+  cases high <;>
+    simp [slice,run,shr,literal,band,Program.binary,Program.run_let,Program.run_ret,
+      Program.run_seq,Program.run_prim,Program.feed,eval]
+  all_goals rfl
+
 end Constructions.Common.Word64
