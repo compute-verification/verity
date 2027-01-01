@@ -196,6 +196,7 @@ public import Proofs.Constructions.FlockTyped.ProjectedOracle
 public import Proofs.Constructions.FlockTyped.ProjectedBound
 public import Proofs.Constructions.FlockTyped.ProjectedView
 public import Proofs.Constructions.FlockTyped.Budget
+public import Proofs.Constructions.FlockTyped.ProverBits
 public import Proofs.Constructions.FlockTyped.BitView
 public import Proofs.Constructions.FlockTyped.Refusal
 public import Proofs.Constructions.FlockTyped.SessionPrivacy

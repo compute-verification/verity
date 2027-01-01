@@ -700,6 +700,15 @@ gives the extractor just the challenges and the sender and value of each
 delivered bit. Core replay recovers the verifier’s frames. This preserves
 the error terms and seed restriction. Extraction time remains unbounded.
 
+[`proverBits_knowledge_sound`](../../security/Proofs/Constructions/FlockTyped/ProverBits.lean)
+needs only the challenges and the prover bits actually delivered, even if
+the peer stops inside a reply. There are no sender labels, lengths or
+completion flags supplied separately. The receiver replays its own sends.
+[`lastInput_iff`](../../security/Proofs/Constructions/EndpointInput.lean)
+characterizes when this works. A successful exchange may be empty or
+finish with a receive. Otherwise a refused final send and a silently
+received one give identical inputs. Flock ends with a nonempty reply.
+
 [The reduction](../../security/Proofs/Constructions/FlockTyped/BitChannel.lean)
 turns any bit peer into one whole-message peer, fixed before the challenges.
 It retains the residual peer after each exchange. A refusal during a challenge
