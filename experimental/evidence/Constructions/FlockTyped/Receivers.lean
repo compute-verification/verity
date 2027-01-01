@@ -168,10 +168,30 @@ private def sessionTest (S : Constraints) : IO Unit := do
     throw (.userError "session challenges or reply boundaries differ")
   IO.println s!"m={S.m}, {actual.length - 1} receives, {(actual.map List.length).sum} challenge bits"
 
+-- Exercise the first actual circuit reader and the transition to the
+-- link challenges. A well-framed empty cap can advance the transport
+-- without passing the later authentication check.
+private def capTest (S : Constraints) : IO Unit := do
+  let c := Example.sessionCoins S
+  let start := projectedSession S 1 c
+  let .recv l := start.head | throw (.userError "cap missing")
+  unless l == prover do throw (.userError "cap sender")
+  let some (_,short) := Endpoint.replay verifier start [some true]
+    | throw (.userError "short cap not delivered")
+  let .done none := short.head | throw (.userError "unfinished cap released a challenge")
+  let some (_,empty) := Endpoint.replay verifier start [some false]
+    | throw (.userError "empty cap not delivered")
+  let .send l b := empty.head | throw (.userError "no link challenge")
+  let (x :: _) :: _ := sessionDraws numberCodec 128 c | throw (.userError "empty points")
+  unless l == prover && b == x do throw (.userError "wrong first challenge bit")
+  let .done none := (projectedSession S 0 c).head | throw (.userError "zero budget")
+  IO.println s!"m={S.m}, cap framing checked"
+
 -- Compare all challenge values and directions through the final level.
 private def openingTest : IO Unit := do
   for b in [0,3,8,11,17,21,27] do
     let S : Constraints := ⟨8,b,by decide,fun _ => [],fun _ => [],0,[]⟩
+    if b == 0 || b == 27 then capTest S
     sessionTest S
     let c := Example.openingCoins S 37
     let ts := openingTurns S.m 128
