@@ -131,4 +131,21 @@ theorem frontPlan_bits (ch : RepetitionCoins F S) (ve : Evaluations F F S)
   exact FieldTrace.bits_framed c bits pos width back
     (frontPlan_trace S z nodes scale skip pinned packing links ch ve vc fold c bits pos width back)
 
+include packing in
+/-- For fixed public constraints and challenges, neither the witness nor
+the local arithmetic affects which bits cross when. Prover payloads
+themselves are deliberately excluded from this claim. -/
+theorem frontPlan_public (ch : RepetitionCoins F S) (ve : Evaluations F F S)
+    (vc : Fin S.claims → Claim F F S) (fold : RowFold F S)
+    (c : Codec F) (bits : Nat) (pos : 0 < bits)
+    (width : ∀ x, (c.encode x).length = bits) (back : ∀ x, c.decode (c.encode x) = some x) :
+    let front := frontPhase c bits S
+    ((frontPlan S z nodes scale skip pinned links ch ve vc fold).flatMap
+      (Endpoint.Delivery.expand c.encode)).map eraseReply =
+      packets Linear.prover Linear.verifier id id front.turns
+        ((frontLengths S).map fun n => List.replicate (n * bits) false)
+        (front.draws (ch.zerocheck,ch.lincheck,ch.ringSwitch)) := by
+  exact FieldTrace.publicPlan c bits pos width back
+    (frontPlan_trace S z nodes scale skip pinned packing links ch ve vc fold c bits pos width back)
+
 end Constructions.FlockTyped.Network
