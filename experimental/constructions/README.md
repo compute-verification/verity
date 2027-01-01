@@ -693,6 +693,17 @@ whole-message transcript and the same auditor recover these for every
 schedule and delivery guard, even if the auditor stops mid-challenge.
 `compiled_prefix_private` transfers a joint statistical simulation of the
 auditor tape and whole-message transcript with unchanged error.
+
+[The converse](../../security/Proofs/Constructions/FlockTyped/ViewEquivalence.lean)
+holds for **all adaptive auditors** at 22 ≤ m ≤ 35. Given an auditor,
+first buffer each full reply, then pass it the bits it requests.
+The public widths apply even after malformed challenges. Replaying this
+auditor on the incoming stream recovers the whole-message view, including
+zero-width messages. The original auditor alone can miss a suffix.
+[One bit of a two-bit reply](../../security/Proofs/Constructions/FlockTyped/UnreadSuffix.lean)
+already separates those views. This is statistical simulation, with
+no running-time bound on the simulator.
+
 [Endpoint.prefixes_private_iff](../../security/Proofs/Constructions/EndpointView.lean)
 equates simulation of the unrestricted **bit** log with joint simulation
 of every interruption. Recovery queries successive prefixes of one sample.

@@ -16,7 +16,7 @@ local notation "setup" => (constraints C · least)
 local notation "shape" => constraints C s least
 open Endpoint Game
 
-private theorem honest_sizes (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
+theorem honest_sizes (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     (a : Opening D (Blind := Bits blindBits)) (tape : List Bool) (long : tapeBits 1536 shape ≤ tape.length)
     (c : SessionCoins F128 shape) (fit : c.Fit) :
     (sessionMessages numberCodec 128 digestCodec 512 shape

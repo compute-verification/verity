@@ -227,6 +227,82 @@ theorem connect_return_log {L V A B C : Type} [DecidableEq L] (a b : L)
   cases runAgainst a b p q with
   | none => exact List.append_nil _
   | some z => obtain ⟨x,r⟩ := z; cases r <;> exact List.append_nil _
+
+/-- Swapping the two endpoints changes the order of their results but
+leaves the entire delivered prefix unchanged, including on refusal. -/
+theorem connect_swap_log (a b : L) (p : Endpoint L V A) (q : Endpoint L V B)
+    (allow : V → Bool := fun _ => true) :
+    (connect a b p q allow).1 = (connect b a q p allow).1 := by
+  induction p generalizing q with
+  | done => cases q <;> rfl
+  | send l v p ih =>
+    cases q <;> try rfl
+    simp only [connect,ne_comm (a := a) (b := b)]
+    split <;> simp [ih]
+  | recv l f ih =>
+    cases q <;> try rfl
+    simp only [connect,ne_comm (a := a) (b := b)]
+    split <;> simp [ih]
+
+variable {a b : L}
+
+/-- If the sender returned, every element was transferred in order. -/
+theorem sendAll_log (xs : List V) (p q : Endpoint L V A)
+    (ok : runAgainst a b (sendAll b xs) p = some ((),q)) :
+    (connect a b (sendAll b xs) p).1 = xs.map (Prod.mk a) := by
+  induction xs generalizing p with
+  | nil => cases p <;> rfl
+  | cons x xs ih =>
+    cases p with
+    | done | send => simp [sendAll,runAgainst] at ok
+    | recv l k =>
+      rw [sendAll,runAgainst] at ok
+      split at ok
+      · rename_i h
+        rw [sendAll,connect,ite_eq_left ⟨h.1,h.2.1,h.2.2,rfl⟩]
+        exact congrArg ((a,x) :: ·) (ih (k x) ok)
+      · contradiction
+
+theorem sendAll_receiveFixed (ne : a ≠ b) (xs : List V) (decode : List V → Option C)
+    (q : Option C → Endpoint L V A) :
+    runAgainst a b (sendAll b xs) (receiveFixed a decode xs.length >>= q) =
+      some ((),q (decode xs)) := by
+  induction xs generalizing decode with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [List.length_cons,receiveFixed,sendAll]
+    change (if a ≠ b ∧ b = b ∧ a = a then
+      runAgainst a b (sendAll b xs) (receiveFixed a (fun ys => decode (x :: ys)) xs.length >>= q)
+      else none) = _
+    rw [ite_eq_left ⟨ne,rfl,rfl⟩,ih]
+
+/-- The continuation on either side may fail or stop after this frame. -/
+theorem connect_frame (ne : a ≠ b) (xs : List V) (p : Endpoint L V A)
+    (decode : List V → Option C) (q : Option C → Endpoint L V B) :
+    (connect a b (sendAll b xs >>= fun _ => p) (receiveFixed a decode xs.length >>= q)).1 =
+      xs.map (Prod.mk a) ++ (connect a b p (q (decode xs))).1 := by
+  have sent := sendAll_receiveFixed ne xs decode q
+  rw [connect_bind_log,sent,sendAll_log _ _ _ sent]
+
+/-- A returned frame was decoded from exactly the requested number of
+values, including when the decoder rejected it. -/
+theorem receiveFixed_result (n : Nat) (q : Endpoint L V A)
+    (decode : List V → Option B) {d : Option B} {r : Endpoint L V A}
+    (h : runAgainst a b (receiveFixed b decode n) q = some (d,r)) :
+    ∃ xs, xs.length = n ∧ decode xs = d := by
+  induction n generalizing decode q with
+  | zero => exact ⟨[],rfl,congrArg Prod.fst (Option.some.inj h)⟩
+  | succ n ih =>
+    rw [receiveFixed] at h
+    cases q with
+    | done | recv => contradiction
+    | send l v q =>
+      rw [runAgainst] at h
+      split at h
+      · obtain ⟨xs,len,e⟩ := ih _ _ h
+        exact ⟨v :: xs,by simp [len],e⟩
+      · contradiction
+
 end Verity.Endpoint
 
 namespace Verity.Endpoint

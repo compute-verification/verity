@@ -10,22 +10,6 @@ namespace Constructions.FlockTyped.Phase
 open Verity Endpoint Rounds
 variable {A : Type}
 
-private theorem send_log (bs : Message) (p q : Endpoint Party Bool A)
-    (ok : runAgainst verifier prover (sendAll prover bs) p = some ((),q)) :
-    (connect verifier prover (sendAll prover bs) p).1 = bs.map (Prod.mk verifier) := by
-  induction bs generalizing p with
-  | nil => cases p <;> rfl
-  | cons b bs ih =>
-    cases p with
-    | done | send => simp [sendAll,runAgainst] at ok
-    | recv l k =>
-      rw [sendAll,runAgainst] at ok
-      split at ok
-      · rename_i h
-        rw [sendAll,connect,ite_eq_left ⟨h.1,h.2.1,h.2.2,rfl⟩]
-        exact congrArg ((verifier,b) :: ·) (ih (k b) ok)
-      · contradiction
-
 private theorem receive_log (test : Message → Bool) (n : Nat) (xs m : Message)
     (p q : Endpoint Party Bool A)
     (ok : runAgainst verifier prover (receiveUntil test n xs) p = some (some m,q)) :
@@ -144,7 +128,7 @@ theorem bitReplies_log (ts : List Move) (fs : List (Message → Option Message))
       | cons d ds =>
         rw [bitReplies_draw] at ok
         obtain ⟨⟨_,q⟩,ran,tail⟩ := Option.bind_eq_some_iff.mp ok
-        rw [requestBits_draw,connect_bind_log,ran,send_log d p q ran]
+        rw [requestBits_draw,connect_bind_log,ran,sendAll_log d p q ran]
         simp only [ih fs ds ms q tail]
         change _ = frameLog k (⟨verifier,prover,d⟩ :: Network.grouped ts ms ds)
         rw [frameLog,ite_eq_right (fun h => (by decide : verifier ≠ prover) h.1)]

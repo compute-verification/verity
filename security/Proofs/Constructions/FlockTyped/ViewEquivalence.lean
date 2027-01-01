@@ -1,0 +1,65 @@
+module
+public import Proofs.Constructions.FlockTyped.BufferedView
+
+@[expose] public section
+set_option autoImplicit false
+namespace Constructions.FlockTyped.Deployed
+open Verity Verity.Security Rounds Rounds.Execution Common
+open _root_.Flock (F128)
+variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
+    {commit : Commitment (Bits blindBits) width} (C : CommitmentCircuit commit)
+    (s : DecidedStatement D commit) (least : Nat)
+
+local notation "setup" => (constraints C · least)
+local notation "shape" => constraints C s least
+local notation "phase" => sessionPhase numberCodec 128 digestCodec 512 shape
+
+open Endpoint Game
+open scoped ENNReal
+variable {A : Type}
+local notation "Witness" => Opening D (Blind := Bits blindBits)
+
+local notation "sizes" => Frame.replyBits 128 512 1536 shape
+
+private theorem connect_peers {α β : Type} (p : Endpoint Party Bool α) (q : Endpoint Party Bool β) :
+    (connect prover verifier (Phase.peers p q prover) (Phase.peers p q verifier)).1 =
+      (connect prover verifier p q).1 := rfl
+
+/-- Statistical simulation for all adaptive auditors is invariant under
+framing, including joint observations of all interruptions and residual
+auditor states. The reverse direction changes the auditor. For a fixed
+auditor its unread suffix need not be recoverable. The simulator may
+depend on the public statement and auditor but is common to all
+supported openings. This equivalence does not supply a ZK simulator. -/
+theorem compiled_private_iff (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
+    {Ω T : Type} (supported : Witness → Prop) (real : Witness → PMF Ω)
+    (salt : Ω → List Bool) (tape : Ω → T) (ε : ℝ≥0∞) :
+    (∀ (A : Type) (q : T → Endpoint Party Bool A),
+      ∃ sim : PMF (T × (List Party → (Delivery Party Bool → Bool) →
+          List (Delivery Party Bool) × Option (Endpoint Party Bool A))),
+        ∀ a, supported a → StatClose ε ((real a).map fun ω =>
+          (tape ω, fun ss guard =>
+            let r := executePrefix (Phase.peers (compiledProver C s least a (salt ω)) (q (tape ω))) ss guard
+            (r.1,some (r.2 verifier)))) sim) ↔
+    (∀ (A : Type) (q : T → Endpoint Party Bool A),
+      ∃ sim : PMF (T × List (Party × Message)), ∀ a, supported a →
+        StatClose ε ((real a).map fun ω =>
+          (tape ω,messageView C s least a (salt ω) (q (tape ω)))) sim) := by
+  constructor
+  · intro all B q
+    let b := fun t => buffering C s least (q t)
+    let ps := fun a ω => Phase.peers (compiledProver C s least a (salt ω)) (b (tape ω))
+    obtain ⟨sim,close⟩ := (prefixes_private_iff prover verifier supported real ps b tape
+      (fun _ _ => rfl) (fun _ _ => Phase.peers_idle _ _) ε).mp (all _ b)
+    let read := fun (x : T × List (Party × Bool)) =>
+      (x.1,Phase.rebuild (Phase.messageAuditor (phase).turns (q x.1)) sizes (Phase.payload x.2))
+    refine ⟨sim.map read,fun a ha => ?_⟩
+    have h := (close a ha).map read
+    rw [PMF.map_comp] at h
+    simp only [Function.comp_def,read,ps,connect_peers,b,buffered_view C s least lo hi] at h
+    exact h
+  · intro all B q
+    obtain ⟨_,close⟩ := all B q
+    exact compiled_prefix_private C s least supported real salt q tape close
+
+end Constructions.FlockTyped.Deployed

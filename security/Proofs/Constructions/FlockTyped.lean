@@ -190,6 +190,8 @@ public import Proofs.Constructions.FlockTyped.PathProgram
 public import Proofs.Constructions.FlockTyped.TreeProgram
 public import Proofs.Constructions.FlockTyped.Live
 public import Proofs.Constructions.FlockTyped.DeliveryVerdict
+public import Proofs.Constructions.FlockTyped.ViewEquivalence
+public import Proofs.Constructions.FlockTyped.UnreadSuffix
 public import Proofs.Constructions.FlockTyped.ProjectedSession
 public import Proofs.Constructions.FlockTyped.OracleReads
 public import Proofs.Constructions.FlockTyped.ProjectedOracle
@@ -200,6 +202,8 @@ public import Proofs.Constructions.FlockTyped.ProverBits
 public import Proofs.Constructions.FlockTyped.StreamSecurity
 public import Proofs.Constructions.FlockTyped.DirectRun
 public import Proofs.Constructions.FlockTyped.Delivery
+public import Proofs.Constructions.FlockTyped.ViewEquivalence
+public import Proofs.Constructions.FlockTyped.UnreadSuffix
 public import Proofs.Constructions.FlockTyped.BitView
 public import Proofs.Constructions.FlockTyped.Refusal
 public import Proofs.Constructions.FlockTyped.SessionPrivacy

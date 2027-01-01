@@ -1,0 +1,66 @@
+module
+public import Proofs.Constructions.FlockTyped.RecoverMessages
+public import Proofs.Constructions.FlockTyped.Delivery
+public import Proofs.Constructions.FlockTyped.ProjectedView
+
+@[expose] public section
+set_option autoImplicit false
+namespace Constructions.FlockTyped.Deployed
+open Verity Verity.Security Rounds Rounds.Execution Common
+open _root_.Flock (F128)
+variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
+    {commit : Commitment (Bits blindBits) width} (C : CommitmentCircuit commit)
+    (s : DecidedStatement D commit) (least : Nat)
+
+local notation "setup" => (constraints C · least)
+local notation "shape" => constraints C s least
+local notation "phase" => sessionPhase numberCodec 128 digestCodec 512 shape
+
+open Endpoint Game
+open scoped ENNReal
+variable {A : Type}
+local notation "Witness" => Opening D (Blind := Bits blindBits)
+
+local notation "sizes" => Frame.replyBits 128 512 1536 shape
+
+/-- The auditor receives exactly the public number of bits, then
+delivers them to q. If q stops partway through the reply, the remaining
+bits have already arrived. -/
+def buffering (q : Endpoint Party Bool A) :=
+  sendFrames (Phase.messageAuditor (phase).turns q) sizes
+
+/-- All possible incoming histories, including malicious challenges.
+Filling in missing challenges always gives an input of the right shape. -/
+theorem reply_width (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
+    (a : Witness) (t : List Bool) (long : tapeBits 1536 shape ≤ t.length)
+    (k : Nat) (xs : List Message) :
+    (honestReply numberCodec 128 digestCodec 512 D commit setup (encode C · least)
+      lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s a t k xs).map List.length =
+      (sizes)[k]? := by
+  unfold honestReply
+  rw [← List.getElem?_map,honest_sizes C s least lo hi a t long _ (completeCoins_fit ..)]
+
+/-- Recover the whole-message transcript from a different bit auditor.
+The original auditor may have declined to read a suffix. -/
+theorem buffered_view (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
+    (a : Witness) (t : List Bool) (q : Endpoint Party Bool A) :
+    Phase.rebuild (Phase.messageAuditor (phase).turns q) sizes
+      (Phase.payload (connect prover verifier (compiledProver C s least a t) (buffering C s least q)).1) =
+        messageView C s least a t q := by
+  unfold messageView buffering
+  split
+  · rename_i long
+    rw [compiledProver_eq C s least a t long]
+    unfold honestBits Phase.peer
+    exact Phase.rebuild_auditor _ q _ 0 [[]] sizes
+      (fun i ys => by rw [Nat.zero_add]; exact reply_width C s least lo hi a t long i ys)
+  · rename_i short
+    rw [compiledProver,ite_eq_right short]
+    have empty (x : Endpoint Party Bool (Option Unit)) :
+        (connect prover verifier (.done (none : Option Unit)) x).1 = [] := by cases x <;> rfl
+    rw [empty]
+    simp only [sessionPhase,twicePhase,Phase.turns,Phase.onto,Phase.messageAuditor,Frame.replyBits,
+      Phase.rebuild,Phase.payload,List.map_nil,receivedBy,List.filterMap_nil,List.length_nil,Frame.capBits,
+      Frame.blockBits,Nat.le_zero,Nat.add_eq_zero_iff,Nat.one_ne_zero,and_false,ite_false]
+
+end Constructions.FlockTyped.Deployed

@@ -1,4 +1,5 @@
 module
+public import security.Proofs.Transmission
 
 public import Proofs.Constructions.FlockTyped.BitChannel
 public import Proofs.Constructions.FlockTyped.PhaseDelivery
@@ -140,19 +141,6 @@ theorem receiveFrame_sendAll {f : Message → Option Message}
       rw [ite_eq_left ⟨verifier_ne_prover,rfl,rfl⟩,ih _ _ (by simpa using ok) (Nat.le_of_succ_le_succ fits)]
       simp
 
-theorem sendAll_receiveFixed (bs : Message) (decode : Message → Option Message)
-    (q : Option Message → Endpoint Party Bool A) :
-    runAgainst verifier prover (sendAll prover bs)
-      (receiveFixed verifier decode bs.length >>= q) = some ((),q (decode bs)) := by
-  induction bs generalizing decode with
-  | nil => rfl
-  | cons b bs ih =>
-    rw [List.length_cons,receiveFixed,sendAll]
-    change (if verifier ≠ prover ∧ prover = prover ∧ verifier = verifier then
-      runAgainst verifier prover (sendAll prover bs)
-        (receiveFixed verifier (fun xs => decode (b :: xs)) bs.length >>= q) else none) = _
-    rw [ite_eq_left ⟨verifier_ne_prover,rfl,rfl⟩,ih]
-
 /-- Streaming each complete response and buffering the challenge bits
 recovers exactly the original list, even at adjacent sends. -/
 theorem bitReplies_exact (ts : List Move) (p : Endpoint Party Message A)
@@ -198,7 +186,7 @@ theorem bitReplies_exact (ts : List Move) (p : Endpoint Party Message A)
           by_cases h : l = verifier
           · subst l
             simp only [ite_true] at full ok fits ⊢
-            rw [List.map_cons,bitReplies_draw,sendFrames,sendAll_receiveFixed]
+            rw [List.map_cons,bitReplies_draw,sendFrames,sendAll_receiveFixed verifier_ne_prover]
             exact ih (k d) ds fs tail full ok stable fits
           · simp [h] at full; omega
 

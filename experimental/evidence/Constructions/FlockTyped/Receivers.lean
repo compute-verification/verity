@@ -3,6 +3,7 @@ import Proofs.Constructions.EndpointInput
 import constructions.FlockTyped.FrameSizes
 import Proofs.Constructions.FlockTyped.ProjectedView
 import Proofs.Constructions.FlockTyped.Traffic
+import Proofs.Constructions.FlockTyped.RecoverMessages
 import Proofs.Constructions.FlockTyped.Example.Draws
 
 /-! Exercise the public endpoint equalities on small inputs without
@@ -77,6 +78,32 @@ private def adaptiveTest : IO Unit := do
         count := count + 1
   unless lengths == [0,1] do throw (.userError "unexpected refusal")
   IO.println s!"{count} runs matched, refusal lengths {lengths}"
+
+-- Stop before, within and after a challenge or reply. The buffering
+-- auditor is allowed to finish reading the current reply first.
+private def bufferedTest : IO Unit := do
+  let ts : List Move := [.send,.draw 2,.send,.draw 0,.send]
+  let widths := [2,0,1]
+  let mut count := 0
+  for x in [false,true] do
+    for y in [false,true] do
+      let p := Phase.serve (fun i _ => [[x,y],[],[!x]][i]?) ts 0 [[]]
+      let bits := sendFrames p (drawWidths ts)
+      for n in [:6] do
+        let q : Endpoint Party Bool Unit := if n == 0 then .done () else .recv prover fun a =>
+          if n == 1 then .done () else .recv prover fun b =>
+          if n == 2 then .done () else .send prover (!b) <|
+          if n == 3 then .done () else .send prover a <|
+          if n == 4 then .done () else .recv prover fun _ => .done ()
+        let audit := Phase.messageAuditor ts q
+        let ms := (connect prover verifier p audit).1
+        let log := (connect prover verifier bits (sendFrames audit widths)).1
+        unless Phase.rebuild audit widths (Phase.payload log) == ms do
+          throw (.userError "the incoming bits failed to reconstruct the message view")
+        unless Phase.bitView ts q ms == (connect prover verifier bits q).1 do
+          throw (.userError "the message view failed to reconstruct the interrupted bit view")
+        count := count + 1
+  IO.println s!"{count} bidirectional auditor checks passed"
 
 -- The template prescribes widths only. A zero-bit draw and an empty
 -- reply precede the first bit. The verifier chooses the second challenge
@@ -249,6 +276,7 @@ def main : IO Unit := do
   fixedFramesTest
   adaptiveTest
   answerTest
+  bufferedTest
   directionTest
   budgetTest
   openingTest
