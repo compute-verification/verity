@@ -156,6 +156,8 @@ public import Proofs.Constructions.FlockTyped.DeployedPrefix
 public import Proofs.Constructions.FlockTyped.TreePrefix
 public import Proofs.Constructions.FlockTyped.ChallengeRead
 public import Proofs.Constructions.FlockTyped.ChallengeSchedule
+public import Proofs.Constructions.FlockTyped.ChallengeCount
+public import Proofs.Constructions.FlockTyped.ChallengeBlocks
 public import Proofs.Constructions.FlockTyped.HashCausal
 public import Proofs.Constructions.FlockTyped.CommitmentCausal
 public import Proofs.Constructions.FlockTyped.PrefixLog
