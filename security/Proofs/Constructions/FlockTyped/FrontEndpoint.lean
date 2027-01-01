@@ -60,14 +60,6 @@ local notation "owed" => Phase.send (Format.queries digestCodec 512)
 local notation "links" => Phase.draw (2 * (24 + S.blocksLog) * 128) pointsFormat
 local notation "rep" => repetitionPhase numberCodec 128 digestCodec 512 S
 
-/-- Specialize the projected field logs to the verifier. Incoming values
-are discarded, so zero fields suffice. No witness tables or intermediate
-prover evaluations are needed to construct the request. -/
-def frontRequest (S : Constraints) (ch : RepetitionCoins F128 S) :=
-  let log := frontLog S ⟨fun _ => 0,fun _ => 0,fun _ => (0,0),0,0⟩
-    ⟨fun _ => (0,0),fun _ => 0⟩ ⟨fun _ _ => 0⟩ ch.zerocheck ch.lincheck ch.ringSwitch
-  receiveRuns Linear.prover prover numberCodec.encode (.done true) log false
-
 private theorem front_fields {r} {log}
     (trace : FieldTrace numberCodec 128 (frontPhase numberCodec 128 S) r
       (ch.zerocheck,ch.lincheck,ch.ringSwitch) (frontLengths S) log) :
@@ -88,7 +80,7 @@ private theorem front_fields {r} {log}
       _ (front_fits ..)
 
 theorem frontRequest_eq :
-    fragment (frontRequest S ch) = fragment ((frontPhase numberCodec 128 S).template
+    fragment (frontRequest numberCodec S ch) = fragment ((frontPhase numberCodec 128 S).template
       (ch.zerocheck,ch.lincheck,ch.ringSwitch)) := by
   exact front_fields S ch (front_trace numberCodec 128 (by decide) deployed_codecs.long
     deployed_codecs.back S _ _ _ _ _ _)
@@ -98,15 +90,12 @@ or a stopping rule. It retains each challenge bit and each receive. -/
 theorem frontRequest_projected :
     let log := frontPlan S z (fun j => phi8 j.val) den6Inv circuitSkip pinned
       (Link.claims S points) ch ve vc (Linear.verifierRow S circuitLagrange)
-    fragment (frontRequest S ch) =
+    fragment (frontRequest numberCodec S ch) =
       fragment (receiveRuns Linear.prover prover numberCodec.encode (.done true) log false) :=
   (frontRequest_eq S ch).trans (front_fields S ch (projected_front_trace S z points ch ve vc)).symm
 
-def repetitionRequest (S : Constraints) (ch : RepetitionCoins F128 S) :=
-  frontRequest S ch >>= fun _ => Lanes.openingRequest numberCodec 128 ch.opening
-
 theorem repetition_endpoint (hc : ch.opening.Fit S) :
-    fragment (repetitionRequest S ch) = fragment ((rep).template ch) := by
+    fragment (repetitionRequest numberCodec 128 S ch) = fragment ((rep).template ch) := by
   unfold repetitionRequest repetitionPhase
   rw [fragment_bind,frontRequest_eq, Lanes.openingRequest_eq _ _ _ _ hc,Phase.template_via,
     Phase.template_append _ _ _ _ (front_fits ..),fragment_bind]
@@ -115,10 +104,7 @@ theorem repetition_endpoint (hc : ch.opening.Fit S) :
 /-- One public request serves both parties. Only the verifier supplies
 actual challenge values. The prover uses the same order and lengths. -/
 def sessionRequest (c : SessionCoins F128 S) : Endpoint Party Message Bool :=
-  .recv prover fun _ => .send prover ((pointsFormat).write c.points) <|
-    repetitionRequest S c.first >>= fun _ =>
-    repetitionRequest S c.second >>= fun _ =>
-    .recv prover fun _ => .recv prover fun _ => .done true
+  Network.request numberCodec 128 S c
 
 theorem sessionRequest_eq (c : SessionCoins F128 S) (hc : c.Fit) :
     fragment (sessionRequest S c) =
@@ -132,16 +118,17 @@ theorem sessionRequest_eq (c : SessionCoins F128 S) (hc : c.Fit) :
   change _ = fragment (.recv prover fun _ => .send prover ((pointsFormat).write c.points) <|
     (rep).template c.first >>= fun _ => (rep).template c.second >>= fun _ =>
       .recv prover fun _ => .recv prover fun _ => .done true)
-  simp only [sessionRequest,fragment,fragment_bind,repetition_endpoint S c.first hc.1,
+  simp only [sessionRequest,Network.request,fragment,fragment_bind,repetition_endpoint S c.first hc.1,
     repetition_endpoint S c.second hc.2]
 
 def projectedSession (limit : Nat) (c : SessionCoins F128 S) :=
-  (sessionRequest S c).readFrames (fun _ reader => reader)
-    ((Frame.replyChecks 128 512 S).map (Frame.receiveChecked prover limit))
+  Network.receiveSession numberCodec 128 S 512 limit c
 
 theorem session_endpoint (c : SessionCoins F128 S) (hc : c.Fit) :
     (sessionChecks S).endpoint limit c = projectedSession S limit c := by
-  rw [projectedSession,← session_tests,← readFrames_fragment,sessionRequest_eq S c hc,readFrames_fragment]
+  have eq := sessionRequest_eq S c hc
+  unfold sessionRequest at eq
+  rw [projectedSession,Network.receiveSession,← session_tests,← readFrames_fragment,eq,readFrames_fragment]
   rfl
 
 end Constructions.FlockTyped.Deployed

@@ -1,4 +1,5 @@
 module
+public import constructions.FlockTyped.Request
 
 public import constructions.FlockTyped.IOP
 public import Proofs.Constructions.State
@@ -135,14 +136,14 @@ theorem sample_readStream (f : Front E) (y : E) (zcols : Nat)
     List.append_nil,List.append_assoc] using h
 
 omit [Zero E] [Add E] [Mul E] [Extension E] in
-private theorem request_zip (inside : Bool) (encode : Wide E → Rounds.Message) (bits : Nat)
-    (ts : List Move) (ds : List Rounds.Message)
+private theorem request_zip (inside : Bool) (c : Codec E) (bits : Nat)
+    (next : Endpoint Rounds.Party Rounds.Message Bool)
     (rs : List (Wide E)) (ms : List (Said E)) (len : ms.length = rs.length) :
-    receiveRuns Linear.prover FlockTyped.prover encode (Phase.request ts ds) ((rs.zip ms).flatMap fun (r,a,b) =>
-      [⟨Linear.verifier,Linear.prover,r⟩,⟨Linear.prover,Linear.verifier,a⟩,
-       ⟨Linear.prover,Linear.verifier,b⟩]) inside =
-    Phase.request ((List.replicate rs.length [Move.draw bits,.send]).flatten ++ ts)
-      (rs.map encode ++ ds) := by
+    receiveRuns Linear.prover FlockTyped.prover (Format.number c bits).wide.write next
+      ((rs.zip ms).flatMap fun (r,a,b) =>
+        [⟨Linear.verifier,Linear.prover,r⟩,⟨Linear.prover,Linear.verifier,a⟩,
+         ⟨Linear.prover,Linear.verifier,b⟩]) inside =
+    levelRequest c bits rs next := by
   induction rs generalizing ms inside with
   | nil => rfl
   | cons r rs ih =>
@@ -151,21 +152,40 @@ private theorem request_zip (inside : Bool) (encode : Wide E → Rounds.Message)
     | cons m ms =>
       obtain ⟨a,b⟩ := m
       simp only [List.zip_cons_cons,List.flatMap_cons,List.cons_append,List.nil_append,
-        List.length_cons,List.replicate_succ,List.flatten_cons,List.map_cons]
+        levelRequest,List.foldr_cons]
       simp only [receiveRuns, show Linear.verifier ≠ Linear.prover by decide,ite_false,
         ite_true,Bool.false_eq_true,ih true ms (Nat.succ.inj len)]
       rfl
 
-/-- The plan fixes the requests, before choosing a reader for any frame. -/
-theorem rounds_request [OfNat E 1] (split : Bool) (f : Front E) (k : Nat)
-    (rs : List (Wide E)) (len : rs.length = k) (pos : 1 ≤ k) (c : Codec E) (bits : Nat)
-    (ts : List Move) (ds : List Rounds.Message) :
+/-- The projected receiver is independent of the table, the split and the
+two coefficients in each reply. No assumption on the continuation is needed. -/
+theorem levelRequest_projected [OfNat E 1] (split : Bool) (f : Front E)
+    (rs : List (Wide E)) (c : Codec E) (bits : Nat)
+    (next : Endpoint Rounds.Party Rounds.Message Bool) :
     let log := (f.roundsM split rs recordReceive recordSend).run []
+    receiveRuns Linear.prover FlockTyped.prover (Format.number c bits).wide.write next log.2 false =
+      levelRequest c bits rs next := by
+  dsimp only
+  rw [rounds_plan,List.nil_append,request_zip _ _ _ _ _ _ (Front.length_rounds _ _ _)]
+
+omit [Zero E] [Add E] [Mul E] [Extension E] in
+theorem rounds_request (k : Nat) (rs : List (Wide E)) (len : rs.length = k) (pos : 1 ≤ k)
+    (c : Codec E) (bits : Nat) (ts : List Move) (ds : List Rounds.Message) :
     let encode := (Format.number c bits).wide.write
-    receiveRuns Linear.prover FlockTyped.prover encode (Phase.request ts ds) log.2 false =
+    levelRequest c bits rs (Phase.request ts ds) =
       Phase.request ((lanesPhase c bits k).turns ++ .send :: ts) (rs.map encode ++ ds) := by
   dsimp only
-  rw [rounds_plan,List.nil_append,request_zip false _ (2 * bits) _ _ _ _ (Front.length_rounds _ _ _)]
+  have expand (xs : List (Wide E)) :
+      levelRequest c bits xs (Phase.request ts ds) =
+        Phase.request ((List.replicate xs.length [Move.draw (2*bits),.send]).flatten ++ ts)
+          (xs.map (Format.number c bits).wide.write ++ ds) := by
+    induction xs with
+    | nil => rfl
+    | cons x xs ih =>
+      unfold levelRequest at *
+      simp only [List.foldr_cons,ih,List.length_cons,List.replicate_succ,List.flatten_cons,List.map_cons]
+      rfl
+  rw [expand]
   have shift (n : Nat) :
       (List.replicate n [Move.send,.draw (2*bits)]).flatten ++ .send :: ts =
         .send :: ((List.replicate n [Move.draw (2*bits),.send]).flatten ++ ts) := by
@@ -194,7 +214,7 @@ theorem rounds_endpoint [OfNat E 1] (split : Bool) (f : Front E) (k : Nat)
       (receiveRuns Linear.prover FlockTyped.prover (Format.number c bits).wide.write (Phase.request ts ds) log.2 false).readFrames
         (fun _ reader => reader) fs := by
   dsimp only
-  rw [rounds_request split f ((k-1)+1) _ (by simp) (by omega),Phase.requestBits,lanesPhase_draws]
+  rw [levelRequest_projected,rounds_request ((k-1)+1) _ (by simp) (by omega),Phase.requestBits,lanesPhase_draws]
   rfl
 
 end Constructions.FlockTyped.Lanes

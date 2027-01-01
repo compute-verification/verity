@@ -1,5 +1,6 @@
 module
 public import Proofs.Constructions.FlockTyped.Network
+public import constructions.FlockTyped.Conversation
 public import constructions.FlockTyped.FieldMessages
 public import constructions.FlockTyped.FrameSizes
 
@@ -346,13 +347,6 @@ theorem switch_trace (S : Constraints) (r : RingSwitchResponse E S) (ch : RingSw
   · rw [ts,field_rounds c bits pos width back,field_draw c bits pos width back]
     simp only [switchLog,List.append_nil,show fieldLog c bits [] [] [] = [] from rfl]
     rfl
-
-/-- The three projected delivery lists in protocol order. -/
-def frontLog (S : Constraints)
-    (z : ZerocheckResponse E S) (l : LincheckResponse E S) (s : RingSwitchResponse E S)
-    (x : ZerocheckCoins E S) (y : LincheckCoins E S) (w : RingSwitchCoins E S) :=
-  zeroLog S z x ++ (Linear.transcript (S.kLog-6) y.rounds l.rounds l.row y.α y.β y.last ++
-    switchLog S s w)
 
 /-- All three field phases, including the transitions between them.
 The widths depend only on the public constraints. -/

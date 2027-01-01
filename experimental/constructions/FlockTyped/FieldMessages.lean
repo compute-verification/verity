@@ -1,6 +1,7 @@
 module
 public import constructions.FlockTyped.LincheckProgram
-public import constructions.FlockTyped.Conversation
+public import constructions.FlockTyped.Values
+public import verity.runtime.Transmission
 
 /-! The field deliveries of the three phases before opening, in order.
 The endpoint tests and the proof that these deliveries parse use the same lists. -/
@@ -43,6 +44,13 @@ def switchLog (S : Constraints) (r : RingSwitchResponse E S) (ch : RingSwitchCoi
     (List.ofFn (r.slices i)).map (fun x => ⟨Linear.prover,Linear.verifier,x⟩) ++
     (List.ofFn (ch.points i)).map (fun x => ⟨Linear.verifier,Linear.prover,x⟩)) ++
   (List.ofFn ch.batch).map (fun x => ⟨Linear.verifier,Linear.prover,x⟩)
+
+/-- The three projected delivery lists in protocol order. -/
+def frontLog (S : Constraints)
+    (z : ZerocheckResponse E S) (l : LincheckResponse E S) (s : RingSwitchResponse E S)
+    (x : ZerocheckCoins E S) (y : LincheckCoins E S) (w : RingSwitchCoins E S) :=
+  zeroLog S z x ++ (Linear.transcript (S.kLog-6) y.rounds l.rounds l.row y.α y.β y.last ++
+    switchLog S s w)
 
 end Network
 end Constructions.FlockTyped

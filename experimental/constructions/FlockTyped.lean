@@ -32,6 +32,7 @@ public import constructions.FlockTyped.Conversation
 public import constructions.FlockTyped.Channel
 public import constructions.FlockTyped.FieldMessages
 public import constructions.FlockTyped.FrameSizes
+public import constructions.FlockTyped.Request
 public import constructions.FlockTyped.OpeningPhase
 public import constructions.FlockTyped.Digests
 public import constructions.FlockTyped.MaskedConversation
