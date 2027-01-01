@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.PhaseChecks
+public import constructions.FlockTyped.FrameSizes
 
 @[expose] public section
 set_option autoImplicit false
@@ -62,7 +63,7 @@ open Phase.Checks
 
 -- Unfold the named phases at their call sites. The structural instances
 -- follow the resulting tree, including lists indexed by a level.
-local instance (m l : Nat) : Phase.Checks (foldPhase numberCodec 128 digestCodec 512 m l) := by
+local instance foldChecks (m l : Nat) : Phase.Checks (foldPhase numberCodec 128 digestCodec 512 m l) := by
   dsimp only [foldPhase,lanesPhase,closePhase,samplePhase,Phase.rounds]
   infer_instance
 
@@ -95,6 +96,40 @@ local instance (S : Constraints) : Phase.Checks (maskedRepetitionPhase numberCod
     Phase.Checks (maskedSessionPhase numberCodec 128 digestCodec 512 S) := by
   dsimp only [maskedSessionPhase,twicePhase]
   infer_instance
+
+private theorem fold_tests (m l : Nat) :
+    (foldChecks m l).tests = Frame.foldFrames Frame.checkWidth (Frame.checkTail 128) 128 512 m l := by
+  let lane := Frame.checkWidth 512
+  let sample := Frame.checkWidth 640
+  change (List.replicate (lanesAt m l - 1) [lane]).flatten ++
+    [Frame.checkTail 128 1 512 (2^(levelAt m (l+1)).cap),sample,sample,lane] = _
+  simp [Frame.foldFrames,lane,sample]
+
+theorem opening_tests (m : Nat) :
+    (openingChecks m).tests = Frame.openingChecks 128 512 m := by
+  let rest := lanesAt m (levelsAt m - 1) - 1
+  change Frame.checkWidth 128 :: Frame.checkWidth 512 ::
+    ((List.range (levelsAt m - 1)).flatMap (fun l => (foldChecks m l).tests) ++
+     ((List.replicate rest [Frame.checkWidth 512]).flatten ++
+      [Frame.checkTail 128 (4-rest) 128 (2^(lastCols m + 1))])) = _
+  simp [Frame.openingChecks,Frame.openingFrames,fold_tests,rest]
+
+theorem front_tests (S : Constraints) :
+    (frontChecks S).tests = (Network.frontLengths S).map fun n => Frame.checkWidth (n * 128) := by
+  let row := Frame.checkWidth (128*128)
+  let pair := Frame.checkWidth (2*128)
+  change (row :: ((List.replicate (S.m-6) [pair]).flatten ++ [pair])) ++
+    (((List.replicate (S.kLog-6) [pair]).flatten ++ [Frame.checkWidth (64*128)]) ++
+    ((List.replicate S.claims [row]).flatten ++ [])) = _
+  simp [Network.frontLengths,pair,row]
+
+theorem session_tests (S : Constraints) :
+    (sessionChecks S).tests = Frame.replyChecks 128 512 S := by
+  let rep := (frontChecks S).tests ++ (openingChecks S.m).tests
+  change capChecks.test :: (rep ++ (rep ++ [queryChecks.test,queryChecks.test])) = _
+  dsimp only [rep]
+  rw [front_tests,opening_tests]
+  rfl
 
 end Deployed
 end Constructions.FlockTyped

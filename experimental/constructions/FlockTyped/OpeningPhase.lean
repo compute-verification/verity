@@ -26,9 +26,6 @@ def Format.said (f : Format E) : Format (Said E) := f.wide.pair f.wide
 
 end formats
 
-/-- Level l's lanes, the schedule's at m. -/
-def lanesAt (m l : Nat) : Nat := (levelAt m l).lanes
-
 theorem getD_ofFn_append {X : Type} {n : Nat} (f : Fin n → X) (l : List X) (x : X) :
     (fun i : Fin n => (List.ofFn f ++ l).getD i.val x) = f := by
   funext i

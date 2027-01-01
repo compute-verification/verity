@@ -11,15 +11,6 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open Verity Endpoint Rounds Network
 
-theorem front_tests (S : Constraints) :
-    (frontChecks S).tests = (frontLengths S).map fun n => Frame.checkWidth (n * 128) := by
-  let row := Frame.checkWidth (128*128)
-  let pair := Frame.checkWidth (2*128)
-  change (row :: ((List.replicate (S.m-6) [pair]).flatten ++ [pair])) ++
-    (((List.replicate (S.kLog-6) [pair]).flatten ++ [Frame.checkWidth (64*128)]) ++
-    ((List.replicate S.claims [row]).flatten ++ [])) = _
-  simp [frontLengths,pair,row]
-
 open _root_.Flock (F128 phi8 den6Inv)
 
 /-- Incoming values come from the live peer. The projected table can be
@@ -146,11 +137,11 @@ theorem sessionRequest_eq (c : SessionCoins F128 S) (hc : c.Fit) :
 
 def projectedSession (limit : Nat) (c : SessionCoins F128 S) :=
   (sessionRequest S c).readFrames (fun _ reader => reader)
-    ((sessionChecks S).tests.map (Frame.receiveChecked prover limit))
+    ((Frame.replyChecks 128 512 S).map (Frame.receiveChecked prover limit))
 
 theorem session_endpoint (c : SessionCoins F128 S) (hc : c.Fit) :
     (sessionChecks S).endpoint limit c = projectedSession S limit c := by
-  rw [projectedSession,← readFrames_fragment,sessionRequest_eq S c hc,readFrames_fragment]
+  rw [projectedSession,← session_tests,← readFrames_fragment,sessionRequest_eq S c hc,readFrames_fragment]
   rfl
 
 end Constructions.FlockTyped.Deployed

@@ -31,9 +31,7 @@ theorem bitVerifier_projected (limit : Nat)
     (c : SessionCoins F128 shape) (fit : c.Fit) :
     bitVerifier C s least limit c = projectedVerifier C s least limit c := by
   rw [bitVerifier,projectedVerifier,← session_endpoint shape limit c fit]
-  unfold readBits
-  dsimp only
-  rw [Phase.Checks.endpoint_eq,Phase.Checks.endpoint_eq,wireNumber_eq,wireDigest_eq]
+  rw [readBits_eq]
 
 def projectedReplies {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 shape) :=

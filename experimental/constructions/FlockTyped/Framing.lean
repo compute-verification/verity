@@ -71,3 +71,33 @@ variable {R : Type} {f : Format R}
 end Framing
 
 end Constructions.FlockTyped.Format
+
+namespace Constructions.FlockTyped
+open Verity
+
+/-- One level sends rows, salts and paths in that order. -/
+def Frame.queried (w n : Nat) :=
+  let part (bits : Nat) := Frame.loop (Frame.block n bits)
+  Circuit.Program.seq (part 128) (Frame.next
+    (Circuit.Program.seq (part 1) (Frame.next (part w))))
+
+def Frame.skipQueried (w : Nat) (m : Rounds.Message) :=
+  let part (bits : Nat) := Frame.skipList (Frame.skipBlock bits)
+  (part 128 m).bind fun t => (part 1 t).bind (part w)
+
+theorem Frame.advances_queried (w n : Nat) :
+    Frame.Advances (Frame.queried w n) (Frame.skipQueried w) :=
+  (Frame.advances_block n 128).loop.seq
+    ((Frame.advances_block n 1).loop.seq (Frame.advances_block n w).loop)
+
+/-- The suffix after all levels is empty in a plain reply and starts the
+inner proof in masked mode. -/
+def Frame.queries (w n : Nat) := Frame.loop (Frame.queried w n)
+
+def Frame.skipQueries (w : Nat) := Frame.skipList (Frame.skipQueried w)
+
+theorem Frame.advances_queries (w n : Nat) :
+    Frame.Advances (Frame.queries w n) (Frame.skipQueries w) :=
+  (Frame.advances_queried w n).loop
+
+end Constructions.FlockTyped

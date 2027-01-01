@@ -80,9 +80,7 @@ theorem honest_bit_log (limit : Nat) (a : Opening D (Blind := Bits blindBits))
         (Network.grouped (phase).turns ((phase).messages (honest a tape c)) ((phase).draws c)) := by
   obtain ⟨n,le,fits⟩ := exists_frame_limit C s least limit a tape c
   rw [bitVerifier,Endpoint.connect_return_log]
-  unfold readBits
-  dsimp only
-  rw [Phase.Checks.endpoint_eq,wireNumber_eq,wireDigest_eq]
+  rw [readBits_eq,Phase.Checks.endpoint_eq]
   exact Phase.bitReplies_log (phase).turns (phase).readers n limit le _ _ _
     (bitReplies_honest C s least n a tape c fit fits)
 

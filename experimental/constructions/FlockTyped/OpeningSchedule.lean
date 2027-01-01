@@ -46,6 +46,9 @@ def levelAt (m l : Nat) : Level where
     bits fewer; the last level's columns are the last word's. -/
 def schedule (m : Nat) : List Level := (List.range (levelsAt m)).map (levelAt m)
 
+/-- Level l's lanes, the schedule's at m. -/
+def lanesAt (m l : Nat) : Nat := (levelAt m l).lanes
+
 def lastCols (m : Nat) : Nat := (levelAt m (levelsAt m - 1)).cols
 
 end Constructions.FlockTyped

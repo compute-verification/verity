@@ -219,7 +219,7 @@ private def sessionTest (S : Constraints) : IO Unit := do
     unless (read tape.tail).isNone && (read (true :: tape)).isNone do
       throw (.userError "wrong tape length admitted")
   let sizes := Frame.replyBits 128 512 1536 S
-  unless sizes.length + 1 == actual.length do
+  unless (Frame.replyChecks 128 512 S).length == sizes.length && sizes.length + 1 == actual.length do
     throw (.userError "public frame count differs from the projected session")
   IO.println s!"m={S.m}, {sizes.sum} reply bits, largest frame {Frame.budget 128 512 1536 S} bits"
   IO.println s!"m={S.m}, {actual.length - 1} receives, {(actual.map List.length).sum} challenge bits"
@@ -251,6 +251,24 @@ private def capTest (S : Constraints) : IO Unit := do
       | throw (.userError "challenge not delivered")
     let .done none := endpt.head | throw (.userError "read past the tape")
   IO.println s!"m={S.m}, cap framing and one-bit interruptions checked"
+
+-- The fold tail consists of two counted lists. Neither list is expected
+-- to be empty, yet two zero counts are a complete frame. A third bit
+-- belongs to the next frame. The semantic check will reject the counts.
+private def tailTest : IO Unit := do
+  let reader := Frame.receiveChecked prover 3 (Frame.checkTail 128 1 512 2)
+  let some (_,half) := Endpoint.replay verifier reader [some false]
+    | throw (.userError "first list count refused")
+  unless sameNext half (.recv prover fun _ => .done none) do
+    throw (.userError "second list count missing")
+  let some (_,endFrame) := Endpoint.replay verifier half [some false]
+    | throw (.userError "second list count refused")
+  let .done (some [false,false]) := endFrame.head
+    | throw (.userError "frame boundary depends on expected counts")
+  let short := Frame.receiveChecked prover 1 (Frame.checkTail 128 1 512 2)
+  let some (_,cut) := Endpoint.replay verifier short [some false]
+    | throw (.userError "budget cut refused")
+  let .done none := cut.head | throw (.userError "truncated pair admitted")
 
 -- Compare all challenge values and directions through the final level.
 private def openingTest : IO Unit := do
@@ -327,5 +345,6 @@ def main : IO Unit := do
   bufferedTest
   directionTest
   budgetTest
+  tailTest
   openingTest
   verifierTest
