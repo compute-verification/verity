@@ -3,6 +3,7 @@ module
 public import Proofs.Constructions.FlockTyped.WireEquations
 public import Proofs.Constructions.FlockTyped.ChallengeWidth
 public import Proofs.Constructions.FlockTyped.OpeningLayout
+public import Proofs.Constructions.FlockTyped.SessionChecks
 
 @[expose] public section
 set_option autoImplicit false
@@ -62,7 +63,7 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescriptio
 
 def verifyMessages (drawn : Message) (ms : List Message) : Bool :=
   let S := constraints s
-  decideFramed (sessionPhase wireNumber 128 wireDigest 512 S)
+  decideFramed (sessionPhase wireNumber 128 wireDigest 512 S) (sessionChecks S).tests
     (fun m c => (replayMessages S ms m c).getD false) drawn ms
 
 theorem messages_decision :
@@ -72,7 +73,7 @@ theorem messages_decision :
   funext drawn ms
   unfold verifyMessages decideSession
   rw [wireNumber_eq, wireDigest_eq]
-  apply decideFramed_eq (session_exact (constraints s))
+  apply decideFramed_eq (session_exact (constraints s)) (sessionChecks (constraints s))
   intro m h c
   rw [replayMessages_eq h, Plain.flock_eq lagrange skip pinned packing omega sizedNode
     sizedLeaf 1536 low constraints s]

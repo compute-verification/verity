@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.FlockTyped.OpeningFormat
+public import Proofs.Constructions.FlockTyped.PhaseChecks
 public import Proofs.Constructions.FlockTyped.PhaseLaw
 
 @[expose] public section
@@ -106,38 +106,29 @@ theorem readChallenges_eq {R C : Type} (p : Phase R C) (h : p.ExactChallenges) (
     | none => rfl
     | some c => exact (len (valid.mp (by rw [e]; rfl))).elim
 
-def readReplies {R C : Type} (p : Phase R C) (ms : List Message) : Option R :=
-  if Frame.exactCount (sendCount p.turns) ms.length then (p.reply ms).map Prod.fst else none
+def readReplies {R C : Type} (p : Phase R C) (tests : List Frame.Check) (ms : List Message) : Option R :=
+  if Frame.validate tests ms then (p.reply ms).map Prod.fst else none
 
-theorem readReplies_eq {R C : Type} (p : Phase R C) (ms : List Message) :
-    p.readReplies ms = p.reply.all ms := by
-  rw [readReplies, Frame.exactCount_eq, Replies.all]
-  cases h : p.reply ms with
-  | none => simp
-  | some pair =>
-    obtain ⟨r, rest⟩ := pair
-    obtain ⟨le, eq⟩ := p.takes _ _ _ h
-    have len := congrArg List.length eq
-    rw [List.length_drop] at len
-    cases rest with
-    | nil =>
-      simp only [List.length_nil] at len
-      simp [show ms.length = sendCount p.turns by omega]
-    | cons x xs =>
-      rw [List.length_cons] at len
-      simp [show ms.length ≠ sendCount p.turns by omega]
+theorem readReplies_eq {R C : Type} {p : Phase R C} (x : p.Checks) (ms : List Message) :
+    p.readReplies x.tests ms = p.reply.all ms := by
+  rw [readReplies, x.valid_eq, Replies.all]
+  cases p.reply ms with
+  | none => rfl
+  | some z =>
+    obtain ⟨_,t⟩ := z
+    cases t <;> rfl
 
 end Phase
 
-def decideFramed {R C : Type} (p : Phase R C) (test : R → C → Bool)
+def decideFramed {R C : Type} (p : Phase R C) (tests : List Frame.Check) (test : R → C → Bool)
     (drawn : Message) (ms : List Message) : Bool :=
-  (p.readChallenges drawn).any fun c => (p.readReplies ms).any fun r => test r c
+  (p.readChallenges drawn).any fun c => (p.readReplies tests ms).any fun r => test r c
 
-theorem decideFramed_eq {R C : Type} {p : Phase R C} (h : p.ExactChallenges)
+theorem decideFramed_eq {R C : Type} {p : Phase R C} (h : p.ExactChallenges) (x : p.Checks)
     {f g : R → C → Bool} {drawn : Message} {ms : List Message}
     (same : ∀ r, p.reply.all ms = some r → ∀ c, f r c = g r c) :
-    decideFramed p f drawn ms = decideBy p.coins p.reply g drawn ms := by
-  rw [decideFramed, p.readChallenges_eq h, p.readReplies_eq, decideBy]
+    decideFramed p x.tests f drawn ms = decideBy p.coins p.reply g drawn ms := by
+  rw [decideFramed, p.readChallenges_eq h, Phase.readReplies_eq x, decideBy]
   cases p.coins.all drawn with
   | none => rfl
   | some c =>

@@ -1,4 +1,5 @@
 import constructions.FlockTyped.Channel
+import constructions.FlockTyped.ReplyChecks
 import constructions.FlockTyped.MaskedConversation
 import verity.circuits.Traversal
 
@@ -127,7 +128,21 @@ private def checkDeliveries (w : Nat) (xs : Message) : IO Unit := do
       present 0 == (full && xs.all id) do
     throw (.userError s!"delivery flags {xs}, expected {w}")
 
+private def checkReplies : IO Unit := do
+  let fixed := Frame.checkWidth
+  let checks : List Frame.Check := [fixed 1, fixed 0, fixed 2]
+  let cases : List (List Message × Nat × Bool) :=
+    [([[true], [], [false,true]], 5, true), ([[false], [], [true,false]], 5, true),
+     ([[], [], [false,true]], 2, false), ([[false], [false], [false,true]], 3, false),
+     ([[false], [], [true]], 5, false), ([[true], []], 3, false),
+     ([[true], [], [true,false], []], 5, false), ([], 0, false)]
+  for (ms, branches, expected) in cases do
+    let (_, out) ← runFrame (Frame.checkAll checks (ms.map List.length)) (Frame.deliveries ms) branches
+    unless out 0 == expected && Frame.validate checks ms == expected do
+      throw (.userError s!"reply parser {ms}")
+
 private def checkFrames : IO Unit := do
+  checkReplies
   for w in [0,1,2,7,8,16] do
     for n in [w-1,w,w+1] do
       for i in [:n+1] do

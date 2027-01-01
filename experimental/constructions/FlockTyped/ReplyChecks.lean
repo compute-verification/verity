@@ -1,0 +1,133 @@
+module
+
+public import constructions.FlockTyped.Nested
+
+@[expose] public section
+set_option autoImplicit false
+namespace Constructions.FlockTyped.Frame
+open Verity Verity.Circuit Rounds
+open Shape (axis)
+open scoped Program
+
+local notation "Bit" => (axis 1)
+
+abbrev Check := (n : Nat) → Program BoolGate (buffer n) Bit
+
+/-- For an isolated field it suffices to read the last required delivery
+flag and the first forbidden one. The empty field has no required flag. -/
+def checkWidth (w : Nat) : Check := fun n =>
+  let stop : Program BoolGate (buffer n) Bit :=
+    .ret (.ofFn fun _ => source flag w) ≫ .prim .not
+  match w with
+  | 0 => stop
+  | k+1 => .branch (source flag k) stop (.ret (.left _ (.id _)))
+
+theorem checkWidth_eq (w n : Nat) (m : Message) (fit : m.length ≤ n) :
+    (checkWidth w n).run @BoolGate.eval id (delivered n m) 0 = decide (m.length = w) := by
+  have atFlag (i : Nat) : delivered n m (source flag i) = decide (i < m.length) := by
+    unfold source
+    split
+    · rfl
+    · simp [delivered, input, show ¬ i < m.length by omega]
+  have stop (i : Nat) :
+      ((Program.ret (.ofFn fun _ => source flag i) ≫ Program.prim BoolGate.not) :
+        Program BoolGate (buffer n) Bit).run @BoolGate.eval id (delivered n m) 0 =
+        decide (m.length ≤ i) := by
+    rw [Program.run_seq, Program.run_ret, Program.run_prim]
+    simp only [BoolGate.eval, Program.feed, Function.comp_apply]
+    erw [Wiring.get_ofFn, atFlag]
+    apply Bool.eq_iff_iff.mpr
+    simp
+  cases w with
+  | zero => simpa [checkWidth] using stop 0
+  | succ k =>
+    simp only [checkWidth, Program.run_branch, atFlag, id_eq, decide_eq_true_eq]
+    by_cases h : k < m.length
+    · rw [ite_eq_left h, stop]
+      exact decide_eq_decide.mpr (by omega)
+    · rw [ite_eq_right h, Program.run_ret, Program.inputs_left, Program.inputs_id,
+        decide_eq_false (by omega : m.length ≠ k + 1)]
+      rfl
+
+def consume : List Check → List Message → Option (List Message)
+  | [], ms => some ms
+  | _ :: _, [] => none
+  | p :: ps, m :: ms =>
+    if (p m.length).run @BoolGate.eval id (delivered m.length m) 0 then consume ps ms else none
+
+theorem consume_append (a b : List Check) (ms : List Message) :
+    consume (a ++ b) ms = (consume a ms).bind (consume b) := by
+  induction a generalizing ms with
+  | nil => rfl
+  | cons p ps ih =>
+    cases ms with
+    | nil => rfl
+    | cons m ms =>
+      simp only [List.cons_append, consume]
+      split <;> simp [ih]
+
+def buffers : List Nat → Shape
+  | [] => axis 0
+  | n :: ns => (buffer n).sum (buffers ns)
+
+def deliveries : (ms : List Message) → (buffers (ms.map List.length)).Pos → Bool
+  | [] => Fin.elim0
+  | m :: ms => Sum.elim (delivered m.length m) (deliveries ms)
+
+def verdict (I : Shape) (b : Bool) : Program BoolGate I Bit :=
+  .ret (.ofFn Fin.elim0) ≫ .prim (.const b)
+
+theorem verdict_eq (I : Shape) (b : Bool) (x : I.Pos → Bool) :
+    (verdict I b).run @BoolGate.eval id x 0 = b := by
+  rw [verdict, Program.run_seq, Program.run_prim]
+  rfl
+
+def both {I J : Shape} (p : Program BoolGate I Bit) (q : Program BoolGate J Bit) :
+    Program BoolGate (I.sum J) Bit :=
+  .let p (.left _ (.id _))
+    (.branch (.inr 0) (.ret (.left _ (.right _ (.id _))) ≫ q) (.ret (.right _ (.id _))))
+
+theorem both_eq {I J : Shape} (p : Program BoolGate I Bit) (q : Program BoolGate J Bit)
+    (x : I.Pos → Bool) (y : J.Pos → Bool) :
+    (both p q).run @BoolGate.eval id (Sum.elim x y) 0 =
+      (p.run @BoolGate.eval id x 0 && q.run @BoolGate.eval id y 0) := by
+  simp only [both, Program.run_let, Program.inputs_left, Program.inputs_id, Program.run_branch,
+    Sum.elim_inr, id_eq, Sum.elim_inl]
+  by_cases h : p.run @BoolGate.eval id x 0 = true <;> simp [h, Program.run_seq, Program.run_ret, Program.inputs_left, Program.inputs_right,
+    Program.inputs_id]
+
+def checkAll : List Check → (ns : List Nat) → Program BoolGate (buffers ns) Bit
+  | [], [] => verdict _ true
+  | [], _ :: _ => verdict _ false
+  | _ :: _, [] => verdict _ false
+  | p :: ps, n :: ns => both (p n) (checkAll ps ns)
+
+theorem checkAll_eq (ps : List Check) (ms : List Message) :
+    (checkAll ps (ms.map List.length)).run @BoolGate.eval id (deliveries ms) 0 =
+      decide (consume ps ms = some []) := by
+  induction ps generalizing ms with
+  | nil =>
+    cases ms with
+    | nil => exact verdict_eq _ true _
+    | cons m ms => exact verdict_eq _ false _
+  | cons p ps ih =>
+    cases ms with
+    | nil => exact verdict_eq _ false _
+    | cons m ms =>
+      change (both (p m.length) (checkAll ps (ms.map List.length))).run @BoolGate.eval id
+        (Sum.elim (delivered m.length m) (deliveries ms)) 0 = _
+      rw [both_eq, ih, consume]
+      split <;> simp_all
+
+def validate (ps : List Check) (ms : List Message) : Bool :=
+  let ns := ms.map List.length
+  match Program.deserialize (Op := BoolGate) (I := buffers ns) (O := Bit)
+    (checkAll ps ns).serialize with
+  | none => false
+  | some prog => prog.run @BoolGate.eval id (deliveries ms) 0
+
+theorem validate_eq (ps : List Check) (ms : List Message) :
+    validate ps ms = decide (consume ps ms = some []) := by
+  simp only [validate, Program.deserialize_serialize, checkAll_eq]
+
+end Constructions.FlockTyped.Frame

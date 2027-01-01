@@ -1,5 +1,6 @@
 module
 
+public import constructions.FlockTyped.ReplyChecks
 public import constructions.FlockTyped.Session
 public import constructions.FlockTyped.LincheckChecked
 public import constructions.FlockTyped.ZerocheckResult

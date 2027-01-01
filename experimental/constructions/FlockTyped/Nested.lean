@@ -328,18 +328,6 @@ theorem runCheck_eq (p : Program BoolGate (buffer n) Bit) (x : (buffer n).Pos â†
     runCheck p x = p.run @BoolGate.eval id x 0 := by
   simp only [runCheck, Program.deserialize_serialize]
 
-def exactCount (w count : Nat) : Bool :=
-  runCheck (complete (fixed (w+1) w)) (input (w+1) count [])
-
-theorem exactCount_eq (w count : Nat) : exactCount w count = decide (count = w) := by
-  have same : input (w+1) count [] = delivered (w+1) (List.replicate count false) := by
-    funext i
-    match i with
-    | .inl _ => rfl
-    | .inr (.inl i) => simp [delivered, input]
-    | .inr (.inr i) => simp [delivered, input, padded, List.getElem?_replicate]; split <;> rfl
-  simp only [exactCount, runCheck_eq, same, complete_fixed, List.length_replicate]
-
 theorem exactField_eq (w : Nat) (m : Message) :
     (exactField w).run @BoolGate.eval id (delivered (w+1) m) =
       Sum.elim (fun _ => decide (m.length = w)) (padded w m) := by
