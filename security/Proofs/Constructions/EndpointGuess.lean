@@ -76,14 +76,21 @@ theorem check_supply (ne : a ≠ b) (stop : Y) (p : Endpoint L V X) (q : Endpoin
           simp [eq]
       · simp [empty]
 
-/-- Check whether the verifier agrees with a candidate using just the
-forced log. This includes the point where the first mismatch occurs. -/
-theorem supply_agrees (ne : a ≠ b) (stop : Y) (p : Endpoint L V X) (q : Endpoint L V Y)
-    (xs : List V) (bound : (sentValues b (connect a b p q).1).length ≤ xs.length) :
-    decide (sentValues b (connect a b p q).1 <+: xs) =
-      (next? b q ((connect a b p (supply stop q xs)).1.map (between a b))).isSome := by
-  have h := congrArg Option.isSome (check_supply a b ne stop p q xs bound)
-  simpa [apply_ite] using h.symm
+/-- A test supported on prefixes of xs can be evaluated on the forced
+log. A mismatch means the test is false, even for an interrupted run. -/
+theorem observe_supply (ne : a ≠ b) (stop : Y) (p : Endpoint L V X) (q : Endpoint L V Y)
+    (xs : List V) (bound : (sentValues b (connect a b p q).1).length ≤ xs.length)
+    (test : List V → Bool) (supported : ∀ bs, test bs → bs <+: xs) :
+    let trial := (connect a b p (supply stop q xs)).1
+    test (sentValues b (connect a b p q).1) =
+      (if (next? b q (trial.map (between a b))).isSome then some trial else none).elim
+        false (fun log => test (sentValues b log)) := by
+  dsimp only
+  rw [check_supply a b ne stop p q xs bound]
+  split
+  · rfl
+  · rename_i h
+    exact Bool.eq_false_iff.mpr (fun ok => h (supported _ ok))
 
 open scoped ENNReal
 variable {I : Type} [Fintype I] [Nonempty I] [DecidableEq I]
@@ -93,6 +100,21 @@ extend the delivered prefix. Check the verifier on the whole bit log. -/
 def selectLog (q : Endpoint L V Y) (pick : List V → I) (i : I) (log : List (L × V)) :=
   (if (next? b q (log.map (between a b))).isSome then some log else none).bind
     fun ys => if i = pick (sentValues b ys) then some ys else none
+
+/-- Selecting an exact delivered prefix requires one completion only.
+Unread challenges have no effect on the retained log. -/
+theorem select_prefix (ne : a ≠ b) (stop : Y) (p : Endpoint L V X) (q : Endpoint L V Y)
+    (xs bs : List V) (bound : (sentValues b (connect a b p q).1).length ≤ xs.length)
+    (pre : bs <+: xs) :
+    selectLog a b q id bs (connect a b p (supply stop q xs)).1 =
+      if bs = sentValues b (connect a b p q).1 then some (connect a b p q).1 else none := by
+  unfold selectLog
+  rw [check_supply a b ne stop p q xs bound]
+  split
+  · rfl
+  · rename_i h
+    rw [ite_eq_right (fun (eq : bs = sentValues b (connect a b p q).1) => h (eq ▸ pre))]
+    rfl
 
 noncomputable def guessLog (q : Endpoint L V Y) (pick : List V → I)
     (simulate : I → PMF (List (L × V))) (n : Nat) :=

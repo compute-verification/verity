@@ -43,12 +43,12 @@ def maskedChallenges (a : Witness) (q : Endpoint Party Bool A) (r : Tape) :=
   sentValues verifier (connect prover verifier (maskedBits C s least a r) q).1
 
 private theorem challenges_before_openings (a : Witness) (q : Endpoint Party Bool A)
-    (stop : A) (r : Tape) (c : Draw) :
-    let tape := maskedChallengeTape (shape) c.1
-    decide (maskedChallenges C s least a q r <+: tape) =
-      decide (sentValues verifier (connect prover verifier
-        (answerTo verifier (fun i _ => (preReplies C s least a c r)[i]?) (request) 0 []) q).1 <+: tape) := by
-  intro tape
+    (stop : A) (r : Tape) (c : Draw) (test : Message → Bool)
+    (supported : ∀ bs, test bs → bs <+: maskedChallengeTape (shape) c.1) :
+    test (maskedChallenges C s least a q r) =
+      test (sentValues verifier (connect prover verifier
+        (answerTo verifier (fun i _ => (preReplies C s least a c r)[i]?) (request) 0 []) q).1) := by
+  let tape := maskedChallengeTape (shape) c.1
   let ms := sentValues prover (sessionLog C s least a c r)
   let replay := answerTo verifier (fun i _ => ms[i]?) (request) 0 []
   let forced := supply stop q tape
@@ -63,12 +63,12 @@ private theorem challenges_before_openings (a : Witness) (q : Endpoint Party Boo
     intro ans
     rw [masked_sends,maskedChallengeTape_length _ _ (zeroMaskedCoins_fit _)]
     exact (maskedChallengeTape_length _ _ c.2).symm
-  have matchTape : decide (maskedChallenges C s least a q r <+: tape) =
-      decide (sentValues verifier (connect prover verifier replay q).1 <+: tape) := by
+  have matchTape : test (maskedChallenges C s least a q r) =
+      test (sentValues verifier (connect prover verifier replay q).1) := by
     unfold maskedChallenges
-    rw [supply_agrees prover verifier verifier_ne_prover.symm stop _ _ _
-          ((masked_challenge_bound C s least a r q).trans_eq (maskedChallengeTape_length _ _ c.2).symm),
-        supply_agrees prover verifier verifier_ne_prover.symm stop _ _ _ bound]
+    rw [observe_supply prover verifier verifier_ne_prover.symm stop _ _ _
+          ((masked_challenge_bound C s least a r q).trans_eq (maskedChallengeTape_length _ _ c.2).symm) test supported,
+        observe_supply prover verifier verifier_ne_prover.symm stop _ _ _ bound test supported]
     rw [show (connect prover verifier (maskedBits C s least a r) (supply stop q tape)).1 = _
       from eq]
   rw [matchTape]
@@ -90,25 +90,87 @@ private theorem challenges_before_openings (a : Witness) (q : Endpoint Party Boo
   rw [transcript,Phase.sent_transcript _ _ _ hd,List.take_take,min_eq_right (sentBefore_le _ _)]
   simp only [List.getElem?_take, lt_min_iff, hj, and_true]
 
-/-- For each proposed tape, the bit saying whether the original verifier
-would follow it is determined before the openings. The verifier itself
-need not be committed to any sequence. -/
+/-- Any test supported on prefixes of one tape is determined before
+the openings. This covers both agreement and exact stopping points. -/
 theorem challenge_agreement_close {δ : ℝ≥0∞}
     (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
     (cov : Covered D commit setup (maskSlot C) s) (a dummy : Witness) (q : Endpoint Party Bool A)
-    (stop : A) (c : Draw) :
-    let tape := maskedChallengeTape (shape) c.1
+    (stop : A) (c : Draw) (test : Message → Bool)
+    (supported : ∀ bs, test bs → bs <+: maskedChallengeTape (shape) c.1) :
     StatClose (prefixError C s least δ)
-      ((PMF.uniformOfFintype (Tape)).map fun r => decide (maskedChallenges C s least a q r <+: tape))
-      ((PMF.uniformOfFintype (Tape)).map fun r => decide (maskedChallenges C s least dummy q r <+: tape)) := by
+      ((PMF.uniformOfFintype (Tape)).map fun r => test (maskedChallenges C s least a q r))
+      ((PMF.uniformOfFintype (Tape)).map fun r => test (maskedChallenges C s least dummy q r)) := by
   let observe := fun ms : List Message =>
-    decide (sentValues verifier (connect prover verifier
-      (answerTo verifier (fun i _ => ms[i]?) (request) 0 []) q).1 <+: maskedChallengeTape (shape) c.1)
+    test (sentValues verifier (connect prover verifier
+      (answerTo verifier (fun i _ => ms[i]?) (request) 0 []) q).1)
   have h := (fixed_preReplies C s least hide cov a dummy c).map observe
   simp only [PMF.map_comp,Function.comp_def,observe,
-    ← challenges_before_openings C s least a q stop _ c,
-    ← challenges_before_openings C s least dummy q stop _ c] at h
+    ← challenges_before_openings C s least a q stop _ c test supported,
+    ← challenges_before_openings C s least dummy q stop _ c test supported] at h
   exact h
+
+/-- Simulate on any completion of bs. Keep exactly the logs in which
+the verifier delivered bs, including termination inside a field. -/
+noncomputable def prefixTrial (dummy : Witness) (q : Endpoint Party Bool A) (stop : A)
+    (bs : Message) :=
+  let path := maskedPath (shape) (fun i => bs[i.val]?.getD false)
+  (simulatedBitLog C s least dummy q stop path).map (selectLog prover verifier q id bs)
+
+/-- Charge a stopping length of mass d to one prefix bs. The allowance
+β covers other prefixes of that length in the dummy run. No assumption
+on the likelihood of reaching the last challenge is needed. -/
+theorem prefixTrial_upper {δ d β : ℝ≥0∞}
+    (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
+    (large : 25 ≤ least) (small : least ≤ 35) (blocks : blockLog C s + 3 ≤ least)
+    (dummy : Witness) (q : Endpoint Party Bool A) (stop : A)
+    (a : Witness) (rel : Relation D RowOp.eval commit s.toCircuitStatement a)
+    (bs : Message) (bound : bs.length ≤ maskedChallengeBits (shape)) (hd : d ≤ 1)
+    (gap : d ≤ (PMF.uniformOfFintype (Tape)).toOuterMeasure
+      {r | bs = maskedChallenges C s least dummy q r} + β)
+    (k : Nat) (E : Set (List (Party × Bool))) :
+    let ε := max (prefixError C s least δ) (logError δ)
+    d * (retry (Race.draw (prefixTrial C s least dummy q stop bs) d) [] k).toOuterMeasure E ≤
+      d * (2⁻¹ : ℝ≥0∞)^k + ((PMF.uniformOfFintype (Tape)).toOuterMeasure
+        {r | bs = maskedChallenges C s least a q r ∧
+          (connect prover verifier (maskedBits C s least a r) q).1 ∈ E} +
+        ε + (ε + prefixError C s least δ + β)) := by
+  intro ε
+  let path := maskedPath (shape) (fun i => bs[i.val]?.getD false)
+  have pre := maskedPath_extends (shape) bs bound
+  let live := fun r => (connect prover verifier (maskedBits C s least a r) q).1
+  have keep (r : Tape) :
+      selectLog prover verifier q id bs
+        (connect prover verifier (maskedBits C s least a r)
+          (supply stop q (maskedChallengeTape (shape) path.1))).1 =
+        if bs = maskedChallenges C s least a q r then some (live r) else none :=
+    select_prefix prover verifier verifier_ne_prover.symm stop _ _ _ bs
+      ((masked_challenge_bound C s least a r q).trans_eq
+        (maskedChallengeTape_length _ _ path.2).symm) pre
+  have close := (simulatedBitLog_close C s least hide large small blocks dummy q stop path a rel).map
+    (selectLog prover verifier q id bs)
+  simp only [PMF.map_comp,Function.comp_def,keep] at close
+  have events (F : Set (List (Party × Bool))) := close (some '' F)
+  have eq (F : Set (List (Party × Bool))) :
+      (fun r => if bs = maskedChallenges C s least a q r then some (live r) else none) ⁻¹'
+        (some '' F) = {r | bs = maskedChallenges C s least a q r ∧ live r ∈ F} := by
+    ext r
+    by_cases h : bs = maskedChallenges C s least a q r <;> simp [h]
+  apply Race.upper _ hd
+  · have h := (events E).2
+    conv at h => rhs; lhs; rw [PMF.toOuterMeasure_map_apply,eq]
+    exact h
+  · have h := (events Set.univ).1
+    rw [PMF.toOuterMeasure_map_apply,eq] at h
+    simp only [Set.mem_univ,and_true] at h
+    have transfer := (challenge_agreement_close C s least hide
+      ((covered_iff C s least).mpr ⟨large,small,blocks⟩) a dummy q stop path
+      (fun ys => decide (bs = ys)) (fun ys ok => by rwa [← of_decide_eq_true ok])) {true}
+    have fromDummy := transfer.2
+    simp only [PMF.toOuterMeasure_map_apply,Set.preimage,
+      Set.mem_singleton_iff,decide_eq_true_eq] at fromDummy
+    have result := gap.trans (add_le_add (fromDummy.trans (add_le_add h le_rfl)) le_rfl)
+    simp only [add_assoc] at result ⊢
+    exact result
 
 /-- Run the verifier n times from its original state against fresh dummy
 provers. Simulate once on a completion of the longest observed prefix.
@@ -152,7 +214,9 @@ theorem probe_simulation {δ η : ℝ≥0∞}
       (q t) stop (maskedChallenges C s least dummy (q t)) n simulate
       (fun bs => maskedChallengeTape (shape) (path bs).1)
       (fun bs => challenge_agreement_close C s least hide
-        ((covered_iff C s least).mpr ⟨large,small,blocks⟩) a dummy (q t) stop (path bs))
+        ((covered_iff C s least).mpr ⟨large,small,blocks⟩) a dummy (q t) stop (path bs)
+        (fun ys => decide (ys <+: maskedChallengeTape (shape) (path bs).1))
+        (fun _ h => of_decide_eq_true h))
       (fun bs => simulatedBitLog_close C s least hide large small blocks dummy (q t) stop (path bs) a rel)
   · simp only [err,mul_add,ENNReal.tsum_add,ENNReal.tsum_mul_right,prior.tsum_coe,one_mul]
     exact add_le_add (add_le_add miss le_rfl) le_rfl
