@@ -4,7 +4,7 @@ public import Proofs.Constructions.FlockTyped.ZerocheckPhase
 public import Proofs.Constructions.FlockTyped.ZeroDelivery
 public import Proofs.Constructions.FlockTyped.LincheckProgram
 public import Proofs.Constructions.FlockTyped.SwitchDelivery
-public import Proofs.Constructions.FlockTyped.FieldDelivery
+public import Proofs.Constructions.FlockTyped.FieldBits
 
 /-! The sparse row inputs to the projected program are exactly the
 indicator tables of the two matrix products and of the witness. -/
@@ -66,15 +66,13 @@ def frontPlan (ch : RepetitionCoins F S) (ve : Evaluations F F S)
 /-- Reading the three projected delivery plans recovers the typed front.
 Only completed fields enter a reply. This assertion is about message
 boundaries and contents. It makes no claim about the verifier's decision. -/
-theorem frontPlan_framed (ch : RepetitionCoins F S) (ve : Evaluations F F S)
+theorem frontPlan_trace (ch : RepetitionCoins F S) (ve : Evaluations F F S)
     (vc : Fin S.claims → Claim F F S) (fold : RowFold F S)
     (c : Codec F) (bits : Nat) (pos : 0 < bits)
     (width : ∀ x, (c.encode x).length = bits) (back : ∀ x, c.decode (c.encode x) = some x) :
     let front := frontPhase c bits S
     let response := (honestFront (weights nodes scale 1) skip pinned packing S z links ch).2
-    Framed Linear.prover front.turns (front.messages response)
-      (front.draws (ch.zerocheck,ch.lincheck,ch.ringSwitch))
-      (List.flatMap (unpack c bits)) (readFields (pack c) (frontLengths S))
+    FieldTrace c bits front response (ch.zerocheck,ch.lincheck,ch.ringSwitch) (frontLengths S)
       (frontPlan S z nodes scale skip pinned links ch ve vc fold) := by
   let l := weights nodes scale 1
   let pe := (zerocheck l skip pinned S z ch.zerocheck).1
@@ -86,6 +84,34 @@ theorem frontPlan_framed (ch : RepetitionCoins F S) (ve : Evaluations F F S)
   unfold frontPlan
   dsimp only at hz hl ⊢
   rw [hz,hl,hs]
-  exact front_framed c bits pos width back S _ _ _ _ _ _
+  exact front_trace c bits pos width back S _ _ _ _ _ _
+
+theorem frontPlan_framed (ch : RepetitionCoins F S) (ve : Evaluations F F S)
+    (vc : Fin S.claims → Claim F F S) (fold : RowFold F S)
+    (c : Codec F) (bits : Nat) (pos : 0 < bits)
+    (width : ∀ x, (c.encode x).length = bits) (back : ∀ x, c.decode (c.encode x) = some x) :
+    let front := frontPhase c bits S
+    let response := (honestFront (weights nodes scale 1) skip pinned packing S z links ch).2
+    Framed Linear.prover front.turns (front.messages response)
+      (front.draws (ch.zerocheck,ch.lincheck,ch.ringSwitch))
+      (List.flatMap (unpack c bits)) (readFields (pack c) (frontLengths S))
+      (frontPlan S z nodes scale skip pinned links ch ve vc fold) := by
+  exact FieldTrace.framed c bits pos width back
+    (frontPlan_trace S z nodes scale skip pinned packing links ch ve vc fold c bits pos width back)
+
+/-- The same reader boundaries at bit granularity, calculated solely from
+the public constraints and the field width. -/
+theorem frontPlan_bits (ch : RepetitionCoins F S) (ve : Evaluations F F S)
+    (vc : Fin S.claims → Claim F F S) (fold : RowFold F S)
+    (c : Codec F) (bits : Nat) (pos : 0 < bits)
+    (width : ∀ x, (c.encode x).length = bits) (back : ∀ x, c.decode (c.encode x) = some x) :
+    let front := frontPhase c bits S
+    let response := (honestFront (weights nodes scale 1) skip pinned packing S z links ch).2
+    Framed Linear.prover front.turns (front.messages response)
+      (front.draws (ch.zerocheck,ch.lincheck,ch.ringSwitch))
+      (List.flatMap id) (readFields id ((frontLengths S).map (· * bits)))
+      ((frontPlan S z nodes scale skip pinned links ch ve vc fold).flatMap (Endpoint.Delivery.expand c.encode)) := by
+  exact FieldTrace.bits_framed c bits pos width back
+    (frontPlan_trace S z nodes scale skip pinned packing links ch ve vc fold c bits pos width back)
 
 end Constructions.FlockTyped.Network

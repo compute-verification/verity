@@ -344,17 +344,15 @@ def frontLengths (S : Constraints) : List Nat :=
 
 /-- All three field phases, including the transitions between them.
 The widths depend only on the public constraints. -/
-theorem front_framed (S : Constraints)
+theorem front_trace (S : Constraints)
     (z : ZerocheckResponse E S) (l : LincheckResponse E S) (s : RingSwitchResponse E S)
     (x : ZerocheckCoins E S) (y : LincheckCoins E S) (w : RingSwitchCoins E S) :
     let front := frontPhase c bits S
     let sizes := frontLengths S
-    Framed Linear.prover front.turns (front.messages (z,l,s)) (front.draws (x,y,w))
-      (List.flatMap (unpack c bits)) (readFields (pack c) sizes)
+    FieldTrace c bits front (z,l,s) (x,y,w) sizes
       (zeroLog S z x ++ (Linear.transcript (S.kLog-6) y.rounds l.rounds l.row y.α y.β y.last ++
         switchLog S s w)) := by
-  exact FieldTrace.framed c bits pos width back
-    (FieldTrace.append c bits (zero_trace c bits pos width back S z x)
+  exact (FieldTrace.append c bits (zero_trace c bits pos width back S z x)
       (FieldTrace.append c bits (lincheck_trace c bits pos width back S l y)
         (switch_trace c bits pos width back S s w)))
 

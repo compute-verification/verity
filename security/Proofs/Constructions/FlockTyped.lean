@@ -487,9 +487,10 @@ named counts not all proved. A line is a group of files, what it proves, and its
   a stream of bits using the phase's own readers, including length-prefixed lists.
 * `ProjectedDelivery` derives the complete or unfinished reply from a projected circuit's
   delivery plan with fixed prover inputs (`Records.projected`, `Records.projectedStopped`).
-* `FieldDelivery` (`Network.front_framed`) connects the three field phases to their delivery lists.
+* `FieldDelivery` (`Network.front_trace`) connects the three field phases to their delivery lists.
   `FrontDelivery` (`Network.frontPlan_framed`) derives these lists from the three circuit programs,
-  using `ZeroDelivery`, `LincheckProgram` and `SwitchDelivery`.
+  using `ZeroDelivery`, `LincheckProgram` and `SwitchDelivery`. `Network.frontPlan_bits`
+  proves that the bit reader recovers the same replies at the same challenge boundaries.
 * `HonestRun`, `HonestCoins`, `HonestLaw`: the honest prover's run is the honest session (`honest_law`, `exchange_honest`); a
   run replayed from its messages is the run (`replay_run`).
 * `MaskedDrawsBack`, `MaskedConversationLaw`: the masked session's phase, at the deployed lengths, and the same for masked

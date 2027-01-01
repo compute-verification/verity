@@ -721,7 +721,7 @@ delivered fragment. Core proves that the endpoint has finished, so it has
 no pending sends. A temporary interruption still needs the residual check
 above.
 
-[`front_framed`](../../security/Proofs/Constructions/FlockTyped/FieldDelivery.lean)
+[`front_trace`](../../security/Proofs/Constructions/FlockTyped/FieldDelivery.lean)
 proves that the [field deliveries](FlockTyped/FieldMessages.lean) of zerocheck,
 lincheck and ring switch give exactly the messages and challenges of
 `frontPhase`. It applies to every response and challenge at any positive
