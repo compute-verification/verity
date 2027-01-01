@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.HonestRun
+public import Proofs.Constructions.FlockTyped.PhaseDomain
 public import Proofs.Constructions.FlockTyped.OpeningCausal
 
 /-! The coins the honest prover reads: those it completes from the draws so far, with the zero coins' after them, are
@@ -58,71 +59,9 @@ theorem completeCoins_mixed (S : Constraints) (c : SessionCoins E S) (fit : c.Fi
 
 end complete
 
-section counts
-open MonadAttach LawfulMonadAttach
+theorem completeCoins_fit {E : Type} [OfNat E 0] (coin : Codec E) (bits : Nat) (S : Constraints)
+    (bs : Message) : (completeCoins coin bits S bs).Fit := by
+  rw [← sessionPhase_fits coin bits .nothing 0]
+  exact Phase.fits_default _ _ ((sessionPhase_fits ..).mpr (zeroCoins_fit S))
 
-private theorem pair_return {A B R S : Type} {p : Phase R A} {q : Phase S B} {x : A × B}
-    (h : CanReturn (p.append q).coins x) :
-    CanReturn p.coins x.1 ∧ CanReturn q.coins x.2 := by
-  rw [Phase.coins] at h
-  obtain ⟨a,ha,h⟩ := canReturn_bind_imp' h
-  obtain ⟨b,hb,h⟩ := canReturn_bind_imp' h
-  rw [← eq_of_canReturn_pure h]
-  exact ⟨ha,hb⟩
-
-private theorem via_return {A B R S : Type} {p : Phase R A} {r : R → S} {s : S → R}
-    {f : A → B} {g : B → A} {rs : ∀ x, s (r x) = x} {fg : ∀ x, g (f x) = x} {x : B}
-    (h : CanReturn (p.via r s f g rs fg).coins x) :
-    CanReturn p.coins (g x) := by
-  rw [Phase.coins] at h
-  obtain ⟨a,ha,h⟩ := canReturn_bind_imp' h
-  rwa [← eq_of_canReturn_pure h,fg]
-
-private theorem list_return {A B R : Type} {xs : List A} {f : A → Phase R B} {ys : List B}
-    (h : CanReturn (Phase.list xs f).coins ys) : ys.length = xs.length := by
-  rw [Phase.coins] at h
-  induction xs generalizing ys with
-  | nil =>
-    rw [List.mapM_nil] at h
-    rw [← eq_of_canReturn_pure h]
-    rfl
-  | cons a xs ih =>
-    rw [List.mapM_cons] at h
-    obtain ⟨b,_,h⟩ := canReturn_bind_imp' h
-    obtain ⟨bs,hbs,h⟩ := canReturn_bind_imp' h
-    rw [← eq_of_canReturn_pure h,List.length_cons,List.length_cons,ih hbs]
-
-variable {E : Type} (coin : Codec E) (bits : Nat) (S : Constraints)
-
-private theorem repetition_count {c : RepetitionCoins E S}
-    (h : CanReturn (repetitionPhase coin bits .nothing 0 S).coins c) :
-    c.opening.folds.length = (schedule S.m).length - 1 := by
-  have op := (pair_return (via_return h)).2
-  have p := (pair_return (via_return op)).2
-  have fs := (pair_return (pair_return (pair_return (pair_return p).2).2).2).1
-  simpa only [schedule,List.length_map,List.length_range] using! list_return fs
-
-theorem completeCoins_counts [OfNat E 0] (bs : Message) :
-    let c := completeCoins coin bits S bs
-    c.first.opening.folds.length = (schedule S.m).length - 1 ∧
-    c.second.opening.folds.length = (schedule S.m).length - 1 := by
-  unfold completeCoins
-  generalize ht : (readSessionCoins coin bits S).all _ = v
-  cases v with
-  | none =>
-    have h := zeroCoins_fit (E := E) S
-    exact ⟨h.1.2.1,h.2.2.1⟩
-  | some c =>
-    have h : CanReturn (sessionPhase coin bits .nothing 0 S).coins c := by
-      unfold Draws.all at ht
-      split at ht
-      · rename_i a e
-        cases Option.some.inj ht
-        exact ⟨_,[],e⟩
-      · contradiction
-    have ps := (pair_return (pair_return (via_return h)).2).2
-    exact ⟨repetition_count coin bits S (pair_return ps).1,
-      repetition_count coin bits S (pair_return (pair_return ps).2).1⟩
-
-end counts
 end Constructions.FlockTyped

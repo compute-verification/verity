@@ -25,6 +25,11 @@ theorem zeroMaskedCoins_fit [OfNat E 0] (S : Constraints) : (zeroMaskedCoins (E 
     omega
   exact ⟨o, o⟩
 
+theorem completeMaskedCoins_fit [OfNat E 0] (S : Constraints) (bs : Message) :
+    (completeMaskedCoins coin numberBits S bs).Fit := by
+  rw [← maskedSessionPhase_fits coin numberBits .nothing 0]
+  exact Phase.fits_default _ _ ((maskedSessionPhase_fits ..).mpr (zeroMaskedCoins_fit S))
+
 /-- **The coins the masked honest prover completes** from the first j draws of coins of the deployed lengths are coins
 of those lengths, drawn the same in their first j draws and as the zero coins after. -/
 theorem completeMaskedCoins_mixed [OfNat E 0] (long : ∀ e, (coin.encode e).length = numberBits)

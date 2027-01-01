@@ -70,9 +70,10 @@ theorem programResponse_eq (a : Opening D (Blind := Bits blindBits)) (tape : Lis
         sizedNode sizedLeaf 1536 low s a tape (completeCoins numberCodec 128 shape bs)) := by
   rw [programResponse,circuitLagrange_eq,circuitSkip_eq,circuitPacking_eq,Encoding.codeword_eq,
     ← IOP.compile_prove sizedNode sizedLeaf 1536 low lagrange skip pinned packing omega setup (encode C · least) s a]
+  have fit := completeCoins_fit numberCodec 128 shape bs
   exact TreeProgram.compile_prove packing omega low lagrange skip pinned
     (encode C s least a) tape (completeCoins numberCodec 128 shape bs) enough
-    (completeCoins_counts numberCodec 128 shape bs).1 (completeCoins_counts numberCodec 128 shape bs).2
+    fit.1.2.1 fit.2.2.1
 
 /-- The prover starts with no verifier randomness. The public template is
 used only for message order and widths. Every actual challenge comes from
