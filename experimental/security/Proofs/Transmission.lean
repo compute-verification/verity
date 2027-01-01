@@ -790,6 +790,61 @@ theorem receiveUntil_log (test : List B → Bool) (n : Nat) (xs m : List B)
             using ih (xs ++ [b]) p ok
         · contradiction
 
+section
+variable {F : Type} (receiver sender : L)
+local notation "Reader" => Endpoint L B (Option (List B))
+
+private theorem readFrames_cons (l : L) (k : List B → Endpoint L (List B) Bool)
+    (r : Reader) (rs : List Reader) (p : Endpoint L B A) (ms : List (List B)) :
+    (runAgainst receiver sender (readFrames (fun _ f => f) (.recv l k) (r :: rs)) p).bind Prod.fst =
+      some ms ↔ ∃ m q rest, runAgainst receiver sender r p = some (some m,q) ∧
+        (runAgainst receiver sender (readFrames (fun _ f => f) (k m) rs) q).bind Prod.fst =
+          some rest ∧ ms = m :: rest := by
+  rw [readFrames,runAgainst_bind]
+  cases runAgainst receiver sender r p with
+  | none => simp
+  | some pair =>
+    obtain ⟨_|m,q⟩ := pair
+    · simp [runAgainst]
+    simp only [Option.bind_some,runAgainst_bind]
+    cases h : runAgainst receiver sender (readFrames (fun _ f => f) (k m) rs) q with
+    | none => simp [h]
+    | some pair =>
+      obtain ⟨_|rest,t⟩ := pair <;> simp [runAgainst,h,and_assoc,eq_comm]
+
+/-- A restriction on each reader carries through an adaptive request.
+Every allowed reply must leave the same peer continuation. -/
+theorem readFrames_filter (small large : F → Reader) (allowed : List B → Prop)
+    (one : ∀ f m (p q : Endpoint L B A),
+      runAgainst receiver sender (small f) p = some (some m,q) ↔
+      runAgainst receiver sender (large f) p = some (some m,q) ∧ allowed m)
+    (req : Endpoint L (List B) Bool) (fs : List F) (p : Endpoint L B A) (ms : List (List B)) :
+    (runAgainst receiver sender (readFrames (fun _ f => f) req (fs.map small)) p).bind Prod.fst =
+      some ms ↔
+    (runAgainst receiver sender (readFrames (fun _ f => f) req (fs.map large)) p).bind Prod.fst =
+      some ms ∧ ∀ m ∈ ms, allowed m := by
+  induction req generalizing fs p ms with
+  | done ok => cases ok <;> simp [readFrames,runAgainst]; grind
+  | send l d req ih =>
+    rw [readFrames,readFrames,runAgainst_bind,runAgainst_bind]
+    cases runAgainst receiver sender (sendAll l d) p with
+    | none => simp
+    | some x => exact ih fs _ ms
+  | recv l k ih =>
+    cases fs with
+    | nil => simp [readFrames,runAgainst]
+    | cons f fs =>
+      rw [List.map_cons,List.map_cons,readFrames_cons,readFrames_cons]
+      simp only [one,ih]
+      constructor
+      · rintro ⟨m,q,r,⟨ok,fit⟩,⟨more,fits⟩,rfl⟩
+        exact ⟨⟨m,q,r,ok,more,rfl⟩,List.forall_mem_cons.mpr ⟨fit,fits⟩⟩
+      · rintro ⟨⟨m,q,r,ok,more,rfl⟩,fits⟩
+        exact ⟨m,q,r,⟨ok,(List.forall_mem_cons.mp fits).1⟩,
+          ⟨more,(List.forall_mem_cons.mp fits).2⟩,rfl⟩
+
+end
+
 /-- A smaller budget stops exactly after its last permitted bit. This
 also holds for a stalled peer or a reply that never parses. -/
 theorem receiveUntil_take (test : List B → Bool) (n k : Nat) (le : k ≤ n)

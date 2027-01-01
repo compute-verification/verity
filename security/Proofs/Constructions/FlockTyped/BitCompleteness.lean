@@ -10,79 +10,15 @@ namespace Constructions.FlockTyped.Phase
 open Verity Endpoint Rounds
 variable {A : Type}
 
-private theorem bitReplies_cons_iff (ts : List Move) (r : Endpoint Party Bool (Option Message))
-    (fs : List (Endpoint Party Bool (Option Message))) (p : Endpoint Party Bool A)
-    (ds ms : List Message) :
-    bitReplies (.send :: ts) (r :: fs) p ds = some ms ↔
-      ∃ m q rest, runAgainst verifier prover r p = some (some m,q) ∧
-        bitReplies ts fs q ds = some rest ∧ ms = m :: rest := by
-  rw [bitReplies_send]
-  cases runAgainst verifier prover r p with
-  | none => simp
-  | some x =>
-    obtain ⟨_|m,q⟩ := x
-    · simp
-    simp [eq_comm]
-
-theorem bitReplies_budget (ts : List Move) (fs : List (Message → Option Message))
-    (k n : Nat) (le : k ≤ n) (p : Endpoint Party Bool A) (ds ms : List Message) :
-    bitReplies ts (fs.map fun f => receiveFrame f k []) p ds = some ms ↔
-      bitReplies ts (fs.map fun f => receiveFrame f n []) p ds = some ms ∧
-        ∀ m ∈ ms, m.length ≤ k := by
-  induction ts generalizing p ds fs ms with
-  | nil =>
-    change some [] = some ms ↔ some [] = some ms ∧ _
-    simp; grind
-  | cons t ts ih =>
-    cases t with
-    | draw l =>
-      cases ds with
-      | nil => change none = some ms ↔ none = some ms ∧ _; simp
-      | cons d ds =>
-        rw [bitReplies_draw,bitReplies_draw]
-        cases runAgainst verifier prover (sendAll prover d) p with
-        | none => simp
-        | some x => exact ih fs _ ds ms
-    | send =>
-      cases fs with
-      | nil => change none = some ms ↔ none = some ms ∧ _; simp
-      | cons f fs =>
-        rw [List.map_cons,List.map_cons,bitReplies_cons_iff,bitReplies_cons_iff]
-        simp only [ih]
-        simp only [receiveFrame,receiveUntil_budget prover verifier _ n k le,List.length_nil,Nat.zero_add]
-        constructor
-        · rintro ⟨m,q,r,⟨ok,fit⟩,⟨more,fits⟩,rfl⟩
-          exact ⟨⟨m,q,r,ok,more,rfl⟩,List.forall_mem_cons.mpr ⟨fit,fits⟩⟩
-        · rintro ⟨⟨m,q,r,ok,more,rfl⟩,fits⟩
-          exact ⟨m,q,r,⟨ok,(List.forall_mem_cons.mp fits).1⟩,
-            ⟨more,(List.forall_mem_cons.mp fits).2⟩,rfl⟩
-
-theorem receiveFrame_sendAll {f : Message → Option Message}
-    (stable : ∀ m, f m = some [] → Closed f m) (xs bs : Message) (limit : Nat)
-    (ok : f (xs ++ bs) = some []) (fits : bs.length ≤ limit)
-    (q : Endpoint Party Bool A) :
-    runAgainst verifier prover (receiveFrame f limit xs)
-      (sendAll verifier bs >>= fun _ => q) = some (some (xs ++ bs),q) := by
-  apply (receiveUntil_from_iff _ _ _ _ _ _).mpr
-  refine ⟨bs,rfl,rfl,Or.inr verifier_ne_prover,fits,?_⟩
-  intro i le
-  rw [decide_eq_true_eq]
-  constructor
-  · intro early
-    have h := stable _ early (bs.drop i)
-    rw [List.append_assoc,List.take_append_drop,ok] at h
-    exact Nat.le_antisymm le (List.drop_eq_nil_iff.mp (Option.some.inj h).symm)
-  · rintro rfl
-    simpa using ok
-
 /-- Streaming each complete response and buffering the challenge bits
-recovers exactly the original list, even at adjacent sends. -/
+recovers exactly the original list, even at adjacent sends. Only
+prefixes of the actual replies matter. Other inputs are unrestricted. -/
 theorem bitReplies_exact (ts : List Move) (p : Endpoint Party Message A)
     (ds : List Message) (fs : List (Message → Option Message)) (limit : Nat)
     (last : ts = [] ∨ ∃ pre, ts = pre ++ [.send])
     (full : (replies ts p ds).length = sendCount ts)
-    (ok : List.Forall₂ (fun f m => f m = some []) fs (replies ts p ds))
-    (stable : ∀ f ∈ fs, ∀ m, f m = some [] → Closed f m)
+    (ok : List.Forall₂ (fun f m => ∀ i, i ≤ m.length →
+      (f (m.take i) = some [] ↔ i = m.length)) fs (replies ts p ds))
     (fits : ∀ m ∈ replies ts p ds, m.length ≤ limit) :
     bitReplies ts (fs.map fun f => receiveFrame f limit [])
       (sendFrames p (ds.map List.length)) ds = some (replies ts p ds) := by
@@ -102,10 +38,13 @@ theorem bitReplies_exact (ts : List Move) (p : Endpoint Party Message A)
         · subst l
           simp only [ite_true,List.length_cons,Nat.succ.injEq,List.forall_mem_cons] at full ok fits ⊢
           obtain ⟨f,fs,first,more,rfl⟩ := List.forall₂_cons_right_iff.mp ok
-          rw [List.map_cons,bitReplies_send,sendFrames,
-            receiveFrame_sendAll (stable f (by simp)) [] m limit (by simpa using first) fits.1]
-          have next := ih q ds fs tail full more (fun g hg => stable g (by simp [hg])) fits.2
-          simp only [List.nil_append,next,Option.map_some]
+          have read (r : Endpoint Party Bool (Option A)) :
+              runAgainst verifier prover (receiveFrame f limit [])
+                (sendAll verifier m >>= fun _ => r) = some (some m,r) := by
+            refine (receiveUntil_iff verifier_ne_prover _ _ _ _ _).mpr ⟨rfl,fits.1,?_⟩
+            simpa only [decide_eq_true_eq] using first
+          rw [List.map_cons,bitReplies_send,sendFrames,read]
+          simp only [ih q ds fs tail full more fits.2,Option.map_some]
         · simp [h] at full
     | draw n =>
       have pos := draw_before_send last
@@ -121,7 +60,7 @@ theorem bitReplies_exact (ts : List Move) (p : Endpoint Party Message A)
           · subst l
             simp only [ite_true] at full ok fits ⊢
             rw [List.map_cons,bitReplies_draw,sendFrames,sendAll_receiveFixed verifier_ne_prover]
-            exact ih (k d) ds fs tail full ok stable fits
+            exact ih (k d) ds fs tail full ok fits
           · simp [h] at full; omega
 
 /-- All challenge widths are public and fixed independently of their values. -/
@@ -135,7 +74,18 @@ theorem bitReplies_encoded {R C : Type} (phase : Phase R C) (limit : Nat)
       some (replies phase.turns p (phase.draws c)) := by
   unfold frames
   rw [← phase.widths back c fit]
-  exact bitReplies_exact _ _ _ _ _ last (ok.length_eq.symm.trans phase.length_readers) ok stable.closed fits
+  refine bitReplies_exact _ _ _ _ _ last (ok.length_eq.symm.trans phase.length_readers) ?_ fits
+  refine List.forall₂_of_length_eq_of_get ok.length_eq ?_
+  intro j hj hj' i le
+  have complete := ok.get hj hj'
+  constructor
+  · intro early
+    have h := stable.closed _ (List.get_mem _ ⟨j,hj⟩) _ early
+      (((replies phase.turns p (phase.draws c)).get ⟨j,hj'⟩).drop i)
+    rw [List.take_append_drop,complete] at h
+    exact Nat.le_antisymm le (List.drop_eq_nil_iff.mp (Option.some.inj h).symm)
+  · rintro rfl
+    simpa using complete
 
 theorem exchangeBits_exact {R C : Type} (phase : Phase R C) (limit : Nat)
     (p : Endpoint Party Message A) (c : C)

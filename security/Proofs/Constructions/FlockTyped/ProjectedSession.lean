@@ -46,13 +46,18 @@ theorem projectedReplies_eq {A : Type} (limit : Nat)
   rfl
 
 /-- Changing the public budget can only remove a transcript containing
-an oversized reply. The prover need not follow the protocol. -/
+an oversized reply. Neither the challenges nor the peer need be honest. -/
 theorem projectedReplies_budget {A : Type} (k n : Nat) (le : k ≤ n)
-    (p : Endpoint Party Bool A) (c : SessionCoins F128 shape) (fit : c.Fit) (ms : List Message) :
+    (p : Endpoint Party Bool A) (c : SessionCoins F128 shape) (ms : List Message) :
     projectedReplies C s least k p c = some ms ↔
       projectedReplies C s least n p c = some ms ∧ ∀ m ∈ ms, m.length ≤ k := by
-  rw [projectedReplies_eq C s least k p c fit,projectedReplies_eq C s least n p c fit]
-  exact Phase.bitReplies_budget _ _ k n le p _ ms
+  unfold projectedReplies projectedSession Network.receiveSession
+  rw [← session_tests,(sessionChecks shape).frames,(sessionChecks shape).frames]
+  unfold Phase.frames
+  apply Endpoint.readFrames_filter
+  intro f m u v
+  simpa only [Phase.receiveFrame,List.length_nil,Nat.zero_add] using
+    Endpoint.receiveUntil_budget prover verifier (fun x => decide (f x = some [])) n k le [] m u v
 
 def compileResponse (a : Opening D (Blind := Bits blindBits)) (tape : Message)
     (c : SessionCoins F128 shape) :=
@@ -159,7 +164,7 @@ theorem projected_transcript_iff (limit : Nat)
     · exact (Format.suffix_digestBlock []).trans (by simp [Frame.skipBlock,Frame.read_nil])
   rw [and_iff_right enough]
   obtain ⟨n,le,big⟩ := exists_frame_limit C s least limit a tape c
-  rw [compiledProver_eq _ _ _ _ _ enough,projectedReplies_budget C s least limit n le _ _ fit,
+  rw [compiledProver_eq _ _ _ _ _ enough,projectedReplies_budget C s least limit n le _ _,
     projectedReplies_eq C s least n _ _ fit,
     bitReplies_honest C s least n a tape c fit big,Option.some.injEq,
     IOP.compile_prove sizedNode sizedLeaf 1536 low lagrange skip pinned packing omega setup (encode C · least) s a]

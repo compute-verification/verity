@@ -41,13 +41,13 @@ theorem projected_budget {A : Type} (k n : Nat) (le : k ≤ n) (p : Endpoint Par
   constructor
   · intro h
     obtain ⟨ms,run,sizes⟩ := projected_sizes C s least k p c fit h
-    obtain ⟨large,within⟩ := (projectedReplies_budget C s least k n le p c fit ms).mp run
+    obtain ⟨large,within⟩ := (projectedReplies_budget C s least k n le p c ms).mp run
     refine ⟨?_,(Frame.budget_iff 128 512 1536 shape ms sizes k).mpr within⟩
     rw [projectedVerifier_record,large,← run,← projectedVerifier_record]
     exact h
   · rintro ⟨h,bound⟩
     obtain ⟨ms,run,sizes⟩ := projected_sizes C s least n p c fit h
-    have small := (projectedReplies_budget C s least k n le p c fit ms).mpr
+    have small := (projectedReplies_budget C s least k n le p c ms).mpr
       ⟨run,(Frame.budget_iff 128 512 1536 shape ms sizes k).mp bound⟩
     rw [projectedVerifier_record,small,← run,← projectedVerifier_record]
     exact h
