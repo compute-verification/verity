@@ -11,6 +11,13 @@ open Verity.Circuit Word64
 open Shape (axis prod)
 open scoped Program
 
+def byteAt (x : UInt64) (k : Nat) := (x >>> (8*k).toUInt64).toUInt8
+
+/-- Convert a sequence of SHA-512 words back to bytes in wire order. -/
+def unpack {n : Nat} (x : Fin n → UInt64) : ByteArray :=
+  ⟨Array.ofFn (n := 8*n) fun i =>
+    byteAt (x ⟨i.val / 8,by omega⟩) (7-i.val%8)⟩
+
 abbrev Digest := axis 8
 abbrev Block := axis 16
 abbrev State := Digest.sum Block

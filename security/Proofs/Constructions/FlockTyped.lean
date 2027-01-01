@@ -187,6 +187,7 @@ public import Proofs.Constructions.FlockTyped.MaskedVerifyTables
 public import Proofs.Constructions.FlockTyped.RingSwitchTablesLaw
 public import Proofs.Constructions.FlockTyped.SessionTablesLaw
 public import Proofs.Constructions.FlockTyped.PathProgram
+public import Proofs.Constructions.FlockTyped.TreeProgram
 public import Proofs.Constructions.FlockTyped.Live
 public import Proofs.Constructions.FlockTyped.DeliveryVerdict
 public import Proofs.Constructions.FlockTyped.ProjectedSession

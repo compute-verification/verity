@@ -45,12 +45,6 @@ def vectors : IO Unit := do
 
 abbrev Record (n : Nat) := (axis n).sum Hm96.Salt
 
-/-- Convert a sequence of SHA-512 words back to bytes in wire order. -/
-def unpack {n : Nat} (x : Fin n → UInt64) : ByteArray :=
-  ⟨Array.ofFn (n := 8*n) fun i =>
-    let j : Fin n := ⟨i.val / 8,by omega⟩
-    (x j >>> (8*(7-i.val%8)).toUInt64).toUInt8⟩
-
 def bit (x : ByteArray) (i : Nat) : Bool :=
   (x.get! (i/8)).toNat.testBit (i%8)
 
@@ -99,7 +93,7 @@ def commit (lv : Level) (table : IOP.Codeword) (salts : List (List Bool)) :
     Sum.elim (big (n := n) data) (big (n := 24) salt)).toArray
   let source : (Merkle.Rows (Record n) c k).Pos → UInt64 := fun (i,j) => rows[i.val]! j
   let state ← Program.runGates eval (· != 0) build source
-  let cap := Array.ofFn (n := Merkle.count 1 c) fun i => unpack (n := 8) fun j => state (.inr (i,j))
+  let cap := Array.ofFn (n := Merkle.count 1 c) fun i => Sha512.unpack (n := 8) fun j => state (.inr (i,j))
   let actual : (Merkle.Cap Sha512.Digest c).Pos → UInt64 := fun (i,j) => big cap[i.val]! j
   return (cap.toList, fun is => do
     let mut out : Queried ByteArray := ⟨[],[],[]⟩
@@ -110,10 +104,10 @@ def commit (lv : Level) (table : IOP.Codeword) (salts : List (List Bool)) :
       if j = 0 then
         let verdict ← traced check (Sum.elim actual (Sum.elim addr proof))
         unless verdict 0 == 1 do throw (.userError "traced opening rejected")
-      let data := unpack (n := n) fun i => proof (.inl (.inl i))
-      let salt := unpack (n := 24) fun i => proof (.inl (.inr i))
+      let data := Sha512.unpack (n := n) fun i => proof (.inl (.inl i))
+      let salt := Sha512.unpack (n := 24) fun i => proof (.inl (.inr i))
       let row : IOP.Row := (List.range (2^lv.lanes)).map fun i j => bit data (128*i+j.val)
-      let path := List.ofFn (n := k) fun i => unpack (n := 8) fun t => proof (.inr (i,t))
+      let path := List.ofFn (n := k) fun i => Sha512.unpack (n := 8) fun t => proof (.inr (i,t))
       let verify := verifyPath check p
       unless verify cap.toList data salt path do throw (.userError "received opening rejected")
       if verify (cap.toList.map fun d => d.set! 0 (d.get! 0 ^^^ 1)) data salt path then

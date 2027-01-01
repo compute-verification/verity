@@ -18,7 +18,7 @@ def main : IO Unit := do
   let tau := Example.coin 4000 0
   let x := Flock.Zk.TAU_TAG ++ tau.toBytes
   let out ← traced scalar (Sum.elim (Hm96.big (Flock.Sha512.padOnto x x.size)) (Hm96.big (saltOf p.tauSalt)))
-  unless unpack out == hmTau (packing.bit tau) p.tauSalt do throw (.userError "wrong scalar commitment")
+  unless Sha512.unpack out == hmTau (packing.bit tau) p.tauSalt do throw (.userError "wrong scalar commitment")
   let (cap,answer) := IOP.compilePads hmNode hmLeaf packing innerPoint {p with h := closePads S p.h}
   let [root] := cap | throw (.userError "expected one pads root")
   let last := 2^k - 1

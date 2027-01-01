@@ -481,8 +481,6 @@ theorem node_words (x y : ByteArray) (hx : x.size = 64) (hy : y.size = 64) :
   funext i
   rw [← node_eq x y hx hy,digest_word]
 
-def byteAt (x : UInt64) (k : Nat) := (x >>> (8*k).toUInt64).toUInt8
-
 theorem byteAt_push (x : UInt64) (b : UInt8) (k : Nat) (hk : k < 8) :
     byteAt (x <<< 8 ||| b.toUInt64) k = if k = 0 then b else byteAt x (k-1) := by
   apply UInt8.toNat_inj.mp
@@ -513,21 +511,22 @@ theorem word_byte (d : ByteArray) (off : Nat) (j : Fin 8) :
   | ⟨0,_⟩ | ⟨1,_⟩ | ⟨2,_⟩ | ⟨3,_⟩ | ⟨4,_⟩ | ⟨5,_⟩ | ⟨6,_⟩ | ⟨7,_⟩ =>
     simp (disch := decide) [byteAt_push,low]
 
+theorem unpack_words {n : Nat} (x : ByteArray) (hx : x.size = 8*n) :
+    unpack (fun i : Fin n => word x (8*i.val)) = x := by
+  have eq : (unpack (fun i : Fin n => word x (8*i.val))).data = x.data := by
+    apply Array.ext (by simp [unpack,hx])
+    intro i hi hj
+    simp only [unpack,Array.getElem_ofFn]
+    have h := word_byte x (8*(i/8)) ⟨i%8,by omega⟩
+    dsimp only at h
+    rw [Nat.div_add_mod,Flock.Sha512.get!_eq,getElem!_pos x.data i hj] at h
+    exact h
+  exact ByteArray.ext eq
+
 /-- The circuit representation distinguishes all fixed-width byte strings. -/
 theorem words_injective {n : Nat} (x y : ByteArray) (hx : x.size = 8*n) (hy : y.size = 8*n)
     (e : (fun i : Fin n => word x (8*i.val)) = (fun i => word y (8*i.val))) : x = y := by
-  have eq : x.data = y.data := by
-    apply Array.ext (by simp [hx,hy])
-    intro i hi hj
-    have hi' : i < 8*n := by simpa [hx] using hi
-    let j : Fin n := ⟨i/8,by omega⟩
-    let k : Fin 8 := ⟨i%8,by omega⟩
-    have a : word x (8*j.val) = word y (8*j.val) := congrFun e j
-    have h := congrArg (fun t => byteAt t (7-k.val)) a
-    rw [word_byte,word_byte,show 8*j.val+k.val=i by exact Nat.div_add_mod i 8,
-      Flock.Sha512.get!_eq,Flock.Sha512.get!_eq,getElem!_pos x.data i hi,getElem!_pos y.data i hj] at h
-    exact h
-  cases x; cases y; cases eq; rfl
+  exact (unpack_words x hx).symm.trans ((congrArg unpack e).trans (unpack_words y hy))
 
 theorem short_hash (x : ByteArray) (h : x.size < 112) :
     Flock.Sha512.digestOf (array (run (compress keys)

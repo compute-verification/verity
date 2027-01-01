@@ -8,6 +8,7 @@ public import constructions.Common.Commit
 public import constructions.Common.Oracle
 public import constructions.Common.Consistency
 public import constructions.Common.MerkleExchange
+public import constructions.Common.MerkleProver
 public import constructions.Common.Hm96
 public import constructions.Common.Break
 public import constructions.Common.Matmul
