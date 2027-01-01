@@ -1,6 +1,7 @@
 module
 
 public import constructions.Common.Words
+public import constructions.Common.WordBits
 public import constructions.Common.Chain
 public import constructions.Common.Count
 public import constructions.Common.Commit

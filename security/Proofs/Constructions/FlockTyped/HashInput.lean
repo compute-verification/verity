@@ -69,22 +69,50 @@ theorem salt_item {n k : Nat} {O : Shape} (p : Program BoolGate (Frame.buffer n)
 
 variable {n : Nat} {O : Shape}
 
+open scoped Program
+
+def hashInputProgram (n k i : Nat) (O : Shape) : Code (Frame.fieldsOutput n O) (Shape.axis k) :=
+  .ret (Frame.item n (64*k) i O) ≫ Hm96.hashProgram k
+
 def hashInput (k i : Nat) (out : (Frame.fieldsOutput n O).Pos → Bool) : Fin k → UInt64 :=
-  Hm96.hashWords (Program.feed (Frame.item n (64*k) i O) out)
+  run (hashInputProgram n k i O) (Word64.bit ∘ out)
+
+theorem hashInput_eq (k i : Nat) (out : (Frame.fieldsOutput n O).Pos → Bool) :
+    hashInput (n := n) (O := O) k i out =
+      Hm96.hashWords (Program.feed (Frame.item n (64*k) i O) out) := by
+  unfold hashInput hashInputProgram Word64.run
+  erw [Program.run_seq, Program.run_ret]
+  exact Hm96.hashProgram_eq _
+
+def readHashWords (p : Program BoolGate (Frame.buffer n) O) (w k i : Nat) :
+    Code (Frame.buffer n) (Shape.axis k) :=
+  (Frame.withFields w p).expand @boolean ≫ hashInputProgram n k i O
+
+theorem readHashWords_eq (p : Program BoolGate (Frame.buffer n) O) (w k i : Nat)
+    (x : (Frame.buffer n).Pos → Bool) :
+    run (readHashWords p w k i) (Word64.bit ∘ x) = hashInput (n := n) (O := O) k i
+      ((Frame.withFields w p).run @BoolGate.eval id x) := by
+  unfold readHashWords Word64.run
+  erw [Program.run_seq]
+  exact congrArg (Word64.run (hashInputProgram n k i O)) (expand_boolean (Frame.withFields w p) x)
 
 theorem hashInput_path (p : Program BoolGate (Frame.buffer n) O)
     (m : Rounds.Message) (fit : m.length ≤ n) (xs : List (ByteDigest 64))
     (t : Rounds.Message) (ok : (Format.fixedList digestCodec 512).read m = some (xs,t))
     (i : Nat) (x : ByteDigest 64) (atIndex : xs[i]? = some x) :
     let out := (Frame.withFields 512 p).run @BoolGate.eval id (Frame.delivered n m)
-    hashInput (n := n) (O := O) 8 i out = Hm96.big x.val :=
-  Hm96.hashWords_eq _ _ (path_item p m fit xs t ok i x atIndex)
+    hashInput (n := n) (O := O) 8 i out = Hm96.big x.val := by
+  dsimp only
+  rw [hashInput_eq]
+  exact Hm96.hashWords_eq _ _ (path_item p m fit xs t ok i x atIndex)
 
 theorem hashInput_row (p : Program BoolGate (Frame.buffer n) O)
     (m : Rounds.Message) (fit : m.length ≤ n) (r : List Word)
     (t : Rounds.Message) (ok : Format.words.read m = some (r,t)) :
     let out := (Frame.withFields 128 p).run @BoolGate.eval id (Frame.delivered n m)
     hashInput (n := n) (O := O) (2*r.length) 0 out = Hm96.big (rowData r) := by
+  dsimp only
+  rw [hashInput_eq]
   apply Hm96.hashWords_eq
   intro j
   have h := row_item p m fit r t ok ⟨j.val/128, by omega⟩ ⟨j.val%128,by omega⟩
@@ -97,6 +125,8 @@ theorem hashInput_salt {k : Nat} (p : Program BoolGate (Frame.buffer n) O)
     (t : Rounds.Message) (ok : Format.bits.read m = some (s,t)) (len : s.length = 64*k) :
     let out := (Frame.withFields 1 p).run @BoolGate.eval id (Frame.delivered n m)
     hashInput (n := n) (O := O) k 0 out = Hm96.big (saltOf s) := by
+  dsimp only
+  rw [hashInput_eq]
   apply Hm96.hashWords_eq
   intro j
   simpa only [Program.feed, Function.comp_apply, Frame.item, Wiring.get_ofFn,

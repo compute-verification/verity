@@ -5,6 +5,7 @@ public import verity.math.Sums
 public import verity.Layout
 public import verity.Named
 public import verity.circuits.Combinators
+public import verity.circuits.Translation
 public import verity.circuits.Index
 public import verity.circuits.Wiring
 public import verity.circuits.Serialization

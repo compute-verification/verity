@@ -1,5 +1,6 @@
 module
 
+public import constructions.Common.WordBits
 public import Proofs.Constructions.Hm96
 public import Proofs.Constructions.Hm96Parameters
 public import Proofs.Flock.Soundness.Discharge.Hm.Mask
@@ -161,6 +162,30 @@ def hashWords {k : Nat} (b : (Fin (64*k) → Bool)) (i : Fin k) : UInt64 :=
   let bits := List.ofFn fun j : Fin 64 =>
     b ⟨64*i.val + reverseIndex j.val, by unfold reverseIndex; omega⟩
   UInt64.ofBitVec ((BitVec.ofBoolListLE bits).cast (by simp [bits]))
+open scoped Program
+
+def hashProgram (k : Nat) : Code (axis (64*k)) (axis k) :=
+  .ret (.ofFn (O := Shape.prod (axis k) (axis 64)) fun (i,j) =>
+    ⟨64*i.val + reverseIndex j.val, by unfold reverseIndex; omega⟩) ≫
+  (packBits 64).map k ≫ .ret (.ofFn fun i => (i,0))
+
+theorem hashProgram_eq {k : Nat} (b : Fin (64*k) → Bool) :
+    run (hashProgram k) (bit ∘ b) = hashWords b := by
+  funext i
+  let bits := fun j : Fin 64 => b ⟨64*i.val + reverseIndex j.val, by unfold reverseIndex; omega⟩
+  simp only [run,hashProgram,Program.run_seq,Program.run_ret,Program.feed,Function.comp_apply,
+    Wiring.get_ofFn]
+  erw [Program.run_map (packBits 64) k _ i 0]
+  simp only [Function.comp_apply,Wiring.get_ofFn]
+  change run (packBits 64) (bit ∘ bits) 0 = _
+  rw [packBits_eq]
+  apply UInt64.toBitVec_inj.mp
+  simp [hashWords, bits, Nat.toUInt64]
+  apply BitVec.eq_of_toNat_eq
+  have h := (BitVec.ofBoolListLE (List.ofFn bits)).isLt
+  simp only [List.length_ofFn] at h
+  simp [Nat.mod_eq_of_lt h, bits]
+
 
 theorem hashWords_eq {k : Nat} (b : (Fin (64*k) → Bool)) (x : Fin k → UInt64)
     (h : ∀ i, b i = messageBit x i.val) : hashWords b = x := by
