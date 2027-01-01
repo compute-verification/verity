@@ -206,7 +206,7 @@ theorem ask_serve (ne : a ≠ b) (size : Nat) (test : Nat → Bool → List Bool
       · cases p <;> simp [supply,ask,serve,runAgainst,eq]
 
 omit [DecidableEq L] in
-private theorem ask_return (q : Endpoint L Bool Y) (n : Nat) (f : Y → Bool) :
+theorem ask_return (q : Endpoint L Bool Y) (n : Nat) (f : Y → Bool) :
     ask cert (q >>= fun y => .done (f y)) n =
       (ask cert q n >>= fun y => .done (f y)) := by
   induction q generalizing n with
@@ -238,4 +238,144 @@ theorem ask_verdict (ne : a ≠ b) (size : Nat) (test : Nat → Bool → List Bo
 
 
 end
+section
+variable (opening : List Bool → List Bool)
+
+/-- Run an arbitrary wire prover behind the public verifier template.
+The opening function sees exactly the challenges delivered so far,
+including the current bit. It has no access to the verifier tape. -/
+def unframe : Endpoint L Bool Y → Endpoint L Bool X → List Bool → Endpoint L Bool Unit
+  | .done _, _, _ => .done ()
+  | .send l _ q, p, seen => .recv b fun x =>
+    let prefixBits := seen ++ [x]
+    match runAgainst b a (sendAll l (true :: x :: opening prefixBits)) p with
+    | none => .done ()
+    | some (_,r) => unframe q r prefixBits
+  | .recv l k, p, seen =>
+    match runAgainst b a (.send l false (.recv l fun v => .done v)) p with
+    | none => .done ()
+    | some (v,r) => .send b v (unframe (k v) r seen)
+
+private theorem incoming_sendAll (ne : a ≠ b) (xs : List Bool) (p : Endpoint L Bool X) :
+    incoming b a (sendAll a xs) p = [] := by
+  induction xs generalizing p with
+  | nil => cases p <;> rfl
+  | cons x xs ih =>
+    cases p with
+    | recv l k =>
+      by_cases h : l = b
+      · simpa [incoming,sendAll,connect,h,ne.symm,sentValues] using ih (k x)
+      · simp [incoming,sendAll,connect,h,sentValues]
+    | _ => rfl
+
+/-- One unframed prover reproduces every delivered reply, including
+partial replies before a refusal, on every compatible challenge tape. -/
+theorem incoming_ask (ne : a ≠ b) (cert : Nat → List Bool)
+    (q : Endpoint L Bool Y) (p : Endpoint L Bool X) (stop : Y)
+    (xs seen : List Bool) (n : Nat)
+    (causal : ∀ i, i < xs.length → cert (n+i) = opening (seen ++ xs.take (i+1))) :
+    incoming b a (ask cert (supply stop q xs) n) p =
+      incoming b a (supply stop q xs) (unframe a b opening q p seen) := by
+  induction q generalizing p xs seen n with
+  | done => cases p <;> rfl
+  | recv l k ih =>
+    by_cases e : l = a
+    · subst l
+      cases p with
+      | done | send => rfl
+      | recv m f =>
+        by_cases em : m = b
+        · subst m
+          cases h : f false with
+          | done | recv => simp [incoming,supply,ask,unframe,connect,runAgainst,ne.symm,h,sentValues]
+          | send j v r =>
+            by_cases ej : j = b
+            · subst j
+              simpa [incoming,supply,ask,unframe,connect,runAgainst,ne.symm,h,sentValues] using
+                ih v r xs seen n causal
+            · simp [incoming,supply,ask,unframe,connect,runAgainst,ne.symm,h,sentValues,ej]
+        · simp [incoming,supply,ask,unframe,connect,runAgainst,em,sentValues]
+    · cases p <;> simp [incoming,supply,ask,unframe,connect,runAgainst,e,sentValues]
+  | send l x q ih =>
+    cases xs with
+    | nil => cases p <;> rfl
+    | cons v vs =>
+      by_cases e : l = a
+      · subst l
+        have first := causal 0 (by simp)
+        simp at first
+        have rest (i : Nat) (hi : i < vs.length) :
+            cert (n+1+i) = opening ((seen ++ [v]) ++ vs.take (i+1)) := by
+          simpa [Nat.add_assoc,Nat.add_comm 1] using causal (i+1) (by simpa)
+        let msg := true :: v :: opening (seen ++ [v])
+        have frame : ask cert (supply stop (.send a x q) (v::vs)) n =
+            (sendAll a msg >>= fun _ => ask cert (supply stop q vs) (n+1)) := by
+          rw [supply,ask,first]
+          rfl
+        rw [frame]
+        unfold incoming
+        rw [connect_bind_log,sentValues,List.filterMap_append]
+        have no := incoming_sendAll a b ne msg p
+        unfold incoming sentValues at no
+        rw [no,List.nil_append]
+        simp only [supply,unframe,connect,and_true,ite_eq_left ne.symm,sentValues,List.filterMap_cons,
+          ite_eq_right ne.symm]
+        unfold msg
+        cases h : runAgainst b a (sendAll a (true :: v :: opening (seen ++ [v]))) p with
+        | none => cases supply stop q vs <;> rfl
+        | some z => obtain ⟨u,r⟩ := z; exact ih r vs (seen ++ [v]) (n+1) rest
+      · cases p <;> simp [incoming,supply,ask,unframe,connect,e,sentValues]
+
+end
+
+private theorem fromInputs_sendAll (xs ys : List Bool) (q : Endpoint L Bool Y) :
+    fromInputs a (sendAll a xs >>= fun _ => q) ys = fromInputs a q ys := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    change fromInputs a (.send a x (sendAll a xs >>= fun _ => q)) ys = _
+    rw [fromInputs,ite_eq_left rfl,ih]
+
+theorem fromInputs_ask (cert : Nat → List Bool) (q : Endpoint L Bool Y)
+    (n : Nat) (xs : List Bool) :
+    fromInputs a (ask cert q n) xs = fromInputs a q xs := by
+  induction q generalizing n xs with
+  | done => rfl
+  | recv l f ih =>
+    cases xs <;> by_cases h : l = a <;> simp [ask,fromInputs,h,ih]
+  | send l x q ih =>
+    by_cases h : l = a
+    · subst l
+      rw [ask,fromInputs,ite_eq_left rfl,fromInputs,ite_eq_left rfl,fromInputs_sendAll,
+        ih,fromInputs,ite_eq_left rfl]
+    · simp [ask,fromInputs,h]
+
+theorem LastInput.ask (cert : Nat → List Bool) {q : Endpoint L Bool (Option Y)}
+    (last : LastInput a q) (n : Nat) : LastInput a (Endpoint.ask cert q n) := by
+  induction q generalizing n with
+  | done => trivial
+  | recv l f ih =>
+    exact fun h => ⟨rfl,fun _ v => ih v (last h v) n⟩
+  | send l x q ih =>
+    rw [Endpoint.ask,LastInput]
+    intro h
+    subst l
+    obtain ⟨stop,tail⟩ := last rfl
+    have k := LastInput.bind a (sendAll a (cert n)) (fun _ => Endpoint.ask cert q (n+1))
+      (fun _ => ⟨ih tail _,by rw [fromInputs_ask,stop]⟩)
+    exact ⟨by rw [fromInputs,ite_eq_left rfl]; exact k.2,fun _ => ⟨k.2,k.1⟩⟩
+
+/-- The verdict can be read from the wire prover’s actual replies.
+In particular an incomplete transfer cannot be replayed as a success. -/
+theorem ask_read (ne : a ≠ b) (cert : Nat → List Bool)
+    {q : Endpoint L Bool (Option Y)} (last : LastInput a q) (judge : Y → Bool)
+    (n : Nat) (p : Endpoint L Bool X) :
+    let peer := ask cert (q >>= fun y => .done (y.any judge)) n
+    (runAgainst b a peer p).any Prod.fst =
+      (fromInputs a q (incoming b a peer p)).join.any judge := by
+  dsimp only
+  rw [ask_return,← fromInputs_ask a cert q n,LastInput.read ne.symm (last.ask a cert n),
+    runAgainst_bind]
+  cases runAgainst b a (ask cert q n) p <;> rfl
+
 end Verity.Endpoint

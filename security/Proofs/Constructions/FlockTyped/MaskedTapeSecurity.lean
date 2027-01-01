@@ -147,4 +147,72 @@ theorem maskedTape_knowledge_sound {A : Type} (second : Bool)
   · intro p
     exact recordedWithin.onSupport C s least second d rate (strategy p)
 
+variable {A : Type}
+
+/-- Actual inputs to the framed verifier, including every partial reply.
+Opening lengths and values need not be valid for this recording law. -/
+def recordCheckedMasked (cert : Message → Nat → Message) (p : Endpoint Party Bool A)
+    (bs : Message) (_ : Unit) :=
+  (bs,incoming verifier prover (Endpoint.ask (cert bs) (maskedTapeVerifier C s least limit bs) 0) p)
+
+theorem verifyCheckedMasked_run (cert : Message → Nat → Message)
+    (p : Endpoint Party Bool A) (bs : Message) :
+    verifyMaskedTape C s least limit (recordCheckedMasked C s least limit cert p bs ()) =
+      (runAgainst verifier prover (Endpoint.ask (cert bs) (maskedTapeVerifier C s least limit bs) 0) p).any
+        Prod.fst := by
+  by_cases len : bs.length = maskedChallengeBits (shape)
+  · obtain ⟨h,eq,_⟩ := maskedChallengeTape_complete (shape) bs len
+    have fit := fit_maskedSession h
+    rw [← eq,recordCheckedMasked,verifyMaskedTape_eq _ _ _ _ _ fit,maskedTapeVerifier_eq _ _ _ _ _ fit]
+    exact (ask_read prover verifier verifier_ne_prover.symm _ (maskedSession_lastInput _ _ _ fit)
+      (verifyMaskedMessages setup s _) 0 p).symm
+  · cases p <;> simp [verifyMaskedTape,recordCheckedMasked,maskedTapeVerifier,len,Endpoint.ask,
+      incoming,connect,sentValues,runAgainst,fromInputs]
+
+/-- Fix one prover before the tape is drawn. Simulate its opening data
+from each delivered prefix. The same endpoint works on all reruns. -/
+def unframeMasked (opening : Message → Message) (p : Endpoint Party Bool A) :=
+  unframe prover verifier opening
+    (projectedMaskedSession (shape) limit (zeroMaskedCoins (shape))) p []
+
+theorem recordCheckedMasked_eq (opening : Message → Message) (cert : Message → Nat → Message)
+    (p : Endpoint Party Bool A) (bs : Message) (x : Unit)
+    (causal : ∀ i, i < bs.length → cert bs i = opening (bs.take (i+1))) :
+    recordCheckedMasked C s least limit cert p bs x =
+      recordMaskedTape C s least limit (unframeMasked C s least limit opening p) bs x := by
+  let q := projectedMaskedSession (shape) limit (zeroMaskedCoins (shape))
+  unfold recordCheckedMasked recordMaskedTape maskedTapeVerifier
+  split
+  · rw [ask_return]
+    unfold incoming
+    rw [connect_return_log,connect_return_log]
+    exact Prod.ext rfl (incoming_ask prover verifier opening verifier_ne_prover.symm
+      (cert bs) q p none bs [] 0 (by simpa using causal))
+  · cases p <;> cases unframeMasked C s least limit opening _ <;> rfl
+
+/-- Knowledge soundness in the online simulation experiment. This is
+pointwise in the initial prover state and opening simulator. Replacing
+the actual prior receipts and openings by this experiment requires their
+joint simulation for the main run and every extractor query. -/
+theorem checkedMasked_knowledge_sound (opening : Message → Message)
+    (cert : Message → Nat → Message)
+    (causal : ∀ bs : Message, ∀ i, i < bs.length → cert bs i = opening (bs.take (i+1)))
+    {within : Endpoint Party Bool Unit → Unit → (Message × List Message → Prop) → Prop}
+    (sound : KnowledgeSound (Statement := Unit)
+      (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
+      (recordMaskedTape C s least limit) (fun _ t => verifyMaskedTape C s least limit t = true)
+      QueriesSeed within) :
+    KnowledgeSound (Statement := Unit) (Prover := Endpoint Party Bool A)
+      (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
+      (recordCheckedMasked C s least limit cert) (fun _ t => verifyMaskedTape C s least limit t = true)
+      QueriesSeed (fun p => within (unframeMasked C s least limit opening p)) := by
+  obtain ⟨E,queries,h⟩ := sound
+  refine ⟨E,queries,?_⟩
+  intro p x
+  have eq : recordCheckedMasked C s least limit cert p =
+      recordMaskedTape C s least limit (unframeMasked C s least limit opening p) :=
+    funext fun bs => funext fun y => recordCheckedMasked_eq C s least limit opening cert p bs y (causal bs)
+  rw [eq]
+  exact h _ x
+
 end Constructions.FlockTyped.Deployed

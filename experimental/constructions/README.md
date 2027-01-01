@@ -822,7 +822,19 @@ preserves its decision for every inner prover, including refusals.
 `checkedMasked_complete` therefore keeps the same completeness error on
 uniform challenge tapes. The verifier returns locally. This uses Flock's
 proof that success requires a final input and assumes neither hiding nor
-binding. An arbitrary wire prover need not be a framed inner prover.
+binding.
+
+An arbitrary wire prover may choose its replies using the opening bits.
+`verifyCheckedMasked_run` recovers its actual verdict from the recorded
+replies, including truncated frames. In the experiment where the initial
+prover state is fixed and openings are computed from the challenge prefix,
+`unframeMasked` gives one inner prover for every tape. Apply
+`checkedMasked_knowledge_sound` to the soundness component of
+`maskedTape_knowledge_sound` at prover result type `Unit`. It keeps the
+same extractor, rerun queries and error bound for that inner prover.
+For a real commitment round, the joint effect of receipts and openings
+on the main execution and all reruns still needs a simulation argument.
+Hiding a single unopened challenge alone does not supply that argument.
 
 `serve_log` reconstructs the exact wire log from checked deliveries against
 an arbitrary bit endpoint. `checked_simulation` applies this to masked Flock,
