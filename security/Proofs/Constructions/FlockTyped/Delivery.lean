@@ -50,14 +50,14 @@ theorem projected_traffic (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     (c : SessionCoins F128 shape) (fit : c.Fit)
     (ss : List Party) (guard : Delivery Party Bool → Bool)
     (blind : guard ⟨prover,verifier,false⟩ = guard ⟨prover,verifier,true⟩) :
-    let net := Phase.peers (compiledProver C s least a tape) (projectedVerifier C s least limit c)
+    let net := Endpoint.peers verifier_ne_prover.symm (compiledProver C s least a tape) (projectedVerifier C s least limit c)
     (executePrefix net ss guard).1.map (fun e => Phase.publicBit (e.src,e.value)) =
       if tapeBits 1536 shape ≤ tape.length then
         Phase.publicPrefix ss guard (traffic limit (sessionRequest shape c) (Frame.replyBits 128 512 1536 shape))
       else [] := by
   intro net
   have idle : ∀ l, l ≠ verifier → l ≠ prover → ∃ x, net l = .done x :=
-    fun l hv hp => Phase.peers_idle _ _ l hp hv
+    fun l hv hp => Endpoint.peers_idle verifier_ne_prover.symm _ _ l hp hv
   rw [executePrefix_pair idle]
   change Phase.publicPrefix ss guard (connect verifier prover (projectedVerifier C s least limit c)
     (compiledProver C s least a tape)).1 = _

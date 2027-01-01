@@ -27,15 +27,15 @@ reply bits delivered. No size bounds or complete frames are required. -/
 theorem compiled_deliveries_private_iff {Ω T : Type}
     (supported : Witness → Prop) (real : Witness → PMF Ω)
     (salt : Ω → List Bool) (tape : Ω → T) (q : T → Endpoint Party Bool A) (ε : ℝ≥0∞) :
-    (∃ sim : PMF (T × Interruptions A),
+    (∃ sim : PMF (T × Interruptions Party Bool A),
       ∀ a, supported a → StatClose ε ((real a).map fun ω =>
         (tape ω,interruptedView C s least a (salt ω) (q (tape ω)))) sim) ↔
     (∃ sim : PMF (T × Nat × List Bool), ∀ a, supported a → StatClose ε ((real a).map fun ω =>
       (tape ω,compactLog prover verifier
         (connect prover verifier (compiledProver C s least a (salt ω)) (q (tape ω))).1)) sim) := by
-  let ps := fun a ω => Phase.peers (compiledProver C s least a (salt ω)) (q (tape ω))
+  let ps := fun a ω => Endpoint.peers verifier_ne_prover.symm (compiledProver C s least a (salt ω)) (q (tape ω))
   exact compact_private_iff prover verifier supported real ps q tape
-    (fun _ _ => rfl) (fun _ _ => Phase.peers_idle _ _) ε
+    (fun _ _ => rfl) (fun _ _ => Endpoint.peers_idle verifier_ne_prover.symm _ _) ε
 
 /-- For one fixed adaptive auditor, its prior state and the exact prefix
 of reply bits it received suffice. No simulation of unread suffixes,
@@ -43,7 +43,7 @@ challenge counts, or frame boundaries is needed. -/
 theorem compiled_bits_private_iff (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     {Ω T : Type} (supported : Witness → Prop) (real : Witness → PMF Ω)
     (salt : Ω → List Bool) (tape : Ω → T) (q : T → Endpoint Party Bool A) (ε : ℝ≥0∞) :
-    (∃ sim : PMF (T × Interruptions A),
+    (∃ sim : PMF (T × Interruptions Party Bool A),
       ∀ a, supported a → StatClose ε ((real a).map fun ω =>
         (tape ω,interruptedView C s least a (salt ω) (q (tape ω)))) sim) ↔
     (∃ sim : PMF (T × List Bool), ∀ a, supported a → StatClose ε ((real a).map fun ω =>
@@ -75,12 +75,12 @@ theorem argument_bits_simulated {Public Auditor Ω T : Type}
     (q : Auditor → Public → T → Endpoint Party Bool A)
     (efficient : (Public → PMF (T × Message)) → Prop)
     (close : PMF (T × Message) → PMF (T × Message) → Prop)
-    (cost : (Public → PMF (T × Interruptions A)) → Prop)
-    (compareView : PMF (T × Interruptions A) → PMF (T × Interruptions A) → Prop)
+    (cost : (Public → PMF (T × Interruptions Party Bool A)) → Prop)
+    (compareView : PMF (T × Interruptions Party Bool A) → PMF (T × Interruptions Party Bool A) → Prop)
     (cheap : ∀ y sim, efficient sim → cost fun x =>
-      (sim x).map (replayView (replayBits (constraints C (statement x) least)) (q y x)))
+      (sim x).map (replayView prover verifier (replayBits (constraints C (statement x) least)) (q y x)))
     (stable : ∀ y x p r, close p r →
-      let f := replayView (replayBits (constraints C (statement x) least)) (q y x)
+      let f := replayView prover verifier (replayBits (constraints C (statement x) least)) (q y x)
       compareView (p.map f) (r.map f))
     (bits : Simulated (fun y x a => (real y x a).map fun ω =>
       let t := tape y x ω
@@ -89,7 +89,7 @@ theorem argument_bits_simulated {Public Auditor Ω T : Type}
       let t := tape y x ω
       (t,interruptedView C (statement x) least a (salt x ω) (q y x t))) supported cost compareView := by
   refine bits.execution
-    (fun y x p => p.map (replayView (replayBits (constraints C (statement x) least)) (q y x))) ?_ stable cheap
+    (fun y x p => p.map (replayView prover verifier (replayBits (constraints C (statement x) least)) (q y x))) ?_ stable cheap
   intro y x a _
   simp only [PMF.map_comp,Function.comp_def,replayBits_view C (statement x) least (lo x) (hi x)]
 
@@ -116,7 +116,7 @@ theorem compiled_private_iff (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     {Ω T : Type} (supported : Witness → Prop) (real : Witness → PMF Ω)
     (salt : Ω → List Bool) (tape : Ω → T) (ε : ℝ≥0∞) :
     (∀ (A : Type) (q : T → Endpoint Party Bool A),
-      ∃ sim : PMF (T × Interruptions A),
+      ∃ sim : PMF (T × Interruptions Party Bool A),
         ∀ a, supported a → StatClose ε ((real a).map fun ω =>
           (tape ω, interruptedView C s least a (salt ω) (q (tape ω)))) sim) ↔
     (∀ (A : Type) (q : T → Endpoint Party Bool A),
@@ -147,7 +147,7 @@ theorem compiled_replies_private_iff (lo : 22 ≤ (shape).m) (hi : (shape).m ≤
     {Ω T : Type} (supported : Witness → Prop) (real : Witness → PMF Ω)
     (salt : Ω → List Bool) (tape : Ω → T) (ε : ℝ≥0∞) :
     (∀ (A : Type) (q : T → Endpoint Party Bool A),
-      ∃ sim : PMF (T × Interruptions A),
+      ∃ sim : PMF (T × Interruptions Party Bool A),
         ∀ a, supported a → StatClose ε ((real a).map fun ω =>
           (tape ω, interruptedView C s least a (salt ω) (q (tape ω)))) sim) ↔
     (∀ (A : Type) (q : T → Endpoint Party Bool A),

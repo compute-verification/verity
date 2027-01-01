@@ -10,6 +10,17 @@ set_option autoImplicit false
 namespace Verity.Endpoint
 variable {L V : Type} [DecidableEq L] {A : L → Type}
 
+/-- Run two endpoints in the ordinary network. Every other location is idle. -/
+def peers {X Y : Type} {a b : L} (_ : a ≠ b) (p : Endpoint L V X) (q : Endpoint L V Y) :
+    ∀ l : L, Endpoint L V (if l = a then X else if l = b then Y else Unit) :=
+  fun l => if h : l = a then by rw [ite_eq_left h]; exact p
+    else if k : l = b then by rw [ite_eq_right h,ite_eq_left k]; exact q
+    else .done (by rw [ite_eq_right h,ite_eq_right k]; exact ())
+
+theorem peers_idle {X Y : Type} {a b : L} (ne : a ≠ b) (p : Endpoint L V X) (q : Endpoint L V Y)
+    (l : L) (h : l ≠ a) (k : l ≠ b) : ∃ x, peers ne p q l = .done x := by
+  simp [peers,h,k]
+
 /-- In a two-party log the sender determines the recipient. -/
 def between (a b : L) (e : L × V) : Delivery L V :=
   ⟨e.1, if e.1 = a then b else a, e.2⟩

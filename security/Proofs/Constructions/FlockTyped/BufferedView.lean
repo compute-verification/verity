@@ -99,16 +99,14 @@ theorem replayBits_eq (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
 verifier recovers every interruption for arbitrary replacements of it. -/
 theorem replayBits_view (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     {T : Type} (q : T → Endpoint Party Bool A) (a : Witness) (salt : Message) (t : T) :
-    replayView (replayBits shape) q
+    replayView prover verifier (replayBits shape) q
       (t,incoming verifier prover (q t) (compiledProver C s least a salt)) =
       (t,interruptedView C s least a salt (q t)) := by
-  unfold replayView incoming
-  dsimp only
-  rw [connect_swap_log verifier prover,replayBits_eq C s least lo hi]
-  refine Prod.ext rfl ?_
-  funext ss guard
-  exact replayPair_eq (a := prover) (b := verifier)
-    (Phase.peers_idle (compiledProver C s least a salt) (q t)) ss guard
+  refine replayView_of_log prover verifier
+    (peers_idle verifier_ne_prover.symm (compiledProver C s least a salt) (q t))
+    (replayBits shape) q t _ rfl ?_
+  rw [incoming,connect_swap_log verifier prover,replayBits_eq C s least lo hi]
+  rfl
 
 /-- Recover the whole-message transcript from a different bit auditor.
 The original auditor may have declined to read a suffix. -/

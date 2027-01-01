@@ -145,13 +145,13 @@ theorem honest_public_prefix (limit : Nat) (a b : Opening D (Blind := Bits blind
     (ss : List Party) (guard : Endpoint.Delivery Party Bool → Bool)
     (blind : guard ⟨prover,verifier,false⟩ = guard ⟨prover,verifier,true⟩) :
     let visible := fun x tape =>
-      let net := Phase.peers (honestBits C s least x tape) (bitVerifier C s least limit c)
+      let net := Endpoint.peers verifier_ne_prover.symm (honestBits C s least x tape) (bitVerifier C s least limit c)
       (Endpoint.executePrefix net ss guard).1.map fun e => Phase.publicBit (e.src,e.value)
     visible a t = visible b u := by
   have idle (x : Opening D (Blind := Bits blindBits)) (tape : List Bool) :
       ∀ l, l ≠ verifier → l ≠ prover → ∃ y,
-        Phase.peers (honestBits C s least x tape) (bitVerifier C s least limit c) l = .done y :=
-    fun l hv hp => Phase.peers_idle _ _ l hp hv
+        Endpoint.peers verifier_ne_prover.symm (honestBits C s least x tape) (bitVerifier C s least limit c) l = .done y :=
+    fun l hv hp => Endpoint.peers_idle verifier_ne_prover.symm _ _ l hp hv
   dsimp only
   rw [Endpoint.executePrefix_pair (idle a t),Endpoint.executePrefix_pair (idle b u)]
   exact (Phase.publicPrefix_iff guard).mpr blind ss _ _

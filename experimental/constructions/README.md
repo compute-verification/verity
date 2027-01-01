@@ -687,29 +687,34 @@ schedule and encoding widths. Fix challenges of the specified lengths.
   salts and Merkle paths. `projected_budget` proves the maximum is the
   exact threshold for any run that can pass.
 
-[`compiled_prefix`](../../security/Proofs/Constructions/FlockTyped/ProjectedView.lean)
-retains **all** delivered bits and the auditor’s residual endpoint. One
-whole-message transcript and the same auditor recover these for every
-schedule and delivery guard, even if the auditor stops mid-challenge.
-`compiled_prefix_private` transfers a joint statistical simulation of the
-auditor tape and whole-message transcript with unchanged error.
+**What must the simulator reproduce?** Fix the public statement and one
+adaptive auditor. The [joint view](../../security/Proofs/Constructions/EndpointView.lean)
+retains its prior state, all deliveries and its residual endpoint for every
+interruption of one run. Each row gives an equivalent statistical simulation
+problem with the same error and one simulator across all supported openings.
 
-[The converse](../../security/Proofs/Constructions/FlockTyped/ViewEquivalence.lean)
-holds for **all adaptive auditors** at 22 ≤ m ≤ 35. Given an auditor,
-first buffer each full reply, then pass it the bits it requests.
-The public widths apply even after malformed challenges. Replaying this
-auditor on the incoming stream recovers the whole-message view, including
-zero-width messages. The original auditor alone can miss a suffix.
-[One bit of a two-bit reply](../../security/Proofs/Constructions/FlockTyped/UnreadSuffix.lean)
-already separates those views. This is statistical simulation, with
-no running-time bound on the simulator.
+| Setting | Record in addition to the auditor's prior state |
+| --- | --- |
+| Any two endpoints | Delivered reply bits and the number of delivered challenge bits |
+| Plain Flock, 22 ≤ m ≤ 35 | Delivered reply bits alone, including a partial final frame |
 
-[Endpoint.prefixes_private_iff](../../security/Proofs/Constructions/EndpointView.lean)
-equates simulation of the unrestricted **bit** log with joint simulation
-of every interruption. Recovery queries successive prefixes of one sample.
-Independently sampled prefixes would lose that consistency. Plain Flock
-supplies no message simulator here. Timing and local resource use are
-outside the observation.
+The count generally matters. Two provers can both reply with nothing while
+only one receives a challenge before stopping. In Flock the prover sends a
+nonempty cap first. An insufficient salt tape stops it immediately.
+Otherwise [replay](../../security/Proofs/Constructions/FlockTyped/BufferedView.lean)
+uses the public request and the widths of live replies. The auditor chooses
+its challenges during replay, including after any malformed prefix.
+
+[Whole replies](../../security/Proofs/Constructions/FlockTyped/ProjectedView.lean)
+also suffice. The [converse](../../security/Proofs/Constructions/FlockTyped/ViewEquivalence.lean)
+at 22 ≤ m ≤ 35 quantifies over **all** adaptive auditors. Buffer the full
+reply before releasing any of it to the original auditor, which may
+[stop after a single bit](../../security/Proofs/Constructions/FlockTyped/UnreadSuffix.lean).
+A fixed auditor's record need not determine an unread suffix.
+
+Plain Flock supplies no simulator here. `argument_bits_simulated` requires
+one for the delivered bits, with a budget that covers replay and a comparison
+preserved by replay. Timing and resource use are outside the observation.
 
 `projectedVerifier_schedule` equates a positive result in the extraction
 experiment with reaching a positive verifier return under some Core schedule.

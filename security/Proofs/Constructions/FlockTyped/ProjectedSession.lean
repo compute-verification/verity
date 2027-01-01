@@ -132,7 +132,7 @@ theorem projected_public_prefix (limit : Nat) (a : Opening D (Blind := Bits blin
     (ss : List Party) (guard : Endpoint.Delivery Party Bool → Bool)
     (blind : guard ⟨prover,verifier,false⟩ = guard ⟨prover,verifier,true⟩) :
     let visible := fun x t =>
-      let net := Phase.peers (compiledProver C s least x t) (projectedVerifier C s least limit c)
+      let net := Endpoint.peers verifier_ne_prover.symm (compiledProver C s least x t) (projectedVerifier C s least limit c)
       (Endpoint.executePrefix net ss guard).1.map fun e => Phase.publicBit (e.src,e.value)
     visible a tape =
       visible (fun _ => false,fun _ _ => false) (List.replicate tape.length false) := by
@@ -218,12 +218,12 @@ theorem projectedVerifier_schedule {A : Type} (limit : Nat) (p : Endpoint Party 
     (c : SessionCoins F128 shape) :
     checkBits C s least (c,projectedReplies C s least limit p c) = true ↔
       ∃ (ss : List Party) (guard : Endpoint.Delivery Party Bool → Bool),
-        (Endpoint.executePrefix (Phase.peers p (projectedVerifier C s least limit c)) ss guard).2 verifier =
+        (Endpoint.executePrefix (Endpoint.peers verifier_ne_prover.symm p (projectedVerifier C s least limit c)) ss guard).2 verifier =
           .done true := by
   rw [← projectedVerifier_record]
-  let net := Phase.peers p (projectedVerifier C s least limit c)
+  let net := Endpoint.peers verifier_ne_prover.symm p (projectedVerifier C s least limit c)
   have idle : ∀ l, l ≠ verifier → l ≠ prover → ∃ x, net l = .done x :=
-    fun l hv hp => Phase.peers_idle _ _ l hp hv
+    fun l hv hp => Endpoint.peers_idle verifier_ne_prover.symm _ _ l hp hv
   change (Endpoint.runAgainst verifier prover (net verifier) (net prover)).any Prod.fst = true ↔ _
   constructor
   · intro h

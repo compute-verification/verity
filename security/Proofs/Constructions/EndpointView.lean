@@ -121,7 +121,6 @@ theorem recover_compactLog (p : Endpoint L V X) (q : Endpoint L V Y) :
       exact congrArg (_ :: ·) (ih _ _)
     · rfl
 
-
 /-- With the observer fixed, two runs have identical visible logs
 exactly when both the accepted offer count and incoming data agree. -/
 theorem compactLog_eq_iff {Z : Type} (p : Endpoint L V X) (r : Endpoint L V Z)
@@ -143,6 +142,36 @@ theorem refusal_count (ne : a ≠ b) (v : V) :
   simp [connect,ne,Ne.symm ne,compactLog,sentValues]
 
 variable {A : L → Type}
+
+/-- One observation for every interruption, including the residual
+endpoint. Replaying an inconsistent log may fail to return an endpoint. -/
+abbrev Interruptions (L V X : Type) :=
+  List L → (Delivery L V → Bool) → List (Delivery L V) × Option (Endpoint L V X)
+
+def interruptions (net : ∀ l, Endpoint L V (A l)) : Interruptions L V (A b) :=
+  fun ss guard =>
+    let r := executePrefix net ss guard
+    (r.1,some (r.2 b))
+
+/-- Reconstruct a single log from the observer's record, then allow
+every interruption of that same run. -/
+def replayView {R T : Type} (read : Endpoint L V Y → R → List (L × V))
+    (q : T → Endpoint L V Y) (z : T × R) : T × Interruptions L V Y :=
+  let peer := q z.1
+  let log := read peer z.2
+  (z.1, fun ss guard => replayPair a b peer ss guard log)
+
+theorem replayView_of_log {R T : Type} {net : ∀ l, Endpoint L V (A l)}
+    (idle : ∀ l, l ≠ a → l ≠ b → ∃ x, net l = .done x)
+    (read : Endpoint L V (A b) → R → List (L × V)) (q : T → Endpoint L V (A b)) (t : T) (r : R)
+    (fixed : net b = q t) (correct : read (q t) r = (connect a b (net a) (net b)).1) :
+    replayView a b read q (t,r) = (t,interruptions b net) := by
+  unfold replayView
+  dsimp only
+  rw [correct,← fixed]
+  refine Prod.ext rfl ?_
+  funext ss guard
+  exact replayPair_eq idle ss guard
 
 theorem recover_prefix (net : ∀ l, Endpoint L V (A l))
     (idle : ∀ l, l ≠ a → l ≠ b → ∃ x, net l = .done x) :
@@ -166,19 +195,15 @@ theorem prefixes_private_iff {W Ω T : Type} (supported : W → Prop)
     (fixed : ∀ w ω, ps w ω b = q (tape ω))
     (idle : ∀ w ω l, l ≠ a → l ≠ b → ∃ x, ps w ω l = .done x)
     (ε : ℝ≥0∞) :
-    (∃ sim : PMF (T × (List L → (Delivery L V → Bool) →
-        List (Delivery L V) × Option (Endpoint L V (A b)))),
+    (∃ sim : PMF (T × Interruptions L V (A b)),
       ∀ w, supported w → StatClose ε ((real w).map fun ω =>
-        (tape ω, fun ss guard =>
-          let r := executePrefix (ps w ω) ss guard
-          (r.1,some (r.2 b)))) sim) ↔
+        (tape ω, interruptions b (ps w ω))) sim) ↔
     (∃ sim : PMF (T × List (L × V)), ∀ w, supported w →
       StatClose ε ((real w).map fun ω =>
         (tape ω,(connect a b (ps w ω a) (ps w ω b)).1)) sim) := by
   constructor
   · rintro ⟨sim,close⟩
-    let read := fun (x : T × (List L → (Delivery L V → Bool) →
-        List (Delivery L V) × Option (Endpoint L V (A b)))) =>
+    let read := fun (x : T × Interruptions L V (A b)) =>
       (x.1,recover a b (q x.1) (fun ss offer =>
         let l := if offer.isSome then b else a
         ((x.2 (ss ++ [l]) (fun _ => true)).1[ss.length]?).map Delivery.value))
@@ -186,7 +211,7 @@ theorem prefixes_private_iff {W Ω T : Type} (supported : W → Prop)
     intro w hw
     have h := (close w hw).map read
     rw [PMF.map_comp] at h
-    simp only [Function.comp_def,read,← fixed w,recover_prefix a b _ (idle w _)] at h
+    simp only [Function.comp_def,read,interruptions,← fixed w,recover_prefix a b _ (idle w _)] at h
     exact h
   · rintro ⟨sim,close⟩
     let view := fun (x : T × List (L × V)) =>
@@ -206,12 +231,9 @@ theorem compact_private_iff {W Ω T : Type} (supported : W → Prop)
     (fixed : ∀ w ω, ps w ω b = q (tape ω))
     (idle : ∀ w ω l, l ≠ a → l ≠ b → ∃ x, ps w ω l = .done x)
     (ε : ℝ≥0∞) :
-    (∃ sim : PMF (T × (List L → (Delivery L V → Bool) →
-        List (Delivery L V) × Option (Endpoint L V (A b)))),
+    (∃ sim : PMF (T × Interruptions L V (A b)),
       ∀ w, supported w → StatClose ε ((real w).map fun ω =>
-        (tape ω, fun ss guard =>
-          let r := executePrefix (ps w ω) ss guard
-          (r.1,some (r.2 b)))) sim) ↔
+        (tape ω, interruptions b (ps w ω))) sim) ↔
     (∃ sim : PMF (T × Nat × List V), ∀ w, supported w → StatClose ε ((real w).map fun ω =>
       (tape ω,compactLog a b (connect a b (ps w ω a) (ps w ω b)).1)) sim) := by
   rw [prefixes_private_iff a b supported real ps q tape fixed idle ε]

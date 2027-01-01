@@ -10,19 +10,6 @@ open Verity Endpoint Rounds Game
 open scoped ENNReal
 variable {A : Type}
 
-/-- Embed two ordinary endpoints in Core's network. All other labels
-return immediately. -/
-def peers {B : Type} (p : Endpoint Party Bool B) (q : Endpoint Party Bool A) :
-    ∀ l : Party, Endpoint Party Bool (if l = prover then B else if l = verifier then A else Unit) :=
-  fun l => if h : l = prover then by rw [ite_eq_left h]; exact p
-    else if k : l = verifier then by rw [ite_eq_right h,ite_eq_left k]; exact q
-    else .done (by rw [ite_eq_right h,ite_eq_right k]; exact ())
-
-theorem peers_idle {B : Type} (p : Endpoint Party Bool B) (q : Endpoint Party Bool A)
-    (l : Party) (h : l ≠ prover) (k : l ≠ verifier) : ∃ x, peers p q l = .done x := by
-  simp [peers,h,k]
-
-
 /-- For one adaptive auditor, a single simulator for the message view
 across all supported witnesses gives one simulator for every runtime
 prefix. The latter also returns the auditor's residual endpoint.
@@ -38,14 +25,14 @@ theorem bit_prefix_private {W Ω T : Type} (supported : W → Prop) (ts : List M
     ∃ view : PMF (T × List (Delivery Party Bool) × Option (Endpoint Party Bool A)),
       ∀ w, supported w → StatClose ε ((real w).map fun ω =>
         let p := sendFrames (serve (f w ω) ts 0 [[]]) (drawWidths ts)
-        let r := executePrefix (peers p (q (tape ω))) (ss (tape ω)) (guard (tape ω))
+        let r := executePrefix (Endpoint.peers verifier_ne_prover.symm p (q (tape ω))) (ss (tape ω)) (guard (tape ω))
         (tape ω,r.1,some (r.2 verifier))) view := by
   let bits := sim.map fun x => (x.1, bitView ts (q x.1) x.2)
   refine ⟨bits.map fun x => (x.1, replayPair prover verifier (q x.1) (ss x.1) (guard x.1) x.2), ?_⟩
   intro w hw
-  let net := fun ω => peers (sendFrames (serve (f w ω) ts 0 [[]]) (drawWidths ts)) (q (tape ω))
+  let net := fun ω => Endpoint.peers verifier_ne_prover.symm (sendFrames (serve (f w ω) ts 0 [[]]) (drawWidths ts)) (q (tape ω))
   exact prefix_private prover verifier net q tape ss guard (fun _ => rfl)
-    (fun _ => peers_idle _ _) (bit_private q tape (f w) (close w hw))
+    (fun _ => Endpoint.peers_idle verifier_ne_prover.symm _ _) (bit_private q tape (f w) (close w hw))
 
 
 /-- Forget prover bit values after applying the runtime's refusal rule. -/
