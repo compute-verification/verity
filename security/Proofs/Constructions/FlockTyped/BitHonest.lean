@@ -3,6 +3,7 @@ module
 public import Proofs.Constructions.FlockTyped.BitCompleteness
 public import Proofs.Constructions.FlockTyped.BitSound
 public import Proofs.Constructions.FlockTyped.HonestLaw
+public import Proofs.Constructions.FlockTyped.OpeningLengths
 
 @[expose] public section
 set_option autoImplicit false
@@ -62,35 +63,39 @@ theorem verifyBits_honest (limit : Nat) (a : Opening D (Blind := Bits blindBits)
     sizedLeaf 1536 low s r c) (verifyBits_eq C s least limit (honestBits C s least a tape) c fit)
     (exchangeBits_honest C s least limit a tape c fit fits)
 
-/-- A single public limit works simultaneously for all witnesses and all
-supported draws. Openings can contain infinitely many unused blinds, but
-the prover only sees the finite encoded table. This is an existence result,
-not an efficient method for choosing a deployment limit. -/
-theorem exists_frame_limit (draws : List (List Bool × SessionCoins F128 shape)) :
-    ∃ limit : Nat, ∀ a, ∀ d ∈ draws, ∀ m ∈
+/-- A reference calculation of all reply widths with no secret input.
+The dummy opening need not satisfy the statement. -/
+def frameLengths (n : Nat) (c : SessionCoins F128 shape) : List Nat :=
+  (sessionMessages numberCodec 128 digestCodec 512 shape
+    (honest (fun _ => false,fun _ _ => false) (List.replicate n false) c)).map List.length
+
+theorem frameLengths_eq (a : Opening D (Blind := Bits blindBits)) (tape : List Bool)
+    (c : SessionCoins F128 shape) :
+    (sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c)).map List.length =
+      frameLengths C s least tape.length c := by
+  exact session_frame_lengths numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.longDigest
+    lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low D commit setup (encode C · least) s a
+    (fun _ => false,fun _ _ => false) tape (List.replicate tape.length false) (by simp) c
+
+/-- Exact budget for a given support. Enumerating all challenges is an
+expensive reference calculation, independent of the witness space. -/
+def frameLimit (draws : List (List Bool × SessionCoins F128 shape)) : Nat :=
+  (draws.flatMap fun d => frameLengths C s least d.1.length d.2).toFinset.sup id
+
+/-- The same minimum budget works for every opening separately. -/
+theorem frameLimit_le_iff (draws : List (List Bool × SessionCoins F128 shape))
+    (a : Opening D (Blind := Bits blindBits)) (limit : Nat) :
+    frameLimit C s least draws ≤ limit ↔ ∀ d ∈ draws, ∀ m ∈
       sessionMessages numberCodec 128 digestCodec 512 shape (honest a d.1 d.2), m.length ≤ limit := by
-  classical
-  let rep := fun z : Set.range (encode C s least) => Classical.choose z.property
-  let frames := fun a (d : List Bool × SessionCoins F128 shape) =>
-    sessionMessages numberCodec 128 digestCodec 512 shape (honest a d.1 d.2)
-  let width := fun i : Set.range (encode C s least) × Fin draws.length =>
-    (frames (rep i.1) (draws.get i.2)).toFinset.sup List.length
-  obtain ⟨limit,h⟩ := Finite.exists_le width
-  refine ⟨limit, ?_⟩
-  intro a d mem m hm
-  obtain ⟨i,rfl⟩ := List.mem_iff_get.mp mem
-  let z : Set.range (encode C s least) := ⟨_,a,rfl⟩
-  have e : encode C s least (rep z) = encode C s least a := Classical.choose_spec z.property
-  apply le_trans _ (h (z,i))
-  apply Finset.le_sup
-  apply List.mem_toFinset.mpr
-  change m ∈ frames (rep z) (draws.get i)
-  have same : frames (rep z) (draws.get i) = frames a (draws.get i) := by
-    unfold frames session
-    dsimp only
-    rw [e]
-  rw [same]
-  exact hm
+  rw [frameLimit,Finset.sup_le_iff]
+  simp only [List.mem_toFinset,List.mem_flatMap,id_eq]
+  constructor
+  · intro h d hd m hm
+    exact h _ ⟨d,hd,by rw [← frameLengths_eq C s least a d.1 d.2]; exact List.mem_map_of_mem hm⟩
+  · rintro h n ⟨d,hd,hn⟩
+    rw [← frameLengths_eq C s least a d.1 d.2] at hn
+    obtain ⟨m,hm,rfl⟩ := List.mem_map.mp hn
+    exact h d hd m hm
 
 /-- No additional completeness error when each supported honest frame fits. -/
 theorem bit_complete_iff (limit : Nat) (draws : List (List Bool × SessionCoins F128 shape))
@@ -123,11 +128,10 @@ theorem bit_statement_complete (large : 22 ≤ least) (small : least ≤ 35)
         (fun p c _ => verifyBits C s least limit p c)
         (fun _ accepted => accepted = true) (fun _ _ event => hits draws event ≤ draws.length / 2 ^ 122) := by
   intro draws
-  obtain ⟨threshold,bound⟩ := exists_frame_limit C s least draws
-  refine ⟨threshold,fun limit h => ?_⟩
+  refine ⟨frameLimit C s least draws,fun limit h => ?_⟩
   exact (bit_complete_iff C s least limit draws
     (fun d mem => ⟨(drawn_uniform 1536 _ d mem).1, (drawn_uniform 1536 _ d mem).2.1⟩)
-    (fun a _ d mem m hm => (bound a d mem m hm).trans h) _).mpr
+    (fun a _ => (frameLimit_le_iff C s least draws a limit).mp h) _).mpr
       (statement_complete C s omega sizedNode sizedLeaf 1536 low least large small space)
 
 end Constructions.FlockTyped.Deployed
