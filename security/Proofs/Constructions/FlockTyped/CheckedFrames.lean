@@ -51,12 +51,14 @@ theorem checked_replay (S : Constraints) (m : SessionResponse D E E S) (c : Sess
   rw [cap,a,c',b,d]
   rfl
 
+theorem budget_all (S : Constraints) (k : Nat) :
+    budget bits db salt S ≤ k ↔ ∀ n ∈ replyBits bits db salt S, n ≤ k := by
+  unfold budget
+  induction replyBits bits db salt S <;> simp [*]
+
 theorem budget_iff (S : Constraints) (ms : List (List Bool))
     (sizes : ms.map List.length = replyBits bits db salt S) (k : Nat) :
     budget bits db salt S ≤ k ↔ ∀ m ∈ ms, m.length ≤ k := by
-  unfold budget
-  rw [← sizes]
-  clear sizes
-  induction ms <;> simp [*]
+  simp [budget_all,← sizes]
 
 end Constructions.FlockTyped.Frame

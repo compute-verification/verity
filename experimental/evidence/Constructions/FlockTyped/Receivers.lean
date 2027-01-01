@@ -1,3 +1,5 @@
+import Proofs.Constructions.SplitLengths
+import Proofs.Constructions.EndpointInput
 import constructions.FlockTyped.FrameSizes
 import Proofs.Constructions.FlockTyped.ProjectedView
 import Proofs.Constructions.FlockTyped.Example.Draws
@@ -212,7 +214,31 @@ private def openingTest : IO Unit := do
     let .done true := u.head | throw (.userError "reference incomplete")
     IO.println s!"m={S.m}, {l.length} transfers matched"
 
+-- Two list replies separated by a one-bit challenge. An accepted
+-- response must have a single bit in each list. Their public widths
+-- include the unary count and the delimiter. Try every short stream.
+private def streamTest : IO Unit := do
+  let p := Phase.append (.send Format.bits) (.append (.draw 1 Format.bit) (.send Format.bits))
+  let check := fun r : List Bool × Unit × List Bool => r.1.length == 1 && r.2.2.length == 1
+  let mut count := 0
+  let mut valid := 0
+  for limit in [0,2,3,7] do
+    let reader := Phase.requestBits p.turns (p.frames limit) (p.draws ((),true,()))
+    for n in [:9] do
+      for i in [:2^n] do
+        let xs := (List.range n).map i.testBit
+        let online := ((fromInputs prover reader xs).join.bind p.reply.all).any check
+        let fixed := (([3,3].splitExact xs).bind p.reply.all).any check
+        let expected := n == 6 && xs.take 2 == [true,false] && (xs.drop 3).take 2 == [true,false]
+        unless fixed == expected && online == (fixed && limit ≥ 3) do
+          throw (.userError s!"replay mismatch {limit}, {xs}")
+        if online then valid := valid + 1
+        count := count + 1
+  unless valid == 8 do throw (.userError "expected four messages at each sufficient limit")
+  IO.println s!"{count} stream checks passed, {valid} accepted"
+
 def main : IO Unit := do
+  streamTest
   fixedFramesTest
   adaptiveTest
   answerTest

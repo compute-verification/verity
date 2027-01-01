@@ -46,11 +46,13 @@ For any fixed peer and fitted challenges, a run that passes at some
 limit passes exactly at limits covering this budget. This describes
 the final verdict. A smaller limit can interrupt a different prefix.
 
-[Knowledge soundness](../../../security/Proofs/Constructions/FlockTyped/BitSound.lean)
-holds for every fixed limit and arbitrary Core bit peers. Reruns use the
-same starting peer. The extractor gets the public challenges and raw replies
-on completion, or the challenges and a failure indication. This is the
-extractor's input. An interrupted peer can observe individual bits.
+[Knowledge soundness](../../../security/Proofs/Constructions/FlockTyped/StreamSecurity.lean)
+holds for the same verifier on the delivered prover bitstream and the
+public challenges, with no additional record of reply boundaries or refusal.
+Reruns use the same starting peer. The extractor can recover the frames by
+running the public receiver on this input. Its running time remains unbounded.
+The standalone check rejects trailing bits in a supplied buffer. Sends after
+the live verifier returns were never delivered and do not belong in that buffer.
 
 [Prefix privacy](../../../security/Proofs/Constructions/FlockTyped/BitPrefix.lean)
 is conditional. Given a joint simulation of the auditor’s tape and the corresponding

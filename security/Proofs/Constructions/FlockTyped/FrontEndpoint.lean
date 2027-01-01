@@ -1,6 +1,6 @@
 module
 
-public import Mathlib.Data.List.SplitLengths
+public import Proofs.Constructions.SplitLengths
 public import Proofs.Constructions.FlockTyped.OpeningEndpoint
 public import Proofs.Constructions.FlockTyped.DrawsBack
 public import Proofs.Constructions.FlockTyped.FixedPlan
@@ -21,12 +21,6 @@ theorem front_tests (S : Constraints) :
   simp [frontLengths,pair,row]
 
 open _root_.Flock (F128 phi8 den6Inv)
-
-private theorem split_flatten (ms : List Message) :
-    (ms.map List.length).splitLengths ms.flatten = ms := by
-  induction ms with
-  | nil => rfl
-  | cons m ms ih => simp [ih]
 
 /-- Incoming values come from the live peer. The projected table can be
 arbitrary. Public widths recover even the original message boundaries. -/
@@ -54,7 +48,7 @@ theorem front_endpoint :
     simp [frontLengths,List.mem_replicate] at hn
     omega
   · intro xs h
-    rw [← h,split_flatten]
+    rw [← h,List.splitLengths_flatten]
     rfl
 
 private theorem rounds_separated (n w : Nat) (pos : 0 < w) (ts : List Move) :

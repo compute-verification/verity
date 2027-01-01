@@ -709,6 +709,17 @@ characterizes when this works. A successful exchange may be empty or
 finish with a receive. Otherwise a refused final send and a silently
 received one give identical inputs. Flock ends with a nonempty reply.
 
+[Standalone verification](../../security/Proofs/Constructions/FlockTyped/StreamVerifier.lean)
+uses the same public sizes. `verifyStream` checks the total length, cuts
+the bits once with `List.splitExact` and checks the resulting messages,
+including their internal length fields. [The generic theorem](../../security/Proofs/Constructions/FlockTyped/FixedReplay.lean)
+requires public lengths only on passing responses. It relates final verdicts.
+The live endpoint still decides when to release each challenge.
+[Completeness and knowledge soundness](../../security/Proofs/Constructions/FlockTyped/StreamSecurity.lean)
+apply to this same check on the bits actually delivered by a peer.
+A file assembled after seeing the challenges cannot establish their order
+relative to the replies.
+
 [The reduction](../../security/Proofs/Constructions/FlockTyped/BitChannel.lean)
 turns any bit peer into one whole-message peer, fixed before the challenges.
 It retains the residual peer after each exchange. A refusal during a challenge
