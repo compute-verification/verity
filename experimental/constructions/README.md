@@ -654,6 +654,15 @@ bits with a dummy opening and a tape of the same length. This includes
 the exposed prefix of an oversized reply. The delivery guard must treat
 both prover bit values alike. Prover payloads are erased.
 
+[`compiled_prefix`](../../security/Proofs/Constructions/FlockTyped/ProjectedView.lean)
+retains **all** delivered bits and the auditor’s residual endpoint. One
+whole-message transcript and the same auditor recover these for every
+schedule and delivery guard, even if the auditor stops mid-challenge.
+`compiled_prefix_private` transfers a joint statistical simulation of the
+auditor tape and whole-message transcript with unchanged error.
+Flock supplies no such simulator here. Timing and local resource use
+are outside the observation.
+
 `projectedVerifier_schedule` equates a positive result in the extraction
 experiment with reaching a positive verifier return under some Core schedule.
 No scheduling or delivery policy can create an additional positive result.
@@ -837,11 +846,10 @@ The proof uses three delivery laws in protocol order.
    follows the last claim.
 
 Each program projects for every public size. The composition uses the typed
-prover’s intermediate values to initialize each program. It does not yet
-identify the execution of a single connected session with that composition.
-The opening still needs a proof that the concrete field and digest
-deliveries produce the bit stream above. Applying the extractor requires
-a proof for arbitrary prover endpoints across reruns.
+prover’s intermediate values to initialize each program. The separate
+`projected_knowledge_sound` theorem applies to the connected bit verifier
+and arbitrary prover endpoints across reruns. A single closed circuit
+for the whole session, including all framing, is still outside this proof.
 
 ### Flock end to end
 
