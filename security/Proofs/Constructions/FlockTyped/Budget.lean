@@ -24,6 +24,7 @@ theorem projected_sizes {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
   rw [projectedVerifier_replay,Option.any_eq_true] at ok
   obtain ⟨m,parsed,pass⟩ := ok
   obtain ⟨ms,run,read⟩ := Option.bind_eq_some_iff.mp parsed
+  rw [← Replies.session_eq] at read
   have sizes := sessionPhase_exact numberCodec 128 deployed_codecs.long digestCodec 512 deployed_codecs.longDigest shape
   refine ⟨ms,run,((phase).reply_sizes sizes read).trans ?_⟩
   exact Frame.checked_replay low numberCodec 128 deployed_codecs.long digestCodec 512

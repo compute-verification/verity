@@ -100,6 +100,13 @@ theorem tape_complete (large : 22 ≤ least) (small : least ≤ 35)
   rw [recordTape_eq C s least _ b _ exactWidth]
   rw [verifyTape_iff,and_iff_right exactWidth]
 
+private theorem exchange_eq {A : Type} (p : Endpoint Party Bool A) :
+    projectedExchange C s least budget p =
+      fun c => (projectedReplies C s least budget p c).bind (phase).reply.all := by
+  funext c
+  rw [projectedExchange, ← Replies.session_eq]
+  rfl
+
 /-- The four terms of withinBound evaluated on the verifier tape
 and the extractor's list of rerun tapes. See verifier_tapes for their law. -/
 def tapeBound {A : Type} (reruns : Nat) (p : Endpoint Party Bool A)
@@ -131,6 +138,8 @@ theorem tape_knowledge_sound {A : Type}
       QueriesSeed (fun p _ => tapeBound C s least reruns p) := by
   let S := shape
   let play := projectedReplies (A := A) C s least budget
+  unfold tapeBound
+  simp only [exchange_eq]
   apply (queriesSeed_iff _ _ _ _ _).mpr
   have fit (c : SessionCoins F128 S) (hc : c ∈ challenges) : c.Fit :=
     session_fit S c ((verifier_challenges C s least).mem_iff.mp hc)
@@ -147,13 +156,9 @@ theorem tape_knowledge_sound {A : Type}
     rw [recordTape_eq C s least _ _ _ len,verifyTape_iff,completeCoins_tape S c (fit c hc),and_iff_right len]
     rfl
   · intro p x bad bad' events
-    refine withinBound_onSupport lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
+    exact withinBound_onSupport lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
       (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1))) points coins reruns
-      (fun c => (play p c).bind (phase).reply.all) (projectedExchange C s least budget p)
-      x bad bad' ?_ events
-    intro c _
-    rw [projectedExchange,← Replies.session_eq]
-    rfl
+      (fun c => (play p c).bind (phase).reply.all) _ x bad bad' (fun _ _ => rfl) events
 
 section
 variable {Public : Type} (statement : Public → DecidedStatement D commit)
