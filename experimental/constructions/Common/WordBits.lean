@@ -38,20 +38,31 @@ theorem expand_boolean {I O : Shape} (p : Program BoolGate I O) (x : I.Pos → B
     (by intro b; cases b <;> rfl) (@boolean_eq) p x
 
 def guardBits {I : Shape} (check : Program BoolGate I Limb) (p : Code I Limb) : Code I Limb :=
-  .let (check.expand @boolean) (.id _)
-    (.branch (.inr 0) (.ret (.left _ (.id _)) ≫ p) (.ret (.right _ (.id _))))
+  (check.expand @boolean).guardThen p
 
 theorem guardBits_eq {I : Shape} (check : Program BoolGate I Limb) (p : Code I Limb)
     (x : I.Pos → Bool) :
     (run (guardBits check p) (bit ∘ x) 0 != 0) =
       (check.run @BoolGate.eval id x 0 && (run p (bit ∘ x) 0 != 0)) := by
-  have h := expand_boolean check x
-  unfold run at h ⊢
-  simp only [guardBits, Program.run_let, Program.inputs_id, h, Program.run_branch, Sum.elim_inr,
-    Function.comp_apply]
-  by_cases ok : check.run @BoolGate.eval id x 0 = true <;>
-    simp [bit, ok, Program.run_seq, Program.run_ret, Program.inputs_left, Program.inputs_right,
-      Program.inputs_id, Function.comp_def]
+  refine (Program.run_guardThen (eval := @eval) (test := (· != 0))
+    (check.expand @boolean) p (bit ∘ x)).trans ?_
+  change ((run (check.expand @boolean) (bit ∘ x) 0 != 0) && _) = _
+  rw [expand_boolean, Function.comp_apply]
+  cases check.run @BoolGate.eval id x 0 <;> rfl
+
+def allChecks {I : Shape} {α : Type} (check : α → Code I Limb) : List α → Code I Limb
+  | [] => literal I 1
+  | i :: is => (check i).guardThen (allChecks check is)
+
+theorem allChecks_eq {I : Shape} {α : Type} (check : α → Code I Limb) (is : List α)
+    (x : I.Pos → UInt64) :
+    (run (allChecks check is) x 0 != 0) = is.all (fun i => run (check i) x 0 != 0) := by
+  induction is with
+  | nil =>
+    simp [allChecks, literal, run, Program.run_let, Program.run_ret, Program.run_prim, Program.feed, eval]
+  | cons i is ih =>
+    rw [allChecks, List.all_cons, ← ih]
+    exact Program.run_guardThen (eval := @eval) (test := (· != 0)) _ _ _
 
 def appendBit : Code Pair Pair :=
   program (acc,b) do

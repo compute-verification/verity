@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Constructions.FlockTyped.QueryBatch
 public import Proofs.Constructions.FlockTyped.WireCaps
 import Mathlib.Data.List.Forall2
 
@@ -42,7 +43,7 @@ def checkLevel (width : Nat → Level → Nat) (j count : Nat)
   if j < count then
     if h : j ≤ n then
       let s := (seek j h (Frame.queried 512 n)).run @BoolGate.eval id reply
-      (remaining s).any (checkBatch (n := n) lv (width j lv) pos roots)
+      (remaining s).any (batchDecision (n := n) lv (width j lv) pos roots)
     else false
   else fieldCount n (buffer n) roots == some (2^lv.cap) && pos.isEmpty
 
@@ -65,7 +66,7 @@ theorem checkLevel_eq (width : Nat → Level → Nat) (j : Nat)
       (advances_queried 512 n) m fit o t ok j bound o[j] (List.getElem?_eq_getElem hj)
     simp only [checkLevel, hj, ↓reduceIte, bound, eq, Option.any_some,
       List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj, Option.getD_some]
-    exact checkBatch_eq _ _ _ cap b hc hb roots [] capOk o[j] u read
+    exact (batchProgram_eq _ _ _ _ _).trans (checkBatch_eq _ _ _ cap b hc hb roots [] capOk o[j] u read)
   · have count : fieldCount n (buffer n) (fields n 512 (delivered n cap)) = some roots.length := by
       rw [Format.fixedList, Format.fields_eq] at capOk
       unfold fields

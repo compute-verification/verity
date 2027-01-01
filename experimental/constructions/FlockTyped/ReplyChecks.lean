@@ -200,16 +200,10 @@ theorem validate_cons (p : Check) (ps : List Check) (m : Message) (ms : List Mes
   rw [validate_eq, consume, validate_eq]
   split <;> simp_all
 
-/-- Run the continuation on the very same input wires, only on successful parsing. -/
-def guardInput {I : Shape} (p q : Program BoolGate I Bit) : Program BoolGate I Bit :=
-  .let p (.id _) (.branch (.inr 0) (.ret (.left _ (.id _)) ≫ q) (.ret (.right _ (.id _))))
-
-theorem guardInput_eq {I : Shape} (p q : Program BoolGate I Bit) (x : I.Pos → Bool) :
-    runCheck (guardInput p q) x = (runCheck p x && runCheck q x) := by
-  simp only [runCheck_eq, guardInput, Program.run_let, Program.inputs_id,
-    Program.run_branch, Sum.elim_inr, id_eq]
-  by_cases h : p.run @BoolGate.eval id x 0 = true <;>
-    simp [h, Program.run_seq, Program.run_ret, Program.inputs_left, Program.inputs_right, Program.inputs_id]
+theorem runCheck_guardThen {I : Shape} (p q : Program BoolGate I Bit) (x : I.Pos → Bool) :
+    runCheck (Program.guardThen p q) x = (runCheck p x && runCheck q x) := by
+  simp only [runCheck_eq]
+  exact Program.run_guardThen (eval := @BoolGate.eval) (test := id) p q x
 
 def listSize (n : Nat) (x : (buffer n).Pos → Bool) : Option Nat :=
   let p := withLength (n := n) (O := buffer n) (.ret (.id _))
@@ -217,12 +211,12 @@ def listSize (n : Nat) (x : (buffer n).Pos → Bool) : Option Nat :=
 
 def checkSize (n c : Nat) : Program BoolGate (buffer n) Bit :=
   withLength (n := n) (O := buffer n) (.ret (.id _)) ≫
-    guardInput (.ret (strip (cursor n) (n.log2+1)) ≫ .ret (.left _ (.id _)) ≫ .prim .not)
+    Program.guardThen (.ret (strip (cursor n) (n.log2+1)) ≫ .ret (.left _ (.id _)) ≫ .prim .not)
       (checkCount (cursor n) (n.log2+1) c)
 
 theorem checkSize_eq (n c : Nat) (x : (buffer n).Pos → Bool) :
     (checkSize n c).run @BoolGate.eval id x 0 = decide (listSize n x = some c) := by
-  have bothChecks := @guardInput_eq
+  have bothChecks := @runCheck_guardThen
   simp only [runCheck_eq] at bothChecks
   simp only [checkSize, Program.run_seq, bothChecks, Program.run_ret, strip_eq,
     Program.inputs_left, Program.inputs_id, Program.run_prim, BoolGate.eval, checkCount_eq,

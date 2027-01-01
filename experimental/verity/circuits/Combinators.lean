@@ -298,4 +298,15 @@ theorem run_bundles (w : Wiring I O) (k : Shape) (x : I.Pos × k.Pos → V)
   erw [reshape_outer (a := k) (b := axis k.width) I _ b (k.order.index b) rfl, Wiring.get_transpose]
 
 
+/-- Run the second check on the same input only if the first succeeds. -/
+def guardThen (p q : Program Op I (axis 1)) : Program Op I (axis 1) :=
+  .let p (.id _) (.branch (.inr 0) (.ret (.left _ (.id _)) ≫ q) (.ret (.right _ (.id _))))
+
+theorem run_guardThen (p q : Program Op I (axis 1)) (x : I.Pos → V) :
+    test ((p.guardThen q).run @eval test x 0) =
+      (test (p.run @eval test x 0) && test (q.run @eval test x 0)) := by
+  simp only [guardThen, run_let, inputs_id, run_branch, Sum.elim_inr]
+  by_cases ok : test (p.run @eval test x 0) = true <;>
+    simp [ok, run_seq, run_ret, inputs_left, inputs_right, inputs_id]
+
 end Verity.Circuit.Program

@@ -120,12 +120,12 @@ theorem Checks.program_iff (x : p.Checks) (h : p.ExactChallenges)
     (drawn : Message) (ms : List Message)
     (body : Program BoolGate (Frame.buffers ((drawn :: ms).map List.length)) (Shape.axis 1))
     (test : R → C → Bool) :
-    Frame.runCheck (Frame.guardInput
+    Frame.runCheck (Program.guardThen
       (Frame.checkAll (p.inputChecks x.tests) ((drawn :: ms).map List.length)) body)
       (Frame.deliveries (drawn :: ms)) = decideBy p.coins p.reply test drawn ms ↔
       ∀ r, p.reply.all ms = some r → ∀ c, p.coins.all drawn = some c →
         body.run @BoolGate.eval id (Frame.deliveries (drawn :: ms)) 0 = test r c := by
-  rw [Frame.guardInput_eq, Frame.runCheck_eq body]
+  rw [Frame.runCheck_guardThen, Frame.runCheck_eq body]
   exact x.decision_iff h drawn ms _ test
 
 end Phase

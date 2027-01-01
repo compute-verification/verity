@@ -165,7 +165,7 @@ private def checkTranscript : IO Unit := do
             .inr (.inl (Frame.source (n := c.length) Frame.raw 0)) else
             .inr (.inr (.inl (Frame.source (n := r.length) Frame.raw 0))))
             (.branch (.inr 0) (Frame.verdict _ true) (Frame.verdict _ false))
-        let (_, out) ← runFrame (Frame.guardInput valid body) input (branches + wellFormed.toNat)
+        let (_, out) ← runFrame (valid.guardThen body) input (branches + wellFormed.toNat)
         unless out 0 == (wellFormed && c.head? != r.head?) do throw (.userError "guarded transcript")
 
 private def checkFrames : IO Unit := do

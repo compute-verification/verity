@@ -19,8 +19,13 @@ def fields (n w : Nat) (x : (buffer n).Pos → Bool) : Block n :=
 def afterBlocks (n w : Nat) (x : (buffer n).Pos → Bool) :=
   remaining ((loop (block n w)).run @BoolGate.eval id x)
 
-def atBlock (w j : Nat) (hj : j ≤ n) (x : (buffer n).Pos → Bool) : Option (Block n) :=
-  (remaining ((seek j hj (block n w)).run @BoolGate.eval id x)).map (fields n w)
+open scoped Program
+
+def atBlock (w j : Nat) (hj : j ≤ n) :
+    Program BoolGate (buffer n) (fieldsOutput n (buffer n)) :=
+  seek j hj (block n w) ≫
+    .branch (.inl 0) (.ret (.ofFn fun _ => .inl 0))
+      (.ret (.right _ (.id _)) ≫ withFields w (.ret (.id _)))
 
 variable {α : Type} {f : Format α} {w : Nat}
 
@@ -37,9 +42,17 @@ theorem atBlock_eq (h : Format.Suffix f.read (skipBlock w))
     (ok : f.list.read m = some (xs,t)) (j : Nat) (hj : j ≤ n)
     (x : α) (atIndex : xs[j]? = some x) :
     ∃ u v, u.length ≤ n ∧ f.read u = some (x,v) ∧
-      atBlock w j hj (delivered n m) = some (fields n w (delivered n u)) := by
+      (atBlock w j hj).run @BoolGate.eval id (delivered n m) = fields n w (delivered n u) := by
   obtain ⟨u,v,hu,hv,eq⟩ := h.seek (advances_block n w) m fit xs t ok j hj x atIndex
-  exact ⟨u,v,hu,hv,by rw [atBlock,eq]; rfl⟩
+  refine ⟨u,v,hu,hv,?_⟩
+  unfold remaining at eq
+  split at eq
+  · contradiction
+  · rename_i ok
+    rw [atBlock, Program.run_seq, Program.run_branch, id_eq, ite_eq_right ok,
+      Program.run_seq, Program.run_ret, Program.inputs_right, Program.inputs_id]
+    rw [← Option.some.inj eq]
+    rfl
 
 
 theorem afterBlocks_eq (h : Format.Suffix f.read (skipBlock w))
@@ -56,19 +69,43 @@ open Constructions.FlockTyped.Frame
 
 variable {n : Nat}
 
-/-- j indexes the answer in transmission order. i is the challenged
-address, which may occur repeatedly in that order. -/
+open Common Word64
+open scoped Program
+
+abbrev BatchEntry (n c k : Nat) :=
+  Query c k (fieldsOutput n (buffer n)) (buffer n) (buffer n) (buffer n)
+
+/-- The answer number selects three blocks in transmission order.
+The address is a separate verifier input, so repeated queries are allowed. -/
+def entryProgram (c d w j : Nat) (hj : j ≤ n) : Code (BatchEntry n c (d-c)) Limb :=
+  let read := Program.parallel (.ret (.id (fieldsOutput n (buffer n))))
+    (Program.parallel (.ret (.id (Limb.sum (.axis (c+(d-c))))))
+      (((atBlock 128 j hj).parallel (atBlock 1 j hj)).parallel (atBlock 512 j hj)))
+  read.expand @boolean ≫ pathFields n n n n (buffer n) (buffer n) (buffer n) (buffer n) c (d-c) w
+
 def checkEntry (c d w i j : Nat) (hj : j ≤ n) (roots : Block n)
     (reply salts paths : (buffer n).Pos → Bool) : Bool :=
-  let result := do
-    let row ← atBlock 128 j hj reply
-    let salt ← atBlock 1 j hj salts
-    let path ← atBlock 512 j hj paths
-    let bits := queryBits (A := fieldsOutput n (buffer n)) (B := fieldsOutput n (buffer n))
-      (C := fieldsOutput n (buffer n)) (D := fieldsOutput n (buffer n)) c (d-c) i roots row salt path
-    let check := pathFields n n n n (buffer n) (buffer n) (buffer n) (buffer n) c (d-c) w
-    return Common.Word64.run check (Common.Word64.bit ∘ bits) 0 != 0
-  result.getD false
+  let bits := queryBits (A := fieldsOutput n (buffer n)) (B := buffer n)
+    (C := buffer n) (D := buffer n) c (d-c) i roots reply salts paths
+  Word64.run (entryProgram c d w j hj) (Word64.bit ∘ bits) 0 != 0
+
+theorem checkEntry_eq (c d w i j : Nat) (hj : j ≤ n) (roots : Block n)
+    (reply salts paths : (buffer n).Pos → Bool) :
+    checkEntry c d w i j hj roots reply salts paths =
+      checkedPath (n := n) (O := buffer n) (a := n) (P := buffer n)
+        (b := n) (Q := buffer n) (e := n) (S := buffer n) c d w i roots
+        ((atBlock 128 j hj).run @BoolGate.eval id reply)
+        ((atBlock 1 j hj).run @BoolGate.eval id salts)
+        ((atBlock 512 j hj).run @BoolGate.eval id paths) := by
+  rw [← pathFields_eq]
+  dsimp only [checkEntry, entryProgram]
+  unfold Word64.run
+  simp only [Program.run_seq]
+  have h := @expand_boolean
+  unfold Word64.run at h
+  rw [h]
+  unfold queryBits
+  simp -index only [Program.run_parallel, Program.run_ret, Program.inputs_id]
 
 /-- Check all three counts, including when no positions were challenged. -/
 def checkBatch (lv : Level) (w : Nat) (pos : List Nat) (roots : Block n)
@@ -140,8 +177,8 @@ theorem checkBatch_eq (lv : Level) (w : Nat) (pos : List Nat)
         ss[j] (List.getElem?_eq_getElem (by omega))
       obtain ⟨y,_,hy,py,ey⟩ := atBlock_eq Format.suffix_digestBlock z hz ps _ pread j (by omega)
         ps[j] (List.getElem?_eq_getElem (by omega))
-      simp [checkEntry, ea, el, ey]
-      simp -index only [pathFields_eq, fields]
+      rw [checkEntry_eq, ea, el, ey]
+      unfold fields
       rw [checkedPath_eq _ _ _ _ _ _ _ _ cap a l y hc ha hl hy, capOk, ra, sl, py]
       simp [nativePath, hc']
     have all := congrArg (fun xs : List Bool => xs.all id) checks
