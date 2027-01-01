@@ -143,6 +143,7 @@ public import Proofs.Constructions.FlockTyped.ZkPadding
 public import Proofs.Constructions.FlockTyped.ZkRank
 public import Proofs.Constructions.FlockTyped.ZkSimulation
 public import Proofs.Constructions.FlockTyped.CapPrivacy
+public import Proofs.Constructions.FlockTyped.PadsPrivacy
 public import Proofs.Constructions.FlockTyped.DeployedCodes
 public import Proofs.Constructions.FlockTyped.DeployedMaskedFrontContract
 public import Proofs.Constructions.FlockTyped.DeployedMaskedOpeningContract
