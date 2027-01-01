@@ -25,14 +25,14 @@ def checkWith (S : Constraints) (program : Arithmetic.Circuit (Input S) Output)
     (cap : List Digest) (links : Fin (2 * S.regions.length) → Claim E E S)
     (m : RepetitionResponse Digest E E S) (c : RepetitionCoins E S) (o : Openings Digest)
     (sch : List Level := schedule S.m)
-    (tables : CheckTables Digest) : Bool :=
+    (tables : CheckTables Digest) : List (Equation E) × Bool :=
   let row := coefficients S c.zerocheck c.lincheck (foldedRow lagrange S)
   let x := inputs lagrange skip pinned S m.zerocheck m.lincheck c.zerocheck c.lincheck row
   let y := Circuit.Program.runGates (M := Id) Arithmetic.eval (fun _ => false) program x
   let (b,es,p) := resume lagrange pinned packing S links m.ringSwitch c (basisTable packing S) y
   let (opens,paths) := checkOpeningWith ω packing.pack low S cap b.total b.sums m.opening c.opening o sch
     (Lanes.move step) (Lanes.finish product) tables
-  paths && (es ++ opens).all (fun e => decide (e.1 = e.2)) && decide (p.1 = p.2)
+  (es ++ opens ++ [p], paths)
 
 def check (S : Constraints) (program : Arithmetic.Circuit (Input S) Output)
     (step : Arithmetic.Circuit (Lanes.State.sum Lanes.State) (Lanes.State.sum Arithmetic.Scalar))
@@ -41,8 +41,9 @@ def check (S : Constraints) (program : Arithmetic.Circuit (Input S) Output)
     (m : RepetitionResponse Digest E E S) (c : RepetitionCoins E S) (o : Openings Digest)
     (sch : List Level := schedule S.m)
     (authenticate : CheckPath Digest := opens node leaf saltBits) : Bool :=
-  checkWith lagrange skip pinned packing ω low S program step product cap links m c o sch fun levels =>
-    opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) levels o authenticate
+  let (es,ok) := checkWith lagrange skip pinned packing ω low S program step product cap links m c o sch
+    fun levels => opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) levels o authenticate
+  ok && es.all fun e => decide (e.1 = e.2)
 
 local notation "trial" => check lagrange skip pinned packing ω node leaf saltBits low
 
@@ -57,25 +58,29 @@ theorem check_eq (S : Constraints) (cap : List Digest) (links : Fin (2 * S.regio
   rw [Arithmetic.run, Circuit.Program.run_eq_evaluate] at h
   simp only [check,checkWith,Circuit.Program.evaluate] at *
   simp only [h,Lanes.move_eq,Lanes.finish_eq]
+  rw [List.all_append, List.all_cons, List.all_nil, Bool.and_true, ← Bool.and_assoc]
   rfl
 
 /-- Serialize once per shape and reuse the decoded programs for both
 repetitions. Only our own compiler output is loaded. -/
 def replayWith (S : Constraints) (m : SessionResponse Digest E E S) (c : SessionCoins E S)
     (sch : List Level := schedule S.m)
+    (finish : Bool → Bool → List (Equation E) → Bool)
     (tables : Fin 2 → Openings Digest → CheckTables Digest) : Option Bool :=
   let links := fun i => (link S c.points i).lift (A := E)
   match Arithmetic.reload (sumchecks S), Arithmetic.reload Lanes.step, Arithmetic.reload Lanes.accumulate with
   | some p, some step, some product =>
     let verify := fun w m' c' o => checkWith lagrange skip pinned packing ω low S p step product
       m.root links m' c' o sch (tables w o)
-    some (verify 0 m.first c.first m.openings.1 && verify 1 m.second c.second m.openings.2)
+    let (es₁,ok₁) := verify 0 m.first c.first m.openings.1
+    let (es₂,ok₂) := verify 1 m.second c.second m.openings.2
+    some (finish ok₁ ok₂ (es₁ ++ es₂))
   | _, _, _ => none
 
 def replay (S : Constraints) (m : SessionResponse Digest E E S) (c : SessionCoins E S)
     (sch : List Level := schedule S.m)
     (authenticate : CheckPath Digest := opens node leaf saltBits) : Option Bool :=
-  replayWith lagrange skip pinned packing ω low S m c sch fun _ o levels =>
+  replayWith lagrange skip pinned packing ω low S m c sch sessionDecision fun _ o levels =>
     opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) levels o authenticate
 
 /-- Changing the path checker preserves the entire replay, even on
@@ -94,7 +99,9 @@ theorem replay_checks (S : Constraints) (m : SessionResponse Digest E E S) (c : 
       let verify := trial S (sumchecks S) Lanes.step Lanes.accumulate m.root links
       some (verify m.first c.first m.openings.1 &&
         verify m.second c.second m.openings.2) := by
-  simp only [replay, replayWith, Arithmetic.reload, Circuit.Program.deserialize_serialize, check]
+  simp only [replay, replayWith, Arithmetic.reload, Circuit.Program.deserialize_serialize, check,
+    sessionDecision, List.all_append, Option.some.injEq]
+  ac_rfl
 
 /-- The check of a decoded transcript only needs the constraints. It also
 applies to a statement read from a file, before relating it to a circuit. -/

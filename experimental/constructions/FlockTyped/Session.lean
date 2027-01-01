@@ -58,6 +58,9 @@ structure CheckParts (E : Type) (S : Constraints) where
   (form : BasisForm E S)
   (sums : form.Basis → BasisSums E)
 
+def sessionDecision {F : Type} [DecidableEq F] (first second : Bool) (es : List (Equation F)) :=
+  first && second && es.all fun e => decide (e.1 = e.2)
+
 /-- Each by its definition: `foldedRow`, and the basis as its table. -/
 abbrev plainParts (S : Constraints) : CheckParts E S :=
   ⟨foldedRow lagrange S, basisTable packing S, fun basis => (⟨0, basis⟩ : Batched E E S).sums⟩

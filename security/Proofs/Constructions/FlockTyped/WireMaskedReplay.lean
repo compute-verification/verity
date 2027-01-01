@@ -18,7 +18,7 @@ private theorem masked_positions {E A D : Type} (low : E → Nat) (sch : List Le
 
 def replayMaskedMessages (S : Constraints) (ms : List Message)
     (m : MaskedSessionResponse (ByteDigest 64) F128 S) (c : MaskedSessionCoins F128 S) :=
-  maskedChecks m c fun w r k o =>
+  maskedChecks m c checkEquations fun w r k o =>
     checkMaskedWith lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C
       sizedNode sizedLeaf tauProgram 1536 innerPoint low S w.val m.root (link S c.points) r k o
       (tableParts packing S (foldedRow lagrange S)) Wide.tabulate pathProgram fun levels =>
@@ -35,7 +35,7 @@ theorem replayMaskedMessages_eq {ms : List Message} {m}
       maskedFlock D commit constraints lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C
         sizedNode sizedLeaf tauProgram 1536 innerPoint low s m c pathProgram
         (tableParts packing (constraints s) (foldedRow lagrange (constraints s))) := by
-  simp only [replayMaskedMessages, maskedFlock, maskedChecks, checkMaskedRepetition, checkMaskedWith,
+  simp only [replayMaskedMessages, maskedFlock, maskedChecks, checkEquations_eq, checkMaskedRepetition, checkMaskedWith,
     checkHiddenWith, checkFrom_levels, checkMaskedTables_eq h, (show (1 : Fin 2) ≠ 0 by decide),
     Fin.isValue, ↓reduceIte, opened_eq sizedNode sizedLeaf 1536 pathProgram_agrees,
     FlockTyped.read, MaskedMessages.over, HiddenResponse.over, masked_positions]
