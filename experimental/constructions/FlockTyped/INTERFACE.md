@@ -24,6 +24,14 @@ challenge needs no transfer. A failed rendezvous or a reply incomplete at the
 limit stops the check. Once the final reply is complete the verifier returns
 without waiting for disconnect.
 
+[The verifier endpoint](../../../security/Proofs/Constructions/FlockTyped/BitSound.lean)
+is `Deployed.bitVerifier C s least limit c`. It takes the commitment circuit,
+statement, size setting, per-reply budget and the verifier's own challenges.
+Core can run it without access to the prover's code. On interruption the
+endpoint remains suspended. The experiment `verifyBits` counts an unfinished
+run as a rejection. `verifyBits_record` proves that checking the recorded
+replies gives exactly the same decision.
+
 [Completeness](../../../security/Proofs/Constructions/FlockTyped/BitHonest.lean)
 holds with the original 2⁻¹²² error bound at all sufficiently large public
 limits under the deployed size hypotheses. One threshold covers all witnesses

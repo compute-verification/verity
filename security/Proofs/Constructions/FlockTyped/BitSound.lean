@@ -23,28 +23,46 @@ theorem session_last (S : Constraints) (bits : Nat) : ∃ pre, sessionTurns S bi
     ← List.append_assoc, ← List.append_assoc]
   exact ⟨_,rfl⟩
 
+/-- Communication up to the last reply. Both the verifier and the
+extraction experiment use this endpoint. -/
+def readBits (limit : Nat) (c : SessionCoins F128 shape) :
+    Endpoint Party Bool (Option (List Message)) :=
+  Phase.requestBits (sessionTurns shape 128) ((sessionChecks shape).tests.map (Phase.receiveChecked limit))
+    (sessionDraws wireNumber 128 c)
+
 /-- The extractor sees the public challenges and raw complete frames.
 The second component is absent if the peer fails to finish. -/
 def recordBits {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 shape) :=
-  (c, Phase.bitReplies (sessionTurns shape 128) ((sessionChecks shape).tests.map (Phase.receiveChecked limit))
-    p (sessionDraws numberCodec 128 c))
+  (c, (Endpoint.runAgainst verifier prover (readBits C s least limit c) p).bind Prod.fst)
 
 theorem recordBits_eq {A : Type} (limit : Nat) :
     recordBits (A := A) C s least limit = fun p c =>
       (c, Phase.bitReplies (sessionTurns shape 128) ((phase).frames limit) p
         (sessionDraws numberCodec 128 c)) := by
   funext p c
-  unfold recordBits
-  rw [(sessionChecks shape).frames]
+  unfold recordBits readBits
+  rw [(sessionChecks shape).frames, wireNumber_eq]
+  rfl
 
 def checkBits (t : SessionCoins F128 shape × Option (List Message)) : Bool :=
-  t.2.any (verifyMessages setup s (sessionDraws numberCodec 128 t.1).flatten)
+  t.2.any (verifyMessages setup s (sessionDraws wireNumber 128 t.1).flatten)
+
+/-- The verifier can run on its own. Its inputs are public parameters
+and its own challenges. It returns without asking the prover to disconnect. -/
+def bitVerifier (limit : Nat) (c : SessionCoins F128 shape) : Endpoint Party Bool Bool :=
+  readBits C s least limit c >>= fun ms => .done (checkBits C s least (c,ms))
 
 /-- A stalled peer and a frame exceeding the public limit both reject. -/
 def verifyBits {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 shape) : Bool :=
-  checkBits C s least (recordBits C s least limit p c)
+  (Endpoint.runAgainst verifier prover (bitVerifier C s least limit c) p).any Prod.fst
+
+theorem verifyBits_record {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
+    (c : SessionCoins F128 shape) :
+    verifyBits C s least limit p c = checkBits C s least (recordBits C s least limit p c) := by
+  rw [verifyBits, bitVerifier, Endpoint.runAgainst_bind, recordBits]
+  cases Endpoint.runAgainst verifier prover (readBits C s least limit c) p <;> rfl
 
 /-- The decision includes parsing and authentication. No assumption on
 the prover, its framing or its willingness to receive challenges. -/
@@ -55,7 +73,7 @@ theorem verifyBits_eq {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
         flock D commit setup lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s r c := by
   let ds := sessionDraws numberCodec 128 c
   let ms := Phase.bitReplies (sessionTurns shape 128) ((phase).frames limit) p ds
-  rw [verifyBits, recordBits_eq]
+  rw [verifyBits_record, recordBits_eq, checkBits, wireNumber_eq]
   change ms.any (verifyMessages setup s ds.flatten) =
     (ms.bind (readSession numberCodec 128 digestCodec 512 shape).all).any _
   rw [messages_decision]
@@ -123,7 +141,7 @@ theorem verifyBits_knowledge_sound {A : Type} (limit : Nat)
     (fun p => on_fitted C s least reruns ((phase).exchangeBits limit p)) checked
   intro p c _ fit
   have h := verifyBits_eq C s least limit p c fit
-  rw [verifyBits, recordBits_eq] at h
+  rw [verifyBits_record, recordBits_eq] at h
   exact iff_of_eq (congrArg (· = true) h)
 
 end Constructions.FlockTyped.Deployed
