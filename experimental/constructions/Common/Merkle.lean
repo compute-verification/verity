@@ -18,6 +18,14 @@ def climb : Digest → Nat → List Digest → Digest
 def opensAt [DecidableEq Digest] (cap : List Digest) (k i : Nat) (x : Digest) (path : List Digest) : Bool :=
   path.length == k && cap[i >>> k]? == some (climb node x i path)
 
+theorem opensAt_lt [DecidableEq Digest] {cap : List Digest} {k i : Nat} {x : Digest}
+    {path : List Digest} (ok : opensAt node cap k i x path = true) :
+    i < cap.length * 2^k := by
+  simp only [opensAt,Bool.and_eq_true,beq_iff_eq] at ok
+  have h := (List.getElem?_eq_some_iff.mp ok.2).1
+  rw [Nat.shiftRight_eq_div_pow] at h
+  exact (Nat.div_lt_iff_lt_mul (Nat.pow_pos (by decide))).mp h
+
 variable [Inhabited Digest]
 
 /-- The layer above: node i of the pair 2i, 2i + 1. -/

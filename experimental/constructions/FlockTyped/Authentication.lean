@@ -21,13 +21,29 @@ theorem answersAt_rows [Inhabited D] (tree : Committed D) :
   simp only [answersAt,Merkle.Tree.batch,Oracle.gather_eq,List.map_map]
   rfl
 
+/-- The path selects an actual cap entry, so accepted queries cannot
+use high address bits beyond the public tree height. -/
+theorem pathsAt_valid (cap : List D) (o : Queried D) (hcap : lv.cap ≤ lv.d)
+    (pass : pathsAt node leaf saltBits width lv cap pos o = true) :
+    ∀ i ∈ pos, i < 2^lv.d := by
+  simp only [pathsAt,Bool.and_eq_true,beq_iff_eq,List.all_eq_true] at pass
+  obtain ⟨⟨⟨⟨n,hr⟩,hs⟩,hp⟩,all⟩ := pass
+  intro i hi
+  obtain ⟨j,hj,rfl⟩ := List.getElem_of_mem hi
+  have hit := all _ (List.getElem_mem (n := j) (by simp; omega))
+  simp only [List.getElem_zip,opens_eq,Bool.and_eq_true] at hit
+  have bound := Merkle.opensAt_lt node hit.2
+  rwa [n,← Nat.pow_add,Nat.add_sub_of_le hcap] at bound
+
 theorem pathsAt_iff (cap : List D) (o : Queried D)
-    (hcap : lv.cap ≤ lv.d) (valid : ∀ i ∈ pos, i < 2^lv.d) :
+    (hcap : lv.cap ≤ lv.d) :
     pathsAt node leaf saltBits width lv cap pos o = true ↔
       let answers := o.rows.zip (o.salts.zip o.paths)
       o.rows.length = pos.length ∧ o.salts.length = pos.length ∧ o.paths.length = pos.length ∧
       (∀ a ∈ answers, a.1.length = width ∧ a.2.1.length = saltBits) ∧
       (Merkle.authenticate node leaf lv.d (lv.d-lv.cap) cap pos answers).isSome := by
+  have valid := pathsAt_valid node leaf saltBits width lv pos cap o hcap
+  simp only [pathsAt,Bool.and_eq_true,beq_iff_eq,List.all_eq_true,opens_eq] at valid
   let xs := o.rows.zip (o.salts.zip o.paths)
   have lengths : o.rows.length = pos.length → o.salts.length = pos.length →
       o.paths.length = pos.length → xs.length = pos.length := by
@@ -58,7 +74,7 @@ theorem pathsAt_publish [Inhabited D] (rows : List (List Word)) (salts : List (L
   have pair : (xs.map Prod.fst).zip ((xs.map (·.2.1)).zip (xs.map (·.2.2))) = xs := by
     rw [List.zip_map',List.zip_map']
     exact List.map_id _
-  apply (pathsAt_iff node leaf saltBits width lv pos _ _ hcap valid).mpr
+  apply (pathsAt_iff node leaf saltBits width lv pos _ _ hcap).mpr
   change Merkle.authenticate node leaf lv.d (lv.d-lv.cap) tree.cap pos xs = _ at h
   simp only [answersAt, List.length_map]
   rw [len, pair, h]
@@ -88,7 +104,7 @@ theorem pathsAt_width (cap : List D) (o : Queried D)
 successful responses still possible from that history agree on each
 address. The verifier may request the same address multiple times. -/
 theorem paths_table_iff (cap : List D) (possible : List Nat → Queried D → Prop)
-    (valid : ∀ ⦃is o⦄, possible is o → ∀ i ∈ is, i < 2^lv.d) :
+    (hcap : lv.cap ≤ lv.d) :
     Oracle.Consistent (fun is xs => ∃ o, possible is o ∧
       pathsAt node leaf saltBits width lv cap is o = true ∧ o.rows = xs) ↔
     ∃ t : List (List Word), t.length = 2^lv.d ∧
@@ -97,9 +113,10 @@ theorem paths_table_iff (cap : List D) (possible : List Nat → Queried D → Pr
   let batches := fun is xs => ∃ o, possible is o ∧
     pathsAt node leaf saltBits width lv cap is o = true ∧ o.rows = xs
   have shape : ∀ ⦃is xs⦄, batches is xs → xs.length = is.length ∧ ∀ i ∈ is, i < 2^lv.d := by
-    rintro is xs ⟨o,h,pass,rfl⟩
+    rintro is xs ⟨o,_,pass,rfl⟩
+    have valid := pathsAt_valid node leaf saltBits width lv is cap o hcap pass
     simp only [pathsAt,Bool.and_eq_true,beq_iff_eq] at pass
-    exact ⟨pass.1.1.1.2,valid h⟩
+    exact ⟨pass.1.1.1.2,valid⟩
   rw [Oracle.consistent_iff lv.d batches shape]
   constructor
   · rintro ⟨t,n,h⟩
