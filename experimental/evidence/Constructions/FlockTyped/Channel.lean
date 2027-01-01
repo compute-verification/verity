@@ -264,6 +264,16 @@ private def checkAddresses : IO Unit := do
         unless List.ofFn out == List.ofFn (fun i : Fin depth => expected.testBit i.val) do
           throw (.userError s!"query address at depth {depth}, {free} challenge bits")
 
+private def checkBatchSizes : IO Unit := do
+  let block := fun (m : Nat) => Frame.delivered 4 (List.replicate m true ++ [false])
+  let p : Circuit.Program Circuit.BoolGate (Frame.buffer 4) (Frame.buffer 4) := .ret (.id _)
+  let cap := (Frame.withFields 0 p).run @Circuit.BoolGate.eval id (block 2)
+  for c in [0,1] do
+    for (r,s,t) in [(c,c,c),(c+1,c,c),(c,c+1,c),(c,c,c+1),(4,4,4)] do
+      let pass := Frame.batchFits (n := 4) 2 c cap (block r) (block s) (block t)
+      unless pass == (r == c && s == c && t == c) do
+        throw (IO.userError s!"query counts {c} {r} {s} {t}")
+
 private def checkQueries : IO Unit := do
   let empty : Message := [false,false,false]
   let tail := [true,false,true]
@@ -337,6 +347,7 @@ def main : IO Unit := do
   checkLoops
   checkQueries
   checkAddresses
+  checkBatchSizes
   checkMaskedReply
   checkFrames
   checkLengths (Format.list Format.bit)

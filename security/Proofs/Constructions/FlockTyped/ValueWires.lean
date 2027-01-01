@@ -269,10 +269,6 @@ end Codec.OnWires
 
 open Verity.Circuit
 
-def Frame.listSize (n : Nat) (x : (Frame.buffer n).Pos → Bool) : Option Nat :=
-  let p := Frame.withLength (n := n) (O := Frame.buffer n) (.ret (.id _))
-  (Frame.decode n (Frame.buffer n) (p.run @BoolGate.eval id x)).map Prod.fst
-
 namespace Format
 variable {f : Format α}
 

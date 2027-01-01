@@ -211,4 +211,40 @@ theorem guardInput_eq {I : Shape} (p q : Program BoolGate I Bit) (x : I.Pos → 
   by_cases h : p.run @BoolGate.eval id x 0 = true <;>
     simp [h, Program.run_seq, Program.run_ret, Program.inputs_left, Program.inputs_right, Program.inputs_id]
 
+def listSize (n : Nat) (x : (buffer n).Pos → Bool) : Option Nat :=
+  let p := withLength (n := n) (O := buffer n) (.ret (.id _))
+  (decode n (buffer n) (p.run @BoolGate.eval id x)).map Prod.fst
+
+def checkSize (n c : Nat) : Program BoolGate (buffer n) Bit :=
+  withLength (n := n) (O := buffer n) (.ret (.id _)) ≫
+    guardInput (.ret (strip (cursor n) (n.log2+1)) ≫ .ret (.left _ (.id _)) ≫ .prim .not)
+      (checkCount (cursor n) (n.log2+1) c)
+
+theorem checkSize_eq (n c : Nat) (x : (buffer n).Pos → Bool) :
+    (checkSize n c).run @BoolGate.eval id x 0 = decide (listSize n x = some c) := by
+  have bothChecks := @guardInput_eq
+  simp only [runCheck_eq] at bothChecks
+  simp only [checkSize, Program.run_seq, bothChecks, Program.run_ret, strip_eq,
+    Program.inputs_left, Program.inputs_id, Program.run_prim, BoolGate.eval, checkCount_eq,
+    listSize, decode]
+  split <;> simp_all
+
+def batchShape (n roots queries : Nat) :
+    Program BoolGate ((fieldsOutput n (buffer n)).sum ((buffer n).sum
+      ((buffer n).sum (buffer n)))) (Shape.axis 1) :=
+  let size := checkSize n queries
+  both (checkFields n (buffer n) roots) (both size (both size size))
+
+def batchFits {n : Nat} (roots queries : Nat) (cap : (fieldsOutput n (buffer n)).Pos → Bool)
+    (rows salts paths : (buffer n).Pos → Bool) : Bool :=
+  runCheck (batchShape n roots queries) (Sum.elim cap (Sum.elim rows (Sum.elim salts paths)))
+
+theorem batchFits_eq {n : Nat} (roots queries : Nat) (cap : (fieldsOutput n (buffer n)).Pos → Bool)
+    (rows salts paths : (buffer n).Pos → Bool) :
+    batchFits (n := n) roots queries cap rows salts paths = true ↔
+      fieldCount n (buffer n) cap = some roots ∧ listSize n rows = some queries ∧
+      listSize n salts = some queries ∧ listSize n paths = some queries := by
+  simp -index only [batchFits, batchShape, runCheck_eq, both_eq, checkFields_eq, checkSize_eq,
+    Bool.and_eq_true, decide_eq_true_eq]
+
 end Constructions.FlockTyped.Frame

@@ -64,8 +64,10 @@ def checkEntry (c d w i j : Nat) (hj : j ≤ n) (roots : Block n)
     let row ← atBlock 128 j hj reply
     let salt ← atBlock 1 j hj salts
     let path ← atBlock 512 j hj paths
-    return checkedPath (n := n) (O := buffer n) (a := n) (P := buffer n)
-      (b := n) (Q := buffer n) (e := n) (S := buffer n) c d w i roots row salt path
+    let bits := queryBits (A := fieldsOutput n (buffer n)) (B := fieldsOutput n (buffer n))
+      (C := fieldsOutput n (buffer n)) (D := fieldsOutput n (buffer n)) c (d-c) i roots row salt path
+    let check := pathFields n n n n (buffer n) (buffer n) (buffer n) (buffer n) c (d-c) w
+    return Common.Word64.run check (Common.Word64.bit ∘ bits) 0 != 0
   result.getD false
 
 /-- Check all three counts, including when no positions were challenged. -/
@@ -75,9 +77,7 @@ def checkBatch (lv : Level) (w : Nat) (pos : List Nat) (roots : Block n)
     let salts ← afterBlocks n 128 reply
     let paths ← afterBlocks n 1 salts
     let _ ← afterBlocks n 512 paths
-    guard (fieldCount n (buffer n) roots = some (2^lv.cap) ∧
-      listSize n reply = some pos.length ∧ listSize n salts = some pos.length ∧
-      listSize n paths = some pos.length)
+    guard (batchFits (n := n) (2^lv.cap) pos.length roots reply salts paths = true)
     return pos.zipIdx.all fun (i,j) =>
       if h : j ≤ n then checkEntry lv.cap lv.d w i j h roots reply salts paths else false
   result.getD false
@@ -140,14 +140,15 @@ theorem checkBatch_eq (lv : Level) (w : Nat) (pos : List Nat)
         ss[j] (List.getElem?_eq_getElem (by omega))
       obtain ⟨y,_,hy,py,ey⟩ := atBlock_eq Format.suffix_digestBlock z hz ps _ pread j (by omega)
         ps[j] (List.getElem?_eq_getElem (by omega))
-      simp [checkEntry, ea, el, ey, fields]
+      simp [checkEntry, ea, el, ey]
+      simp -index only [pathFields_eq, fields]
       rw [checkedPath_eq _ _ _ _ _ _ _ _ cap a l y hc ha hl hy, capOk, ra, sl, py]
       simp [nativePath, hc']
     have all := congrArg (fun xs : List Bool => xs.all id) checks
     simp only [List.all_map, Function.comp_def, id_eq] at all
-    simpa [checkBatch, eb, ez, ep, count, er, es, et, hc', hrs, hss, hps, pathsAt] using all
+    simpa [checkBatch, batchFits_eq, eb, ez, ep, count, er, es, et, hc', hrs, hss, hps, pathsAt] using all
   · apply Bool.eq_iff_iff.mpr
-    simp [checkBatch, eb, ez, ep, count, er, es, et, guard, shape, pathsAt, and_assoc]
+    simp [checkBatch, batchFits_eq, eb, ez, ep, count, er, es, et, guard, shape, pathsAt, and_assoc]
 
 /-- No well-formedness assumptions on either input. The rest of the
 message after the selected level belongs to the next level. -/
@@ -165,7 +166,7 @@ theorem checkBatch_read (lv : Level) (w : Nat) (pos : List Nat)
       unfold fields
       rw [Format.suffix_digest.fieldCount _ cap hc, h]
       rfl
-    simp [checkBatch, bad, guard]
+    simp [checkBatch, batchFits_eq, bad, guard]
   | some rs =>
     obtain ⟨roots,tail⟩ := rs
     cases ok : (Format.queried (Format.paths digestCodec 512)).read reply with
