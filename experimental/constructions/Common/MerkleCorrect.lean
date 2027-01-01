@@ -176,17 +176,27 @@ theorem check_iff (equal : Program Op (D.sum D) (axis 1))
 
 variable {A : Type} (encode : A → D.Pos → V)
 
+/-- Check the full address before truncating it to the circuit's input width.
+A failed conversion of either digest vector rejects the proof. -/
+def checkInputs {c k : Nat}
+    (check : Program Op ((Cap D c).sum ((axis (c+k)).sum (Proof R D k))) (axis 1)) (i : Nat)
+    (cap : Option (Fin (count 1 c) → D.Pos → V)) (row : R.Pos → V)
+    (path : Option (Fin k → D.Pos → V)) : Bool :=
+  i >>> k < 2^c &&
+    match cap, path with
+    | some roots, some siblings =>
+      test (check.run eval test (Sum.elim (fun (j,t) => roots j t)
+        (Sum.elim (address flag (c+k) i) (Sum.elim row (fun (j,t) => siblings j t)))) 0)
+    | _, _ => false
+
 /-- Reuse one verifier for any number of answers. Check the address
 before converting it to bits, and require both lists to fit exactly. -/
 def checkListWith {c k : Nat}
     (check : Program Op ((Cap D c).sum ((axis (c+k)).sum (Proof R D k))) (axis 1)) (i : Nat)
     (cap : List A) (row : R.Pos → V) (path : List A) : Bool :=
-  i >>> k < 2^c &&
-    match Verity.decodeExact (count 1 c) cap, Verity.decodeExact k path with
-    | some roots, some siblings =>
-      test (check.run eval test (Sum.elim (fun (j,t) => encode (roots j) t)
-        (Sum.elim (address flag (c+k) i) (Sum.elim row (fun (j,t) => encode (siblings j) t)))) 0)
-    | _, _ => false
+  checkInputs eval test flag check i
+    ((Verity.decodeExact (count 1 c) cap).map (encode ∘ ·)) row
+    ((Verity.decodeExact k path).map (encode ∘ ·))
 
 /-- Specialize the list reader to the verifier for a particular tree. -/
 def checkList (equal : Program Op (D.sum D) (axis 1)) (c k i : Nat)
@@ -213,7 +223,7 @@ theorem checkList_iff [DecidableEq A] (equal : Program Op (D.sum D) (axis 1))
     | cons b p ih =>
       rw [List.map_cons,climb,climb]
       split <;> rw [parent,ih]
-  unfold checkList checkListWith opensAt
+  unfold checkList checkListWith checkInputs opensAt
   cases hc : Verity.decodeExact (count 1 c) cap with
   | none =>
     have wrong := Verity.decodeExact_eq_none_iff.mp hc
@@ -234,7 +244,7 @@ theorem checkList_iff [DecidableEq A] (equal : Program Op (D.sum D) (axis 1))
         have inputs : (fun (j,t) => encode (roots j) t) = layer (count 1 c) atRoot := by
           funext ⟨j,t⟩
           simp [layer,atRoot]
-        simp only [hi,decide_true,Bool.true_and,inputs,List.length_ofFn,beq_self_eq_true,
+        simp only [Option.map_some,Function.comp_apply,hi,decide_true,Bool.true_and,inputs,List.length_ofFn,beq_self_eq_true,
           beq_iff_eq,List.getElem?_ofFn,bound,dite_eq_left,Option.some.injEq]
         erw [check_iff eval test flag ok leaf hash equal exactEq c k i hi atRoot row (encode ∘ siblings),
           digest,← List.map_ofFn,climb_map]

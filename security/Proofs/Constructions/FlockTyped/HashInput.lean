@@ -105,30 +105,45 @@ theorem hashInput_salt {k : Nat} (p : Program BoolGate (Frame.buffer n) O)
 
 variable {a : Nat} {P : Shape}
 
-def leafFromWires (w : Nat) (row : (Frame.fieldsOutput n O).Pos → Bool)
-    (salt : (Frame.fieldsOutput a P).Pos → Bool) :=
-  run (Hm96.leaf Hm96.parameters (2*w)) (Sum.elim
-    (hashInput (n := n) (O := O) (2*w) 0 row) (hashInput (n := a) (O := P) 24 0 salt))
+def checkedRow (w : Nat) (row : (Frame.fieldsOutput n O).Pos → Bool)
+    (salt : (Frame.fieldsOutput a P).Pos → Bool) :
+    Option (((Shape.axis (2*w)).sum Hm96.Salt).Pos → UInt64) :=
+  if Frame.fieldCount n O row = some w ∧ Frame.fieldCount a P salt = some 1536 then
+    some (Sum.elim (hashInput (n := n) (O := O) (2*w) 0 row)
+      (hashInput (n := a) (O := P) 24 0 salt))
+  else none
 
-theorem leafFromWires_eq (w : Nat) (p : Program BoolGate (Frame.buffer n) O)
+theorem checkedRow_eq (w : Nat) (p : Program BoolGate (Frame.buffer n) O)
     (q : Program BoolGate (Frame.buffer a) P)
-    (m b : Rounds.Message) (fit : m.length ≤ n) (size : b.length ≤ a)
-    (r : List Word) (s : List Bool) (t u : Rounds.Message)
-    (row : Format.words.read m = some (r,t)) (salt : Format.bits.read b = some (s,u))
-    (width : r.length = w) (len : s.length = 1536) :
+    (m b : Rounds.Message) (fit : m.length ≤ n) (size : b.length ≤ a) :
     let x := (Frame.withFields 128 p).run @BoolGate.eval id (Frame.delivered n m)
     let y := (Frame.withFields 1 q).run @BoolGate.eval id (Frame.delivered a b)
-    leafFromWires (n := n) (O := O) (a := a) (P := P) w x y = Hm96.big (sizedLeaf r s).val := by
-  subst w
-  dsimp only [leafFromWires]
-  rw [hashInput_row p m fit r t row, hashInput_salt (k := 24) q b size s u salt len]
-  exact Hm96.leaf_words _ _ _ (by rw [rowData_size]; omega) (by simp [saltOf, ByteArray.size, len])
+    checkedRow (n := n) (O := O) (a := a) (P := P) w x y = do
+      let (r,_) ← Format.words.read m
+      let (s,_) ← Format.bits.read b
+      guard (r.length = w ∧ s.length = 1536)
+      return Sum.elim (Hm96.big (rowData r)) (Hm96.big (saltOf s)) := by
+  dsimp only [checkedRow]
+  rw [Format.suffix_word.fieldCount p m fit, Format.suffix_bit.fieldCount q b size,
+    ← Format.words_eq, ← Format.bits_eq]
+  cases hr : Format.words.read m with
+  | none => simp
+  | some pair =>
+    obtain ⟨r,t⟩ := pair
+    cases hs : Format.bits.read b with
+    | none => simp
+    | some pair =>
+      obtain ⟨s,u⟩ := pair
+      by_cases pass : r.length = w ∧ s.length = 1536
+      · obtain ⟨rfl,len⟩ := pass
+        rw [hashInput_row p m fit r t hr, hashInput_salt (k := 24) q b size s u hs len]
+        simp [len]
+      · simp [guard, pass]
 
 def checkedLeaf (w : Nat) (row : (Frame.fieldsOutput n O).Pos → Bool)
     (salt : (Frame.fieldsOutput a P).Pos → Bool) : Option (Fin 8 → UInt64) :=
-  if Frame.fieldCount n O row = some w ∧ Frame.fieldCount a P salt = some 1536 then
-    some (leafFromWires (n := n) (O := O) (a := a) (P := P) w row salt)
-  else none
+  (checkedRow (n := n) (O := O) (a := a) (P := P) w row salt).map
+    (run (Hm96.leaf Hm96.parameters (2*w)))
 
 theorem checkedLeaf_eq (w : Nat) (p : Program BoolGate (Frame.buffer n) O)
     (q : Program BoolGate (Frame.buffer a) P)
@@ -141,18 +156,19 @@ theorem checkedLeaf_eq (w : Nat) (p : Program BoolGate (Frame.buffer n) O)
       guard (r.length = w ∧ s.length = 1536)
       return Hm96.big (sizedLeaf r s).val := by
   dsimp only [checkedLeaf]
-  rw [Format.suffix_word.fieldCount p m fit, Format.suffix_bit.fieldCount q b size,
-    ← Format.words_eq, ← Format.bits_eq]
-  cases hr : Format.words.read m with
-  | none => simp
+  rw [checkedRow_eq w p q m b fit size]
+  cases Format.words.read m with
+  | none => rfl
   | some pair =>
     obtain ⟨r,t⟩ := pair
-    cases hs : Format.bits.read b with
-    | none => simp
+    cases Format.bits.read b with
+    | none => rfl
     | some pair =>
       obtain ⟨s,u⟩ := pair
       by_cases pass : r.length = w ∧ s.length = 1536
-      · simp [pass.1, pass.2, leafFromWires_eq w p q m b fit size r s t u hr hs pass.1 pass.2]
+      · simp [guard, pass]
+        exact (Hm96.leaf_words (2*w) (rowData r) (saltOf s)
+          (by rw [rowData_size, pass.1]; omega) (by simp [saltOf, ByteArray.size, pass.2]))
       · simp [guard, pass]
 
 end Constructions.FlockTyped.Deployed

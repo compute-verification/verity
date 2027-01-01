@@ -81,7 +81,7 @@ theorem pathProgram_agrees : CheckPath.Agrees sizedNode sizedLeaf 1536 pathProgr
   · have fail : Verity.decodeExact (Merkle.count 1 c) cap = none :=
       Verity.decodeExact_eq_none_iff.mpr (by simpa [Merkle.count_eq] using size)
     apply Bool.eq_iff_iff.mpr
-    simp [pathProgram,CheckPath.program,Merkle.checkList,Merkle.checkListWith,nativePath,fail,size]
+    simp [pathProgram,CheckPath.program,Merkle.checkList,Merkle.checkListWith,Merkle.checkInputs,nativePath,fail,size]
 
 open Verity Verity.Security
 
