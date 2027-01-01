@@ -46,7 +46,7 @@ theorem split_inner (f : Front F) : f.split.inner = f.inner := by
 theorem rounds_correct : RoundsCorrect (E := F) := by
   intro split f coins
   induction coins generalizing f with
-  | nil => intro _; simp [Front.rounds, lanes]
+  | nil => intro _; simp [Front.rounds_nil, lanes]
   | cons r rs ih =>
     intro hd
     have h2 : 2 ∣ f.size := Nat.dvd_trans (Dvd.intro_left _ (pow_succ 2 rs.length).symm) hd

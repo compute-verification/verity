@@ -32,7 +32,7 @@ omit [CharP F 2] in
 theorem foldLevel_rounds (sch : List Level) (l : ℕ) (tape : List Bool) (cm : Committed Digest) (f : Front F)
     (c : FoldCoins F) :
     (foldLevel ω node leaf low saltBits unpack sch l tape cm f c).2.1.rounds.length = c.rounds.length :=
-  rounds_length true f c.rounds
+  Front.length_rounds true f c.rounds
 
 /-- The last word's sum: a word of K against a split weight is its numbers against the weight's first words. -/
 theorem split_inner_eq (W : ℕ → Wide F) (v : ℕ → Wide F) (N : ℕ) :
@@ -209,7 +209,7 @@ theorem opening_holds [DecidableEq Digest] : OpeningHolds node leaf saltBits ω 
       zipIdx_all_take_of _ _ 1 fun l hl _ => hsends l hl⟩
     · rw [hr2.2.2, tF]; simp
     · rw [hr1, tO]; simp
-    · rw [hr2.1, rounds_length, hrl]
+    · rw [hr2.1, Front.length_rounds, hrl]
     · rw [hr2.2.1, List.length_map, List.length_range, hflsize, pow_succ, mul_comm]
     · rw [hr2.2.2, tF, List.all_map, List.all_eq_true]
       intro l hl

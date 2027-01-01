@@ -65,8 +65,8 @@ omit [Inv E] in
 /-- Unsplit rounds' messages at fewer coins are the first ones. -/
 theorem Front.rounds_take : ∀ (f : Front E) (rs : List (Wide E)) (n : Nat),
     (f.rounds false (rs.take n)).2 = (f.rounds false rs).2.take n
-  | _, [], _ => by simp [Front.rounds]
-  | _, _ :: _, 0 => by simp [Front.rounds]
+  | _, [], _ => by simp [Front.rounds_nil]
+  | _, _ :: _, 0 => by simp [Front.rounds_nil]
   | f, r :: rs, n + 1 => by
     simp only [List.take_succ_cons, Front.rounds_cons, Bool.false_and, Bool.false_eq_true, ite_false, List.take_succ_cons]
     rw [Front.rounds_take]

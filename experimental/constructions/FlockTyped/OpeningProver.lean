@@ -55,23 +55,41 @@ def Front.split (f : Front E) : Front E :=
 /-- The table of a split front's word. -/
 def Front.table (f : Front E) : Nat → E := fun i => (f.word i).c0
 
-/-- **The lane rounds** at the coins: each folds the front, the last splitting it when asked, and the message of what
-    it leaves is sent after it. -/
+/-- The last lane splits the table only when another level follows.
+The pure prover and the projected endpoints use this same order. -/
+def Front.roundsM {M : Type → Type} [Monad M] (split : Bool) (f : Front E)
+    (challenges : List (Wide E)) (receive : Wide E → Front E → M (Front E))
+    (send : Front E → M (Said E)) : M (Front E × List (Said E)) := do
+  match challenges with
+  | [] => return (f, [])
+  | r :: rs =>
+    let half ← receive r f
+    let g := (if split && rs.isEmpty then half.tabled.split else half).tabled
+    let m ← send g
+    let (h, ms) ← Front.roundsM split g rs receive send
+    return (h, m :: ms)
+
 def Front.rounds (split : Bool) (f : Front E) (challenges : List (Wide E))
     (halve : Wide E → Front E → Front E := Front.halve)
     (reply : Front E → Said E := Front.message) : Front E × List (Said E) :=
-  match challenges with
-  | [] => (f, [])
-  | r :: rs =>
-    let g := (if split && rs.isEmpty then (halve r f).tabled.split else halve r f).tabled
-    let (h, ms) := Front.rounds split g rs halve reply
-    (h, reply g :: ms)
+  Id.run (Front.roundsM split f challenges halve reply)
+
+omit [Inv E] in
+theorem Front.rounds_nil (split : Bool) (f : Front E) : f.rounds split [] = (f, []) := rfl
 
 omit [Inv E] in
 theorem Front.rounds_cons (split : Bool) (f : Front E) (r : Wide E) (rs : List (Wide E)) : f.rounds split (r :: rs) =
     let g := if split && rs.isEmpty then (f.halve r).split else f.halve r
     ((g.rounds split rs).1, g.message :: (g.rounds split rs).2) := by
-  simp only [Front.rounds, Front.tabled_eq]
+  simp only [Front.rounds, Front.roundsM, bind, pure, Front.tabled_eq]
+  rfl
+
+omit [Inv E] in
+theorem Front.length_rounds (split : Bool) (f : Front E) (rs : List (Wide E)) :
+    (f.rounds split rs).2.length = rs.length := by
+  induction rs generalizing f with
+  | nil => rfl
+  | cons r rs ih => rw [Front.rounds_cons]; exact congrArg (· + 1) (ih _)
 
 /-- **An out-of-domain sample** of a table at a point: its weight, eq at the point, and its value, the table's sum
     against it. -/

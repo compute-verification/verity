@@ -313,24 +313,15 @@ def sendCoefficients (f : Front F128) : IO (Said F128) := do
     [(prover,expected.1),(prover,expected.2)]
   return (y (.inl 0),y (.inr 0))
 
--- The challenge travels once, then the two local tables are folded.
--- After the last challenge of a nonterminal level the result is split.
-def exchangeLanes (split : Bool) (start : Front F128) (rs : List (Wide F128)) :
-    IO (Front F128 × List (Said F128)) := do
-  let mut f := start
-  let mut sent := #[]
-  for (r,j) in rs.zipIdx do
-    let half := f.halve r
-    let h := f.size / 2
-    let want : (Shape.batch h Scalar Pair).Pos → Wide F128 :=
-      Sum.elim (scalar r) fun (i,k) => pair (half.word i.val) (half.weight i.val) k
-    let (y,_) ← duplex (Lanes.receive h) (Lanes.inputs (S := Scalar) f (scalar r))
-      want [prover] (Sum.elim (fun _ => verifier) (fun _ => prover)) (fun _ => prover) [(verifier,r)]
-    let entry := fun (i : Nat) (k : Pair.Pos) => if hi : i < h then y (.inr (⟨i,hi⟩,k)) else 0
-    let next : Front F128 := ⟨h,fun i => entry i (.inl 0),fun i => entry i (.inr 0)⟩
-    f := if split && j + 1 == rs.length then next.split else next
-    sent := sent.push (← sendCoefficients f)
-  return (f,sent.toList)
+def receiveChallenge (r : Wide F128) (f : Front F128) : IO (Front F128) := do
+  let half := f.halve r
+  let h := f.size / 2
+  let want : (Shape.batch h Scalar Pair).Pos → Wide F128 :=
+    Sum.elim (scalar r) fun (i,k) => pair (half.word i.val) (half.weight i.val) k
+  let (y,_) ← duplex (Lanes.receive h) (Lanes.inputs (S := Scalar) f (scalar r))
+    want [prover] (Sum.elim (fun _ => verifier) (fun _ => prover)) (fun _ => prover) [(verifier,r)]
+  let entry := fun (i : Nat) (k : Pair.Pos) => if hi : i < h then y (.inr (⟨i,hi⟩,k)) else 0
+  return ⟨h,fun i => entry i (.inl 0),fun i => entry i (.inr 0)⟩
 
 /-- Consume the actual folded tables, including across level boundaries.
 The IOP uses no digests, salts or authentication paths. -/
@@ -341,11 +332,11 @@ def checkOpening (S : Constraints) (table : Memo F128)
   let mut f := start
   let mut folds := #[]
   for (l,ch) in IOP.rounds levels c do
-    let (next,ms) ← exchangeLanes true f ch.rounds
+    let (next,ms) ← f.roundsM true ch.rounds receiveChallenge sendCoefficients
     let (g,reply) ← IOP.closeLevel omega low sendCoefficients encodeTable levels l ch next ms
     folds := folds.push reply
     f := g
-  let (last,ms) ← exchangeLanes false f c.rounds
+  let (last,ms) ← f.roundsM false c.rounds receiveChallenge sendCoefficients
   return ⟨value,first,folds.toList,ms,(List.range (2 * last.size)).map (splitOf last.word)⟩
 
 def projected (S : Constraints) (z : Table S) (table : Memo F128)
@@ -381,7 +372,7 @@ def checkBatches : IO Unit := do
         (test is ((4,s,0 :: p) :: rest)).isNone && (test [4] (send [4])).isNone do
       throw (.userError s!"batch verification at depth {k}")
 
-def checkPlain (skipFront runHash : Bool) : IO Unit := do
+def checkPlain (skipFront runHash lanesOnly : Bool) : IO Unit := do
   let S := constraints
   let z : Table S := fun o i =>
     i.val == 0 || i.val == (if o.val == 0 then 4 else 65) || i.val == 128 + o.val % 2
@@ -393,6 +384,17 @@ def checkPlain (skipFront runHash : Bool) : IO Unit := do
   let links := link S c.points
   let first ← projected S z table samples links c.first
   let second ← projected S z table samples links c.second
+  -- The ordinary prover is solely a comparison, never the source of a reply.
+  let ref := IOP.prove (directWeights scale) skip pinned packing omega low S z c levels
+  let same := fun (x y : IOP.Codeword) => x.map Hash.bytes == y.map Hash.bytes
+  let sameOpening := fun (x y : OpeningResponse IOP.Row F128) =>
+    x.value == y.value && x.first == y.first && x.last == y.last && x.word == y.word &&
+    x.folds.length == y.folds.length && (x.folds.zip y.folds).all fun (u,v) =>
+      same u.cap v.cap && u.rounds == v.rounds && u.samples == v.samples && u.batch == v.batch
+  unless same initial ref.initial && sameOpening first.opening ref.first.opening &&
+      sameOpening second.opening ref.second.opening do throw (.userError "IOP opening mismatch")
+  if lanesOnly then
+    return ← IO.println "Both projected openings agree with the reference prover."
   let transcript : IOP.Transcript F128 S := ⟨initial,first,second⟩
   let ideal := fun t => IOP.accepts (directWeights scale) skip pinned packing omega low S t c levels
   let authenticated := IOP.authenticated hmNode hmLeaf saltWidth levels w.tape
@@ -410,15 +412,6 @@ def checkPlain (skipFront runHash : Bool) : IO Unit := do
   let ⟨cap,a,b,left,right⟩ := m
   let verdict := fun msg => Plain.replay (directWeights scale) skip pinned packing omega hmNode hmLeaf saltWidth low S msg c levels
   unless verdict m do throw (.userError "projected plain session failed")
-  -- The ordinary prover is solely a comparison, never the source of a reply.
-  let ref := IOP.prove (directWeights scale) skip pinned packing omega low S z c levels
-  let same := fun (x y : IOP.Codeword) => x.map Hash.bytes == y.map Hash.bytes
-  let sameOpening := fun (x y : OpeningResponse IOP.Row F128) =>
-    x.value == y.value && x.first == y.first && x.last == y.last && x.word == y.word &&
-    x.folds.length == y.folds.length && (x.folds.zip y.folds).all fun (u,v) =>
-      same u.cap v.cap && u.rounds == v.rounds && u.samples == v.samples && u.batch == v.batch
-  unless same initial ref.initial && sameOpening first.opening ref.first.opening &&
-      sameOpening second.opening ref.second.opening do throw (.userError "IOP opening mismatch")
   unless cap == compiled.root && a.opening.folds.map (·.cap) == compiled.first.opening.folds.map (·.cap) &&
       b.opening.folds.map (·.cap) == compiled.second.opening.folds.map (·.cap) &&
       Hash.sameAnswers left compiled.openings.1 && Hash.sameAnswers right compiled.openings.2 &&
@@ -453,8 +446,8 @@ def main (args : List String) : IO Unit := do
     let ok ← Constructions.FlockTyped.Example.run 22 FlockTest.saltWidth
     unless ok do throw (.userError "full plain session failed")
     return ← IO.println "Full plain session and replay accepted."
-  if args.contains "--plain" || args.contains "--opening" || args.contains "--hash" then
-    return ← FlockTest.checkPlain (!args.contains "--plain") (!args.contains "--opening")
+  if args.contains "--plain" || args.contains "--opening" || args.contains "--hash" || args.contains "--lanes" then
+    return ← FlockTest.checkPlain (!args.contains "--plain") (!args.contains "--opening") (args.contains "--lanes")
   if args.contains "--front" then return ← FlockTest.checkFront
   FlockTest.checkVerifier
   for n in [0,1,2] do FlockTest.check n (n < 2 || args.contains "--extended")

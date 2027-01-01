@@ -43,12 +43,6 @@ theorem saltsAt_bits (saltBits : ℕ) (sch : List Level) (tape : List Bool) (l :
   simp only [List.length_take, List.length_drop]
   rw [Nat.min_eq_left (by rw [add_mul, one_mul] at this; omega)]
 
-omit [CharP F 2] in
-theorem rounds_length (split : Bool) (f : Front F) (rs : List (Wide F)) : (f.rounds split rs).2.length = rs.length := by
-  induction rs generalizing f with
-  | nil => rfl
-  | cons r rs ih => rw [Front.rounds_cons]; exact congrArg (· + 1) (ih _)
-
 variable (pack : Word → F) (low : F → ℕ)
 
 omit [CharP F 2] in

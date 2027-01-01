@@ -205,7 +205,7 @@ theorem hidden_holds : HiddenHolds ω c node leaf saltBits low pack unpack := by
     have hlanes0 : r.2.lanes.length + 1 = k.opening.lanes0.length := by
       rw [hr]
       show (Front.rounds false _ k.opening.lanes0.dropLast).2.length + 1 = _
-      rw [rounds_length, List.length_dropLast]
+      rw [Front.length_rounds, List.length_dropLast]
       have := List.length_pos_of_ne_nil hne
       omega
     have hpad : r.2.handOver.padding.length = lv0.tPad := by rw [hr]; simp [hr0, hiddenRounds_eq, Blinds.padding]
@@ -239,7 +239,7 @@ theorem hidden_holds : HiddenHolds ω c node leaf saltBits low pack unpack := by
       hpad⟩, hind⟩, ?_⟩
     · rw [hfolds]; simp
     · rw [hcutlen, hr1, tO]; simp
-    · rw [hr2.1, rounds_length, hrl]
+    · rw [hr2.1, Front.length_rounds, hrl]
     · rw [hr2.2.1, List.length_map, List.length_range, hflsize, pow_succ, mul_comm]
     · rw [hfolds, List.all_map, List.all_eq_true]
       intro l hl

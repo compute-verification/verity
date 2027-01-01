@@ -10,19 +10,6 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
 
-/-! ## A level's lanes -/
-
-section lanes
-variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Extension E]
-
-theorem Front.length_rounds (split : Bool) : ∀ (f : Front E) (rs : List (Wide E)), (f.rounds split rs).2.length = rs.length
-  | _, [] => rfl
-  | f, r :: rs => by
-    rw [Front.rounds_cons]
-    simp only [List.length_cons, Front.length_rounds split _ rs]
-
-end lanes
-
 /-! ## A level below the last, and the levels -/
 
 section levels
