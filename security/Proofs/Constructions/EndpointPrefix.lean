@@ -169,6 +169,20 @@ theorem runAgainst_iff (idle : ∀ l, l ≠ a → l ≠ b → ∃ x, net l = .do
   rw [← runAgainst_prefix idle ss (fun _ => true),ha,hb]
   rfl
 
+/-- Exactly the local results obtainable by a scheduler. The peer can
+have work left, and the scheduler may refuse any delivery. -/
+theorem runAgainst_return_iff (idle : ∀ l, l ≠ a → l ≠ b → ∃ x, net l = .done x) (x : A a) :
+    (runAgainst a b (net a) (net b)).map Prod.fst = some x ↔
+      ∃ (ss : List L) (guard : Delivery L V → Bool), (executePrefix net ss guard).2 a = .done x := by
+  constructor
+  · intro h
+    obtain ⟨⟨y,q⟩,ran,rfl⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨ss,returned,_⟩ := (runAgainst_iff idle y q).mp ran
+    exact ⟨ss,fun _ => true,returned⟩
+  · rintro ⟨ss,guard,returned⟩
+    rw [← runAgainst_prefix idle ss guard,returned]
+    rfl
+
 /-- Even if the peers never complete, arbitrary scheduling and delivery
 permissions only cut the two-party log. No third party participates. -/
 theorem executePrefix_pair (idle : ∀ l, l ≠ a → l ≠ b → ∃ x, net l = .done x)

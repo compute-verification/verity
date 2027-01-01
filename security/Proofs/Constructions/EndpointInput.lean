@@ -62,6 +62,17 @@ theorem LastInput.result {p : Endpoint L V (Option X)} (last : LastInput b p) (q
 
 
 include ab in
+/-- The verifier may compute a verdict after reading. The incoming stream
+still determines everything it read, including incomplete reception. -/
+theorem LastInput.read {Z : Type} {p : Endpoint L V (Option X)} (last : LastInput b p)
+    (decide : Option X → Z) (q : Endpoint L V Y) :
+    (fromInputs b p (incoming a b (p >>= fun x => .done (decide x)) q)).join =
+      (runAgainst a b p q).bind Prod.fst := by
+  unfold incoming
+  rw [connect_return_log]
+  exact last.result ab q
+
+include ab in
 private theorem noInputs (p : Endpoint L V X) :
     ∃ q : Endpoint L V Unit, incoming a b p q = [] ∧
       (runAgainst a b p q).map Prod.fst = fromInputs b p [] := by

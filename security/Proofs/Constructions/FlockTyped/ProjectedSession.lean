@@ -211,6 +211,18 @@ theorem projectedVerifier_iop {A : Type} (limit : Nat)
   exact IOP.replay_eq_of_reads omega low lagrange skip pinned packing sizedNode sizedLeaf 1536
     m c initial left right first second
 
+theorem verifier_schedule {A : Type} (p : Endpoint Party Bool A) (v : Endpoint Party Bool Bool) :
+    (Endpoint.runAgainst verifier prover v p).any Prod.fst = true ↔
+      ∃ (ss : List Party) (guard : Endpoint.Delivery Party Bool → Bool),
+        (Endpoint.executePrefix (Endpoint.peers verifier_ne_prover.symm p v) ss guard).2 verifier =
+          .done true := by
+  let net := Endpoint.peers verifier_ne_prover.symm p v
+  have idle : ∀ l, l ≠ verifier → l ≠ prover → ∃ x, net l = .done x :=
+    fun l hv hp => Endpoint.peers_idle verifier_ne_prover.symm _ _ l hp hv
+  rw [← Endpoint.runAgainst_return_iff idle]
+  change _ ↔ (Endpoint.runAgainst verifier prover v p).map Prod.fst = some true
+  cases Endpoint.runAgainst verifier prover v p <;> simp
+
 /-- Acceptance in the extraction experiment is equivalent to reaching a
 positive verifier return under some runtime schedule. Refusal can prevent
 a return, but no choice of permissions can create a new positive return. -/
@@ -221,24 +233,7 @@ theorem projectedVerifier_schedule {A : Type} (limit : Nat) (p : Endpoint Party 
         (Endpoint.executePrefix (Endpoint.peers verifier_ne_prover.symm p (projectedVerifier C s least limit c)) ss guard).2 verifier =
           .done true := by
   rw [← projectedVerifier_record]
-  let net := Endpoint.peers verifier_ne_prover.symm p (projectedVerifier C s least limit c)
-  have idle : ∀ l, l ≠ verifier → l ≠ prover → ∃ x, net l = .done x :=
-    fun l hv hp => Endpoint.peers_idle verifier_ne_prover.symm _ _ l hp hv
-  change (Endpoint.runAgainst verifier prover (net verifier) (net prover)).any Prod.fst = true ↔ _
-  constructor
-  · intro h
-    cases e : Endpoint.runAgainst verifier prover (net verifier) (net prover) with
-    | none => rw [e] at h; contradiction
-    | some r =>
-      obtain ⟨x,q⟩ := r
-      rw [e] at h
-      obtain ⟨ss,ha,_⟩ := (Endpoint.runAgainst_iff idle x q).mp e
-      exact ⟨ss,fun _ => true,ha.trans (congrArg Endpoint.done (show x = true from h))⟩
-  · rintro ⟨ss,guard,ok⟩
-    rw [← Endpoint.runAgainst_prefix idle ss guard]
-    change (Endpoint.executePrefix net ss guard).2 verifier = .done true at ok
-    rw [ok]
-    rfl
+  exact verifier_schedule _ _
 
 /-- The same four error terms for all representations of a projected exchange. -/
 def projectedBound {A : Type} (limit reruns : Nat) (p : Endpoint Party Bool A) :=

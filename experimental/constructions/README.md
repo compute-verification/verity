@@ -829,9 +829,13 @@ leaves at least one reply missing because the session ends with a prover send.
   `projectedMasked_knowledge_sound` applies to any bit prover at a fixed
   frame budget for 25 ≤ `m` ≤ 35. One message prover represents that
   prover for every supported challenge, including all extractor reruns.
-  The extractor sees the challenges and the received frames, or a failed
-  reception. It parses the frames itself. `projectedMaskedVerifier_record`
-  identifies the decision with the result of running the live verifier.
+  [`maskedProverBits_knowledge_sound`](../../security/Proofs/Constructions/FlockTyped/MaskedProverBits.lean)
+  gives the extractor just the challenge vector and the prover bits received
+  on each rerun. Core replay recovers the frames even if the peer stops
+  inside a reply. `projectedMaskedVerifier_schedule` equates a positive replay
+  with reaching a positive verdict under some Core delivery schedule.
+  Replay rejects trailing input. Bits the peer offers after the verifier
+  has stopped are never delivered.
   The [probability bound](../../security/Proofs/Constructions/FlockTyped/RecordedProbability.lean)
   retains pad recovery, row recovery and collision terms in addition to the
   algebraic error. `UsesSeed` limits oracle access and gives no time bound.

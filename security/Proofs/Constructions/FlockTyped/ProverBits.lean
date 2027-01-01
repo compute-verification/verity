@@ -27,9 +27,8 @@ theorem readProverBits_eq {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 shape) (fit : c.Fit) :
     readProverBits C s least limit c (proverBits C s least limit p c) =
       projectedReplies C s least limit p c := by
-  unfold readProverBits proverBits incoming projectedVerifier
-  rw [connect_return_log]
-  exact LastInput.result (a := verifier) (by decide) (session_lastInput shape limit c fit) p
+  exact LastInput.read verifier_ne_prover (session_lastInput shape limit c fit)
+    (fun ms => checkBits C s least (c,ms)) p
 
 theorem checkProverBits_eq {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 shape) (fit : c.Fit) :

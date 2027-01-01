@@ -35,28 +35,44 @@ namespace Constructions.FlockTyped.Deployed
 open Verity Endpoint Rounds
 open _root_.Flock (F128)
 
-/-- Only the final query block needs to be nonempty. This holds even
-for zero levels because a list length always includes a delimiter. -/
+/-- Only the final frame must require input. Earlier frames and challenge
+blocks may be empty. The result also covers a budget of zero. -/
+private theorem final_frame {R C : Type} (p : Phase R C) (limit : Nat) (c : C) (fit : p.Fits c)
+    (last : ∃ ts, p.turns = ts ++ [.send]) (f : Message → Option Message)
+    (readers : ∃ fs, p.readers = fs ++ [f]) (nonempty : f [] ≠ some []) :
+    LastInput prover (Phase.requestBits p.turns (p.frames limit) (p.draws c)) := by
+  obtain ⟨ts,ht⟩ := last
+  obtain ⟨fs,hf⟩ := readers
+  have sizes := p.length_readers
+  have counts := p.length_draws c fit
+  rw [hf,ht] at sizes
+  rw [ht] at counts
+  rw [ht,Phase.frames,hf,List.map_append,List.map_cons,List.map_nil]
+  apply Phase.request_last _ _ _ _ _ _ nonempty
+  · simpa [sendCount_append,sendCount_send,show sendCount [] = 0 from rfl] using sizes
+  · simpa [drawCount_append,drawCount_send,show drawCount [] = 0 from rfl] using counts
+
+/-- Even an empty list of queries carries a length delimiter. -/
 theorem session_lastInput (S : Constraints) (limit : Nat) (c : SessionCoins F128 S) (fit : c.Fit) :
     LastInput prover (projectedSession S limit c) := by
   rw [← session_endpoint S limit c fit,Phase.Checks.endpoint_eq]
-  let p := sessionPhase numberCodec 128 digestCodec 512 S
   let f := fun xs => ((Format.queries digestCodec 512).read xs).map Prod.snd
-  obtain ⟨ts,ht⟩ : ∃ ts, p.turns = ts ++ [.send] := session_last S 128
-  have readers : ∃ fs, p.readers = fs ++ [f] := by
-    simp only [p,sessionPhase,twicePhase,Phase.readers,List.nil_append]
-    simp only [← List.append_assoc]
+  refine final_frame (sessionPhase numberCodec 128 digestCodec 512 S) limit c
+    ((sessionPhase_fits ..).mpr fit) (twicePhase_last ..) f ?_ ?_
+  · simp only [sessionPhase,twicePhase,Phase.readers,List.nil_append,← List.append_assoc]
     exact ⟨_,rfl⟩
-  obtain ⟨fs,hf⟩ := readers
-  have sizes := p.length_readers
-  have counts := p.length_draws c ((sessionPhase_fits _ _ _ _ _ _).mpr fit)
-  rw [hf,ht] at sizes
-  rw [ht] at counts
-  change LastInput prover (Phase.requestBits p.turns (p.frames limit) (p.draws c))
-  rw [ht,Phase.frames,hf,List.map_append,List.map_cons,List.map_nil]
-  apply Phase.request_last
-  · simpa [sendCount_append,sendCount_send,show sendCount [] = 0 from rfl] using sizes
-  · simpa [drawCount_append,drawCount_send,show drawCount [] = 0 from rfl] using counts
   · simp [f,Format.queries_eq,Format.list,Frame.read_nil]
+
+/-- The masked opening starts with the same length delimiter. -/
+theorem maskedSession_lastInput (S : Constraints) (limit : Nat) (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
+    LastInput prover (projectedMaskedSession S limit c) := by
+  rw [← masked_session_endpoint S limit c fit,Phase.Checks.endpoint_eq]
+  let f := fun xs => ((Format.maskedReply numberCodec 128 digestCodec 512).read xs).map Prod.snd
+  refine final_frame (maskedSessionPhase numberCodec 128 digestCodec 512 S) limit c
+    ((maskedSessionPhase_fits ..).mpr fit) (twicePhase_last ..) f ?_ ?_
+  · simp only [maskedSessionPhase,twicePhase,Phase.readers,List.nil_append,← List.append_assoc]
+    exact ⟨_,rfl⟩
+  · simp [f,Format.maskedReply_eq,Format.maskedOpenings,Format.map,Format.pair,
+      Format.queries_eq,Format.list,Frame.read_nil]
 
 end Constructions.FlockTyped.Deployed

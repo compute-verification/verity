@@ -382,6 +382,7 @@ public import Proofs.Constructions.FlockTyped.PassingPads
 public import Proofs.Constructions.FlockTyped.RecordedTrials
 public import Proofs.Constructions.FlockTyped.RecordedKnowledge
 public import Proofs.Constructions.FlockTyped.MaskedBitHonest
+public import Proofs.Constructions.FlockTyped.MaskedProverBits
 public import Proofs.Constructions.FlockTyped.MaskedTerminalTrials
 public import Proofs.Constructions.FlockTyped.OpeningHiddenDecode
 public import Proofs.Constructions.FlockTyped.OpeningHiddenMisses
@@ -691,6 +692,8 @@ the masked variant, and the separate deployed byte format.
 * `PadRecovery` combines the two comparisons without independence (`pad_recovery`).
 * `PassingPads` bounds invalid pads in parsed sessions (`passing_pads`).
 * `MaskedBitHonest` transfers completeness to the live masked verifier when each honest reply fits (`projectedMasked_complete`).
+* `MaskedProverBits` recovers masked knowledge soundness from the challenges and the prover bits delivered on each rerun
+  (`maskedProverBits_knowledge_sound`).
 * `RecordedTrials` bounds extraction failure on parsed responses (`recorded_trials`).
 * `RecordedKnowledge` proves Core knowledge soundness for recorded messages and arbitrary bit provers
   (`recorded_knowledge_sound`, `projectedMasked_knowledge_sound`) from the same rerun argument.
