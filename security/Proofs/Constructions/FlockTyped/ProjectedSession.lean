@@ -75,6 +75,22 @@ theorem compiledProver_eq (a : Opening D (Blind := Bits blindBits)) (tape : List
   rw [← Endpoint.answerTo_fragment,sessionRequest_eq shape _ (zeroCoins_fit shape),Endpoint.answerTo_fragment]
   exact Phase.answerTo_request _ (sessionTurns shape 128) _ _ [] [] 0 widths (fun _ => rfl)
 
+/-- A single public dummy opening reproduces every interrupted sender
+sequence and challenge bit, even when a reply exceeds the budget.
+This hides only the schedule. The prover's payloads are erased. -/
+theorem projected_public_prefix (limit : Nat) (a : Opening D (Blind := Bits blindBits))
+    (tape : List Bool) (c : SessionCoins F128 shape) (fit : c.Fit)
+    (ss : List Party) (guard : Endpoint.Delivery Party Bool → Bool)
+    (blind : guard ⟨prover,verifier,false⟩ = guard ⟨prover,verifier,true⟩) :
+    let visible := fun x t =>
+      let net := Phase.peers (compiledProver C s least x t) (projectedVerifier C s least limit c)
+      (Endpoint.executePrefix net ss guard).1.map fun e => Phase.publicBit (e.src,e.value)
+    visible a tape =
+      visible (fun _ => false,fun _ _ => false) (List.replicate tape.length false) := by
+  dsimp only
+  rw [compiledProver_eq,compiledProver_eq,← bitVerifier_projected C s least limit c fit]
+  exact honest_public_prefix C s least limit _ _ _ _ (by simp) c fit ss guard blind
+
 /-- Every delivered frame is exactly the encoding of the compiled IOP
 response, including both repetitions and their shared initial commitment.
 A short tape can affect the verdict, but the correspondence still holds. -/

@@ -110,6 +110,9 @@ private def directionTest : IO Unit := do
       let frames := [1,3].map fun w => Phase.receiveUntil (fun m => m.length == w) k []
       let q := (request ds).readFrames (fun _ reader => reader) frames
       let expected := if 3 ≤ k then some [[true],bs] else none
+      let log := Phase.frameLog k (Network.grouped ts [[true],bs] ds)
+      unless (connect verifier prover q p).1 == log do
+        throw (.userError "the oversized reply exposed a different prefix")
       unless (runAgainst verifier prover q p).bind Prod.fst == expected do
         throw (.userError "shared projected request changed the replies")
       count := count + 1

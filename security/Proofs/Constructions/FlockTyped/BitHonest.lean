@@ -64,17 +64,21 @@ theorem exchangeBits_honest (limit : Nat) (a : Opening D (Blind := Bits blindBit
 /-- Every bit in Core's log is accounted for by one challenge or one
 reply, in order. This includes both sets of authentication paths. -/
 theorem honest_bit_log (limit : Nat) (a : Opening D (Blind := Bits blindBits))
-    (tape : List Bool) (c : SessionCoins F128 shape) (fit : c.Fit)
-    (fits : ∀ m ∈ sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c), m.length ≤ limit) :
+    (tape : List Bool) (c : SessionCoins F128 shape) (fit : c.Fit) :
     (Endpoint.connect verifier prover (bitVerifier C s least limit c) (honestBits C s least a tape)).1 =
-      (Network.grouped (phase).turns ((phase).messages (honest a tape c)) ((phase).draws c)).flatMap
-        fun e => e.value.map (Prod.mk e.src) := by
+      Phase.frameLog limit
+        (Network.grouped (phase).turns ((phase).messages (honest a tape c)) ((phase).draws c)) := by
+  let ms := sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c)
+  let n := max limit ((ms.map List.length).toFinset.sup id)
+  have fits : ∀ m ∈ ms, m.length ≤ n := by
+    intro m hm
+    exact le_trans (Finset.le_sup (f := id) (List.mem_toFinset.mpr (List.mem_map_of_mem hm))) (le_max_right ..)
   rw [bitVerifier,Endpoint.connect_return_log]
   unfold readBits
   dsimp only
   rw [Phase.Checks.endpoint_eq,wireNumber_eq,wireDigest_eq]
-  exact Phase.bitReplies_log (phase).turns (phase).readers limit _ _ _
-    (bitReplies_honest C s least limit a tape c fit fits)
+  exact Phase.bitReplies_log (phase).turns (phase).readers n limit (le_max_left ..) _ _ _
+    (bitReplies_honest C s least n a tape c fit fits)
 
 private theorem check_some {α : Type} (f : α → Bool) {v : Bool} {m : Option α} {x : α}
     (check : v = m.any f) (ok : m = some x) : v = f x := by
@@ -104,13 +108,12 @@ theorem frameLengths_eq (a : Opening D (Blind := Bits blindBits)) (tape : List B
     lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low D commit setup (encode C · least) s a
     (fun _ => false,fun _ _ => false) tape (List.replicate tape.length false) (by simp) c
 
-/-- At a sufficient public budget, the whole sequence of senders and
+/-- At any public budget, the whole sequence of senders and
 challenge bits is independent of the witness and the contents of the
 tape. This is a scheduling result, with prover payloads erased. -/
 theorem honest_public_log (limit : Nat) (a b : Opening D (Blind := Bits blindBits))
     (t u : List Bool) (same : t.length = u.length)
-    (c : SessionCoins F128 shape) (fit : c.Fit)
-    (budget : ∀ n ∈ frameLengths C s least t.length c, n ≤ limit) :
+    (c : SessionCoins F128 shape) (fit : c.Fit) :
     let log := fun x tape =>
       (Endpoint.connect verifier prover (bitVerifier C s least limit c) (honestBits C s least x tape)).1
     (log a t).map Phase.publicBit = (log b u).map Phase.publicBit := by
@@ -118,11 +121,8 @@ theorem honest_public_log (limit : Nat) (a b : Opening D (Blind := Bits blindBit
   have sizes' := frameLengths_eq C s least b u c
   rw [← same] at sizes'
   dsimp only
-  rw [honest_bit_log C s least limit a t c fit
-        (fun m hm => budget _ (by rw [← sizes]; exact List.mem_map_of_mem hm)),
-      honest_bit_log C s least limit b u c fit
-        (fun m hm => budget _ (by rw [← sizes']; exact List.mem_map_of_mem hm))]
-  exact Phase.public_log_eq _ _ _ _ (sizes.trans sizes'.symm)
+  rw [honest_bit_log C s least limit a t c fit,honest_bit_log C s least limit b u c fit]
+  exact Phase.public_log_eq limit _ _ _ _ (sizes.trans sizes'.symm)
 
 /-- The actual interrupted runtime retains the same sender sequence and
 challenge bits at every cut, provided the guard cannot inspect a hidden
@@ -130,7 +130,6 @@ prover bit to decide whether the transfer occurs. -/
 theorem honest_public_prefix (limit : Nat) (a b : Opening D (Blind := Bits blindBits))
     (t u : List Bool) (same : t.length = u.length)
     (c : SessionCoins F128 shape) (fit : c.Fit)
-    (budget : ∀ n ∈ frameLengths C s least t.length c, n ≤ limit)
     (ss : List Party) (guard : Endpoint.Delivery Party Bool → Bool)
     (blind : guard ⟨prover,verifier,false⟩ = guard ⟨prover,verifier,true⟩) :
     let visible := fun x tape =>
@@ -146,7 +145,7 @@ theorem honest_public_prefix (limit : Nat) (a b : Opening D (Blind := Bits blind
   exact (Phase.publicPrefix_iff guard).mpr blind ss _ _
     (Endpoint.connect_senders verifier prover (bitVerifier C s least limit c) (honestBits C s least a t))
     (Endpoint.connect_senders verifier prover (bitVerifier C s least limit c) (honestBits C s least b u))
-    (honest_public_log C s least limit a b t u same c fit budget)
+    (honest_public_log C s least limit a b t u same c fit)
 
 /-- Exact budget for a given support. Enumerating all challenges is an
 expensive reference calculation, independent of the witness space. -/
