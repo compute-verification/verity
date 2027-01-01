@@ -229,6 +229,69 @@ noncomputable def challengeConflict (dummy : Witness) (q : Endpoint Party Bool A
   (PMF.uniformOfFintype (Tape × Tape)).toOuterMeasure
     {z | ¬ probe z.1 <+: probe z.2 ∧ ¬ probe z.2 <+: probe z.1}
 
+def deliveredCount (a : Witness) (q : Endpoint Party Bool A) (r : Tape) :
+    Fin (maskedChallengeBits (shape) + 1) :=
+  ⟨(maskedChallenges C s least a q r).length,
+    Nat.lt_succ_of_le (masked_challenge_bound C s least a r q)⟩
+
+/-- Sample a dummy prefix. Race a fixed-tape simulator against fresh
+dummy runs that reach exactly the sampled length. Only those runs
+consume a retry. The simulator does not use the analysis threshold τ. -/
+noncomputable def retryLog (dummy : Witness) (q : Endpoint Party Bool A) (stop : A) (k : Nat) :=
+  let P := PMF.uniformOfFintype (Tape)
+  let tag := deliveredCount C s least dummy q
+  P.bind fun r =>
+    retry (Race.draw (prefixTrial C s least dummy q stop (maskedChallenges C s least dummy q r))
+      (P.toOuterMeasure {u | tag u = tag r})) [] k
+
+private theorem same_length_prefix {x y : Message} (h : x.length = y.length)
+    (pre : x <+: y) : x = y := by
+  obtain ⟨z,rfl⟩ := pre
+  simp at h
+  simp [h]
+
+/-- Statistical simulation for one arbitrary verifier state. The only
+challenge-dependent error is an incompatible pair of public dummy runs. -/
+theorem retryLog_close {δ τ : ℝ≥0∞}
+    (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
+    (large : 25 ≤ least) (small : least ≤ 35) (blocks : blockLog C s + 3 ≤ least)
+    (dummy : Witness) (q : Endpoint Party Bool A) (stop : A)
+    (a : Witness) (rel : Relation D RowOp.eval commit s.toCircuitStatement a)
+    (k : Nat) (pos : τ ≠ 0) (fin : τ ≠ ⊤) :
+    let α := prefixError C s least δ
+    let ε := max α (logError δ)
+    StatClose ((2⁻¹ : ℝ≥0∞)^k + ↑(maskedChallengeBits (shape) + 1) * (ε + ε + α + τ) +
+        challengeConflict C s least dummy q / τ)
+      ((PMF.uniformOfFintype (Tape)).map fun r =>
+        (connect prover verifier (maskedBits C s least a r) q).1)
+      (retryLog C s least dummy q stop k) := by
+  intro α ε
+  let tag := deliveredCount C s least dummy q
+  let probe := maskedChallenges C s least dummy q
+  let bad : Set (Tape × Tape) := {z | ¬ probe z.1 <+: probe z.2 ∧ ¬ probe z.2 <+: probe z.1}
+  rw [← Fintype.card_fin (maskedChallengeBits (shape) + 1)]
+  unfold retryLog challengeConflict
+  apply Race.aggregate tag (deliveredCount C s least a q) _ _ bad pos fin
+  intro r E
+  let P := PMF.uniformOfFintype (Tape)
+  have gap : P.toOuterMeasure {u | tag u = tag r} ≤
+      P.toOuterMeasure {u | probe r = probe u} + P.toOuterMeasure {u | (r,u) ∈ bad} := by
+    refine le_trans ?_ (MeasureTheory.measure_union_le (μ := P.toOuterMeasure) _ _)
+    apply MeasureTheory.OuterMeasure.mono
+    intro u eq
+    have len : (probe u).length = (probe r).length := congrArg Fin.val (show tag u = tag r from eq)
+    by_cases same : probe r = probe u
+    · exact Or.inl same
+    exact Or.inr ⟨fun h => same (same_length_prefix len.symm h),
+      fun h => same (same_length_prefix len h).symm⟩
+  refine (prefixTrial_upper C s least hide large small blocks dummy q stop a rel (probe r)
+    (masked_challenge_bound C s least dummy r q) (toOuterMeasure_le_one _ _) gap k E).trans ?_
+  simp only [add_assoc]
+  refine add_le_add le_rfl (add_le_add ?_ le_rfl)
+  apply MeasureTheory.OuterMeasure.mono
+  intro u hu
+  exact ⟨Fin.ext (congrArg List.length hu.1.symm),hu.2⟩
+
 /-- A verifier committed before either run can disagree only by supplying
 two valid openings of the same slot. The probability is for this particular
 pair of reset runs. A computational binding theorem must cover their cost. -/
@@ -355,6 +418,56 @@ theorem checked_simulation {M : Type} (size : Nat) (receipt : T → Nat → M)
   exact replayView_of_log prover verifier
     (peers_idle verifier_ne_prover.symm (serve verifier read (valid t) p 0) (q t))
     (fun _ l => l) q t _ rfl (serve_log prover verifier verifier_ne_prover.symm size (valid t) p (q t)).symm
+
+/-- Expected-time alternative to the bounded probe simulator. Sample
+the verifier state once, then replay the framed transcript directly
+from the simulated log. The only binding term is a two-run opening
+event under that same state. The threshold is used only in the proof. -/
+theorem checked_retry_simulation {M : Type} (size : Nat) (receipt : T → Nat → M)
+    (check : Nat → M → Bool → List Bool → Bool)
+    {δ τ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
+    (large : 25 ≤ least) (small : least ≤ 35) (blocks : blockLog C s + 3 ≤ least)
+    (dummy : Witness) (prior : PMF T) (q : T → Endpoint Party Bool A)
+    (k : Nat) (pos : τ ≠ 0) (fin : τ ≠ ⊤)
+    (a : Witness) (rel : Relation D RowOp.eval commit s.toCircuitStatement a) :
+    let read := readOffer verifier size
+    let valid := fun t i => check i (receipt t i)
+    let offers := fun t => groupOffers prover verifier read (q t) verifier read
+    let peer := fun t => checkedOffers [] (valid t) (offers t) 0
+    let observe := fun t log =>
+      let p := serve verifier read (valid t) (followLog prover verifier log) 0
+      replayView prover verifier (fun _ l => l) q (t,(connect prover verifier p (q t)).1)
+    let α := prefixError C s least δ
+    let ε := max α (logError δ)
+    let risk := ∑' t, prior t * openingRisk C s least [] (receipt t) check dummy (offers t)
+    StatClose ((2⁻¹ : ℝ≥0∞)^k + ↑(maskedChallengeBits (shape) + 1) * (ε + ε + α + τ) + risk / τ)
+      (prior.bind fun t => (PMF.uniformOfFintype (Tape)).map fun r =>
+        (t,interruptions verifier (peers verifier_ne_prover.symm
+          (serve verifier read (valid t) (maskedBits C s least a r) 0) (q t))))
+      (prior.bind fun t => (retryLog C s least dummy (peer t) none k).map (observe t)) := by
+  intro read valid offers peer observe α ε risk
+  let err := fun t => (2⁻¹ : ℝ≥0∞)^k + ↑(maskedChallengeBits (shape) + 1) * (ε + ε + α + τ) +
+    challengeConflict C s least dummy (peer t) / τ
+  refine StatClose.mono (StatClose.bind_mean prior err ?_) ?_
+  · intro t
+    have h := (retryLog_close C s least hide large small blocks dummy (peer t) none a rel k pos fin).map
+      (observe t)
+    rw [PMF.map_comp] at h
+    refine Eq.mp (congrArg (fun dist => StatClose (err t) dist
+      ((retryLog C s least dummy (peer t) none k).map (observe t))) ?_) h
+    apply congrArg (PMF.map · (PMF.uniformOfFintype (Tape)))
+    funext r
+    let p := maskedBits C s least a r
+    exact replayView_of_log prover verifier
+      (peers_idle verifier_ne_prover.symm (serve verifier read (valid t) p 0) (q t))
+      (fun _ l => l) q t _ rfl (serve_log prover verifier verifier_ne_prover.symm size (valid t) p (q t)).symm
+  · have h : (∑' t, prior t * challengeConflict C s least dummy (peer t)) ≤ risk :=
+      ENNReal.tsum_le_tsum fun t => mul_le_mul_right
+        (checked_conflict_le C s least [] (receipt t) check dummy (offers t)) (prior t)
+    simp only [err,mul_add,ENNReal.tsum_add,ENNReal.tsum_mul_right,prior.tsum_coe,one_mul]
+    apply add_le_add le_rfl
+    simp only [div_eq_mul_inv,← mul_assoc,ENNReal.tsum_mul_right]
+    exact mul_le_mul_left h _
 
 /-- A single simulator across all supported witnesses. The assumptions
 about challenge selection and simulator cost mention only public data.

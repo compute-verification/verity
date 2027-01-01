@@ -856,10 +856,27 @@ binding (`binding_not_perfectly_hiding`). To use perfect hiding for
 extraction, bound the two-run event computationally for the verifier class
 in question. No concrete commitment or time bound is supplied here.
 
-If every state
-reaches its maximum length at least half the time, 128 probes give a record
-term at most 2⁻¹²⁸. Rarely reached maxima can leave only the inverse-linear
-guarantee. Averaging b before taking the power would be unsound.
+The bounded probe simulator pays for rare maxima. For example, 128
+probes give a record term at most 2⁻¹²⁸ if each state reaches its maximum
+at least half the time. Averaging b before taking the power would be unsound.
+
+`checked_retry_simulation` removes this dependence on the maximum.
+For m challenge bits, k retries and any positive finite τ, its error is
+
+**2⁻ᵏ + (m + 1)(2ε + α + τ) + Eₜ[openingRisk(t)] / τ**.
+
+Sample one dummy run. On each fresh fair draw, either simulate on a
+completion of its delivered prefix and keep an exact match, or run the
+dummy again and spend one retry if the length matches. Ignore other
+draws. After k spent retries return a fixed fallback. All runs restart
+from the same verifier state. The threshold τ is used only in the proof.
+Lengths of probability below τ cost at most τ each. At other lengths,
+disagreement implies two different valid openings at one slot.
+
+[`Race.expected_draws`](../../security/Proofs/Core/Game/Retry.lean) bounds
+the mean number of draws after the initial sample by 2k(m + 1).
+This allows unbounded individual waits. It gives neither a worst-case
+runtime nor a cost bound for the fixed-tape simulator.
 
 Plain Flock supplies no simulator here. `argument_bits_simulated` requires
 one for the delivered bits, with a budget that covers replay and a comparison

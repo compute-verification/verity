@@ -244,5 +244,133 @@ theorem upper (p : PMF (Option X)) {d a ε δ : ℝ≥0∞} (hd : d ≤ 1)
         rw [mul_one,add_assoc _ (a + ε) δ,add_assoc _ (a + ε + δ)] at bound
         exact bound
 
+private theorem complement (P : PMF X) (E : Set X) :
+    P.toOuterMeasure E + P.toOuterMeasure Eᶜ = 1 := by
+  classical
+  rw [PMF.toOuterMeasure_apply,PMF.toOuterMeasure_apply,← ENNReal.tsum_add,← P.tsum_coe]
+  apply tsum_congr
+  intro x
+  by_cases h : x ∈ E <;> simp [h]
+
+omit [Nonempty I] [DecidableEq I] in
+private theorem charge_sum {Ω : Type} (P : PMF Ω) (tag : Ω → I) (f : I → ℝ≥0∞) :
+    ∑' r, P r * (f (tag r) / P.toOuterMeasure {s | tag s = tag r}) ≤ ∑ i, f i := by
+  classical
+  let g := fun i => f i / P.toOuterMeasure {s | tag s = i}
+  have eq : ∑' r, P r * g (tag r) = ∑ i, (P.map tag) i * g i := by
+    simp only [PMF.map_apply,← ENNReal.tsum_mul_right,← tsum_fintype (L := SummationFilter.unconditional I)]
+    rw [ENNReal.tsum_comm]
+    apply tsum_congr
+    intro r
+    rw [tsum_eq_single (tag r) (fun i h => by simp [h])]
+    simp
+  refine eq.le.trans (Finset.sum_le_sum fun i _ => ?_)
+  rw [← PMF.toOuterMeasure_apply_singleton,PMF.toOuterMeasure_map_apply]
+  change P.toOuterMeasure {s | tag s = i} * (f i / P.toOuterMeasure {s | tag s = i}) ≤ f i
+  rw [mul_comm]
+  rw [div_eq_mul_inv,mul_assoc]
+  exact mul_le_of_le_one_right' (ENNReal.inv_mul_le_one _)
+
+omit [Nonempty I] [DecidableEq I] in
+/-- Expected number of raw draws for k decisive rounds, counting
+even rounds after an early success. The initial sample is separate. -/
+theorem expected_draws {Ω : Type} (P : PMF Ω) (tag : Ω → I)
+    (trial : Ω → PMF (Option X)) (k : Nat) :
+    let d := fun r => P.toOuterMeasure {s | tag s = tag r}
+    (∑' r, P r * (k * (∑' n : Nat, (1 - (d r + mass (trial r) Set.univ) / 2)^n))) ≤
+      k * (Fintype.card I * (2 : ℝ≥0∞)) := by
+  intro d
+  have cost := charge_sum P tag (fun _ => 2)
+  rw [Finset.sum_const,Finset.card_univ,nsmul_eq_mul] at cost
+  simp_rw [mul_left_comm (P _) (k : ℝ≥0∞)]
+  rw [ENNReal.tsum_mul_left]
+  apply mul_le_mul_right
+  refine le_trans (ENNReal.tsum_le_tsum fun r => mul_le_mul_right ?_ (P r)) cost
+  have hd : d r ≤ 1 := toOuterMeasure_le_one _ _
+  have hq : mass (trial r) Set.univ ≤ 1 := toOuterMeasure_le_one _ _
+  rw [ENNReal.le_div_iff_mul_le (.inr (by simp : (2 : ℝ≥0∞) ≠ 0))
+    (.inr (by simp : (2 : ℝ≥0∞) ≠ ⊤)),mul_comm]
+  exact weighted_wait hd hq
+
+omit [Nonempty I] [DecidableEq I] in
+/-- Average over a sampled class (for example, the number of delivered
+challenges). Classes below τ cost at most τ each. For the rest, charge
+disagreements between independent runs to the joint event divided by τ. -/
+theorem aggregate {Ω : Type} [Fintype Ω] [Nonempty Ω]
+    (tag realTag : Ω → I) (live : Ω → X) (run : Ω → PMF X)
+    (bad : Set (Ω × Ω)) {τ tail err : ℝ≥0∞} (pos : τ ≠ 0) (fin : τ ≠ ⊤)
+    (localBound : ∀ r E,
+      (PMF.uniformOfFintype Ω).toOuterMeasure {s | tag s = tag r} *
+        (run r).toOuterMeasure E ≤
+      (PMF.uniformOfFintype Ω).toOuterMeasure {s | tag s = tag r} * tail +
+        ((PMF.uniformOfFintype Ω).toOuterMeasure {s | realTag s = tag r ∧ live s ∈ E} + err +
+          (PMF.uniformOfFintype Ω).toOuterMeasure {s | (r,s) ∈ bad})) :
+    StatClose (tail + Fintype.card I * (err + τ) +
+      (PMF.uniformOfFintype (Ω × Ω)).toOuterMeasure bad / τ)
+      ((PMF.uniformOfFintype Ω).map live) ((PMF.uniformOfFintype Ω).bind run) := by
+  classical
+  let P := PMF.uniformOfFintype Ω
+  let d := fun i => P.toOuterMeasure {s | tag s = i}
+  let risk := fun r => P.toOuterMeasure {s | (r,s) ∈ bad}
+  have upperBound (E : Set X) :
+      (P.bind run).toOuterMeasure E ≤ (P.map live).toOuterMeasure E +
+        (tail + Fintype.card I * (err + τ) +
+          (PMF.uniformOfFintype (Ω × Ω)).toOuterMeasure bad / τ) := by
+    let a := fun i => P.toOuterMeasure {s | realTag s = i ∧ live s ∈ E}
+    let charge := fun i => a i + (err + τ)
+    have finite (i : I) : d i ≠ ⊤ :=
+      ne_top_of_le_ne_top ENNReal.one_ne_top (toOuterMeasure_le_one _ _)
+    have point (r : Ω) :
+        (run r).toOuterMeasure E ≤ tail + charge (tag r) / d (tag r) + risk r / τ := by
+      by_cases small : d (tag r) ≤ τ
+      · have h : d (tag r) ≤ charge (tag r) := small.trans (le_add_self.trans le_add_self)
+        have nz : d (tag r) ≠ 0 := by
+          apply ne_of_gt
+          have sub : {r} ⊆ {s | tag s = tag r} := Set.singleton_subset_iff.mpr rfl
+          have le : P.toOuterMeasure {r} ≤ d (tag r) := MeasureTheory.OuterMeasure.mono _ sub
+          rw [PMF.toOuterMeasure_apply_singleton] at le
+          exact lt_of_lt_of_le (by simp [P, PMF.uniformOfFintype_apply]) le
+        have one : 1 ≤ charge (tag r) / d (tag r) := by
+          rw [ENNReal.le_div_iff_mul_le (.inl nz) (.inl (finite _)),one_mul]
+          exact h
+        exact (toOuterMeasure_le_one _ _).trans (one.trans (le_add_self.trans le_self_add))
+      · have le := le_of_not_ge small
+        have nz := ne_of_gt (lt_of_lt_of_le (pos_iff_ne_zero.mpr pos) le)
+        apply (ENNReal.mul_le_mul_iff_right nz (finite _)).mp
+        rw [mul_add,mul_add,mul_comm _ (charge _ / _),ENNReal.div_mul_cancel nz (finite _),add_assoc]
+        refine (localBound r E).trans (add_le_add le_rfl (add_le_add ?_ ?_))
+        · exact add_le_add le_rfl le_self_add
+        · exact (le_of_eq (ENNReal.div_mul_cancel pos fin).symm).trans
+            (by rw [mul_comm]; exact mul_le_mul_left le _)
+    have total : ∑ i, a i = (P.map live).toOuterMeasure E := by
+      rw [PMF.toOuterMeasure_map_apply,PMF.toOuterMeasure_apply,← tsum_fintype (L := SummationFilter.unconditional I)]
+      simp only [a,PMF.toOuterMeasure_apply]
+      rw [ENNReal.tsum_comm]
+      apply tsum_congr
+      intro r
+      rw [tsum_eq_single (realTag r) (fun i h => by simp [Ne.symm h])]
+      by_cases h : live r ∈ E <;> simp [h]
+    have cost := charge_sum P tag charge
+    simp only [charge,Finset.sum_add_distrib,total,Finset.sum_const,Finset.card_univ,
+      nsmul_eq_mul] at cost
+    have loss : ∑' r, P r * (risk r / τ) =
+        (PMF.uniformOfFintype (Ω × Ω)).toOuterMeasure bad / τ := by
+      rw [uniform_prod,PMF.toOuterMeasure_bind_apply]
+      simp only [div_eq_mul_inv,← mul_assoc,ENNReal.tsum_mul_right,
+        PMF.toOuterMeasure_map_apply]
+      rfl
+    rw [PMF.toOuterMeasure_bind_apply]
+    refine (ENNReal.tsum_le_tsum fun r => mul_le_mul_right (point r) (P r)).trans ?_
+    simp only [mul_add,ENNReal.tsum_add,ENNReal.tsum_mul_right,P.tsum_coe,one_mul,loss]
+    rw [← add_assoc _ _ (_ / τ),add_left_comm _ tail]
+    exact add_le_add (add_le_add le_rfl cost) le_rfl
+  intro E
+  refine ⟨?_,upperBound E⟩
+  apply (ENNReal.add_le_add_iff_left (ne_top_of_le_ne_top ENNReal.one_ne_top
+    (toOuterMeasure_le_one (P.map live) Eᶜ))).mp
+  rw [add_comm _ ((P.map live).toOuterMeasure E),complement,← complement (P.bind run) E,
+    add_comm _ ((P.bind run).toOuterMeasure E + _),add_right_comm,add_assoc]
+  exact add_le_add le_rfl (upperBound Eᶜ)
+
 end Race
 end Verity
