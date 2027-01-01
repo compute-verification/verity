@@ -809,7 +809,7 @@ class Trace:
                 self.held[named[s.arg.name]] = (exported.state_dict if s.target in exported.state_dict else exported.constants)[s.target]
         self.made = [n for n in torch.utils._pytree.tree_leaves(exported.graph.output_node().args)]
         # A dimension takes at most one entry less than its room: the token's own is added to it.
-        self.rooms = {str(k): int(r.upper) + 1 for k, r in exported.range_constraints.items()}
+        self.rooms = {str(k): int(r.upper) + 1 for k, r in exported.range_constraints.items() if r.upper.is_Integer}
         self.parts = list(loops.parts(exported.graph))
 
     def order(self, nodes):

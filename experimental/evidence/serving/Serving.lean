@@ -1,6 +1,7 @@
 module
 
 public import Serving.Arith
+public import Serving.Arrays
 public import Serving.Ops
 public import Serving.Speed
 public import Serving.Stops

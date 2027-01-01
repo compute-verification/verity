@@ -15,7 +15,7 @@ import record  # sets vLLM's environment
 import numpy as np
 import torch
 import case
-from verity_vllm.mirror import fixed_order, from_torch, loops, model
+from verity_vllm.mirror import fixed_order, from_torch, gpu, loops, model
 
 # Small values for the names configurations use. Only the names a configuration already has are set.
 SMALL = {
@@ -151,6 +151,7 @@ def shrink(d, wanted):
 
 PUBLISHED = pathlib.Path(__file__).with_name("configs")
 DTYPE = os.environ.get("SURVEY_DTYPE", "float32")  # the type vLLM serves in: float32, or bfloat16
+CARD = None  # the GPU whose kernels to serve with, which `on_gpu.py` sets
 DEFAULTS = "the class's defaults"  # in `wanted`: start from them, though a published configuration is known
 LEVELS = ["not running", "served", "traced", "exact"]
 
@@ -273,6 +274,8 @@ def serve(arch, wanted, note):
     from vllm import EngineArgs, LLMEngine, SamplingParams, TokensPrompt
     fixed_order.InOrder = Loose
     fixed_order.install()
+    if CARD:
+        gpu.install(CARD)
     with tempfile.TemporaryDirectory() as d:
         json.dump(configuration(arch, wanted), open(f"{d}/config.json", "w"))
         llm = LLMEngine.from_engine_args(EngineArgs(

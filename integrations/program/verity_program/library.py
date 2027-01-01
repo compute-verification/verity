@@ -198,15 +198,15 @@ def deal(shared, sizes, once, item):
         at[one] += size
 
 
-def translate(fn):
-    """The family and definitions of one library circuit."""
+def translate(fn, library=None):
+    """The family and definitions of one library circuit. Given a library, what it translated before is reused."""
     fn = bind(fn) if isinstance(fn, CompositeDefinition) else fn
     with frontend.BUILDING:
-        library = Library()
+        library, outer = library or Library(), frontend.MODULE
         frontend.MODULE = library.module
         try:
-            library.define(fn)
-            defs = list(library.module.defs)
+            d, _ = library.define(fn)
+            defs = frontend.reachable(library.module.defs_list(), d)
         finally:
-            frontend.MODULE = None
+            frontend.MODULE = outer
     return library.family, defs

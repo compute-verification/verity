@@ -29,6 +29,20 @@ namespace Shape
   | .prod a b => @Verity.Dataflow.instNumberingProd _ _ a.order b.order
 
 def width (s : Shape) := s.order.size
+
+/-- The same number, without building the order of every part. -/
+def count : Shape → Nat
+  | .axis n => n
+  | .sum a b => a.count + b.count
+  | .prod a b => a.count * b.count
+
+@[csimp] theorem width_eq_count : @width = @count := by
+  funext s
+  induction s with
+  | axis => rfl
+  | sum a b ha hb => exact show a.width + b.width = a.count + b.count by rw [ha,hb]
+  | prod a b ha hb => exact show a.width * b.width = a.count * b.count by rw [ha,hb]
+
 def batch (n : Nat) (s x : Shape) := s.sum ((axis n).prod x)
 
 @[simp] theorem axis_width (n : Nat) : (axis n).width = n := rfl
@@ -130,16 +144,23 @@ def read (I O : Shape) (xs : List Slice) : Option (Wiring I O) :=
 @[simp] theorem read_slices (w : Wiring I O) : read I O w.slices = some w := by
   exact dite_eq_left ⟨w.fits,w.size⟩
 
--- Pass the numberings to the lookup closure once, even under partial application.
-@[noinline, nospecialize] private def lookup {X Y : Type} {R : Type u} (src : Numbering X) (dst : Numbering Y)
-    (xs : List Slice) (ok : ∀ s ∈ xs, s.fits src.size) (size : width xs = dst.size)
-    (k : (Y → X) → R) : R :=
-  k fun j => src.name ⟨source xs (dst.index j).val, bound ok (by rw [size]; exact (dst.index j).isLt)⟩
+-- A closure for lookups, which numbers the two interfaces once, at the first lookup. A long body has an interface for
+-- each step, so numbering them all on loading would take memory in the square of its length. The compiler lifts a
+-- numbering out of a closure, so what waits is a plain function.
+@[noinline] private def names (s : Shape) (_ : Unit) : Fin s.width → s.Pos := s.order.name
+@[noinline] private def indices (s : Shape) (_ : Unit) : s.Pos → Fin s.width := s.order.index
+
+@[noinline, nospecialize] private def lookup {X Y : Type} {R : Type u} {m n : Nat} (src : Thunk (Fin m → X)) (dst : Thunk (Y → Fin n))
+    (xs : List Slice) (ok : ∀ s ∈ xs, s.fits m) (size : width xs = n) (k : (Y → X) → R) : R :=
+  k fun j => src.get ⟨source xs (dst.get j).val, bound ok (by rw [size]; exact (dst.get j).isLt)⟩
 
 @[inline] private def withLookup {R : Type u} (w : Wiring I O) (k : (O.Pos → I.Pos) → R) : R :=
-  lookup I.order O.order w.slices w.fits w.size k
+  lookup ⟨names I⟩ ⟨indices O⟩ w.slices w.fits w.size k
 
 def get (w : Wiring I O) : O.Pos → I.Pos := w.withLookup _root_.id
+
+private theorem get_at (w : Wiring I O) (j : O.Pos) :
+    w.get j = I.order.name ⟨source w.slices (O.order.index j).val, bound w.fits (by rw [w.size]; exact Fin.isLt _)⟩ := rfl
 
 private theorem withLookup_eq {R : Type u} (w : Wiring I O) (k : (O.Pos → I.Pos) → R) :
     w.withLookup k = k w.get := rfl
@@ -221,7 +242,7 @@ def reshape (I O : Shape) (h : I.width = O.width) : Wiring I O :=
 theorem index_reshape (I O : Shape) (h : I.width = O.width) (j : O.Pos) :
     (I.order.index ((reshape I O h).get j)).val = (O.order.index j).val := by
   have hj : (O.order.index j).val < I.width := by rw [h]; exact (O.order.index j).isLt
-  simp only [get,withLookup,lookup,_root_.id,I.order.index_name,reshape,id]
+  simp only [get_at,I.order.index_name,reshape,id]
   exact (source_span (n := 0) hj).trans (Nat.zero_add _)
 
 /-- Transpose a pair of axes in a single slice, however wide either axis is. -/
@@ -271,7 +292,7 @@ private theorem transposed {a b i j : Nat} (hi : i < a) (hj : j < b) :
     (left b w).get j = Sum.inl (w.get j) := by
   apply get_eq
   change _ = (I.order.index (w.get j)).val
-  simp [left,get,withLookup,lookup,I.order.index_name]
+  simp [left,get_at,I.order.index_name]
 
 private theorem shift (a : Nat) (xs : List Slice) (j : Nat) (h : j < width xs) :
     source (xs.map fun s => {s with first := a+s.first}) j = a + source xs j := by
@@ -288,19 +309,19 @@ private theorem shift (a : Nat) (xs : List Slice) (j : Nat) (h : j < width xs) :
     (right a w).get j = Sum.inr (w.get j) := by
   apply get_eq
   change _ = a.width + (I.order.index (w.get j)).val
-  simp only [get,withLookup,lookup,_root_.id,I.order.index_name]
+  simp only [get_at,I.order.index_name]
   apply shift; rw [w.size]; exact Fin.isLt _
 
 @[simp] theorem get_append_left (a : Wiring I A) (b : Wiring I B) (j : A.Pos) :
     (append a b).get (.inl j) = a.get j := by
   apply get_eq
-  simp only [get,withLookup,lookup,_root_.id,I.order.index_name]
+  simp only [get_at,I.order.index_name]
   exact source_left a.slices b.slices (j := (A.order.index j).val) (by rw [a.size]; exact Fin.isLt _)
 
 @[simp] theorem get_append_right (a : Wiring I A) (b : Wiring I B) (j : B.Pos) :
     (append a b).get (.inr j) = b.get j := by
   apply get_eq
-  simp only [get,withLookup,lookup,_root_.id,I.order.index_name]
+  simp only [get_at,I.order.index_name]
   have e := source_right a.slices b.slices (B.order.index j).val
   rw [a.size] at e
   exact e

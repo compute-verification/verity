@@ -357,6 +357,7 @@ def by_score(scores, top_k, renormalize, bias, scale=1.0):
     return share * scale, ids.to(torch.int32)
 
 
+LINEAR = [torch.nn.functional.linear]  # the linear layers' kernel, which `gpu.py` replaces
 KEPT = None  # if a dictionary: by row of the pass, each attention layer's keys and values so far, the newest first
 ANSWERS = []  # what each accounting kernel answered besides its product, in call order
 NOISE = []  # each random sample's noise rows, one list for each call
@@ -378,7 +379,7 @@ def install():
     from vllm.v1.attention.backends.mla import cpu_mla
 
     def linear(layer, remove_weight):
-        layer.cpu_linear = torch.nn.functional.linear
+        layer.cpu_linear = LINEAR[0]
 
     def norm(self, x, residual=None):
         # vLLM's own reads `weight.data`, which a trace cannot follow.

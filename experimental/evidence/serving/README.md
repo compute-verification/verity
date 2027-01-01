@@ -81,6 +81,16 @@ What this is not:
 - **The six names not exact:** DeepSeek-V4, Qwen4 and Inkling (two names) are built from kernels vLLM has only for GPUs, their attention, caches and routing among them, so a version for the CPU would be a model of our own. In HrmText a prompt's tokens attend to later ones, and the program computes one token after another. LongCat-Flash-Lite needs vLLM's second model runner, which refuses to start without Triton's GPU compiler.
 - **Tiny models hide things:** windows longer than the 16 tokens used here, other number formats and real kernels are not tested.
 
+## On a GPU's kernels
+
+The programs above use kernels with a plain, stated order. [`gpu.py`](../../../adapters/vllm/verity_vllm/mirror/gpu.py) puts a GPU's kernels in their place: the library's circuits, chosen by the card, vLLM's mode and the shapes of each call, never by the model. vLLM computes each call with the library's reference, which is written apart from the circuit, and the program holds the circuit itself as gates on bits. The rules cover vLLM's batch-invariant mode on an sm_120a card, because there no kernel's arithmetic depends on which requests share a pass.
+
+[`on_gpu.py`](on_gpu.py) runs every model of the survey this way, in bfloat16. It names the calls that no rule covers, and with `--run` compares each model that has all its kernels with vLLM, bit for bit: the hidden state and scores of each token's pass, then the tokens of the whole serving program. A small C program runs the gates, and `--lean` runs them in Lean as well. [`recorded/kernels.json`](recorded/kernels.json) has the results. 39 names have every kernel, among them Llama, Mistral, Mixtral, Qwen 3 and GLM-4, and all 39 match. 77 more run with some kernels missing. The other nine do not run in this mode, and three of those are exact with the plain kernels: BailingMoeV2_5, KimiLinear and LongCat-Flash.
+
+- **What this shows:** the program is the one these circuits make. It is not a run on a GPU. Many of the circuits were checked against recordings of a card. Some were not, such as FlashAttention on sm_120 and the NeoX rotation.
+- **What is missing most:** a root-mean-square norm written in PyTorch, as in Gemma and Cohere, the 32-bit product of a router, and a layer norm. Each is all that five names lack, and the three together would complete 16. Batched products, which compressed attention uses, are missing from 39 names.
+- **GLM-5.3** cannot run in this mode, because vLLM has no sparse attention in it. Its real kernels are those of an sm_103a card in the default mode. [`real_step.py`](real_step.py) takes one step of the published settings with seven layers, as the older adapter plans it, and translates each kernel and compares it with the library's original gate by gate. All 53 are the same. 51 were translated at full size. The other two, the embedding table and the scores over 154,880 tokens, ran out of memory. Products, attention, the indexer's scores, gathers, the embedding and the experts have too many inputs to compare whole, so they were compared at smaller sizes, which [`recorded/real-step.json`](recorded/real-step.json) gives. This checks each kernel, not a run of the model. In that mode some kernels depend on how many rows share a pass: the router, the splits of sparse attention and the linear layers. One program for every schedule therefore has to choose among them by the row count, which is not built yet.
+
 ## Random sampling
 
 The recorded run `sampled` is the tiny Llama again, with three requests: one sampling at temperature 1.3 from vLLM's generator, one at 0.8 with its own seed, and one greedy. vLLM draws its noise from PyTorch's generator. Here the noise is an input, one row for each sample, and the program computes each token as vLLM's sampler does: the first largest softmax(scores / temperature) / noise, or the first largest score at a temperature under 1e-5. All 11 tokens match, and so do the hidden numbers and scores. A changed temperature or noise is caught.
@@ -164,5 +174,7 @@ It builds the runner, audits the theorems' axioms, compares every recorded run, 
 ## The recorded runs
 
 `recorded/*.json` come from [`record.py`](record.py): vLLM `d9105ea8001e0a6d77a96327d17515bb5791fb36` built for the CPU, and a random Llama. Those that compute the model are served through [`VerityVLLM`](../../../adapters/vllm/verity_vllm/integration.py), and the rest by the same code with vLLM's own kernels. `model.py` writes the other `tiny` files, in the same environment.
+
+To run the models on a GPU's kernels, run `on_gpu.py OUT.json --run`, which takes about 40 minutes. `real_step.py OUT.json` takes six.
 
 To survey the models, run `survey.py OUT.json` the same way as `record.py`, after building `serving-model`. It takes about eight minutes on four cores.

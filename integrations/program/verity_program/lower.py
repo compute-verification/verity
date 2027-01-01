@@ -8,7 +8,7 @@ A program does not say which of its wires are flags. The caller says it for the 
 and a number meet, as in a counter that starts at a flag's zero, the flag is widened.
 """
 from . import frontend, gates, kernels, views
-from .frontend import Array, Wire, array, here, join, named, total
+from .frontend import Array, Wire, array, here, join, named, pack, total
 from .gates import CONTROL, FLOATS, PRICES, ROOM, and_, not_, one, tree, xor, zero
 
 WORD = 32
@@ -164,8 +164,8 @@ WHOLE = {
 
 
 class Lowering:
-    def __init__(self, family, defs):
-        self.source, self.defs = family, defs
+    def __init__(self, family, defs, supply=None):
+        self.source, self.defs, self.supply = family, defs, supply
         self.family = gates.bits()
         self.module = frontend.Module(self.family)
         self.made, self.circuits = {}, {}
@@ -225,9 +225,35 @@ class Lowering:
         key = d, given
         if key not in self.made:
             form, *f = self.defs[d]
-            self.made[key] = getattr(self, form if form != "prim" else "gate")(*f, given) if form not in ("let", "ret") else (
+            self.made[key] = getattr(self, {"prim": "gate", "circuit": "circuit_of"}.get(form, form))(*f, given) if form not in ("let", "ret") else (
                 self.body(d, given))
         return self.made[key]
+
+    def circuit_of(self, name, ins, outs, given):
+        """A circuit of the library in its place. Each of its words is on one wire of the source: a bfloat16 as the float32
+        it equals, whose low half is zero."""
+        if name not in self.circuits:
+            family, defs = self.supply(name)
+            number, out = frontend.include(self.module, defs, tags=family.tags)
+            self.circuits[name] = number, frontend.wires_of(out), out
+        d, size, interface = self.circuits[name]
+        assert size == sum(n * w for n, w in outs), name
+
+        def main(x):
+            words = views.whole(views.copy(widen(x.wires, given, ((count(given), WORD),))), (sum(n for n, _ in ins), WORD))  # an unused entry may be a flag
+            at, pieces = 0, []
+            for n, w in ins:
+                pieces.append(views.wires(words[at:at + n, WORD - w:]))
+                at += n
+            made = here().bind(d, Array(sum(n * w for n, w in ins), 1, join(pieces)), array(size), interface).wires
+            at, out, low = 0, [], zero() if any(w < WORD for _, w in outs) else None
+            for n, w in outs:
+                part = Wire(made.scope, frontend.cut(made.runs, at, at + n * w))
+                blank = Wire(here(), ((low.runs[0][0], n * (WORD - w), 0),)) if w < WORD else None
+                out.append(part if w == WORD else pack(views.beside([blank, part], n)))
+                at += n * w
+            return Array(WORD * sum(n for n, _ in outs), 1, join(out))
+        return self.define(main, bits(given)), ((sum(n for n, _ in outs), WORD),)
 
     def annotate(self, tag, inner, given):
         d, out = self.lower(inner, given)
@@ -388,11 +414,12 @@ def widen(wires, have, want):
     return join(pieces)
 
 
-def lower(family, defs, given):
-    """The family and definitions of a program on bits, and the type of its result. `given` is the type of the inputs."""
+def lower(family, defs, given, supply=None):
+    """The family and definitions of a program on bits, and the type of its result. `given` is the type of the inputs.
+    `supply` gives the family and definitions of each circuit the program has a place for."""
     with frontend.BUILDING:
         assert frontend.MODULE is None, "a build inside a build"
-        work = Lowering(family, defs)
+        work = Lowering(family, defs, supply)
         frontend.MODULE = work.module
         try:
             d, out = work.lower(len(defs) - 1, kinds(given))
