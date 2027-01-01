@@ -1,4 +1,5 @@
 module
+public import security.Proofs.Argument
 public import Proofs.Constructions.FlockTyped.Reruns
 
 @[expose] public section
@@ -16,15 +17,48 @@ theorem rerunAll_count (oracle : C → T) : ∀ (seed : List C) (answer : List T
 
 /-- Issue exactly the listed challenges, in order, and then compute
 the answer locally. Repetitions in the seed remain repetitions. -/
-def QueriesSeed (E : Unit → List C → Extractor C T W) : Prop :=
+def QueriesSeed {X : Type} (E : X → List C → Extractor C T W) : Prop :=
   ∀ x seed, ∃ answer, E x seed = rerunAll seed answer
 
-variable {E : Unit → List C → Extractor C T W}
-
-theorem QueriesSeed.count (h : QueriesSeed E) (x : Unit) (seed : List C) (oracle : C → T) :
+theorem QueriesSeed.count {X : Type} {E : X → List C → Extractor C T W}
+    (h : QueriesSeed E) (x : X) (seed : List C) (oracle : C → T) :
     (E x seed).reruns oracle = seed.length := by
   obtain ⟨answer,eq⟩ := h x seed
   rw [eq,rerunAll_count]
+
+private theorem map_rerunAll {U : Type} (f : Option W → Option U) :
+    ∀ (seed : List C) (answer : List T → Option W),
+      (rerunAll seed answer).mapOutput f = rerunAll seed (f ∘ answer)
+  | [], _ => rfl
+  | c :: cs, answer => by
+    simp only [rerunAll,Extractor.mapOutput]
+    exact congrArg (Extractor.rerun c) (funext fun t => map_rerunAll f cs (fun ts => answer (t :: ts)))
+
+/-- Decoding an extracted circuit opening preserves the entire query
+sequence, even if the decoder can refuse. -/
+theorem QueriesSeed.mapOutput {X U : Type} {E : X → List C → Extractor C T W}
+    (h : QueriesSeed E) (decode : X → Option W → Option U) :
+    QueriesSeed fun x seed => (E x seed).mapOutput (decode x) := by
+  intro x seed
+  obtain ⟨answer,eq⟩ := h x seed
+  exact ⟨_,(congrArg (Extractor.mapOutput (decode x)) eq).trans (map_rerunAll (decode x) seed answer)⟩
+
+/-- The query restriction is pointwise in the public statement. Choosing
+an answer function for each statement gives no uniform time bound. -/
+theorem queriesSeed_family {X V : Type} {P : Type _} (relation : X → W → Prop)
+    (verifier : C → V) (run : P → V → X → T) (check : X → T → Prop)
+    (within : P → X → (C × List C → Prop) → Prop) :
+    KnowledgeSound relation verifier run check QueriesSeed within ↔
+      ∀ x, KnowledgeSound (Statement := Unit) (fun _ => relation x) verifier
+        (fun p v _ => run p v x) (fun _ => check x) QueriesSeed (fun p _ => within p x) := by
+  constructor
+  · rintro ⟨e,queries,sound⟩ x
+    exact ⟨fun _ => e x,fun _ => queries x,fun p _ => sound p x⟩
+  · intro h
+    exact ⟨fun x => (h x).choose (),fun x => (h x).choose_spec.1 (),
+      fun p x => (h x).choose_spec.2 p ()⟩
+
+variable {E : Unit → List C → Extractor C T W}
 
 theorem QueriesSeed.usesSeed (h : QueriesSeed E) : UsesSeed E := by
   intro x seed f g agree

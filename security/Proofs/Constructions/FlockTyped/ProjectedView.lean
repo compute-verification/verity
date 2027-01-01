@@ -55,6 +55,65 @@ theorem compiled_prefix (a : Witness) (tape : List Bool) (q : Endpoint Party Boo
   exact replayPair_eq (a := prover) (b := verifier)
     (Phase.peers_idle (compiledProver C s least a tape) q) ss guard
 
+/-- Joint observation of the deliveries and residual auditor at each
+schedule and delivery guard. -/
+abbrev Interruptions (A : Type) :=
+  List Party → (Delivery Party Bool → Bool) →
+    List (Delivery Party Bool) × Option (Endpoint Party Bool A)
+
+/-- Replay uses only the public statement, the auditor's own state
+and a whole-message transcript. One sample answers all interruptions. -/
+def replayView {T : Type} (q : T → Endpoint Party Bool A)
+    (z : T × List (Party × Message)) :=
+  let peer := q z.1
+  let log := Phase.bitView (phase).turns peer z.2
+  (z.1, fun ss guard => replayPair prover verifier peer ss guard log)
+
+def interruptedView (a : Witness) (salt : Message) (q : Endpoint Party Bool A)
+    (ss : List Party) (guard : Delivery Party Bool → Bool) :=
+  let r := executePrefix (Phase.peers (compiledProver C s least a salt) q) ss guard
+  (r.1,some (r.2 verifier))
+
+theorem replayView_eq {T : Type} (q : T → Endpoint Party Bool A)
+    (a : Witness) (salt : Message) (t : T) :
+    replayView C s least q (t,messageView C s least a salt (q t)) =
+      (t,interruptedView C s least a salt (q t)) := by
+  refine Prod.ext ?_ ?_
+  · rfl
+  funext ss guard
+  exact compiled_prefix C s least a salt (q t) ss guard
+
+/-- Conditional simulation for a family of statements. The auditor may
+carry prior state in T. Charge replay to the simulator, and require the
+comparison of distributions to survive that same public operation. -/
+theorem argument_simulated {Public Auditor Ω T : Type}
+    (statement : Public → DecidedStatement D commit)
+    (supported : Public → Witness → Prop)
+    (real : Auditor → Public → Witness → PMF Ω)
+    (salt : Public → Ω → Message) (tape : Auditor → Public → Ω → T)
+    (q : Auditor → Public → T → Endpoint Party Bool A)
+    (efficient : (Public → PMF (T × List (Party × Message))) → Prop)
+    (close : PMF (T × List (Party × Message)) → PMF (T × List (Party × Message)) → Prop)
+    (cost : (Public → PMF (T × Interruptions A)) → Prop)
+    (compareView : PMF (T × Interruptions A) → PMF (T × Interruptions A) → Prop)
+    (cheap : ∀ y sim, efficient sim → cost fun x =>
+      (sim x).map (replayView C (statement x) least (q y x)))
+    (stable : ∀ y x p r, close p r →
+      let f := replayView C (statement x) least (q y x)
+      compareView (p.map f) (r.map f))
+    (messages : Simulated (fun y x a => (real y x a).map fun ω =>
+      let t := tape y x ω
+      (t,messageView C (statement x) least a (salt x ω) (q y x t))) supported efficient close) :
+    Simulated (fun y x a => (real y x a).map fun ω =>
+      let t := tape y x ω
+      (t,interruptedView C (statement x) least a (salt x ω) (q y x t))) supported cost compareView := by
+  intro y
+  obtain ⟨sim,small,works⟩ := messages y
+  refine ⟨_,cheap y sim small,?_⟩
+  intro x a ok
+  have h := stable y x _ _ (works x a ok)
+  simpa only [PMF.map_comp,Function.comp_def,replayView_eq] using h
+
 /-- Any joint simulator for the tape and whole-message view transfers
 with the same error to all interruptions simultaneously. This does not
 assert that Flock has such a simulator. -/
@@ -64,22 +123,14 @@ theorem compiled_prefix_private {Ω T : Type} (supported : Witness → Prop)
     {sim : PMF (T × List (Party × Message))} {ε : ℝ≥0∞}
     (close : ∀ a, supported a → StatClose ε ((real a).map fun ω =>
       (tape ω, messageView C s least a (salt ω) (q (tape ω)))) sim) :
-    ∃ view : PMF (T × (List Party → (Delivery Party Bool → Bool) →
-        List (Delivery Party Bool) × Option (Endpoint Party Bool A))),
+    ∃ view : PMF (T × Interruptions A),
       ∀ a, supported a → StatClose ε ((real a).map fun ω =>
-        (tape ω, fun ss guard =>
-          let r := executePrefix (Phase.peers (compiledProver C s least a (salt ω)) (q (tape ω))) ss guard
-          (r.1,some (r.2 verifier)))) view := by
-  let ps := fun a ω => Phase.peers (compiledProver C s least a (salt ω)) (q (tape ω))
-  refine (prefixes_private_iff prover verifier supported real ps q tape
-    (fun _ _ => rfl) (fun _ _ => Phase.peers_idle _ _) ε).mpr ?_
-  let project := fun (x : T × List (Party × Message)) =>
-    (x.1,Phase.bitView (phase).turns (q x.1) x.2)
-  refine ⟨sim.map project,?_⟩
+        (tape ω, interruptedView C s least a (salt ω) (q (tape ω)))) view := by
+  refine ⟨sim.map (replayView C s least q),?_⟩
   intro a ha
-  have h := (close a ha).map project
+  have h := (close a ha).map (replayView C s least q)
   rw [PMF.map_comp] at h
-  simp only [Function.comp_def,project,← compiled_log] at h
+  simp only [Function.comp_def,replayView_eq] at h
   exact h
 
 /-- Each rerun exposes only the verifier challenges and the delivered bits

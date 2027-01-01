@@ -1,4 +1,5 @@
 module
+public import security.Proofs.Counting
 public import Proofs.Constructions.FlockTyped.Queries
 public import Proofs.Constructions.ChallengeBits
 public import Proofs.Constructions.FlockTyped.TapePrefix
@@ -99,6 +100,24 @@ theorem tape_complete (large : 22 ≤ least) (small : least ≤ 35)
   rw [recordTape_eq C s least _ b _ exactWidth]
   rw [verifyTape_iff,and_iff_right exactWidth]
 
+/-- The four terms of withinBound evaluated on the verifier tape
+and the extractor's list of rerun tapes. See verifier_tapes for their law. -/
+def tapeBound {A : Type} (reruns : Nat) (p : Endpoint Party Bool A)
+    (bad : Message × List Message → Prop) : Prop :=
+  let S := shape
+  let play := projectedReplies (A := A) C s least budget
+  withinBound lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
+    (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1)))
+    points coins reruns (fun c => (play p c).bind (phase).reply.all) ()
+      (fun r => bad (Prod.map (challengeTape S) (List.map (challengeTape S)) r))
+
+theorem tapeBound.mono {A : Type} (reruns : Nat) (p : Endpoint Party Bool A)
+    (e f : Message × List Message → Prop) (sub : ∀ r, f r → e r)
+    (h : tapeBound C s least reruns p e) : tapeBound C s least reruns p f := by
+  unfold tapeBound withinBound at h ⊢
+  refine le_trans (Nat.cast_le.mpr (hits.mono _ ?_)) h
+  exact fun r => sub _
+
 /-- For every interactive peer, extraction on fresh uniform verifier
 tapes has the same four error terms. See verifier_tapes for the exact
 finite product used by this bound. The extractor issues exactly those
@@ -106,17 +125,13 @@ reruns in order. Its local computation remains unbounded. -/
 theorem tape_knowledge_sound {A : Type}
     (large : 22 ≤ least) (small : least ≤ 35) (narrow : blockLog C s ≤ 35)
     (ports : s.ports.length ≤ 2 ^ 10) (reruns : Nat) (positive : 0 < reruns) :
-    let S := shape
-    let play := projectedReplies (A := A) C s least budget
     KnowledgeSound (Statement := Unit)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
       (recordTape (A := A) C s least)
       (fun _ t => verifyTape C s least t = true)
-      QueriesSeed (fun p x bad => withinBound lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
-        (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1)))
-        points coins reruns (fun c => (play p c).bind (phase).reply.all) x
-          (fun r => bad (Prod.map (challengeTape S) (List.map (challengeTape S)) r))) := by
-  intro S play
+      QueriesSeed (fun p _ => tapeBound C s least reruns p) := by
+  let S := shape
+  let play := projectedReplies (A := A) C s least budget
   apply (queriesSeed_iff _ _ _ _ _).mpr
   have fit (c : SessionCoins F128 S) (hc : c ∈ challenges) : c.Fit :=
     session_fit S c ((verifier_challenges C s least).mem_iff.mp hc)
@@ -136,6 +151,49 @@ theorem tape_knowledge_sound {A : Type}
     exact withinBound_onSupport lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
       (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1))) points coins reruns
       (fun c => (play p c).bind (phase).reply.all) _ x bad bad' (fun _ _ => rfl) events
+
+section
+variable {Public : Type} (statement : Public → DecidedStatement D commit)
+
+/-- Public inputs select statements. The verifier's record retains its
+private challenge tape. Only delivered bits cross the interface. -/
+def recordArgument {A : Type} (p : Endpoint Party Bool A) (bs : Message) (x : Public) :=
+  recordTape C (statement x) least p bs ()
+
+/-- Each public input has its own challenge length. The bound holds for
+every choice of sufficiently long prover randomness, fixed before the draws. -/
+theorem argument_complete {T : Type}
+    (large : 22 ≤ least) (small : least ≤ 35)
+    (space : ∀ x, (maskSlot C (statement x)).start + 2 ^ maskLog ≤ 2 ^ 35)
+    (salt : Public → T → Message)
+    (long : ∀ x t, tapeBits 1536 (constraints C (statement x) least) ≤ (salt x t).length) :
+    Complete
+      (fun x a => Relation D RowOp.eval commit (statement x).toCircuitStatement a)
+      (fun x a t => compiledProver C (statement x) least a (salt x t)) id
+      (recordArgument C least statement) (fun x t => verifyTape C (statement x) least t = true)
+      (fun x _ event => ∀ t,
+        let tapes := seqs [false,true] (challengeBits (constraints C (statement x) least))
+        hits tapes (fun b => event (t,b)) ≤ tapes.length / 2 ^ 122) := by
+  intro x a rel t
+  exact tape_complete C (statement x) least large small (space x) (salt x t) (long x t) () a rel
+
+/-- One extractor takes the public input and a list of independent
+challenge tapes. It queries precisely that list, including duplicates.
+The answer calculation is unrestricted and may depend on the statement. -/
+theorem argument_knowledge_sound {A : Type}
+    (large : 22 ≤ least) (small : least ≤ 35)
+    (narrow : ∀ x, blockLog C (statement x) ≤ 35)
+    (ports : ∀ x, (statement x).ports.length ≤ 2 ^ 10)
+    (reruns : Nat) (positive : 0 < reruns) :
+    KnowledgeSound
+      (fun x a => Relation D RowOp.eval commit (statement x).toCircuitStatement a) id
+      (recordArgument (A := A) C least statement) (fun x t => verifyTape C (statement x) least t = true)
+      QueriesSeed (fun p x => tapeBound C (statement x) least reruns p) := by
+  apply (queriesSeed_family _ _ _ _ _).mpr
+  intro x
+  exact tape_knowledge_sound C (statement x) least large small (narrow x) (ports x) reruns positive
+
+end
 
 /-- The next block is uniform even given the entire verifier endpoint
 up to this point. This includes counterfactual replies. Any event and

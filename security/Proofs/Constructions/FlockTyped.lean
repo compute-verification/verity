@@ -443,6 +443,14 @@ Start with `Deployed.compiledProver` and `Deployed.tapeVerifier`. The verifier
 uses one random tape and sends bits in projection order. The prover has
 its own salt tape and receives challenges through the channel.
 
+For composition, fix a circuit description and let each public input
+select a statement. `argument_complete` and `argument_knowledge_sound`
+provide Core's two guarantees on the same `recordArgument`. The
+extractor has a fixed query schedule and unrestricted local computation.
+`argument_simulated` transfers Core's `Simulated` from messages to all
+interruptions if replay preserves the comparison and fits the simulator
+budget. It requires a message simulator for the given auditor family.
+
 * `tapeVerifier_causal`, `tapeVerifier_delivers` and `tapeVerifier_fresh`
   describe the interrupted endpoint, the prefix received by the peer
   and the conditional distribution of the next challenge bits.

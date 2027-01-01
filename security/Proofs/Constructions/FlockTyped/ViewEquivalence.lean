@@ -35,12 +35,9 @@ theorem compiled_private_iff (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     {Ω T : Type} (supported : Witness → Prop) (real : Witness → PMF Ω)
     (salt : Ω → List Bool) (tape : Ω → T) (ε : ℝ≥0∞) :
     (∀ (A : Type) (q : T → Endpoint Party Bool A),
-      ∃ sim : PMF (T × (List Party → (Delivery Party Bool → Bool) →
-          List (Delivery Party Bool) × Option (Endpoint Party Bool A))),
+      ∃ sim : PMF (T × Interruptions A),
         ∀ a, supported a → StatClose ε ((real a).map fun ω =>
-          (tape ω, fun ss guard =>
-            let r := executePrefix (Phase.peers (compiledProver C s least a (salt ω)) (q (tape ω))) ss guard
-            (r.1,some (r.2 verifier)))) sim) ↔
+          (tape ω, interruptedView C s least a (salt ω) (q (tape ω)))) sim) ↔
     (∀ (A : Type) (q : T → Endpoint Party Bool A),
       ∃ sim : PMF (T × List (Party × Message)), ∀ a, supported a →
         StatClose ε ((real a).map fun ω =>
