@@ -105,7 +105,7 @@ successful responses still possible from that history agree on each
 address. The verifier may request the same address multiple times. -/
 theorem paths_table_iff (cap : List D) (possible : List Nat → Queried D → Prop)
     (hcap : lv.cap ≤ lv.d) :
-    Oracle.Consistent (fun is xs => ∃ o, possible is o ∧
+    Verity.Commitment.Binding (Oracle.Reads fun is xs => ∃ o, possible is o ∧
       pathsAt node leaf saltBits width lv cap is o = true ∧ o.rows = xs) ↔
     ∃ t : List (List Word), t.length = 2^lv.d ∧
       ∀ ⦃is o⦄, possible is o → pathsAt node leaf saltBits width lv cap is o = true →
@@ -117,7 +117,7 @@ theorem paths_table_iff (cap : List D) (possible : List Nat → Queried D → Pr
     have valid := pathsAt_valid node leaf saltBits width lv is cap o hcap pass
     simp only [pathsAt,Bool.and_eq_true,beq_iff_eq] at pass
     exact ⟨pass.1.1.1.2,valid⟩
-  rw [Oracle.consistent_iff lv.d batches shape]
+  rw [Oracle.binding_iff lv.d batches shape]
   constructor
   · rintro ⟨t,n,h⟩
     exact ⟨t,n,fun _ o p a => h ⟨o,p,a,rfl⟩⟩

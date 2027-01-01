@@ -485,7 +485,7 @@ would fit a table. No single table could have been fixed beforehand.
 
 | What Lean proves | Where |
 | --- | --- |
-| The exact condition for arbitrary batches with correct lengths and in-range addresses | [`Oracle.consistent_iff`](Common/Consistency.lean) |
+| The exact condition for arbitrary batches with correct lengths and in-range addresses | [`Oracle.binding_iff`](Common/Consistency.lean) |
 | The same condition for arbitrary possible Merkle responses under one cap | [`Merkle.table_iff`](Common/Consistency.lean) |
 | The condition for Flock’s actual path check, including its row and salt widths | [`paths_table_iff`](FlockTyped/Authentication.lean) |
 | Correct rows of the right width at every requested level give the same complete read | [`IOP.read_of_queries`](FlockTyped/Read.lean) |
@@ -493,13 +493,19 @@ would fit a table. No single table could have been fixed beforehand.
 
 The last equality holds for arbitrary prover messages on the standard
 schedule. It requires a single initial table shared by both repetitions.
-The theorem takes the read equalities as premises. To transfer a soundness
-bound one must also show that the chosen tables can be fixed at the times
-of the respective commitments, except for an explicitly bounded event.
-The existence proof gives no efficient extractor. Computational binding
-alone does not assert consistency over all possible continuations of an
-unbounded prover. Failed openings yield no rows. This argument transfers
-acceptance and makes no claim about the privacy of failures.
+
+[IOP.consistent_iff](../../security/Proofs/Constructions/FlockTyped/OracleReads.lean)
+characterizes when a family of authenticated batches admits shared tables.
+For each history, level and cap, Core’s `Commitment.Binding` must hold at
+each queried address. [Deployed.projected_oracles](../../security/Proofs/Constructions/FlockTyped/ProjectedOracle.lean)
+applies this to any chosen set of accepting runs of a fixed bit prover. One
+initial table works for both repetitions across that set. Each later table
+depends only on the challenges received before its commitment.
+
+This gives existence. It supplies neither an efficient extractor nor a
+bound on the probability of inconsistent openings. Computational binding
+alone does not assert agreement over all continuations of an unbounded
+prover. Failed openings yield no rows.
 
 ### Flock with serialized sumchecks
 

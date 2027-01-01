@@ -192,6 +192,7 @@ public import Proofs.Constructions.FlockTyped.Live
 public import Proofs.Constructions.FlockTyped.DeliveryVerdict
 public import Proofs.Constructions.FlockTyped.ProjectedSession
 public import Proofs.Constructions.FlockTyped.OracleReads
+public import Proofs.Constructions.FlockTyped.ProjectedOracle
 public import Proofs.Constructions.FlockTyped.BitView
 public import Proofs.Constructions.FlockTyped.Refusal
 public import Proofs.Constructions.FlockTyped.SessionPrivacy

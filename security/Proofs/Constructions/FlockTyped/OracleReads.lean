@@ -67,7 +67,7 @@ variable (possible : Batches H D)
 
 /-- The key records what is fixed when a cap is sent. -/
 def Consistent : Prop :=
-  ∀ h lv cap, Oracle.Consistent (fun is xs => ∃ o, possible h lv cap is o ∧
+  ∀ h lv cap, Verity.Commitment.Binding (Oracle.Reads fun is xs => ∃ o, possible h lv cap is o ∧
     paths node leaf saltBits lv cap is o = true ∧ o.rows = xs)
 
 def Realizes (table : H → Level → List D → Codeword) : Prop :=

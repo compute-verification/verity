@@ -118,6 +118,19 @@ theorem verifyBits_eq {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
   simp only [Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low setup s]
   rfl
 
+def bitStrategy {A : Type} (S : Constraints) (limit : Nat) (p : Endpoint Party Bool A) :=
+  Phase.strategy (sessionTurns S 128) (Phase.messagePeer (sessionTurns S 128)
+    ((sessionPhase numberCodec 128 digestCodec 512 S).frames limit) p)
+
+theorem bitStrategy_response {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
+    (c : SessionCoins F128 shape) (fit : c.Fit) :
+    response numberCodec 128 digestCodec 512 D commit setup s (bitStrategy shape limit p) c =
+      (phase).exchangeBits limit p c := by
+  let peer := Phase.messagePeer (sessionTurns shape 128) ((phase).frames limit) p
+  exact (Phase.strategy_exchange (phase) peer c
+    (sessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back False nofun shape)
+    ((sessionPhase_fits ..).mpr fit)).trans ((phase).exchangeBits_eq limit p c (.inr (session_last shape 128))).symm
+
 /-- One message prover simulates the same bit peer for every challenge
 stream. The frame budget is fixed before the experiment. -/
 theorem bit_knowledge_sound {A : Type} (limit : Nat)
@@ -136,13 +149,9 @@ theorem bit_knowledge_sound {A : Type} (limit : Nat)
         (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1)))
         points coins reruns (play a)) := by
   intro S points coins play
-  let peer := Phase.messagePeer (sessionTurns S 128) ((phase).frames limit) (A := A)
-  refine replay_knowledge_sound C numberCodec 128 digestCodec 512 sizedNode sizedLeaf 1536 s least
-    large small narrow ports reruns positive (fun p => Phase.strategy (sessionTurns S 128) (peer p)) play ?_
-  intro p c _ fit
-  exact (Phase.strategy_exchange (phase) (peer p) c
-    (sessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back False nofun S)
-    ((sessionPhase_fits ..).mpr fit)).trans ((phase).exchangeBits_eq limit p c (.inr (session_last S 128))).symm
+  exact replay_knowledge_sound C numberCodec 128 digestCodec 512 sizedNode sizedLeaf 1536 s least
+    large small narrow ports reruns positive (bitStrategy S limit) play
+    (fun p c _ => bitStrategy_response C s least limit p c)
 
 /-- Knowledge soundness for the same executable check as completeness.
 The extractor parses the raw replies itself, without an oracle for typed
