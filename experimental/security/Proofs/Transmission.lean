@@ -228,3 +228,50 @@ theorem connect_return_log {L V A B C : Type} [DecidableEq L] (a b : L)
   | none => exact List.append_nil _
   | some z => obtain ⟨x,r⟩ := z; cases r <;> exact List.append_nil _
 end Verity.Endpoint
+
+namespace Verity.Endpoint
+variable {I L B V A : Type} [DecidableEq I] {sender s d : I} {peer : L}
+  {next : Endpoint L (List B) A}
+
+local notation "runs" => receiveRuns sender peer (fun b : B => [b]) next
+
+theorem receiveRuns_send (other : s ≠ sender) (bs : List B)
+    (es : List (Delivery I B)) (inside : Bool) :
+    runs ((bs.map fun b => ⟨s,d,b⟩) ++ es) inside =
+      bs.foldr (fun b => .send peer [b]) (runs es (inside && bs.length == 0)) := by
+  induction bs generalizing inside with
+  | nil => simp
+  | cons b bs ih =>
+    simp only [List.map_cons,List.cons_append,receiveRuns,other,ite_false,ih]
+    simp
+
+theorem receiveRuns_skip (bs : List B) (es : List (Delivery I B)) :
+    runs ((bs.map fun b => ⟨sender,d,b⟩) ++ es) true = runs es true := by
+  induction bs with
+  | nil => rfl
+  | cons b bs ih => simpa only [List.map_cons,List.cons_append,receiveRuns,ite_true] using ih
+
+/-- Group incoming values before serializing. Each encoded value must
+occupy at least one slot, so serialization cannot erase a change of sender. -/
+theorem fragment_receiveRuns (sender : I) (peer : L) (encode : V → List B)
+    (nonempty : ∀ v, encode v ≠ []) (next : Endpoint L (List B) A)
+    (es : List (Delivery I V)) (inside : Bool) :
+    fragment (receiveRuns sender peer encode next es inside) =
+      receiveRuns sender peer (fun b => [b]) (fragment next)
+        (es.flatMap (Delivery.expand encode)) inside := by
+  induction es generalizing inside with
+  | nil => rfl
+  | cons e es ih =>
+    obtain ⟨s,d,v⟩ := e
+    rw [receiveRuns,List.flatMap_cons,Delivery.expand]
+    simp only
+    cases h : encode v with
+    | nil => exact False.elim (nonempty v h)
+    | cons b bs =>
+      by_cases hs : s = sender
+      · subst s
+        cases inside <;> simp only [ite_true,List.map_cons,List.cons_append,receiveRuns,
+          Bool.false_eq_true,ite_false,fragment,ih,receiveRuns_skip]
+      · rw [ite_eq_right hs,fragment,receiveRuns_send hs,ih]
+        simp
+end Verity.Endpoint

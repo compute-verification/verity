@@ -294,24 +294,7 @@ def Separated : List Move → Bool → Prop
   | .send :: ts, inside => inside = false ∧ Separated ts true
   | .draw n :: ts, inside => Separated ts (inside && n == 0)
 
-local notation "Plan" => List (Delivery Nat Bool)
 local notation "route" => receiveRuns Linear.prover prover (fun b : Bool => [b]) (Endpoint.done true)
-
-private theorem route_draw (d : Message) (es : Plan) (inside : Bool) :
-    route ((d.map fun b => ⟨Linear.verifier,Linear.prover,b⟩) ++ es) inside =
-      d.foldr (fun b => .send prover [b]) (route es (inside && d.length == 0)) := by
-  induction d generalizing inside with
-  | nil => simp
-  | cons b bs ih =>
-    simp only [List.map_cons,List.cons_append,receiveRuns,
-      show Linear.verifier ≠ Linear.prover by decide,ite_false,ih]
-    simp
-
-private theorem route_skip (m : Message) (es : Plan) :
-    route ((m.map fun b => ⟨Linear.prover,Linear.verifier,b⟩) ++ es) true = route es true := by
-  induction m with
-  | nil => rfl
-  | cons b bs ih => simpa only [List.map_cons,List.cons_append,receiveRuns,ite_true] using ih
 
 -- Probe with empty inputs to count receive nodes. These two plans ignore
 -- payloads, so a missing boundary strictly reduces the count.
@@ -345,7 +328,9 @@ private theorem routes (ts : List Move) (ms ds : List Message) (inside : Bool)
         simp only [List.map_cons,drawWidths,List.cons.injEq] at hd
         rw [Phase.request,fragment]
         have step : route (packets Linear.prover Linear.verifier id id (.draw n :: ts) ms (d :: ds))
-            inside = _ := route_draw d (packets Linear.prover Linear.verifier id id ts ms ds) inside
+            inside = _ := receiveRuns_send (d := Linear.prover)
+              (show Linear.verifier ≠ Linear.prover by decide) d
+              (packets Linear.prover Linear.verifier id id ts ms ds) inside
         rw [step,hd.1,reads_send,reads_send]
         rcases ih ms ds (inside && n == 0) hm hd.2 with ⟨e,a,b⟩|lt
         · exact .inl ⟨by rw [e],a,b⟩
@@ -362,6 +347,8 @@ private theorem routes (ts : List Move) (ms ds : List Message) (inside : Bool)
           rcases tail flag with ⟨e,_⟩|lt
           · exact le_of_eq (congrArg reads e)
           · exact Nat.le_of_lt lt.1
+        have skip (bs : Message) := receiveRuns_skip (sender := Linear.prover) (d := Linear.verifier)
+          (peer := prover) (next := Endpoint.done true) bs (packets Linear.prover Linear.verifier id id ts ms ds)
         cases m with
         | nil => exact .inr ⟨Nat.lt_succ_of_le (bound inside),fun h => h.1 [] (by simp) rfl⟩
         | cons b bs =>
@@ -369,13 +356,11 @@ private theorem routes (ts : List Move) (ms ds : List Message) (inside : Bool)
           · rcases tail true with ⟨e,a,s⟩|lt
             · refine .inl ⟨?_,by rw [List.forall_mem_cons]; exact ⟨List.cons_ne_nil _ _,a⟩,rfl,s⟩
               rw [← e]
-              exact congrArg (fun q => Endpoint.recv prover fun _ : Message => q) (route_skip bs _)
+              exact congrArg (fun q => Endpoint.recv prover fun _ : Message => q) (skip bs)
             · refine .inr ⟨?_,fun h => lt.2 ⟨fun m hm => h.1 m (by simp [hm]),h.2.2⟩⟩
-              exact Nat.succ_lt_succ (lt_of_eq_of_lt (congrArg reads (route_skip bs
-                (packets Linear.prover Linear.verifier id id ts ms ds))) lt.1)
+              exact Nat.succ_lt_succ (lt_of_eq_of_lt (congrArg reads (skip bs)) lt.1)
           · refine .inr ⟨?_,by simp [Separated]⟩
-            exact Nat.lt_succ_of_le (Nat.le_trans (Nat.le_of_eq (congrArg reads (route_skip (b::bs)
-              (packets Linear.prover Linear.verifier id id ts ms ds)))) (bound true))
+            exact Nat.lt_succ_of_le (Nat.le_trans (Nat.le_of_eq (congrArg reads (skip (b::bs)))) (bound true))
 
 /-- Maximal runs recover exactly one receive per reply precisely when each
 reply contributes bits and successive replies have a challenge bit between them. -/

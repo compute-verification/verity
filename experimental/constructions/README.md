@@ -638,7 +638,12 @@ relate each reader to its intended incoming delivery.
 [Network.request_runs](../../security/Proofs/Constructions/FlockTyped/FixedPlan.lean)
 characterizes grouping by sender. It recovers one receive per reply
 exactly when every reply is nonempty and at least one challenge bit
-separates successive replies. The first three phases satisfy both conditions. The opening uses projected lane
+separates successive replies. The first three phases satisfy both conditions.
+`frontRequest_projected` proves that the verifier can use the projected
+field logs with zero reply values. Constructing the request needs neither
+a witness nor intermediate prover evaluations. Grouping the fields before
+encoding preserves the bit request by `fragment_receiveRuns`.
+The opening uses projected lane
 rounds and sample exchanges. The query exchange distinguishes the terminal
 level explicitly. `Phase` still supplies formats and the reference schedule.
 

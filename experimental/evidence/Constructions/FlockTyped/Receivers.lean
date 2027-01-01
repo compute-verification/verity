@@ -151,10 +151,28 @@ private def budgetTest : IO Unit := do
       count := count + 1
   IO.println s!"{count} budget and trailing-send checks passed"
 
+-- Preserve every reply boundary, including adjacent receives. Consecutive
+-- challenges contribute one stream of bits up to the next reply.
+private def challengeBlocks : Endpoint Party Message Bool → Message → Option (List Message)
+  | .done ok, bs => if ok then some [bs] else none
+  | .send l m q, bs => if l == prover then challengeBlocks q (bs ++ m) else none
+  | .recv l k, bs =>
+    if l == prover then (challengeBlocks (k [true,false]) []).map (bs :: ·) else none
+
+private def sessionTest (S : Constraints) : IO Unit := do
+  let c := Example.sessionCoins S
+  let some actual := challengeBlocks (sessionRequest S c) []
+    | throw (.userError "incomplete session")
+  let reference := (sessionPhase numberCodec 128 digestCodec 512 S).template c
+  unless challengeBlocks reference [] == some actual do
+    throw (.userError "session challenges or reply boundaries differ")
+  IO.println s!"m={S.m}, {actual.length - 1} receives, {(actual.map List.length).sum} challenge bits"
+
 -- Compare all challenge values and directions through the final level.
 private def openingTest : IO Unit := do
   for b in [0,3,8,11,17,21,27] do
     let S : Constraints := ⟨8,b,by decide,fun _ => [],fun _ => [],0,[]⟩
+    sessionTest S
     let c := Example.openingCoins S 37
     let ts := openingTurns S.m 128
     let p := Lanes.openingRequest numberCodec 128 c
