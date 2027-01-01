@@ -651,6 +651,77 @@ theorem sends_receiveFixed (l : L) (decode : List B → Option V) (n : Nat) :
   | zero => exact fun _ => rfl
   | succ n ih => exact fun _ => ih _
 
+/-- With the local input fixed, changing a received value cannot
+change the remaining request. This constrains the public request
+used to arrange transfers, not the verifier's check of the replies. -/
+def Nonadaptive : Endpoint L V A → Prop
+  | .done _ => True
+  | .send _ _ p => Nonadaptive p
+  | .recv _ k => (∀ x y, k x = k y) ∧ ∀ x, Nonadaptive (k x)
+
+theorem Nonadaptive.bind {p : Endpoint L V A} (h : Nonadaptive p)
+    {f : A → Endpoint L V B} (rest : ∀ x, Nonadaptive (f x)) :
+    Nonadaptive (p >>= f) := by
+  induction p with
+  | done x => exact rest x
+  | send _ _ _ ih => exact ih h
+  | recv l k ih =>
+    refine ⟨fun x y => ?_,fun x => ih x (h.2 x)⟩
+    exact congrArg (· >>= f) (h.1 x y)
+
+theorem nonadaptive_receiveRuns {I : Type} [DecidableEq I]
+    (sender : I) (peer : L) (encode : V → B) {next : Endpoint L B A}
+    (rest : next.Nonadaptive) (log : List (Delivery I V)) (inside : Bool) :
+    (receiveRuns sender peer encode next log inside).Nonadaptive := by
+  induction log generalizing inside with
+  | nil => exact rest
+  | cons e log ih =>
+    rw [receiveRuns]
+    split
+    · cases inside
+      · exact ⟨fun _ _ => rfl,fun _ => ih true⟩
+      · exact ih true
+    · exact ih false
+
+theorem Nonadaptive.sentStream_eq {p : Endpoint L (List B) A} (h : p.Nonadaptive)
+    (answer : Nat → List B) : p.sentStream answer = p.sentStream (fun _ => []) := by
+  induction p generalizing answer with
+  | done => rfl
+  | send l m q ih => rw [sentStream,sentStream,ih h]
+  | recv l k ih =>
+    rw [sentStream,sentStream,h.1 (answer 0) []]
+    exact ih [] (h.2 []) _
+
+/-- A public request and the widths of the available answers suffice
+to replay the supplied outgoing stream. The reply function may depend
+on the actual challenges. The observer may stop halfway through a send. -/
+theorem Nonadaptive.supply_answerTo {p : Endpoint L (List B) A} (h : p.Nonadaptive)
+    (l : L) {f g : Nat → List B → Option (List B)} (i : Nat) (xs bs : List B)
+    {n : Nat} (bound : xs.length + (p.sentStream (fun _ => [])).length ≤ n)
+    (width : ∀ j ys, ys.length ≤ n → (f j ys).map List.length = (g j ys).map List.length) :
+    supply none (answerTo l f p i xs) bs = supply none (answerTo l g p i xs) bs := by
+  induction p generalizing i xs bs with
+  | done => rfl
+  | recv _ k ih =>
+    have same := width i xs (by omega)
+    rw [answerTo,answerTo]
+    cases fx : f i xs <;> cases gy : g i xs <;> simp only [fx,gy,Option.map_none,
+      Option.map_some,Option.some.injEq] at same
+    · rfl
+    · contradiction
+    · contradiction
+    · rename_i m r
+      dsimp only
+      rw [h.1 m [],h.1 r []]
+      exact supply_sendAll_congr _ _ same (fun zs => ih [] (h.2 []) _ xs zs bound) bs
+  | send _ d q ih =>
+    rw [answerTo,answerTo,(sends_receiveFixed l some d.length).supply_input,
+      (sends_receiveFixed l some d.length).supply_input]
+    apply receiveFixed_bind_congr
+    intro ys size
+    apply ih h
+    simpa only [sentStream,List.length_append,size,Nat.add_assoc] using bound
+
 theorem sends_receiveUntil (complete : List B → Bool) (n : Nat) (pre : List B) :
     Sends (fun _ => True) (receiveUntil peer complete n pre) 0 := by
   induction n generalizing pre with

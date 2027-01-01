@@ -40,6 +40,35 @@ end Constructions.FlockTyped.Frame
 namespace Constructions.FlockTyped.Network
 open Verity Endpoint Rounds
 
+/-- The request fixes every transfer before the replies are known.
+The receiver can still reject a malformed frame and stop early. -/
+theorem request_nonadaptive {E : Type} [Zero E] (coin : Codec E) (bits : Nat)
+    (S : Constraints) (c : SessionCoins E S) :
+    (request coin bits S c).Nonadaptive := by
+  have level (rs : List (Wide E)) {next : Endpoint Party Message Bool}
+      (h : next.Nonadaptive) : (Lanes.levelRequest coin bits rs next).Nonadaptive := by
+    unfold Lanes.levelRequest
+    exact List.foldrRecOn (motive := Nonadaptive) rs _ h fun _ tail _ _ =>
+      ⟨fun _ _ => rfl,fun _ => tail⟩
+  have rep (ch : RepetitionCoins E S) : (repetitionRequest coin bits S ch).Nonadaptive := by
+    apply Nonadaptive.bind
+    · unfold frontRequest
+      exact nonadaptive_receiveRuns _ _ _ (by trivial) _ _
+    intro _
+    unfold Lanes.openingRequest
+    refine ⟨fun _ _ => rfl, fun _ => ⟨fun _ _ => rfl, fun _ => ?_⟩⟩
+    refine List.foldrRecOn (motive := Nonadaptive) _ _ (level _ ?_) ?_
+    · exact True.intro
+    intro next tail f _
+    unfold Lanes.foldRequest
+    apply level
+    refine List.foldrRecOn (motive := Nonadaptive) _ _ ?_ ?_
+    · exact ⟨fun _ _ => rfl,fun _ => tail⟩
+    · exact fun _ rest _ _ => ⟨fun _ _ => rfl,fun _ => rest⟩
+  refine ⟨fun _ _ => rfl,fun _ => ?_⟩
+  exact (rep c.first).bind fun _ => (rep c.second).bind fun _ =>
+    ⟨fun _ _ => rfl,fun _ => ⟨fun _ _ => rfl,fun _ => True.intro⟩⟩
+
 /-- The initial cap starts with a mandatory count delimiter. -/
 theorem receiveSession_stopped {A E : Type} [Zero E] (codec : Codec E) (bits : Nat) (S : Constraints)
     (db limit : Nat) (c : SessionCoins E S) (a : A) :

@@ -41,6 +41,15 @@ theorem reply_width (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
   unfold honestReply
   rw [← List.getElem?_map,honest_sizes C s least lo hi a t long _ (completeCoins_fit ..)]
 
+/-- Live circuit replies on all possible prefixes of the public request.
+No honest challenge distribution is required. -/
+theorem programReply_width (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
+    (a : Witness) (t : Message) (long : tapeBits 1536 shape ≤ t.length)
+    (i : Nat) (xs : Message) (short : xs.length ≤ challengeBits shape) :
+    (programReply C s least a t i xs).map List.length = (sizes)[i]? := by
+  rw [programReply_eq C s least a t long i xs short,← List.getElem?_map,
+    honest_sizes C s least lo hi a t long _ (completeCoins_fit ..)]
+
 /-- Replay only delivered bits. The public request specifies when to
 receive challenges. Its dummy replies contribute widths but no values. -/
 def replayBits (S : Constraints) (q : Endpoint Party Bool A) (bs : Message) :=
@@ -53,10 +62,9 @@ private theorem replayBits_empty (S : Constraints) (q : Endpoint Party Bool A) :
     replayBits S q [] = [] := by
   unfold replayBits
   dsimp only
-  rw [session_answers,sessionTurns_eq]
-  simp only [List.cons_append,Phase.serve,Frame.replyBits,Frame.sessionFrames,List.getElem?_cons_zero,
-    Option.map_some,Frame.capBits,Frame.blockBits,← Nat.add_assoc,List.replicate_succ,
-    sendFrames,sendAll]
+  rw [sessionRequest,Network.request,answerTo]
+  simp only [Frame.replyBits,Frame.sessionFrames,List.getElem?_cons_zero,
+    Option.map_some,Frame.capBits,Frame.blockBits,← Nat.add_assoc,List.replicate_succ,sendAll]
   cases q <;> rfl
 
 /-- Even for an arbitrary adaptive auditor, the delivered prover bits
@@ -68,15 +76,18 @@ theorem replayBits_eq (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     replayBits shape q (sentValues prover log) = log := by
   dsimp only
   by_cases enough : tapeBits 1536 shape ≤ t.length
-  · rw [compiledProver_eq C s least a t enough]
-    refine Eq.trans ?_ (connect_supply_log prover verifier none (honestBits C s least a t) q)
-    unfold replayBits honestBits Phase.peer
+  · refine Eq.trans ?_ (connect_supply_log prover verifier none (compiledProver C s least a t) q)
+    rw [compiledProver,ite_eq_left enough]
+    unfold replayBits
     dsimp only
-    rw [session_answers]
+    have fixed : (sessionRequest shape (zeroCoins shape)).Nonadaptive :=
+      Network.request_nonadaptive _ _ _ _
     refine congrArg (fun p => (connect prover verifier p q).1)
-      (Phase.supply_serve _ _ ?_ _ _ _ _ _)
-    intro i xs ys
-    rw [reply_width C s least lo hi a t enough]
+      (fixed.supply_answerTo (n := challengeBits shape) _ _ _ _ ?_ ?_)
+    · rw [List.length_nil,Nat.zero_add]
+      exact le_rfl
+    intro i xs short
+    rw [programReply_width C s least lo hi a t enough i xs short]
     cases (sizes)[i]? <;> simp
   · rw [compiledProver,ite_eq_right enough]
     have empty : (connect prover verifier (.done (none : Option Unit)) q).1 = [] := by

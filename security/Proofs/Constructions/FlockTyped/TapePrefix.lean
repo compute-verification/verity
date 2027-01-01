@@ -70,7 +70,7 @@ theorem projectedSession_sends (limit : Nat) (c : SessionCoins _root_.Flock.F128
     obtain ⟨check,_,rfl⟩ := List.mem_map.mp h
     exact sends_receiveUntil prover _ _ _
   · intro answer
-    rw [session_sends S c fit,← challengeTape_eq S c fit,challengeTape_length S c fit]
+    rw [session_sends S c,challengeTape_length S c fit]
 
 variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
     {commit : Commitment (Bits blindBits) width} (C : CommitmentCircuit commit)

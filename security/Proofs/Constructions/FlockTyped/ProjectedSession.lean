@@ -119,8 +119,7 @@ theorem compiledProver_eq (a : Opening D (Blind := Bits blindBits)) (tape : List
   simp only [compiledProver,ite_eq_left enough]
   refine Eq.trans (Endpoint.answerTo_congr (n := challengeBits shape) (g := reply) _ _ _ _ ?_ ?_) ?_
   · intro answers
-    rw [session_sends shape _ (zeroCoins_fit shape),← challengeTape_eq shape _ (zeroCoins_fit shape),
-      List.length_nil,Nat.zero_add]
+    rw [session_sends shape,List.length_nil,Nat.zero_add]
     exact le_rfl
   · exact programReply_eq C s least a tape enough
   exact session_answers shape reply

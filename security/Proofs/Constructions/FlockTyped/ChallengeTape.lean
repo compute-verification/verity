@@ -52,24 +52,24 @@ private theorem request_sends (ts : List Move) (ds : List Message)
       | cons d ds =>
         rw [Phase.request,Endpoint.sentStream,ih ds (Nat.succ.inj count),List.flatten_cons]
 
-/-- Even arbitrary reply contents leave the challenge sequence unchanged.
-This is a law of the request. A live receiver can still reject or stop. -/
-theorem session_sends (c : SessionCoins F128 S) (fit : c.Fit) (answer : Nat → Message) :
-    (sessionRequest S c).sentStream answer = (sessionDraws numberCodec 128 c).flatten := by
-  rw [← Endpoint.sentStream_fragment,sessionRequest_eq S c fit,Endpoint.sentStream_fragment]
-  exact request_sends (sessionTurns S 128) (sessionDraws numberCodec 128 c)
-    (by rw [← draws_back numberCodec 128 S c fit,drawsIn_length]) answer
+/-- No well-formedness assumption is needed for independence of
+the request's outgoing bits from the replies. -/
+theorem session_sends (c : SessionCoins F128 S) (answer : Nat → Message) :
+    (sessionRequest S c).sentStream answer = challengeTape S c :=
+  (Network.request_nonadaptive numberCodec 128 S c).sentStream_eq answer
 
 theorem challengeTape_eq (c : SessionCoins F128 S) (fit : c.Fit) :
-    challengeTape S c = (sessionDraws numberCodec 128 c).flatten :=
-  session_sends S c fit _
+    challengeTape S c = (sessionDraws numberCodec 128 c).flatten := by
+  rw [challengeTape,← Endpoint.sentStream_fragment,sessionRequest_eq S c fit,Endpoint.sentStream_fragment]
+  exact request_sends (sessionTurns S 128) (sessionDraws numberCodec 128 c)
+    (by rw [← draws_back numberCodec 128 S c fit,drawsIn_length]) _
 
 /-- No assumptions on how many replies are available or how they were
 chosen. A stalled request can only shorten the challenge tape. -/
-theorem challengeTape_prefix (c : SessionCoins F128 S) (fit : c.Fit) (xs : List Message) :
+theorem challengeTape_prefix (c : SessionCoins F128 S) (xs : List Message) :
     ((sessionRequest S c).repliesTo xs).flatMap Prod.snd <+: challengeTape S c := by
   have h := Endpoint.repliesTo_sentStream (sessionRequest S c) xs
-  rwa [session_sends S c fit,← challengeTape_eq S c fit] at h
+  rwa [session_sends S c] at h
 
 theorem challengeBits_eq : challengeBits S = (drawWidths (sessionTurns S 128)).sum := by
   rw [challengeBits,challengeTape_eq S _ (zeroCoins_fit S),List.length_flatten,
