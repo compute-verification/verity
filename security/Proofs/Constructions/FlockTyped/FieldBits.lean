@@ -18,7 +18,7 @@ private theorem expand_fields (a b : Nat) (xs : List E) :
   rfl
 
 include width in
-private theorem pack_length (xs : List E) : (pack c xs).length = xs.length * bits := by
+theorem pack_length (xs : List E) : (pack c xs).length = xs.length * bits := by
   induction xs with
   | nil => simp [pack]
   | cons x xs ih =>

@@ -83,7 +83,7 @@ local instance (m l : Nat) : Phase.Checks (foldPhase numberCodec 128 digestCodec
   dsimp only [foldPhase,lanesPhase,closePhase,samplePhase,Phase.rounds]
   infer_instance
 
-local instance (S : Constraints) : Phase.Checks (frontPhase numberCodec 128 S) := by
+local instance frontChecks (S : Constraints) : Phase.Checks (frontPhase numberCodec 128 S) := by
   dsimp only [frontPhase,zerocheckPhase,lincheckPhase,ringSwitchPhase,Phase.rounds]
   infer_instance
 
