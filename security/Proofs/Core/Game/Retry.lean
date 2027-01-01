@@ -120,4 +120,129 @@ theorem StatClose.retry {ε η : ℝ≥0∞} (P : PMF X) (pick : X → I) (keep 
     · have step := add_le_add (mul_le_mul_right (covered E).2 chance) (mul_le_mul_right h' (1 - chance))
       rwa [mul_add,mul_add,add_add_add_comm,split] at step
 
+/-! One side of a fair choice runs a trial, the other tests an independent
+event of probability d. Ignore inconclusive draws. A trial success returns
+its result, a hit on the other side consumes one retry. -/
+namespace Race
+
+noncomputable def mass (p : PMF (Option X)) (E : Set X) : ℝ≥0∞ :=
+  p.toOuterMeasure (some '' E)
+
+noncomputable def weight (p : PMF (Option X)) (d : ℝ≥0∞) : Option X → ℝ≥0∞
+  | none => d
+  | some x => p (some x)
+
+private theorem total (p : PMF (Option X)) (d : ℝ≥0∞) :
+    ∑' o, weight p d o = d + mass p Set.univ := by
+  classical
+  rw [mass, PMF.toOuterMeasure_apply]
+  have split : weight p d = fun o =>
+      (if o = none then d else 0) + (some '' Set.univ).indicator p o := by
+    funext o
+    cases o <;> simp [weight,Set.indicator]
+  rw [split, ENNReal.tsum_add, tsum_ite_eq]
+
+/-- Conditional law of the first decisive draw. The zero-mass branch
+is unreachable when the event was sampled from the reference law. -/
+noncomputable def draw (p : PMF (Option X)) (d : ℝ≥0∞) : PMF (Option X) := by
+  classical
+  exact if h : (∑' o, weight p d o) ≠ 0 ∧ (∑' o, weight p d o) ≠ ⊤ then
+    PMF.normalize _ h.1 h.2 else PMF.pure none
+
+private theorem scale (p : PMF (Option X)) {d : ℝ≥0∞} (hd : d ≤ 1) (o : Option X) :
+    (d + mass p Set.univ) * draw p d o = weight p d o := by
+  rw [← total]
+  have fin : (∑' a, weight p d a) ≠ ⊤ := by
+    rw [total]
+    exact ENNReal.add_ne_top.mpr ⟨ne_top_of_le_ne_top ENNReal.one_ne_top hd,
+      ne_top_of_le_ne_top ENNReal.one_ne_top (toOuterMeasure_le_one _ _)⟩
+  by_cases h : (∑' a, weight p d a) = 0
+  · have le := ENNReal.le_tsum (f := weight p d) o
+    rw [h] at le
+    rw [h,zero_mul,nonpos_iff_eq_zero.mp le]
+  rw [draw,dite_eq_left ⟨h,fin⟩, PMF.normalize_apply,mul_left_comm,ENNReal.mul_inv_cancel h fin,mul_one]
+
+private theorem decisive {d q : ℝ≥0∞} (hd : d ≤ 1) (hq : q ≤ 1) :
+    (d + q) / 2 ≤ 1 := by
+    rw [ENNReal.div_le_iff (by simp) (by simp),one_mul]
+    simpa only [one_add_one_eq_two] using add_le_add hd hq
+
+/-- Sampling needs no oracle for d. Sum over n inconclusive draws,
+then a decisive outcome o. This gives exactly the normalized law. -/
+theorem first (p : PMF (Option X)) {d : ℝ≥0∞} (hd : d ≤ 1) (pos : d ≠ 0) (o : Option X) :
+    draw p d o = ∑' n : Nat, (1 - (d + mass p Set.univ) / 2) ^ n * (weight p d o / 2) := by
+  have h := decisive hd (show mass p Set.univ ≤ 1 from toOuterMeasure_le_one _ _)
+  have nz : (d + mass p Set.univ) / 2 ≠ 0 := by simp [div_eq_mul_inv,pos]
+  rw [ENNReal.tsum_mul_right,ENNReal.tsum_geometric,ENNReal.sub_sub_cancel ENNReal.one_ne_top h,
+    ← scale p hd o,div_eq_mul_inv _ 2,div_eq_mul_inv _ 2, mul_right_comm _ (draw p d o)]
+  rw [← mul_assoc, ← div_eq_mul_inv, ENNReal.inv_mul_cancel nz (ne_top_of_le_ne_top ENNReal.one_ne_top h),one_mul]
+
+theorem step (p : PMF (Option X)) {d : ℝ≥0∞} (hd : d ≤ 1) (x : X) (k : Nat) (E : Set X) :
+    (d + mass p Set.univ) * (retry (draw p d) x (k+1)).toOuterMeasure E =
+      d * (retry (draw p d) x k).toOuterMeasure E + mass p E := by
+  classical
+  let Q := retry (draw p d) x k
+  rw [retry, PMF.toOuterMeasure_bind_apply, ← ENNReal.tsum_mul_left]
+  have split : ∀ o, (d + mass p Set.univ) * (draw p d o *
+      (Option.elim o Q PMF.pure).toOuterMeasure E) =
+      (if o = none then d * Q.toOuterMeasure E else 0) + (some '' E).indicator p o := by
+    intro o
+    rw [← mul_assoc, scale p hd]
+    cases o with
+    | none => simp [weight,Set.indicator]
+    | some a => by_cases h : a ∈ E <;>
+        simp [weight,Set.indicator,PMF.toOuterMeasure_pure_apply,h]
+  refine (tsum_congr split).trans ?_
+  rw [ENNReal.tsum_add,tsum_ite_eq,mass,PMF.toOuterMeasure_apply p]
+
+/-- In a fair draw the chance of a decisive outcome is (d + q)/2.
+The tail sum counts the expected number of draws. Weighting by the
+probability of selecting this stopping length cancels its rarity. -/
+theorem weighted_wait {d q : ℝ≥0∞} (hd : d ≤ 1) (hq : q ≤ 1) :
+    d * (∑' n : Nat, (1 - (d + q) / 2) ^ n) ≤ 2 := by
+  have h := decisive hd hq
+  rw [ENNReal.tsum_geometric, ENNReal.sub_sub_cancel ENNReal.one_ne_top h]
+  by_cases z : d = 0
+  · simp [z]
+  have nz : (d + q) / 2 ≠ 0 := by simp [div_eq_mul_inv,z]
+  have fin := ne_top_of_le_ne_top ENNReal.one_ne_top h
+  calc
+    _ ≤ (d + q) * ((d + q) / 2)⁻¹ := mul_le_mul_left le_self_add _
+    _ = 2 := by
+      have eq : d + q = 2 * ((d + q) / 2) := by
+        rw [mul_comm,ENNReal.div_mul_cancel (by simp) (by simp)]
+      conv => lhs; lhs; rw [eq]
+      rw [mul_assoc,ENNReal.mul_inv_cancel nz fin,mul_one]
+
+/-- Each retry halves the residual error. The discrepancy in the
+successful event and the deficit in total success are paid only once. -/
+theorem upper (p : PMF (Option X)) {d a ε δ : ℝ≥0∞} (hd : d ≤ 1)
+    (x : X) (E : Set X) (event : mass p E ≤ a + ε)
+    (hit : d ≤ mass p Set.univ + δ) (k : Nat) :
+    d * (retry (draw p d) x k).toOuterMeasure E ≤
+      d * (2⁻¹ : ℝ≥0∞) ^ k + (a + ε + δ) := by
+  induction k with
+  | zero =>
+    rw [pow_zero,mul_one]
+    exact le_trans (mul_le_of_le_one_right' (toOuterMeasure_le_one _ _)) le_self_add
+  | succ k ih =>
+    let r := (retry (draw p d) x (k+1)).toOuterMeasure E
+    have hr : r ≤ 1 := toOuterMeasure_le_one _ _
+    have half : d * (2⁻¹ : ℝ≥0∞) ^ (k+1) + d * (2⁻¹ : ℝ≥0∞) ^ (k+1) =
+        d * (2⁻¹ : ℝ≥0∞) ^ k := by
+      rw [← mul_add,pow_succ,← mul_add,ENNReal.inv_two_add_inv_two,mul_one]
+    apply (ENNReal.mul_le_mul_iff_right (by simp : (2 : ℝ≥0∞) ≠ 0) (by simp)).mp
+    rw [two_mul,two_mul,add_add_add_comm,half]
+    calc
+      d * r + d * r ≤ d * r + (mass p Set.univ + δ) * r :=
+        add_le_add le_rfl (mul_le_mul_left hit r)
+      _ = (d + mass p Set.univ) * r + δ * r := by rw [add_mul,add_mul,add_assoc]
+      _ ≤ _ := by
+        unfold r
+        rw [step p hd]
+        have bound := add_le_add (add_le_add ih event) (mul_le_mul_right hr δ)
+        rw [mul_one,add_assoc _ (a + ε) δ,add_assoc _ (a + ε + δ)] at bound
+        exact bound
+
+end Race
 end Verity
