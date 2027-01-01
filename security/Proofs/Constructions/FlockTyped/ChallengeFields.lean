@@ -68,6 +68,20 @@ theorem blockMessage_valid (S : Constraints) (i : ℕ)
     List.getElem?_eq_getElem hi]
   rfl
 
+/-- Request six words in each discarded zerocheck block. The typed
+session determines every other width, including both link points. -/
+def blockFields (S : Constraints) (j : ℕ) : ℕ :=
+  let r := drawCount (maskedRepetitionTurns S 128)
+  if j = 1 ∨ j = r + 2 then 6
+  else (drawWidths (maskedSessionTurns S 128)).getD (usedCount r j) 0 / 128
+
+theorem blockFields_link (S : Constraints) : blockFields S 0 = 2 * (24 + S.blocksLog) := by
+  unfold blockFields
+  dsimp only
+  rw [ite_eq_right (by omega), maskedSessionTurns_eq]
+  change 2 * (24 + S.blocksLog) * 128 / 128 = _
+  exact Nat.mul_div_cancel _ (by decide)
+
 def unpackBlocks (S : Constraints) (cs : List FlockDeploy.Coin) : List Message :=
   (usedBlocks (drawCount (maskedRepetitionTurns S 128)) cs).mapIdx (blockMessage S)
 
@@ -122,19 +136,19 @@ open scoped ENNReal
 /-- Single-table committed challenges, with the typed prover, actual
 field reader and an all-zero dummy opening. The public frame can be
 any function of the delivered prefix and round. -/
-theorem private_blocks (nr : Msg → ℕ → ℕ) (frame : List (Party × Message) → ℕ → Msg)
+theorem private_blocks (frame : List (Party × Message) → ℕ → Msg)
     (H : Msg → Msg) (x : Msg) (count : refK x = drawCount turns + 2)
     {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ) (finite : δ ≠ ⊤)
     (large : 25 ≤ least) (small : least ≤ 35) (room : blockLog C s + 3 ≤ least)
     (t : ℕ) (ht : 0 < t) :
-    let G := treeSession C s least nr (readBlocks C s least x count) (unpackBlocks shape)
+    let G := treeSession C s least (fun _ => blockFields shape) (readBlocks C s least x count) (unpackBlocks shape)
       (blockCut shape) frame (fun _ => false, fun _ _ => false)
     let ε := prefixError C s least δ
     Claims.ZKmalR H G.k G.prover (atStatement s x) (G.simulatorE t (t * 3 ^ t))
       (fun _ => 4 * ε.toReal + 4 * t * (max ε (logError δ)).toReal + 2 * (1 / 3) ^ t)
       (fun _ => 4 * t * 3 ^ t) := by
   obtain ⟨reads, early⟩ := readBlocks_through C s least x count
-  exact private_session C s least nr (readBlocks C s least x count) (unpackBlocks shape)
+  exact private_session C s least (fun _ => blockFields shape) (readBlocks C s least x count) (unpackBlocks shape)
     (blockCut shape) frame (fun _ => false, fun _ _ => false) H x hide finite large small room reads early t ht
 
 end Constructions.FlockTyped.Deployed
