@@ -2,6 +2,7 @@ module
 
 public import Proofs.Constructions.EndpointPrefix
 public import verity.runtime.Transmission
+public import verity.math.Determination
 
 @[expose] public section
 set_option autoImplicit false
@@ -173,14 +174,53 @@ theorem replayView_of_log {R T : Type} {net : ∀ l, Endpoint L V (A l)}
   funext ss guard
   exact replayPair_eq idle ss guard
 
+/-- Reconstruct the log by allowing the next transfer of the same run
+at each prefix. The observer decides who sends next. -/
+def recoverView (q : Endpoint L V Y) (view : Interruptions L V Y) :=
+  recover a b q fun ss offer =>
+    let l := if offer.isSome then b else a
+    ((view (ss ++ [l]) (fun _ => true)).1[ss.length]?).map Delivery.value
+
 theorem recover_prefix (net : ∀ l, Endpoint L V (A l))
     (idle : ∀ l, l ≠ a → l ≠ b → ∃ x, net l = .done x) :
-    recover a b (net b) (fun ss offer =>
-      let l := if offer.isSome then b else a
-      ((executePrefix net (ss ++ [l]) (fun _ => true)).1[ss.length]?).map Delivery.value) =
-        (connect a b (net a) (net b)).1 := by
-  simp only [executePrefix_pair idle]
+    recoverView a b (net b) (interruptions b net) = (connect a b (net a) (net b)).1 := by
+  simp only [recoverView,interruptions,executePrefix_pair idle]
   exact recover_probe a b _ _
+
+/-- For a fixed observer, the delivered replies determine every interrupted
+view exactly when they determine how many of its sends succeeded.
+The prior state can itself vary across runs. -/
+theorem replies_determine_iff {Ω T : Type} (ps : Ω → ∀ l, Endpoint L V (A l))
+    (tape : Ω → T) (fixed : Determines tape (fun ω => ps ω b))
+    (idle : ∀ ω l, l ≠ a → l ≠ b → ∃ x, ps ω l = .done x) :
+    let log := fun ω => (connect a b (ps ω a) (ps ω b)).1
+    let record := fun ω => (tape ω, sentValues a (log ω))
+    Determines record (fun ω => interruptions b (ps ω)) ↔
+      Determines record (fun ω => (sentValues b (log ω)).length) := by
+  intro log record
+  constructor
+  · intro views u v eq
+    have same : ps u b = ps v b := fixed (congrArg Prod.fst eq)
+    have obs := views eq
+    have logs : log u = log v := by
+      calc
+        log u = recoverView a b (ps u b) (interruptions b (ps u)) := (recover_prefix a b _ (idle u)).symm
+        _ = recoverView a b (ps v b) (interruptions b (ps v)) := congrArg₂ (recoverView a b) same obs
+        _ = log v := recover_prefix a b _ (idle v)
+    exact congrArg (fun t => (sentValues b t).length) logs
+  · intro counts u v eq
+    have same : ps u b = ps v b := fixed (congrArg Prod.fst eq)
+    have logs : log u = log v := by
+      have values := congrArg Prod.snd eq
+      have h : compactLog a b (log u) = compactLog a b (log v) :=
+        Prod.ext (counts eq) values
+      unfold log at h ⊢
+      rw [same] at h ⊢
+      exact (compactLog_eq_iff a b _ _ _).mp h
+    funext ss guard
+    exact (replayPair_eq (idle u) ss guard).symm.trans
+      ((congrArg₂ (fun q t => replayPair a b q ss guard t) same logs).trans
+        (replayPair_eq (idle v) ss guard))
 
 open Game
 open scoped ENNReal
@@ -204,14 +244,12 @@ theorem prefixes_private_iff {W Ω T : Type} (supported : W → Prop)
   constructor
   · rintro ⟨sim,close⟩
     let read := fun (x : T × Interruptions L V (A b)) =>
-      (x.1,recover a b (q x.1) (fun ss offer =>
-        let l := if offer.isSome then b else a
-        ((x.2 (ss ++ [l]) (fun _ => true)).1[ss.length]?).map Delivery.value))
+      (x.1,recoverView a b (q x.1) x.2)
     refine ⟨sim.map read,?_⟩
     intro w hw
     have h := (close w hw).map read
     rw [PMF.map_comp] at h
-    simp only [Function.comp_def,read,interruptions,← fixed w,recover_prefix a b _ (idle w _)] at h
+    simp only [Function.comp_def,read,← fixed w,recover_prefix a b _ (idle w _)] at h
     exact h
   · rintro ⟨sim,close⟩
     let view := fun (x : T × List (L × V)) =>

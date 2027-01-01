@@ -60,9 +60,7 @@ private def adaptiveTest : IO Unit := do
     let net := Endpoint.peers verifier_ne_prover.symm p q
     let log := (connect prover verifier p q).1
     unless log == [(prover,b),(verifier,!b),(prover,!b)] do throw (.userError "adaptive")
-    let restored := Endpoint.recover prover verifier q fun ss offer =>
-      let l := if offer.isSome then verifier else prover
-      ((executePrefix net (ss ++ [l])).1[ss.length]?).map Delivery.value
+    let restored := recoverView prover verifier q (interruptions verifier net)
     unless restored == log do throw (.userError "prefix recovery failed")
     let data := compactLog prover verifier log
     unless recover prover verifier q (readDelivery prover verifier data) == log do
