@@ -21,7 +21,7 @@ variable {E : Type} [Zero E] [OfNat E 1] [Add E] [Mul E]
 /-- Tabulate the two prover weights and the verifier coefficients once,
 before looking up any wire. Only the verifier's table uses fresh challenges. -/
 def tabulate (pe ve : Evaluations E E S) (ch : LincheckCoins E S) (fold : RowFold E S) :=
-  (rowWeights (weights nodes scale 1) S pe, eqTable (S.outer pe.ρ), fold ve.z ve.ρ ch.α ch.β ch.rounds)
+  (rowWeights (weights nodes scale 1) S pe.z pe.ρ, eqTable (S.outer pe.ρ), fold ve.z ve.ρ ch.α ch.β ch.rounds)
 
 def inputsFor (ve : Evaluations E E S) (z : Table S) (ch : LincheckCoins E S)
     (t : Vector E (2^S.kLog) × Vector E (2^S.blocksLog) × Vector E 64) :=
@@ -50,7 +50,7 @@ theorem checked_eq (pe ve : Evaluations E E S) (z : Table S) (ch : LincheckCoins
     simp [skipWeights,lagrange]
   have hp := prepare_eq lagrange S pe z ch.α ch.β mul_zero mul_one
   have h := session_eq (S.kLog - 6) (prepareTables S) interpolate (basis nodes scale 1)
-    (dataFor S z (rowWeights lagrange S pe) (eqTable (S.outer pe.ρ))) ve.a ve.b ((fold ve.z ve.ρ ch.α ch.β ch.rounds).toArray.getD · 0)
+    (dataFor S z (rowWeights lagrange S pe.z pe.ρ) (eqTable (S.outer pe.ρ))) ve.a ve.b ((fold ve.z ve.ρ ch.α ch.β ch.rounds).toArray.getD · 0)
     ch.α ch.β ch.rounds ch.last _ _ _ hp hw
   unfold checked inputsFor tabulate
   dsimp only

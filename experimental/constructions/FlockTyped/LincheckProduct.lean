@@ -11,6 +11,14 @@ open Verity.Circuit Arithmetic
 open Shape (axis prod)
 open scoped Program
 
+def pointwise (p : Circuit Pair Scalar) (k : Nat) : Circuit (Tables k) (axis k) :=
+  program rows do
+    let ps ← (.ret (.ofFn fun (i,j) => Sum.map (fun _ => i) (fun _ => i) j) :
+      Circuit (Tables k) (prod (axis k) Pair)) rows
+    let sums ← p.map k ps
+    let result ← (.ret (.ofFn fun i => (i,0)) : Circuit (prod (axis k) Scalar) (axis k)) sums
+    return result
+
 def mac : Circuit (Scalar.sum Pair) Pair :=
   program (s,x,y) do
     let t ← mul (x,y)
@@ -34,6 +42,17 @@ def initial : Circuit (Pair.sum Pair) Scalar :=
     return u
 
 variable {E : Type} [Zero E] [Add E] [Mul E]
+
+theorem pointwise_eq {k : Nat} (p : Circuit Pair Scalar) (a b : Fin k → E) :
+    run (pointwise p k) (Sum.elim a b) = fun i => run p (pair (a i) (b i)) 0 := by
+  funext i
+  simp only [pointwise,run,Program.run_let,Program.run_ret,Program.feed]
+  simp -index only [Function.comp_apply,Wiring.get_ofFn,Wiring.get_right,
+    Wiring.get_id,Sum.elim_inr]
+  erw [Program.run_map]
+  congr 1
+  funext j
+  cases j <;> simp [pair,scalar]
 
 theorem initial_eq (a b α β : E) :
     run initial (Sum.elim (pair a b) (pair α β)) = scalar (a * α + b + β) := by

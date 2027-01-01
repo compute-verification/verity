@@ -8,6 +8,7 @@ import constructions.FlockTyped.EncodingProgram
 import constructions.Common.MerkleExchange
 import Proofs.Constructions.FlockTyped.Example.Run
 import constructions.FlockTyped.LincheckChecked
+import constructions.FlockTyped.LincheckFold
 import constructions.FlockTyped.ZerocheckSession
 import constructions.FlockTyped.RingSwitchProgram
 import verity.circuits.Serialization
@@ -190,7 +191,13 @@ def checkLinear (S : Constraints) (z : Table S) (pe ve : Evaluations F128 F128 S
   let want : Final.Pos → F128 :=
     Sum.elim (Sum.elim (scalar pc.value) pc.skip)
       (Sum.elim (Sum.elim (scalar vc.value) vc.skip) (pair lhs rhs))
-  let tables := tabulate nodes scale S pe ve ch (foldedRow lagrange S)
+  let coeff ← persisted (E := F128) (foldMatrix S) [] fun _ execute => do
+    let got ← execute (foldInputs S lagrange ve.z ve.ρ ch.α ch.β ch.rounds)
+    let row := Vector.ofFn got
+    unless row == foldedRow lagrange S ve.z ve.ρ ch.α ch.β ch.rounds do
+      throw (.userError "folded verifier coefficients differ")
+    return row
+  let tables := tabulate nodes scale S pe ve ch (fun _ _ _ _ _ => coeff)
   let x := inputsFor nodes scale S ve z ch tables
   let expected := sentFields (Linear.transcript (S.kLog-6) ch.rounds msg.rounds msg.row ch.α ch.β ch.last)
   let (y,log) ← duplex (checked S) x want ([prover,verifier] ++ calls (S.kLog-6) ++ [verifier,prover])

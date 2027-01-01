@@ -34,17 +34,6 @@ theorem moveRounds_eq {E X : Type} [Zero E] [Add E] [Mul E] {D : Shape}
 namespace Zerocheck
 variable {E : Type} [Zero E] [Add E] [Mul E]
 
-theorem pointwise_eq {k : Nat} (p : Circuit Pair Scalar) (a b : Fin k → E) :
-    run (pointwise p k) (Sum.elim a b) = fun i => run p (pair (a i) (b i)) 0 := by
-  funext i
-  simp only [pointwise,run,Program.run_let,Program.run_ret,Program.feed]
-  simp -index only [Function.comp_apply,Wiring.get_ofFn,Wiring.get_right,
-    Wiring.get_id,Sum.elim_inr]
-  erw [Program.run_map]
-  congr 1
-  funext j
-  cases j <;> simp [pair,scalar]
-
 theorem addRows_eq (a b : Fin 64 → E) :
     run (pointwise add 64) (Sum.elim a b) = fun i => a i + b i := by
   erw [pointwise_eq add a b]

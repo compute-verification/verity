@@ -54,7 +54,7 @@ def dataFor (S : Constraints) (z : Table S) (rows : Vector E (2^S.kLog))
 
 theorem prepare_eq (lagrange : E → Fin 64 → E) (S : Constraints) (ev : Evaluations E E S)
     (z : Table S) (α β : E) (mul_zero : ∀ x : E, x * 0 = 0) (mul_one : ∀ x : E, x * 1 = x) :
-    run (prepareTables S) (Sum.elim (pair α β) (dataFor S z (rowWeights lagrange S ev) (eqTable (S.outer ev.ρ)))) =
+    run (prepareTables S) (Sum.elim (pair α β) (dataFor S z (rowWeights lagrange S ev.z ev.ρ) (eqTable (S.outer ev.ρ)))) =
       tables (width (S.kLog - 6)) (entryOr 0 (circuitTable lagrange S ev.z ev.ρ α β))
         (foldedWitness S (entryMod (eqTable (S.outer ev.ρ))) z) := by
   simp only [prepareTables, dataFor, run, Program.run_let, Program.run_ret, Program.feed]
@@ -65,7 +65,7 @@ theorem prepare_eq (lagrange : E → Fin 64 → E) (S : Constraints) (ev : Evalu
   | inl i =>
     have h : i.val < 2^S.kLog := (Fin.cast (dimension S) i).isLt
     simp only [tables, Sum.elim_inl, Function.comp_apply, Wiring.get_ofFn, entryOr, dite_eq_left h,
-      ← matrix_eq lagrange S ev α β, vectorOf, Vector.getElem_ofFn]
+      ← matrix_eq lagrange S ev.z ev.ρ α β, vectorOf, Vector.getElem_ofFn]
     rfl
   | inr i =>
     have h : i.val < 2^S.kLog := (Fin.cast (dimension S) i).isLt

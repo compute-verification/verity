@@ -1,5 +1,6 @@
 module
 
+public import constructions.FlockTyped.LincheckFold
 public import constructions.FlockTyped.PlainFront
 public import constructions.FlockTyped.Session
 public import constructions.FlockTyped.OpeningVerifier
@@ -25,7 +26,7 @@ def checkWith (S : Constraints)
     (sch : List Level := schedule S.m)
     (tables : CheckTables Digest) : List (Equation E) × Bool :=
   let (b,es,p) := verifyFront lagrange skip pinned packing S links m.zerocheck m.lincheck
-    m.ringSwitch c (foldedRow lagrange S) (basisTable packing S)
+    m.ringSwitch c (Linear.verifierRow S lagrange) (basisTable packing S)
   let (opens,paths) := checkOpeningWith ω packing.pack low S cap b.total b.sums m.opening c.opening o sch
     (Lanes.move Lanes.step) (Lanes.finish Arithmetic.mulAdd) tables
   (es ++ opens ++ [p], paths)
@@ -49,7 +50,7 @@ theorem check_eq (S : Constraints) (cap : List Digest) (links : Fin (2 * S.regio
   have h := front_eq lagrange skip pinned packing S links m.zerocheck m.lincheck m.ringSwitch c
     (foldedRow lagrange S) (basisTable packing S)
   dsimp only at h
-  simp only [check,checkWith]
+  simp only [check,checkWith,Linear.verifierRow_eq]
   simp only [h,Lanes.move_eq,Lanes.finish_eq]
   rw [List.all_append, List.all_cons, List.all_nil, Bool.and_true, ← Bool.and_assoc]
   rfl

@@ -91,15 +91,15 @@ theorem scatter_eq (A B : Fin k → List (Fin k)) (pin : Fin k) (w : Fin k → E
 section
 variable [OfNat E 1]
 
-def rowWeights (lagrange : E → Fin 64 → E) (S : Constraints) (ev : Evaluations E E S)
+def rowWeights (lagrange : E → Fin 64 → E) (S : Constraints) (z : E) (ρ : Fin (S.m-6) → E)
     : Vector E (2^S.kLog) :=
-  let skip := Vector.ofFn (lagrange ev.z)
-  let rows := eqTable (S.inner ev.ρ)
+  let skip := Vector.ofFn (lagrange z)
+  let rows := eqTable (S.inner ρ)
   Vector.ofFn fun i => skip[i.val % 64] * entryMod rows (i.val / 64)
 
-theorem matrix_eq (lagrange : E → Fin 64 → E) (S : Constraints) (ev : Evaluations E E S) (α β : E) :
-    vectorOf (Sum.elim (pair α β) (entry (rowWeights lagrange S ev))) (scatter S.rowsA S.rowsB S.pin) =
-      circuitTable lagrange S ev.z ev.ρ α β := by
+theorem matrix_eq (lagrange : E → Fin 64 → E) (S : Constraints) (z : E) (ρ : Fin (S.m-6) → E) (α β : E) :
+    vectorOf (Sum.elim (pair α β) (entry (rowWeights lagrange S z ρ))) (scatter S.rowsA S.rowsB S.pin) =
+      circuitTable lagrange S z ρ α β := by
   rw [rowWeights,entry_ofFn]
   exact scatter_eq _ _ _ _ _ _
 end

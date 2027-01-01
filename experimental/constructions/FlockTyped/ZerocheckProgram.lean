@@ -13,14 +13,6 @@ open Verity.Circuit Arithmetic Linear
 open Shape (axis prod batch)
 open scoped Program
 
-def pointwise (p : Circuit Pair Scalar) (k : Nat) : Circuit (Tables k) (axis k) :=
-  program rows do
-    let ps ← (.ret (.ofFn fun (i,j) => Sum.map (fun _ => i) (fun _ => i) j) :
-      Circuit (Tables k) (prod (axis k) Pair)) rows
-    let sums ← p.map k ps
-    let result ← (.ret (.ofFn fun i => (i,0)) : Circuit (prod (axis k) Scalar) (axis k)) sums
-    return result
-
 abbrev Rows := (Tables 64).sum (Tables 64)
 
 def start : Circuit Rows Pair :=

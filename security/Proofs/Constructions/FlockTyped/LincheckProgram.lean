@@ -264,7 +264,7 @@ theorem checked_trace [OfNat E 1] (nodes : Fin 64 → E) (scale : E) (S : Constr
   let l := weights nodes scale 1
   have hp := prepare_eq l S pe z ch.α ch.β mul_zero mul_one
   have h := phasePlan_eq _ (prepareTables S) interpolate (basis nodes scale 1)
-    (dataFor S z (rowWeights l S pe) (eqTable (S.outer pe.ρ))) ve.a ve.b ((fold ve.z ve.ρ ch.α ch.β ch.rounds).toArray.getD · 0)
+    (dataFor S z (rowWeights l S pe.z pe.ρ) (eqTable (S.outer pe.ρ))) ve.a ve.b ((fold ve.z ve.ρ ch.α ch.β ch.rounds).toArray.getD · 0)
     ch.α ch.β ch.rounds ch.last _ _ hp
   simp only [lincheck,memo_fn,lincheckTables_eq]
   exact h
