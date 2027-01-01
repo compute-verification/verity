@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.FlockTyped.WireLevels
+public import Proofs.Constructions.FlockTyped.WireOpening
 public import Proofs.Constructions.FlockTyped.ZkSimulation
 public import Proofs.Constructions.FlockTyped.DeployedCodecs
 public import Proofs.Constructions.FlockTyped.MaskedStatementClosed
