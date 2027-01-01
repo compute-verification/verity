@@ -48,8 +48,48 @@ theorem recordBits_eq {A : Type} (limit : Nat) :
   rw [Phase.Checks.endpoint_eq,wireNumber_eq,wireDigest_eq]
   rfl
 
+/-- Agreement on successful parses suffices for equality of decisions. -/
+theorem any_parsed {T : Type} (x : Option T) (f g : T → Bool)
+    (eq : ∀ m, x = some m → f m = g m) : x.any f = x.any g := by
+  cases x with
+  | none => rfl
+  | some m => exact eq m rfl
+
+/-- An interactive verifier already has its challenges. Parse the
+delivered replies once and keep their bits for the shared path checks. -/
 def checkBits (t : SessionCoins F128 shape × Option (List Message)) : Bool :=
-  t.2.any (verifyMessages setup s (sessionDraws wireNumber 128 t.1).flatten)
+  t.2.any fun ms => ((readSession wireNumber 128 wireDigest 512 shape).all ms).any fun m =>
+    replayMessages shape ms m t.1
+
+theorem checkBits_eq (c : SessionCoins F128 shape) (ms : Option (List Message)) :
+    checkBits C s least (c,ms) =
+      (ms.bind (readSession numberCodec 128 digestCodec 512 shape).all).any fun m =>
+        Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low shape m c := by
+  rw [checkBits,wireNumber_eq,wireDigest_eq]
+  dsimp only
+  cases ms with
+  | none => rfl
+  | some xs =>
+    simp only [Option.any_some,Option.bind_some]
+    refine any_parsed _ _ _ fun m h => ?_
+    exact replayMessages_eq h c
+
+/-- The standalone reader receives a separate challenge string. On
+well-shaped challenges its verdict agrees on arbitrary reply bytes. -/
+theorem checkBits_wire (c : SessionCoins F128 shape) (fit : c.Fit) (ms : Option (List Message)) :
+    checkBits C s least (c,ms) =
+      ms.any (verifyMessages setup s (sessionDraws wireNumber 128 c).flatten) := by
+  rw [checkBits_eq,wireNumber_eq,messages_decision]
+  cases ms with
+  | none => rfl
+  | some xs =>
+    have h := readSessionCoins_back numberCodec 128 deployed_codecs.long deployed_codecs.back shape c fit
+    unfold decideSession decideBy
+    dsimp only [Option.any,Option.bind_some]
+    rw [h]
+    cases (readSession numberCodec 128 digestCodec 512 shape).all xs with
+    | none => rfl
+    | some m => exact Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low setup s m c
 
 /-- The verifier can run on its own. Its inputs are public parameters
 and its own challenges. It returns without asking the prover to disconnect. -/
@@ -70,24 +110,13 @@ theorem verifyBits_record {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
 /-- The decision includes parsing and authentication. No assumption on
 the prover, its framing or its willingness to receive challenges. -/
 theorem verifyBits_eq {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
-    (c : SessionCoins F128 shape) (fit : c.Fit) :
+    (c : SessionCoins F128 shape) :
     verifyBits C s least limit p c =
       ((phase).exchangeBits limit p c).any fun r =>
         flock D commit setup lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s r c := by
-  let ds := sessionDraws numberCodec 128 c
-  let ms := Phase.bitReplies (sessionTurns shape 128) ((phase).frames limit) p ds
-  rw [verifyBits_record, recordBits_eq, checkBits, wireNumber_eq]
-  change ms.any (verifyMessages setup s ds.flatten) =
-    (ms.bind (readSession numberCodec 128 digestCodec 512 shape).all).any _
-  rw [messages_decision]
-  cases ms with
-  | none => rfl
-  | some xs =>
-    have h := readSessionCoins_back numberCodec 128 deployed_codecs.long deployed_codecs.back shape c fit
-    unfold decideSession decideBy
-    dsimp only [ds,Option.any,Option.bind_some]
-    rw [h]
-    cases (readSession numberCodec 128 digestCodec 512 shape).all xs <;> rfl
+  rw [verifyBits_record,recordBits_eq,checkBits_eq]
+  simp only [Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low setup s]
+  rfl
 
 /-- One message prover simulates the same bit peer for every challenge
 stream. The frame budget is fixed before the experiment. -/
@@ -142,8 +171,8 @@ theorem verifyBits_knowledge_sound {A : Type} (limit : Nat)
     (c, Phase.bitReplies (sessionTurns S 128) ((phase).frames limit) p (sessionDraws numberCodec 128 c))
   refine knowledgeSound_parse run parse SessionCoins.Fit ?_
     (fun p => on_fitted C s least reruns ((phase).exchangeBits limit p)) checked
-  intro p c _ fit
-  have h := verifyBits_eq C s least limit p c fit
+  intro p c _ _
+  have h := verifyBits_eq C s least limit p c
   rw [verifyBits_record, recordBits_eq] at h
   exact iff_of_eq (congrArg (· = true) h)
 

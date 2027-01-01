@@ -629,8 +629,13 @@ use this request differently. The prover needs only the public order and
 widths. It computes replies from its opening, tape and the challenge bits
 received so far. The verifier supplies the actual challenges and reads each
 reply up to the public limit. `projectedVerifier_replay` proves exact replay
-for every bit peer and every limit on supported verifier challenges.
+for every bit peer, every limit and every typed challenge record.
 `projected_honest_iff` characterizes the least sufficient limit for delivery.
+
+`projected_public_prefix` reproduces the sender sequence and challenge
+bits with a dummy opening and a tape of the same length. This includes
+the exposed prefix of an oversized reply. The delivery guard must treat
+both prover bit values alike. Prover payloads are erased.
 
 `projectedVerifier_schedule` equates a positive result in the extraction
 experiment with reaching a positive verifier return under some Core schedule.
@@ -643,7 +648,9 @@ It retains the residual peer after each exchange. A refusal during a challenge
 leaves at least one reply missing because the session ends with a prover send.
 
 * [Decision and knowledge](../../security/Proofs/Constructions/FlockTyped/BitSound.lean).
-  `verifyBits_eq` covers arbitrary bit peers on supported challenges.
+  The live verifier uses its own challenges directly. `checkBits_wire`
+  proves agreement with the standalone reader on supported challenges
+  for arbitrary replies. `verifyBits_eq` covers arbitrary bit peers.
   `verifyBits_knowledge_sound` keeps all four error terms. The exhaustive
   extractor parses the raw replies itself. Neither theorem needs the peer to respect framing.
 * [Completeness](../../security/Proofs/Constructions/FlockTyped/BitHonest.lean).

@@ -91,7 +91,7 @@ theorem verifyBits_honest (limit : Nat) (a : Opening D (Blind := Bits blindBits)
       flock D commit setup lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s
         (honest a tape c) c := by
   exact check_some (fun r => flock D commit setup lagrange skip pinned packing omega sizedNode
-    sizedLeaf 1536 low s r c) (verifyBits_eq C s least limit (honestBits C s least a tape) c fit)
+    sizedLeaf 1536 low s r c) (verifyBits_eq C s least limit (honestBits C s least a tape) c)
     (exchangeBits_honest C s least limit a tape c fit fits)
 
 /-- A reference calculation of all reply widths with no secret input.

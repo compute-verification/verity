@@ -135,14 +135,11 @@ def projectedExchange {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
 
 /-- Replay is exact before introducing any tables or cryptographic assumptions. -/
 theorem projectedVerifier_replay {A : Type} (limit : Nat)
-    (p : Endpoint Party Bool A) (c : SessionCoins F128 shape) (fit : c.Fit) :
+    (p : Endpoint Party Bool A) (c : SessionCoins F128 shape) :
     (Endpoint.runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst =
       (projectedExchange C s least limit p c).any fun m =>
         Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low shape m c := by
-  rw [← bitVerifier_projected C s least limit c fit,
-    ← verifyBits,verifyBits_eq C s least limit p c fit,
-    projectedExchange,projectedReplies_eq C s least limit p c fit]
-  simp only [Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low setup s]
+  rw [projectedVerifier_record,checkBits_eq]
   rfl
 
 /-- Against any bit prover, failed transport and failed parsing reject.
@@ -150,7 +147,7 @@ For a parsed reply the additional tests beyond the IOP are precisely the
 two authentications, provided direct reads agree on the addressed rows.
 This equality alone does not extract tables fixed before the challenges. -/
 theorem projectedVerifier_iop {A : Type} (limit : Nat)
-    (p : Endpoint Party Bool A) (c : SessionCoins F128 shape) (fit : c.Fit)
+    (p : Endpoint Party Bool A) (c : SessionCoins F128 shape)
     (initial : IOP.Codeword) (left right : Nat → IOP.Codeword)
     (same : ∀ m, projectedExchange C s least limit p c = some m →
       IOP.ReadsFrom low initial left m.first c.first m.openings.1 ∧
@@ -162,13 +159,8 @@ theorem projectedVerifier_iop {A : Type} (limit : Nat)
         IOP.accepts lagrange skip pinned packing omega low shape
           ⟨initial,IOP.interpret left m.first,IOP.interpret right m.second⟩ c &&
         auth m.first c.first m.openings.1 && auth m.second c.second m.openings.2 := by
-  rw [projectedVerifier_replay C s least limit p c fit]
-  have pointwise {T : Type} (x : Option T) (f g : T → Bool)
-      (eq : ∀ m, x = some m → f m = g m) : x.any f = x.any g := by
-    cases x with
-    | none => rfl
-    | some m => exact eq m rfl
-  refine pointwise _ _ _ fun m h => ?_
+  rw [projectedVerifier_replay C s least limit p c]
+  refine any_parsed _ _ _ fun m h => ?_
   obtain ⟨first,second⟩ := same m h
   exact IOP.replay_eq_of_reads omega low lagrange skip pinned packing sizedNode sizedLeaf 1536
     m c initial left right first second
