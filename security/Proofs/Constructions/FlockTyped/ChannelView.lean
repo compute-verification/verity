@@ -64,4 +64,51 @@ theorem serve_transcript (f : Nat → List Message → Option Message)
         simp only [serve,request,Endpoint.connect,and_self]
         exact congrArg (List.cons (verifier,d)) next
 
+/-- Running just the first n turns with their scheduled challenges gives
+exactly the deliveries obtained by cutting the full log at n. The peer
+may refuse, address the wrong party, or exhaust its input at any turn. -/
+theorem connect_take {A : Type} (p : Endpoint Party Message A) (ts : List Move)
+    (n : Nat) (ds : List Message) :
+    (Endpoint.connect prover verifier p (request ts ds)).1.take n =
+      (Endpoint.connect prover verifier p
+        (request (ts.take n) (ds.take (drawCount (ts.take n))))).1 := by
+  induction ts generalizing p n ds with
+  | nil => cases p <;> simp [request, Endpoint.connect]
+  | cons t ts ih =>
+    cases n with
+    | zero => cases p <;> rfl
+    | succ n =>
+      rw [List.take_succ_cons]
+      cases t with
+      | send =>
+        rw [drawCount_send]
+        cases p with
+        | done | recv => rfl
+        | send l m p =>
+          simp only [request, Endpoint.connect]
+          split
+          · exact congrArg (List.cons (prover,m)) (ih p n ds)
+          · rfl
+      | draw w =>
+        rw [drawCount_draw]
+        cases ds with
+        | nil => cases p <;> rfl
+        | cons d ds =>
+          cases p with
+          | done | send => rfl
+          | recv l next =>
+            simp only [List.take_succ_cons, request, Endpoint.connect]
+            split
+            · exact congrArg (List.cons (verifier,d)) (ih (next d) n ds)
+            · rfl
+
+/-- The first n deliveries depend only on challenges scheduled in those
+turns. This holds for arbitrary peers, including refusals and wrong sends. -/
+theorem take_deliveries {A : Type} (p : Endpoint Party Message A) (ts : List Move)
+    (n : Nat) (ds es : List Message)
+    (same : ds.take (drawCount (ts.take n)) = es.take (drawCount (ts.take n))) :
+    (Endpoint.connect prover verifier p (request ts ds)).1.take n =
+      (Endpoint.connect prover verifier p (request ts es)).1.take n := by
+  rw [connect_take, connect_take, same]
+
 end Constructions.FlockTyped.Phase

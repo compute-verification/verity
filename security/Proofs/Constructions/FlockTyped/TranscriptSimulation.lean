@@ -102,15 +102,22 @@ def renderTranscript {S : Constraints} (sl : MaskSlot) (c : MaskedSessionCoins E
   Phase.transcript ts (ms.take (sentBefore ts (c.stopsAt pinned packing sl numberBits)))
     (maskedSessionDraws coin numberBits c)
 
+/-- The prover endpoint has no access to future challenges. -/
+def maskedPeer (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
+    (t : Window E (constraints s) (slot s) saltBits) : Endpoint Party Message Unit :=
+  let f := maskedHonestReply coin numberBits digest digestBits D commit constraints encode slot lagrange
+    skip pinned packing ω padding node leaf tauLeaf saltBits point low s a (window t)
+  Phase.serve f (maskedSessionTurns (constraints s) numberBits) 0 [[]]
+
 /-- Every message delivered by the two endpoints in order. -/
 def maskedLog (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
     (c : FitCoins (E := E) (constraints s)) (t : Window E (constraints s) (slot s) saltBits) :
     List (Party × Message) :=
   let ts := maskedSessionTurns (constraints s) numberBits
   let ds := maskedSessionDraws coin numberBits c.1
-  let f := maskedHonestReply coin numberBits digest digestBits D commit constraints encode slot lagrange
-    skip pinned packing ω padding node leaf tauLeaf saltBits point low s a (window t)
-  (Endpoint.connect prover verifier (Phase.serve f ts 0 [[]]) (Phase.request ts ds)).1
+  let peer := maskedPeer coin numberBits digest digestBits D commit constraints encode slot lagrange
+    skip pinned packing ω padding node leaf tauLeaf saltBits point low s a t
+  (Endpoint.connect prover verifier peer (Phase.request ts ds)).1
 
 omit [DecidableEq Digest] in
 /-- For each public pair of challenges one simulator works across all valid
