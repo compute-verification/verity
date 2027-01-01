@@ -157,4 +157,23 @@ theorem shortLeaf_words (x s : ByteArray) (hx : x.size < 112) (hs : s.size = 192
   simp only [← run.eq_def,constants_eq]
   rfl
 
+def hashWords {k : Nat} (b : (Fin (64*k) → Bool)) (i : Fin k) : UInt64 :=
+  let bits := List.ofFn fun j : Fin 64 =>
+    b ⟨64*i.val + reverseIndex j.val, by unfold reverseIndex; omega⟩
+  UInt64.ofBitVec ((BitVec.ofBoolListLE bits).cast (by simp [bits]))
+
+theorem hashWords_eq {k : Nat} (b : (Fin (64*k) → Bool)) (x : Fin k → UInt64)
+    (h : ∀ i, b i = messageBit x i.val) : hashWords b = x := by
+  funext i
+  apply UInt64.toBitVec_inj.mp
+  apply BitVec.eq_of_getLsbD_eq
+  intro j hj
+  simp only [hashWords, UInt64.toBitVec_ofBitVec, BitVec.getLsbD_cast,
+    BitVec.getLsbD_ofBoolListLE, List.getD, List.getElem?_ofFn, hj, ↓reduceDIte, Option.getD, h]
+  have q : (64*i.val + reverseIndex j)/64 = i.val := by unfold reverseIndex; omega
+  have r : (64*i.val + reverseIndex j)%64 = reverseIndex j := by unfold reverseIndex; omega
+  simp only [messageBit, q, i.isLt, ↓reduceDIte, r,
+    show reverseIndex (reverseIndex j) = j by unfold reverseIndex; omega]
+  rfl
+
 end Constructions.Common.Hm96

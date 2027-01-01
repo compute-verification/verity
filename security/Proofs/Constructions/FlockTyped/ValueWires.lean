@@ -134,32 +134,72 @@ theorem block (h : c.OnWires repr) (m : Message) (fit : m.length ≤ n) :
     · rfl
 
 
-private theorem element (h : c.OnWires repr) (k : Nat) (m : Message) (xs : List α)
-    (t : Message) (ok : Format.readCount (Format.fixed c w) k m = some (xs,t))
+end Codec.OnWires
+
+namespace Format
+variable {f : Format α} {repr : α → Bits w}
+
+private theorem element
+    (h : ∀ (m : Message) (x : α) (t : Message), f.read m = some (x,t) →
+      Frame.padded w m = repr x ∧ t = m.drop w)
+    (k : Nat) (m : Message) (xs : List α)
+    (t : Message) (ok : readCount f k m = some (xs,t))
     (i : Nat) (x : α) (atIndex : xs[i]? = some x) :
     Frame.padded w (m.drop (i*w)) = repr x := by
   induction k generalizing m xs i with
   | zero =>
-    rw [Format.readCount] at ok
+    rw [readCount] at ok
     cases ok
     simp at atIndex
   | succ k ih =>
-    rw [Format.readCount, Format.fixed_read] at ok
-    split at ok
-    · rename_i hw
-      obtain ⟨y,hy,ey⟩ := Option.map_eq_some_iff.mp (h.take m hw)
-      simp only [hy, Option.map_some, Option.bind_some] at ok
-      obtain ⟨⟨ys,u⟩,hs,e⟩ := Option.map_eq_some_iff.mp ok
-      cases e
-      cases i with
-      | zero =>
-        simp at atIndex
-        simp [← atIndex, ey]
-      | succ i =>
-        rw [Nat.succ_mul, Nat.add_comm (i*w) w, ← List.drop_drop]
-        exact ih _ ys hs i atIndex
-    · contradiction
+    rw [readCount] at ok
+    obtain ⟨⟨y,u⟩,hy,rest⟩ := Option.bind_eq_some_iff.mp ok
+    obtain ⟨ey,rfl⟩ := h m y u hy
+    obtain ⟨⟨ys,v⟩,hs,e⟩ := Option.map_eq_some_iff.mp rest
+    cases e
+    cases i with
+    | zero =>
+      simp at atIndex
+      simp [← atIndex, ey]
+    | succ i =>
+      rw [Nat.succ_mul, Nat.add_comm (i*w) w, ← List.drop_drop]
+      exact ih _ ys hs i atIndex
 
+theorem item {O : Circuit.Shape}
+    (h : ∀ (m : Message) (x : α) (t : Message), f.read m = some (x,t) →
+      Frame.padded w m = repr x ∧ t = m.drop w)
+    (p : Circuit.Program Circuit.BoolGate (Frame.buffer n) O)
+    (m : Message) (fit : m.length ≤ n) (xs : List α)
+    (t : Message) (ok : f.list.read m = some (xs,t))
+    (i : Nat) (x : α) (atIndex : xs[i]? = some x) :
+    let reader := Frame.withFields w p
+    Circuit.Program.feed (Frame.item n w i O)
+      (reader.run @Circuit.BoolGate.eval id (Frame.delivered n m)) = repr x := by
+  dsimp only
+  rw [Frame.item_eq _ w i m fit]
+  simp only [list, Frame.read_eq] at ok
+  split at ok
+  · exact element h (Frame.ones m) _ xs t ok i x atIndex
+  · contradiction
+
+theorem word_read (m : Message) (x : Word) (t : Message) (ok : word.read m = some (x,t)) :
+    Frame.padded 128 m = x ∧ t = m.drop 128 := by
+  have hs := suffix_word m
+  rw [ok, Frame.skipFixed] at hs
+  split at hs
+  · rename_i fit
+    have r := reads_word (Frame.padded 128 m) (m.drop 128)
+    change word.read (word.write _ ++ _) = _ at r
+    rw [word, bits_write, Frame.padded_eq _ _ fit, List.take_append_drop] at r
+    rw [← word, ok] at r
+    cases r
+    exact ⟨rfl,rfl⟩
+  · contradiction
+
+end Format
+
+namespace Codec.OnWires
+variable {c : Codec α} {repr : α → Bits w}
 theorem item {O : Circuit.Shape} (h : c.OnWires repr)
     (p : Circuit.Program Circuit.BoolGate (Frame.buffer n) O)
     (m : Message) (fit : m.length ≤ n) (xs : List α)
@@ -168,13 +208,73 @@ theorem item {O : Circuit.Shape} (h : c.OnWires repr)
     let reader := Frame.withFields w p
     Circuit.Program.feed (Frame.item n w i O)
       (reader.run @Circuit.BoolGate.eval id (Frame.delivered n m)) = repr x := by
-  dsimp only
-  rw [Frame.item_eq _ w i m fit]
-  simp only [Format.fixedList, Format.fields_eq, Format.list, Frame.read_eq] at ok
-  split at ok
-  · exact h.element (Frame.ones m) _ xs t ok i x atIndex
+  rw [Format.fixedList, Format.fields_eq] at ok
+  refine Format.item ?_ p m fit xs t ok i x atIndex
+  intro b y u read
+  rw [Format.fixed_read] at read
+  split at read
+  · rename_i hw
+    obtain ⟨z,hz,e⟩ := Option.map_eq_some_iff.mp read
+    cases e
+    have bits := h.take b hw
+    rw [hz, Option.map_some] at bits
+    exact ⟨(Option.some.inj bits).symm,rfl⟩
   · contradiction
 
 end Codec.OnWires
+
+open Verity.Circuit
+
+def Frame.fieldCount (n : Nat) (O : Shape) (out : (Frame.fieldsOutput n O).Pos → Bool) : Option Nat :=
+  if out (.inr (.inl 0)) then none
+  else some (Frame.unpack (Frame.buffer n) (n.log2+1) (out ∘ Sum.inl)).1
+
+namespace Format
+variable {f : Format α}
+
+private theorem count_length (c : Nat) (m : Message) (xs : List α) (t : Message)
+    (h : readCount f c m = some (xs,t)) : xs.length = c := by
+  induction c generalizing m xs with
+  | zero =>
+    rw [readCount] at h
+    cases h
+    rfl
+  | succ c ih =>
+    rw [readCount] at h
+    obtain ⟨⟨x,u⟩,_,rest⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨⟨ys,v⟩,hs,e⟩ := Option.map_eq_some_iff.mp rest
+    cases e
+    exact congrArg Nat.succ (ih u ys hs)
+
+theorem Suffix.fieldCount {O : Shape} (h : Suffix f.read (Frame.skipFixed w))
+    (p : Program BoolGate (Frame.buffer n) O) (m : Message) (fit : m.length ≤ n) :
+    let out := (Frame.withFields w p).run @BoolGate.eval id (Frame.delivered n m)
+    Frame.fieldCount n O out = (f.list.read m).map (fun (xs,_) => xs.length) := by
+  have count (out : (Frame.fieldsOutput n O).Pos → Bool) :
+      Frame.fieldCount n O out = (Frame.decodeFields n w O out).map Prod.fst := by
+    simp only [Frame.fieldCount, Frame.decodeFields]
+    split <;> rfl
+  have valid := h.block m
+  simp only [Frame.delivered, count, Frame.withFields_read _ _ _ fit]
+  simp only [Format.list, Frame.skipBlock] at valid ⊢
+  cases hr : Frame.read m with
+  | none => rfl
+  | some pair =>
+    obtain ⟨c,b⟩ := pair
+    simp only [hr, Option.bind_some] at valid ⊢
+    cases hs : readCount f c b with
+    | none =>
+      rw [hs] at valid
+      split at valid <;> first | contradiction | (split <;> first | contradiction | rfl)
+    | some y =>
+      obtain ⟨xs,t⟩ := y
+      rw [hs] at valid
+      split at valid
+      · rename_i fit'
+        rw [ite_eq_left fit']
+        exact congrArg some (count_length c b xs t hs).symm
+      · contradiction
+
+end Format
 
 end Constructions.FlockTyped
