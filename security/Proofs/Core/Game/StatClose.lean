@@ -80,19 +80,19 @@ theorem uniform_resample (subst : A → Xt → A) (proj : A → Xt) (h1 : ∀ a,
     exact PMF.map_const _ a
   simp only [this, PMF.bind_pure]
 
+private theorem uniform_map_mass [DecidableEq V] (k : A → V) (v : V) : (PMF.uniformOfFintype A).map k v =
+    (Finset.univ.filter fun ω => k ω = v).card / (Fintype.card A : ENNReal) := by
+  rw [PMF.map_apply, tsum_fintype]
+  simp only [PMF.uniformOfFintype_apply, eq_comm (a := v)]
+  rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
+
 /-- Two functions whose fiber counts are proportional to their domains have the same law over uniform draws. -/
 theorem uniform_map_eq_of_card [DecidableEq V] {f : A → V} {g : Xt → V}
     (h : ∀ v, (Finset.univ.filter fun a => f a = v).card * Fintype.card Xt =
       (Finset.univ.filter fun x => g x = v).card * Fintype.card A) :
     (PMF.uniformOfFintype A).map f = (PMF.uniformOfFintype Xt).map g := by
   ext v
-  have hf : ∀ {Ω : Type} [Fintype Ω] [Nonempty Ω] (k : Ω → V), (PMF.uniformOfFintype Ω).map k v =
-      (Finset.univ.filter fun ω => k ω = v).card / (Fintype.card Ω : ENNReal) := by
-    intro Ω _ _ k
-    rw [PMF.map_apply, tsum_fintype]
-    simp only [PMF.uniformOfFintype_apply, eq_comm (a := v)]
-    rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
-  rw [hf, hf, ENNReal.div_eq_div_iff (by simp) (by simp) (by simp) (by simp)]
+  rw [uniform_map_mass, uniform_map_mass, ENNReal.div_eq_div_iff (by simp) (by simp) (by simp) (by simp)]
   have h' : Fintype.card Xt * (Finset.univ.filter fun ω => f ω = v).card =
       Fintype.card A * (Finset.univ.filter fun ω => g ω = v).card := by rw [mul_comm, h v, mul_comm]
   exact_mod_cast h'
@@ -130,6 +130,29 @@ theorem uniform_map_eq_of_comp {α V : Type} [Fintype α] [Nonempty α] (real si
     (PMF.uniformOfFintype α).map real = (PMF.uniformOfFintype α).map sim := by
   rw [show real = sim ∘ e from funext h, ← PMF.map_comp,
     uniform_map_bijective e (Finite.injective_iff_bijective.1 he)]
+
+/-- Matching the fibers gives one relabeling of the entire random tape.
+This statement gives no algorithmic bound on finding the permutation. -/
+theorem uniform_map_eq_iff_perm {R M : Type} [Fintype R] [Nonempty R] (f g : R → M) :
+    (PMF.uniformOfFintype R).map f = (PMF.uniformOfFintype R).map g ↔
+      ∃ e : Equiv.Perm R, ∀ r, f r = g (e r) := by
+  classical
+  constructor
+  · intro h
+    have cards (m : M) : Fintype.card {r // f r = m} = Fintype.card {r // g r = m} := by
+      have eq := congrArg (fun p : PMF M => p m) h
+      rw [uniform_map_mass,uniform_map_mass,
+        ENNReal.div_eq_div_iff (by simp) (by simp) (by simp) (by simp)] at eq
+      rw [Fintype.card_subtype,Fintype.card_subtype]
+      apply Nat.eq_of_mul_eq_mul_left (Fintype.card_pos (α := R))
+      exact_mod_cast eq
+    let lift := fun m => Fintype.equivOfCardEq (cards m)
+    refine ⟨(Equiv.sigmaFiberEquiv f).symm.trans
+      ((Equiv.sigmaCongrRight lift).trans (Equiv.sigmaFiberEquiv g)),?_⟩
+    intro r
+    exact (lift (f r) ⟨r,rfl⟩).property.symm
+  · rintro ⟨e,h⟩
+    exact uniform_map_eq_of_comp f g e e.injective h
 
 /-- `P` and `Q` are within `ε` in total variation: every event's probabilities differ by at most `ε`, either way. -/
 def StatClose {α : Type} (ε : ℝ≥0∞) (P Q : PMF α) : Prop :=

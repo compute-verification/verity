@@ -182,36 +182,44 @@ theorem challengeConflict_le {M W : Type} (dummy : Witness) (q : Endpoint Party 
   exact fun z => openingPair_valid (fun i => check i (receipt i))
     (probe z.1) (probe z.2) _ _ (valid z.1) (valid z.2)
 
-/-- Perfect binding gives zero disagreement, even with adaptive stopping. -/
-theorem challengeConflict_zero {M W : Type} (dummy : Witness) (q : Endpoint Party Bool A)
-    (receipt : Nat → M) (check : Nat → M → Bool → W → Prop) (cert : Tape → Nat → W)
-    (valid : ∀ r i (h : i < (maskedChallenges C s least dummy q r).length),
-      check i (receipt i) (maskedChallenges C s least dummy q r)[i] (cert r i))
-    (binding : ∀ i, Verity.Commitment.Binding (fun m b => ∃ w, check i m b w)) :
-    challengeConflict C s least dummy q = 0 := by
+section
+variable {W M : Type} (pad : W) (receipt : Nat → M) (check : Nat → M → Bool → W → Bool)
+
+def probeCertificate (dummy : Witness) (q : Endpoint Party (Bool × W) A)
+    (r : Tape) (i : Nat) : W :=
+  let peer := checkedOffers pad (fun j => check j (receipt j)) q 0
+  let log := (connect prover verifier (maskedBits C s least dummy r) peer).1
+  ((sentValues verifier (certifiedLog prover verifier pad q log))[i]?.map Prod.snd).getD pad
+
+/-- Two reset runs on dummy inputs. The event requires actual certificates
+for different bits at the same slot of the same receipt. It is this
+experiment, including certificate recovery, that binding must cover. -/
+noncomputable def openingRisk (dummy : Witness) (q : Endpoint Party (Bool × W) A) :=
+  let peer := checkedOffers pad (fun i => check i (receipt i)) q 0
+  let probe := maskedChallenges C s least dummy peer
+  let cert := probeCertificate C s least pad receipt check dummy q
+  (PMF.uniformOfFintype (Tape × Tape)).toOuterMeasure {z |
+    ∃ i u v, openingPair (probe z.1) (probe z.2) (cert z.1) (cert z.2) = some (i,u,v) ∧
+      u.1 ≠ v.1 ∧ check i (receipt i) u.1 u.2 = true ∧ check i (receipt i) v.1 v.2 = true}
+
+/-- Perfect binding is one sufficient condition for zero risk. It is
+incompatible with perfect hiding for correctly opened bits. -/
+theorem openingRisk_zero (dummy : Witness) (q : Endpoint Party (Bool × W) A)
+    (binding : ∀ i, Verity.Commitment.Binding (fun m b => ∃ w, check i m b w = true)) :
+    openingRisk C s least pad receipt check dummy q = 0 := by
   apply le_antisymm _ bot_le
-  refine (challengeConflict_le C s least dummy q receipt check cert valid).trans ?_
   change _ ≤ (0 : ℝ≥0∞)
   rw [← MeasureTheory.OuterMeasure.empty (PMF.uniformOfFintype (Tape × Tape)).toOuterMeasure]
   apply MeasureTheory.OuterMeasure.mono
   rintro z ⟨i,u,v,_,ne,hu,hv⟩
   exact (ne (binding i (receipt i) u.1 v.1 ⟨_,hu⟩ ⟨_,hv⟩)).elim
 
-section
-variable {W M : Type} (pad : W) (receipt : Nat → M) (check : Nat → M → Bool → W → Bool)
-
-/-- The verifier can adapt both the next challenge and its certificate.
-Only a checked bit enters the masked prover. -/
-theorem checked_conflict_zero (dummy : Witness) (q : Endpoint Party (Bool × W) A)
-    (binding : ∀ i, Verity.Commitment.Binding (fun m b => ∃ w, check i m b w = true)) :
-    challengeConflict C s least dummy
-      (checkedOffers pad (fun i => check i (receipt i)) q 0) = 0 := by
-  let peer := checkedOffers pad (fun i => check i (receipt i)) q 0
-  let cert := fun (r : Tape) (i : Nat) =>
-    let log := (connect prover verifier (maskedBits C s least dummy r) peer).1
-    ((sentValues verifier (certifiedLog prover verifier pad q log))[i]?.map Prod.snd).getD pad
-  apply challengeConflict_zero C s least dummy peer receipt
-    (fun i m b w => check i m b w = true) cert _ binding
+theorem checked_conflict_le (dummy : Witness) (q : Endpoint Party (Bool × W) A) :
+    challengeConflict C s least dummy (checkedOffers pad (fun i => check i (receipt i)) q 0) ≤
+      openingRisk C s least pad receipt check dummy q := by
+  refine challengeConflict_le C s least dummy (checkedOffers pad (fun i => check i (receipt i)) q 0)
+    receipt (fun i m b w => check i m b w = true)
+    (probeCertificate C s least pad receipt check dummy q) ?_
   intro r i hi
   have hv := checkedOffers_valid prover verifier pad (fun j => check j (receipt j))
     verifier_ne_prover.symm (maskedBits C s least dummy r) q 0 i hi
@@ -235,7 +243,6 @@ the wrong direction. The real experiment runs the framed prover. Only
 the simulation reconstructs its wire log from a checked exchange. -/
 theorem checked_simulation {M : Type} (size : Nat) (receipt : T → Nat → M)
     (check : Nat → M → Bool → List Bool → Bool)
-    (binding : ∀ i, Verity.Commitment.Binding (fun m b => ∃ w, check i m b w = true))
     {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
     (large : 25 ≤ least) (small : least ≤ 35) (blocks : blockLog C s + 3 ≤ least)
     (dummy : Witness) (prior : PMF T) (q : T → Endpoint Party Bool A)
@@ -248,7 +255,8 @@ theorem checked_simulation {M : Type} (size : Nat) (receipt : T → Nat → M)
       let p := serve verifier read (valid z.1) (followLog prover verifier log) 0
       replayView prover verifier (fun _ l => l) q (z.1,(connect prover verifier p (q z.1)).1)
     let risk := ∑' t, prior t *
-      recordRisk n (fun r => (maskedChallenges C s least dummy (peer t) r).length)
+      (recordRisk n (fun r => (maskedChallenges C s least dummy (peer t) r).length) +
+        n * openingRisk C s least [] (receipt t) check dummy (groupOffers prover verifier read (q t) verifier read))
     let live := (prior.bind fun t => (PMF.uniformOfFintype (Tape)).map fun r =>
         (t,interruptions verifier (peers verifier_ne_prover.symm
           (serve verifier read (valid t) (maskedBits C s least a r) 0) (q t))))
@@ -263,10 +271,9 @@ theorem checked_simulation {M : Type} (size : Nat) (receipt : T → Nat → M)
     apply ENNReal.tsum_le_tsum
     intro t
     apply mul_le_mul_right
-    have zero : challengeConflict C s least dummy (peer t) = 0 :=
-      checked_conflict_zero C s least [] (receipt t) check dummy
-        (groupOffers prover verifier read (q t) verifier read) binding
-    simpa only [zero,mul_zero,add_zero] using probeMiss_le C s least dummy (peer t) n
+    exact (probeMiss_le C s least dummy (peer t) n).trans (add_le_add le_rfl
+      (mul_le_mul_right (checked_conflict_le C s least [] (receipt t) check dummy
+        (groupOffers prover verifier read (q t) verifier read)) _))
   unfold maskedExecution live
   rw [PMF.map_bind]
   apply congrArg (PMF.bind prior)

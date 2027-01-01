@@ -1,5 +1,6 @@
 module
 public import Proofs.Constructions.EndpointWire
+public import Proofs.Constructions.EndpointCommitment
 public import Proofs.Constructions.FlockTyped.MaskedBitHonest
 public import Proofs.Constructions.FlockTyped.MaskedTapeVerifier
 import security.Proofs.Transfer.Finite
@@ -190,29 +191,53 @@ theorem recordCheckedMasked_eq (opening : Message → Message) (cert : Message �
       (cert bs) q p none bs [] 0 (by simpa using causal))
   · cases p <;> cases unframeMasked C s least limit opening _ <;> rfl
 
-/-- Knowledge soundness in the online simulation experiment. This is
-pointwise in the initial prover state and opening simulator. Replacing
-the actual prior receipts and openings by this experiment requires their
-joint simulation for the main run and every extractor query. -/
-theorem checkedMasked_knowledge_sound (opening : Message → Message)
-    (cert : Message → Nat → Message)
-    (causal : ∀ bs : Message, ∀ i, i < bs.length → cert bs i = opening (bs.take (i+1)))
+section
+open Verity.Commitment
+variable {R M : Type}
+local notation "Slot" => Fin (maskedChallengeBits (shape))
+
+/-- The prover is chosen before the draw and receives every receipt up
+front. The verifier opens only the challenge currently being issued. -/
+def recordCommittedMasked (issue : Slot → Bool → R → M) (write : Slot → Bool → R → Message)
+    (p : (Slot → M) → Endpoint Party Bool A) (z : Message × (Slot → R)) (x : Unit) :=
+  recordCheckedMasked C s least limit (fun bs => openings write bs z.2)
+    (p fun i => issue i (z.1[i.val]?.getD false) (z.2 i)) z.1 x
+
+/-- Perfect hiding gives one extractor for arbitrary wire provers.
+The main run has honest uniform slot randomness by rerandomize_uniform.
+The seed uses the same base draw to keep receipts fixed across queries.
+Neither finding this coupling nor decoding the replies is time bounded. -/
+theorem checkedMasked_knowledge_sound [Fintype R] [Nonempty R]
+    (issue : Slot → Bool → R → M) (write : Slot → Bool → R → Message)
+    (hide : ∀ i, (PMF.uniformOfFintype R).map (issue i false) =
+      (PMF.uniformOfFintype R).map (issue i true))
     {within : Endpoint Party Bool Unit → Unit → (Message × List Message → Prop) → Prop}
     (sound : KnowledgeSound (Statement := Unit)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
       (recordMaskedTape C s least limit) (fun _ t => verifyMaskedTape C s least limit t = true)
       QueriesSeed within) :
-    KnowledgeSound (Statement := Unit) (Prover := Endpoint Party Bool A)
-      (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
-      (recordCheckedMasked C s least limit cert) (fun _ t => verifyMaskedTape C s least limit t = true)
-      QueriesSeed (fun p => within (unframeMasked C s least limit opening p)) := by
-  obtain ⟨E,queries,h⟩ := sound
-  refine ⟨E,queries,?_⟩
-  intro p x
-  have eq : recordCheckedMasked C s least limit cert p =
-      recordMaskedTape C s least limit (unframeMasked C s least limit opening p) :=
-    funext fun bs => funext fun y => recordCheckedMasked_eq C s least limit opening cert p bs y (causal bs)
-  rw [eq]
-  exact h _ x
+    ∃ shift : Slot → Bool → Equiv.Perm R,
+      (∀ i b r, issue i b (shift i b r) = issue i false r) ∧
+      KnowledgeSound (Statement := Unit) (Prover := (Slot → M) → Endpoint Party Bool A)
+        (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
+        (recordCommittedMasked C s least limit issue write)
+        (fun _ t => verifyMaskedTape C s least limit t = true)
+        QueriesSeed (fun p x bad => ∀ r : Slot → R,
+          let draw := fun bs => (bs,rerandomize shift bs r)
+          within (unframeMasked C s least limit (online write shift r) (p fun i => issue i false (r i))) x
+            (fun z => bad (Prod.map draw (List.map draw) z))) := by
+  obtain ⟨shift,fixed⟩ := relabel issue hide
+  let play := fun (p : (Slot → M) → Endpoint Party Bool A) (r : Slot → R) =>
+    unframeMasked C s least limit (online write shift r) (p fun i => issue i false (r i))
+  refine ⟨shift,fixed,KnowledgeSound.sharedRandomness (rerandomize shift) play ?_ sound⟩
+  intro p r bs x
+  have receipts : (fun i : Slot => issue i (bs[i.val]?.getD false) (rerandomize shift bs r i)) =
+      fun i => issue i false (r i) := funext fun i => fixed _ _ _
+  unfold recordCommittedMasked
+  dsimp only
+  rw [receipts]
+  exact recordCheckedMasked_eq C s least limit (online write shift r)
+    (fun ys => openings write ys (rerandomize shift ys r)) _ bs x (openings_online write shift r bs)
 
+end
 end Constructions.FlockTyped.Deployed

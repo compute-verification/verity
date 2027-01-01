@@ -806,7 +806,7 @@ If each delivered challenge bit has a checked opening to a receipt fixed
 before either run, `challengeConflict_le` bounds disagreement by the
 probability that `openingPair` returns two valid openings to different
 bits at the same slot. It scans the shared prefix and returns the first
-difference. Core’s perfect binding gives ρ(t) = 0 (`challengeConflict_zero`).
+difference. Perfect binding gives ρ(t) = 0 (`openingRisk_zero`).
 Computational binding must cover the two runs and certificate recovery.
 
 [`serve`](../../security/Proofs/Constructions/EndpointWire.lean) implements
@@ -826,21 +826,35 @@ binding.
 
 An arbitrary wire prover may choose its replies using the opening bits.
 `verifyCheckedMasked_run` recovers its actual verdict from the recorded
-replies, including truncated frames. In the experiment where the initial
-prover state is fixed and openings are computed from the challenge prefix,
-`unframeMasked` gives one inner prover for every tape. Apply
-`checkedMasked_knowledge_sound` to the soundness component of
-`maskedTape_knowledge_sound` at prover result type `Unit`. It keeps the
-same extractor, rerun queries and error bound for that inner prover.
-For a real commitment round, the joint effect of receipts and openings
-on the main execution and all reruns still needs a simulation argument.
-Hiding a single unopened challenge alone does not supply that argument.
+replies, including truncated frames. With independent perfectly hiding
+bit commitments, `checkedMasked_knowledge_sound` transfers the soundness
+component of `maskedTape_knowledge_sound` at prover result type `Unit`.
+
+* The prover sees the entire vector of receipts up front. Equal receipt
+  laws give a [permutation](../../security/Proofs/Constructions/EndpointCommitment.lean)
+  of the finite randomizers at each slot. This keeps the receipt fixed
+  when the challenge changes.
+* Use one uniform base draw across the main execution and all reruns.
+  Apply each slot's permutation according to its challenge bit.
+  Conditional on any fixed main tape, the resulting randomizers still have
+  the honest uniform product law (`rerandomize_uniform`).
+* With the base draw fixed, each opening depends only on the current
+  challenge prefix. One `unframeMasked` endpoint therefore reproduces
+  the actual replies on every tape. The extractor keeps the same decoder,
+  challenge sequence and error bound for that inner prover.
+
+This is a correlated rerun experiment. The seed generator needs access to
+the shared randomness. Neither finding the permutations nor decoding the
+replies has a time bound. The theorem gives no guarantee for independently
+resampled receipts on each rerun.
 
 `serve_log` reconstructs the exact wire log from checked deliveries against
-an arbitrary bit endpoint. `checked_simulation` applies this to masked Flock,
-including all interruptions. Perfect binding removes the disagreement term.
-Receipts are fixed in the prior. This does not prove soundness of an initial
-commitment round or bound the simulator's running time.
+an arbitrary bit endpoint. `checked_simulation` charges `openingRisk` in
+place of ρ(t), including all interruptions. Receipts are fixed in the
+prior. Correct openings exclude simultaneous perfect hiding and perfect
+binding (`binding_not_perfectly_hiding`). To use perfect hiding for
+extraction, bound the two-run event computationally for the verifier class
+in question. No concrete commitment or time bound is supplied here.
 
 If every state
 reaches its maximum length at least half the time, 128 probes give a record
