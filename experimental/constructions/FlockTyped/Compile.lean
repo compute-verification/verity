@@ -14,45 +14,75 @@ open Verity Verity.Security Common
 variable {E D : Type} [Inhabited D] (node : D → D → D) (leaf : Row → List Bool → D)
   (saltBits : Nat) (low : E → Nat)
 
-/-- The only Flock-specific part of publication is its layout and assignment of salts. -/
-def publish (sch : List Level) (tape : List Bool) (l : Nat) (rows : Codeword) : Committed D :=
-  let lv := sch.getD l noLevel
-  Merkle.publish node leaf (lv.d-lv.cap) rows (saltsAt saltBits sch tape l)
+section
+variable {M : Type → Type} [Monad M] {H : Type}
+    (prepare : Level → Codeword → List (List Bool) → M H)
+    (cap : H → List D) (answer : H → Level → List Nat → M (Queried D))
 
-def consume (sch : List Level) (tape : List Bool)
-    (state : Committed D × List (Fold D E) × Openings D)
-    (x : Nat × FoldCoins E) (message : Fold Row E) :
-    Committed D × List (Fold D E) × Openings D :=
+def publishM (sch : List Level) (tape : List Bool) (l : Nat) (rows : Codeword) :=
+  prepare (sch.getD l noLevel) rows (saltsAt saltBits sch tape l)
+
+def consumeM (sch : List Level) (tape : List Bool)
+    (state : H × List (Fold D E) × Openings D)
+    (x : Nat × FoldCoins E) (message : Fold Row E) : M (H × List (Fold D E) × Openings D) := do
   let (tree,fs,os) := state
   let (l,fc) := x
-  let next := publish node leaf saltBits sch tape (l+1) message.cap
-  let m := ⟨message.rounds,next.cap,message.samples,message.batch⟩
+  let next ← publishM saltBits prepare sch tape (l+1) message.cap
+  let m := ⟨message.rounds,cap next,message.samples,message.batch⟩
   let lv := sch.getD l noLevel
-  (next,fs ++ [m],os ++ [answersAt tree lv (positions low lv fc.query.queries)])
+  let o ← answer tree lv (positions low lv fc.query.queries)
+  return (next,fs ++ [m],os ++ [o])
 
-def compileOpening (sch : List Level) (tape : List Bool) (initial : Committed D)
-    (c : OpeningCoins E) (r : OpeningResponse Row E) : Openings D × OpeningResponse D E :=
-  let (last,fs,os) := ((rounds sch c).zip r.folds).foldl
-    (fun acc (x,m) => consume node leaf saltBits low sch tape acc x m) (initial,[],[])
+def compileOpeningM (sch : List Level) (tape : List Bool) (initial : H)
+    (c : OpeningCoins E) (r : OpeningResponse Row E) : M (Openings D × OpeningResponse D E) := do
+  let (last,fs,os) ← ((rounds sch c).zip r.folds).foldlM
+    (fun acc (x,m) => consumeM saltBits low prepare cap answer sch tape acc x m) (initial,[],[])
   let lv := sch.getD (sch.length-1) noLevel
-  let o := answersAt last lv (positions low lv c.query.queries)
-  (os ++ [o],⟨r.value,r.first,fs,r.last,r.word⟩)
+  let o ← answer last lv (positions low lv c.query.queries)
+  return (os ++ [o],⟨r.value,r.first,fs,r.last,r.word⟩)
 
-def compileRepetition {S : Constraints} (sch : List Level) (tape : List Bool) (initial : Committed D)
+def compileRepetitionM {S : Constraints} (sch : List Level) (tape : List Bool) (initial : H)
     (c : RepetitionCoins E S) (r : RepetitionResponse Row E E S) :
-    Openings D × RepetitionResponse D E E S :=
-  mapResponse (⟨r.zerocheck,r.lincheck,r.ringSwitch,·⟩)
-    (compileOpening node leaf saltBits low sch tape initial c.opening r.opening)
+    M (Openings D × RepetitionResponse D E E S) := do
+  let suffix ← compileOpeningM saltBits low prepare cap answer sch tape initial c.opening r.opening
+  return mapResponse (⟨r.zerocheck,r.lincheck,r.ringSwitch,·⟩) suffix
 
-/-- The compiler sees the publications, public challenges and private salts.
-It never needs the witness or any field arithmetic. -/
+/-- Prepare the initial tree once. Both repetitions share this handle,
+and only the cap and the requested openings reach the transcript. -/
+def compileM {S : Constraints} (tape : List Bool) (c : SessionCoins E S) (r : Transcript E S)
+    (sch : List Level := schedule S.m) : M (SessionResponse D E E S) := do
+  let root ← publishM saltBits prepare sch tape 0 r.initial
+  let play := fun i => compileRepetitionM saltBits low prepare cap answer sch
+    (repetitionTape saltBits tape i sch) root
+  let (left,a) ← play 0 c.first r.first
+  let (right,b) ← play 1 c.second r.second
+  return ⟨cap root,a,b,left,right⟩
+
+end
+
+def prepareTree (lv : Level) :=
+  Merkle.publish node leaf (lv.d-lv.cap)
+
+local notation "consume" => consumeM (M := Id) saltBits low (prepareTree node leaf) Merkle.Tree.cap answersAt
+
+def publish := publishM (M := Id) saltBits (prepareTree node leaf)
+
+def compileOpening := compileOpeningM (M := Id) saltBits low (prepareTree node leaf) Merkle.Tree.cap answersAt
+
 def compile {S : Constraints} (tape : List Bool) (c : SessionCoins E S) (r : Transcript E S)
     (sch : List Level := schedule S.m) : SessionResponse D E E S :=
-  let root := publish node leaf saltBits sch tape 0 r.initial
-  let play := fun i => compileRepetition node leaf saltBits low sch (repetitionTape saltBits tape i sch) root
-  let (left,a) := play 0 c.first r.first
-  let (right,b) := play 1 c.second r.second
-  ⟨root.cap,a,b,left,right⟩
+  compileM (M := Id) saltBits low (prepareTree node leaf) Merkle.Tree.cap answersAt tape c r sch
+
+theorem compileOpening_eq (sch : List Level) (tape : List Bool) (initial : Committed D)
+    (c : OpeningCoins E) (r : OpeningResponse Row E) :
+    compileOpening node leaf saltBits low sch tape initial c r =
+      let (last,fs,os) := ((rounds sch c).zip r.folds).foldl
+        (fun acc (x,m) => consume sch tape acc x m) (initial,[],[])
+      let lv := sch.getD (sch.length-1) noLevel
+      let o := answersAt last lv (positions low lv c.query.queries)
+      (os ++ [o],(⟨r.value,r.first,fs,r.last,r.word⟩ : OpeningResponse D E)) := by
+  rw [List.foldl_eq_foldlM]
+  rfl
 
 variable [Zero E] [Add E] [Mul E] [OfNat E 1] [Inv E] [Extension E]
   (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E)
@@ -93,9 +123,9 @@ theorem fuse (sch : List Level) (tape : List Bool) (f : Front E) (tree : Committ
       let (t,y) := step (M := Id) ω low Front.halve Front.message sample (encode packing ω) sch s x
       (t,ys ++ [y])) (f,[])
     (pureRun.1,((rounds sch c).zip pureRun.2).foldl
-      (fun acc (x,m) => consume node leaf saltBits low sch tape acc x m) (tree,[],[])) =
+      (fun acc (x,m) => consume sch tape acc x m) (tree,[],[])) =
       levelsFrom ω node leaf low saltBits packing.bit sch tape f tree c.folds := by
-  have h := fuse_rounds (step (M := Id) ω low Front.halve Front.message sample (encode packing ω) sch) (consume node leaf saltBits low sch tape)
+  have h := fuse_rounds (step (M := Id) ω low Front.halve Front.message sample (encode packing ω) sch) (consume sch tape)
     f (tree,[],[]) (rounds sch c)
   refine h.trans ?_
   unfold levelsFrom rounds
@@ -113,15 +143,17 @@ theorem compile_openTable (sch : List Level) (S : Constraints) (table : Memo E) 
   dsimp only at h
   have start : openTable ω low (encode packing ω) sch S table b c =
       openFrom ω low (encode packing ω) sch (firstFront S table.fn b c).1 (firstFront S table.fn b c).2 c := rfl
-  simp only [compileOpening,start,openFrom_eq,opening,openingLevels,← h,lastLevel,ask]
+  simp only [compileOpening_eq,start,openFrom_eq,opening,openingLevels,← h,lastLevel,ask]
 
 theorem compile_respond (S : Constraints) (z : Table S) (tape : List Bool) (table : Memo E)
     (tree : Committed D) (links : Fin (2*S.regions.length) → Claim E E S) (c : RepetitionCoins E S) :
-    compileRepetition node leaf saltBits low (schedule S.m) tape tree c
+    compileRepetitionM (M := Id) saltBits low (prepareTree node leaf) Merkle.Tree.cap answersAt (schedule S.m) tape tree c
       (respond lagrange skip pinned packing ω low (encode packing ω) (schedule S.m) S z table links c) =
       repetition lagrange skip pinned packing ω node leaf saltBits low S ⟨z,tape⟩ links c (table,tree) := by
   have h := compile_openTable node leaf saltBits low packing ω (schedule S.m) S table tree ⟨z,tape⟩
-  simp only [compileRepetition, respond, repetition, h]
+  unfold compileOpening at h
+  simp only [compileRepetitionM, respond, repetition, h]
+  rfl
 
 variable {Op : Nat → Type} {Blind : Type} {width : Nat}
   {C : CircuitDescription Op} {commit : Commitment Blind width}
@@ -141,8 +173,9 @@ theorem compile_prove (s : DecidedStatement C commit) (a : Opening C (Blind := B
   rw [memo_bit]
   have same : packed packing.pack (S := constraints s) ⟨tableOf s a,[]⟩ =
       packed packing.pack (S := constraints s) ⟨tableOf s a,tape⟩ := rfl
-  simp only [prove, compile, compile_respond, Witness.repetition, prepareOpening, commitLevel,
-    commitRows, publish, encode, same]
+  simp only [prove, compile, compileM, compile_respond, Witness.repetition, prepareOpening, commitLevel,
+    commitRows, publishM, prepareTree, encode, same]
+  rfl
 
 /-- Composing the prover equality with verifier equality requires no
 collision assumption. It preserves the decision on the same honest run. -/

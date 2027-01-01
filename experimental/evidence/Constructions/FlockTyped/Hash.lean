@@ -136,34 +136,15 @@ def sameAnswers (a b : Openings ByteArray) : Bool :=
   a.length == b.length && (a.zip b).all fun (x,y) =>
     x.rows.map bytes == y.rows.map bytes && x.salts == y.salts && x.paths == y.paths
 
-/-- Compile the IOP transcript without access to the reference Merkle
-implementation. Both repetitions draw on the same initial tree. -/
+/-- Use the same compiler as the pure proof with serialized Merkle
+programs in place of the reference tree operations. -/
 def session {E : Type} {S : Constraints} (low : E → Nat) (saltBits : Nat) (sch : List Level)
     (tape : List Bool) (c : SessionCoins E S) (t : IOP.Transcript E S) :
     IO (SessionResponse ByteArray E E S) := do
-  let lv :: _ := sch | throw (.userError "empty schedule")
-  let (cap,answer) ← commit lv t.initial (saltsAt saltBits sch tape 0)
-  let play := fun (rep : Nat) (ch : RepetitionCoins E S) (r : RepetitionResponse IOP.Row E E S) => do
-    let (_,is) :: req := IOP.requests low sch ch.opening | throw (.userError "missing initial query")
-    unless req.length == r.opening.folds.length do throw (.userError "wrong number of levels")
-    let random := repetitionTape saltBits tape rep sch
-    let mut ask := answer
-    let mut indices := is
-    let mut openings := []
-    let mut folds : List (Fold ByteArray E) := []
-    for (((level,js),f),i) in (req.zip r.opening.folds).zipIdx do
-      let (next,send) ← commit level f.cap (saltsAt saltBits sch random (i+1))
-      openings := (← ask indices) :: openings
-      folds := ⟨f.rounds,next,f.samples,f.batch⟩ :: folds
-      ask := send
-      indices := js
-    let last ← ask indices
-    let o := r.opening
-    let msg : RepetitionResponse ByteArray E E S :=
-      ⟨r.zerocheck,r.lincheck,r.ringSwitch,⟨o.value,o.first,folds.reverse,o.last,o.word⟩⟩
-    return ((last :: openings).reverse,msg)
-  let (left,a) ← play 0 c.first t.first
-  let (right,b) ← play 1 c.second t.second
-  return ⟨cap,a,b,left,right⟩
+  if sch.isEmpty then throw (.userError "empty schedule")
+  for (ch,r) in [(c.first,t.first),(c.second,t.second)] do
+    unless (IOP.rounds sch ch.opening).length == r.opening.folds.length do
+      throw (.userError "wrong number of levels")
+  IOP.compileM saltBits low commit Prod.fst (fun tree _ => tree.2) tape c t sch
 
 end FlockTest.Hash

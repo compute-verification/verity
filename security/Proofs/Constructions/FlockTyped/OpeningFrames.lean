@@ -1,6 +1,7 @@
 module
 
 public import constructions.FlockTyped.IOP
+public import Proofs.Constructions.State
 public import Proofs.Constructions.FlockTyped.OpeningDelivery
 public import Proofs.Constructions.FlockTyped.Counts.Draws
 public import Proofs.Constructions.FlockTyped.OpeningPhaseLaw
@@ -201,27 +202,7 @@ end Constructions.FlockTyped.Lanes
 namespace Constructions.FlockTyped.IOP
 open Verity Endpoint Lanes
 
-private theorem bind_result {A B S : Type} {p : StateM S A} {q : Id A}
-    {f : A → StateM S B} {g : A → Id B}
-    (eq : ∀ s, (p.run s).1 = Id.run q)
-    (next : ∀ a s, ((f a).run s).1 = Id.run (g a)) (s : S) :
-    ((p >>= f).run s).1 = Id.run (q >>= g) := by
-  rw [StateT.run_bind]
-  change ((f (p.run s).1).run (p.run s).2).1 = _
-  rw [next,eq]
-  rfl
-
-private theorem fold_result {A B S : Type} (f : A → B → StateM S A) (g : A → B → Id A)
-    (eq : ∀ a b s, ((f a b).run s).1 = Id.run (g a b))
-    (xs : List B) (a : A) (s : S) :
-    ((xs.foldlM f a).run s).1 = Id.run (xs.foldlM g a) := by
-  induction xs generalizing a s with
-  | nil => rfl
-  | cons b bs ih =>
-    rw [List.foldlM_cons,List.foldlM_cons,StateT.run_bind]
-    change ((bs.foldlM f ((f a b).run s).1).run _).1 = _
-    rw [ih, eq]
-    rfl
+open StateM (bind_result fold_result)
 
 variable {E : Type} [Zero E] [Add E] [Mul E] [OfNat E 1] [Inv E] [Extension E]
   (ω : Nat → E) (low : E → Nat) (table : Level → (Nat → E) → Codeword)
