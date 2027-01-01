@@ -136,13 +136,17 @@ open scoped ENNReal
 /-- Single-table committed challenges, with the typed prover, actual
 field reader and an all-zero dummy opening. The public frame can be
 any function of the delivered prefix and round. -/
+noncomputable def blockSession (frame : List (Party × Message) → ℕ → Msg)
+    (x : Msg) (count : refK x = drawCount turns + 2) :=
+  treeSession C s least (fun _ => blockFields shape) (readBlocks C s least x count)
+    (unpackBlocks shape) (blockCut shape) frame (fun _ => false, fun _ _ => false)
+
 theorem private_blocks (frame : List (Party × Message) → ℕ → Msg)
     (H : Msg → Msg) (x : Msg) (count : refK x = drawCount turns + 2)
     {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ) (finite : δ ≠ ⊤)
     (large : 25 ≤ least) (small : least ≤ 35) (room : blockLog C s + 3 ≤ least)
     (t : ℕ) (ht : 0 < t) :
-    let G := treeSession C s least (fun _ => blockFields shape) (readBlocks C s least x count) (unpackBlocks shape)
-      (blockCut shape) frame (fun _ => false, fun _ _ => false)
+    let G := blockSession C s least frame x count
     let ε := prefixError C s least δ
     Claims.ZKmalR H G.k G.prover (atStatement s x) (G.simulatorE t (t * 3 ^ t))
       (fun _ => 4 * ε.toReal + 4 * t * (max ε (logError δ)).toReal + 2 * (1 / 3) ^ t)
