@@ -300,4 +300,53 @@ theorem item_eq {O : Shape} (p : Program BoolGate (buffer n) O) (w i : Nat) (m :
   rw [raw_eq _ _ (by simp; omega)]
   simp [padded, List.getElem?_drop, Nat.add_assoc]
 
+/-- The extra delivery flag distinguishes a full field from one with trailing bits. -/
+def exactField (w : Nat) : Program BoolGate (buffer (w+1)) ((Bit).sum (axis w)) :=
+  .let (complete (fixed (w+1) w)) (.id _)
+    (.ret (.append (.right _ (.id _)) (.left _ (.ofFn fun i => raw i.castSucc))))
+
+theorem exactField_eq (w : Nat) (m : Message) :
+    (exactField w).run @BoolGate.eval id (delivered (w+1) m) =
+      Sum.elim (fun _ => decide (m.length = w)) (padded w m) := by
+  have clip : delivered (w+1) m = delivered (w+1) (m.take (w+1)) := by
+    funext i
+    match i with
+    | .inl _ => rfl
+    | .inr (.inl i) => simp [delivered, input]; omega
+    | .inr (.inr i) => simp [delivered, input, padded, i.isLt]
+  rw [exactField, Program.run_let, Program.inputs_id, Program.run_ret, Program.inputs_pair,
+    Program.inputs_right, Program.inputs_id, Program.inputs_left]
+  funext i
+  match i with
+  | .inl j =>
+    have : j = 0 := Subsingleton.elim ..
+    subst j
+    rw [Sum.elim_inl, Sum.elim_inl, Sum.elim_inr, clip,
+      (advances_fixed (w+1) w).complete (m.take (w+1)) (by simp; omega)]
+    unfold skipFixed
+    simp only [List.length_take]
+    split <;> simp [List.drop_eq_nil_iff] <;> omega
+  | .inr i =>
+    rw [Sum.elim_inr, Sum.elim_inr]
+    unfold Program.feed
+    erw [Function.comp_apply, Wiring.get_ofFn]
+    rfl
+
+def readExact (w : Nat) (m : Message) : Option Message :=
+  match Program.deserialize (Op := BoolGate) (I := buffer (w+1)) (O := (Bit).sum (axis w))
+    (exactField w).serialize with
+  | none => none
+  | some p =>
+    let y := p.run @BoolGate.eval id (delivered (w+1) m)
+    if y (.inl 0) then some (List.ofFn (y ∘ Sum.inr)) else none
+
+theorem readExact_eq (w : Nat) (m : Message) :
+    readExact w m = if m.length = w then some m else none := by
+  simp only [readExact, Program.deserialize_serialize, exactField_eq,
+    Sum.elim_inl, decide_eq_true_eq, Function.comp_def, Sum.elim_inr]
+  split
+  · rename_i h
+    rw [padded_eq w m (by omega), List.take_of_length_le (by omega)]
+  · rfl
+
 end Constructions.FlockTyped.Frame

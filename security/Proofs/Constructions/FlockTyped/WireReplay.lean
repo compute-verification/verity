@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.WireEquations
+public import Proofs.Constructions.FlockTyped.ChallengeWidth
 public import Proofs.Constructions.FlockTyped.OpeningLayout
 
 @[expose] public section
@@ -36,18 +37,6 @@ theorem checkedLevels_positions {E A D : Type} (low : E → Nat) (sch : List Lev
     (positions low (sch.getD (sch.length - 1) noLevel) c.query.queries)
     (List.range (sch.length - 1)) fs c.folds sch root
 
-theorem decideBy_congr {C R : Type} {draws : Draws C} {replies : Replies R}
-    {f g : R → C → Bool} {drawn : Message} {ms : List Message}
-    (same : ∀ r, replies.all ms = some r → ∀ c, f r c = g r c) :
-    decideBy draws replies f drawn ms = decideBy draws replies g drawn ms := by
-  unfold decideBy
-  cases draws.all drawn with
-  | none => rfl
-  | some c =>
-    cases h : replies.all ms with
-    | none => rfl
-    | some r => exact same r h c
-
 namespace Deployed
 open Verity.Security
 open _root_.Flock (F128)
@@ -73,7 +62,7 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescriptio
 
 def verifyMessages (drawn : Message) (ms : List Message) : Bool :=
   let S := constraints s
-  decideBy (readSessionCoins numberCodec 128 S) (readSession numberCodec 128 digestCodec 512 S)
+  decideFramed (sessionPhase numberCodec 128 .nothing 0 S) (readSession numberCodec 128 digestCodec 512 S)
     (fun m c => (replayMessages S ms m c).getD false) drawn ms
 
 theorem messages_decision :
@@ -82,7 +71,7 @@ theorem messages_decision :
         omega sizedNode sizedLeaf 1536 low s := by
   funext drawn ms
   unfold verifyMessages decideSession
-  apply decideBy_congr
+  apply decideFramed_eq (session_exact (constraints s))
   intro m h c
   rw [replayMessages_eq h, Plain.flock_eq lagrange skip pinned packing omega sizedNode
     sizedLeaf 1536 low constraints s]

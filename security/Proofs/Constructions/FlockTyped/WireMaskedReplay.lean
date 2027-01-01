@@ -42,7 +42,7 @@ theorem replayMaskedMessages_eq {ms : List Message} {m}
 
 def verifyMaskedMessages (drawn : Message) (ms : List Message) : Bool :=
   let S := constraints s
-  decideBy (readMaskedSessionCoins numberCodec 128 S) (readMaskedSession numberCodec 128 digestCodec 512 S)
+  decideFramed (maskedSessionPhase numberCodec 128 .nothing 0 S) (readMaskedSession numberCodec 128 digestCodec 512 S)
     (fun m c => replayMaskedMessages S ms m c) drawn ms
 
 theorem masked_messages_decision :
@@ -52,7 +52,7 @@ theorem masked_messages_decision :
   rw [← masked_decision]
   funext drawn ms
   unfold verifyMaskedMessages verifyMasked
-  apply decideBy_congr
+  apply decideFramed_eq (masked_session_exact (constraints s))
   exact fun _ h c => replayMaskedMessages_eq constraints s h c
 
 end Constructions.FlockTyped.Deployed
