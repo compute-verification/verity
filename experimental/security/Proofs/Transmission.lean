@@ -475,6 +475,56 @@ theorem sentValues_answerTo_length (ne : a ≠ b) (q : Endpoint L V Y)
     | some ys => exact ih r i (xs ++ ys) rest
 end
 
+/-- Once the request has emitted its entire challenge stream, later
+replies cannot affect the challenges delivered, even to a peer which
+stops midway through a transfer. The cutoff counts whole replies. -/
+theorem sentValues_answerTo_congr (ne : a ≠ b) (q : Endpoint L B C)
+    (p : Endpoint L (List B) A) (f g : Nat → List B → Option (List B))
+    (i : Nat) (xs : List B) (n : Nat)
+    (last : ∀ ys, ys.length = n → ∀ ans,
+      (p.sentStream ans).length = ((p.repliesTo ys).flatMap Prod.snd).length)
+    (same : ∀ j < i + n, ∀ bs, f j bs = g j bs) :
+    sentValues b (connect a b (answerTo b f p i xs) q).1 =
+      sentValues b (connect a b (answerTo b g p i xs) q).1 := by
+  induction p generalizing i xs n q with
+  | done => rfl
+  | recv l k ih =>
+    cases n with
+    | zero =>
+      have empty (h : Nat → List B → Option (List B)) :
+          sentValues b (connect a b (answerTo b h (.recv l k) i xs) q).1 = [] :=
+        List.length_eq_zero_iff.mp (Nat.eq_zero_of_le_zero
+          (sentValues_answerTo_length a b ne q h (.recv l k) i xs (last [] rfl)))
+      rw [empty f,empty g]
+    | succ n =>
+      rw [answerTo,answerTo,same i (by omega)]
+      cases g i xs with
+      | none => rfl
+      | some m =>
+        rw [connect_bind_log,connect_bind_log]
+        cases runAgainst a b (sendAll b m) q with
+        | none => rfl
+        | some pair =>
+          obtain ⟨_,r⟩ := pair
+          simp only [sentValues,List.filterMap_append]
+          refine congrArg (_ ++ ·) (ih m r (i+1) xs n ?_ ?_)
+          · intro ys len ans
+            exact last (m :: ys) (by simp [len]) (fun | 0 => m | j+1 => ans j)
+          · intro j hj
+            exact same j (by omega)
+  | send l d p ih =>
+    rw [answerTo,answerTo,connect_bind_log,connect_bind_log]
+    cases runAgainst a b (receiveFixed b some d.length) q with
+    | none => rfl
+    | some pair =>
+      obtain ⟨_|m,r⟩ := pair
+      · rfl
+      simp only [sentValues,List.filterMap_append]
+      refine congrArg (_ ++ ·) (ih r i (xs ++ m) n ?_ same)
+      intro ys len ans
+      simpa only [sentStream,repliesTo,List.flatMap_cons,List.length_append,Nat.add_right_inj]
+        using last ys len ans
+
 /-- Complete replies offered before a bit peer stops. The peer sees a reply
 one bit at a time. A partially received challenge never triggers a new reply.
 Only the request determines the order, even when it depends on earlier replies. -/

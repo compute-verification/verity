@@ -120,7 +120,7 @@ The contents of the i preceding replies are irrelevant. -/
 def challengeBitsBefore (i : Nat) : Nat :=
   (((sessionRequest S (zeroCoins S)).repliesTo (List.replicate i [])).flatMap Prod.snd).length
 
-private theorem request_length (ts : List Move) (ds xs : List Message)
+theorem request_length (ts : List Move) (ds xs : List Message)
     (widths : ds.map List.length = drawWidths ts) :
     (((Phase.request ts ds).repliesTo xs).flatMap Prod.snd).length =
       ((drawWidths ts).take (drawsBeforeSend ts xs.length)).sum := by

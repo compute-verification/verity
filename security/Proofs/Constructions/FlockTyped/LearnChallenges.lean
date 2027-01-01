@@ -1,0 +1,198 @@
+module
+public import Proofs.Constructions.FlockTyped.AdaptivePrivacy
+
+/-! Predict the verifier’s next challenges from independent executions
+with public dummy data. The verifier can stop after any delivered bit. -/
+
+@[expose] public section
+set_option autoImplicit false
+namespace Constructions.FlockTyped.Deployed
+open Verity Verity.Security Rounds Rounds.Execution Common Endpoint
+open _root_.Flock (F128)
+open scoped ENNReal
+variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
+  {commit : Commitment (Bits blindBits) width} (C : CommitmentCircuit commit)
+  (s : DecidedStatement D commit) (least : Nat) {A T : Type}
+
+local notation "shape" => constraints C s least
+local notation "Draw" => FitCoins (E := F128) (constraints C s least)
+local notation "Witness" => Opening D (Blind := Bits blindBits)
+local notation "Tape" => Window F128 shape (maskSlot C s) 1536
+local notation "request" => Network.maskedRequest numberCodec 128 (shape) (zeroMaskedCoins (shape))
+local notation "setup" => (constraints C · least)
+
+/-- All challenge bits precede the two deferred opening replies. -/
+theorem masked_request_cut (ys : List Message)
+    (len : ys.length = 1 + 2 * sendCount (maskedRepetitionTurns (shape) 128)) (ans : Nat → Message) :
+    ((request).sentStream ans).length = (((request).repliesTo ys).flatMap Prod.snd).length := by
+  let z := zeroMaskedCoins (E := F128) (shape)
+  have fit := zeroMaskedCoins_fit (E := F128) (shape)
+  have widths := maskedSessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back
+    (shape) z fit
+  obtain ⟨ts,turns,count,_⟩ := masked_session_split (shape) 128
+  rw [masked_sends,maskedChallengeTape_eq (shape) _ fit,List.length_flatten,widths,
+    ← repliesTo_fragment,maskedRequest_eq (shape) z fit,repliesTo_fragment]
+  erw [request_length _ _ _ widths,len,← count,turns,drawsBeforeSend_at,
+    drawWidths_append]
+  simp only [drawWidths,List.append_nil,← length_drawWidths,List.take_length]
+
+/-- The verifier's delivered challenges against this particular prover tape. -/
+def maskedChallenges (a : Witness) (q : Endpoint Party Bool A) (r : Tape) :=
+  sentValues verifier (connect prover verifier (maskedBits C s least a r) q).1
+
+private theorem challenges_before_openings (a : Witness) (q : Endpoint Party Bool A)
+    (stop : A) (r : Tape) (c : Draw) :
+    let tape := maskedChallengeTape (shape) c.1
+    decide (maskedChallenges C s least a q r <+: tape) =
+      decide (sentValues verifier (connect prover verifier
+        (answerTo verifier (fun i _ => (preReplies C s least a c r)[i]?) (request) 0 []) q).1 <+: tape) := by
+  intro tape
+  let ms := sentValues prover (sessionLog C s least a c r)
+  let replay := answerTo verifier (fun i _ => ms[i]?) (request) 0 []
+  let forced := supply stop q tape
+  have eq : (connect prover verifier (maskedBits C s least a r) forced).1 =
+      (connect prover verifier replay forced).1 := by
+    have pre := sentValues_supply_prefix prover verifier stop (maskedBits C s least a r) q tape
+    unfold replay
+    rw [masked_bit_log C s least a r forced c (by rwa [← maskedChallengeTape_eq _ _ c.2]),masked_answers]
+    rfl
+  have bound : (sentValues verifier (connect prover verifier replay q).1).length ≤ tape.length := by
+    apply sentValues_answerTo_length prover verifier verifier_ne_prover.symm
+    intro ans
+    rw [masked_sends,maskedChallengeTape_length _ _ (zeroMaskedCoins_fit _)]
+    exact (maskedChallengeTape_length _ _ c.2).symm
+  have matchTape : decide (maskedChallenges C s least a q r <+: tape) =
+      decide (sentValues verifier (connect prover verifier replay q).1 <+: tape) := by
+    unfold maskedChallenges
+    rw [supply_agrees prover verifier verifier_ne_prover.symm stop _ _ _
+          ((masked_challenge_bound C s least a r q).trans_eq (maskedChallengeTape_length _ _ c.2).symm),
+        supply_agrees prover verifier verifier_ne_prover.symm stop _ _ _ bound]
+    rw [show (connect prover verifier (maskedBits C s least a r) (supply stop q tape)).1 = _
+      from eq]
+  rw [matchTape]
+  suffices sentValues verifier (connect prover verifier replay q).1 =
+      sentValues verifier (connect prover verifier
+        (answerTo verifier (fun i _ => (preReplies C s least a c r)[i]?) (request) 0 []) q).1 by rw [this]
+  apply sentValues_answerTo_congr prover verifier verifier_ne_prover.symm _ _ _ _ _ _ _
+    (masked_request_cut C s least)
+  intro j hj bs
+  rw [Nat.zero_add] at hj
+  have transcript := masked_transcript numberCodec 128 digestCodec 512 D commit setup (encode C · least)
+    (maskSlot C) lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
+    1536 innerPoint low s a (window r) c.1 deployed_codecs c.2
+  have hd : drawCount (maskedSessionTurns (shape) 128) ≤ (maskedSessionDraws numberCodec 128 c.1).length := by
+    rw [← masked_draws_back numberCodec 128 (shape) c.1 c.2,drawsIn_length]
+  dsimp only at transcript
+  unfold ms sessionLog maskedLog maskedPeer preReplies beforeOpenings
+  dsimp only
+  rw [transcript,Phase.sent_transcript _ _ _ hd,List.take_take,min_eq_right (sentBefore_le _ _)]
+  simp only [List.getElem?_take, lt_min_iff, hj, and_true]
+
+/-- For each proposed tape, the bit saying whether the original verifier
+would follow it is determined before the openings. The verifier itself
+need not be committed to any sequence. -/
+theorem challenge_agreement_close {δ : ℝ≥0∞}
+    (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
+    (cov : Covered D commit setup (maskSlot C) s) (a dummy : Witness) (q : Endpoint Party Bool A)
+    (stop : A) (c : Draw) :
+    let tape := maskedChallengeTape (shape) c.1
+    StatClose (prefixError C s least δ)
+      ((PMF.uniformOfFintype (Tape)).map fun r => decide (maskedChallenges C s least a q r <+: tape))
+      ((PMF.uniformOfFintype (Tape)).map fun r => decide (maskedChallenges C s least dummy q r <+: tape)) := by
+  let observe := fun ms : List Message =>
+    decide (sentValues verifier (connect prover verifier
+      (answerTo verifier (fun i _ => ms[i]?) (request) 0 []) q).1 <+: maskedChallengeTape (shape) c.1)
+  have h := (fixed_preReplies C s least hide cov a dummy c).map observe
+  simp only [PMF.map_comp,Function.comp_def,observe,
+    ← challenges_before_openings C s least a q stop _ c,
+    ← challenges_before_openings C s least dummy q stop _ c] at h
+  exact h
+
+/-- Run the verifier n times from its original state against fresh dummy
+provers. Simulate once on a completion of the longest observed prefix.
+No challenge vector or method for reading a commitment is an input. -/
+noncomputable def probeSimulator (dummy : Witness) (prior : PMF T)
+    (q : T → Endpoint Party Bool A) (stop : A) (n : Nat) :=
+  prior.bind fun t =>
+    (learnLog (maskedChallenges C s least dummy (q t)) n (fun bs =>
+      simulatedBitLog C s least dummy (q t) stop (maskedPath (shape) (fun i => bs[i.val]?.getD false)))).map
+        fun log => replayView prover verifier (fun _ l => l) q (t,log)
+
+/-- The public chance that one more dummy run disagrees with the
+prediction obtained from n preceding runs, starting in the same state. -/
+noncomputable def probeMiss (dummy : Witness) (q : Endpoint Party Bool A) (n : Nat) : ℝ≥0∞ :=
+  let probe := maskedChallenges C s least dummy q
+  (PMF.uniformOfFintype ((Fin n → Tape) × Tape)).toOuterMeasure
+    {z | ¬ probe z.2 <+: maskedChallengeTape (shape)
+      (maskedPath (shape) (fun i => (longestPrefix (probe ∘ z.1))[i.val]?.getD false)).1}
+
+/-- Arbitrary adaptive verifier. The prediction error is measured
+entirely on public data. No condition on the real verifier's choice
+of challenges is imposed across different witnesses. -/
+theorem probe_simulation {δ η : ℝ≥0∞}
+    (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
+    (large : 25 ≤ least) (small : least ≤ 35) (blocks : blockLog C s + 3 ≤ least)
+    (dummy : Witness) (prior : PMF T) (q : T → Endpoint Party Bool A) (stop : A)
+    (n : Nat) (a : Witness) (rel : Relation D RowOp.eval commit s.toCircuitStatement a)
+    (miss : ∀ t, probeMiss C s least dummy (q t) n ≤ η) :
+    StatClose (η + prefixError C s least δ + max (prefixError C s least δ) (logError δ))
+      (maskedExecution C s least prior q a)
+      (probeSimulator C s least dummy prior q stop n) := by
+  let path := fun bs : Message => maskedPath (shape) (fun i => bs[i.val]?.getD false)
+  let simulate := fun t bs => simulatedBitLog C s least dummy (q t) stop (path bs)
+  apply maskedExecution_close C s least prior q a
+    (fun t => learnLog (maskedChallenges C s least dummy (q t)) n (simulate t))
+  intro t
+  have h := learnLog_close prover verifier verifier_ne_prover.symm (maskedBits C s least a)
+    (q t) stop (maskedChallenges C s least dummy (q t)) n (simulate t)
+    (fun bs => maskedChallengeTape (shape) (path bs).1)
+    (fun bs => challenge_agreement_close C s least hide
+      ((covered_iff C s least).mpr ⟨large,small,blocks⟩) a dummy (q t) stop (path bs))
+    (fun bs => simulatedBitLog_close C s least hide large small blocks dummy (q t) stop (path bs) a rel)
+  exact h.mono (add_le_add (add_le_add (miss t) le_rfl) le_rfl)
+
+/-- Two independent dummy sessions begin in the same verifier state.
+A shorter run is consistent if its challenges are a prefix of the longer
+one. The verifier need not make the same stopping decisions. -/
+noncomputable def challengeConflict (dummy : Witness) (q : Endpoint Party Bool A) : ℝ≥0∞ :=
+  let probe := maskedChallenges C s least dummy q
+  (PMF.uniformOfFintype (Tape × Tape)).toOuterMeasure
+    {z | ¬ probe z.1 <+: probe z.2 ∧ ¬ probe z.2 <+: probe z.1}
+
+/-- A prediction can fail only at a strict length record or a conflict
+with a probe. The probability bound involves just two dummy runs. -/
+theorem probeMiss_le (dummy : Witness) (q : Endpoint Party Bool A) (n : Nat) :
+    probeMiss C s least dummy q n ≤ ((n : ℝ≥0∞) + 1)⁻¹ + n * challengeConflict C s least dummy q :=
+  longestPrefix_miss (maskedChallenges C s least dummy q) n
+    (fun bs => maskedChallengeTape (shape) (maskedPath (shape) (fun i => bs[i.val]?.getD false)).1)
+    (fun r => maskedPath_extends _ _ (masked_challenge_bound C s least dummy r q))
+
+/-- A single simulator across all supported witnesses. The assumptions
+about challenge selection and simulator cost mention only public data.
+The cost includes restarting the verifier at the same prior state. -/
+theorem probe_simulated {Public Auditor : Type}
+    (statement : Public → DecidedStatement D commit)
+    (dummy : Public → Witness) (prior : Auditor → Public → PMF T)
+    (peer : Auditor → Public → T → Endpoint Party Bool A) (stop : A)
+    (trials : Public → Nat)
+    (efficient : (Public → PMF (T × Interruptions Party Bool A)) → Prop)
+    (cost : ∀ v, efficient (fun x => probeSimulator C (statement x) least (dummy x)
+      (prior v x) (peer v x) stop (trials x)))
+    {δ ε : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
+    (large : 25 ≤ least) (small : least ≤ 35) (blocks : ∀ x, blockLog C (statement x) + 3 ≤ least)
+    (conflict : Auditor → Public → ℝ≥0∞)
+    (consistent : ∀ v x t, challengeConflict C (statement x) least (dummy x) (peer v x t) ≤ conflict v x)
+    (bound : ∀ v x, ((trials x : ℝ≥0∞) + 1)⁻¹ + trials x * conflict v x +
+      prefixError C (statement x) least δ + max (prefixError C (statement x) least δ) (logError δ) ≤ ε) :
+    Simulated (fun v x => maskedExecution C (statement x) least (prior v x) (peer v x))
+      (fun x => Relation D RowOp.eval commit (statement x).toCircuitStatement) efficient (StatClose ε) := by
+  intro v
+  refine ⟨_,cost v,?_⟩
+  intro x a rel
+  refine StatClose.mono ?_ (bound v x)
+  apply probe_simulation C (statement x) least hide large small (blocks x)
+    (dummy x) (prior v x) (peer v x) stop (trials x) a rel
+  intro t
+  exact (probeMiss_le _ _ _ _ _ _).trans (add_le_add le_rfl (mul_le_mul_right (consistent v x t) _))
+
+end Constructions.FlockTyped.Deployed

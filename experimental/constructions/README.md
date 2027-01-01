@@ -775,6 +775,33 @@ The live endpoints and simulator run without `Phase` or `Move`. The reference
 transcript still uses them. Equivalence to a single projected masked
 circuit remains separate.
 
+[Learning the challenges](../../security/Proofs/Constructions/FlockTyped/LearnChallenges.lean).
+A verifier can keep its challenge tape secret and decide after each bit
+whether to stop. `probeSimulator` starts n independent dummy sessions from
+the same verifier state. It keeps the longest delivered challenge prefix,
+fills the rest with zeros and runs the fixed-tape simulator once.
+Only this last simulation supplies the observed view.
+
+Let ρ be the probability that two independent dummy runs from that state
+disagree on a bit both delivered. A shorter prefix of the same tape counts
+as agreement. Let α be the error for the replies before the two final openings.
+Under the same hiding and size assumptions, `probe_simulated` gives error at most
+**1/(n+1) + nρ + α + ε**.
+
+* A fresh dummy run can defeat the prediction by being strictly longer
+  than all n probes, or by disagreeing with one of them. Symmetry bounds
+  the first event, and a union bound gives nρ for the second.
+* For each fixed prediction, agreement can be tested before the final
+  openings. `challenge_agreement_close` transfers that event from the
+  dummy to any supported opening at cost α. This cost is paid once.
+* Simulating the fixed tape costs ε. `probe_simulation` also accepts
+  the exact public miss probability instead of the two-run bound.
+
+The cost premise includes restarting the verifier at the same state. A
+commitment implementation still has to bound ρ for the actual sessions.
+Even for ρ = 0, the inverse-linear term alone gives no negligible error
+guarantee with a polynomial number of probes.
+
 Plain Flock supplies no simulator here. `argument_bits_simulated` requires
 one for the delivered bits, with a budget that covers replay and a comparison
 preserved by replay. Timing and resource use are outside the observation.

@@ -2,6 +2,7 @@ module
 
 public import Proofs.Constructions.EndpointView
 public import Proofs.Core.Game.Retry
+public import Proofs.Core.Game.Record
 public import security.Proofs.Transmission
 
 /-! Checking guessed challenges against an adaptive verifier. Only delivered
@@ -75,6 +76,15 @@ theorem check_supply (ne : a ≠ b) (stop : Y) (p : Endpoint L V X) (q : Endpoin
           simp [eq]
       · simp [empty]
 
+/-- Check whether the verifier agrees with a candidate using just the
+forced log. This includes the point where the first mismatch occurs. -/
+theorem supply_agrees (ne : a ≠ b) (stop : Y) (p : Endpoint L V X) (q : Endpoint L V Y)
+    (xs : List V) (bound : (sentValues b (connect a b p q).1).length ≤ xs.length) :
+    decide (sentValues b (connect a b p q).1 <+: xs) =
+      (next? b q ((connect a b p (supply stop q xs)).1.map (between a b))).isSome := by
+  have h := congrArg Option.isSome (check_supply a b ne stop p q xs bound)
+  simpa [apply_ite] using h.symm
+
 open scoped ENNReal
 variable {I : Type} [Fintype I] [Nonempty I] [DecidableEq I]
 
@@ -122,4 +132,77 @@ theorem guessLog_close (ne : a ≠ b) {Ω : Type} (real : PMF Ω) (p : Ω → En
   simp only [PMF.map_comp,Function.comp_def,eq] at h ⊢
   exact h
 
+section
+variable {Ω : Type} [Fintype Ω] [Nonempty Ω]
+
+/-- Only for learning prefixes of one sequence. Keep the longest
+observation, using the empty prefix when there are no samples. -/
+def longestPrefix {n : Nat} (seen : Fin n → List V) :=
+  ((List.ofFn seen).argmax List.length).getD []
+
+omit [DecidableEq L] [DecidableEq V] in
+/-- A missed prediction needs a strict length record or two probes
+that disagree even before the shorter one stops. -/
+theorem longestPrefix_miss (probe : Ω → List V) (n : Nat) (fill : List V → List V)
+    (extend : ∀ r, probe r <+: fill (probe r)) :
+    (PMF.uniformOfFintype ((Fin n → Ω) × Ω)).toOuterMeasure
+      {z | ¬ probe z.2 <+: fill (longestPrefix (probe ∘ z.1))} ≤
+      ((n : ℝ≥0∞) + 1)⁻¹ + n * (PMF.uniformOfFintype (Ω × Ω)).toOuterMeasure
+        {z | ¬ probe z.1 <+: probe z.2 ∧ ¬ probe z.2 <+: probe z.1} := by
+  let bad : Set (Ω × Ω) := {z | ¬ probe z.1 <+: probe z.2 ∧ ¬ probe z.2 <+: probe z.1}
+  refine le_trans ?_ (add_le_add (uniform_record n (fun r => (probe r).length)) (uniform_any_pair n bad))
+  refine le_trans ?_ (MeasureTheory.measure_union_le (μ := (PMF.uniformOfFintype ((Fin n → Ω) × Ω)).toOuterMeasure) _ _)
+  apply MeasureTheory.OuterMeasure.mono
+  rintro ⟨xs,r⟩ miss
+  apply or_iff_not_imp_left.mpr
+  change ¬ (∀ i, (probe (xs i)).length < (probe r).length) → _
+  intro no
+  obtain ⟨i,le⟩ := not_forall.mp no
+  replace le := Nat.le_of_not_lt le
+  have mem : probe (xs i) ∈ List.ofFn (probe ∘ xs) := List.mem_ofFn.mpr ⟨i,rfl⟩
+  change ¬ probe r <+: fill (longestPrefix (probe ∘ xs)) at miss
+  unfold longestPrefix at miss
+  cases h : (List.ofFn (probe ∘ xs)).argmax List.length with
+  | none => rw [List.argmax_eq_none.mp h] at mem; contradiction
+  | some m =>
+    have inMax : m ∈ (List.ofFn (probe ∘ xs)).argmax List.length := h
+    have len := le.trans (List.le_of_mem_argmax mem inMax)
+    obtain ⟨j,rfl⟩ := List.mem_ofFn.mp (List.argmax_mem inMax)
+    rw [h,Option.getD_some] at miss
+    have short : ¬ probe r <+: probe (xs j) := fun h' => miss (h'.trans (extend (xs j)))
+    exact ⟨j,fun long => short (by rw [long.eq_of_length (Nat.le_antisymm long.length_le len)]),short⟩
+
+/-- Learn a challenge sequence by probing the verifier n times. -/
+noncomputable def learnLog (probe : Ω → List V) (n : Nat) (simulate : List V → PMF (List (L × V))) :=
+  (PMF.uniformOfFintype (Fin n → Ω)).bind fun xs => simulate (longestPrefix (probe ∘ xs))
+
+/-- Even for an adaptive verifier, the prediction cost is measured on
+independent public probes. Only agreement with each fixed tape has to
+transfer from the probes to the live session. -/
+theorem learnLog_close (ne : a ≠ b) (p : Ω → Endpoint L V X) (q : Endpoint L V Y)
+    (stop : Y) (probe : Ω → List V) (n : Nat) (simulate : List V → PMF (List (L × V)))
+    (fill : List V → List V) {δ ε : ℝ≥0∞}
+    (close : ∀ ys, StatClose δ
+      ((PMF.uniformOfFintype Ω).map fun r => decide (sentValues b (connect a b (p r) q).1 <+: fill ys))
+      ((PMF.uniformOfFintype Ω).map fun r => decide (probe r <+: fill ys)))
+    (fixed : ∀ ys, StatClose ε ((PMF.uniformOfFintype Ω).map fun r =>
+      (connect a b (p r) (supply stop q (fill ys))).1) (simulate ys)) :
+    let miss := (PMF.uniformOfFintype ((Fin n → Ω) × Ω)).toOuterMeasure
+      {z | ¬ probe z.2 <+: fill (longestPrefix (probe ∘ z.1))}
+    StatClose (miss + δ + ε)
+      ((PMF.uniformOfFintype Ω).map fun r => (connect a b (p r) q).1)
+      (learnLog probe n simulate) := by
+  let path := fun xs : Fin n → Ω => longestPrefix (probe ∘ xs)
+  have h := StatClose.predict (fun r => (connect a b (p r) q).1) _ _ _ _
+    (fun xs => close (path xs)) (fun xs r hit => by
+      have pre := of_decide_eq_true hit
+      have ok := check_supply a b ne stop (p r) q _ pre.length_le
+      dsimp only at ok
+      rw [ite_eq_left pre] at ok
+      split at ok
+      · exact (Option.some.inj ok).symm
+      · contradiction) (fun xs => fixed (path xs))
+  simpa only [decide_eq_true_eq,path,learnLog] using h
+
+end
 end Verity.Endpoint

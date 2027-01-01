@@ -44,6 +44,23 @@ theorem masked_challenge_bound (a : Witness) (r : Tape) (q : Endpoint Party Bool
   rw [masked_sends]
   rfl
 
+/-- A simulation of the log at each prior state suffices for all
+interruptions of the same masked session. -/
+theorem maskedExecution_close (prior : PMF T) (q : T → Endpoint Party Bool A)
+    (a : Witness) (sim : T → PMF (List (Party × Bool))) {ε : ℝ≥0∞}
+    (close : ∀ t, StatClose ε ((PMF.uniformOfFintype (Tape)).map fun r =>
+      (connect prover verifier (maskedBits C s least a r) (q t)).1) (sim t)) :
+    StatClose ε (maskedExecution C s least prior q a)
+      (prior.bind fun t => (sim t).map fun log => replayView prover verifier (fun _ l => l) q (t,log)) := by
+  unfold maskedExecution
+  apply StatClose.bind_right
+  intro t
+  rw [← zero_add ε]
+  exact replayView_close prover verifier (PMF.uniformOfFintype (Tape))
+    (fun r => peers verifier_ne_prover.symm (maskedBits C s least a r) (q t))
+    (fun _ => peers_idle verifier_ne_prover.symm _ _) (fun _ l => l) q t (fun _ => rfl)
+    _ (close t) ∅ (by simp) (fun _ _ => rfl)
+
 /-- Charge the probability of missing the designated tape just once, even
 when the number of trials is large. A prefix can match several tapes. -/
 theorem adaptive_simulation {δ η : ℝ≥0∞}
@@ -59,27 +76,17 @@ theorem adaptive_simulation {δ η : ℝ≥0∞}
       (η + Fintype.card I * max (prefixError C s least δ) (logError δ)))
       (maskedExecution C s least prior q a)
       (maskedSimulator C s least dummy prior q stop paths pick n) := by
-  unfold maskedExecution maskedSimulator
-  apply StatClose.bind_right
+  apply maskedExecution_close C s least prior q a
+    (fun t => guessLog prover verifier (q t) (pick t)
+      (fun i => simulatedBitLog C s least dummy (q t) stop (paths t i)) n)
   intro t
-  have h := guessLog_close prover verifier verifier_ne_prover.symm
+  exact guessLog_close prover verifier verifier_ne_prover.symm
     (PMF.uniformOfFintype (Tape)) (maskedBits C s least a) (q t) stop
     (fun i => maskedChallengeTape (shape) (paths t i).1) (pick t)
     (fun i => simulatedBitLog C s least dummy (q t) stop (paths t i)) n
     (fun i => simulatedBitLog_close C s least hide large small blocks dummy (q t) stop (paths t i) a rel)
     (fun r i => (masked_challenge_bound C s least a r (q t)).trans_eq
       (maskedChallengeTape_length _ _ (paths t i).2).symm) (miss t)
-  have same (r : Tape) :
-      replayView prover verifier (fun _ l => l) q
-        (t,(connect prover verifier (maskedBits C s least a r) (q t)).1) =
-      (t,maskedInterruptions C s least a r (q t)) :=
-    replayView_of_log prover verifier
-      (peers_idle verifier_ne_prover.symm (maskedBits C s least a r) (q t))
-      (fun _ l => l) q t _ rfl rfl
-  have view := h.map fun log => replayView prover verifier (fun _ l => l) q (t,log)
-  rw [PMF.map_comp] at view
-  simp only [Function.comp_def,same] at view
-  exact view
 
 /-- One public simulator for all supported witnesses. Both the cutoff
 and the set of paths may depend on the public statement. The cost premise
@@ -141,6 +148,13 @@ theorem maskedPath_tape (S : Constraints) (bits : Bits (maskedChallengeBits S)) 
   simp only [maskedPath,readMaskedPrefix_eq S _ (List.length_ofFn (f := bits)).le,Option.getD_some]
   exact (maskedChallengeTape_complete S _ (List.length_ofFn (f := bits))).2.1
 
+theorem maskedPath_extends (S : Constraints) (bs : Message) (bound : bs.length ≤ maskedChallengeBits S) :
+    bs <+: maskedChallengeTape S (maskedPath S (fun i => bs[i.val]?.getD false)).1 := by
+  rw [maskedPath_tape]
+  apply List.prefix_iff_getElem?.mpr
+  intro i hi
+  simp [hi,hi.trans_le bound]
+
 /-- Every adaptive bit verifier is covered by all 2^m tapes. Unread bits
 are set to zero. This worst-case bound can be vacuous for a long request. -/
 theorem all_paths_simulation {δ : ℝ≥0∞}
@@ -165,15 +179,6 @@ theorem all_paths_simulation {δ : ℝ≥0∞}
                 bs <+: maskedChallengeTape (shape) (maskedPath (shape) (fun i => bs[i.val]?.getD false)).1 by
     simp only [this,not_true,Set.ofPred_false]
     simp
-  intro r
-  let bs := sentValues verifier (connect prover verifier (maskedBits C s least a r) (q t)).1
-  have bound : bs.length ≤ m := masked_challenge_bound C s least a r (q t)
-  let bits : Bits m := fun i => bs[i.val]?.getD false
-  change bs <+: maskedChallengeTape (shape) (maskedPath (shape) bits).1
-  rw [maskedPath_tape]
-  apply List.prefix_iff_getElem?.mpr
-  intro i hi
-  simp [bits,hi]
-  exact hi.trans_le bound
+  exact fun r => maskedPath_extends _ _ (masked_challenge_bound C s least a r (q t))
 
 end Constructions.FlockTyped.Deployed

@@ -210,6 +210,7 @@ public import Proofs.Constructions.FlockTyped.BitView
 public import Proofs.Constructions.FlockTyped.Refusal
 public import Proofs.Constructions.FlockTyped.SessionPrivacy
 public import Proofs.Constructions.FlockTyped.AdaptivePrivacy
+public import Proofs.Constructions.FlockTyped.LearnChallenges
 public import Proofs.Constructions.FlockTyped.TreeSimulation
 public import Proofs.Constructions.FlockTyped.FoldedSides
 public import Proofs.Constructions.FlockTyped.VerifyTables
@@ -482,6 +483,10 @@ must pay for replay and its comparison must survive replay.
   checks the resulting deliveries with the original verifier. The cost of n
   trials and the bound (1 − 1/K)ⁿ + η + Kε enter `masked_simulated`.
   `all_paths_simulation` removes the miss probability η at exponential K.
+* `probe_simulated` learns the challenges from n dummy runs. For two dummy
+  runs that disagree with probability ρ on a challenge bit both delivered,
+  `probeMiss_le` bounds the prediction error by 1/(n+1) + nρ. The simulator
+  needs restart access. It receives no challenge tape.
 
 The remaining sections cover the underlying mathematical protocol,
 the masked variant, and the separate deployed byte format.

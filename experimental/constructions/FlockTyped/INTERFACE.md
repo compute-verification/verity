@@ -30,8 +30,10 @@ and [masked](../../../security/Proofs/Constructions/FlockTyped/MaskedTapeSecurit
 theorems use Core’s `Complete` and `KnowledgeSound` with uniform verifier
 bits. Their frame budgets, size conditions and error terms differ.
 For [masked privacy](../../../security/Proofs/Constructions/FlockTyped/AdaptivePrivacy.lean),
-`masked_simulated` uses Core’s `Simulated`. For each verifier, one simulator
-works for every supported opening. Its cost and error bounds are hypotheses.
+`masked_simulated` takes public candidate tapes. [`probe_simulated`](../../../security/Proofs/Constructions/FlockTyped/LearnChallenges.lean)
+learns a prefix instead. Both use Core’s `Simulated`. For each verifier,
+one simulator works for every supported opening. Its cost and error
+bounds are hypotheses.
 
 ## Framing
 
@@ -328,6 +330,12 @@ has its own hypotheses.
 | Plain knowledge soundness | For any bit prover, the extractor reads the challenge tape and delivered prover bits on its reruns. Missing deliveries reject. The [four-term bound](../../../security/Proofs/Constructions/FlockTyped/SoundBounds.lean) retains the algebraic error, two collision counts and a loss that depends on the number of reruns. |
 | Masked knowledge soundness | The same access restriction holds. The bound includes the costs of recovering pads and rows and counts conflicting openings. |
 | Masked privacy | For K candidate challenge tapes and n trials, the error is at most (1 − 1/K)ⁿ + η + Kε. Here ε is the larger of the fixed-tape prefix and full-log errors. η bounds the chance that the tape selected from the delivered challenges fails to extend them. |
+
+With no supplied tapes, n dummy probes give error at most
+1/(n+1) + nρ + α + ε. Here ρ bounds disagreement between two independent
+dummy sessions reset to the same verifier state, and α is the prefix error.
+The two sessions must disagree at a bit they both delivered. Stopping
+earlier by itself costs no disagreement.
 
 The extractor searches every table. The theorem gives no polynomial time
 bound, and the algebraic term 2⁻²⁰⁰ alone is not the knowledge error.
