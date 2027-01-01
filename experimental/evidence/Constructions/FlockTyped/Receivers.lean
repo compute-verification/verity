@@ -149,6 +149,17 @@ private def offeredTest : IO Unit := do
         let log := (connect prover verifier (answerTo verifier reply p 0 []) q).1
         unless actual == expected && (connect prover verifier replay q).1 == log do
           throw (.userError "adaptive request replay changed the visible prefix")
+        -- One evaluation at a fixed challenge vector also suffices, even
+        -- when the peer will decline to finish sending that vector.
+        let runFixed := fun ds =>
+          let fixed := answerTo verifier (fun i _ => reply i ds) p 0 []
+          (connect prover verifier fixed q).1
+        unless runFixed d == log do
+          throw (.userError "fixed challenge replay changed an interrupted run")
+        -- Changing the first challenge bit affects exactly those runs in
+        -- which the peer sees the reflected bit in the second reply.
+        unless (runFixed (d.map (!·)) != log) == (!missing && decide (d.length ≤ n)) do
+          throw (.userError "unexpected effect of a different challenge vector")
         count := count + 1
   IO.println s!"{count} adaptive request checks passed"
 

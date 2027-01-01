@@ -49,11 +49,11 @@ theorem replyView_eq (a : Witness) (tape : Message) (q : Endpoint Party Bool A) 
       (sessionMessages numberCodec 128 digestCodec 512 shape
         (session D commit setup (encode C · least) lagrange skip pinned packing omega
           sizedNode sizedLeaf 1536 low s a tape (completeCoins numberCodec 128 shape bs)))[i]?
-    refine Eq.trans (offered_congr prover verifier (n := challengeBits shape) (g := reply) _ _ _ _ ?_ ?_) ?_
-    · intro u
-      rw [session_sends shape,List.length_nil,Nat.zero_add]
-      exact le_rfl
-    · exact programReply_eq C s least a tape enough
+    refine Eq.trans (offered_congr prover verifier verifier_ne_prover.symm (g := reply) _ _ _ _ ?_) ?_
+    · intro rs ys _ len
+      apply programReply_eq C s least a tape enough
+      rw [List.nil_append,len]
+      exact (challengeTape_prefix shape (zeroCoins shape) rs).length_le
     rw [← offered_fragment,sessionRequest_eq shape _ (zeroCoins_fit shape),offered_fragment]
     exact Phase.offered_request reply (sessionTurns shape 128) _ _ [] [] 0 q
       (sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back shape

@@ -370,12 +370,13 @@ theorem connect_frame (ne : a ≠ b) (xs : List V) (p : Endpoint L V A)
 
 /-- A returned frame was decoded from exactly the requested number of
 values, including when the decoder rejected it. -/
-theorem receiveFixed_result (n : Nat) (q : Endpoint L V A)
+theorem receiveFixed_log (n : Nat) (q : Endpoint L V A)
     (decode : List V → Option B) {d : Option B} {r : Endpoint L V A}
     (h : runAgainst a b (receiveFixed b decode n) q = some (d,r)) :
-    ∃ xs, xs.length = n ∧ decode xs = d := by
+    ∃ xs, xs.length = n ∧ decode xs = d ∧
+      (connect a b (receiveFixed b decode n) q).1 = xs.map (Prod.mk b) := by
   induction n generalizing decode q with
-  | zero => exact ⟨[],rfl,congrArg Prod.fst (Option.some.inj h)⟩
+  | zero => exact ⟨[],rfl,congrArg Prod.fst (Option.some.inj h),by cases q <;> rfl⟩
   | succ n ih =>
     rw [receiveFixed] at h
     cases q with
@@ -383,9 +384,24 @@ theorem receiveFixed_result (n : Nat) (q : Endpoint L V A)
     | send l v q =>
       rw [runAgainst] at h
       split at h
-      · obtain ⟨xs,len,e⟩ := ih _ _ h
-        exact ⟨v :: xs,by simp [len],e⟩
+      · rename_i ok
+        obtain ⟨xs,len,e,log⟩ := ih _ _ h
+        refine ⟨v :: xs,by simp [len],e,?_⟩
+        rw [receiveFixed,connect,ite_eq_left ⟨ok.1,ok.2.1,ok.2.2,rfl⟩]
+        exact congrArg ((b,v) :: ·) log
       · contradiction
+
+theorem receiveFixed_result (n : Nat) (q : Endpoint L V A)
+    (decode : List V → Option B) {d : Option B} {r : Endpoint L V A}
+    (h : runAgainst a b (receiveFixed b decode n) q = some (d,r)) :
+    ∃ xs, xs.length = n ∧ decode xs = d := by
+  obtain ⟨xs,len,eq,_⟩ := receiveFixed_log n q decode h
+  exact ⟨xs,len,eq⟩
+
+theorem sentValues_frame (a b : L) (xs : List V) (log : List (L × V)) :
+    sentValues a (xs.map (Prod.mk b) ++ log) =
+      (if b = a then xs else []) ++ sentValues a log := by
+  by_cases h : b = a <;> induction xs <;> simp_all [sentValues]
 
 end Verity.Endpoint
 
@@ -457,24 +473,34 @@ theorem connect_offered (f : Nat → List B → Option (List B))
       (connect a b (answerTo b (fun j _ => replies[j]?) p 0 []) q).1 :=
   replay_offered a b f p q i xs _ _ _ (fun n _ => by rw [Nat.zero_add])
 
-theorem offered_congr (p : Endpoint L (List B) A) (q : Endpoint L B C) (i : Nat) (xs : List B)
-    {f g : Nat → List B → Option (List B)} {n : Nat}
-    (bound : ∀ u, xs.length + (p.sentStream u).length ≤ n)
-    (agree : ∀ j ys, ys.length ≤ n → f j ys = g j ys) :
+/-- It suffices to agree at the reply boundaries along the delivered
+challenge prefix of the first run. The peer may stop midway through
+either a reply or a challenge. -/
+theorem offered_congr (ne : a ≠ b) (p : Endpoint L (List B) A) (q : Endpoint L B C)
+    (i : Nat) (xs : List B) {f g : Nat → List B → Option (List B)}
+    (agree : ∀ rs ys, ys <+: sentValues b (connect a b (answerTo b f p i xs) q).1 →
+      ys.length = ((p.repliesTo rs).flatMap Prod.snd).length →
+      f (i + rs.length) (xs ++ ys) = g (i + rs.length) (xs ++ ys)) :
     offered a b f p q i xs = offered a b g p q i xs := by
   induction p generalizing q i xs with
   | done => rfl
   | recv _ k ih =>
-    have short := bound (fun _ => [])
-    rw [offered,offered,agree i xs (by omega)]
-    cases g i xs with
+    have now := agree [] [] List.nil_prefix rfl
+    simp only [List.length_nil,Nat.add_zero,List.append_nil] at now
+    rw [offered,offered,← now]
+    cases h : f i xs with
     | none => rfl
     | some m =>
       dsimp only
-      cases runAgainst a b (sendAll b m) q with
+      cases step : runAgainst a b (sendAll b m) q with
       | none => rfl
-      | some r =>
-        exact congrArg (m :: ·) (ih m r.2 (i+1) xs fun u => bound (fun | 0 => m | j+1 => u j))
+      | some pair =>
+        obtain ⟨_,r⟩ := pair
+        refine congrArg (m :: ·) (ih m r (i+1) xs ?_)
+        rw [answerTo,h,connect_bind_log,step,sendAll_log m q r step,sentValues_frame,ite_eq_right ne,
+          List.nil_append] at agree
+        intro rs ys pre len
+        simpa only [List.length_cons,Nat.add_assoc,Nat.add_comm 1] using agree (m :: rs) ys pre len
   | send _ d p ih =>
     rw [offered,offered]
     cases step : runAgainst a b (receiveFixed b some d.length) q with
@@ -482,11 +508,16 @@ theorem offered_congr (p : Endpoint L (List B) A) (q : Endpoint L B C) (i : Nat)
     | some pair =>
       obtain ⟨_|m,r⟩ := pair
       · rfl
-      obtain ⟨ys,len,eq⟩ := receiveFixed_result _ q _ step
+      obtain ⟨zs,size,eq,log⟩ := receiveFixed_log _ q _ step
       cases Option.some.inj eq
+      rw [answerTo,connect_bind_log,step,log,sentValues_frame,ite_eq_left rfl] at agree
       refine ih r _ _ ?_
-      intro u
-      simpa only [sentStream,List.length_append,len,Nat.add_assoc] using bound u
+      intro rs ys pre len
+      rw [List.append_assoc]
+      apply agree rs (m ++ ys)
+      · obtain ⟨tail,eq⟩ := pre
+        exact ⟨tail,by simp only [List.append_assoc,eq]⟩
+      · simp only [repliesTo,List.flatMap_cons,List.length_append,len,size]
 
 private theorem receiveFixed_map (q : Endpoint L B C) (n : Nat)
     (decode : List B → Option A) (f : Option A → Option A) :

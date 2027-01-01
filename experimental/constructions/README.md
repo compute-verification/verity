@@ -721,6 +721,15 @@ reply before releasing any of it to the original auditor, which may
 [stop after a single bit](../../security/Proofs/Constructions/FlockTyped/UnreadSuffix.lean).
 A fixed auditor's record need not determine an unread suffix.
 
+For a challenge vector fixed by the auditor's initial state, `fixed_log`
+replays every delivery from a single circuit evaluation if the bits the
+auditor sends form a prefix of that vector. The auditor may decide to stop
+after inspecting any reply. In `fixed_private` the total statistical error
+is bounded by the fixed-vector simulation error plus the probability of an
+exceptional state and the bound on deviations in the remaining states.
+Choosing the vector efficiently and bounding deviations need their own
+arguments. A commitment by itself does not give the simulator that vector.
+
 Plain Flock supplies no simulator here. `argument_bits_simulated` requires
 one for the delivered bits, with a budget that covers replay and a comparison
 preserved by replay. Timing and resource use are outside the observation.

@@ -19,14 +19,6 @@ def rebuild : Endpoint Party Message Unit → List Nat → Message → List (Par
     if n ≤ bs.length then (prover,bs.take n) :: rebuild (f (bs.take n)) ns (bs.drop n)
     else []
 
-private theorem payload_send (m : Message) (ys : List (Party × Bool)) :
-    sentValues prover (m.map (Prod.mk prover) ++ ys) = m ++ sentValues prover ys := by
-  induction m <;> simp_all [sentValues]
-
-private theorem payload_draw (d : Message) (ys : List (Party × Bool)) :
-    sentValues prover (d.map (Prod.mk verifier) ++ ys) = sentValues prover ys := by
-  induction d <;> simp_all [sentValues,verifier_ne_prover]
-
 private theorem rebuild_send (m : Message) (q : Message → Endpoint Party Message Unit)
     (ns : List Nat) (bs : Message) :
     rebuild (.recv prover q) (m.length :: ns) (m ++ bs) =
@@ -65,7 +57,7 @@ theorem rebuild_auditor (ts : List Move) (q : Endpoint Party Bool A)
         | cons n ns =>
           have eq : m.length = n := Option.some.inj len
           subst n
-          rw [sendFrames,sendFrames,connect_frame (Ne.symm verifier_ne_prover),payload_send,rebuild_send,connect,ite_eq_left (by decide)]
+          rw [sendFrames,sendFrames,connect_frame (Ne.symm verifier_ne_prover),sentValues_frame,ite_eq_left rfl,rebuild_send,connect,ite_eq_left (by decide)]
           have rest : ∀ i ys, (f (k+1+i) ys).map List.length = ns[i]? := by
             intro i ys
             rw [show k+1+i = k+(i+1) by omega,width,List.getElem?_cons_succ]
@@ -85,7 +77,8 @@ theorem rebuild_auditor (ts : List Move) (q : Endpoint Party Bool A)
         obtain ⟨xs,widthD,eq⟩ := receiveFixed_result n q _ h
         have len : d.length = n := (Option.some.inj eq) ▸ widthD
         rw [drawWidths,sendFrames,sendFrames,← len,connect_swap_log prover verifier,
-          connect_frame verifier_ne_prover,connect_swap_log verifier prover,payload_draw,rebuild,connect,
+          connect_frame verifier_ne_prover,connect_swap_log verifier prover,sentValues_frame,
+          ite_eq_right verifier_ne_prover,List.nil_append,rebuild,connect,
           ite_eq_left (by decide)]
         exact congrArg ((verifier,d) :: ·) (ih r _ _ ns width)
 
