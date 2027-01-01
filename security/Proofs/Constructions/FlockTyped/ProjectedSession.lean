@@ -51,13 +51,7 @@ theorem projectedReplies_budget {A : Type} (k n : Nat) (le : k ≤ n)
     (p : Endpoint Party Bool A) (c : SessionCoins F128 shape) (ms : List Message) :
     projectedReplies C s least k p c = some ms ↔
       projectedReplies C s least n p c = some ms ∧ ∀ m ∈ ms, m.length ≤ k := by
-  unfold projectedReplies projectedSession Network.receiveSession
-  rw [← session_tests,(sessionChecks shape).frames,(sessionChecks shape).frames]
-  unfold Phase.frames
-  apply Endpoint.readFrames_filter
-  intro f m u v
-  simpa only [Phase.receiveFrame,List.length_nil,Nat.zero_add] using
-    Endpoint.receiveUntil_budget prover verifier (fun x => decide (f x = some [])) n k le [] m u v
+  exact Network.reply_budget 128 512 shape (Network.request numberCodec 128 shape c) k n le p ms
 
 def compileResponse (a : Opening D (Blind := Bits blindBits)) (tape : Message)
     (c : SessionCoins F128 shape) :=
@@ -105,13 +99,21 @@ def compiledProver (a : Opening D (Blind := Bits blindBits)) (tape : List Bool) 
     Endpoint.answerTo verifier (programReply C s least a tape) (sessionRequest shape (zeroCoins shape)) 0 []
   else .done none
 
+/-- Live replies and simulated replies follow the same public request. -/
+theorem session_answers (S : Constraints) (reply : Nat → Message → Option Message) :
+    Endpoint.answerTo verifier reply (sessionRequest S (zeroCoins S)) 0 [] =
+      Endpoint.sendFrames (Phase.serve (fun i ms => reply i (split (sessionTurns S 128) ms.tail).2.flatten)
+        (sessionTurns S 128) 0 [[]]) (drawWidths (sessionTurns S 128)) := by
+  have widths := sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back
+    S (zeroCoins S) (zeroCoins_fit S)
+  rw [← Endpoint.answerTo_fragment,sessionRequest_eq S _ (zeroCoins_fit S),Endpoint.answerTo_fragment]
+  exact Phase.answerTo_request reply (sessionTurns S 128) _ _ [] [] 0 widths (fun _ => rfl)
+
 /-- Equality of endpoints holds before choosing a verifier or a schedule.
 The tape must supply the salt of every row in both repetitions. -/
 theorem compiledProver_eq (a : Opening D (Blind := Bits blindBits)) (tape : List Bool)
     (enough : tapeBits 1536 shape ≤ tape.length) :
     compiledProver C s least a tape = honestBits C s least a tape := by
-  have widths := sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back
-    shape (zeroCoins shape) (zeroCoins_fit shape)
   let reply := fun (i : Nat) (bs : Message) =>
     ((messagesAt) a tape (completeCoins numberCodec 128 shape bs))[i]?
   simp only [compiledProver,ite_eq_left enough]
@@ -121,8 +123,7 @@ theorem compiledProver_eq (a : Opening D (Blind := Bits blindBits)) (tape : List
       List.length_nil,Nat.zero_add]
     exact le_rfl
   · exact programReply_eq C s least a tape enough
-  rw [← Endpoint.answerTo_fragment,sessionRequest_eq shape _ (zeroCoins_fit shape),Endpoint.answerTo_fragment]
-  exact Phase.answerTo_request reply (sessionTurns shape 128) _ _ [] [] 0 widths (fun _ => rfl)
+  exact session_answers shape reply
 
 /-- A single public dummy opening reproduces every interrupted sender
 sequence and challenge bit, even when a reply exceeds the budget.
@@ -155,19 +156,16 @@ theorem projected_transcript_iff (limit : Nat)
       ∀ m ∈ ms, m.length ≤ limit := by
   by_cases enough : tapeBits 1536 shape ≤ tape.length
   case neg =>
-    rw [compiledProver,ite_eq_right enough,projectedReplies_eq C s least _ _ _ fit]
-    simp only [enough,false_and,iff_false]
-    simp only [sessionPhase,twicePhase,Phase.turns,Phase.onto,Phase.frames,Phase.readers,
-      List.singleton_append,List.map_cons]
-    rw [Phase.bitReplies_stopped]
-    · simp
-    · exact (Format.suffix_digestBlock []).trans (by simp [Frame.skipBlock,Frame.read_nil])
+    rw [compiledProver,ite_eq_right enough,projectedReplies,projectedSession,
+      Network.receiveSession_stopped]
+    simp [enough]
   rw [and_iff_right enough]
   obtain ⟨n,le,big⟩ := exists_frame_limit C s least limit a tape c
   rw [compiledProver_eq _ _ _ _ _ enough,projectedReplies_budget C s least limit n le _ _,
     projectedReplies_eq C s least n _ _ fit,
     bitReplies_honest C s least n a tape c fit big,Option.some.injEq,
     IOP.compile_prove sizedNode sizedLeaf 1536 low lagrange skip pinned packing omega setup (encode C · least) s a]
+  simp only [sessionMessages]
   exact and_congr_left' eq_comm
 
 theorem projectedVerifier_record {A : Type} (limit : Nat) (p : Endpoint Party Bool A)

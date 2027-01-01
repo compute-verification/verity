@@ -64,6 +64,25 @@ def frontPlan (ch : RepetitionCoins F S) (ve : Evaluations F F S)
     (Switch.source _ _) (Switch.target _) (Switch.inputs S z pc vc ch.ringSwitch)
   zero ++ (linear ++ switch)
 
+/-- The arithmetic programs determine the entire field log, before
+choosing any bit encoding or framing convention. -/
+theorem frontPlan_eq (ch : RepetitionCoins F S) (ve : Evaluations F F S)
+    (vc : Fin S.claims → Claim F F S) (fold : RowFold F S) :
+    let response := (honestFront (weights nodes scale 1) skip pinned packing S z links ch).2
+    frontPlan S z nodes scale skip pinned links ch ve vc fold =
+      frontLog S response.1 response.2.1 response.2.2 ch.zerocheck ch.lincheck ch.ringSwitch := by
+  let l := weights nodes scale 1
+  let pe := (zerocheck l skip pinned S z ch.zerocheck).1
+  let ab := (lincheck l S z pe ch.lincheck).1
+  let pc := gather ab (pe.cClaim l) links
+  have hz := Zerocheck.zerocheck_plan S z pinned ch.zerocheck nodes scale skip
+  have hl := checked_trace nodes scale S pe ve z ch.lincheck fold mul_zero mul_one
+  have hs := Switch.switch_plan packing S z pc vc ch.ringSwitch mul_zero mul_one
+  unfold frontPlan
+  dsimp only at hz hl ⊢
+  rw [hz,hl,hs]
+  rfl
+
 /-- Reading the three projected delivery plans recovers the typed front.
 Only completed fields enter a reply. This assertion is about message
 boundaries and contents. It makes no claim about the verifier's decision. -/
@@ -75,16 +94,7 @@ theorem frontPlan_trace (ch : RepetitionCoins F S) (ve : Evaluations F F S)
     let response := (honestFront (weights nodes scale 1) skip pinned packing S z links ch).2
     FieldTrace c bits front response (ch.zerocheck,ch.lincheck,ch.ringSwitch) (frontLengths S)
       (frontPlan S z nodes scale skip pinned links ch ve vc fold) := by
-  let l := weights nodes scale 1
-  let pe := (zerocheck l skip pinned S z ch.zerocheck).1
-  let ab := (lincheck l S z pe ch.lincheck).1
-  let pc := gather ab (pe.cClaim l) links
-  have hz := Zerocheck.zerocheck_plan S z pinned ch.zerocheck nodes scale skip
-  have hl := checked_trace nodes scale S pe ve z ch.lincheck fold mul_zero mul_one
-  have hs := Switch.switch_plan packing S z pc vc ch.ringSwitch mul_zero mul_one
-  unfold frontPlan
-  dsimp only at hz hl ⊢
-  rw [hz,hl,hs]
+  rw [frontPlan_eq S z nodes scale skip pinned packing links ch ve vc fold]
   exact front_trace c bits pos width back S _ _ _ _ _ _
 
 /-- The executable stream reader needs only the projected prover

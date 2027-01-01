@@ -375,6 +375,18 @@ namespace Verity.Endpoint
 variable {I L B V A : Type} [DecidableEq I] {sender s d : I} {peer : L}
   {next : Endpoint L (List B) A}
 
+/-- Requests depend on the order and outgoing values of the plan.
+All incoming values are supplied by the peer, including on resumption. -/
+theorem receiveRuns_erase (sender : I) (peer : L) (encode : V → B) (next : Endpoint L B A)
+    (v : V) (es : List (Delivery I V)) (inside : Bool) :
+    receiveRuns sender peer encode next
+      (es.map fun e => if e.src = sender then {e with value := v} else e) inside =
+    receiveRuns sender peer encode next es inside := by
+  induction es generalizing inside with
+  | nil => rfl
+  | cons e es ih =>
+    by_cases h : e.src = sender <;> simp only [List.map_cons,h,ite_true,ite_false,receiveRuns,ih]
+
 local notation "runs" => receiveRuns sender peer (fun b : B => [b]) next
 
 theorem receiveRuns_send (other : s ≠ sender) (bs : List B)
@@ -836,7 +848,8 @@ theorem receiveUntil_log (test : List B → Bool) (n : Nat) (xs m : List B)
         · contradiction
 
 section
-variable {F : Type} (receiver sender : L)
+universe u
+variable {F : Type u} (receiver sender : L)
 local notation "Reader" => Endpoint L B (Option (List B))
 
 private theorem readFrames_cons (l : L) (k : List B → Endpoint L (List B) Bool)
@@ -856,6 +869,16 @@ private theorem readFrames_cons (l : L) (k : List B → Endpoint L (List B) Bool
     | none => simp [h]
     | some pair =>
       obtain ⟨_|rest,t⟩ := pair <;> simp [runAgainst,h,and_assoc,eq_comm]
+
+/-- If the initial frame cannot be empty, stopping before its first bit
+precludes a complete transcript at every budget, including zero. -/
+theorem readFrames_stopped {L B A : Type} [DecidableEq L] (receiver sender : L)
+    (k : List B → Endpoint L (List B) Bool) (fs : List (Endpoint L B (Option (List B))))
+    (test : List B → Bool) (required : test [] = false) (limit : Nat) (a : A) :
+    (runAgainst receiver sender (readFrames (fun _ f => f) (.recv sender k)
+      (receiveUntil sender test limit [] :: fs)) (.done a)).bind Prod.fst = none := by
+  rw [readFrames,runAgainst_bind]
+  cases limit <;> simp [receiveUntil,required,runAgainst]
 
 /-- A restriction on each reader carries through an adaptive request.
 Every allowed reply must leave the same peer continuation. -/

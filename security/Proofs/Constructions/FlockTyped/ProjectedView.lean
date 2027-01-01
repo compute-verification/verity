@@ -43,14 +43,10 @@ def replayLog (q : Endpoint Party Bool A) (answers : List Message) :=
 
 theorem replayLog_eq (q : Endpoint Party Bool A) (log : List (Party × Message)) :
     replayLog C s least q (sentValues prover log) = Phase.bitView (phase).turns q log := by
-  have widths := sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back
-    shape (zeroCoins shape) (zeroCoins_fit shape)
-  let reply := fun (i : Nat) (_ : Message) => (sentValues prover log)[i]?
   unfold replayLog
   dsimp only
-  rw [← answerTo_fragment, sessionRequest_eq shape _ (zeroCoins_fit shape), answerTo_fragment]
-  exact congrArg (fun p => (connect prover verifier p q).1)
-    (Phase.answerTo_request reply (sessionTurns shape 128) _ _ [] [] 0 widths (fun _ => rfl))
+  rw [session_answers]
+  rfl
 
 theorem compiled_log (a : Witness) (tape : List Bool) (q : Endpoint Party Bool A) :
     (connect prover verifier (compiledProver C s least a tape) q).1 =

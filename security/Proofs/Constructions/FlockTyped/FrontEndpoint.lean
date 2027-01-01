@@ -8,6 +8,103 @@ public import Proofs.Constructions.FlockTyped.DeployedFrontPlan
 
 @[expose] public section
 set_option autoImplicit false
+namespace Constructions.FlockTyped.Frame
+open Verity Rounds
+
+/-- Increasing buffer capacity never changes a frame decision on a
+prefix already representable in the smaller buffer. -/
+theorem replyChecks_agree (bits db : Nat) (S : Constraints) {f : Check}
+    (mem : f ∈ replyChecks bits db S) (k n : Nat) (m : Message)
+    (hk : m.length ≤ k) (hn : m.length ≤ n) :
+    runCheck (f k) (delivered k m) = runCheck (f n) (delivered n m) := by
+  rw [runCheck_eq,runCheck_eq]
+  have fixed (w : Nat) :
+      (checkWidth w k).run @Circuit.BoolGate.eval id (delivered k m) 0 =
+        (checkWidth w n).run @Circuit.BoolGate.eval id (delivered n m) 0 :=
+    (checkWidth_eq w k m hk).trans (checkWidth_eq w n m hn).symm
+  have pair (a w b : Nat) :
+      (checkTail bits a w b k).run @Circuit.BoolGate.eval id (delivered k m) 0 =
+        (checkTail bits a w b n).run @Circuit.BoolGate.eval id (delivered n m) 0 :=
+    (((advances_block k (4*bits)).seq (advances_block k w)).complete m hk).trans
+      (((advances_block n (4*bits)).seq (advances_block n w)).complete m hn).symm
+  have root := ((advances_block k db).complete m hk).trans ((advances_block n db).complete m hn).symm
+  have answers := ((advances_queries db k).complete m hk).trans ((advances_queries db n).complete m hn).symm
+  revert f
+  simp only [replyChecks,sessionFrames,openingFrames,foldFrames,List.forall_mem_cons,
+    List.forall_mem_append,List.forall_mem_map,List.forall_mem_flatMap,List.forall_mem_replicate,
+    List.not_mem_nil,false_implies,and_true,implies_true,
+    or_true,root,answers,fixed,pair]
+
+end Constructions.FlockTyped.Frame
+
+namespace Constructions.FlockTyped.Network
+open Verity Endpoint Rounds
+
+/-- The initial cap starts with a mandatory count delimiter. -/
+theorem receiveSession_stopped {A E : Type} [Zero E] (codec : Codec E) (bits : Nat) (S : Constraints)
+    (db limit : Nat) (c : SessionCoins E S) (a : A) :
+    (runAgainst verifier prover (receiveSession codec bits S db limit c) (.done a)).bind Prod.fst = none := by
+  simp only [receiveSession,request,Frame.replyChecks,Frame.sessionFrames,List.map_cons]
+  unfold Frame.receiveChecked
+  apply readFrames_stopped
+  rw [Frame.runCheck_eq,(Frame.advances_block limit db).complete [] (by simp)]
+  simp [Frame.skipBlock,Frame.read_nil]
+
+/-- Buffer capacity can filter out oversized frames only. The request
+may depend on previous replies and the peer may choose arbitrary bits. -/
+theorem reply_budget {A : Type} (bits db : Nat) (S : Constraints)
+    (req : Endpoint Party Message Bool) (k n : Nat) (le : k ≤ n)
+    (p : Endpoint Party Bool A) (ms : List Message) :
+    let receive := fun limit => req.readFrames (fun _ f => f)
+      ((Frame.replyChecks bits db S).map (Frame.receiveChecked prover limit))
+    (runAgainst verifier prover (receive k) p).bind Prod.fst = some ms ↔
+      (runAgainst verifier prover (receive n) p).bind Prod.fst = some ms ∧
+        ∀ m ∈ ms, m.length ≤ k := by
+  let fs := Frame.replyChecks bits db S
+  let read := fun limit (f : {f // f ∈ fs}) => Frame.receiveChecked prover limit f.val
+  have one : ∀ f m (u v : Endpoint Party Bool A),
+      runAgainst verifier prover (read k f) u = some (some m,v) ↔
+      runAgainst verifier prover (read n f) u = some (some m,v) ∧ m.length ≤ k := by
+    intro f m u v
+    let test := fun x => Frame.runCheck (f.val n) (Frame.delivered n x)
+    have eq : read k f = receiveUntil prover test k [] := by
+      apply receiveUntil_eq
+      intro x h
+      have fit : x.length ≤ k := by simpa using h
+      exact Frame.replyChecks_agree bits db S f.property k n x fit (Nat.le_trans fit le)
+    rw [eq]
+    simpa only [List.length_nil,Nat.zero_add] using!
+      receiveUntil_budget prover verifier test n k le [] m u v
+  simpa only [read,fs,List.attach_map_val] using!
+    readFrames_filter verifier prover (read k) (read n) (fun m => m.length ≤ k) one req fs.attach p ms
+
+/-- Specializing a field log to the verifier discards every response,
+even if its values disagree with the honest execution. -/
+theorem frontRequest_log {E : Type} [Zero E] (c : Codec E) (S : Constraints)
+    (ch : RepetitionCoins E S) (a : ZerocheckResponse E S) (b : LincheckResponse E S)
+    (r : RingSwitchResponse E S) :
+    frontRequest c S ch = receiveRuns Linear.prover prover c.encode (.done true)
+      (frontLog S a b r ch.zerocheck ch.lincheck ch.ringSwitch) false := by
+  rw [← receiveRuns_erase _ _ _ _ (0 : E)]
+  unfold frontRequest frontLog zeroLog Linear.transcript Linear.conversation switchLog
+  simp only [List.map_append,List.map_flatMap,List.map_map,List.map_ofFn,Function.comp_def,
+    Linear.exchange,List.map_cons,List.map_nil,ite_true,Linear.prover,Linear.verifier]
+  rfl
+
+/-- The public request agrees with projection as a whole endpoint, for
+any field codec, private table and verifier intermediates. -/
+theorem frontRequest_projected {F : Type} [Field F] (c : Codec F) (S : Constraints) (z : Table S)
+    (nodes : Fin 64 → F) (scale : F) (skip : SkipDomain F) (pinned : Fin 7 → F)
+    (packing : Packing F) (links : Fin (2 * S.regions.length) → Claim F F S)
+    (ch : RepetitionCoins F S) (ve : Evaluations F F S)
+    (vc : Fin S.claims → Claim F F S) (fold : RowFold F S) :
+    frontRequest c S ch = receiveRuns Linear.prover prover c.encode (.done true)
+      (frontPlan S z nodes scale skip pinned links ch ve vc fold) false := by
+  rw [frontPlan_eq S z nodes scale skip pinned packing links ch ve vc fold]
+  exact frontRequest_log _ _ _ _ _ _
+
+end Constructions.FlockTyped.Network
+
 namespace Constructions.FlockTyped.Deployed
 open Verity Endpoint Rounds Network
 
@@ -84,15 +181,6 @@ theorem frontRequest_eq :
       (ch.zerocheck,ch.lincheck,ch.ringSwitch)) := by
   exact front_fields S ch (front_trace numberCodec 128 (by decide) deployed_codecs.long
     deployed_codecs.back S _ _ _ _ _ _)
-
-/-- Equality with projection holds before choosing frame readers, a peer
-or a stopping rule. It retains each challenge bit and each receive. -/
-theorem frontRequest_projected :
-    let log := frontPlan S z (fun j => phi8 j.val) den6Inv circuitSkip pinned
-      (Link.claims S points) ch ve vc (Linear.verifierRow S circuitLagrange)
-    fragment (frontRequest numberCodec S ch) =
-      fragment (receiveRuns Linear.prover prover numberCodec.encode (.done true) log false) :=
-  (frontRequest_eq S ch).trans (front_fields S ch (projected_front_trace S z points ch ve vc)).symm
 
 theorem repetition_endpoint (hc : ch.opening.Fit S) :
     fragment (repetitionRequest numberCodec 128 S ch) = fragment ((rep).template ch) := by

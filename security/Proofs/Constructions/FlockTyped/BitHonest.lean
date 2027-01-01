@@ -1,7 +1,6 @@
 module
 
 public import Proofs.Constructions.FlockTyped.BitPrefix
-public import Proofs.Constructions.FlockTyped.SessionChecks
 public import Proofs.Constructions.FlockTyped.BitSound
 public import Proofs.Constructions.FlockTyped.HonestLaw
 public import Proofs.Constructions.FlockTyped.OpeningLengths
@@ -11,6 +10,9 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open Verity Verity.Security Rounds Rounds.Execution Common
 open _root_.Flock (F128)
+
+-- Keep the native digest default independent of legacy verifier imports.
+attribute [local instance] instInhabitedByteDigest
 
 open Format in
 /-- The deployed variable-length opening can cross an ordinary typed
