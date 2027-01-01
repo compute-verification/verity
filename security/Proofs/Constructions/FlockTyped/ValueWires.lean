@@ -229,6 +229,10 @@ def Frame.fieldCount (n : Nat) (O : Shape) (out : (Frame.fieldsOutput n O).Pos �
   if out (.inr (.inl 0)) then none
   else some (Frame.unpack (Frame.buffer n) (n.log2+1) (out ∘ Sum.inl)).1
 
+def Frame.listSize (n : Nat) (x : (Frame.buffer n).Pos → Bool) : Option Nat :=
+  let p := Frame.withLength (n := n) (O := Frame.buffer n) (.ret (.id _))
+  (Frame.decode n (Frame.buffer n) (p.run @BoolGate.eval id x)).map Prod.fst
+
 namespace Format
 variable {f : Format α}
 
@@ -245,6 +249,21 @@ private theorem count_length (c : Nat) (m : Message) (xs : List α) (t : Message
     obtain ⟨⟨ys,v⟩,hs,e⟩ := Option.map_eq_some_iff.mp rest
     cases e
     exact congrArg Nat.succ (ih u ys hs)
+
+theorem listSize_eq (m : Message) (fit : m.length ≤ n) (xs : List α) (t : Message)
+    (ok : f.list.read m = some (xs,t)) :
+    Frame.listSize n (Frame.delivered n m) = some xs.length ∧ xs.length ≤ n := by
+  dsimp only [Frame.listSize, Frame.delivered]
+  rw [Frame.withLength_read _ _ fit]
+  simp only [Format.list, Frame.read_eq] at ok
+  rw [Frame.read_eq]
+  split
+  · rename_i valid
+    simp only [valid, ↓reduceIte, Option.bind_some] at ok
+    have len : xs.length = Frame.ones m := count_length _ _ _ _ ok
+    rw [len]
+    exact ⟨rfl,by omega⟩
+  · simp_all
 
 theorem Suffix.fieldCount {O : Shape} (h : Suffix f.read (Frame.skipFixed w))
     (p : Program BoolGate (Frame.buffer n) O) (m : Message) (fit : m.length ≤ n) :
@@ -274,6 +293,53 @@ theorem Suffix.fieldCount {O : Shape} (h : Suffix f.read (Frame.skipFixed w))
         rw [ite_eq_left fit']
         exact congrArg some (count_length c b xs t hs).symm
       · contradiction
+variable {r : Message → Option Message}
+
+private theorem Suffix.atIndex (h : Suffix f.read r) (k : Nat) (m : Message)
+    (xs : List α) (t : Message) (ok : readCount f k m = some (xs,t))
+    (i : Nat) (x : α) (atIndex : xs[i]? = some x) :
+    ∃ u v, Frame.times r i (some m) = some u ∧ f.read u = some (x,v) := by
+  induction k generalizing m xs i with
+  | zero =>
+    rw [readCount] at ok
+    cases ok
+    simp at atIndex
+  | succ k ih =>
+    rw [readCount] at ok
+    obtain ⟨⟨y,u⟩,hy,rest⟩ := Option.bind_eq_some_iff.mp ok
+    obtain ⟨⟨ys,v⟩,hs,e⟩ := Option.map_eq_some_iff.mp rest
+    cases e
+    cases i with
+    | zero =>
+      simp at atIndex
+      exact ⟨m,u,rfl,atIndex ▸ hy⟩
+    | succ i =>
+      rw [Frame.times, Option.bind_some, ← h m, hy, Option.map_some]
+      exact ih u ys hs i atIndex
+
+/-- The circuit stops just before the selected entry. The suffix still
+fits the original buffer, even if the next format has a different width. -/
+theorem Suffix.seek (h : Suffix f.read r)
+    {p : Program BoolGate (Frame.buffer n) (Frame.cursor n)} (hp : Frame.Advances p r)
+    (m : Message) (fit : m.length ≤ n) (xs : List α) (t : Message)
+    (ok : f.list.read m = some (xs,t)) (i : Nat) (hi : i ≤ n)
+    (x : α) (atIndex : xs[i]? = some x) :
+    ∃ u v, u.length ≤ n ∧ f.read u = some (x,v) ∧
+      Frame.remaining ((Frame.seek i hi p).run @BoolGate.eval id (Frame.delivered n m)) =
+        some (Frame.delivered n u) := by
+  obtain ⟨eq, size⟩ := hp.seek i hi m fit
+  simp only [Format.list, Frame.read_eq] at ok
+  split at ok
+  · rename_i valid
+    simp only [Option.bind_some] at ok
+    have bound : i < Frame.ones m := by
+      have length : xs.length = Frame.ones m := count_length _ _ _ _ ok
+      rw [← length]
+      exact (List.getElem?_eq_some_iff.mp atIndex).choose
+    obtain ⟨u,v,hu,hv⟩ := h.atIndex _ _ xs t ok i x atIndex
+    simp only [Frame.read_eq, valid, ↓reduceIte, Option.map_some, Nat.min_eq_left bound.le, hu] at eq size
+    exact ⟨u,v,size u rfl,hv,eq⟩
+  · contradiction
 
 end Format
 

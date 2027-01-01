@@ -174,11 +174,17 @@ and failed children must suppress all subsequent child calls. -/
 private def checkLoop (xs : Message) (padding calls : Nat) : IO Unit := do
   let n := xs.length + padding
   let digits := n.log2 + 1
-  let p := Frame.loop (Frame.block n 1)
-  let (_, out) ← runFrame p (Frame.delivered n xs) (digits + n + Frame.ones xs + calls * (2 * digits))
-  let got := (Frame.remaining out).map (Frame.contents n)
-  let expected := ((Format.list Format.bits).read xs).map Prod.snd
-  unless got == expected do throw (.userError "nested list boundary")
+  for j in List.range (n+1) do
+    if h : j ≤ n then
+      let p := Frame.seek j h (Frame.block n 1)
+      let branches := digits + j + min j (Frame.ones xs) + min j calls * (2 * digits)
+      let (_, out) ← runFrame p (Frame.delivered n xs) branches
+      let got := (Frame.remaining out).map (Frame.contents n)
+      let expected := do
+        let (count,body) ← Format.readLength xs
+        let (_,tail) ← Format.readCount Format.bits (min j count) body
+        return tail
+      unless got == expected do throw (.userError s!"nested list boundary after {j} entries")
 
 private def checkLoops : IO Unit := do
   for padding in [0,3] do

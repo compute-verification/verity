@@ -173,33 +173,46 @@ theorem beginList_eq (m : Message) (fit : m.length ≤ n) :
   · simp [Function.comp_def]
     omega
 
-def loop (p : Program BoolGate (buffer n) (cursor n)) :
+/-- Stop after at most k entries, retaining the suffix at that boundary. -/
+def seek (k : Nat) (hk : k ≤ n) (p : Program BoolGate (buffer n) (cursor n)) :
     Program BoolGate (buffer n) (cursor n) :=
   .let (prepare n ≫ header n) (.id _) <| .ret (join n) ≫
     .let (beginList n) (.id _) (.ret (.append (.right _ (.id _))
-      (.ofFn (O := .prod (axis n) Bit) fun i => .inl (.inl (flag i.1)))) ≫ Program.scan n (loopStep p) ≫
+      (.ofFn (O := .prod (axis k) Bit) fun i => .inl (.inl (flag (i.1.castLE hk))))) ≫ Program.scan k (loopStep p) ≫
       .ret (.left _ (.id _)))
+
+def loop (p : Program BoolGate (buffer n) (cursor n)) := seek n (Nat.le_refl n) p
 
 def skipList (r : Message → Option Message) (m : Message) : Option Message :=
   times r (ones m) ((read m).map Prod.snd)
 
-theorem Advances.loop (hp : Advances p r) : Advances (Frame.loop p) (skipList r) := by
+theorem Advances.seek (hp : Advances p r) (k : Nat) (hk : k ≤ n) :
+    Advances (Frame.seek k hk p) (fun m => times r (min k (ones m)) ((read m).map Prod.snd)) := by
   intro m fit
-  rw [Frame.loop, delivered, Program.run_let, Program.inputs_id, Program.run_seq (prepare n) (header n),
+  rw [Frame.seek, delivered, Program.run_let, Program.inputs_id, Program.run_seq (prepare n) (header n),
     prepare_eq, Program.run_seq, Program.run_ret, join_eq, Program.run_let, Program.inputs_id]
   simp only [Program.run_seq, Program.run_ret, Program.inputs_id,
     Program.inputs_pair, Program.inputs_right, Sum.elim_inr]
   have mask : Program.feed (Wiring.ofFn (I := (search n).sum (cursor n))
-      (O := .prod (axis n) Bit) fun i => .inl (.inl (flag i.1)))
+      (O := .prod (axis k) Bit) fun i => .inl (.inl (flag (i.1.castLE hk))))
       (Sum.elim (start n (ones m) m) ((beginList n).run @BoolGate.eval id (start n (ones m) m))) =
-      fun (i,_) => decide (i.val < ones m) := by
+      fun (i,_) => decide (i.val < min k (ones m)) := by
     funext i
     unfold Program.feed
     erw [Function.comp_apply, Wiring.get_ofFn]
-    rfl
+    change decide (i.1.val < ones m) = decide (i.1.val < min k (ones m))
+    simp only [decide_eq_decide]
+    omega
   rw [mask]
   erw [Program.run_seq, Program.run_ret, Program.inputs_left, Program.inputs_id]
-  exact scan_eq hp n (ones m) (Nat.le_trans (ones_le m) fit) (beginList_eq m fit)
+  exact scan_eq hp k _ (Nat.min_le_left _ _) (beginList_eq m fit)
+
+theorem Advances.loop (hp : Advances p r) : Advances (Frame.loop p) (skipList r) := by
+  intro m fit
+  have h := hp.seek n (Nat.le_refl n) m fit
+  dsimp only at h
+  rw [Nat.min_eq_right (Nat.le_trans (ones_le m) fit)] at h
+  exact h
 
 theorem Advances.read (hp : Advances p r) (m : Message) (fit : m.length ≤ n) :
     (remaining (p.run @BoolGate.eval id (delivered n m))).map (contents n) = r m := by
