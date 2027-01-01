@@ -698,6 +698,30 @@ theorem connect_supply_log [DecidableEq L] (a b : L) (stop : A)
     · rename_i h
       simp only [supply,connect,and_true,ite_eq_right h]
 
+/-- A supplied tape fixes the delivered values, even if the sender
+decides when to stop after seeing the other side's replies. -/
+theorem sentValues_supply_prefix [DecidableEq L] (a b : L) (stop : B)
+    (p : Endpoint L V A) (q : Endpoint L V B) (xs : List V) :
+    sentValues b (connect a b p (supply stop q xs)).1 <+: xs := by
+  induction q generalizing p xs with
+  | done => cases p <;> exact List.nil_prefix
+  | send l v q ih =>
+    cases xs with
+    | nil => cases p <;> exact List.nil_prefix
+    | cons x xs =>
+      cases p <;> simp only [supply,connect] <;> try exact List.nil_prefix
+      split
+      · simp only [sentValues,List.filterMap_cons,ite_true,List.cons_prefix_cons]
+        exact ⟨trivial,ih _ _⟩
+      · exact List.nil_prefix
+  | recv l k ih =>
+    cases p <;> simp only [supply,connect] <;> try exact List.nil_prefix
+    split
+    · rename_i h
+      simp only [sentValues,List.filterMap_cons,ite_eq_right h.1]
+      exact ih _ _ _
+    · exact List.nil_prefix
+
 /-- A replacement tape erases a fixed-width payload even if it
 runs out in the middle of that payload. -/
 theorem supply_sendAll_congr (stop : A) (l : L) {xs ys : List V}

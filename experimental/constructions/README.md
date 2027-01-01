@@ -730,6 +730,22 @@ exceptional state and the bound on deviations in the remaining states.
 Choosing the vector efficiently and bounding deviations need their own
 arguments. A commitment by itself does not give the simulator that vector.
 
+For the [masked message prover delivered one bit at a time](../../security/Proofs/Constructions/FlockTyped/SessionPrivacy.lean),
+`masked_stopping_simulation` lets the verifier fix its challenge vector
+before the run and decide whether to continue after **each bit**. One
+simulator works for every valid opening. It samples one transcript and
+replays every interruption of that run, including partial challenges,
+partial replies and refusals. Its statistical error is the larger of the
+prefix and full transcript errors. The theorem assumes HM96 hiding for
+the deployed key, a fitting challenge vector, 25 ≤ `least` ≤ 35 and
+`blockLog C s + 3 ≤ least`. The prover samples a fresh uniform tape.
+
+`masked_interruptions_simulation` also allows departures from that vector
+and adds their probability bound once. The theorem concerns the masked
+reference prover with Core's `sendFrames`. Equivalence to a projected
+masked circuit, efficient simulation and obtaining the vector from a
+malicious verifier remain separate obligations.
+
 Plain Flock supplies no simulator here. `argument_bits_simulated` requires
 one for the delivered bits, with a budget that covers replay and a comparison
 preserved by replay. Timing and resource use are outside the observation.

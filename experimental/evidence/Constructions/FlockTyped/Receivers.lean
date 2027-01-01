@@ -115,6 +115,17 @@ private def bufferedTest : IO Unit := do
         unless Phase.rebuild audit widths (sentValues prover log) == ms do
           throw (.userError "the incoming bits failed to reconstruct the message view")
         let actual := (connect prover verifier bits q).1
+        for tape in [[!y,x],[y,!x]] do
+          let full := (connect prover verifier p (Phase.request ts [tape,[]])).1
+          let peer := supply () q tape
+          let observed := (connect prover verifier bits peer).1
+          unless Phase.bitView ts peer full == observed do
+            throw (.userError "an unread suffix changed the interrupted bit view")
+          unless (sentValues verifier observed).isPrefixOf tape do
+            throw (.userError "a delivered challenge changed the supplied tape")
+        let fixed := (connect prover verifier p (Phase.request ts [[!y,x],[]])).1
+        unless Phase.bitView ts q fixed == actual do
+          throw (.userError "fixed challenges changed the adaptive bit view")
         let answers := sentValues prover ms
         let request := Phase.request ts [[false,false],[]]
         for r in [request,fragment request] do

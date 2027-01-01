@@ -225,6 +225,30 @@ theorem replies_determine_iff {Ω T : Type} (ps : Ω → ∀ l, Endpoint L V (A 
 open Game
 open scoped ENNReal
 
+/-- Any simulated record from which the auditor can recover its log
+simulates all interruptions jointly. Charge a failed recovery once. -/
+theorem replayView_close {Ω R T : Type} (real : PMF Ω)
+    (net : Ω → ∀ l, Endpoint L V (A l))
+    (idle : ∀ ω l, l ≠ a → l ≠ b → ∃ x, net ω l = .done x)
+    (read : Endpoint L V (A b) → R → List (L × V)) (q : T → Endpoint L V (A b)) (t : T)
+    (fixed : ∀ ω, net ω b = q t)
+    (record : Ω → R) {sim : PMF R} {ε δ : ℝ≥0∞}
+    (close : StatClose ε (real.map record) sim)
+    (bad : Set Ω) (small : real.toOuterMeasure bad ≤ δ)
+    (correct : ∀ ω, ω ∉ bad → read (q t) (record ω) = (connect a b (net ω a) (net ω b)).1) :
+    StatClose (δ + ε) (real.map fun ω => (t,interruptions b (net ω)))
+      (sim.map fun r => replayView a b read q (t,r)) := by
+  have h := close.map fun r => replayView a b read q (t,r)
+  rw [PMF.map_comp] at h
+  refine StatClose.trans ?_ h
+  refine StatClose.mono (ε := 0 + real.toOuterMeasure bad) ?_ (by rw [zero_add]; exact small)
+  unfold PMF.map
+  apply StatClose.bind_except
+  intro ω ok
+  have view := replayView_of_log a b (idle ω) read q t _ (fixed ω) (correct ω ok)
+  simp only [Function.comp_def,view]
+  apply StatClose.refl
+
 /-- A single joint simulation of all interruptions is equivalent to
 simulation of the unrestricted log, with the same error. The reverse
 direction reads successive prefixes of the same sample. It does not

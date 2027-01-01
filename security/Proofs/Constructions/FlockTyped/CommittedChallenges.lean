@@ -37,11 +37,13 @@ local notation "Log" => List (Party × Message)
 local notation "repair" => trySuffixes numberCodec 128 deployed_codecs.long deployed_codecs.back
   pinned packing (maskSlot C s)
 
+noncomputable def sessionLog : Witness → Draw → Window F128 shape (maskSlot C s) 1536 → Log :=
+  maskedLog numberCodec 128 digestCodec 512 D commit setup (encode C · least)
+  (maskSlot C) lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
+  1536 innerPoint low s
+
 noncomputable def realLog (a : Witness) (c : Draw) : PMF Log :=
-  (PMF.uniformOfFintype (Window F128 shape (maskSlot C s) 1536)).map
-    (maskedLog numberCodec 128 digestCodec 512 D commit setup (encode C · least)
-      (maskSlot C) lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
-      1536 innerPoint low s a c)
+  (PMF.uniformOfFintype (Window F128 shape (maskSlot C s) 1536)).map (sessionLog C s least a c)
 
 noncomputable def simulatedLog (refs : List (Draw)) (c : Draw) : PMF Log :=
   (simulated lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau

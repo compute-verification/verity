@@ -227,21 +227,11 @@ theorem fixed_private {T : Type} (prior : PMF T) (q : T → Endpoint Party Bool 
   intro a ha
   apply StatClose.bind_except
   intro t good
-  have h := (close t good a ha).map fun ms => replayView prover verifier (replayLog C s least) q (t,ms)
-  rw [PMF.map_comp] at h
-  refine StatClose.trans ?_ h
-  let mismatch := {salt | ¬ sentValues verifier
-    (connect prover verifier (compiledProver C s least a salt) (q t)).1 <+: challengeTape shape (c t)}
-  refine StatClose.mono (ε := 0 + (salts t).toOuterMeasure mismatch) ?_
-    (by rw [zero_add]; exact deviation t good a ha)
-  unfold PMF.map
-  apply StatClose.bind_except
+  refine replayView_close prover verifier (salts t)
+    (fun salt => peers verifier_ne_prover.symm (compiledProver C s least a salt) (q t))
+    (fun _ => peers_idle verifier_ne_prover.symm _ _) (replayLog C s least) q t (fun _ => rfl)
+    _ (close t good a ha) _ (deviation t good a ha) ?_
   intro salt ok
-  have law := fixed_log C s least a salt (q t) (c t) (fit t good) (Classical.byContradiction ok)
-  have view := replayView_of_log prover verifier
-    (peers_idle verifier_ne_prover.symm (compiledProver C s least a salt) (q t))
-    (replayLog C s least) q t _ rfl law.symm
-  simp only [Function.comp_def,view,interruptedView]
-  apply StatClose.refl
+  exact (fixed_log C s least a salt (q t) (c t) (fit t good) (Classical.byContradiction ok)).symm
 
 end Constructions.FlockTyped.Deployed
