@@ -125,7 +125,7 @@ theorem slice_eq (x : ℕ → F) (w : Vector F 128) (point : List (Wide F)) (ext
 theorem switchedBasis_eq {A : Type} (S : Constraints) (cs : Fin S.claims → Claim F A S) (c : RingSwitchCoins F S)
     (n ext : ℕ) : switchedBasis p S cs c n ext = sumsOf n ext (entryOr 0 (switchBasis p S cs c)) := by
   funext point
-  simp only [switchedBasis, memo_eq, sumsOf]
+  simp only [switchedBasis, Switch.sumColumns_eq, memo_eq, sumsOf]
   congr 1
   funext y
   split

@@ -1,6 +1,6 @@
 module
 
-public import constructions.FlockTyped.Session
+public import constructions.FlockTyped.BasisVerifier
 
 /-! The ring switch's basis, read by its sums alone. The opening reads the basis at a point of K whose last coordinates
 are the bits of an entry y: Σ_u eq(point, u)·basis(u + 2^k·y). Claim by claim the basis at an index is a sum over bits i of
@@ -27,29 +27,20 @@ def columnSum [Extension E] (p : Packing E) (x : Nat → E) : List (Wide E) → 
   | [], _ => Vector.ofFn fun i => if p.bit 1 i then 1 else 0
   | r :: point, at_ => columnStep p r (x at_) (columnSum p x point (at_ + 1))
 
-/-- A claim as the basis reads it: its point's tail, the byte tables of its seven coins, and its batching coin. -/
-structure SwitchedClaim (E : Type) where (tail : Nat → E) (tables : Vector E (16 * 256)) (batch : E)
-
 /-- Every claim's, for the basis. -/
 def switchedClaims {A : Type} (S : Constraints) (cs : Fin S.claims → Claim E A S) (c : RingSwitchCoins E S) :
     List (SwitchedClaim E) :=
   (List.finRange S.claims).map fun k => ⟨entryOr 0 (Vector.ofFn (cs k).tail), byteTables 16 (eqTable (c.points k)), c.batch k⟩
-
-/-- **The basis summed against eq(point, ·)** over the slice at y, `sums` each claim's `columnSum` at the point: column j's
-    weight is the claim's at element j times eq(x's last coordinates, y). -/
-def basisSum [Extension E] (p : Packing E) (len ext : Nat) (sums : List (SwitchedClaim E × Vector (Wide E) 128)) (y : Nat) : Wide E :=
-  sums.foldl (fun acc (cl, a) =>
-    let high := eqAt (fun j : Fin ext => cl.tail (len + j.val)) y
-    acc + Fin.foldl 128 (fun acc j => acc + a[j] * p.weigh cl.tables (p.basis j * high)) (0 : Wide E) * cl.batch) 0
 
 /-- **`basisAt` of the ring switch's basis at a point followed by y's bits**, for y below 2^ext, from the columns' sums.
     Where the point has not the basis's length it builds the basis. `switchBasis` is the whole table, which the prover
     folds; an entry of it from these sums would cost 128 columns. -/
 def switchedBasis [Inv E] [Extension E] (p : Packing E) {A : Type} (S : Constraints) (cs : Fin S.claims → Claim E A S)
     (c : RingSwitchCoins E S) (n ext : Nat) : BasisSums E := fun point =>
+  letI : Zero E := ⟨0⟩
   let sums := if point.length + ext = n ∧ n = S.m - 7 then
     (switchedClaims S cs c).map fun cl => (cl, columnSum p cl.tail point 0) else []
-  memo (2 ^ ext) fun y => if point.length + ext = n ∧ n = S.m - 7 ∧ y < 2 ^ ext then basisSum p point.length ext sums y else
+  memo (2 ^ ext) fun y => if point.length + ext = n ∧ n = S.m - 7 ∧ y < 2 ^ ext then Switch.sumColumns p point.length ext sums y else
     let basis := switchBasis p S cs c
     basisAt n (entryOr 0 basis) (point ++ (List.range ext).map fun j => if (y >>> j) % 2 = 1 then (1 : Wide E) else 0)
 
