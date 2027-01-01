@@ -14,29 +14,31 @@ private theorem guarded_masked (sch : List Level) (S : Constraints) (cap : List 
     (basis : BasisSums F128) (fs : List (Fold (ByteDigest 64) F128))
     (last : List (Said F128)) (word : List F128) (c : OpeningCoins F128)
     (cut o : Openings (ByteDigest 64)) (start : Carried F128 F128)
-    (width : Nat → Level → Nat) (rep lanes rounds padding independent : Bool) :
+    (width : Nat → Level → Nat) (rep lanes rounds padding independent proved : Bool) :
     let folds := fs.modifyHead fun f => {f with rounds := []}
     let ok := (checkFrom omega packing.pack low sch S cap basis folds last word c cut start).2.1
-    (ok && rep && lanes && rounds && padding && independent &&
+    (ok && rep && lanes && rounds && padding && independent && proved &&
       opened sizedNode sizedLeaf 1536 width
       (sch.zip ((cap :: fs.map (·.cap)).zip ((requests (levelChallenges sch c)).map Prod.snd))) o) =
     (ok && rep && lanes && rounds && padding && independent &&
       opened sizedNode sizedLeaf 1536 width
-      (checkedLevels low sch cap folds c) o) := by
+      (checkedLevels low sch cap folds c) o && proved) := by
   intro folds ok
   by_cases h : ok = true
   · obtain ⟨rf,cf,_⟩ := checkFrom_shapes omega low packing.pack sch S cap basis folds last word c cut start h
     have same : fs.map (·.cap) = folds.map (·.cap) := by cases fs <;> rfl
     rw [same, scheduled_levels sch cap folds c rf cf]
+    ac_rfl
   · simp [h]
 
 def replayMaskedMessages (S : Constraints) (ms : List Message)
     (m : MaskedSessionResponse (ByteDigest 64) F128 S) (c : MaskedSessionCoins F128 S) :=
-  maskedChecks m c checkEquations fun w r k o =>
+  let finish := finishTables true ms (maskedIndices S ms) (hiddenSchedule S.m)
+    c.first.opening.opening c.second.opening.opening
+  maskedChecks m c finish fun w r k o =>
     checkMaskedWith lagrange skip pinned circuitPacking omega _root_.Flock.Zk.PAD_C
       sizedNode sizedLeaf tauProgram 1536 innerPoint low S w.val m.root (link S c.points) r k o
-      (tableParts circuitPacking S (foldedRow lagrange S)) Wide.tabulate pathProgram (fun _ =>
-        checkMaskedTables S ms w (hiddenSchedule S.m) k.opening.opening)
+      (tableParts circuitPacking S (foldedRow lagrange S)) Wide.tabulate pathProgram (fun _ => true)
       (fun cs a b => Switch.checkClaims circuitPacking S a b cs (tableParts circuitPacking S (foldedRow lagrange S)).form)
 
 variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescription Op}
@@ -51,7 +53,7 @@ theorem replayMaskedMessages_eq {ms : List Message} {m}
         sizedNode sizedLeaf tauProgram 1536 innerPoint low s m c pathProgram
         (tableParts packing (constraints s) (foldedRow lagrange (constraints s))) := by
   rw [replayMaskedMessages, circuitPacking_eq]
-  simp only [maskedFlock, maskedChecks, checkEquations_eq, checkMaskedRepetition, checkMaskedWith,
+  simp only [maskedFlock, maskedChecks, finishTables_eq, Bool.and_true, checkMaskedRepetition, checkMaskedWith,
     Switch.checkClaims_eq,
     checkHiddenWith, checkFrom_levels, checkMaskedTables_eq h, (show (1 : Fin 2) ≠ 0 by decide),
     Fin.isValue, ↓reduceIte, opened_eq sizedNode sizedLeaf 1536 pathProgram_agrees,

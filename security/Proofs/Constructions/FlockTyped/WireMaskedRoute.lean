@@ -52,15 +52,13 @@ theorem maskedSlots (ms : List Message) (S : Constraints) (is : List Nat) :
     (maskedFolds S is).map (messageAt ms) = maskedFolds S (is.map (messageAt ms)) := by
   simp only [maskedFolds, List.map_cons, messageAt_head, foldSlots, List.map_drop]
 
-def checkMaskedTables (S : Constraints) (ms : List Message) (w : Fin 2) (sch : List Level)
-    (challenges : OpeningCoins _root_.Flock.F128) :=
-  checkMessages true sch challenges ms
-    (maskedFolds S (repetitionMessages (maskedAt S) (slots ms) w)) (deferredMessage (maskedAt S) (slots ms) w)
+def maskedIndices (S : Constraints) (ms : List Message) (w : Fin 2) :=
+  (maskedFolds S (repetitionMessages (maskedAt S) (slots ms) w), deferredMessage (maskedAt S) (slots ms) w)
 
 theorem checkMaskedTables_eq {S : Constraints} {ms : List Message} {r}
     (h : (readMaskedSession numberCodec 128 digestCodec 512 S).all ms = some r)
     (w : Fin 2) (sch : List Level) (challenges : OpeningCoins _root_.Flock.F128) :
-    checkMaskedTables S ms w sch challenges =
+    checkMessages true sch challenges ms (maskedIndices S ms w) =
       opened sizedNode sizedLeaf 1536 (fun l lv => 2^lv.lanes + if l = 0 then extraLanes else 0)
         (sch.zip ((r.root :: (if w = 0 then r.first else r.second).covered.opening.folds.map (·.cap)).zip ((requests (levelChallenges sch challenges)).map Prod.snd)))
         (if w = 0 then r.openings.1 else r.openings.2).table := by
@@ -69,7 +67,7 @@ theorem checkMaskedTables_eq {S : Constraints} {ms : List Message} {r}
   · rename_i y e
     cases h
     obtain ⟨a, ⟨_, b⟩, c⟩ := twiceMessages (Phase.reply_via e) w
-    rw [checkMaskedTables, checkMessages_eq, maskedSlots, repetitionSlots, deferredSlot, maskedCaps_eq a b]
+    rw [maskedIndices, checkMessages_eq, maskedSlots, repetitionSlots, deferredSlot, maskedCaps_eq a b]
     simp only [↓reduceIte]
     rw [c]
     rfl

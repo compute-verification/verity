@@ -73,4 +73,33 @@ theorem decision_eq (n : Nat) (p : Code (Shared.sum First) Limb) (q : Code (Shar
     Program.inputs_left, Program.inputs_right, Program.inputs_pair, Program.inputs_id,
     Sum.elim_inl, Sum.elim_inr, Bool.and_assoc]
 
+open Rounds
+variable (masked : Bool) (ms : List Message) (indices : Fin 2 → List Nat × Nat)
+  (sch : List Level) (a b : OpeningCoins F128)
+
+/-- Both modes use the same decision program. Each repetition supplies
+the locations of its fold messages and its deferred reply. -/
+def finishTables (first second : Bool) (es : List (Equation F128)) :=
+  let left := levelChallenges sch a
+  let right := levelChallenges sch b
+  let check := fun (w : Fin 2) ls =>
+    tableCheck (messageWidth ms) (ms.map List.length) masked ls (indices w).1 (indices w).2
+  let p := decision (es.length + es.length + 2) (check 0 (queryLayout left)) (check 1 (queryLayout right))
+  let x := Sum.elim (equationInput first second es)
+    (Sum.elim (Common.Word64.bit ∘ Frame.transcriptBits ms) (Sum.elim (queryWords left) (queryWords right)))
+  Common.Word64.run p x 0 != 0
+
+theorem finishTables_eq (first second : Bool) (es : List (Equation F128)) :
+    finishTables masked ms indices sch a b first second es =
+      sessionDecision (first && checkMessages masked sch a ms (indices 0))
+        (second && checkMessages masked sch b ms (indices 1)) es := by
+  unfold finishTables
+  rw [decision_eq]
+  change (checkEquations first second es &&
+    checkMessages masked sch a ms (indices 0) &&
+    checkMessages masked sch b ms (indices 1)) = _
+  rw [checkEquations_eq]
+  unfold sessionDecision
+  ac_rfl
+
 end Constructions.FlockTyped.Deployed

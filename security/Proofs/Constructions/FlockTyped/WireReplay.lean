@@ -68,46 +68,18 @@ theorem guarded_tables (sch : List Level) (S : Constraints) (cap : List (ByteDig
     rw [scheduled_levels sch cap fs c rf cf]
     ac_rfl
 
-def plainTableProgram (S : Constraints) (ms : List Message) (w : Fin 2) (ls : List (Level × Nat)) :=
-  let (folds,reply) := plainIndices S ms w
-  tableCheck (messageWidth ms) (ms.map List.length) false ls folds reply
-
-def finishPlain (S : Constraints) (ms : List Message) (c : SessionCoins F128 S)
-    (first second : Bool) (es : List (Equation F128)) :=
-  let a := levelChallenges (schedule S.m) c.first.opening
-  let b := levelChallenges (schedule S.m) c.second.opening
-  let p := decision (es.length + es.length + 2)
-    (plainTableProgram S ms 0 (queryLayout a)) (plainTableProgram S ms 1 (queryLayout b))
-  let x := Sum.elim (equationInput first second es)
-    (Sum.elim (Common.Word64.bit ∘ Frame.transcriptBits ms) (Sum.elim (queryWords a) (queryWords b)))
-  Common.Word64.run p x 0 != 0
-
-theorem finishPlain_eq (S : Constraints) (ms : List Message) (c : SessionCoins F128 S)
-    (first second : Bool) (es : List (Equation F128)) :
-    finishPlain S ms c first second es =
-      sessionDecision (first && checkPlainTables S ms 0 (schedule S.m) c.first.opening)
-        (second && checkPlainTables S ms 1 (schedule S.m) c.second.opening) es := by
-  unfold finishPlain
-  rw [decision_eq]
-  change (checkEquations first second es &&
-    checkPlainTables S ms 0 (schedule S.m) c.first.opening &&
-    checkPlainTables S ms 1 (schedule S.m) c.second.opening) = _
-  rw [checkEquations_eq]
-  unfold sessionDecision
-  ac_rfl
-
-/-- Defer both table checks to finishPlain, where they share the transcript. -/
+/-- Defer both table checks to finishTables, where they share the transcript. -/
 def replayMessages (S : Constraints) (ms : List Message)
     (m : SessionResponse (ByteDigest 64) F128 F128 S) (c : SessionCoins F128 S) :=
   Plain.replayWith lagrange skip pinned circuitPacking omega low S m c (schedule S.m)
-    (finishPlain S ms c) (fun _ _ _ => true)
+    (finishTables false ms (plainIndices S ms) (schedule S.m) c.first.opening c.second.opening) (fun _ _ _ => true)
 
 theorem replayMessages_eq {S : Constraints} {ms : List Message} {m}
     (h : (readSession numberCodec 128 digestCodec 512 S).all ms = some m) (c : SessionCoins F128 S) :
     replayMessages S ms m c =
       Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S m c := by
   rw [replayMessages, circuitPacking_eq]
-  simp only [Plain.replay, Plain.replayWith, finishPlain_eq, Bool.and_true,
+  simp only [Plain.replay, Plain.replayWith, finishTables_eq, Bool.and_true,
     Plain.checkWith, checkOpeningWith,
     Lanes.move_eq, Lanes.finish_eq, checkFrom_levels, checkPlainTables_eq h, (show (1 : Fin 2) ≠ 0 by decide),
     Fin.isValue, ↓reduceIte, guarded_tables]

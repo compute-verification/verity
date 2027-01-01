@@ -188,12 +188,12 @@ theorem messageAt_width (ms : List Message) (j : Nat) :
     · simp [List.getElem?_eq_none (Nat.le_of_not_gt h)]
 
 def checkMessages (masked : Bool) (sch : List Level) (challenges : OpeningCoins _root_.Flock.F128)
-    (ms : List Message) (folds : List Nat) (reply : Nat) :=
-  fromTranscript (messageWidth ms) ms masked (levelChallenges sch challenges) folds reply
+    (ms : List Message) (indices : List Nat × Nat) :=
+  fromTranscript (messageWidth ms) ms masked (levelChallenges sch challenges) indices.1 indices.2
 
 theorem checkMessages_eq (masked : Bool) (sch : List Level) (challenges : OpeningCoins _root_.Flock.F128)
     (ms : List Message) (folds : List Nat) (reply : Nat) :
-    checkMessages masked sch challenges ms folds reply =
+    checkMessages masked sch challenges ms (folds,reply) =
     (capValues masked (ms.headD []) (folds.map (messageAt ms))).any fun roots =>
       let levels := sch.zip (roots.zip ((requests (levelChallenges sch challenges)).map Prod.snd))
       if masked then
@@ -223,15 +223,10 @@ local notation "plainAt" => repetitionPhase numberCodec 128 digestCodec 512
 def plainIndices (S : Constraints) (ms : List Message) (w : Fin 2) :=
   (plainFolds S (repetitionMessages (plainAt S) (slots ms) w), deferredMessage (plainAt S) (slots ms) w)
 
-def checkPlainTables (S : Constraints) (ms : List Message) (w : Fin 2) (sch : List Level)
-    (challenges : OpeningCoins _root_.Flock.F128) :=
-  let (folds,reply) := plainIndices S ms w
-  checkMessages false sch challenges ms folds reply
-
 theorem checkPlainTables_eq {S : Constraints} {ms : List Message} {r}
     (h : (readSession numberCodec 128 digestCodec 512 S).all ms = some r)
     (w : Fin 2) (sch : List Level) (challenges : OpeningCoins _root_.Flock.F128) :
-    checkPlainTables S ms w sch challenges =
+    checkMessages false sch challenges ms (plainIndices S ms w) =
       opened sizedNode sizedLeaf 1536 (fun _ lv => 2^lv.lanes)
         (sch.zip ((r.root :: (if w = 0 then r.first else r.second).opening.folds.map (·.cap)).zip ((requests (levelChallenges sch challenges)).map Prod.snd)))
         (if w = 0 then r.openings.1 else r.openings.2) := by
@@ -240,8 +235,7 @@ theorem checkPlainTables_eq {S : Constraints} {ms : List Message} {r}
   · rename_i y e
     cases h
     obtain ⟨a, ⟨_, b⟩, c⟩ := twiceMessages (Phase.reply_via e) w
-    simp only [checkPlainTables, plainIndices]
-    rw [checkMessages_eq, plainSlots, repetitionSlots, deferredSlot, plainCaps_eq a b]
+    rw [plainIndices, checkMessages_eq, plainSlots, repetitionSlots, deferredSlot, plainCaps_eq a b]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [c]
     rfl
