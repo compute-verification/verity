@@ -60,14 +60,14 @@ theorem any_parsed {T : Type} (x : Option T) (f g : T → Bool)
 /-- An interactive verifier already has its challenges. Parse the
 delivered replies once and keep their bits for the shared path checks. -/
 def checkBits (t : SessionCoins F128 shape × Option (List Message)) : Bool :=
-  t.2.any fun ms => ((readSession wireNumber 128 wireDigest 512 shape).all ms).any fun m =>
+  t.2.any fun ms => ((Replies.session wireNumber 128 wireDigest 512 shape).all ms).any fun m =>
     replayMessages shape ms m t.1
 
 theorem checkBits_eq (c : SessionCoins F128 shape) (ms : Option (List Message)) :
     checkBits C s least (c,ms) =
       (ms.bind (readSession numberCodec 128 digestCodec 512 shape).all).any fun m =>
         Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low shape m c := by
-  rw [checkBits,wireNumber_eq,wireDigest_eq]
+  rw [checkBits,wireNumber_eq,wireDigest_eq,← Replies.session_eq]
   dsimp only
   cases ms with
   | none => rfl

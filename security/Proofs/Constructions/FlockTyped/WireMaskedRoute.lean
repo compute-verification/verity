@@ -19,7 +19,7 @@ def maskedFolds {δ : Type} [Inhabited δ] (S : Constraints) (ms : List δ) :=
   let first := ys.drop 1
   let close := closePhase numberCodec 128 ((num).said.list.pair ((num).wide.pair
     ((num).wide.list.pair ((num).said.pair digests)))) (hiddenQueries m) (levelAt m 1).cols
-  first.headD default :: Phase.selectMessages (foldPhase numberCodec 128 digestCodec 512 m)
+  first.headD default :: selectMessages (fun l => (Frame.foldBits 128 512 m l).length)
     (foldMessage m) (List.range' 1 (levelsAt m - 2)) (first.drop (sendCount close.turns))
 
 theorem maskedCaps_eq {S : Constraints} {ms rest : List Message} {r} {msg : Message} {root}
@@ -53,7 +53,7 @@ theorem maskedSlots (ms : List Message) (S : Constraints) (is : List Nat) :
   simp only [maskedFolds, List.map_cons, messageAt_head, foldSlots, List.map_drop]
 
 def maskedIndices (S : Constraints) (ms : List Message) (w : Fin 2) :=
-  (maskedFolds S (repetitionMessages (maskedAt S) (slots ms) w), deferredMessage (maskedAt S) (slots ms) w)
+  (maskedFolds S (repetitionMessages (sendCount (maskedAt S).turns) (slots ms) w), deferredMessage (sendCount (maskedAt S).turns) (slots ms) w)
 
 theorem checkMaskedTables_eq {S : Constraints} {ms : List Message} {r}
     (h : (readMaskedSession numberCodec 128 digestCodec 512 S).all ms = some r)

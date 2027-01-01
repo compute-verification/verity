@@ -2,11 +2,17 @@ module
 
 public import Proofs.Constructions.FlockTyped.TableWiring
 public import Proofs.Constructions.FlockTyped.PhaseLaw
+public import constructions.FlockTyped.FrameSizes
 
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
+
+def selectMessages {α δ : Type} (count : α → Nat) (pick : α → List δ → δ) :
+    List α → List δ → List δ
+  | [], _ => []
+  | i :: is, xs => pick i xs :: selectMessages count pick is (xs.drop (count i))
 
 namespace Phase
 variable {α β R C U V : Type} {ms rest : List Message}
@@ -25,16 +31,11 @@ theorem readHead {f : Format R} {q : Phase U V} {x : R × U}
   obtain ⟨_, rfl, d⟩ := next_reads a
   exact d
 
-def selectMessages {δ : Type} (p : α → Phase R C) (pick : α → List δ → δ) :
-    List α → List δ → List δ
-  | [], _ => []
-  | i :: is, xs => pick i xs :: selectMessages p pick is (xs.drop (sendCount (p i).turns))
-
 theorem selectMessages_eq (p : α → Phase R C) (pick : α → List Message → Message)
     (decode : Message → Option β) (field : R → β)
     (one : ∀ i xs r t, (p i).reply xs = some (r, t) → decode (pick i xs) = some (field r))
     {is : List α} {rs : List R} (h : (list is p).reply ms = some (rs, rest)) :
-    (selectMessages p pick is ms).mapM decode = some (rs.map field) := by
+    (selectMessages (fun i => sendCount (p i).turns) pick is ms).mapM decode = some (rs.map field) := by
   rw [reply] at h
   induction is generalizing ms rs with
   | nil =>
@@ -56,24 +57,69 @@ local notation "num" => Format.number numberCodec 128
 local notation "digests" => Format.fixedList digestCodec 512
 local notation "foldAt" => foldPhase numberCodec 128 digestCodec 512
 
+open Phase in
+theorem laneCount (k : Nat) :
+    sendCount (lanesPhase numberCodec 128 k).turns = k - 1 := by
+  simp only [lanesPhase, turns_via, Phase.rounds, turns_append, turns_draw, turns_each, turns_send,
+    List.singleton_append, flatten_rounds, sendCount_draw, sendCount_rounds]
+
+open Phase in
+theorem foldCount (m l : Nat) :
+    sendCount (foldAt m l).turns = (Frame.foldBits 128 512 m l).length := by
+  simp [foldPhase, turns_via, turns_append, sendCount_append, laneCount, Frame.foldBits, Frame.foldFrames]
+  rfl
+
+open Phase in
+theorem frontCount (S : Constraints) :
+    sendCount (frontPhase numberCodec 128 S).turns = (Network.frontLengths S).length := by
+  simp only [frontPhase,zerocheckPhase,lincheckPhase,ringSwitchPhase,Phase.rounds,
+    turns_via, turns_append, turns_draw, turns_each, turns_send, sendCount_append,
+    List.singleton_append, flatten_rounds, sendCount_draw, sendCount_send, sendCount_rounds,
+    Network.frontLengths,List.length_append,List.length_cons,List.length_nil,List.length_replicate]
+  simp only [show sendCount [] = 0 from rfl]
+  omega
+
+private theorem countFolds (m : Nat) (ls : List Nat) :
+    sendCount (Phase.list ls (foldAt m)).turns = (ls.flatMap (Frame.foldBits 128 512 m)).length := by
+  rw [Phase.turns_list]
+  induction ls with
+  | nil => rfl
+  | cons i is ih => rw [List.flatMap_cons,List.flatMap_cons,List.length_append,sendCount_append,foldCount,ih]
+
+def repetitionCount (S : Constraints) :=
+  (Network.frontLengths S).length + (Frame.openingBits 128 512 S.m).length
+
+open Phase in
+theorem repetitionCount_eq (S : Constraints) :
+    sendCount (repetitionPhase numberCodec 128 digestCodec 512 S).turns = repetitionCount S := by
+  simp only [repetitionPhase, openingPhase, lastPhase, turns_via, turns_append, sendCount_append,
+    frontCount, countFolds, laneCount, turns_draw, turns_send, sendCount_draw, sendCount_send,
+    repetitionCount,Frame.openingBits,Frame.openingFrames,List.length_append,List.length_cons,
+    List.length_nil,List.length_replicate,
+    show Frame.foldBits 128 512 S.m = Frame.foldFrames id (Frame.tailBits 128) 128 512 S.m from rfl]
+  simp only [show sendCount [] = 0 from rfl]
+  omega
+
 def foldMessage {δ : Type} [Inhabited δ] (m l : Nat) (ms : List δ) :=
-  (ms.drop (sendCount (lanesPhase numberCodec 128 (lanesAt m l)).turns)).headD default
+  (ms.drop (lanesAt m l - 1)).headD default
 
 def decodeFold (msg : Message) :=
   (((num).said.list.pair digests).codec.decode msg).map Prod.snd
 
 theorem foldMessages_eq (m : Nat) {is : List Nat} {ms rest : List Message} {rs}
     (h : (Phase.list is (foldAt m)).reply ms = some (rs, rest)) :
-    (Phase.selectMessages (foldAt m) (foldMessage m) is ms).mapM decodeFold =
+    (selectMessages (fun l => (Frame.foldBits 128 512 m l).length) (foldMessage m) is ms).mapM decodeFold =
       some (rs.map (·.cap)) := by
+  simp only [← foldCount]
   refine Phase.selectMessages_eq _ _ _ _ ?_ h
   intro i xs r t a
   have e := Phase.readHead (Phase.readRight (Phase.reply_via a))
+  rw [laneCount] at e
   exact congrArg (Option.map Prod.snd) e
 
 def plainFolds {δ : Type} [Inhabited δ] (S : Constraints) (ms : List δ) :=
-  let xs := ms.drop (sendCount (frontPhase numberCodec 128 S).turns)
-  Phase.selectMessages (foldAt S.m) (foldMessage S.m) (List.range (levelsAt S.m - 1))
+  let xs := ms.drop (Network.frontLengths S).length
+  selectMessages (fun l => (Frame.foldBits 128 512 S.m l).length) (foldMessage S.m) (List.range (levelsAt S.m - 1))
     ((xs.drop 1).drop 1)
 
 theorem plainFolds_eq {S : Constraints} {ms rest : List Message} {r}
@@ -82,6 +128,7 @@ theorem plainFolds_eq {S : Constraints} {ms rest : List Message} {r}
   have a := Phase.reply_via (Phase.readRight (Phase.reply_via h))
   obtain ⟨_, e, -⟩ := Phase.reply_append
     (Phase.readRight (Phase.readRight (Phase.readRight (Phase.readRight a))))
+  rw [frontCount] at e
   exact foldMessages_eq S.m e
 
 theorem plainCaps_eq {S : Constraints} {ms rest : List Message} {r} {msg : Message} {root}
@@ -96,11 +143,11 @@ theorem plainCaps_eq {S : Constraints} {ms rest : List Message} {r} {msg : Messa
 
 variable {R C O : Type}
 
-def repetitionMessages {δ : Type} (p : Phase R C) (ms : List δ) (w : Fin 2) :=
-  if w = 0 then ms.tail else ms.tail.drop (sendCount p.turns)
+def repetitionMessages {δ : Type} (count : Nat) (ms : List δ) (w : Fin 2) :=
+  if w = 0 then ms.tail else ms.tail.drop count
 
-def deferredMessage {δ : Type} [Inhabited δ] (p : Phase R C) (ms : List δ) (w : Fin 2) :=
-  let xs := (ms.tail.drop (sendCount p.turns)).drop (sendCount p.turns)
+def deferredMessage {δ : Type} [Inhabited δ] (count : Nat) (ms : List δ) (w : Fin 2) :=
+  let xs := (ms.tail.drop count).drop count
   (if w = 0 then xs else xs.tail).headD default
 
 theorem twiceMessages {S : Constraints} {p : Phase R C} {f : Format O}
@@ -108,8 +155,8 @@ theorem twiceMessages {S : Constraints} {p : Phase R C} {f : Format O}
     (h : (twicePhase numberCodec 128 digestCodec 512 S p f).reply ms = some (x, rest))
     (w : Fin 2) :
     (digests).codec.decode (ms.headD []) = some x.1 ∧
-    (∃ t, p.reply (repetitionMessages p ms w) = some ((if w = 0 then x.2.2.1 else x.2.2.2.1), t)) ∧
-    f.codec.decode (deferredMessage p ms w) =
+    (∃ t, p.reply (repetitionMessages (sendCount p.turns) ms w) = some ((if w = 0 then x.2.2.1 else x.2.2.2.1), t)) ∧
+    f.codec.decode (deferredMessage (sendCount p.turns) ms w) =
       some (if w = 0 then x.2.2.2.2.1 else x.2.2.2.2.2) := by
   refine ⟨Phase.readHead h, ?_⟩
   obtain ⟨_, a, b⟩ := Phase.reply_append h
@@ -150,12 +197,12 @@ theorem messageAt_head (ms : List Message) (is : List Nat) :
   cases is <;> rfl
 
 theorem foldSlots (ms : List Message) (m : Nat) (ls is : List Nat) :
-    (Phase.selectMessages (foldAt m) (foldMessage m) ls is).map (messageAt ms) =
-      Phase.selectMessages (foldAt m) (foldMessage m) ls (is.map (messageAt ms)) := by
+    (selectMessages (fun l => (Frame.foldBits 128 512 m l).length) (foldMessage m) ls is).map (messageAt ms) =
+      selectMessages (fun l => (Frame.foldBits 128 512 m l).length) (foldMessage m) ls (is.map (messageAt ms)) := by
   induction ls generalizing is with
   | nil => rfl
   | cons l ls ih =>
-    simp only [Phase.selectMessages, List.map_cons, foldMessage, messageAt_head, ih, List.map_drop]
+    simp only [selectMessages, List.map_cons, foldMessage, messageAt_head, ih, List.map_drop]
 
 theorem plainSlots (ms : List Message) (S : Constraints) (is : List Nat) :
     (plainFolds S is).map (messageAt ms) = plainFolds S (is.map (messageAt ms)) := by
@@ -163,12 +210,12 @@ theorem plainSlots (ms : List Message) (S : Constraints) (is : List Nat) :
 
 def slots (ms : List Message) := List.range' 1 ms.length
 
-theorem repetitionSlots (ms : List Message) (p : Phase R C) (w : Fin 2) :
+theorem repetitionSlots (ms : List Message) (p : Nat) (w : Fin 2) :
     (repetitionMessages p (slots ms) w).map (messageAt ms) = repetitionMessages p ms w := by
   unfold repetitionMessages slots
   split <;> simp only [List.map_drop, List.map_tail, messageAt_slots]
 
-theorem deferredSlot (ms : List Message) (p : Phase R C) (w : Fin 2) :
+theorem deferredSlot (ms : List Message) (p : Nat) (w : Fin 2) :
     messageAt ms (deferredMessage p (slots ms) w) = deferredMessage p ms w := by
   unfold deferredMessage slots
   dsimp only
@@ -218,10 +265,8 @@ theorem checkMessages_eq (masked : Bool) (sch : List Level) (challenges : Openin
   rw [requests_schedule] at eq
   exact eq
 
-local notation "plainAt" => repetitionPhase numberCodec 128 digestCodec 512
-
 def plainIndices (S : Constraints) (ms : List Message) (w : Fin 2) :=
-  (plainFolds S (repetitionMessages (plainAt S) (slots ms) w), deferredMessage (plainAt S) (slots ms) w)
+  (plainFolds S (repetitionMessages (repetitionCount S) (slots ms) w), deferredMessage (repetitionCount S) (slots ms) w)
 
 theorem checkPlainTables_eq {S : Constraints} {ms : List Message} {r}
     (h : (readSession numberCodec 128 digestCodec 512 S).all ms = some r)
@@ -235,7 +280,7 @@ theorem checkPlainTables_eq {S : Constraints} {ms : List Message} {r}
   · rename_i y e
     cases h
     obtain ⟨a, ⟨_, b⟩, c⟩ := twiceMessages (Phase.reply_via e) w
-    rw [plainIndices, checkMessages_eq, plainSlots, repetitionSlots, deferredSlot, plainCaps_eq a b]
+    rw [plainIndices, ← repetitionCount_eq, checkMessages_eq, plainSlots, repetitionSlots, deferredSlot, plainCaps_eq a b]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [c]
     rfl

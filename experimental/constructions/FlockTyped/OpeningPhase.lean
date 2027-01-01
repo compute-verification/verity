@@ -1,8 +1,7 @@
 module
 
 public import constructions.FlockTyped.Phase
-public import constructions.FlockTyped.Values
-public import constructions.FlockTyped.OpeningSchedule
+public import constructions.FlockTyped.Challenges
 
 /-! **The opening as one phase**: a level below the last, and the opening, whose levels below the last are a list of
 phases, one a level. A list the schedule gives the length of is read by index, past its end a number of its own. -/
@@ -11,20 +10,6 @@ phases, one a level. A list the schedule gives the length of is read by index, p
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity
-
-section formats
-variable {E Digest : Type}
-
-def Format.number (coin : Codec E) (numberBits : Nat) : Format E := .fixed coin numberBits
-
-theorem Format.width_number (coin : Codec E) (w : Nat) : Format.Width (Format.number coin w).read w :=
-  Format.width_fixed coin w
-
-def Format.wide (f : Format E) : Format (Wide E) := (f.pair f).map (fun p => ⟨p.1, p.2⟩) fun w => (w.c0, w.c1)
-
-def Format.said (f : Format E) : Format (Said E) := f.wide.pair f.wide
-
-end formats
 
 theorem getD_ofFn_append {X : Type} {n : Nat} (f : Fin n → X) (l : List X) (x : X) :
     (fun i : Fin n => (List.ofFn f ++ l).getD i.val x) = f := by

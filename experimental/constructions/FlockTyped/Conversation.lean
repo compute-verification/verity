@@ -1,6 +1,6 @@
 module
 
-public import constructions.FlockTyped.Framing
+public import constructions.FlockTyped.Replies
 public import constructions.FlockTyped.OpeningPhase
 public import constructions.FlockTyped.Session
 
@@ -16,32 +16,6 @@ namespace Constructions.FlockTyped
 open Verity Verity.Security Rounds Rounds.Execution Common
 
 variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
-
-/-! ## The formats of the messages and the draws -/
-
-section formats
-variable {E Digest : Type}
-
-/-- A level's answers to its queries: the rows, the salts and the paths, each a list of lists. -/
-def Format.queried (paths : Format (List (List Digest))) : Format (Queried Digest) :=
-  (Format.rows.pair (Format.salts.pair paths)).map
-    (fun p => ⟨p.1, p.2.1, p.2.2⟩) fun q => (q.rows, q.salts, q.paths)
-
-def Format.queries (c : Codec Digest) (w : Nat) : Format (List (Queried Digest)) :=
-  Format.framed (.list (.queried (.paths c w))) (Frame.queries w)
-    (Frame.advances_queries w)
-    (by
-      apply Format.Tracks.list
-      unfold Format.queried
-      apply Format.Tracks.map
-      exact (Format.tracks_blocks _ _ _).pair
-        ((Format.tracks_blocks _ _ _).pair (Format.tracks_blocks _ _ _)))
-
-theorem Format.queries_eq (c : Codec Digest) (w : Nat) :
-    Format.queries c w = .list (.queried (.paths c w)) := by
-  erw [Format.queries, Format.framed_eq]
-
-end formats
 
 local notation "num" => Format.number coin numberBits
 local notation "dig" => Format.fixed digest digestBits
@@ -182,9 +156,6 @@ def repetitionDraws {S : Constraints} (c : RepetitionCoins E S) : List Message :
 /-- **The coins, one message a draw.** -/
 def sessionDraws {S : Constraints} (c : SessionCoins E S) : List Message :=
   (sessionPhase coin numberBits .nothing 0 S).draws c
-
-/-- **The coins read back from everything drawn.** -/
-def readSessionCoins (S : Constraints) : Draws (SessionCoins E S) := (sessionPhase coin numberBits .nothing 0 S).coins
 
 /-- **The coins before move t**, as drawn: the draws among the first t moves. -/
 def coinsBefore {S : Constraints} (c : SessionCoins E S) (t : Nat) : List Message :=

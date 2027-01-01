@@ -77,7 +77,7 @@ def programReply (a : Opening D (Blind := Bits blindBits)) (tape : Message)
     (i : Nat) (bs : Message) : Option Message := do
   let c ← readPrefix shape bs
   let out ← compileResponse C s least a tape c
-  (sessionMessages numberCodec 128 digestCodec 512 shape out)[i]?
+  (Messages.session numberCodec 128 digestCodec 512 out)[i]?
 
 local notation "messagesAt" => fun a t c =>
   sessionMessages numberCodec 128 digestCodec 512 shape
@@ -90,7 +90,7 @@ theorem programReply_eq (a : Opening D (Blind := Bits blindBits)) (tape : Messag
     programReply C s least a tape i bs =
       ((messagesAt) a tape (completeCoins numberCodec 128 shape bs))[i]? := by
   simp only [programReply,readPrefix_eq shape bs short,Option.bind_eq_bind,Option.bind_some,
-    compileResponse_eq C s least a tape enough _ (completeCoins_fit numberCodec 128 shape bs)]
+    compileResponse_eq C s least a tape enough _ (completeCoins_fit numberCodec 128 shape bs),← Messages.session_eq numberCodec 128 digestCodec 512 shape]
 
 /-- The prover starts with no verifier randomness. The public template is
 used only for message order and widths. Every actual challenge comes from

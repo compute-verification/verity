@@ -62,6 +62,8 @@ end complete
 theorem completeCoins_fit {E : Type} [OfNat E 0] (coin : Codec E) (bits : Nat) (S : Constraints)
     (bs : Message) : (completeCoins coin bits S bs).Fit := by
   rw [← sessionPhase_fits coin bits .nothing 0]
+  unfold completeCoins
+  rw [← Draws.session_eq coin bits .nothing 0 S]
   exact Phase.fits_default _ _ ((sessionPhase_fits ..).mpr (zeroCoins_fit S))
 
 end Constructions.FlockTyped

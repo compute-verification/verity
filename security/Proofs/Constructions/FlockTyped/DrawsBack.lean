@@ -12,6 +12,123 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
 
+namespace Draws
+variable {E D : Type} (coin : Codec E) (bits : Nat) (dg : Codec D) (db : Nat)
+local notation "num" => Format.number coin bits
+
+private theorem rounds_eq {A B : Type} (n : Nat) (r : Format A) (w : Nat) (g : Format B) :
+    (Phase.rounds n r w g).coins = vectorM (next g) n := by
+  simp only [Phase.rounds,Phase.coins,pure_bind,bind_assoc,bind_pure]
+
+private theorem front_eq (S : Constraints) :
+    (frontPhase coin bits S).coins = (do
+      let z ← zerocheck num S
+      let l ← lincheck num S
+      let r ← ringSwitch num S
+      pure (z,l,r)) := by
+  simp only [frontPhase,zerocheckPhase,lincheckPhase,ringSwitchPhase,Phase.coins,rounds_eq,
+    zerocheck,lincheck,ringSwitch,bind_assoc,pure_bind]
+
+private theorem sample_eq (cols : Nat) :
+    (samplePhase coin bits cols).coins = sample num cols := by
+  simp only [samplePhase,Phase.coins,sample,bind_assoc,pure_bind]
+
+private theorem fold_eq (m l : Nat) :
+    (foldPhase coin bits dg db m l).coins = fold num m l := by
+  simp only [foldPhase,lanesPhase,closePhase,Phase.coins,rounds_eq,sample_eq,
+    fold,lanes,query,bind_assoc,pure_bind]
+
+private theorem opening_eq (m : Nat) :
+    (openingPhase coin bits dg db m).coins = opening num m := by
+  simp only [openingPhase,lastPhase,lanesPhase,Phase.coins,rounds_eq,fold_eq,
+    opening,lanes,query,bind_assoc,pure_bind]
+
+private theorem repetition_eq (S : Constraints) :
+    (repetitionPhase coin bits dg db S).coins = repetition num S := by
+  simp only [repetitionPhase,Phase.coins,front_eq,opening_eq,
+    repetition,bind_assoc,pure_bind]
+
+/-- The direct reader consumes the same bits and leaves the same suffix,
+even when decoding fails. It is independent of every reply format. -/
+theorem session_eq (S : Constraints) :
+    (sessionPhase coin bits dg db S).coins = readSessionCoins coin bits S := by
+  simp only [readSessionCoins,sessionPhase,twicePhase,Phase.coins,repetition_eq,
+    session,bind_assoc,pure_bind]
+
+end Draws
+
+namespace Replies
+variable {E D : Type} (coin : Codec E) (bits : Nat) (dg : Codec D) (db : Nat)
+local notation "num" => Format.number coin bits
+
+private theorem rounds_eq {A B : Type} (n : Nat) (r : Format A) (w : Nat) (g : Format B) :
+    (Phase.rounds n r w g).reply = vectorM (next r) n := by
+  simp only [Phase.rounds,Phase.reply,bind_assoc,pure_bind,bind_pure]
+
+private theorem front_eq (S : Constraints) :
+    (frontPhase coin bits S).reply = (do
+      let z ← zerocheck num S
+      let l ← lincheck num S
+      let r ← ringSwitch num S
+      pure (z,l,r)) := by
+  simp only [frontPhase,zerocheckPhase,lincheckPhase,ringSwitchPhase,Phase.reply,rounds_eq,
+    zerocheck,lincheck,ringSwitch,bind_assoc,pure_bind]
+
+private theorem sample_eq (cols : Nat) :
+    (samplePhase coin bits cols).reply = next ((num).pair (num).said) := by
+  simp only [samplePhase,Phase.reply,bind_assoc,pure_bind,bind_pure]
+
+private theorem fold_eq (m l : Nat) :
+    (foldPhase coin bits dg db m l).reply = fold num (.fixedList dg db) m l := by
+  simp only [foldPhase,lanesPhase,closePhase,Phase.reply,rounds_eq,sample_eq,
+    fold,lanes,bind_assoc,pure_bind]
+
+private theorem opening_eq (m : Nat) :
+    (openingPhase coin bits dg db m).reply = opening coin bits dg db m := by
+  simp only [openingPhase,lastPhase,lanesPhase,Phase.reply,rounds_eq,fold_eq,
+    opening,lanes,bind_assoc,pure_bind]
+
+private theorem repetition_eq (S : Constraints) :
+    (repetitionPhase coin bits dg db S).reply = repetition coin bits dg db S := by
+  simp only [repetitionPhase,Phase.reply,front_eq,opening_eq,
+    repetition,bind_assoc,pure_bind]
+
+theorem session_eq (S : Constraints) :
+    readSession coin bits dg db S = session coin bits dg db S := by
+  simp only [readSession,sessionPhase,twicePhase,Phase.reply,repetition_eq,
+    session,bind_assoc,pure_bind]
+
+end Replies
+
+namespace Messages
+variable {E D : Type} (coin : Codec E) (bits : Nat) (dg : Codec D) (db : Nat)
+local notation "num" => Format.number coin bits
+
+private theorem front_eq (S : Constraints) (r : ZerocheckResponse E S × LincheckResponse E S × RingSwitchResponse E S) :
+    (frontPhase coin bits S).messages r = front num r.1 r.2.1 r.2.2 := by
+  simp [frontPhase,zerocheckPhase,lincheckPhase,ringSwitchPhase,Phase.rounds,Phase.messages,
+    Phase.flatten_ofFn_single,front,List.append_assoc]
+
+private theorem fold_eq (m l : Nat) (r : Fold D E) :
+    (foldPhase coin bits dg db m l).messages r = fold num (.fixedList dg db) m l r := by
+  simp [foldPhase,lanesPhase,closePhase,samplePhase,Phase.messages,Phase.rounds,
+    Phase.flatten_ofFn_single,fold,lanes,List.append_assoc]
+
+private theorem opening_eq (m : Nat) (r : OpeningResponse D E) :
+    (openingPhase coin bits dg db m).messages r = opening coin bits dg db m r := by
+  simp [openingPhase,lastPhase,lanesPhase,Phase.messages,Phase.rounds,fold_eq,
+    Phase.flatten_ofFn_single,opening,lanes]
+
+private theorem repetition_eq (S : Constraints) (r : RepetitionResponse D E E S) :
+    (repetitionPhase coin bits dg db S).messages r = repetition coin bits dg db r := by
+  simp only [repetitionPhase,Phase.messages,front_eq,opening_eq,repetition]
+
+theorem session_eq (S : Constraints) (r : SessionResponse D E E S) :
+    sessionMessages coin bits dg db S r = session coin bits dg db r := by
+  simp [sessionMessages,sessionPhase,twicePhase,Phase.messages,repetition_eq,session,List.append_assoc]
+
+end Messages
+
 section reads
 variable {X : Type}
 
@@ -116,10 +233,19 @@ theorem readSession_back (longDigest : ∀ d, (digest.encode d).length = digestB
   (Phase.replied _ (sessionPhase_backs coin numberBits digest digestBits long back True
     (fun _ => reads_number digest digestBits longDigest backDigest) S) _ ((sessionPhase_shaped ..).mpr ⟨s₁, s₂⟩)).all
 
+theorem Replies.session_back (longDigest : ∀ d, (digest.encode d).length = digestBits)
+    (backDigest : ∀ d, digest.decode (digest.encode d) = some d) (S : Constraints) (r : SessionResponse Digest E E S)
+    (s₁ : r.first.opening.Shaped S.m) (s₂ : r.second.opening.Shaped S.m) :
+    (Replies.session coin numberBits digest digestBits S).all (Messages.session coin numberBits digest digestBits r) = some r :=
+  by
+    rw [← Replies.session_eq, ← Messages.session_eq]
+    exact readSession_back coin numberBits digest digestBits long back longDigest backDigest S r s₁ s₂
+
 /-- **The coins read back from their draws.** -/
 theorem readSessionCoins_back (S : Constraints) (c : SessionCoins E S) (fit : c.Fit) :
-    (readSessionCoins coin numberBits S).all (sessionDraws coin numberBits c).flatten = some c :=
-  Reads.all (Phase.drawn _ (sessionPhase_backs coin numberBits .nothing 0 long back False nofun S) _
+    (readSessionCoins coin numberBits S).all (sessionDraws coin numberBits c).flatten = some c := by
+  rw [← Draws.session_eq coin numberBits .nothing 0 S]
+  exact Reads.all (Phase.drawn _ (sessionPhase_backs coin numberBits .nothing 0 long back False nofun S) _
     ((sessionPhase_fits ..).mpr fit))
 
 /-- **Every draw has its move's width**, for coins of the schedule's lengths. -/

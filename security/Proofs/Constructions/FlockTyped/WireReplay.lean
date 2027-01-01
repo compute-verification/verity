@@ -7,6 +7,7 @@ public import Proofs.Constructions.FlockTyped.WireEquations
 public import Proofs.Constructions.FlockTyped.ChallengeWidth
 public import Proofs.Constructions.FlockTyped.OpeningLayout
 public import Proofs.Constructions.FlockTyped.SessionChecks
+public import Proofs.Constructions.FlockTyped.DrawsBack
 
 @[expose] public section
 set_option autoImplicit false
@@ -102,7 +103,8 @@ theorem messages_decision :
   funext drawn ms
   unfold verifyMessages decideSession
   dsimp only
-  rw [wireNumber_eq, wireDigest_eq, ← session_tests]
+  rw [wireNumber_eq, wireDigest_eq, ← session_tests,
+    ← Draws.session_eq numberCodec 128 digestCodec 512 (constraints s)]
   apply decideFramed_eq (session_exact (constraints s)) (sessionChecks (constraints s))
   intro m h c
   rw [replayMessages_eq h, Plain.flock_eq lagrange skip pinned packing omega sizedNode
