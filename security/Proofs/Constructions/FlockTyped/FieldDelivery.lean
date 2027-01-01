@@ -37,19 +37,26 @@ theorem readFields_prefix (v : L) (encode : List E → Message) (xs : List (List
       rw [List.drop_left' (by simp)]
       exact ih i (Nat.lt_of_succ_lt_succ hi)
 
-/-- Once all previous replies have been accounted for, an incomplete
-next reply is missing. The endpoint may already be offering its first bits. -/
-theorem readFields_short (v : L) (encode : List E → Message) (xs : List (List E))
-    (n : Nat) (ns : List Nat) (more : List (L × E)) (short : more.length < n) :
-    readFields encode (xs.map List.length ++ n :: ns) xs.length
-      (xs.flatten.map (v,·) ++ more) = none := by
-  induction xs with
-  | nil => simp [readFields,Nat.not_le.mpr short]
-  | cons x xs ih =>
-    simp only [List.map_cons,List.cons_append,List.length_cons,List.flatten_cons,List.map_append,
-      List.append_assoc,readFields]
-    rw [List.drop_left' (by simp)]
-    exact ih
+/-- Exact slice at a public offset. Neither payloads nor sender labels
+can change a frame boundary. -/
+theorem readFields_at (encode : List E → Message) (pre : List Nat) (n : Nat)
+    (ns : List Nat) (xs : List (L × E)) :
+    readFields encode (pre ++ n :: ns) pre.length xs =
+      if n ≤ xs.length - pre.sum then
+        some (encode (((xs.drop pre.sum).take n).map Prod.snd)) else none := by
+  induction pre generalizing xs with
+  | nil => simp [readFields]
+  | cons k pre ih =>
+    rw [List.cons_append, List.length_cons, readFields, ih, List.sum_cons, List.length_drop,
+      Nat.sub_sub, List.drop_drop]
+
+/-- A reply is missing precisely when too few symbols are available at
+its offset. This test precedes any decoding of the payload. -/
+theorem readFields_missing (encode : List E → Message) (pre : List Nat) (n : Nat)
+    (ns : List Nat) (xs : List (L × E)) :
+    readFields encode (pre ++ n :: ns) pre.length xs = none ↔ xs.length - pre.sum < n := by
+  rw [readFields_at]
+  split <;> simp_all
 
 section bits
 variable [DecidableEq L] (p v : L) (ne : p ≠ v)
@@ -99,7 +106,9 @@ theorem Records.short {pre : List Move} (suffix : List Move) (sizes : List Nat)
   refine ⟨net,rest,senders,allow,_,ms,pre,rfl,ran,bits_framed p v ne pre ms ds _ hm hd,hm,sized,
     .inr ⟨suffix,rfl,hd,ins,?_,rfl⟩⟩
   rw [out,← hm,List.flatMap_id]
-  exact readFields_short v id ms n ns _ short
+  rw [← List.length_map (f := List.length), readFields_missing,
+    List.length_append, List.length_map, List.length_flatten]
+  rwa [Nat.add_sub_cancel_left]
 
 end bits
 
