@@ -447,9 +447,11 @@ For composition, fix a circuit description and let each public input
 select a statement. `argument_complete` and `argument_knowledge_sound`
 provide Core's two guarantees on the same `recordArgument`. The
 extractor has a fixed query schedule and unrestricted local computation.
-`argument_simulated` transfers Core's `Simulated` from complete prover replies and
-the auditor’s prior state to all interruptions if replay preserves the comparison and fits the simulator
-budget. The auditor supplies its own challenges during replay.
+`argument_bits_simulated` uses the same record with an arbitrary auditor.
+Given its prior state and the bits it received, replay recovers every
+interruption, including the auditor's residual state. The simulator
+must pay for replay and its comparison must survive replay.
+`argument_simulated` also accepts complete replies as the starting point.
 
 * `tapeVerifier_causal`, `tapeVerifier_delivers` and `tapeVerifier_fresh`
   describe the interrupted endpoint, the prefix received by the peer
@@ -465,10 +467,15 @@ budget. The auditor supplies its own challenges during replay.
   fixed peer. `QueriesSeed.count` bounds its interaction exactly. The offline
   search is unbounded. Its error includes three counted terms in addition to 2⁻²⁰⁰.
   `verifier_tapes` identifies the independent uniform samples for reruns.
+* For a fixed adaptive auditor, `compiled_bits_private_iff` reduces joint
+  statistical simulation of all interruptions to its prior state and the
+  delivered reply bits, at the same error. This uses 22 ≤ m ≤ 35. Without
+  size bounds, `compiled_deliveries_private_iff` also keeps the count of
+  delivered challenge bits. These results assume no honest challenge law.
 * `compiled_replies_private_iff` characterizes statistical simulation across
   all adaptive auditors by simulation of the auditor state and complete replies.
   `compiled_private_iff` gives the corresponding result for both parties’ messages.
-  Neither theorem constructs a simulator for the replies.
+  Constructing a simulator for the replies remains a separate obligation.
 
 The remaining sections cover the underlying mathematical protocol,
 the masked variant, and the separate deployed byte format.

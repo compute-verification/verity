@@ -19,15 +19,45 @@ def rebuild : Endpoint Party Message Unit → List Nat → Message → List (Par
     if n ≤ bs.length then (prover,bs.take n) :: rebuild (f (bs.take n)) ns (bs.drop n)
     else []
 
-def payload (log : List (Party × Bool)) := receivedBy verifier (log.map (between prover verifier))
+/-- Once we supply the outgoing bits, only the reply widths (including
+refusals) can affect what the peer does next. -/
+theorem supply_serve (f g : Nat → List Message → Option Message)
+    (width : ∀ i xs ys, (f i xs).map List.length = (g i ys).map List.length)
+    (ts : List Move) (i : Nat) (xs ys : List Message) (bs : Message) :
+    supply none (sendFrames (serve f ts i xs) (drawWidths ts)) bs =
+      supply none (sendFrames (serve g ts i ys) (drawWidths ts)) bs := by
+  induction ts generalizing i xs ys bs with
+  | nil => rfl
+  | cons t ts ih =>
+    cases t with
+    | send =>
+      have same := width i xs ys
+      rw [serve,serve]
+      cases fx : f i xs <;> cases gy : g i ys <;> simp only [fx,gy,Option.map_none,
+        Option.map_some,Option.some.injEq] at same
+      · rfl
+      · contradiction
+      · contradiction
+      · dsimp only
+        rw [sendFrames,sendFrames,drawWidths]
+        exact supply_sendAll_congr _ _ same (fun zs => ih _ _ _ zs) bs
+    | draw n =>
+      rw [serve,serve,drawWidths,sendFrames,sendFrames,
+        (sends_receiveFixed verifier some n).supply_input,
+        (sends_receiveFixed verifier some n).supply_input]
+      congr 1
+      funext m
+      cases m with
+      | none => rfl
+      | some => exact ih _ _ _ _
 
 private theorem payload_send (m : Message) (ys : List (Party × Bool)) :
-    payload (m.map (Prod.mk prover) ++ ys) = m ++ payload ys := by
-  induction m <;> simp_all [payload,receivedBy,between]
+    sentValues prover (m.map (Prod.mk prover) ++ ys) = m ++ sentValues prover ys := by
+  induction m <;> simp_all [sentValues]
 
 private theorem payload_draw (d : Message) (ys : List (Party × Bool)) :
-    payload (d.map (Prod.mk verifier) ++ ys) = payload ys := by
-  induction d <;> simp_all [payload,receivedBy,between,verifier_ne_prover]
+    sentValues prover (d.map (Prod.mk verifier) ++ ys) = sentValues prover ys := by
+  induction d <;> simp_all [sentValues,verifier_ne_prover]
 
 private theorem rebuild_send (m : Message) (q : Message → Endpoint Party Message Unit)
     (ns : List Nat) (bs : Message) :
@@ -43,7 +73,7 @@ theorem rebuild_auditor (ts : List Move) (q : Endpoint Party Bool A)
     (width : ∀ i ys, (f (k+i) ys).map List.length = ns[i]?) :
     let audit := messageAuditor ts q
     let p := serve f ts k xs
-    rebuild audit ns (payload (connect prover verifier (sendFrames p (drawWidths ts))
+    rebuild audit ns (sentValues prover (connect prover verifier (sendFrames p (drawWidths ts))
       (sendFrames audit ns)).1) = (connect prover verifier p audit).1 := by
   induction ts generalizing k xs ns q with
   | nil => rfl

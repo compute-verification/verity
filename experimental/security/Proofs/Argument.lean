@@ -174,6 +174,26 @@ theorem Complete.execution {Prover' : Type u} {Transcript' Tape : Type}
     rw [same]
   exact event ▸ h x w rel
 
+/-- Transfer a simulator along a public observation of its output.
+The observation can depend on the auditor and the public input. Both
+the cost and the comparison are charged after applying it. -/
+theorem Simulated.execution {Auditor Public Secret V W : Type} {Dist : Type → Type}
+    {real : Auditor → Public → Secret → Dist V} {target : Auditor → Public → Secret → Dist W}
+    {supported : Public → Secret → Prop}
+    {efficient : (Public → Dist V) → Prop} {close : Dist V → Dist V → Prop}
+    {cost : (Public → Dist W) → Prop} {compareView : Dist W → Dist W → Prop}
+    (h : Simulated real supported efficient close)
+    (read : Auditor → Public → Dist V → Dist W)
+    (same : ∀ a x w, supported x w → target a x w = read a x (real a x w))
+    (stable : ∀ a x p q, close p q → compareView (read a x p) (read a x q))
+    (cheap : ∀ a sim, efficient sim → cost fun x => read a x (sim x)) :
+    Simulated target supported cost compareView := by
+  intro a
+  obtain ⟨sim,eff,cl⟩ := h a
+  refine ⟨_,cheap a sim eff,fun x w ok => ?_⟩
+  rw [same a x w ok]
+  exact stable a x _ _ (cl x w ok)
+
 /-- Special honest-verifier zero knowledge at another execution of the
     same argument: one whose transcript on the honest prover is the first
     execution's read through `g`. The simulator's output is read through
@@ -190,16 +210,10 @@ theorem SHVZK.execution.{v} {Dist : Type → Type} [Functor Dist] [LawfulFunctor
     (heff : ∀ sim, efficient sim → efficient' fun u => g <$> sim u)
     (h : SHVZK relation honest verifier run tape efficient close) :
     SHVZK relation honest' verifier run' tape efficient' close' := by
-  intro a
-  obtain ⟨sim,eff,cl⟩ := h a
-  refine ⟨fun u => g <$> sim u,heff sim eff,fun u w rel => ?_⟩
-  have moved := hclose _ _ (cl u w rel)
-  have read : (fun ρ => run' (honest' u.1 w ρ) (verifier u.2) u.1) <$> tape =
-      g <$> ((fun ρ => run (honest u.1 w ρ) (verifier u.2) u.1) <$> tape) := by
-    rw [← comp_map]
-    exact congrArg (· <$> tape) (funext fun ρ => same u.1 w ρ (verifier u.2))
-  change close' ((fun ρ => run' (honest' u.1 w ρ) (verifier u.2) u.1) <$> tape) _
-  rw [read]
-  exact moved
+  unfold SHVZK at h ⊢
+  refine h.execution (fun _ _ p => g <$> p) ?_ (fun _ _ => hclose) (fun _ => heff)
+  intro _ u w _
+  rw [← comp_map]
+  exact congrArg (· <$> tape) (funext fun ρ => same u.1 w ρ (verifier u.2))
 
 end Verity.Security

@@ -13,7 +13,7 @@ variable {L V X Y : Type} [DecidableEq L] (a b : L)
 
 /-- Input values in order, without the local sends or message boundaries. -/
 def incoming (p : Endpoint L V X) (q : Endpoint L V Y) : List V :=
-  receivedBy a ((connect a b p q).1.map (between a b))
+  sentValues b (connect a b p q).1
 
 /-- Replay an endpoint on a stream of inputs from one peer. Assume each
 local send succeeded. Missing and trailing inputs both fail. -/
@@ -43,12 +43,12 @@ theorem LastInput.result {p : Endpoint L V (Option X)} (last : LastInput b p) (q
     · subst l
       obtain ⟨stop,h⟩ := last rfl
       cases q with
-      | done | send => simpa [fromInputs,incoming,connect,receivedBy,runAgainst] using stop
+      | done | send => simpa [fromInputs,incoming,connect,sentValues,runAgainst] using stop
       | recv k f =>
         by_cases g : k = a
         · subst k
-          simpa [fromInputs,incoming,connect,runAgainst,ab,between,receivedBy] using ih h (f v)
-        · simpa [incoming,connect,runAgainst,fromInputs,g,receivedBy] using stop
+          simpa [fromInputs,incoming,connect,runAgainst,ab,sentValues] using ih h (f v)
+        · simpa [incoming,connect,runAgainst,fromInputs,g,sentValues] using stop
     · cases q <;> simp [fromInputs,runAgainst,e]
   | recv l k ih =>
     cases q with
@@ -56,9 +56,9 @@ theorem LastInput.result {p : Endpoint L V (Option X)} (last : LastInput b p) (q
     | send j v q =>
       by_cases e : j = a ∧ l = b
       · obtain ⟨rfl,rfl⟩ := e
-        simpa [fromInputs,incoming,connect,runAgainst,ab,ab.symm,between,receivedBy] using
+        simpa [fromInputs,incoming,connect,runAgainst,ab,ab.symm,sentValues] using
           ih v (last rfl v) q
-      · simp [incoming,connect,runAgainst,fromInputs,receivedBy,e,ab]
+      · simp [incoming,connect,runAgainst,fromInputs,sentValues,e,ab]
 
 
 include ab in
@@ -73,7 +73,7 @@ private theorem noInputs (p : Endpoint L V X) :
     by_cases e : l = b
     · subst l
       refine ⟨.recv a (fun _ => q),?_,?_⟩
-      · simpa [incoming,connect,ab,between,receivedBy] using t
+      · simpa [incoming,connect,ab,sentValues] using t
       · simpa [runAgainst,fromInputs,ab] using u
     · exact ⟨.done (),rfl,by simp [runAgainst,fromInputs,e]⟩
 
@@ -92,7 +92,7 @@ theorem lastInput_iff (p : Endpoint L V (Option X)) :
     subst l
     have next (q : Endpoint L V Unit) :
         f (incoming a b p q) = (runAgainst a b p q).bind Prod.fst := by
-      simpa [incoming,connect,runAgainst,ab,between,receivedBy] using h (.recv a fun _ => q)
+      simpa [incoming,connect,runAgainst,ab,sentValues] using h (.recv a fun _ => q)
     refine ⟨?_,ih ⟨f,next⟩⟩
     obtain ⟨q,empty,out⟩ := noInputs ab p
     have stop : f [] = none := h (.done ())
@@ -106,7 +106,7 @@ theorem lastInput_iff (p : Endpoint L V (Option X)) :
     intro e v
     subst l
     refine ih v ⟨fun xs => f (v :: xs),fun q => ?_⟩
-    simpa [incoming,connect,runAgainst,ab,ab.symm,between,receivedBy] using h (.send a v q)
+    simpa [incoming,connect,runAgainst,ab,ab.symm,sentValues] using h (.send a v q)
 
 
 /-- An input-only prefix cannot introduce a final send. -/
@@ -200,21 +200,21 @@ theorem Sends.delivered {ok : A → Prop} (ab : a ≠ b) (p : Endpoint L V A) (q
     | nil => exact False.elim (Nat.lt_irrefl _ h.1)
     | cons x xs =>
       cases q with
-      | done | send => simp [supply,incoming,connect,runAgainst,receivedBy]
+      | done | send => simp [supply,incoming,connect,runAgainst,sentValues]
       | recv j k =>
         by_cases e : l = b ∧ j = a
         · obtain ⟨rfl,rfl⟩ := e
           obtain ⟨pre,last⟩ := ih (k x) xs h.2
-          simpa [supply,incoming,connect,runAgainst,ab,ab.symm,between,receivedBy] using
+          simpa [supply,incoming,connect,runAgainst,ab,ab.symm,sentValues] using
             And.intro pre last
-        · simp [supply,incoming,connect,runAgainst,ab,ab.symm,e,receivedBy]
+        · simp [supply,incoming,connect,runAgainst,ab,ab.symm,e,sentValues]
   | recv l k ih =>
     cases q with
-    | done | recv => simp [supply,incoming,connect,runAgainst,receivedBy]
+    | done | recv => simp [supply,incoming,connect,runAgainst,sentValues]
     | send j x q =>
       by_cases e : j = a ∧ l = b
       · obtain ⟨rfl,rfl⟩ := e
-        simpa [supply,incoming,connect,runAgainst,ab,ab.symm,between,receivedBy] using ih x q xs (h x)
-      · simp [supply,incoming,connect,runAgainst,ab,ab.symm,e,receivedBy]
+        simpa [supply,incoming,connect,runAgainst,ab,ab.symm,sentValues] using ih x q xs (h x)
+      · simp [supply,incoming,connect,runAgainst,ab,ab.symm,e,sentValues]
 
 end Verity.Endpoint

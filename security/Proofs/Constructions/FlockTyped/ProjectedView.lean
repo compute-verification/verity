@@ -80,12 +80,12 @@ abbrev Interruptions (A : Type) :=
   List Party → (Delivery Party Bool → Bool) →
     List (Delivery Party Bool) × Option (Endpoint Party Bool A)
 
-/-- Replay uses only the public statement, the auditor's own state
-and a list of complete replies. One sample answers all interruptions. -/
-def replayView {T : Type} (q : T → Endpoint Party Bool A)
-    (z : T × List Message) :=
+/-- Reconstruct one log from the public data and the auditor's record.
+Every interruption of that run uses the same sample. -/
+def replayView {R T : Type} (read : Endpoint Party Bool A → R → List (Party × Bool))
+    (q : T → Endpoint Party Bool A) (z : T × R) :=
   let peer := q z.1
-  let log := replayLog C s least peer z.2
+  let log := read peer z.2
   (z.1, fun ss guard => replayPair prover verifier peer ss guard log)
 
 def interruptedView (a : Witness) (salt : Message) (q : Endpoint Party Bool A)
@@ -95,7 +95,7 @@ def interruptedView (a : Witness) (salt : Message) (q : Endpoint Party Bool A)
 
 theorem replayView_eq {T : Type} (q : T → Endpoint Party Bool A)
     (a : Witness) (salt : Message) (t : T) :
-    replayView C s least q (t,replyView C s least a salt (q t)) =
+    replayView (replayLog C s least) q (t,replyView C s least a salt (q t)) =
       (t,interruptedView C s least a salt (q t)) := by
   refine Prod.ext ?_ ?_
   · rfl
@@ -116,9 +116,9 @@ theorem argument_simulated {Public Auditor Ω T : Type}
     (cost : (Public → PMF (T × Interruptions A)) → Prop)
     (compareView : PMF (T × Interruptions A) → PMF (T × Interruptions A) → Prop)
     (cheap : ∀ y sim, efficient sim → cost fun x =>
-      (sim x).map (replayView C (statement x) least (q y x)))
+      (sim x).map (replayView (replayLog C (statement x) least) (q y x)))
     (stable : ∀ y x p r, close p r →
-      let f := replayView C (statement x) least (q y x)
+      let f := replayView (replayLog C (statement x) least) (q y x)
       compareView (p.map f) (r.map f))
     (messages : Simulated (fun y x a => (real y x a).map fun ω =>
       let t := tape y x ω
@@ -126,12 +126,10 @@ theorem argument_simulated {Public Auditor Ω T : Type}
     Simulated (fun y x a => (real y x a).map fun ω =>
       let t := tape y x ω
       (t,interruptedView C (statement x) least a (salt x ω) (q y x t))) supported cost compareView := by
-  intro y
-  obtain ⟨sim,small,works⟩ := messages y
-  refine ⟨_,cheap y sim small,?_⟩
-  intro x a ok
-  have h := stable y x _ _ (works x a ok)
-  simpa only [PMF.map_comp,Function.comp_def,replayView_eq] using h
+  refine messages.execution
+    (fun y x p => p.map (replayView (replayLog C (statement x) least) (q y x))) ?_ stable cheap
+  intro y x a _
+  simp only [PMF.map_comp,Function.comp_def,replayView_eq]
 
 /-- Any joint simulator for the tape and complete replies transfers
 with the same error to all interruptions simultaneously. This does not
@@ -145,9 +143,9 @@ theorem compiled_prefix_private {Ω T : Type} (supported : Witness → Prop)
     ∃ view : PMF (T × Interruptions A),
       ∀ a, supported a → StatClose ε ((real a).map fun ω =>
         (tape ω, interruptedView C s least a (salt ω) (q (tape ω)))) view := by
-  refine ⟨sim.map (replayView C s least q),?_⟩
+  refine ⟨sim.map (replayView (replayLog C s least) q),?_⟩
   intro a ha
-  have h := (close a ha).map (replayView C s least q)
+  have h := (close a ha).map (replayView (replayLog C s least) q)
   rw [PMF.map_comp] at h
   simp only [Function.comp_def,replayView_eq] at h
   exact h

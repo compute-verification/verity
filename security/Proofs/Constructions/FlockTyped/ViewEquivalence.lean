@@ -37,9 +37,61 @@ theorem compiled_deliveries_private_iff {Ω T : Type}
   exact compact_private_iff prover verifier supported real ps q tape
     (fun _ _ => rfl) (fun _ _ => Phase.peers_idle _ _) ε
 
-private theorem connect_peers {α β : Type} (p : Endpoint Party Bool α) (q : Endpoint Party Bool β) :
-    (connect prover verifier (Phase.peers p q prover) (Phase.peers p q verifier)).1 =
-      (connect prover verifier p q).1 := rfl
+/-- For one fixed adaptive auditor, its prior state and the exact prefix
+of reply bits it received suffice. No simulation of unread suffixes,
+challenge counts, or frame boundaries is needed. -/
+theorem compiled_bits_private_iff (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
+    {Ω T : Type} (supported : Witness → Prop) (real : Witness → PMF Ω)
+    (salt : Ω → List Bool) (tape : Ω → T) (q : T → Endpoint Party Bool A) (ε : ℝ≥0∞) :
+    (∃ sim : PMF (T × Interruptions A),
+      ∀ a, supported a → StatClose ε ((real a).map fun ω =>
+        (tape ω,interruptedView C s least a (salt ω) (q (tape ω)))) sim) ↔
+    (∃ sim : PMF (T × List Bool), ∀ a, supported a → StatClose ε ((real a).map fun ω =>
+      (tape ω,incoming verifier prover (q (tape ω)) (compiledProver C s least a (salt ω)))) sim) := by
+  simp only [incoming,connect_swap_log verifier prover]
+  rw [compiled_deliveries_private_iff C s least supported real salt tape q ε]
+  constructor
+  · rintro ⟨sim,close⟩
+    let bits := fun z : T × Nat × List Bool => (z.1,z.2.2)
+    refine ⟨sim.map bits,fun a ha => ?_⟩
+    simpa only [PMF.map_comp,Function.comp_def,bits,compactLog] using (close a ha).map bits
+  · rintro ⟨sim,close⟩
+    let read := fun z : T × List Bool =>
+      (z.1,compactLog prover verifier (replayBits shape (q z.1) z.2))
+    refine ⟨sim.map read,fun a ha => ?_⟩
+    simpa only [PMF.map_comp,Function.comp_def,read,replayBits_eq C s least lo hi] using
+      (close a ha).map read
+
+/-- Conditional transfer for the actual bit record, uniformly over
+public inputs. The same simulator must handle every supported opening.
+Charge reconstruction to its budget. -/
+theorem argument_bits_simulated {Public Auditor Ω T : Type}
+    (statement : Public → DecidedStatement D commit)
+    (lo : ∀ x, 22 ≤ (constraints C (statement x) least).m)
+    (hi : ∀ x, (constraints C (statement x) least).m ≤ 35)
+    (supported : Public → Witness → Prop)
+    (real : Auditor → Public → Witness → PMF Ω)
+    (salt : Public → Ω → Message) (tape : Auditor → Public → Ω → T)
+    (q : Auditor → Public → T → Endpoint Party Bool A)
+    (efficient : (Public → PMF (T × Message)) → Prop)
+    (close : PMF (T × Message) → PMF (T × Message) → Prop)
+    (cost : (Public → PMF (T × Interruptions A)) → Prop)
+    (compareView : PMF (T × Interruptions A) → PMF (T × Interruptions A) → Prop)
+    (cheap : ∀ y sim, efficient sim → cost fun x =>
+      (sim x).map (replayView (replayBits (constraints C (statement x) least)) (q y x)))
+    (stable : ∀ y x p r, close p r →
+      let f := replayView (replayBits (constraints C (statement x) least)) (q y x)
+      compareView (p.map f) (r.map f))
+    (bits : Simulated (fun y x a => (real y x a).map fun ω =>
+      let t := tape y x ω
+      (t,incoming verifier prover (q y x t) (compiledProver C (statement x) least a (salt x ω)))) supported efficient close) :
+    Simulated (fun y x a => (real y x a).map fun ω =>
+      let t := tape y x ω
+      (t,interruptedView C (statement x) least a (salt x ω) (q y x t))) supported cost compareView := by
+  refine bits.execution
+    (fun y x p => p.map (replayView (replayBits (constraints C (statement x) least)) (q y x))) ?_ stable cheap
+  intro y x a _
+  simp only [PMF.map_comp,Function.comp_def,replayBits_view C (statement x) least (lo x) (hi x)]
 
 private theorem replies_of_messages {Ω T : Type} (supported : Witness → Prop)
     (real : Witness → PMF Ω) (salt : Ω → List Bool) (tape : Ω → T) (ε : ℝ≥0∞)
@@ -74,15 +126,14 @@ theorem compiled_private_iff (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
   constructor
   · intro all B q
     let b := fun t => buffering C s least (q t)
-    let ps := fun a ω => Phase.peers (compiledProver C s least a (salt ω)) (b (tape ω))
-    obtain ⟨sim,close⟩ := (prefixes_private_iff prover verifier supported real ps b tape
-      (fun _ _ => rfl) (fun _ _ => Phase.peers_idle _ _) ε).mp (all _ b)
-    let read := fun (x : T × List (Party × Bool)) =>
-      (x.1,Phase.rebuild (Phase.messageAuditor (phase).turns (q x.1)) sizes (Phase.payload x.2))
+    obtain ⟨sim,close⟩ := (compiled_bits_private_iff C s least lo hi supported real salt tape b ε).mp (all _ b)
+    let read := fun (x : T × List Bool) =>
+      (x.1,Phase.rebuild (Phase.messageAuditor (phase).turns (q x.1)) sizes x.2)
     refine ⟨sim.map read,fun a ha => ?_⟩
     have h := (close a ha).map read
     rw [PMF.map_comp] at h
-    simp only [Function.comp_def,read,ps,connect_peers,b,buffered_view C s least lo hi] at h
+    simp only [Function.comp_def,read,b,incoming,connect_swap_log verifier prover,
+      buffered_view C s least lo hi] at h
     exact h
   · intro all B q
     obtain ⟨_,close⟩ := all B q

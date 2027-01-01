@@ -476,6 +476,52 @@ theorem supply_sendAll (stop : A) (l : L) (xs ys zs : List V) (same : xs.length 
     | nil => simp at same
     | cons y ys => exact congrArg (Endpoint.send l y) (ih ys (Nat.succ.inj same))
 
+/-- Replacing an endpoint's sends by exactly the values it delivered
+preserves the joint log, even when the peer stopped or refused a send.
+The endpoint's own terminal state may change. -/
+theorem connect_supply_log [DecidableEq L] (a b : L) (stop : A)
+    (p : Endpoint L V A) (q : Endpoint L V B) :
+    (connect a b (supply stop p (sentValues a (connect a b p q).1)) q).1 =
+      (connect a b p q).1 := by
+  induction p generalizing q with
+  | done => cases q <;> rfl
+  | send l x p ih =>
+    cases q <;> simp only [connect,and_true] <;> try rfl
+    split
+    · rename_i h
+      simp only [sentValues,List.filterMap_cons,ite_true,
+        supply,connect,and_true,ite_eq_left h]
+      exact congrArg ((a,x) :: ·) (ih _)
+    · rfl
+  | recv l k ih =>
+    cases q <;> simp only [connect,and_true] <;> try rfl
+    split
+    · rename_i h
+      simp only [sentValues,List.filterMap_cons,ite_eq_right (Ne.symm h.1),supply,
+        connect,and_true,ite_eq_left h]
+      exact congrArg (_ :: ·) (ih _ _)
+    · rename_i h
+      simp only [supply,connect,and_true,ite_eq_right h]
+
+/-- A replacement tape erases a fixed-width payload even if it
+runs out in the middle of that payload. -/
+theorem supply_sendAll_congr (stop : A) (l : L) {xs ys : List V}
+    (same : xs.length = ys.length) {p q : Endpoint L V A}
+    (rest : ∀ zs, supply stop p zs = supply stop q zs) (bs : List V) :
+    supply stop (sendAll l xs >>= fun _ => p) bs =
+      supply stop (sendAll l ys >>= fun _ => q) bs := by
+  induction xs generalizing ys bs with
+  | nil => cases ys with
+    | nil => exact rest bs
+    | cons => contradiction
+  | cons x xs ih =>
+    cases ys with
+    | nil => contradiction
+    | cons y ys =>
+      cases bs with
+      | nil => rfl
+      | cons b bs => exact congrArg (Endpoint.send l b) (ih (Nat.succ.inj same) bs)
+
 /-- At most n sends on any path. Every path returning a result
 satisfying ok must use exactly n, even on arbitrary incoming values. -/
 def Sends (ok : A → Prop) : Endpoint L V A → Nat → Prop
@@ -590,17 +636,20 @@ theorem receiveUntil_eq (f g : List B → Bool) (n : Nat) (xs : List B)
     funext b
     exact ih _ fun m hm => eq m (by simp only [List.length_append,List.length_cons,List.length_nil] at hm; omega)
 
-theorem supply_receiveUntil (stop : A) (f : Option (List B) → Endpoint L B A)
-    (complete : List B → Bool) (n : Nat) (pre bs : List B) :
-    supply stop (receiveUntil peer complete n pre >>= f) bs =
-      (receiveUntil peer complete n pre >>= fun m => supply stop (f m) bs) := by
-  induction n generalizing pre with
-  | zero => rfl
-  | succ n ih =>
-    rw [receiveUntil]
-    split
-    · rfl
-    · exact congrArg (Endpoint.recv peer) (funext fun _ => ih _)
+/-- A reader never touches the outgoing tape. -/
+theorem Sends.supply_input {p : Endpoint L B V} (input : Sends (fun _ => True) p 0)
+    (stop : A) (f : V → Endpoint L B A) (bs : List B) :
+    supply stop (p >>= f) bs = (p >>= fun v => supply stop (f v) bs) := by
+  induction p with
+  | done => rfl
+  | send => exact False.elim (Nat.lt_irrefl _ input.1)
+  | recv l k ih => exact congrArg (Endpoint.recv l) (funext fun v => ih v (input v))
+
+theorem sends_receiveFixed (l : L) (decode : List B → Option V) (n : Nat) :
+    Sends (fun _ => True) (receiveFixed l decode n) 0 := by
+  induction n generalizing decode with
+  | zero => exact fun _ => rfl
+  | succ n ih => exact fun _ => ih _
 
 theorem sends_receiveUntil (complete : List B → Bool) (n : Nat) (pre : List B) :
     Sends (fun _ => True) (receiveUntil peer complete n pre) 0 := by
@@ -611,6 +660,12 @@ theorem sends_receiveUntil (complete : List B → Bool) (n : Nat) (pre : List B)
     split
     · exact fun _ => rfl
     · exact fun _ => ih _
+
+theorem supply_receiveUntil (stop : A) (f : Option (List B) → Endpoint L B A)
+    (complete : List B → Bool) (n : Nat) (pre bs : List B) :
+    supply stop (receiveUntil peer complete n pre >>= f) bs =
+      (receiveUntil peer complete n pre >>= fun m => supply stop (f m) bs) :=
+  (sends_receiveUntil peer complete n pre).supply_input stop f bs
 
 section
 variable [Nonempty B]

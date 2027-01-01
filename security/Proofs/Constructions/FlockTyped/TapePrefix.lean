@@ -171,7 +171,7 @@ theorem tapeVerifier_delivers {A : Type} (limit : Nat) (bs : Message) (peer : En
     rw [eq]
     obtain ⟨pre,all⟩ := sends.delivered (a := verifier) (b := prover) (by decide) _ peer (f none) bs
     exact ⟨pre,fun r h => all true r h rfl⟩
-  · cases peer <;> simp [tapeVerifier,len,incoming,connect,receivedBy,runAgainst]
+  · cases peer <;> simp [tapeVerifier,len,incoming,connect,sentValues,runAgainst]
 
 end Deployed
 end Constructions.FlockTyped
