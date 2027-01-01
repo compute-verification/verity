@@ -61,7 +61,7 @@ theorem compile_openHidden (S : Constraints) (w : Witness S) (tree : Committed D
   have h := fuse node leaf saltBits low packing ω sch w.tape f tree (remaining k)
   have same : packed packing.pack (S := S) ⟨w.table,[]⟩ = packed packing.pack w := rfl
   dsimp only [f,start,table,sch] at h
-  simp only [compileHidden,compileOpening,openHidden,openFrom,hiddenOpening,same,lastLevel,ask]
+  simp only [compileHidden,compileOpening,openHidden,openFrom_eq,hiddenOpening,same,lastLevel,ask]
   unfold remaining at h ⊢
   rw [← h]
 

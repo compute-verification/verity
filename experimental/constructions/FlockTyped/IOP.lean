@@ -27,11 +27,13 @@ variable {E : Type} [Zero E] [Add E] [Mul E] [OfNat E 1] [Inv E] [Extension E]
 def encode (lv : Level) (g : Nat → E) : Codeword :=
   (List.range (2^lv.d)).map (codeRow ω packing.bit lv g)
 
-/-- After the lane rounds, fix the next codeword before batching the
-samples and consistency claim. Both the pure and projected provers use this step. -/
-def closeLevel {M : Type → Type} [Monad M] (send : Front E → M (Said E))
-    (encodeTable : Level → (Nat → E) → Codeword) (sch : List Level)
-    (l : Nat) (c : FoldCoins E) (next : Front E) (ms : List (Said E)) : M (Front E × Fold Row E) := do
+/-- Each nonterminal level fixes the next codeword after the lane
+rounds and before the sample and consistency replies. -/
+def step {M : Type → Type} [Monad M] (receive : Wide E → Front E → M (Front E))
+    (send : Front E → M (Said E)) (encodeTable : Level → (Nat → E) → Codeword)
+    (sch : List Level) (f : Front E) (x : Nat × FoldCoins E) : M (Front E × Fold Row E) := do
+  let (l,c) := x
+  let (next,ms) ← f.roundsM true c.rounds receive send
   let table := encodeTable (sch.getD (l+1) noLevel) next.table
   let (g,ys) ← c.samples.foldlM (fun (g,ys) (z,β) => do
     let (weight,y) := sample g.table z
@@ -42,23 +44,25 @@ def closeLevel {M : Type → Type} [Monad M] (send : Front E → M (Said E))
   let batch ← send {g with weight}
   return ((g.join weight c.query.batch).tabled,⟨ms,table,ys,batch⟩)
 
-def step (encodeTable : Level → (Nat → E) → Codeword) (sch : List Level) (f : Front E) (x : Nat × FoldCoins E) : Front E × Fold Row E :=
-  let (l,c) := x
-  let (next,ms) := f.rounds true c.rounds
-  Id.run (closeLevel ω low Front.message encodeTable sch l c next ms)
-
 def rounds (sch : List Level) (c : OpeningCoins E) :=
   (List.range (sch.length - 1)).zip c.folds
 
 /-- The common suffix starts at the initial front in Flock and at
 the split blinded word in masked Flock. -/
+def openFromM {M : Type → Type} [Monad M] (receive : Wide E → Front E → M (Front E))
+    (send : Front E → M (Said E)) (encodeTable : Level → (Nat → E) → Codeword)
+    (sch : List Level) (start : Front E) (value : E) (c : OpeningCoins E) :
+    M (OpeningResponse Row E) := do
+  let first ← send start
+  let (f,folds) ← (rounds sch c).foldlM (fun (s,ys) x => do
+    let (t,y) ← step ω low receive send encodeTable sch s x
+    return (t,ys ++ [y])) (start,[])
+  let (last,ms) ← f.roundsM false c.rounds receive send
+  return ⟨value,first,folds,ms,(List.range (2 * last.size)).map (splitOf last.word)⟩
+
 def openFrom (encodeTable : Level → (Nat → E) → Codeword) (sch : List Level)
     (start : Front E) (value : E) (c : OpeningCoins E) : OpeningResponse Row E :=
-  let (f,folds) := (rounds sch c).foldl (fun (s,ys) x =>
-    let (t,y) := step ω low encodeTable sch s x
-    (t,ys ++ [y])) (start,[])
-  let (last,ms) := f.rounds false c.rounds
-  ⟨value,start.message,folds,ms,(List.range (2 * last.size)).map (splitOf last.word)⟩
+  Id.run (openFromM ω low Front.halve Front.message encodeTable sch start value c)
 
 def openTable (encodeTable : Level → (Nat → E) → Codeword) (sch : List Level) (S : Constraints) (table : Memo E)
     (b : Batched E E S) (c : OpeningCoins E) : OpeningResponse Row E :=

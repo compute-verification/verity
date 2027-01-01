@@ -328,16 +328,7 @@ The IOP uses no digests, salts or authentication paths. -/
 def checkOpening (S : Constraints) (table : Memo F128)
     (b : Batched F128 F128 S) (c : OpeningCoins F128) : IO (OpeningResponse IOP.Row F128) := do
   let (start,value) := firstFront S table.fn b c
-  let first ← sendCoefficients start
-  let mut f := start
-  let mut folds := #[]
-  for (l,ch) in IOP.rounds levels c do
-    let (next,ms) ← f.roundsM true ch.rounds receiveChallenge sendCoefficients
-    let (g,reply) ← IOP.closeLevel omega low sendCoefficients encodeTable levels l ch next ms
-    folds := folds.push reply
-    f := g
-  let (last,ms) ← f.roundsM false c.rounds receiveChallenge sendCoefficients
-  return ⟨value,first,folds.toList,ms,(List.range (2 * last.size)).map (splitOf last.word)⟩
+  IOP.openFromM omega low receiveChallenge sendCoefficients encodeTable levels start value c
 
 def projected (S : Constraints) (z : Table S) (table : Memo F128)
     (samples : Option ((Zerocheck.Samples (S.m-6)).Pos → F128))

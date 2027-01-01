@@ -76,15 +76,26 @@ theorem accepts_authenticated [DecidableEq D] [DecidableEq E] (S : Constraints)
     exact Merkle.query_eq node leaf (Nat.sub_le lv.d lv.cap) _
   rw [same]
 
+theorem openFrom_eq (encodeTable : Level → (Nat → E) → Codeword) (sch : List Level)
+    (start : Front E) (value : E) (c : OpeningCoins E) :
+    openFrom ω low encodeTable sch start value c =
+      let (f,folds) := (rounds sch c).foldl (fun (s,ys) x =>
+        let (t,y) := step (M := Id) ω low Front.halve Front.message encodeTable sch s x
+        (t,ys ++ [y])) (start,[])
+      let (last,ms) := f.rounds false c.rounds
+      ⟨value,start.message,folds,ms,(List.range (2 * last.size)).map (splitOf last.word)⟩ := by
+  simp only [List.foldl_eq_foldlM]
+  rfl
+
 theorem fuse (sch : List Level) (tape : List Bool) (f : Front E) (tree : Committed D)
     (c : OpeningCoins E) :
     let pureRun := (rounds sch c).foldl (fun (s,ys) x =>
-      let (t,y) := step ω low (encode packing ω) sch s x
+      let (t,y) := step (M := Id) ω low Front.halve Front.message (encode packing ω) sch s x
       (t,ys ++ [y])) (f,[])
     (pureRun.1,((rounds sch c).zip pureRun.2).foldl
       (fun acc (x,m) => consume node leaf saltBits low sch tape acc x m) (tree,[],[])) =
       levelsFrom ω node leaf low saltBits packing.bit sch tape f tree c.folds := by
-  have h := fuse_rounds (step ω low (encode packing ω) sch) (consume node leaf saltBits low sch tape)
+  have h := fuse_rounds (step (M := Id) ω low Front.halve Front.message (encode packing ω) sch) (consume node leaf saltBits low sch tape)
     f (tree,[],[]) (rounds sch c)
   refine h.trans ?_
   unfold levelsFrom rounds
@@ -100,7 +111,7 @@ theorem compile_openTable (sch : List Level) (S : Constraints) (table : Memo E) 
       opening ω node leaf low saltBits packing.pack packing.bit S w b c sch (table,tree) := by
   have h := fuse node leaf saltBits low packing ω sch w.tape (firstFront S table.fn b c).1 tree c
   dsimp only at h
-  simp only [compileOpening,openTable,openFrom,opening,openingLevels,← h,lastLevel,ask]
+  simp only [compileOpening,openTable,openFrom_eq,opening,openingLevels,← h,lastLevel,ask]
 
 theorem compile_respond (S : Constraints) (z : Table S) (tape : List Bool) (table : Memo E)
     (tree : Committed D) (links : Fin (2*S.regions.length) → Claim E E S) (c : RepetitionCoins E S) :
