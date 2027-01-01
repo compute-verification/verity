@@ -98,6 +98,11 @@ private def checkFields (xs : Message) (padding w : Nat) : IO Unit := do
     let tail := body.drop (c*w)
     pure (c, body.take (c*w), if tail.isEmpty then none else some (tail.splitAt 1))
   unless got == expected do throw (.userError s!"list of width {w}, length {xs.length}")
+  let count := expected.map Prod.fst
+  let c := count.getD 0
+  for k in [c, c+1, c + 2^(n.log2+1)] do
+    unless Frame.runCheck (Frame.checkFields n (Frame.fieldOutput n 1) k) out == (count == some k) do
+      throw (.userError s!"field count {k} at width {w}")
 
   if let some (c,data,_) := got then
     for i in List.range c do

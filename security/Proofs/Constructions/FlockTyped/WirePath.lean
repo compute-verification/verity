@@ -13,7 +13,7 @@ variable {n : Nat} {O : Shape}
 /-- Both the cap and the sibling path use the same exact-width reader. -/
 def checkedDigests (k : Nat) (out : (Frame.fieldsOutput n O).Pos → Bool) :
     Option (Fin k → Sha512.Digest.Pos → UInt64) :=
-  if Frame.fieldCount n O out = some k then
+  if Frame.runCheck (Frame.checkFields n O k) out then
     some fun j => hashInput (n := n) (O := O) 8 j.val out
   else none
 
@@ -23,7 +23,7 @@ theorem checkedDigests_eq (k : Nat) (p : Program BoolGate (Frame.buffer n) O)
     checkedDigests (n := n) (O := O) k out =
       ((Format.fixedList digestCodec 512).read m).bind (fun (xs,_) =>
         (decodeExact k xs).map (fun ds j => Hm96.big (ds j).val)) := by
-  dsimp only [checkedDigests]
+  simp only [checkedDigests, Frame.runCheck_eq, Frame.checkFields_eq, decide_eq_true_eq]
   rw [Format.suffix_digest.fieldCount p m fit,
     ← Format.fields_eq _ _ (Format.width_fixed digestCodec 512)]
   cases hr : (Format.fixedList digestCodec 512).read m with

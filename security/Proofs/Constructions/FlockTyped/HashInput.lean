@@ -138,7 +138,8 @@ variable {a : Nat} {P : Shape}
 def checkedRow (w : Nat) (row : (Frame.fieldsOutput n O).Pos → Bool)
     (salt : (Frame.fieldsOutput a P).Pos → Bool) :
     Option (((Shape.axis (2*w)).sum Hm96.Salt).Pos → UInt64) :=
-  if Frame.fieldCount n O row = some w ∧ Frame.fieldCount a P salt = some 1536 then
+  if Frame.runCheck (Frame.both (Frame.checkFields n O w) (Frame.checkFields a P 1536))
+      (Sum.elim row salt) then
     some (Sum.elim (hashInput (n := n) (O := O) (2*w) 0 row)
       (hashInput (n := a) (O := P) 24 0 salt))
   else none
@@ -154,6 +155,8 @@ theorem checkedRow_eq (w : Nat) (p : Program BoolGate (Frame.buffer n) O)
       guard (r.length = w ∧ s.length = 1536)
       return Sum.elim (Hm96.big (rowData r)) (Hm96.big (saltOf s)) := by
   dsimp only [checkedRow]
+  erw [Frame.runCheck_both]
+  simp only [Bool.and_eq_true, Frame.runCheck_eq, Frame.checkFields_eq, decide_eq_true_eq]
   rw [Format.suffix_word.fieldCount p m fit, Format.suffix_bit.fieldCount q b size,
     ← Format.words_eq, ← Format.bits_eq]
   cases hr : Format.words.read m with

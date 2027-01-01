@@ -82,6 +82,51 @@ theorem verdict_eq (I : Shape) (b : Bool) (x : I.Pos → Bool) :
   rw [verdict, Program.run_seq, Program.run_prim]
   rfl
 
+def fieldCount (n : Nat) (O : Shape) (out : (fieldsOutput n O).Pos → Bool) : Option Nat :=
+  if out (.inr (.inl 0)) then none
+  else some (unpack (buffer n) (n.log2+1) (out ∘ Sum.inl)).1
+
+def checkCount (O : Shape) : (k c : Nat) → Program BoolGate (result O k) Bit
+  | 0, c => verdict _ (decide (c = 0))
+  | k+1, c =>
+    if c < 2^k then
+      .branch (.inl 0) (verdict _ false) (.ret (.right _ (.id _)) ≫ checkCount O k c)
+    else
+      .branch (.inl 0) (.ret (.right _ (.id _)) ≫ checkCount O k (c - 2^k)) (verdict _ false)
+
+theorem unpack_lt (O : Shape) (k : Nat) (x : (result O k).Pos → Bool) :
+    (unpack O k x).1 < 2^k := by
+  induction k with
+  | zero => exact Nat.zero_lt_one
+  | succ k ih =>
+    have h := ih (x ∘ Sum.inr)
+    rw [unpack, Nat.pow_succ]
+    dsimp only
+    split <;> omega
+
+theorem checkCount_eq (O : Shape) (k c : Nat) (x : (result O k).Pos → Bool) :
+    (checkCount O k c).run @BoolGate.eval id x 0 = decide ((unpack O k x).1 = c) := by
+  induction k generalizing c with
+  | zero => simp [checkCount, verdict_eq, unpack, eq_comm]
+  | succ k ih =>
+    have h := unpack_lt O k (fun i => x (.inr i))
+    apply Bool.eq_iff_iff.mpr
+    rw [checkCount, unpack]
+    change ((Bit).sum (result O k)).Pos → Bool at x
+    split <;> simp only [result, Program.run_branch, id_eq, decide_eq_true_eq] <;>
+      split <;> simp [Program.run_seq, Program.run_ret, Program.inputs_right,
+        Program.inputs_id, verdict_eq, ih, Function.comp_def] <;> omega
+
+def checkFields (n : Nat) (O : Shape) (c : Nat) : Program BoolGate (fieldsOutput n O) Bit :=
+  .branch (.inr (.inl 0)) (verdict _ false)
+    (.ret (.left _ (.id _)) ≫ checkCount (buffer n) (n.log2+1) c)
+
+theorem checkFields_eq (n : Nat) (O : Shape) (c : Nat) (x : (fieldsOutput n O).Pos → Bool) :
+    (checkFields n O c).run @BoolGate.eval id x 0 = decide (fieldCount n O x = some c) := by
+  simp only [checkFields, fieldCount, Program.run_branch, id_eq]
+  split <;> simp [verdict_eq, Program.run_seq, Program.run_ret, Program.inputs_left,
+    Program.inputs_id, checkCount_eq, Function.comp_def]
+
 def both {I J : Shape} (p : Program BoolGate I Bit) (q : Program BoolGate J Bit) :
     Program BoolGate (I.sum J) Bit :=
   .let p (.left _ (.id _))

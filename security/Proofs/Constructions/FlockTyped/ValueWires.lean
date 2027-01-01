@@ -1,5 +1,6 @@
 module
 
+public import constructions.FlockTyped.ReplyChecks
 public import Proofs.Constructions.FlockTyped.OpeningFormat
 public import Proofs.Constructions.FlockTyped.DeployedPacking
 public import Proofs.Constructions.FlockTyped.FormatLaw
@@ -267,10 +268,6 @@ theorem item {O : Circuit.Shape} (h : c.OnWires repr)
 end Codec.OnWires
 
 open Verity.Circuit
-
-def Frame.fieldCount (n : Nat) (O : Shape) (out : (Frame.fieldsOutput n O).Pos → Bool) : Option Nat :=
-  if out (.inr (.inl 0)) then none
-  else some (Frame.unpack (Frame.buffer n) (n.log2+1) (out ∘ Sum.inl)).1
 
 def Frame.listSize (n : Nat) (x : (Frame.buffer n).Pos → Bool) : Option Nat :=
   let p := Frame.withLength (n := n) (O := Frame.buffer n) (.ret (.id _))
