@@ -193,13 +193,12 @@ frame budget retains the original 2⁻¹²² completeness bound. -/
 theorem bit_statement_complete (large : 22 ≤ least) (small : least ≤ 35)
     (space : (maskSlot C s).start + 2 ^ maskLog ≤ 2 ^ 35) :
     let draws := uniformDraws everyNumber 1536 shape
-    ∃ threshold : Nat, ∀ limit ≥ threshold,
+    ∀ limit ≥ frameLimit C s least draws,
       Complete (Statement := Unit) (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a)
         (fun _ a tape => honestBits C s least a tape) id
         (fun p c _ => verifyBits C s least limit p c)
         (fun _ accepted => accepted = true) (fun _ _ event => hits draws event ≤ draws.length / 2 ^ 122) := by
-  intro draws
-  refine ⟨frameLimit C s least draws,fun limit h => ?_⟩
+  intro draws limit h
   exact (bit_complete_iff C s least limit draws
     (fun d mem => ⟨(drawn_uniform 1536 _ d mem).1, (drawn_uniform 1536 _ d mem).2.1⟩)
     (fun a _ => (frameLimit_le_iff C s least draws a limit).mp h) _).mpr

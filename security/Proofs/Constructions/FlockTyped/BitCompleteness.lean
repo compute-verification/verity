@@ -9,6 +9,105 @@ namespace Constructions.FlockTyped.Phase
 open Verity Endpoint Rounds
 variable {A : Type}
 
+private theorem received_length (f : Message → Bool) (n : Nat) (xs m : Message)
+    (p q : Endpoint Party Bool A)
+    (ok : runAgainst verifier prover (receiveUntil f n xs) p = some (some m,q)) :
+    xs.length ≤ m.length := by
+  induction n generalizing xs p with
+  | zero =>
+    simp only [receiveUntil,runAgainst,Option.some.injEq,Prod.mk.injEq] at ok
+    split at ok <;> simp_all
+  | succ n ih =>
+    rw [receiveUntil] at ok
+    split at ok
+    · simp only [runAgainst,Option.some.injEq,Prod.mk.injEq] at ok
+      rw [ok.1]
+    cases p <;> rw [runAgainst] at ok <;> try contradiction
+    split at ok <;> try contradiction
+    exact le_trans (by simp) (ih _ _ ok)
+
+/-- Raising the limit never changes a completed reply or its continuation.
+Conversely, a larger read is possible at the smaller limit precisely when
+the actual reply fits. No parser law or peer honesty is needed. -/
+theorem receiveUntil_budget (f : Message → Bool) (n k : Nat) (le : k ≤ n) (xs m : Message)
+    (p q : Endpoint Party Bool A) :
+    runAgainst verifier prover (receiveUntil f k xs) p = some (some m,q) ↔
+      runAgainst verifier prover (receiveUntil f n xs) p = some (some m,q) ∧
+        m.length ≤ xs.length + k := by
+  induction n generalizing xs k p with
+  | zero =>
+    obtain rfl : k = 0 := by omega
+    simp only [receiveUntil,runAgainst,Option.some.injEq,Prod.mk.injEq]
+    split <;> simp; grind
+  | succ n ih =>
+    cases k with
+    | zero =>
+      rw [receiveUntil,receiveUntil]
+      by_cases hx : f xs
+      · simp [hx,runAgainst]; grind
+      simp only [hx,Bool.false_eq_true,ite_false,runAgainst,Option.some.injEq,Prod.mk.injEq,
+        reduceCtorEq,false_and,Nat.add_zero,false_iff]
+      rintro ⟨ok,short⟩
+      cases p <;> rw [runAgainst] at ok <;> try contradiction
+      split at ok <;> try contradiction
+      have long := received_length _ _ _ _ _ _ ok
+      simp at long
+      omega
+    | succ k =>
+      rw [receiveUntil,receiveUntil]
+      split
+      · simp [runAgainst]; grind
+      cases p <;> simp only [runAgainst] <;> try simp
+      rw [ih k (by omega)]
+      simp [and_assoc]; intros; omega
+
+private theorem bitReplies_cons_iff (ts : List Move) (r : Endpoint Party Bool (Option Message))
+    (fs : List (Endpoint Party Bool (Option Message))) (p : Endpoint Party Bool A)
+    (ds ms : List Message) :
+    bitReplies (.send :: ts) (r :: fs) p ds = some ms ↔
+      ∃ m q rest, runAgainst verifier prover r p = some (some m,q) ∧
+        bitReplies ts fs q ds = some rest ∧ ms = m :: rest := by
+  rw [bitReplies_send]
+  cases runAgainst verifier prover r p with
+  | none => simp
+  | some x =>
+    obtain ⟨_|m,q⟩ := x
+    · simp
+    simp [eq_comm]
+
+theorem bitReplies_budget (ts : List Move) (fs : List (Message → Option Message))
+    (k n : Nat) (le : k ≤ n) (p : Endpoint Party Bool A) (ds ms : List Message) :
+    bitReplies ts (fs.map fun f => receiveFrame f k []) p ds = some ms ↔
+      bitReplies ts (fs.map fun f => receiveFrame f n []) p ds = some ms ∧
+        ∀ m ∈ ms, m.length ≤ k := by
+  induction ts generalizing p ds fs ms with
+  | nil =>
+    change some [] = some ms ↔ some [] = some ms ∧ _
+    simp; grind
+  | cons t ts ih =>
+    cases t with
+    | draw l =>
+      cases ds with
+      | nil => change none = some ms ↔ none = some ms ∧ _; simp
+      | cons d ds =>
+        rw [bitReplies_draw,bitReplies_draw]
+        cases runAgainst verifier prover (sendAll prover d) p with
+        | none => simp
+        | some x => exact ih fs _ ds ms
+    | send =>
+      cases fs with
+      | nil => change none = some ms ↔ none = some ms ∧ _; simp
+      | cons f fs =>
+        rw [List.map_cons,List.map_cons,bitReplies_cons_iff,bitReplies_cons_iff]
+        simp only [ih]
+        simp only [receiveFrame,receiveUntil_budget _ n k le,List.length_nil,Nat.zero_add]
+        constructor
+        · rintro ⟨m,q,r,⟨ok,fit⟩,⟨more,fits⟩,rfl⟩
+          exact ⟨⟨m,q,r,ok,more,rfl⟩,List.forall_mem_cons.mpr ⟨fit,fits⟩⟩
+        · rintro ⟨⟨m,q,r,ok,more,rfl⟩,fits⟩
+          exact ⟨m,q,r,⟨ok,(List.forall_mem_cons.mp fits).1⟩,
+            ⟨more,(List.forall_mem_cons.mp fits).2⟩,rfl⟩
+
 /-- Exact reads are final under extension. Hence a longer exact frame
 can never be mistaken for a shorter one. -/
 private theorem incomplete {f : Message → Option Message}

@@ -59,9 +59,35 @@ private def adaptiveTest : IO Unit := do
         let (delivered,r) := executePrefix net ss guard
         let (seen,some rest) := replayPair prover verifier q ss guard log | throw (.userError "replay failed")
         unless delivered == seen && sameNext (A := Bool) (r verifier) rest do throw (.userError "mismatch")
+        let some (answer,peer) := runAgainst verifier prover (r verifier) (r prover)
+          | throw (.userError "suspended exchange failed to resume")
+        unless !answer && sameNext (A := Option Unit) peer (.done (some ())) do
+          throw (.userError "resumed exchange changed the result")
         count := count + 1
   unless lengths == [0,1] do throw (.userError "unexpected refusal")
   IO.println s!"{count} runs matched, refusal lengths {lengths}"
+
+-- One frame, one challenge and a second frame. An unused send must
+-- survive a local return, even when the budget would allow more bits.
+private def budgetTest : IO Unit := do
+  let ts : List Move := [.send,.draw 1,.send]
+  let mut count := 0
+  for n in [:5] do
+    let xs := List.replicate n true
+    let p : Endpoint Party Bool Unit := sendAll verifier xs >>= fun _ =>
+      .recv verifier fun b => .send verifier b (.send verifier false (.done ()))
+    for k in [:6] do
+      let frames := [n,1].map fun w => Phase.receiveUntil (fun m => m.length == w) k []
+      let q := Phase.requestBits ts frames [[true]]
+      let some (answer,peer) := runAgainst verifier prover q p
+        | throw (.userError "unexpected stall")
+      if max n 1 ≤ k then
+        unless answer == some [xs,[true]] && sameNext peer (.send verifier false (.done ())) do
+          throw (.userError "wrong reply or consumed trailing bit")
+      else
+        unless answer.isNone do throw (.userError "oversized frame admitted")
+      count := count + 1
+  IO.println s!"{count} budget and trailing-send checks passed"
 
 -- Compare all challenge values and directions through the final level.
 private def openingTest : IO Unit := do
@@ -84,4 +110,5 @@ private def openingTest : IO Unit := do
 def main : IO Unit := do
   fixedFramesTest
   adaptiveTest
+  budgetTest
   openingTest

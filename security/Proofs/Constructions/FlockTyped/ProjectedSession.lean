@@ -36,6 +36,40 @@ def projectedReplies {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 shape) :=
   (Endpoint.runAgainst verifier prover (projectedSession shape limit c) p).bind Prod.fst
 
+theorem projectedReplies_eq {A : Type} (limit : Nat) (width : 128 * 128 ≤ limit)
+    (p : Endpoint Party Bool A) (c : SessionCoins F128 shape) (fit : c.Fit) :
+    projectedReplies C s least limit p c =
+      Phase.bitReplies (phase).turns ((phase).frames limit) p ((phase).draws c) := by
+  rw [projectedReplies,← session_endpoint _ _ width c fit,Phase.Checks.endpoint_eq]
+  rfl
+
+/-- Changing the public budget can only remove a transcript containing
+an oversized reply. The prover need not follow the protocol. -/
+theorem projectedReplies_budget {A : Type} (k n : Nat) (width : 128 * 128 ≤ k) (le : k ≤ n)
+    (p : Endpoint Party Bool A) (c : SessionCoins F128 shape) (fit : c.Fit) (ms : List Message) :
+    projectedReplies C s least k p c = some ms ↔
+      projectedReplies C s least n p c = some ms ∧ ∀ m ∈ ms, m.length ≤ k := by
+  rw [projectedReplies_eq C s least k width p c fit,projectedReplies_eq C s least n (width.trans le) p c fit]
+  exact Phase.bitReplies_budget _ _ k n le p _ ms
+
+/-- Exact transport threshold. Under the public front width requirement,
+every supported run produces its entire honest transcript iff the budget
+covers the longest frame. This says nothing about the algebraic verdict. -/
+theorem projected_honest_iff (limit : Nat) (width : 128 * 128 ≤ limit)
+    (draws : List (List Bool × SessionCoins F128 shape)) (fit : ∀ d ∈ draws, d.2.Fit)
+    (a : Opening D (Blind := Bits blindBits)) :
+    (∀ d ∈ draws, ∃ ms, projectedReplies C s least limit (honestBits C s least a d.1) d.2 = some ms) ↔
+      frameLimit C s least draws ≤ limit := by
+  let n := max limit (frameLimit C s least draws)
+  have big := (frameLimit_le_iff C s least draws a n).mp (le_max_right ..)
+  rw [frameLimit_le_iff C s least draws a limit]
+  refine forall_congr' fun d => forall_congr' fun mem => ?_
+  simp only [projectedReplies_budget C s least limit n width (le_max_left ..) _ _ (fit d mem),
+    projectedReplies_eq C s least n (width.trans (le_max_left ..)) _ _ (fit d mem),
+    bitReplies_honest C s least n a d.1 d.2 (fit d mem) (big d mem),Option.some.injEq]
+  simp only [exists_eq_left']
+  rfl
+
 theorem projectedVerifier_record {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 shape) :
     (Endpoint.runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst =
@@ -77,16 +111,14 @@ honest experiment need to have the prescribed dimensions. -/
 theorem projected_complete (large : 22 ≤ least) (small : least ≤ 35)
     (space : (maskSlot C s).start + 2 ^ maskLog ≤ 2 ^ 35) :
     let draws := uniformDraws everyNumber 1536 shape
-    ∃ threshold : Nat, ∀ limit ≥ threshold,
+    ∀ limit ≥ max (128 * 128) (frameLimit C s least draws),
       Complete (Statement := Unit) (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a)
         (fun _ a tape => honestBits C s least a tape) id
         (fun p c _ => (Endpoint.runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst)
         (fun _ accepted => accepted = true) (fun _ _ event => hits draws event ≤ draws.length / 2 ^ 122) := by
-  intro draws
-  obtain ⟨bound,ok⟩ := bit_statement_complete C s least large small space
-  refine ⟨max (128 * 128) bound,fun limit h x a rel => ?_⟩
+  intro draws limit h x a rel
   obtain ⟨width,fit⟩ := max_le_iff.mp h
-  apply le_trans _ (ok limit fit x a rel)
+  apply le_trans _ (bit_statement_complete C s least large small space limit fit x a rel)
   apply le_of_eq
   apply hits_congr
   intro d mem
@@ -119,9 +151,7 @@ theorem projected_knowledge_sound {A : Type} (limit : Nat) (width : 128 * 128 �
   have eq : ∀ p c, valid c → ref p c = play p c := by
     intro p c hc
     have good : c.Fit := ⟨fit _ (sessions_rep hc 0),fit _ (sessions_rep hc 1)⟩
-    unfold play projectedReplies
-    rw [← session_endpoint _ _ width c good,Phase.Checks.endpoint_eq]
-    rfl
+    exact (projectedReplies_eq C s least limit width p c good).symm
   have sound := verifyBits_knowledge_sound (A := A) C s least limit large small narrow ports reruns positive
   rw [recordBits_eq] at sound
   let before := fun (w : Fin 2) (l : Nat) (c : SessionCoins F128 S) =>
