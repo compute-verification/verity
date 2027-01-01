@@ -182,6 +182,7 @@ public import Proofs.Constructions.FlockTyped.HonestRun
 public import Proofs.Constructions.FlockTyped.Channel
 public import Proofs.Constructions.FlockTyped.Network
 public import Proofs.Constructions.FlockTyped.FieldDelivery
+public import Proofs.Constructions.FlockTyped.FieldTables
 public import Proofs.Constructions.FlockTyped.FrontProjection
 public import Proofs.Constructions.FlockTyped.SwitchDelivery
 public import Proofs.Constructions.FlockTyped.FrontDelivery

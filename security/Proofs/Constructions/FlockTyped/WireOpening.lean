@@ -94,12 +94,14 @@ theorem parseCaps_eq (masked : Bool) (root : (buffer n).Pos → Bool)
   cases folds <;> simp only [capMessages, parseCaps, List.mapM_cons, List.mapM_nil,
     List.mapM_map, Function.comp_def, capWires, readCaps, bind_assoc, pure_bind]
 
+def tableWidth (masked : Bool) : Nat → Level → Nat :=
+  if masked then (fun (l : Nat) (lv : Level) => 2^lv.lanes + if l = 0 then extraLanes else 0)
+  else fun _ lv => 2^lv.lanes
+
 def authenticateTables (n : Nat) (masked : Bool) (sch : List Level) (pos : List (List Nat))
     (root : (buffer n).Pos → Bool) (folds : List ((buffer n).Pos → Bool))
     (reply : (buffer n).Pos → Bool) : Bool :=
-  let width := if masked then (fun (l : Nat) (lv : Level) => 2^lv.lanes + if l = 0 then extraLanes else 0)
-    else fun _ lv => 2^lv.lanes
-  tableDecision masked width (capMessages n masked root folds) (sch.zip pos) reply
+  tableDecision masked (tableWidth masked) (capMessages n masked root folds) (sch.zip pos) reply
 
 theorem authenticateTables_eq (masked : Bool) (sch : List Level) (pos : List (List Nat))
     (root : Message) (folds : List Message) (reply : Message)
@@ -126,10 +128,10 @@ theorem authenticateTables_eq (masked : Bool) (sch : List Level) (pos : List (Li
     have levels := SameLevel.zip caps sch pos
     cases masked with
     | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, Option.any_some]
+      simp only [tableWidth, Bool.false_eq_true, ↓reduceIte, Option.any_some]
       exact plainLevels_eq (fun _ lv => 2^lv.lanes) _ _ levels reply ht
     | true =>
-      simp only [↓reduceIte, Option.any_some]
+      simp only [tableWidth, ↓reduceIte, Option.any_some]
       exact maskedLevels_eq (fun l lv => 2^lv.lanes + if l = 0 then extraLanes else 0)
         _ _ levels reply ht
 

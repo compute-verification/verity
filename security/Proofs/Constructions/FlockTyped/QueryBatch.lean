@@ -144,20 +144,30 @@ def batchDecision (lv : Level) (w : Nat) (xs : List Nat) (roots : Block n)
 open _root_.Flock (F128)
 open FlockSoundness.Refine (slotsOf)
 
-def addressesFrom (lv : Level) :=
-  slotAddresses lv.queries 128 64 (lv.cap + (lv.d-lv.cap)) (querySlot lv)
+theorem positionCount (lv : Level) (xs : List F128) :
+    (positions low lv xs).length = min lv.queries xs.length := by
+  unfold positions
+  rw [List.length_map, List.length_zip]
+  erw [slots_length]
 
-theorem addressesFrom_eq (lv : Level) (xs : List F128) (fit : lv.queries ≤ xs.length)
-    (j : Fin lv.queries) :
-    let x := fun (p : Fin lv.queries × Fin 128) =>
+def addressesFrom (lv : Level) (q : Nat) :=
+  slotAddresses q 128 64 (lv.cap + (lv.d-lv.cap)) fun i =>
+    if h : i.val < lv.queries then querySlot lv ⟨i.val,h⟩ else (0,0)
+
+theorem addressesFrom_eq (lv : Level) (q : Nat) (xs : List F128) (fit : q ≤ xs.length)
+    (bound : q ≤ lv.queries)
+    (j : Fin q) :
+    let x := fun (p : Fin q × Fin 128) =>
       packing.bit (xs.get ⟨p.1.val,p.1.isLt.trans_le fit⟩) p.2
     let i := (positions low lv xs).getD j.val 0
-    (fun t => (addressesFrom lv).run @BoolGate.eval id x (j,t)) =
+    (fun t => (addressesFrom lv q).run @BoolGate.eval id x (j,t)) =
       Sum.elim (fun _ => decide (i >>> (lv.d-lv.cap) < 2^lv.cap))
         (Merkle.address id (lv.cap + (lv.d-lv.cap)) i) := by
   dsimp only [addressesFrom]
   rw [slotAddresses_eq]
-  refine Eq.trans ?_ (queryAddress_eq lv j xs (j.isLt.trans_le fit))
+  have hj := j.isLt.trans_le bound
+  simp only [hj, ↓reduceDIte]
+  refine Eq.trans ?_ (queryAddress_eq lv ⟨j.val,hj⟩ xs (j.isLt.trans_le fit))
   simp only [queryAddress, Program.run_let, Program.inputs_id, Program.run_ret,
     Program.inputs_pair, Program.inputs_left, Program.inputs_right, Sum.elim_inl, Sum.elim_inr]
   funext t
@@ -170,7 +180,7 @@ theorem addressesFrom_eq (lv : Level) (xs : List F128) (fit : lv.queries ≤ xs.
 def challengeBatch (n : Nat) (lv : Level) (w : Nat) :
     Code ((fieldsOutput n (buffer n)).sum ((ChallengeWords lv.queries 128).sum (buffer n))) Limb :=
   let prepare := Program.parallel (.ret (.id (fieldsOutput n (buffer n))))
-    ((addressesFrom lv).parallel (.ret (.id (buffer n))))
+    ((addressesFrom lv lv.queries).parallel (.ret (.id (buffer n))))
   prepare.expand @boolean ≫ batchProgram n lv.cap lv.d w lv.queries
 
 theorem batchProgram_of_addresses (lv : Level) (w : Nat) (xs : List Nat)
@@ -199,15 +209,13 @@ theorem challengeBatch_eq (lv : Level) (w : Nat) (xs : List F128) (fit : lv.quer
         (Word64.bit ∘ Sum.elim roots (Sum.elim x rows)) 0 != 0) =
       checkBatch (n := n) lv w (positions low lv xs) roots rows := by
   have len : (positions low lv xs).length = lv.queries := by
-    unfold positions
-    rw [List.length_map, List.length_zip]
-    erw [slots_length, min_eq_left fit]
+    rw [positionCount, min_eq_left fit]
   dsimp only [challengeBatch]
   rw [run_boolean_seq]
   simp -index only [Program.run_parallel, Program.run_ret, Program.inputs_id]
   apply batchProgram_of_addresses lv w _ len
   intro j
-  exact addressesFrom_eq lv xs fit j
+  exact addressesFrom_eq lv _ xs fit (Nat.le_refl _) j
 
 def readBatch (n : Nat) (lv : Level) (w : Nat) :
     Code ((buffer n).sum ((ChallengeWords lv.queries 128).sum (buffer n))) Limb :=

@@ -67,11 +67,14 @@ abbrev LevelData (n : Nat) := Level × Block n × List Nat
 def parseCaps (ms : List (CapMessage n)) :=
   ms.mapM fun (p,x) => capResult (n := n) p x
 
-def levelPorts (n : Nat) : Nat → List (Level × Nat) → Shape
+def queryPorts (n : Nat) (query : Level → Nat → Shape) : Nat → List (Level × Nat) → Shape
   | 0, _ => .axis 0
-  | k+1, [] => (buffer n).sum (levelPorts n k [])
+  | k+1, [] => (buffer n).sum (queryPorts n query k [])
   | k+1, (lv,q) :: ls =>
-    ((buffer n).sum (Addresses lv.cap (lv.d-lv.cap) q)).sum (levelPorts n k ls)
+    ((buffer n).sum (query lv q)).sum (queryPorts n query k ls)
+
+abbrev levelPorts (n : Nat) :=
+  queryPorts n fun lv q => Addresses lv.cap (lv.d-lv.cap) q
 
 def tableLayout (rs : List (Level × List Nat)) := rs.map fun (lv,xs) => (lv,xs.length)
 
