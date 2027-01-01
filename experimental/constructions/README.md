@@ -816,6 +816,14 @@ before consulting the prover, even after the prover finishes. An invalid
 or partial opening contributes its delivered bits to the wire log and no
 challenge to the prover. A request in the wrong direction ends the exchange.
 
+`Endpoint.ask` frames the honest verifier. With valid fixed-width openings,
+[`checkedMasked_verdict`](../../security/Proofs/Constructions/FlockTyped/MaskedTapeSecurity.lean)
+preserves its decision for every inner prover, including refusals.
+`checkedMasked_complete` therefore keeps the same completeness error on
+uniform challenge tapes. The verifier returns locally. This uses Flock's
+proof that success requires a final input and assumes neither hiding nor
+binding. An arbitrary wire prover need not be a framed inner prover.
+
 `serve_log` reconstructs the exact wire log from checked deliveries against
 an arbitrary bit endpoint. `checked_simulation` applies this to masked Flock,
 including all interruptions. Perfect binding removes the disagreement term.

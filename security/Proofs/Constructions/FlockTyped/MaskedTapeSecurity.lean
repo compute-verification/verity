@@ -1,4 +1,5 @@
 module
+public import Proofs.Constructions.EndpointWire
 public import Proofs.Constructions.FlockTyped.MaskedBitHonest
 public import Proofs.Constructions.FlockTyped.MaskedTapeVerifier
 import security.Proofs.Transfer.Finite
@@ -52,6 +53,54 @@ theorem maskedTape_complete (large : 25 ≤ least) (small : least ≤ 35)
   cases x
   dsimp only [Function.comp_apply,encode,Prod.map,id_eq]
   rw [verifyMaskedTape_run,maskedTapeVerifier_eq C s least limit c fit]
+  exact id
+
+/-- Correctly opened challenges preserve the verifier's verdict for
+every inner endpoint, including one that refuses a transfer. -/
+theorem checkedMasked_verdict {A : Type} (p : Endpoint Party Bool A) (bs : Message)
+    (size : Nat) (cert : Nat → Message) (test : Nat → Bool → Message → Bool)
+    (valid : ∀ i v, bs[i]? = some v → (cert i).length = size ∧ test i v (cert i) = true) :
+    let v := maskedTapeVerifier C s least limit bs
+    (runAgainst verifier prover (Endpoint.ask cert v 0) (serve verifier (readOffer verifier size) test p 0)).any Prod.fst =
+      (runAgainst verifier prover v p).any Prod.fst := by
+  dsimp only
+  unfold maskedTapeVerifier
+  split
+  · rename_i len
+    obtain ⟨h,eq,_⟩ := maskedChallengeTape_complete (shape) bs len
+    have fit := fit_maskedSession h
+    apply ask_verdict prover verifier cert verifier_ne_prover.symm size test p _ bs valid
+    rw [← eq,supply_masked _ _ _ fit]
+    exact maskedSession_lastInput _ _ _ fit
+  · rfl
+
+/-- The same uniform challenges and prover windows suffice after framing.
+The receipt for each slot is fixed before the exchange. Completeness
+needs valid openings only, with no hiding or binding assumption. -/
+theorem checkedMasked_complete {M : Type} (size : Nat) (receipt : Message → Nat → M)
+    (cert : Message → Nat → Message) (check : Nat → M → Bool → Message → Bool)
+    (valid : ∀ bs ∈ seqs [false,true] (maskedChallengeBits (shape)), ∀ i v, bs[i]? = some v →
+      (cert bs i).length = size ∧ check i (receipt bs i) v (cert bs i) = true)
+    (large : 25 ≤ least) (small : least ≤ 35)
+    (blocks : blockLog C s + 4 ≤ least) (tapes : List Tape)
+    (fits : ∀ a : Witness, Relation D RowOp.eval commit s.toCircuitStatement a →
+      ∀ t ∈ tapes, ∀ c ∈ everyMaskedSession everyNumber (shape),
+      ∀ m ∈ (frames).write (compiledMaskedResponse C s least a t c), m.length ≤ limit) :
+    let draws := Transfer.pairs tapes (seqs [false,true] (maskedChallengeBits (shape)))
+    Complete (Statement := Unit) (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a)
+      (fun _ a t => maskedBits C s least a t)
+      (fun bs => (receipt bs,Endpoint.ask (cert bs) (maskedTapeVerifier C s least limit bs) 0))
+      (fun p v _ => runAgainst verifier prover v.2
+        (serve verifier (readOffer verifier size) (fun i => check i (v.1 i)) p 0))
+      (fun _ result => result.any Prod.fst = true)
+      (fun _ _ E => hits draws E ≤ draws.length / 2 ^ 122 + 4 * (shape).m * draws.length / 2 ^ 128) := by
+  intro draws x a rel
+  refine le_trans (hits.mono_mem draws ?_) (maskedTape_complete C s least limit large small blocks tapes fits x a rel)
+  rintro ⟨t,bs⟩ mem
+  cases x
+  dsimp only [id_eq]
+  rw [verifyMaskedTape_run,checkedMasked_verdict C s least limit _ bs size (cert bs)
+    (fun i => check i (receipt bs i)) (valid bs (Transfer.pairs_mem.mp mem).2)]
   exact id
 
 /-- A single message prover agrees with the frames actually read on
