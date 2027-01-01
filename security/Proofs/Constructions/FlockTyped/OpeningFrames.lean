@@ -19,7 +19,7 @@ variable {E : Type} [Zero E] [Add E] [Mul E] [Extension E]
 No schedule or response list is supplied to the recorder. -/
 def recordReceive (r : Wide E) (f : Front E) :
     StateM (List (Delivery Nat (Wide E))) (Front E) := fun log =>
-  (fold foldColumn r f, log ++ (receive (f.size/2)).deliveryPlan some eval (fun _ => false)
+  (received r f (run (receive (f.size/2)) (inputs (S := Scalar) f (scalar r))), log ++ (receive (f.size/2)).deliveryPlan some eval (fun _ => false)
     (Sum.elim (fun _ => Linear.verifier) (fun _ => Linear.prover)) (fun _ => Linear.prover)
     (inputs (S := Scalar) f (scalar r)))
 
@@ -43,7 +43,7 @@ theorem rounds_plan [OfNat E 1] (split : Bool) (f : Front E) (rs : List (Wide E)
     simp only [StateT.run_bind,StateT.run_pure,ih,Front.tabled_eq,List.zip_cons_cons,List.flatMap_cons]
     simp -index only [StateT.run,recordReceive,recordSend,receive_plan,send_plan,
       Bind.bind,Pure.pure,List.append_assoc]
-    rw [fold_eq,reply_eq]
+    rw [received_eq,reply_eq]
     rfl
 
 /-- The verifier's projected deliveries give exactly the challenge
@@ -285,8 +285,7 @@ theorem openFrom_record (start : Front E) (value : E) (c : OpeningCoins E)
       openFrom ω low table sch start value c := by
   apply openFromM_eq
   · intro r f s
-    change Lanes.fold Linear.foldColumn r f = _
-    rw [Lanes.fold_eq]
+    exact received_eq r f
   · intro f s
     change reply coefficient f = _
     rw [reply_eq]

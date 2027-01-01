@@ -87,6 +87,19 @@ theorem receive_eq (r : Wide E) (f : Front E) (i : Fin (f.size/2)) (j : Pair.Pos
   erw [Program.run_scan_fixed foldColumn keep]
   exact congrFun (foldAt_eq r f i.val) j
 
+/-- Read the finite output directly. Outside its range, extend the
+total Lean functions with the same single-column circuit. -/
+def received (r : Wide E) (f : Front E)
+    (y : (batch (f.size/2) Scalar Pair).Pos → Wide E) : Front E :=
+  let entry := fun (i : Nat) (j : Pair.Pos) =>
+    if hi : i < f.size/2 then y (.inr (⟨i,hi⟩,j)) else foldAt foldColumn r f i j
+  ⟨f.size/2,fun i => entry i (.inl 0),fun i => entry i (.inr 0)⟩
+
+theorem received_eq (r : Wide E) (f : Front E) :
+    received r f (run (receive (f.size/2)) (inputs (S := Scalar) f (scalar r))) = f.halve r := by
+  dsimp only [received,Front.halve]
+  congr 1 <;> funext i <;> split <;> first | (erw [receive_eq]; rfl) | (rw [foldAt_eq]; rfl)
+
 theorem send_eq (f : Front E) :
     run (send (f.size/2)) (inputs (S := Pair) f (coefficients (0,0))) = coefficients f.message := by
   have h := Program.run_scan_foldl (eval := @eval (Wide E) _ _ _) (test := fun _ => false)

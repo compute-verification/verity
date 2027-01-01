@@ -343,8 +343,7 @@ def receiveChallenge (r : Wide F128) (f : Front F128) : IO (Front F128) := do
     Sum.elim (scalar r) fun (i,k) => pair (half.word i.val) (half.weight i.val) k
   let (y,_) ← duplex (Lanes.receive h) (Lanes.inputs (S := Scalar) f (scalar r))
     want [prover] (Sum.elim (fun _ => verifier) (fun _ => prover)) (fun _ => prover) [(verifier,r)]
-  let entry := fun (i : Nat) (k : Pair.Pos) => if hi : i < h then y (.inr (⟨i,hi⟩,k)) else 0
-  return ⟨h,fun i => entry i (.inl 0),fun i => entry i (.inr 0)⟩
+  return Lanes.received r f y
 
 /-- Consume the actual folded tables, including across level boundaries.
 The IOP uses no digests, salts or authentication paths. -/
