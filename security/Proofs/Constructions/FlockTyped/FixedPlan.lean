@@ -110,53 +110,12 @@ theorem receiver_via {R C U V : Type} (p : Phase R C) (r : R → U) (s : U → R
     (limit : Nat) (v : V) :
     (p.via r s c d hr hc).receiver limit v = p.receiver limit (d v) := rfl
 
-private theorem fixed_suffix (f : Message → Bool) (limit n : Nat) (xs : Message) :
-    receiveUntil f limit xs = receiveFixed prover (fun ys => some (xs ++ ys)) n ↔
-    n ≤ limit ∧ ∀ ys : Message, ys.length ≤ n → (f (xs ++ ys) = true ↔ ys.length = n) := by
-  induction n generalizing limit xs with
-  | zero =>
-    cases limit <;> cases h : f xs <;>
-      simp [receiveUntil, receiveFixed, h]
-  | succ n ih =>
-    cases limit with
-    | zero => simp [receiveUntil, receiveFixed]
-    | succ limit =>
-      rw [receiveUntil,receiveFixed]
-      split
-      · rename_i h
-        refine iff_of_false (by simp) ?_
-        intro ⟨_,all⟩
-        have := all [] (by simp)
-        simp [h] at this
-      · rename_i h
-        rw [Endpoint.recv.injEq, and_iff_right rfl, funext_iff]
-        have step (b : Bool) := ih limit (xs ++ [b])
-        simp only [List.append_assoc, List.singleton_append] at step
-        simp only [step]
-        constructor
-        · intro all
-          refine ⟨Nat.succ_le_succ (all false).1, ?_⟩
-          rintro (_ | ⟨b,bs⟩) fit
-          · simp [h]
-          · simpa using (all b).2 bs (by simpa using fit)
-        · rintro ⟨fit,all⟩ b
-          refine ⟨Nat.le_of_succ_le_succ fit, ?_⟩
-          intro bs len
-          simpa using all (b :: bs) (by simpa using len)
-
-/-- Exact criterion for replacing a parser by a fixed receive, including
-its behavior on arbitrary bit strings and at every interruption. -/
-theorem receiveUntil_fixed_iff (f : Message → Bool) (limit n : Nat) :
-    receiveUntil f limit [] = receiveFixed prover some n ↔
-    n ≤ limit ∧ ∀ m : Message, m.length ≤ n → (f m = true ↔ m.length = n) := by
-  simpa using fixed_suffix f limit n []
-
 /-- A list of fixed-width items still needs a parser. The first bit
 may terminate an empty list or begin a nonempty length. -/
 theorem block_ne_fixed (w limit n : Nat) :
     receiveFrame (Frame.skipBlock w) limit [] ≠ receiveFixed prover some n := by
   intro eq
-  have all := ((receiveUntil_fixed_iff _ _ _).mp eq).2
+  have all := ((receiveUntil_fixed_iff prover _ _ _).mp eq).2
   cases n with
   | zero => simpa [Frame.skipBlock, Frame.read_nil] using all [] (by simp)
   | succ n =>
@@ -209,7 +168,7 @@ private theorem plan_reply (xs m : Message) (es : Plan) (k : Message → Peer)
       omega))
 
 def fixedFrames (limit : Nat) (ms : List Message) :=
-  ms.map fun m => receiveChecked limit (Frame.checkWidth m.length)
+  ms.map fun m => Frame.receiveChecked prover limit (Frame.checkWidth m.length)
 
 /-- A continuation may use the individual reply boundaries or just the
 stream. It only has to agree on the prescribed public lengths. -/
@@ -240,11 +199,11 @@ theorem request_plan (ts : List Move) (ms ds : List Message) (limit : Nat)
       cases ms with
       | nil => simp at hm
       | cons m ms =>
-        rw [fixedFrames,List.map_cons,requestBits_send,bind_assoc,receiveChecked]
-        rw [receiveUntil_eq _ (fun a => decide (a.length = m.length)) _ _ (by
+        rw [fixedFrames,List.map_cons,requestBits_send,bind_assoc,Frame.receiveChecked]
+        rw [receiveUntil_eq prover _ (fun a => decide (a.length = m.length)) _ _ (by
           intro a h
           rw [Frame.runCheck_eq,Frame.checkWidth_eq _ _ _ (by simpa using h)])]
-        rw [(receiveUntil_fixed_iff _ _ m.length).mpr ⟨fit m (by simp), by simp⟩]
+        rw [(receiveUntil_fixed_iff prover _ _ m.length).mpr ⟨fit m (by simp), by simp⟩]
         refine plan_reply [] m
           (packets Linear.prover Linear.verifier id id ts ms ds) g _ ?_
         intro a size
@@ -269,7 +228,7 @@ theorem FieldTrace.endpoint {E R C : Type} (c : Codec E) (bits : Nat) (pos : 0 <
       receivePlan (log.flatMap (Delivery.expand c.encode)) g := by
   obtain ⟨ms,ds,hm,hd,rfl,_,draws,rfl⟩ := trace
   rw [Checks.endpoint, ← draws, fieldLog_bits c bits pos width back _ _ _ hm hd]
-  have h : checks.tests.map (receiveChecked limit) = fixedFrames limit (ms.map (pack c)) := by
+  have h : checks.tests.map (Frame.receiveChecked prover limit) = fixedFrames limit (ms.map (pack c)) := by
     rw [fixed,fixedFrames]
     simp only [List.map_map,Function.comp_def,pack_length c bits width]
   rw [h]

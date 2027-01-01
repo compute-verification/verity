@@ -8,23 +8,11 @@ namespace Constructions.FlockTyped
 open Verity Verity.Security Endpoint Rounds Rounds.Execution Common
 
 namespace Phase
-theorem supply_receiveUntil {A : Type} (stop : A) (f : Option Message → Endpoint Party Bool A)
-    (complete : Message → Bool) (n : Nat) (pre bs : Message) :
-    supply stop (receiveUntil complete n pre >>= f) bs =
-      (receiveUntil complete n pre >>= fun m => supply stop (f m) bs) := by
-  induction n generalizing pre with
-  | zero => rfl
-  | succ n ih =>
-    rw [receiveUntil]
-    split
-    · rfl
-    · exact congrArg (Endpoint.recv prover) (funext fun _ => ih _)
-
 /-- Framing consumes inputs only. It cannot use the challenge tape. -/
 theorem supply_requestBits (limit : Nat) (checks : List Frame.Check)
     (ts : List Move) (xs ys : List Message) (widths : xs.map List.length = ys.map List.length) :
-    supply none (requestBits ts (checks.map (receiveChecked limit)) xs) ys.flatten =
-      requestBits ts (checks.map (receiveChecked limit)) ys := by
+    supply none (requestBits ts (checks.map (Frame.receiveChecked prover limit)) xs) ys.flatten =
+      requestBits ts (checks.map (Frame.receiveChecked prover limit)) ys := by
   induction ts generalizing checks xs ys with
   | nil => rfl
   | cons t ts ih =>
@@ -39,7 +27,7 @@ theorem supply_requestBits (limit : Nat) (checks : List Frame.Check)
       cases checks with
       | nil => rfl
       | cons check checks =>
-        rw [List.map_cons,requestBits_send,requestBits_send,receiveChecked,supply_receiveUntil]
+        rw [List.map_cons,requestBits_send,requestBits_send,Frame.receiveChecked,supply_receiveUntil]
         congr 1
         funext m
         cases m with
@@ -48,47 +36,6 @@ theorem supply_requestBits (limit : Nat) (checks : List Frame.Check)
           exact (supply_return none _ (Option.map (m :: ·)) _).trans
             (congrArg (fun p : Endpoint Party Bool (Option (List Message)) =>
               p >>= fun ms => .done (ms.map (m :: ·))) (ih checks xs ys widths))
-
-theorem sends_receiveUntil {A : Type} (ok : A → Prop) (f : Option Message → Endpoint Party Bool A)
-    (complete : Message → Bool) (n : Nat) (pre : Message) (size : Nat)
-    (after : ∀ m, Sends ok (f m) size) :
-    Sends ok (receiveUntil complete n pre >>= f) size := by
-  induction n generalizing pre with
-  | zero => exact after _
-  | succ n ih =>
-    rw [receiveUntil]
-    split
-    · exact after _
-    · exact fun _ => ih _
-
-theorem sends_requestBits (limit : Nat) (checks : List Frame.Check)
-    (ts : List Move) (ds : List Message) (count : ds.length = drawCount ts) :
-    Sends (fun x => x.isSome) (requestBits ts (checks.map (receiveChecked limit)) ds) ds.flatten.length := by
-  induction ts generalizing checks ds with
-  | nil =>
-    have h : ds = [] := List.length_eq_zero_iff.mp count
-    subst ds
-    exact fun _ => rfl
-  | cons t ts ih =>
-    cases t with
-    | draw w =>
-      rw [drawCount_draw] at count
-      cases ds with
-      | nil => simp at count
-      | cons d ds =>
-        rw [requestBits_draw,List.flatten_cons,List.length_append]
-        exact (ih checks ds (Nat.succ.inj count)).sendAll prover d
-    | send =>
-      cases checks with
-      | nil => exact fun h => by cases h
-      | cons check checks =>
-        rw [List.map_cons,requestBits_send,receiveChecked]
-        apply sends_receiveUntil
-        intro x
-        cases x with
-        | none => exact fun h => by cases h
-        | some m =>
-          exact (ih checks ds count).return_map (Option.map (m :: ·)) (by simp)
 
 end Phase
 
@@ -103,7 +50,7 @@ theorem tapeSession_eq (limit : Nat) (bs : Message) (len : bs.length = challenge
   have law := Phase.supply_requestBits limit (sessionChecks S).tests (sessionTurns S 128)
     (sessionDraws numberCodec 128 (zeroCoins S)) (sessionDraws numberCodec 128 (completeCoins numberCodec 128 S bs))
     ((widths _ (zeroCoins_fit S)).trans (widths _ fit).symm)
-  unfold challengeTape at eq
+  rw [challengeTape_eq S _ fit] at eq
   rw [eq] at law
   rw [tapeSession,← session_endpoint S limit _ (zeroCoins_fit S),← session_endpoint S limit _ fit]
   exact law
@@ -116,10 +63,13 @@ theorem tapeSession_prefix (limit : Nat) (bs : Message) (n : Nat) :
 requires every challenge bit to have been delivered. -/
 theorem projectedSession_sends (limit : Nat) (c : SessionCoins _root_.Flock.F128 S) (fit : c.Fit) :
     Sends (fun x => x.isSome) (projectedSession S limit c) (challengeBits S) := by
-  rw [← session_endpoint S limit c fit,← challengeTape_length S c fit]
-  exact Phase.sends_requestBits limit (sessionChecks S).tests (sessionTurns S 128)
-    (sessionDraws numberCodec 128 c) (by
-      rw [← draws_back numberCodec 128 S c fit,drawsIn_length])
+  apply sends_readFrames (fun _ reader => reader) (p := sessionRequest S c)
+    (fs := (sessionChecks S).tests.map (Frame.receiveChecked prover limit))
+  · intro l reader h
+    obtain ⟨check,_,rfl⟩ := List.mem_map.mp h
+    exact sends_receiveUntil prover _ _ _
+  · intro answer
+    rw [session_sends S c fit,← challengeTape_eq S c fit,challengeTape_length S c fit]
 
 variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
     {commit : Commitment (Bits blindBits) width} (C : CommitmentCircuit commit)

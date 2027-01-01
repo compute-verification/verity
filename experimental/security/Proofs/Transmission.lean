@@ -175,6 +175,31 @@ end Verity.Endpoint
 namespace Verity.Endpoint
 variable {L B A C : Type}
 
+theorem sentStream_fragment (p : Endpoint L (List B) A) (answer : Nat → List B) :
+    (fragment p).sentStream answer = p.sentStream answer := by
+  induction p generalizing answer with
+  | done => rfl
+  | recv l k ih => rw [fragment,sentStream,sentStream,ih]
+  | send l bs q ih =>
+    rw [fragment,sentStream]
+    induction bs with
+    | nil => exact ih answer
+    | cons b bs step => rw [List.foldr_cons,sentStream,step]; rfl
+
+/-- Stopping at a missing reply exposes a prefix of the outgoing
+stream. Only the hypothetical continuation uses the empty replies. -/
+theorem repliesTo_sentStream (p : Endpoint L (List B) A) (xs : List (List B)) :
+    (p.repliesTo xs).flatMap Prod.snd <+: p.sentStream (fun i => xs[i]?.getD []) := by
+  induction p generalizing xs with
+  | done => exact ⟨[], rfl⟩
+  | send l bs q ih =>
+    obtain ⟨tail,h⟩ := ih xs
+    exact ⟨tail,by rw [repliesTo,List.flatMap_cons,List.append_assoc,h,sentStream]⟩
+  | recv l k ih =>
+    cases xs with
+    | nil => exact ⟨_,rfl⟩
+    | cons x xs => exact ih x xs
+
 theorem fragment_bind (p : Endpoint L (List B) A) (k : A → Endpoint L (List B) C) :
     fragment (p >>= k) = (fragment p >>= fun x => fragment (k x)) := by
   change fragment (p.bind k) = (fragment p).bind _
@@ -451,5 +476,247 @@ theorem limitSends_return (stop : A) (p : Endpoint L V A) (f : A → B) (n : Nat
     cases n with
     | zero => rfl
     | succ k => exact congrArg (Endpoint.send l x) (ih k)
+
+/-- A reader that only consumes input cannot spend any send budget. -/
+theorem Sends.bind_input {ok : A → Prop} {n : Nat} {p : Endpoint L B V}
+    (input : Sends (fun _ => True) p 0) (f : V → Endpoint L B A)
+    (after : ∀ v, Sends ok (f v) n) : Sends ok (p >>= f) n := by
+  induction p with
+  | done v => exact after v
+  | send => exact False.elim (Nat.lt_irrefl _ input.1)
+  | recv l k ih => exact fun v => ih v (input v)
+
+/-- For a request with fixed outgoing length, input-only framing preserves
+the send budget. Even invalid inputs and failed frame reads are covered. -/
+theorem sends_readFrames {F : Type} (read : L → F → Endpoint L B (Option (List B)))
+    (p : Endpoint L (List B) Bool) (fs : List F) (n : Nat)
+    (input : ∀ l, ∀ f ∈ fs, Sends (fun _ => True) (read l f) 0)
+    (fixed : ∀ answer, (p.sentStream answer).length = n) :
+    Sends (fun x => x.isSome) (p.readFrames read fs) n := by
+  induction p generalizing fs n with
+  | done => exact fun _ => (fixed (fun _ => [])).symm
+  | send l bs q ih =>
+    let m := (q.sentStream (fun _ => [])).length
+    have len : bs.length + m = n := by
+      simpa only [sentStream,List.length_append] using fixed (fun _ => [])
+    have rest : ∀ a, (q.sentStream a).length = m := by
+      intro a
+      apply Nat.add_left_cancel (n := bs.length)
+      simpa only [sentStream,List.length_append] using (fixed a).trans len.symm
+    rw [← len,readFrames]
+    exact (ih fs m input rest).sendAll l bs
+  | recv l k ih =>
+    cases fs with
+    | nil => exact fun h => by cases h
+    | cons f fs =>
+      rw [readFrames]
+      apply (input l f (by simp)).bind_input
+      intro x
+      cases x with
+      | none => exact fun h => by cases h
+      | some m =>
+        have rest : ∀ a, ((k m).sentStream a).length = n :=
+          fun a => fixed (fun | 0 => m | i+1 => a i)
+        exact (ih m fs n (fun l x h => input l x (List.mem_cons_of_mem _ h)) rest).return_map (Option.map (m :: ·)) (by simp)
+
+section
+variable (peer : L)
+
+/-- Agreement up to the remaining input budget gives equality of endpoints,
+including every interruption and every continuation after a received bit. -/
+theorem receiveUntil_eq (f g : List B → Bool) (n : Nat) (xs : List B)
+    (eq : ∀ m : List B, m.length ≤ xs.length + n → f m = g m) :
+    receiveUntil peer f n xs = receiveUntil peer g n xs := by
+  induction n generalizing xs with
+  | zero => rw [receiveUntil, receiveUntil, eq xs (by omega)]
+  | succ n ih =>
+    rw [receiveUntil, receiveUntil, eq xs (by omega)]
+    split
+    · rfl
+    congr 1
+    funext b
+    exact ih _ fun m hm => eq m (by simp only [List.length_append,List.length_cons,List.length_nil] at hm; omega)
+
+theorem supply_receiveUntil (stop : A) (f : Option (List B) → Endpoint L B A)
+    (complete : List B → Bool) (n : Nat) (pre bs : List B) :
+    supply stop (receiveUntil peer complete n pre >>= f) bs =
+      (receiveUntil peer complete n pre >>= fun m => supply stop (f m) bs) := by
+  induction n generalizing pre with
+  | zero => rfl
+  | succ n ih =>
+    rw [receiveUntil]
+    split
+    · rfl
+    · exact congrArg (Endpoint.recv peer) (funext fun _ => ih _)
+
+theorem sends_receiveUntil (complete : List B → Bool) (n : Nat) (pre : List B) :
+    Sends (fun _ => True) (receiveUntil peer complete n pre) 0 := by
+  induction n generalizing pre with
+  | zero => exact fun _ => rfl
+  | succ n ih =>
+    rw [receiveUntil]
+    split
+    · exact fun _ => rfl
+    · exact fun _ => ih _
+
+section
+variable [Nonempty B]
+
+private theorem fixed_suffix (f : List B → Bool) (limit n : Nat) (xs : List B) :
+    receiveUntil peer f limit xs = receiveFixed peer (fun ys => some (xs ++ ys)) n ↔
+    n ≤ limit ∧ ∀ ys : List B, ys.length ≤ n → (f (xs ++ ys) = true ↔ ys.length = n) := by
+  induction n generalizing limit xs with
+  | zero =>
+    cases limit <;> cases h : f xs <;>
+      simp [receiveUntil, receiveFixed, h]
+  | succ n ih =>
+    cases limit with
+    | zero => simp [receiveUntil, receiveFixed]
+    | succ limit =>
+      rw [receiveUntil,receiveFixed]
+      split
+      · rename_i h
+        refine iff_of_false (by simp) ?_
+        intro ⟨_,all⟩
+        have := all [] (by simp)
+        simp [h] at this
+      · rename_i h
+        rw [Endpoint.recv.injEq, and_iff_right rfl, funext_iff]
+        have step (b : B) := ih limit (xs ++ [b])
+        simp only [List.append_assoc, List.singleton_append] at step
+        simp only [step]
+        constructor
+        · intro all
+          obtain ⟨b⟩ := (inferInstance : Nonempty B)
+          refine ⟨Nat.succ_le_succ (all b).1, ?_⟩
+          rintro (_ | ⟨b,bs⟩) fit
+          · simp [h]
+          · simpa using (all b).2 bs (by simpa using fit)
+        · rintro ⟨fit,all⟩ b
+          refine ⟨Nat.le_of_succ_le_succ fit, ?_⟩
+          intro bs len
+          simpa using all (b :: bs) (by simpa using len)
+
+/-- Exact criterion for replacing a parser by a fixed receive, including
+its behavior on arbitrary bit strings and at every interruption. -/
+theorem receiveUntil_fixed_iff (f : List B → Bool) (limit n : Nat) :
+    receiveUntil peer f limit [] = receiveFixed peer some n ↔
+    n ≤ limit ∧ ∀ m : List B, m.length ≤ n → (f m = true ↔ m.length = n) := by
+  simpa using fixed_suffix peer f limit n []
+
+end
+
+variable [DecidableEq L] (here : L)
+
+private theorem received_length (f : List B → Bool) (n : Nat) (xs m : List B)
+    (p q : Endpoint L B A)
+    (ok : runAgainst here peer (receiveUntil peer f n xs) p = some (some m,q)) :
+    xs.length ≤ m.length := by
+  induction n generalizing xs p with
+  | zero =>
+    simp only [receiveUntil,runAgainst,Option.some.injEq,Prod.mk.injEq] at ok
+    split at ok <;> simp_all
+  | succ n ih =>
+    rw [receiveUntil] at ok
+    split at ok
+    · simp only [runAgainst,Option.some.injEq,Prod.mk.injEq] at ok
+      exact Nat.le_of_eq (congrArg List.length ok.1)
+    cases p <;> rw [runAgainst] at ok <;> try contradiction
+    split at ok <;> try contradiction
+    exact Nat.le_trans (by simp) (ih _ _ ok)
+
+/-- Raising the limit never changes a completed reply or its continuation.
+Conversely, a larger read is possible at the smaller limit precisely when
+the actual reply fits. No parser law or peer honesty is needed. -/
+theorem receiveUntil_budget (f : List B → Bool) (n k : Nat) (le : k ≤ n) (xs m : List B)
+    (p q : Endpoint L B A) :
+    runAgainst here peer (receiveUntil peer f k xs) p = some (some m,q) ↔
+      runAgainst here peer (receiveUntil peer f n xs) p = some (some m,q) ∧
+        m.length ≤ xs.length + k := by
+  induction n generalizing xs k p with
+  | zero =>
+    obtain rfl : k = 0 := by omega
+    simp only [receiveUntil,runAgainst,Option.some.injEq,Prod.mk.injEq]
+    split <;> simp; grind
+  | succ n ih =>
+    cases k with
+    | zero =>
+      rw [receiveUntil,receiveUntil]
+      by_cases hx : f xs
+      · simp [hx,runAgainst]; grind
+      simp only [hx,Bool.false_eq_true,ite_false,runAgainst,Option.some.injEq,Prod.mk.injEq,
+        reduceCtorEq,false_and,Nat.add_zero,false_iff]
+      rintro ⟨ok,short⟩
+      cases p <;> rw [runAgainst] at ok <;> try contradiction
+      split at ok <;> try contradiction
+      have long := received_length peer here _ _ _ _ _ _ ok
+      simp at long
+      omega
+    | succ k =>
+      rw [receiveUntil,receiveUntil]
+      split
+      · simp [runAgainst]; grind
+      cases p <;> simp only [runAgainst] <;> try simp
+      rw [ih k (by omega)]
+      simp [and_assoc]; intros; omega
+
+theorem receiveUntil_log (test : List B → Bool) (n : Nat) (xs m : List B)
+    (p q : Endpoint L B A)
+    (ok : runAgainst here peer (receiveUntil peer test n xs) p = some (some m,q)) :
+    xs.map (Prod.mk peer) ++ (connect here peer (receiveUntil peer test n xs) p).1 =
+      m.map (Prod.mk peer) := by
+  induction n generalizing p xs with
+  | zero =>
+    rw [receiveUntil,runAgainst] at ok
+    split at ok
+    · obtain ⟨hm,rfl⟩ := Prod.mk.inj (Option.some.inj ok)
+      cases Option.some.inj hm
+      cases p <;> simp [receiveUntil,connect]
+    · simp at ok
+  | succ n ih =>
+    rw [receiveUntil] at ok ⊢
+    split at ok
+    · rename_i h
+      rw [runAgainst] at ok
+      obtain ⟨hm,rfl⟩ := Prod.mk.inj (Option.some.inj ok)
+      cases Option.some.inj hm
+      cases p <;> simp [h,connect]
+    · rename_i h
+      rw [ite_eq_right h]
+      cases p with
+      | done | recv => simp [runAgainst] at ok
+      | send l b p =>
+        rw [runAgainst] at ok
+        split at ok
+        · rename_i ready
+          rw [connect,ite_eq_left ⟨ready.1,ready.2.1,ready.2.2,rfl⟩]
+          simpa only [List.map_append,List.map_singleton,List.append_assoc,List.singleton_append]
+            using ih (xs ++ [b]) p ok
+        · contradiction
+
+/-- A smaller budget stops exactly after its last permitted bit. This
+also holds for a stalled peer or a reply that never parses. -/
+theorem receiveUntil_take (test : List B → Bool) (n k : Nat) (le : k ≤ n)
+    (xs : List B) (p : Endpoint L B A) :
+    (connect here peer (receiveUntil peer test k xs) p).1 =
+      (connect here peer (receiveUntil peer test n xs) p).1.take k := by
+  induction k generalizing n xs p with
+  | zero => cases p <;> simp [receiveUntil,connect]
+  | succ k ih =>
+    cases n with
+    | zero => omega
+    | succ n =>
+      rw [receiveUntil,receiveUntil]
+      split
+      · cases p <;> simp [connect]
+      · cases p with
+        | done | recv => rfl
+        | send l b q =>
+          rw [connect,connect]
+          split
+          · simp only [List.take_succ_cons,ih n (Nat.le_of_succ_le_succ le)]
+          · rfl
+
+end
 
 end Verity.Endpoint

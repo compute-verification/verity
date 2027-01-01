@@ -147,7 +147,7 @@ private def directionTest : IO Unit := do
     let bs := [i.testBit 0,i.testBit 1,i.testBit 2]
     let ds := [[],bs.take 2,bs.drop 2]
     for k in [:5] do
-      let frames := [1,3].map fun w => Phase.receiveUntil (fun m => m.length == w) k []
+      let frames := [1,3].map fun w => Endpoint.receiveUntil prover (fun m => m.length == w) k []
       let q := (request ds).readFrames (fun _ reader => reader) frames
       let expected := if 3 ≤ k then some [[true],bs] else none
       let log := Phase.frameLog k (Network.grouped ts [[true],bs] ds)
@@ -175,7 +175,7 @@ private def budgetTest : IO Unit := do
     let p : Endpoint Party Bool Unit := sendAll verifier xs >>= fun _ =>
       .recv verifier fun b => .send verifier b (.send verifier false (.done ()))
     for k in [:6] do
-      let frames := [n,1].map fun w => Phase.receiveUntil (fun m => m.length == w) k []
+      let frames := [n,1].map fun w => Endpoint.receiveUntil prover (fun m => m.length == w) k []
       let q := Phase.requestBits ts frames [[true]]
       let some (answer,peer) := runAgainst verifier prover q p
         | throw (.userError "unexpected stall")

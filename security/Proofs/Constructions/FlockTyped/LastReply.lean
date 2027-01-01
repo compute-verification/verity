@@ -8,18 +8,6 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped.Phase
 open Verity Endpoint Rounds
 
-private theorem noSend (f : Message → Bool) (limit : Nat) (xs : Message)
-    (k : Option Message → Endpoint Party Bool (Option (List Message)))
-    (h : ∀ x, LastInput prover (k x)) :
-    LastInput prover (receiveUntil f limit xs >>= k) := by
-  induction limit generalizing xs with
-  | zero => exact h _
-  | succ n ih =>
-    rw [receiveUntil]
-    split
-    · exact h _
-    · exact fun _ b => ih _
-
 /-- A nonempty final reply makes all preceding sends recoverable.
 In particular refusing any challenge cannot look like a complete run. -/
 theorem request_last (ts : List Move) (fs : List (Endpoint Party Bool (Option Message)))
@@ -36,7 +24,7 @@ theorem request_last (ts : List Move) (fs : List (Endpoint Party Bool (Option Me
   | some ms =>
     simp only [requestBits_send,bind_assoc]
     constructor
-    · apply noSend
+    · apply LastInput.after_input prover (sends_receiveUntil prover _ _ _)
       intro x
       cases x <;> exact trivial
     · cases limit <;> simp only [receiveFrame,receiveUntil,decide_eq_true_eq,nonempty,↓reduceIte] <;> rfl

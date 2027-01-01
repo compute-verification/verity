@@ -146,7 +146,7 @@ theorem sessionRequest_eq (c : SessionCoins F128 S) (hc : c.Fit) :
 
 def projectedSession (limit : Nat) (c : SessionCoins F128 S) :=
   (sessionRequest S c).readFrames (fun _ reader => reader)
-    ((sessionChecks S).tests.map (Phase.receiveChecked limit))
+    ((sessionChecks S).tests.map (Frame.receiveChecked prover limit))
 
 theorem session_endpoint (c : SessionCoins F128 S) (hc : c.Fit) :
     (sessionChecks S).endpoint limit c = projectedSession S limit c := by

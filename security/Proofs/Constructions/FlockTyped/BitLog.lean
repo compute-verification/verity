@@ -10,63 +10,6 @@ namespace Constructions.FlockTyped.Phase
 open Verity Endpoint Rounds
 variable {A : Type}
 
-private theorem receive_log (test : Message → Bool) (n : Nat) (xs m : Message)
-    (p q : Endpoint Party Bool A)
-    (ok : runAgainst verifier prover (receiveUntil test n xs) p = some (some m,q)) :
-    xs.map (Prod.mk prover) ++ (connect verifier prover (receiveUntil test n xs) p).1 =
-      m.map (Prod.mk prover) := by
-  induction n generalizing p xs with
-  | zero =>
-    rw [receiveUntil,runAgainst] at ok
-    split at ok
-    · obtain ⟨hm,rfl⟩ := Prod.mk.inj (Option.some.inj ok)
-      cases Option.some.inj hm
-      cases p <;> simp [receiveUntil,connect]
-    · simp at ok
-  | succ n ih =>
-    rw [receiveUntil] at ok ⊢
-    split at ok
-    · rename_i h
-      rw [runAgainst] at ok
-      obtain ⟨hm,rfl⟩ := Prod.mk.inj (Option.some.inj ok)
-      cases Option.some.inj hm
-      cases p <;> simp [h,connect]
-    · rename_i h
-      rw [ite_eq_right h]
-      cases p with
-      | done | recv => simp [runAgainst] at ok
-      | send l b p =>
-        rw [runAgainst] at ok
-        split at ok
-        · rename_i ready
-          rw [connect,ite_eq_left ⟨ready.1,ready.2.1,ready.2.2,rfl⟩]
-          simpa only [List.map_append,List.map_singleton,List.append_assoc,List.singleton_append]
-            using ih (xs ++ [b]) p ok
-        · contradiction
-
-/-- A smaller budget stops exactly after its last permitted bit. This
-also holds for a stalled peer or a reply that never parses. -/
-theorem receiveUntil_take (test : Message → Bool) (n k : Nat) (le : k ≤ n)
-    (xs : Message) (p : Endpoint Party Bool A) :
-    (connect verifier prover (receiveUntil test k xs) p).1 =
-      (connect verifier prover (receiveUntil test n xs) p).1.take k := by
-  induction k generalizing n xs p with
-  | zero => cases p <;> simp [receiveUntil,connect]
-  | succ k ih =>
-    cases n with
-    | zero => omega
-    | succ n =>
-      rw [receiveUntil,receiveUntil]
-      split
-      · cases p <;> simp [connect]
-      · cases p with
-        | done | recv => rfl
-        | send l b q =>
-          rw [connect,connect]
-          split
-          · simp only [List.take_succ_cons,ih n (Nat.le_of_succ_le_succ le)]
-          · rfl
-
 /-- Emit complete transfers until the first oversized reply. Even that
 reply exposes its first k bits. No later challenge can cross the cut. -/
 def frameLog (k : Nat) : List (Delivery Party Message) → List (Party × Bool)
@@ -94,17 +37,17 @@ theorem bitReplies_log (ts : List Move) (fs : List (Message → Option Message))
         split at ok
         · rename_i m q ran
           obtain ⟨rest,tail,rfl⟩ := Option.map_eq_some_iff.mp ok
-          have got := receive_log _ limit [] m p q ran
+          have got := receiveUntil_log prover verifier _ limit [] m p q ran
           rw [List.map_cons,requestBits_send,connect_bind_log]
           simp only [List.map_nil,List.nil_append] at got
-          have taken := receiveUntil_take (fun a => decide (f a = some [])) limit k le [] p
+          have taken := receiveUntil_take prover verifier (fun a => decide (f a = some [])) limit k le [] p
           rw [got,← List.map_take] at taken
           change (connect verifier prover (receiveFrame f k []) p).1 = _ at taken
           rw [taken]
           change _ = frameLog k (⟨prover,verifier,m⟩ :: Network.grouped ts rest ds)
           rw [frameLog]
           by_cases fit : m.length ≤ k
-          · have small := (receiveUntil_budget _ limit k le [] m p q).mpr ⟨ran,by simpa⟩
+          · have small := (receiveUntil_budget prover verifier _ limit k le [] m p q).mpr ⟨ran,by simpa⟩
             change runAgainst verifier prover (receiveFrame f k []) p = _ at small
             rw [small,List.take_of_length_le fit,ite_eq_right (by simp [fit])]
             simp only [connect_return_log,ih fs ds rest q tail]
@@ -116,7 +59,7 @@ theorem bitReplies_log (ts : List Move) (fs : List (Message → Option Message))
               cases x with
               | none => cases r <;> exact List.append_nil _
               | some y =>
-                obtain ⟨large,bound⟩ := (receiveUntil_budget _ limit k le [] y p r).mp h
+                obtain ⟨large,bound⟩ := (receiveUntil_budget prover verifier _ limit k le [] y p r).mp h
                 change runAgainst verifier prover (receiveFrame f limit []) p = _ at large
                 rw [ran] at large
                 cases large

@@ -10,10 +10,12 @@ namespace Deployed
 open _root_.Flock (F128)
 variable (S : Constraints)
 
-def challengeBits : Nat := (drawWidths (sessionTurns S 128)).sum
-
+/-- Read the verifier's sends directly from its request. Empty replies
+suffice because the request ignores their contents (session_sends). -/
 def challengeTape (c : SessionCoins F128 S) : Message :=
-  (sessionDraws numberCodec 128 c).flatten
+  (sessionRequest S c).sentStream (fun _ => [])
+
+def challengeBits : Nat := (challengeTape S (zeroCoins S)).length
 
 /-- Public projection fixes the order. Each send reads one tape bit.
 No challenge decoder is needed during communication. -/

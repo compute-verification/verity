@@ -1,5 +1,6 @@
 module
 
+public import security.Proofs.Transmission
 public import constructions.FlockTyped.BitChannel
 public import Proofs.Constructions.FlockTyped.OpeningFormat
 
@@ -40,28 +41,13 @@ end Replies
 namespace Phase
 variable {R C U V X : Type}
 
-/-- Agreement up to the remaining input budget gives equality of endpoints,
-including every interruption and every continuation after a received bit. -/
-theorem receiveUntil_eq (f g : Message → Bool) (n : Nat) (xs : Message)
-    (eq : ∀ m : Message, m.length ≤ xs.length + n → f m = g m) :
-    receiveUntil f n xs = receiveUntil g n xs := by
-  induction n generalizing xs with
-  | zero => rw [receiveUntil, receiveUntil, eq xs (by omega)]
-  | succ n ih =>
-    rw [receiveUntil, receiveUntil, eq xs (by omega)]
-    split
-    · rfl
-    congr 1
-    funext b
-    exact ih _ fun m hm => eq m (by simp only [List.length_append,List.length_cons,List.length_nil] at hm; omega)
-
 /-- A circuit per reply, correct on complete messages and on every
 interrupted reception. Structural instances assemble these proofs from
 the formats at the leaves. -/
 class Checks (p : Phase R C) where
   tests : List Frame.Check
   correct : p.reply.Checks tests
-  frames : ∀ limit, tests.map (receiveChecked limit) = p.frames limit
+  frames : ∀ limit, tests.map (Frame.receiveChecked prover limit) = p.frames limit
 
 namespace Checks
 variable {p : Phase R C} {q : Phase U V}
@@ -81,7 +67,7 @@ variable {p : Phase R C} {q : Phase U V}
     intro limit
     simp only [Phase.frames, readers, List.map_cons, List.map_nil]
     congr 1
-    apply receiveUntil_eq
+    apply Endpoint.receiveUntil_eq
     intro m fit
     rw [Frame.runCheck_eq, ok _ _ (by simpa using fit)]
     dsimp only [Format.codec]
@@ -159,7 +145,7 @@ scoped instance list {xs : List X} {f : X → Phase R C} [x : ∀ i, Checks (f i
 /-- One checked phase fixes the order, the circuit for each reply and
 the encoding of every challenge. The runtime receives only an endpoint. -/
 def endpoint (x : Checks p) (limit : Nat) (c : C) : Endpoint Party Bool (Option (List Message)) :=
-  requestBits p.turns (x.tests.map (receiveChecked limit)) (p.draws c)
+  requestBits p.turns (x.tests.map (Frame.receiveChecked prover limit)) (p.draws c)
 
 /-- Equality before connecting any peer includes every interrupted run. -/
 theorem endpoint_eq (x : Checks p) (limit : Nat) (c : C) :

@@ -18,6 +18,14 @@ def receiveFixed (peer : L) (decode : List B → Option V) : Nat → Endpoint L 
   | 0 => .done (decode [])
   | n+1 => .recv peer fun b => receiveFixed peer (fun bs => decode (b :: bs)) n
 
+/-- Read a single self-delimiting message up to a public delivery budget.
+Return immediately at its first complete prefix, even at the bound. -/
+def receiveUntil (peer : L) (complete : List B → Bool) : Nat → List B → Endpoint L B (Option (List B))
+  | 0, xs => .done (if complete xs then some xs else none)
+  | n+1, xs =>
+    if complete xs then .done (some xs)
+    else .recv peer fun b => receiveUntil peer complete n (xs ++ [b])
+
 /-- A rejected frame stops this endpoint without running the continuation. -/
 def transmit (encode : V → List B) (read : L → Endpoint L B (Option V)) :
     Endpoint L V α → Endpoint L B (Option α)
@@ -103,5 +111,13 @@ def supply (stop : α) : Endpoint L V α → List V → Endpoint L V α
   | .recv l k, xs => .recv l fun v => supply stop (k v) xs
   | .send _ _ _, [] => .done stop
   | .send l _ p, x :: xs => .send l x (supply stop p xs)
+
+/-- Outgoing payloads in transmission order, given an answer to every
+receive. The answer index advances only on receives. This describes a
+completed exchange and makes no claim about delivery to a live peer. -/
+def sentStream : Endpoint L (List B) α → (Nat → List B) → List B
+  | .done _, _ => []
+  | .send _ bs q, answer => bs ++ sentStream q answer
+  | .recv _ k, answer => sentStream (k (answer 0)) (fun i => answer (i+1))
 
 end Verity.Endpoint

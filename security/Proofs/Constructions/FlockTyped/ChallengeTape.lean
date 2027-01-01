@@ -27,11 +27,51 @@ namespace Deployed
 open _root_.Flock (F128)
 variable (S : Constraints)
 
+private theorem request_sends (ts : List Move) (ds : List Message)
+    (count : ds.length = drawCount ts) (answer : Nat → Message) :
+    (Phase.request ts ds).sentStream answer = ds.flatten := by
+  induction ts generalizing ds answer with
+  | nil =>
+    have h : ds = [] := List.length_eq_zero_iff.mp count
+    subst ds
+    rfl
+  | cons t ts ih =>
+    cases t with
+    | send => rw [Phase.request,Endpoint.sentStream,ih ds count]
+    | draw w =>
+      rw [drawCount_draw] at count
+      cases ds with
+      | nil => simp at count
+      | cons d ds =>
+        rw [Phase.request,Endpoint.sentStream,ih ds (Nat.succ.inj count),List.flatten_cons]
+
+/-- Even arbitrary reply contents leave the challenge sequence unchanged.
+This is a law of the request. A live receiver can still reject or stop. -/
+theorem session_sends (c : SessionCoins F128 S) (fit : c.Fit) (answer : Nat → Message) :
+    (sessionRequest S c).sentStream answer = (sessionDraws numberCodec 128 c).flatten := by
+  rw [← Endpoint.sentStream_fragment,sessionRequest_eq S c fit,Endpoint.sentStream_fragment]
+  exact request_sends (sessionTurns S 128) (sessionDraws numberCodec 128 c)
+    (by rw [← draws_back numberCodec 128 S c fit,drawsIn_length]) answer
+
+theorem challengeTape_eq (c : SessionCoins F128 S) (fit : c.Fit) :
+    challengeTape S c = (sessionDraws numberCodec 128 c).flatten :=
+  session_sends S c fit _
+
+/-- No assumptions on how many replies are available or how they were
+chosen. A stalled request can only shorten the challenge tape. -/
+theorem challengeTape_prefix (c : SessionCoins F128 S) (fit : c.Fit) (xs : List Message) :
+    ((sessionRequest S c).repliesTo xs).flatMap Prod.snd <+: challengeTape S c := by
+  have h := Endpoint.repliesTo_sentStream (sessionRequest S c) xs
+  rwa [session_sends S c fit,← challengeTape_eq S c fit] at h
+
+theorem challengeBits_eq : challengeBits S = (drawWidths (sessionTurns S 128)).sum := by
+  rw [challengeBits,challengeTape_eq S _ (zeroCoins_fit S),List.length_flatten,
+    sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S _ (zeroCoins_fit S)]
+
 theorem challengeTape_length (c : SessionCoins F128 S) (fit : c.Fit) :
     (challengeTape S c).length = challengeBits S := by
-  rw [challengeTape,List.length_flatten,sessionDraws_widths numberCodec 128
-    deployed_codecs.long deployed_codecs.back S c fit]
-  rfl
+  rw [challengeBits_eq,challengeTape_eq S c fit,List.length_flatten,
+    sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S c fit]
 
 theorem session_fit (c : SessionCoins F128 S) (hc : c ∈ everySession everyNumber S) : c.Fit := by
   obtain ⟨p,_,hp⟩ := List.mem_flatMap.mp hc
@@ -44,15 +84,20 @@ challenge distribution. There is no rejection sampling. -/
 theorem challengeTape_perm :
     ((everySession everyNumber S).map (challengeTape S)).Perm (seqs [false,true] (challengeBits S)) := by
   have full : FullSize coinList 128 := ⟨coinList_nodup,coinList_length⟩
-  refine FullSize.encode ((FullSize.perm coinList_perm full).session_count S) (challengeTape S)
+  have count := (FullSize.perm coinList_perm full).session_count S
+  rw [← challengeBits_eq S] at count
+  refine FullSize.encode count (challengeTape S)
     (readSessionCoins numberCodec 128 S).all (fun c h => challengeTape_length S c (session_fit S c h)) ?_
-  exact fun c h => readSessionCoins_back numberCodec 128 deployed_codecs.long deployed_codecs.back S c (session_fit S c h)
+  intro c h
+  rw [challengeTape_eq S c (session_fit S c h)]
+  exact readSessionCoins_back numberCodec 128 deployed_codecs.long deployed_codecs.back S c (session_fit S c h)
 
 theorem completeCoins_tape (c : SessionCoins F128 S) (fit : c.Fit) :
     completeCoins numberCodec 128 S (challengeTape S c) = c := by
   have len := (challengeTape_length S (zeroCoins S) (zeroCoins_fit S)).trans
     (challengeTape_length S c fit).symm
-  unfold challengeTape at len ⊢
+  rw [challengeTape_eq S _ (zeroCoins_fit S),challengeTape_eq S c fit] at len
+  rw [challengeTape_eq S c fit]
   unfold completeCoins
   rw [List.drop_eq_nil_of_le len.le,List.append_nil,
     readSessionCoins_back numberCodec 128 deployed_codecs.long deployed_codecs.back S c fit]
@@ -67,7 +112,9 @@ theorem challengeTape_complete (bs : Message) (len : bs.length = challengeBits S
   have fit := session_fit S c hc
   dsimp only
   rw [completeCoins_tape S c fit]
-  exact ⟨hc,rfl,readSessionCoins_back numberCodec 128 deployed_codecs.long deployed_codecs.back S c fit⟩
+  refine ⟨hc,rfl,?_⟩
+  rw [challengeTape_eq S c fit]
+  exact readSessionCoins_back numberCodec 128 deployed_codecs.long deployed_codecs.back S c fit
 
 theorem decoded_tapes :
     ((seqs [false,true] (challengeBits S)).map (completeCoins numberCodec 128 S)).Perm

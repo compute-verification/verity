@@ -125,7 +125,7 @@ open _root_.Flock (F128)
 
 def projectedOpening (S : Constraints) (limit : Nat) (c : OpeningCoins F128) :=
   (Lanes.openingRequest numberCodec 128 c).readFrames (fun _ reader => reader)
-    ((openingChecks S.m).tests.map (Phase.receiveChecked limit))
+    ((openingChecks S.m).tests.map (Frame.receiveChecked prover limit))
 
 theorem projectedOpening_eq (S : Constraints) (limit : Nat) (c : OpeningCoins F128) (fit : c.Fit S) :
     projectedOpening S limit c = (openingChecks S.m).endpoint limit c := by

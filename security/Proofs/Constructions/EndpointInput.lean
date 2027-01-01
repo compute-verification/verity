@@ -109,6 +109,15 @@ theorem lastInput_iff (p : Endpoint L V (Option X)) :
     simpa [incoming,connect,runAgainst,ab,ab.symm,between,receivedBy] using h (.send a v q)
 
 
+/-- An input-only prefix cannot introduce a final send. -/
+theorem LastInput.after_input (b : L) {p : Endpoint L V X}
+    (input : Sends (fun _ => True) p 0) (k : X → Endpoint L V (Option Y))
+    (last : ∀ x, LastInput b (k x)) : LastInput b (p >>= k) := by
+  induction p with
+  | done x => exact last x
+  | send => exact False.elim (Nat.lt_irrefl _ input.1)
+  | recv l f ih => exact fun _ v => ih v (input v)
+
 /-- A mandatory reply in the continuation discharges every earlier send.
 This includes continuations that simply report failure. -/
 theorem LastInput.bind (b : L) (p : Endpoint L V X) (k : X → Endpoint L V (Option Y))

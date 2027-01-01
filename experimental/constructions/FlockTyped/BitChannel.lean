@@ -6,6 +6,17 @@ public import verity.runtime.Transmission
 
 @[expose] public section
 
+namespace Constructions.FlockTyped.Frame
+open Verity Rounds
+
+/-- The same circuit is used on every prefix. Only the delivery mask and
+data bits change. Neither the typed value nor a terminal offset is needed. -/
+def receiveChecked (peer : Party) (limit : Nat) (check : Frame.Check) : Endpoint Party Bool (Option Message) :=
+  let p := check limit
+  Endpoint.receiveUntil peer (fun m => Frame.runCheck p (Frame.delivered limit m)) limit []
+
+end Constructions.FlockTyped.Frame
+
 namespace Constructions.FlockTyped.Phase
 open Verity Endpoint Rounds
 
@@ -32,22 +43,8 @@ def splitFrames : List (Message → Option Message) → Message → Option (List
 def readStream {R C : Type} (phase : Phase R C) (bits : Message) : Option R :=
   (splitFrames phase.readers bits).bind phase.reply.all
 
-/-- Read a single self-delimiting message up to a public bit budget.
-Return immediately at its first complete prefix, even at the bound. -/
-def receiveUntil (complete : Message → Bool) : Nat → Message → Endpoint Party Bool (Option Message)
-  | 0, xs => .done (if complete xs then some xs else none)
-  | n+1, xs =>
-    if complete xs then .done (some xs)
-    else .recv prover fun b => receiveUntil complete n (xs ++ [b])
-
 def receiveFrame (read : Message → Option Message) :=
-  receiveUntil (fun m => decide (read m = some []))
-
-/-- The same circuit is used on every prefix. Only the delivery mask and
-data bits change. Neither the typed value nor a terminal offset is needed. -/
-def receiveChecked (limit : Nat) (check : Frame.Check) : Endpoint Party Bool (Option Message) :=
-  let p := check limit
-  receiveUntil (fun m => Frame.runCheck p (Frame.delivered limit m)) limit []
+  receiveUntil prover (fun m => decide (read m = some []))
 
 /-- Compile the same message endpoint used by the whole-message game.
 All readers here already name the prover as the source. -/
