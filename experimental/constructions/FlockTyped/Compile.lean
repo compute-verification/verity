@@ -22,24 +22,58 @@ variable {M : Type → Type} [Monad M] {H : Type}
 def publishM (sch : List Level) (tape : List Bool) (l : Nat) (rows : Codeword) :=
   prepare (sch.getD l noLevel) rows (saltsAt saltBits sch tape l)
 
-def consumeM (sch : List Level) (tape : List Bool)
+/-- One request opens the current tree after the next cap is fixed. -/
+def consumeRequestM (sch : List Level) (tape : List Bool)
     (state : H × List (Fold D E) × Openings D)
-    (x : Nat × FoldCoins E) (message : Fold Row E) : M (H × List (Fold D E) × Openings D) := do
+    (x : (Level × List Nat) × Nat) (message : Fold Row E) : M (H × List (Fold D E) × Openings D) := do
   let (tree,fs,os) := state
-  let (l,fc) := x
+  let ((lv,is),l) := x
   let next ← publishM saltBits prepare sch tape (l+1) message.cap
   let m := ⟨message.rounds,cap next,message.samples,message.batch⟩
-  let lv := sch.getD l noLevel
-  let o ← answer tree lv (positions low lv fc.query.queries)
+  let o ← answer tree lv is
   return (next,fs ++ [m],os ++ [o])
 
-def compileOpeningM (sch : List Level) (tape : List Bool) (initial : H)
-    (c : OpeningCoins E) (r : OpeningResponse Row E) : M (Openings D × OpeningResponse D E) := do
-  let (last,fs,os) ← ((rounds sch c).zip r.folds).foldlM
-    (fun acc (x,m) => consumeM saltBits low prepare cap answer sch tape acc x m) (initial,[],[])
-  let lv := sch.getD (sch.length-1) noLevel
-  let o ← answer last lv (positions low lv c.query.queries)
+/-- The only challenge-dependent input is the same ordered list of
+addresses that the ideal IOP reads. Even the final request is mandatory. -/
+def compileReadsM (sch : List Level) (tape : List Bool) (initial : H)
+    (qs : List (Level × List Nat)) (nonempty : qs ≠ [])
+    (r : OpeningResponse Row E) : M (Openings D × OpeningResponse D E) := do
+  let (last,fs,os) ← (qs.dropLast.zipIdx.zip r.folds).foldlM
+    (fun acc (x,m) => consumeRequestM saltBits prepare cap answer sch tape acc x m) (initial,[],[])
+  let (lv,is) := qs.getLast nonempty
+  let o ← answer last lv is
   return (os ++ [o],⟨r.value,r.first,fs,r.last,r.word⟩)
+
+def compileOpeningM (sch : List Level) (tape : List Bool) (initial : H)
+    (c : OpeningCoins E) (r : OpeningResponse Row E) : M (Openings D × OpeningResponse D E) :=
+  compileReadsM saltBits prepare cap answer sch tape initial (requests low sch c) (by simp [requests]) r
+
+def consumeM (sch : List Level) (tape : List Bool)
+    (state : H × List (Fold D E) × Openings D) (x : Nat × FoldCoins E) :=
+  consumeRequestM saltBits prepare cap answer sch tape state (requestAt low sch x.1 x.2.query,x.1)
+
+omit [Inhabited D] in
+/-- For fusion with a streaming prover, each request can be generated
+just before its answer. This also holds for partial and stateful trees. -/
+theorem compileOpeningM_eq (sch : List Level) (tape : List Bool) (initial : H)
+    (c : OpeningCoins E) (r : OpeningResponse Row E) :
+    compileOpeningM saltBits low prepare cap answer sch tape initial c r = (do
+        let (last,fs,os) ← ((rounds sch c).zip r.folds).foldlM
+          (fun acc (x,m) => consumeM saltBits low prepare cap answer sch tape acc x m) (initial,[],[])
+        let lv := sch.getD (sch.length-1) noLevel
+        let o ← answer last lv (positions low lv c.query.queries)
+        return (os ++ [o],⟨r.value,r.first,fs,r.last,r.word⟩)) := by
+  let ask := fun (x : Nat × FoldCoins E) => requestAt low sch x.1 x.2.query
+  have idx : ((rounds sch c).map ask).zipIdx =
+      (rounds sch c).map (fun x => (ask x,x.1)) := by
+    apply List.ext_getElem
+    · simp
+    · intros; simp [rounds]
+  unfold compileOpeningM compileReadsM
+  simp only [requests,List.dropLast_concat,List.getLast_concat]
+  dsimp only [ask] at idx
+  rw [idx,List.zip_map_left,List.foldlM_map]
+  rfl
 
 def compileRepetitionM {S : Constraints} (sch : List Level) (tape : List Bool) (initial : H)
     (c : RepetitionCoins E S) (r : RepetitionResponse Row E E S) :
@@ -57,6 +91,39 @@ def compileM {S : Constraints} (tape : List Bool) (c : SessionCoins E S) (r : Tr
   let (left,a) ← play 0 c.first r.first
   let (right,b) ← play 1 c.second r.second
   return ⟨cap root,a,b,left,right⟩
+
+omit [Inhabited D] in
+/-- With the IOP transcript and salt fixed, the entire Merkle computation
+depends on the two ordered read lists alone. This includes failure and any
+state carried by the tree implementation. -/
+theorem compileM_congr {S : Constraints} (sch : List Level) (tape : List Bool) (m : Transcript E S)
+    (a b : SessionCoins E S)
+    (left : requests low sch a.first.opening = requests low sch b.first.opening)
+    (right : requests low sch a.second.opening = requests low sch b.second.opening) :
+    compileM saltBits low prepare cap answer tape a m sch =
+      compileM saltBits low prepare cap answer tape b m sch := by
+  simp only [compileM,compileRepetitionM,compileOpeningM,left,right]
+
+omit [Inhabited D] in
+/-- The terminal batching challenges are verifier-local for the honest
+computation. Only the addresses can affect the compiled response.
+The reference wire format still transmits the challenges. -/
+theorem compileM_terminal {S : Constraints}
+    [Zero E] [Add E] [Mul E] [OfNat E 1] [Inv E] [Extension E]
+    (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E)
+    (packing : Packing E) (ω : Nat → E)
+    (sch : List Level) (encodeTable : Level → (Nat → E) → Codeword)
+    (z : Table S) (tape : List Bool) (c : SessionCoins E S) (x y : QueryCoins E)
+    (left : requestAt low sch (sch.length-1) x = requestAt low sch (sch.length-1) c.first.opening.query)
+    (right : requestAt low sch (sch.length-1) y = requestAt low sch (sch.length-1) c.second.opening.query) :
+    let run := fun d => compileM saltBits low prepare cap answer tape d
+      (prove lagrange skip pinned packing ω low S z d sch encodeTable) sch
+    run {c with first.opening.query := x, second.opening.query := y} = run c := by
+  dsimp only
+  rw [prove_terminal]
+  apply compileM_congr
+  · simp only [requests,rounds,left]
+  · simp only [requests,rounds,right]
 
 end
 
@@ -81,7 +148,8 @@ theorem compileOpening_eq (sch : List Level) (tape : List Bool) (initial : Commi
       let lv := sch.getD (sch.length-1) noLevel
       let o := answersAt last lv (positions low lv c.query.queries)
       (os ++ [o],(⟨r.value,r.first,fs,r.last,r.word⟩ : OpeningResponse D E)) := by
-  rw [List.foldl_eq_foldlM]
+  unfold compileOpening
+  rw [compileOpeningM_eq,List.foldl_eq_foldlM]
   rfl
 
 variable [Zero E] [Add E] [Mul E] [OfNat E 1] [Inv E] [Extension E]

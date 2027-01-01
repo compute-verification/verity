@@ -60,14 +60,15 @@ private theorem opening_some (sch : List Level) (tape : List Bool) (ht : Enough 
     have pub : IOP.publishM 1536 prepare sch tape (i+1) msg.cap = some t := htree
     change ∃ v, IOP.consumeM 1536 low prepare Prod.fst Prod.snd sch tape (h,fs,os) (i,x) msg =
       some v ∧ inv (i+1) v
-    simp only [IOP.consumeM,pub,ho,Option.bind_eq_bind,Option.bind_some]
+    simp only [IOP.consumeM,IOP.consumeRequestM,IOP.requestAt,pub,ho,Option.bind_eq_bind,Option.bind_some]
     exact ⟨_,rfl,valid⟩
   obtain ⟨⟨last,fs,os⟩,done,valid⟩ := consume_rounds produce consume inv start (root,[],[])
     c.folds (sch.length-1) fit ready step
   obtain ⟨o,ho⟩ := valid _ (positions_lt low _ c.query.queries)
   dsimp only at ho
   rw [IOP.openFrom_eq]
-  dsimp only [IOP.compileOpeningM,IOP.rounds]
+  rw [IOP.compileOpeningM_eq]
+  dsimp only [IOP.rounds]
   dsimp only [consume,produce] at done
   erw [done]
   simp only [Option.bind_eq_bind,Option.bind_some,ho]

@@ -35,14 +35,14 @@ private theorem opening_eq (sch : List Level) (tape : List Bool)
     (c : OpeningCoins E) (r : OpeningResponse Row E) :
     Refines Eq (compileOpeningM saltBits low prepare cap answer sch tape h c r)
       (compileOpeningM (M := Id) saltBits low build Merkle.Tree.cap answersAt sch tape tree c r) := by
-  unfold compileOpeningM
+  unfold compileOpeningM compileReadsM
   refine Refines.bind_rel (SameOpening (E := E) cap answer) ?_ ?_
   · refine Refines.fold_rel _ _ _ ?_ _ ?_
     · rintro ⟨a,x,y⟩ ⟨b,u,v⟩ ⟨rep,eq⟩ ⟨⟨i,fc⟩,m⟩
       change (x,y) = (u,v) at eq
       cases eq
       dsimp only
-      unfold consumeM
+      unfold consumeRequestM
       refine Refines.bind_rel related ?_ ?_
       · exact ok _ _ _
       intro a' b' next

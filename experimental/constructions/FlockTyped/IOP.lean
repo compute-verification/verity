@@ -95,13 +95,24 @@ def prove (S : Constraints) (z : Table S) (c : SessionCoins E S)
   let play := respond lagrange skip pinned packing ω low encodeTable sch S z table (link S c.points)
   ⟨initial,play c.first,play c.second⟩
 
+/-- The final query is a read only. It changes no table or algebraic reply,
+even in the following repetition. -/
+theorem prove_terminal {S : Constraints} (sch : List Level) (encodeTable : Level → (Nat → E) → Codeword)
+    (z : Table S) (c : SessionCoins E S) (x y : QueryCoins E) :
+    prove lagrange skip pinned packing ω low S z
+      {c with first.opening.query := x, second.opening.query := y} sch encodeTable =
+      prove lagrange skip pinned packing ω low S z c sch encodeTable := by
+  rfl
+
+def requestAt (sch : List Level) (l : Nat) (q : QueryCoins E) :=
+  let lv := sch.getD l noLevel
+  (lv,positions low lv q.queries)
+
 /-- The final query uses the last level. Every earlier query uses the
 table fixed *before* the corresponding fold. -/
 def requests (sch : List Level) (c : OpeningCoins E) : List (Level × List Nat) :=
-  let atLevel := fun (l : Nat) (q : QueryCoins E) =>
-    let lv := sch.getD l noLevel
-    (lv,positions low lv q.queries)
-  ((rounds sch c).map fun (l,fc) => atLevel l fc.query) ++ [atLevel (sch.length-1) c.query]
+  ((rounds sch c).map fun (l,fc) => requestAt low sch l fc.query) ++
+    [requestAt low sch (sch.length-1) c.query]
 
 /-- The ideal read interface. Only addressed rows reach the algebraic check.
 The two empty lists are unused fields of its shared input layout. -/

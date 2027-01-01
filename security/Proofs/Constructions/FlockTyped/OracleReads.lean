@@ -36,17 +36,17 @@ theorem checked_requests (sch : List Level) (cap : List D)
       rw [List.getElem_map]
       have len : (rounds sch c).length = sch.length-1 := by simp [rounds,hc]
       by_cases h : i < sch.length-1
-      · simp [requests,List.getElem_append_left,
+      · simp [requests,requestAt,List.getElem_append_left,
           rounds,List.getD_eq_getElem?_getD,List.getElem?_eq_getElem hj,hc,h]
       · have e : i = sch.length-1 := by omega
         subst i
         simp only [requests]
         rw [List.getElem_append_right (by simp [len])]
-        simp [len,List.getD_eq_getElem?_getD,List.getElem?_eq_getElem hj]
+        simp [len,requestAt,List.getD_eq_getElem?_getD,List.getElem?_eq_getElem hj]
   have qs : (requests low sch c).map Prod.snd =
       (xs.map fun z => positions low (sch.getD z.1 noLevel) z.2.2.query.queries) ++
         [positions low (sch.getD (sch.length-1) noLevel) c.query.queries] := by
-    simp only [requests,List.map_append,List.map_map,List.map_cons,List.map_nil]
+    simp only [requests,requestAt,List.map_append,List.map_map,List.map_cons,List.map_nil]
     apply congrArg (· ++ _)
     apply List.ext_getElem
     · simp [xs,rounds,hf,hc]
