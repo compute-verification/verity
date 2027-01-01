@@ -220,10 +220,13 @@ theorem checkMessages_eq (masked : Bool) (sch : List Level) (challenges : Openin
 
 local notation "plainAt" => repetitionPhase numberCodec 128 digestCodec 512
 
+def plainIndices (S : Constraints) (ms : List Message) (w : Fin 2) :=
+  (plainFolds S (repetitionMessages (plainAt S) (slots ms) w), deferredMessage (plainAt S) (slots ms) w)
+
 def checkPlainTables (S : Constraints) (ms : List Message) (w : Fin 2) (sch : List Level)
     (challenges : OpeningCoins _root_.Flock.F128) :=
-  checkMessages false sch challenges ms
-    (plainFolds S (repetitionMessages (plainAt S) (slots ms) w)) (deferredMessage (plainAt S) (slots ms) w)
+  let (folds,reply) := plainIndices S ms w
+  checkMessages false sch challenges ms folds reply
 
 theorem checkPlainTables_eq {S : Constraints} {ms : List Message} {r}
     (h : (readSession numberCodec 128 digestCodec 512 S).all ms = some r)
@@ -237,7 +240,8 @@ theorem checkPlainTables_eq {S : Constraints} {ms : List Message} {r}
   · rename_i y e
     cases h
     obtain ⟨a, ⟨_, b⟩, c⟩ := twiceMessages (Phase.reply_via e) w
-    rw [checkPlainTables, checkMessages_eq, plainSlots, repetitionSlots, deferredSlot, plainCaps_eq a b]
+    simp only [checkPlainTables, plainIndices]
+    rw [checkMessages_eq, plainSlots, repetitionSlots, deferredSlot, plainCaps_eq a b]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [c]
     rfl

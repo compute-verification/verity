@@ -100,14 +100,21 @@ theorem routedTables_eq (ms : List Message) (rs : List (Level × List F128)) (ma
 def capReaders (n : Nat) (masked : Bool) (count : Nat) :=
   readCap n :: (List.range count).map fun j => readFoldCap n (masked && j == 0)
 
+def queryLayout (rs : List (Level × List F128)) :=
+  rs.map fun (lv,xs) => (lv,min lv.queries xs.length)
+
+def queryWords (rs : List (Level × List F128)) : (queryInputs (queryLayout rs)).Pos → UInt64 :=
+  Word64.bit ∘ cast (congrArg (fun ls => (queryInputs ls).Pos → Bool) (requests_layout rs))
+    (levelChallengeBits rs)
+
+def tableCheck (n : Nat) (ns : List Nat) (masked : Bool) (ls : List (Level × Nat))
+    (folds : List Nat) (reply : Nat) :=
+  routedTables n ns masked (capReaders n masked folds.length) ls (1 :: folds) reply
+
 def fromTranscript (n : Nat) (ms : List Message) (masked : Bool) (rs : List (Level × List F128))
     (folds : List Nat) (reply : Nat) : Bool :=
-  let ns := ms.map List.length
-  let layout := rs.map fun (lv,xs) => (lv,min lv.queries xs.length)
-  let verifier := routedTables n ns masked (capReaders n masked folds.length) layout (1 :: folds) reply
-  let x := cast (congrArg (fun ls => (TableTranscript ns ls).Pos → Bool)
-    (requests_layout rs)) (tableInput ms rs)
-  Word64.run verifier (Word64.bit ∘ x) 0 != 0
+  Word64.run (tableCheck n (ms.map List.length) masked (queryLayout rs) folds reply)
+    (Sum.elim (Word64.bit ∘ transcriptBits ms) (queryWords rs)) 0 != 0
 
 theorem fromTranscript_eq (n : Nat) (ms : List Message) (masked : Bool)
     (rs : List (Level × List F128)) (folds : List Nat) (reply : Nat) :
@@ -128,15 +135,16 @@ theorem fromTranscript_eq (n : Nat) (ms : List Message) (masked : Bool)
     rfl
   refine Eq.trans ?_ (routedTables_eq ms rs masked caps (1 :: folds) reply snd)
   rw [fst]
-  let input := fun ls => (TableTranscript (ms.map List.length) ls).Pos → Bool
+  let input := fun ls => (queryInputs ls).Pos → Bool
   let run := fun ls (x : input ls) =>
     Word64.run (routedTables n (ms.map List.length) masked (capReaders n masked folds.length)
-      ls (1 :: folds) reply) (Word64.bit ∘ x) 0 != 0
+      ls (1 :: folds) reply) (Sum.elim (Word64.bit ∘ transcriptBits ms) (Word64.bit ∘ x)) 0 != 0
   have same (ls) (e : tableLayout (requests rs) = ls) :
-      run ls (cast (congrArg input e) (tableInput ms rs)) =
-        run (tableLayout (requests rs)) (tableInput ms rs) := by
+      run ls (cast (congrArg input e) (levelChallengeBits rs)) =
+        run (tableLayout (requests rs)) (levelChallengeBits rs) := by
     subst ls
     rfl
+  simp only [tableInput, Sum.comp_elim]
   exact same _ (requests_layout rs)
 
 end Constructions.FlockTyped.Deployed

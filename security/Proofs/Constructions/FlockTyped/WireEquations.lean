@@ -29,18 +29,48 @@ theorem equationWords_eq {n : Nat} (first second : Bool) (x y : Fin n → F128) 
   · rintro ⟨rfl,rfl,rfl⟩
     rfl
 
-def checkEquations (first second : Bool) (es : List (Equation F128)) : Bool :=
-  let n := es.length + es.length + 2
+abbrev EquationPorts (n : Nat) := (Shape.axis n).sum (Shape.axis n)
+
+def equationInput (first second : Bool) (es : List (Equation F128)) :
+    (EquationPorts (es.length + es.length + 2)).Pos → UInt64 :=
   let x := equationWords first second fun i => (es.get i).1
   let y := equationWords true true fun i => (es.get i).2
-  Common.Word64.run (equal n) (Sum.elim x y) 0 != 0
+  Sum.elim x y
+
+def checkEquations (first second : Bool) (es : List (Equation F128)) : Bool :=
+  Common.Word64.run (equal (es.length + es.length + 2)) (equationInput first second es) 0 != 0
 
 theorem checkEquations_eq (first second : Bool) (es : List (Equation F128)) :
     checkEquations first second es = sessionDecision first second es := by
-  dsimp only [checkEquations]
+  dsimp only [checkEquations,equationInput]
   erw [equal_eq]
   apply Bool.eq_iff_iff.mpr
   split <;> rename_i h <;> rw [equationWords_eq] at h <;>
     simpa [funext_iff, sessionDecision, List.all_eq_true, List.mem_iff_get, and_assoc] using h
+
+open scoped Program
+variable {Shared First Second : Shape}
+
+/-- Read the transcript once. Each opening uses its own challenge wires.
+An invalid shape or failed equation stops both authentication checks. -/
+def decision (n : Nat) (p : Code (Shared.sum First) Limb) (q : Code (Shared.sum Second) Limb) :
+    Code ((EquationPorts n).sum (Shared.sum (First.sum Second))) Limb :=
+  let left : Wiring (Shared.sum (First.sum Second)) (Shared.sum First) :=
+    .append (.left _ (.id Shared)) (.right _ (.left _ (.id First)))
+  let right : Wiring (Shared.sum (First.sum Second)) (Shared.sum Second) :=
+    .append (.left _ (.id Shared)) (.right _ (.right _ (.id Second)))
+  let equations : Code ((EquationPorts n).sum (Shared.sum (First.sum Second))) Limb :=
+    .ret (.left _ (.id _)) ≫ equal n
+  equations.guardThen ((Program.ret (.right _ left) ≫ p).guardThen (Program.ret (.right _ right) ≫ q))
+
+theorem decision_eq (n : Nat) (p : Code (Shared.sum First) Limb) (q : Code (Shared.sum Second) Limb)
+    (e : (EquationPorts n).Pos → UInt64) (ms : Shared.Pos → UInt64)
+    (x : First.Pos → UInt64) (y : Second.Pos → UInt64) :
+    (run (decision n p q) (Sum.elim e (Sum.elim ms (Sum.elim x y))) 0 != 0) =
+      ((run (equal n) e 0 != 0) && (run p (Sum.elim ms x) 0 != 0) && (run q (Sum.elim ms y) 0 != 0)) := by
+  unfold decision Common.Word64.run
+  simp only [Program.run_guardThen (eval := @eval) (test := (· != 0)), Program.run_seq, Program.run_ret,
+    Program.inputs_left, Program.inputs_right, Program.inputs_pair, Program.inputs_id,
+    Sum.elim_inl, Sum.elim_inr, Bool.and_assoc]
 
 end Constructions.FlockTyped.Deployed
