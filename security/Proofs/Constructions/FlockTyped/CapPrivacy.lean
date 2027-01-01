@@ -16,7 +16,7 @@ open scoped ENNReal
 variable {D : Type} [Inhabited D] (node : D → D → D) (leaf : List Word → List Bool → D)
   (saltBits : ℕ)
 
-private theorem cap_of_digests (lv : Level) (row : ℕ → List Word) (ss : List (List Bool))
+theorem cap_of_digests (lv : Level) (row : ℕ → List Word) (ss : List (List Bool))
     (dig : Fin (2 ^ lv.d) → D)
     (atRow : ∀ i : Fin (2 ^ lv.d), leaf (row i.val) (ss.getD i.val []) = dig i) :
     (commitRows node leaf lv row ss).2 =
@@ -34,26 +34,26 @@ omit [Inhabited D] in
 /-- After replacing salted leaves by independent digests, the matching of tapes
 may depend on the entire digest vector, hence also on any challenge derived from it. -/
 theorem LeafHides.compare {δ : ℝ≥0∞} (hide : LeafHides leaf saltBits δ)
-    {n : ℕ} {Ω : Type} [Fintype Ω] [Nonempty Ω]
-    (x y : Ω → Fin n → List Word) (E G : Ω → (Fin n → D) → Prop)
-    (perm : (Fin n → D) → Equiv.Perm Ω) (eq : ∀ ds ω, E ω ds = G (perm ds ω) ds) :
-    prCoin (fun p : Ω × (Fin n → SaltBits saltBits) => E p.1 fun i => leaf (x p.1 i) (p.2 i).bits) ≤
-      prCoin (fun p : Ω × (Fin n → SaltBits saltBits) => G p.1 fun i => leaf (y p.1 i) (p.2 i).bits) +
-        2 * (n : ℝ≥0∞) * δ := by
+    {ι : Type} [Fintype ι] [DecidableEq ι] {Ω : Type} [Fintype Ω] [Nonempty Ω]
+    (x y : Ω → ι → List Word) (E G : Ω → (ι → D) → Prop)
+    (perm : (ι → D) → Equiv.Perm Ω) (eq : ∀ ds ω, E ω ds = G (perm ds ω) ds) :
+    prCoin (fun p : Ω × (ι → SaltBits saltBits) => E p.1 fun i => leaf (x p.1 i) (p.2 i).bits) ≤
+      prCoin (fun p : Ω × (ι → SaltBits saltBits) => G p.1 fun i => leaf (y p.1 i) (p.2 i).bits) +
+        2 * (Fintype.card ι : ℝ≥0∞) * δ := by
   obtain ⟨M, h⟩ := hide
   simp only [M.leaf_eq]
   have l := ideal_leaves_swap_fintype M.My M.cs h M.H (fun w i => M.dig (x w i)) E
   have r := real_leaves_swap_fintype M.My M.cs h M.H (fun w i => M.dig (y w i)) G
-  let ideal := fun u : Fin n → M.B × SaltBits saltBits => fun i => M.H ((u i).1, M.cs (u i).2)
-  let e : Equiv.Perm (Ω × (Fin n → M.B × SaltBits saltBits)) :=
+  let ideal := fun u : ι → M.B × SaltBits saltBits => fun i => M.H ((u i).1, M.cs (u i).2)
+  let e : Equiv.Perm (Ω × (ι → M.B × SaltBits saltBits)) :=
     (Equiv.prodComm _ _).trans (((Equiv.refl _).prodShear (fun u => perm (ideal u))).trans
       (Equiv.prodComm _ _))
-  have mid : prCoin (fun p : Ω × (Fin n → M.B × SaltBits saltBits) => E p.1 (ideal p.2)) = prCoin (fun p : Ω × (Fin n → M.B × SaltBits saltBits) => G p.1 (ideal p.2)) := by
+  have mid : prCoin (fun p : Ω × (ι → M.B × SaltBits saltBits) => E p.1 (ideal p.2)) = prCoin (fun p : Ω × (ι → M.B × SaltBits saltBits) => G p.1 (ideal p.2)) := by
     rw [← prCoin_congr_equiv e (fun p => G p.1 (ideal p.2))]
     exact congrArg prCoin (funext fun p => eq (ideal p.2) p.1)
   apply l.trans
   refine (add_le_add (mid.le.trans r) (le_refl _)).trans ?_
-  rw [Fintype.card_fin, two_mul, add_mul, add_assoc]
+  rw [two_mul, add_mul, add_assoc]
 
 /-- Replacing every row costs at most twice the per-leaf error per row.
 Both tables can depend on the same independent side information. -/
@@ -78,7 +78,7 @@ theorem commitRows_hides {δ : ℝ≥0∞} (hide : LeafHides leaf saltBits δ)
     rw [layout]
   dsimp only
   simp_rw [eq]
-  exact LeafHides.compare leaf saltBits hide (x row) (x other) view view
+  simpa only [Fintype.card_fin] using LeafHides.compare leaf saltBits hide (x row) (x other) view view
     (fun _ => Equiv.refl _) (fun _ _ => rfl)
 
 variable (S : Constraints)

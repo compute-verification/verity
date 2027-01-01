@@ -20,6 +20,19 @@ local notation "N" => 2 ^ innerDepth (K)
 local notation "Tape" => PadsWindow F (K) saltBits
 local notation "Salts" => Fin (N) → SaltBits saltBits
 
+omit [Fintype F] in
+theorem padsRoot_of_digests (p : Pads F (K)) (ds : Fin (N) → D)
+    (atCol : ∀ i : Fin (N), columnLeaf leaf unpack point p i.val = ds i) :
+    padsRoot node leaf unpack point p =
+      ((Merkle.layersUp node (innerDepth (K)) (List.ofFn ds)).getLastD []).getD 0 default := by
+  unfold padsRoot padsLayers
+  apply congrArg (fun l => ((Merkle.layersUp node (innerDepth (K)) l).getLastD []).getD 0 default)
+  apply List.ext_getElem (by simp)
+  intro i hi _
+  have lt : i < N := by simpa using hi
+  simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
+  exact atCol ⟨i, lt⟩
+
 /-- The match between masks can be chosen after seeing the root. This covers
 observations made before any column openings or other disclosures of these pads. -/
 theorem padsRoot_hides {δ : ℝ≥0∞} (hide : LeafHides leaf saltBits δ)
@@ -50,16 +63,12 @@ theorem padsRoot_hides {δ : ℝ≥0∞} (hide : LeafHides leaf saltBits δ)
     funext p
     apply congrArg (fun d => A d p.1.h)
     change root {p.1 with salts := bits p.2} = _
-    unfold root padsRoot padsLayers digest
-    apply congrArg (fun l => ((Common.Merkle.layersUp node (innerDepth (K)) l).getLastD []).getD 0 default)
-    apply List.ext_getElem (by simp)
-    intro i hi _
-    have lt : i < N := by simpa using hi
-    simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, columnLeaf,
-      PadsWindow.pads, extendFin, lt, ↓reduceDIte]
+    apply padsRoot_of_digests node leaf unpack point S
+    intro i
+    simp only [columnLeaf, PadsWindow.pads, extendFin, i.isLt, ↓reduceDIte]
     rfl
   rw [law E, law G]
-  exact LeafHides.compare leaf saltBits hide cols cols (view E) (view G) perm
+  simpa only [Fintype.card_fin] using LeafHides.compare leaf saltBits hide cols cols (view E) (view G) perm
     (fun ds r => eq (digest ds) r.h)
 
 omit [Inhabited D] [Fintype F] in
