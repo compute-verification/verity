@@ -57,58 +57,85 @@ theorem front_endpoint :
     rw [← h,split_flatten]
     rfl
 
-/-- The compiler can use public zero inputs for projection. Neither a
-witness nor the prover's anticipated responses are parameters. -/
-def projectedRepetition (S : Constraints) (limit : Nat) (points : LinkPoints F128 S)
-    (ch : RepetitionCoins F128 S) :=
-  appendFrames (frontReceiver S (fun _ _ => false) points ch
-    ⟨0,fun _ => 0,fun _ => 0,0,0,0⟩ (fun _ => ⟨0,fun _ => 0,fun _ => 0⟩))
-    (projectedOpening S limit ch.opening)
+private theorem rounds_separated (n w : Nat) (pos : 0 < w) (ts : List Move) :
+    Separated (rounds n w ++ ts) false ↔ Separated ts false := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp [rounds_succ,Separated,show (w == 0) = false by simp [Nat.ne_of_gt pos],ih]
 
-include fit in
-theorem repetition_endpoint (hc : ch.opening.Fit S) :
-    (repetitionPhase numberCodec 128 digestCodec 512 S).receiver limit ch =
-      projectedRepetition S limit points ch := by
-  unfold repetitionPhase projectedRepetition
-  rw [projectedOpening_eq _ _ _ hc,Phase.receiver_via,Phase.receiver_append _ _ _ _ _ (front_fits ..),
-    ← front_endpoint _ _ _ _ _ _ limit fit,(frontChecks S).endpoint_eq,(openingChecks S.m).endpoint_eq]
-  rfl
+theorem front_separated (S : Constraints) :
+    Separated (frontTurns S 128) false := by
+  simp only [frontTurns,phase]
+  simp [Separated,rounds_separated _ 128 (by decide),rounds_separated _ (7*128) (by decide)]
 
-local notation "cap" => Phase.send (Format.fixedList digestCodec 512)
-local notation "owed" => Phase.send (Format.queries digestCodec 512)
 local notation "pointsFormat" =>
   (Format.vector (Format.vector (Format.number numberCodec 128) (24 + S.blocksLog)) 2)
+local notation "cap" => Phase.send (Format.fixedList digestCodec 512)
+local notation "owed" => Phase.send (Format.queries digestCodec 512)
 local notation "links" => Phase.draw (2 * (24 + S.blocksLog) * 128) pointsFormat
+local notation "rep" => repetitionPhase numberCodec 128 digestCodec 512 S
 
-/-- A single incoming message. The format supplies only its framing test. -/
-def receiveOne {R : Type} {f : Format R} (limit : Nat) (test : Phase.Checks (.send f)) :
-    Endpoint Party Bool (Option (List Message)) :=
-  let ask : Endpoint Party Message Bool := .recv prover fun _ => .done true
-  ask.readFrames (fun _ reader => reader) (test.tests.map (Phase.receiveChecked limit))
+/-- The public projection determines every reply boundary. Any placeholder
+inputs give the same request, since no incoming values enter the plan. -/
+def frontRequest (S : Constraints) (points : LinkPoints F128 S) (ch : RepetitionCoins F128 S) :=
+  let log := frontPlan S (fun _ _ => false) (fun j => phi8 j.val) den6Inv circuitSkip pinned
+    (Link.claims S points) ch ⟨0,fun _ => 0,fun _ => 0,0,0,0⟩
+    (fun _ => ⟨0,fun _ => 0,fun _ => 0⟩) (Linear.verifierRow S circuitLagrange)
+  receiveRuns Linear.prover prover (fun b => [b]) (.done true)
+    (log.flatMap (Delivery.expand numberCodec.encode)) false
+
+theorem frontRequest_eq :
+    frontRequest S points ch = fragment ((frontPhase numberCodec 128 S).template
+      (ch.zerocheck,ch.lincheck,ch.ringSwitch)) := by
+  refine FieldTrace.request numberCodec 128 (by decide) deployed_codecs.long deployed_codecs.back
+    (projected_front_trace S (fun _ _ => false) points ch ⟨0,fun _ => 0,fun _ => 0,0,0,0⟩
+      (fun _ => ⟨0,fun _ => 0,fun _ => 0⟩)) (front_separated S) ?_ ?_
+  · intro n mem
+    simp [frontLengths,List.mem_replicate] at mem
+    omega
+  · exact Phase.widths _ (front_backs numberCodec 128 deployed_codecs.long deployed_codecs.back False S)
+      _ (front_fits ..)
+
+def repetitionRequest (S : Constraints) (points : LinkPoints F128 S) (ch : RepetitionCoins F128 S) :=
+  frontRequest S points ch >>= fun _ => Lanes.openingRequest numberCodec 128 ch.opening
+
+theorem repetition_endpoint (hc : ch.opening.Fit S) :
+    fragment (repetitionRequest S points ch) = fragment ((rep).template ch) := by
+  unfold repetitionRequest repetitionPhase
+  rw [frontRequest_eq, Lanes.openingRequest_eq _ _ _ _ hc,Phase.template_via,
+    Phase.template_append _ _ _ _ (front_fits ..),fragment_bind,fragment_idem,fragment_bind]
+  rfl
+
+/-- One public request serves both parties. Only the verifier supplies
+actual challenge values. The prover uses the same order and lengths. -/
+def sessionRequest (c : SessionCoins F128 S) : Endpoint Party Message Bool :=
+  .recv prover fun _ => .send prover ((pointsFormat).write c.points) <|
+    repetitionRequest S c.points c.first >>= fun _ =>
+    repetitionRequest S c.points c.second >>= fun _ =>
+    .recv prover fun _ => .recv prover fun _ => .done true
+
+theorem sessionRequest_eq (c : SessionCoins F128 S) (hc : c.Fit) :
+    fragment (sessionRequest S c) =
+      fragment ((sessionPhase numberCodec 128 digestCodec 512 S).template c) := by
+  unfold sessionPhase twicePhase
+  rw [Phase.template_via,Phase.template_append cap _ _ _ trivial,
+    Phase.template_append links _ _ _ (by rw [Phase.Fits]; trivial),
+    Phase.template_append _ _ _ _ ((repetitionPhase_fits numberCodec 128 digestCodec 512 S c.first).mpr hc.1),
+    Phase.template_append _ _ _ _ ((repetitionPhase_fits numberCodec 128 digestCodec 512 S c.second).mpr hc.2),
+    Phase.template_append owed _ _ _ trivial]
+  change _ = fragment (.recv prover fun _ => .send prover ((pointsFormat).write c.points) <|
+    (rep).template c.first >>= fun _ => (rep).template c.second >>= fun _ =>
+      .recv prover fun _ => .recv prover fun _ => .done true)
+  simp only [sessionRequest,fragment,fragment_bind,repetition_endpoint S c.points c.first hc.1,
+    repetition_endpoint S c.points c.second hc.2]
 
 def projectedSession (limit : Nat) (c : SessionCoins F128 S) :=
-  let openings := receiveOne limit queryChecks
-  appendFrames (receiveOne limit capChecks) <|
-    appendFrames (sendAll prover ((pointsFormat).write c.points) >>= fun _ => .done (some [])) <|
-    appendFrames (projectedRepetition S limit c.points c.first) <|
-    appendFrames (projectedRepetition S limit c.points c.second) <|
-    appendFrames openings openings
+  (sessionRequest S c).readFrames (fun _ reader => reader)
+    ((sessionChecks S).tests.map (Phase.receiveChecked limit))
 
-include fit in
 theorem session_endpoint (c : SessionCoins F128 S) (hc : c.Fit) :
     (sessionChecks S).endpoint limit c = projectedSession S limit c := by
-  rw [Phase.Checks.endpoint_eq]
-  change (sessionPhase numberCodec 128 digestCodec 512 S).receiver limit c = _
-  unfold sessionPhase twicePhase
-  rw [Phase.receiver_via]
-  rw [Phase.receiver_append cap _ _ _ _ trivial,Phase.receiver_append links _ _ c.points _ (by rw [Phase.Fits]; trivial),
-    Phase.receiver_append _ _ _ _ _ ((repetitionPhase_fits numberCodec 128 digestCodec 512 S c.first).mpr hc.1),
-    Phase.receiver_append _ _ _ _ _ ((repetitionPhase_fits numberCodec 128 digestCodec 512 S c.second).mpr hc.2),
-    Phase.receiver_append owed _ _ _ _ trivial,
-    repetition_endpoint S c.points c.first limit fit hc.1,repetition_endpoint S c.points c.second limit fit hc.2]
-  unfold projectedSession
-  unfold Phase.receiver
-  rw [← capChecks.endpoint_eq,← queryChecks.endpoint_eq]
+  rw [projectedSession,← readFrames_fragment,sessionRequest_eq S c hc,readFrames_fragment]
   rfl
 
 end Constructions.FlockTyped.Deployed

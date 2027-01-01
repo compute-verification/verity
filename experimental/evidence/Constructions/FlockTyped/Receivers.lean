@@ -93,6 +93,32 @@ private def answerTest : IO Unit := do
           count := count + 1
   IO.println s!"{count} challenge history checks passed"
 
+-- Direction changes identify these two replies. Between them two
+-- consecutive challenges are fragmented into three individual bits.
+private def directionTest : IO Unit := do
+  let ts : List Move := [.draw 0,.send,.draw 2,.draw 1,.send]
+  let plan := fun ds => packets Linear.prover Linear.verifier id id ts [[false],[false,false,false]] ds
+  let request := fun ds => receiveRuns Linear.prover prover (fun b => [b])
+    (.done true) (plan ds) false
+  let p := answerTo verifier (fun i bs => some (if i == 0 then [true] else bs))
+    (request [[],[false,false],[false]]) 0 []
+  let mut count := 0
+  for i in [:8] do
+    let bs := [i.testBit 0,i.testBit 1,i.testBit 2]
+    let ds := [[],bs.take 2,bs.drop 2]
+    for k in [:5] do
+      let frames := [1,3].map fun w => Phase.receiveUntil (fun m => m.length == w) k []
+      let q := (request ds).readFrames (fun _ reader => reader) frames
+      let expected := if 3 ≤ k then some [[true],bs] else none
+      unless (runAgainst verifier prover q p).bind Prod.fst == expected do
+        throw (.userError "shared projected request changed the replies")
+      count := count + 1
+  -- No observation distinguishes one two-bit reply from adjacent one-bit replies.
+  let log := packets Linear.prover Linear.verifier (id : Message → Message) id
+  unless log [.send] [[true,false]] [] == log [.send,.send] [[true],[false]] [] do
+    throw (.userError "a message boundary leaked onto the bit channel")
+  IO.println s!"{count} shared request checks passed"
+
 -- One frame, one challenge and a second frame. An unused send must
 -- survive a local return, even when the budget would allow more bits.
 private def budgetTest : IO Unit := do
@@ -137,5 +163,6 @@ def main : IO Unit := do
   fixedFramesTest
   adaptiveTest
   answerTest
+  directionTest
   budgetTest
   openingTest

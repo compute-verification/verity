@@ -617,9 +617,21 @@ A refused transfer suspends both endpoints before the transfer. Resumption
 preserves the local result and the remaining peer. The verifier stops after
 its last required reply. Further sends by the peer are irrelevant to its decision.
 
-[The projected verifier](../../security/Proofs/Constructions/FlockTyped/ProjectedSession.lean)
-uses projection for the front, the lane rounds and the sample exchanges.
-The query exchange still distinguishes the terminal level explicitly.
+[One request](../../security/Proofs/Constructions/FlockTyped/FrontEndpoint.lean)
+drives both parties. In the first three phases each nonempty reply is
+separated from the next by at least one challenge bit. Changes of sender
+therefore recover the reply boundaries. The opening uses projected lane
+rounds and sample exchanges. The query exchange distinguishes the terminal
+level explicitly. `Phase` still supplies formats and the reference schedule.
+
+[The compiled prover and projected verifier](../../security/Proofs/Constructions/FlockTyped/ProjectedSession.lean)
+use this request differently. The prover needs only the public order and
+widths. It computes replies from its opening, tape and the challenge bits
+received so far. The verifier supplies the actual challenges and reads each
+reply up to the public limit. `projectedVerifier_replay` proves exact replay
+for every bit peer and every limit on supported verifier challenges.
+`projected_honest_iff` characterizes the least sufficient limit for delivery.
+
 `projectedVerifier_schedule` equates a positive result in the extraction
 experiment with reaching a positive verifier return under some Core schedule.
 No scheduling or delivery policy can create an additional positive result.

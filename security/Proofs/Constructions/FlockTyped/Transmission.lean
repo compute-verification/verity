@@ -168,4 +168,95 @@ theorem Delivery.length_expand {n : Nat} (width : ∀ v, (encode v).length = n)
     rw [List.flatMap_cons, List.length_append, ih, Delivery.expand, List.length_map, width,
       List.length_cons, Nat.succ_mul, Nat.add_comm]
 
+/-- Forget boundaries between outgoing messages. Incoming message
+boundaries are retained because they can determine the continuation. -/
+def fragment : Endpoint L (List B) α → Endpoint L (List B) α
+  | .done x => .done x
+  | .recv l k => .recv l fun m => fragment (k m)
+  | .send l bs q => bs.foldr (fun b => .send l [b]) (fragment q)
+
+theorem readFrames_fragment {F : Type} (read : L → F → Endpoint L B (Option (List B)))
+    (p : Endpoint L (List B) Bool) (fs : List F) :
+    (fragment p).readFrames read fs = p.readFrames read fs := by
+  induction p generalizing fs with
+  | done => rfl
+  | recv l k ih =>
+    cases fs <;> simp only [fragment,readFrames,ih]
+  | send l bs q ih =>
+    rw [fragment,readFrames]
+    induction bs with
+    | nil => exact ih fs
+    | cons b bs step =>
+      rw [List.foldr_cons,readFrames,step]
+      rfl
+
+private theorem receiveFixed_prefix (l : L) (xs : List B) (n : Nat)
+    (k : List B → Endpoint L B (Option Unit)) :
+    (receiveFixed l (fun ys => some (xs ++ ys)) n >>= fun
+      | none => .done none
+      | some ys => k ys) =
+    (receiveFixed l some n >>= fun
+      | none => .done none
+      | some ys => k (xs ++ ys)) := by
+  induction n generalizing xs k with
+  | zero => rfl
+  | succ n ih =>
+    rw [receiveFixed,receiveFixed]
+    apply congrArg (recv l)
+    funext b
+    change (receiveFixed l (fun ys => some (xs ++ b :: ys)) n >>= _) =
+      (receiveFixed l (fun ys => some ([b] ++ ys)) n >>= _)
+    rw [ih [b] (fun ys => k (xs ++ ys))]
+    simpa only [List.append_assoc,List.singleton_append] using ih (xs ++ [b]) k
+
+theorem answerTo_fragment (l : L) (f : Nat → List B → Option (List B))
+    (p : Endpoint L (List B) α) (i : Nat) (xs : List B) :
+    answerTo l f (fragment p) i xs = answerTo l f p i xs := by
+  induction p generalizing i xs with
+  | done => rfl
+  | recv a k ih =>
+    simp only [fragment,answerTo,ih]
+  | send a bs q ih =>
+    rw [fragment,answerTo]
+    induction bs generalizing xs with
+    | nil => change answerTo l f (fragment q) i xs = answerTo l f q i (xs ++ [])
+             rw [List.append_nil,ih]
+    | cons b bs step =>
+      rw [List.foldr_cons,answerTo,List.length_cons]
+      simp only [receiveFixed,step]
+      apply congrArg (recv l)
+      funext x
+      change (receiveFixed l some bs.length >>= fun
+        | none => .done none
+        | some ys => answerTo l f q i ((xs ++ [x]) ++ ys)) = _
+      simpa only [List.append_assoc,List.singleton_append] using!
+        (receiveFixed_prefix l [x] bs.length (fun ys => answerTo l f q i (xs ++ ys))).symm
+
+end Verity.Endpoint
+
+namespace Verity.Endpoint
+variable {L B A C : Type}
+
+theorem fragment_bind (p : Endpoint L (List B) A) (k : A → Endpoint L (List B) C) :
+    fragment (p >>= k) = (fragment p >>= fun x => fragment (k x)) := by
+  change fragment (p.bind k) = (fragment p).bind _
+  induction p with
+  | done => rfl
+  | recv l f ih => simp only [bind,fragment,ih]
+  | send l bs q ih =>
+    simp only [bind,fragment,ih]
+    induction bs with
+    | nil => rfl
+    | cons b bs step => rw [List.foldr_cons,List.foldr_cons,bind,step]
+
+theorem fragment_idem (p : Endpoint L (List B) A) :
+    fragment (fragment p) = fragment p := by
+  induction p with
+  | done => rfl
+  | recv l f ih => simp only [fragment,ih]
+  | send l bs q ih =>
+    rw [fragment]
+    induction bs with
+    | nil => exact ih
+    | cons b bs step => rw [List.foldr_cons,fragment,step]; rfl
 end Verity.Endpoint

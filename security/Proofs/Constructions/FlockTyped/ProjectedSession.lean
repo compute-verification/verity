@@ -25,10 +25,10 @@ def projectedVerifier (limit : Nat) (c : SessionCoins F128 shape) : Endpoint Par
 /-- Both repetitions can take their first three phases and every opening lane from
 projection. Equality precedes connection, so the peer may be arbitrary,
 and applies at every interruption as well as to the final decision. -/
-theorem bitVerifier_projected (limit : Nat) (large : 128 * 128 ≤ limit)
+theorem bitVerifier_projected (limit : Nat)
     (c : SessionCoins F128 shape) (fit : c.Fit) :
     bitVerifier C s least limit c = projectedVerifier C s least limit c := by
-  rw [bitVerifier,projectedVerifier,← session_endpoint shape limit large c fit]
+  rw [bitVerifier,projectedVerifier,← session_endpoint shape limit c fit]
   unfold readBits
   dsimp only
   rw [Phase.Checks.endpoint_eq,Phase.Checks.endpoint_eq,wireNumber_eq,wireDigest_eq]
@@ -37,28 +37,27 @@ def projectedReplies {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 shape) :=
   (Endpoint.runAgainst verifier prover (projectedSession shape limit c) p).bind Prod.fst
 
-theorem projectedReplies_eq {A : Type} (limit : Nat) (width : 128 * 128 ≤ limit)
+theorem projectedReplies_eq {A : Type} (limit : Nat)
     (p : Endpoint Party Bool A) (c : SessionCoins F128 shape) (fit : c.Fit) :
     projectedReplies C s least limit p c =
       Phase.bitReplies (phase).turns ((phase).frames limit) p ((phase).draws c) := by
-  rw [projectedReplies,← session_endpoint _ _ width c fit,Phase.Checks.endpoint_eq]
+  rw [projectedReplies,← session_endpoint _ _ c fit,Phase.Checks.endpoint_eq]
   rfl
 
 /-- Changing the public budget can only remove a transcript containing
 an oversized reply. The prover need not follow the protocol. -/
-theorem projectedReplies_budget {A : Type} (k n : Nat) (width : 128 * 128 ≤ k) (le : k ≤ n)
+theorem projectedReplies_budget {A : Type} (k n : Nat) (le : k ≤ n)
     (p : Endpoint Party Bool A) (c : SessionCoins F128 shape) (fit : c.Fit) (ms : List Message) :
     projectedReplies C s least k p c = some ms ↔
       projectedReplies C s least n p c = some ms ∧ ∀ m ∈ ms, m.length ≤ k := by
-  rw [projectedReplies_eq C s least k width p c fit,projectedReplies_eq C s least n (width.trans le) p c fit]
+  rw [projectedReplies_eq C s least k p c fit,projectedReplies_eq C s least n p c fit]
   exact Phase.bitReplies_budget _ _ k n le p _ ms
 
 /-- The prover starts with no verifier randomness. The public template is
 used only for message order and widths. Every actual challenge comes from
 the peer. The compiler supplies commitments and answers from IOP tables. -/
 def compiledProver (a : Opening D (Blind := Bits blindBits)) (tape : List Bool) :=
-  let template := Phase.request (sessionTurns shape 128)
-    (sessionDraws numberCodec 128 (zeroCoins shape))
+  let template := sessionRequest shape (zeroCoins shape)
   let reply := fun (i : Nat) (bs : Message) =>
     let c := completeCoins numberCodec 128 shape bs
     let m := IOP.prove lagrange skip pinned packing omega low shape (encode C s least a) c
@@ -73,12 +72,13 @@ theorem compiledProver_eq (a : Opening D (Blind := Bits blindBits)) (tape : List
     shape (zeroCoins shape) (zeroCoins_fit shape)
   simp only [compiledProver,
     IOP.compile_prove sizedNode sizedLeaf 1536 low lagrange skip pinned packing omega setup (encode C · least) s a]
+  rw [← Endpoint.answerTo_fragment,sessionRequest_eq shape _ (zeroCoins_fit shape),Endpoint.answerTo_fragment]
   exact Phase.answerTo_request _ (sessionTurns shape 128) _ _ [] [] 0 widths (fun _ => rfl)
 
 /-- Every delivered frame is exactly the encoding of the compiled IOP
 response, including both repetitions and their shared initial commitment.
 A short tape can affect the verdict, but the correspondence still holds. -/
-theorem projected_transcript_iff (limit : Nat) (width : 128 * 128 ≤ limit)
+theorem projected_transcript_iff (limit : Nat)
     (a : Opening D (Blind := Bits blindBits)) (tape : List Bool)
     (c : SessionCoins F128 shape) (fit : c.Fit) (ms : List Message) :
     projectedReplies C s least limit (compiledProver C s least a tape) c = some ms ↔
@@ -87,23 +87,22 @@ theorem projected_transcript_iff (limit : Nat) (width : 128 * 128 ≤ limit)
       ∀ m ∈ ms, m.length ≤ limit := by
   let n := max limit (frameLimit C s least [(tape,c)])
   have big := (frameLimit_le_iff C s least [(tape,c)] a n).mp (le_max_right ..) (tape,c) (by simp)
-  rw [compiledProver_eq,projectedReplies_budget C s least limit n width (le_max_left ..) _ _ fit,
-    projectedReplies_eq C s least n (width.trans (le_max_left ..)) _ _ fit,
+  rw [compiledProver_eq,projectedReplies_budget C s least limit n (le_max_left ..) _ _ fit,
+    projectedReplies_eq C s least n _ _ fit,
     bitReplies_honest C s least n a tape c fit big,Option.some.injEq,
     IOP.compile_prove sizedNode sizedLeaf 1536 low lagrange skip pinned packing omega setup (encode C · least) s a]
   exact and_congr_left' eq_comm
 
-/-- Exact transport threshold. Under the public front width requirement,
-every supported run produces its entire honest transcript iff the budget
+/-- Exact transport threshold. Every supported run produces its entire honest transcript iff the budget
 covers the longest frame. This says nothing about the algebraic verdict. -/
-theorem projected_honest_iff (limit : Nat) (width : 128 * 128 ≤ limit)
+theorem projected_honest_iff (limit : Nat)
     (draws : List (List Bool × SessionCoins F128 shape)) (fit : ∀ d ∈ draws, d.2.Fit)
     (a : Opening D (Blind := Bits blindBits)) :
     (∀ d ∈ draws, ∃ ms, projectedReplies C s least limit (compiledProver C s least a d.1) d.2 = some ms) ↔
       frameLimit C s least draws ≤ limit := by
   rw [frameLimit_le_iff C s least draws a limit]
   refine forall_congr' fun d => forall_congr' fun mem => ?_
-  simp only [projected_transcript_iff C s least limit width a d.1 d.2 (fit d mem),
+  simp only [projected_transcript_iff C s least limit a d.1 d.2 (fit d mem),
     IOP.compile_prove sizedNode sizedLeaf 1536 low lagrange skip pinned packing omega setup (encode C · least) s a, exists_eq_left]
 
 theorem projectedVerifier_record {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
@@ -119,14 +118,14 @@ def projectedExchange {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
   (projectedReplies C s least limit p c).bind (readSession numberCodec 128 digestCodec 512 shape).all
 
 /-- Replay is exact before introducing any tables or cryptographic assumptions. -/
-theorem projectedVerifier_replay {A : Type} (limit : Nat) (large : 128 * 128 ≤ limit)
+theorem projectedVerifier_replay {A : Type} (limit : Nat)
     (p : Endpoint Party Bool A) (c : SessionCoins F128 shape) (fit : c.Fit) :
     (Endpoint.runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst =
       (projectedExchange C s least limit p c).any fun m =>
         Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low shape m c := by
-  rw [← bitVerifier_projected C s least limit large c fit,
+  rw [← bitVerifier_projected C s least limit c fit,
     ← verifyBits,verifyBits_eq C s least limit p c fit,
-    projectedExchange,projectedReplies_eq C s least limit large p c fit]
+    projectedExchange,projectedReplies_eq C s least limit p c fit]
   simp only [Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low setup s]
   rfl
 
@@ -134,7 +133,7 @@ theorem projectedVerifier_replay {A : Type} (limit : Nat) (large : 128 * 128 ≤
 For a parsed reply the additional tests beyond the IOP are precisely the
 two authentications, provided direct reads agree on the addressed rows.
 This equality alone does not extract tables fixed before the challenges. -/
-theorem projectedVerifier_iop {A : Type} (limit : Nat) (large : 128 * 128 ≤ limit)
+theorem projectedVerifier_iop {A : Type} (limit : Nat)
     (p : Endpoint Party Bool A) (c : SessionCoins F128 shape) (fit : c.Fit)
     (initial : IOP.Codeword) (left right : Nat → IOP.Codeword)
     (same : ∀ m, projectedExchange C s least limit p c = some m →
@@ -147,7 +146,7 @@ theorem projectedVerifier_iop {A : Type} (limit : Nat) (large : 128 * 128 ≤ li
         IOP.accepts lagrange skip pinned packing omega low shape
           ⟨initial,IOP.interpret left m.first,IOP.interpret right m.second⟩ c &&
         auth m.first c.first m.openings.1 && auth m.second c.second m.openings.2 := by
-  rw [projectedVerifier_replay C s least limit large p c fit]
+  rw [projectedVerifier_replay C s least limit p c fit]
   have pointwise {T : Type} (x : Option T) (f g : T → Bool)
       (eq : ∀ m, x = some m → f m = g m) : x.any f = x.any g := by
     cases x with
@@ -192,25 +191,24 @@ honest experiment need to have the prescribed dimensions. -/
 theorem projected_complete (large : 22 ≤ least) (small : least ≤ 35)
     (space : (maskSlot C s).start + 2 ^ maskLog ≤ 2 ^ 35) :
     let draws := uniformDraws everyNumber 1536 shape
-    ∀ limit ≥ max (128 * 128) (frameLimit C s least draws),
+    ∀ limit ≥ frameLimit C s least draws,
       Complete (Statement := Unit) (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a)
         (fun _ a tape => compiledProver C s least a tape) id
         (fun p c _ => (Endpoint.runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst)
         (fun _ accepted => accepted = true) (fun _ _ event => hits draws event ≤ draws.length / 2 ^ 122) := by
   intro draws limit h x a rel
-  obtain ⟨width,fit⟩ := max_le_iff.mp h
-  apply le_trans _ (bit_statement_complete C s least large small space limit fit x a rel)
+  apply le_trans _ (bit_statement_complete C s least large small space limit h x a rel)
   apply le_of_eq
   apply hits_congr
   intro d mem
   have valid : d.2.Fit := ⟨(drawn_uniform 1536 _ d mem).1,(drawn_uniform 1536 _ d mem).2.1⟩
   dsimp only [verifyBits,id]
-  rw [compiledProver_eq,bitVerifier_projected C s least limit width d.2 valid]
+  rw [compiledProver_eq,bitVerifier_projected C s least limit d.2 valid]
 
 /-- One extractor for all bit peers. Each rerun returns precisely the
 challenges and the raw frames delivered to the projected check. The four
 error terms are evaluated on these same runs. -/
-theorem projected_knowledge_sound {A : Type} (limit : Nat) (width : 128 * 128 ≤ limit)
+theorem projected_knowledge_sound {A : Type} (limit : Nat)
     (large : 22 ≤ least) (small : least ≤ 35) (narrow : blockLog C s ≤ 35)
     (ports : s.ports.length ≤ 2 ^ 10) (reruns : Nat) (positive : 0 < reruns) :
     let S := shape
@@ -232,7 +230,7 @@ theorem projected_knowledge_sound {A : Type} (limit : Nat) (width : 128 * 128 �
   have eq : ∀ p c, valid c → ref p c = play p c := by
     intro p c hc
     have good : c.Fit := ⟨fit _ (sessions_rep hc 0),fit _ (sessions_rep hc 1)⟩
-    exact (projectedReplies_eq C s least limit width p c good).symm
+    exact (projectedReplies_eq C s least limit p c good).symm
   have sound := verifyBits_knowledge_sound (A := A) C s least limit large small narrow ports reruns positive
   rw [recordBits_eq] at sound
   let before := fun (w : Fin 2) (l : Nat) (c : SessionCoins F128 S) =>

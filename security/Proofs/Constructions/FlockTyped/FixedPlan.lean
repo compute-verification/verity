@@ -12,6 +12,35 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped.Phase
 open Verity Endpoint Rounds
 
+theorem request_append (ts us : List Move) (ds es : List Message) (hd : ds.length = drawCount ts) :
+    request (ts ++ us) (ds ++ es) = (request ts ds >>= fun _ => request us es) := by
+  induction ts generalizing ds with
+  | nil =>
+    have h : ds = [] := List.length_eq_zero_iff.mp hd
+    subst ds
+    rfl
+  | cons t ts ih =>
+    cases t with
+    | send => rw [List.cons_append,request,ih ds hd]; rfl
+    | draw w =>
+      rw [drawCount_draw] at hd
+      cases ds with
+      | nil => simp at hd
+      | cons d ds => rw [List.cons_append,List.cons_append,request,ih ds (Nat.succ.inj hd)]; rfl
+
+variable {R C U V : Type}
+
+def template (p : Phase R C) (c : C) := request p.turns (p.draws c)
+
+theorem template_append (p : Phase R C) (q : Phase U V) (c : C) (d : V) (fit : p.Fits c) :
+    (p.append q).template (c,d) = (p.template c >>= fun _ => q.template d) := by
+  simp only [template,turns_append,draws]
+  exact request_append _ _ _ _ (p.length_draws c fit)
+
+theorem template_via (p : Phase R C) (r : R → U) (s : U → R)
+    (c : C → V) (d : V → C) (hr : ∀ a, s (r a) = a) (hc : ∀ a, d (c a) = a) (v : V) :
+    (p.via r s c d hr hc).template v = p.template (d v) := rfl
+
 /-- Composing before or after framing gives identical endpoints.
 Only the first part must be supplied exactly its readers and challenges. -/
 theorem requestBits_append (ts us : List Move)
@@ -253,5 +282,87 @@ theorem FieldTrace.endpoint {E R C : Type} (c : Codec E) (bits : Nat) (pos : 0 <
   obtain ⟨xs,hxs,rfl⟩ := List.mem_map.mp mem
   rw [pack_length c bits width]
   exact fit xs.length (List.mem_map_of_mem hxs)
+
+end Constructions.FlockTyped.Network
+
+namespace Constructions.FlockTyped.Network
+open Verity Endpoint Rounds
+
+/-- Between distinct replies the verifier sends at least one bit. -/
+def Separated : List Move → Bool → Prop
+  | [], _ => True
+  | .send :: ts, inside => inside = false ∧ Separated ts true
+  | .draw n :: ts, inside => Separated ts (inside && n == 0)
+
+local notation "Plan" => List (Delivery Nat Bool)
+local notation "route" => receiveRuns Linear.prover prover (fun b : Bool => [b]) (Endpoint.done true)
+
+private theorem route_draw (d : Message) (es : Plan) (inside : Bool) :
+    route ((d.map fun b => ⟨Linear.verifier,Linear.prover,b⟩) ++ es) inside =
+      d.foldr (fun b => .send prover [b]) (route es (inside && d.length == 0)) := by
+  induction d generalizing inside with
+  | nil => simp
+  | cons b bs ih =>
+    simp only [List.map_cons,List.cons_append,receiveRuns,
+      show Linear.verifier ≠ Linear.prover by decide,ite_false,ih]
+    simp
+
+private theorem route_skip (m : Message) (es : Plan) :
+    route ((m.map fun b => ⟨Linear.prover,Linear.verifier,b⟩) ++ es) true = route es true := by
+  induction m with
+  | nil => rfl
+  | cons b bs ih => simpa only [List.map_cons,List.cons_append,receiveRuns,ite_true] using ih
+
+theorem request_runs (ts : List Move) (ms ds : List Message) (inside : Bool)
+    (hm : ms.length = sendCount ts) (hd : ds.map List.length = drawWidths ts)
+    (nonempty : ∀ m ∈ ms, m ≠ []) (sep : Separated ts inside) :
+    route (packets Linear.prover Linear.verifier id id ts ms ds) inside =
+      fragment (Phase.request ts ds) := by
+  induction ts generalizing ms ds inside with
+  | nil => rfl
+  | cons t ts ih =>
+    cases t with
+    | draw n =>
+      rw [sendCount_draw] at hm
+      cases ds with
+      | nil => contradiction
+      | cons d ds =>
+        simp only [List.map_cons,drawWidths,List.cons.injEq] at hd
+        rw [Phase.request,fragment,← ih ms ds (inside && n == 0) hm hd.2 nonempty sep]
+        exact (route_draw d _ inside).trans (by rw [hd.1]; rfl)
+    | send =>
+      rw [sendCount_send] at hm
+      obtain ⟨rfl,sep⟩ := sep
+      cases ms with
+      | nil => simp at hm
+      | cons m ms =>
+        have ne := nonempty m (by simp)
+        have tail := ih ms ds true (Nat.succ.inj hm) hd (fun x h => nonempty x (by simp [h])) sep
+        cases m with
+        | nil => contradiction
+        | cons b bs =>
+          rw [Phase.request,fragment,← tail]
+          exact congrArg (fun q => Endpoint.recv prover fun _ : Message => q) (route_skip bs _)
+
+
+/-- A projected field trace gives the request for both parties. When
+replies are nonempty and separated, direction changes recover boundaries.
+The length and contents of later replies are never supplied to a peer. -/
+theorem FieldTrace.request {E R C : Type} (c : Codec E) (bits : Nat) (pos : 0 < bits)
+    (width : ∀ x, (c.encode x).length = bits) (back : ∀ x, c.decode (c.encode x) = some x)
+    {p : Phase R C} {r : R} {ch : C} {sizes : List Nat} {log : List (Delivery Nat E)}
+    (trace : FieldTrace c bits p r ch sizes log) (sep : Separated p.turns false)
+    (ne : ∀ n ∈ sizes, 0 < n) (lens : (p.draws ch).map List.length = drawWidths p.turns) :
+    route (log.flatMap (Delivery.expand c.encode)) false =
+      fragment (Phase.request p.turns (p.draws ch)) := by
+  obtain ⟨ms,ds,hm,hd,rfl,_,draws,rfl⟩ := trace
+  rw [← draws, fieldLog_bits c bits pos width back _ _ _ hm hd]
+  refine request_runs _ _ _ false (by simpa using hm) (by rw [draws,lens]) ?_ sep
+  intro m mem
+  obtain ⟨xs,hxs,rfl⟩ := List.mem_map.mp mem
+  intro h
+  have len := pack_length c bits width xs
+  rw [h,List.length_nil] at len
+  exact (Nat.mul_pos (ne _ (List.mem_map_of_mem hxs)) pos).ne len
 
 end Constructions.FlockTyped.Network
