@@ -390,6 +390,152 @@ theorem receiveFixed_result (n : Nat) (q : Endpoint L V A)
 end Verity.Endpoint
 
 namespace Verity.Endpoint
+variable {L B A C : Type} [DecidableEq L] (a b : L)
+
+/-- Complete replies offered before a bit peer stops. The peer sees a reply
+one bit at a time. A partially received challenge never triggers a new reply.
+Only the request determines the order, even when it depends on earlier replies. -/
+def offered (f : Nat → List B → Option (List B)) :
+    Endpoint L (List B) A → Endpoint L B C → Nat → List B → List (List B)
+  | .done _, _, _, _ => []
+  | .recv _ k, q, i, xs =>
+    match f i xs with
+    | none => []
+    | some m => m :: match runAgainst a b (sendAll b m) q with
+      | none => []
+      | some (_,r) => offered f (k m) r (i+1) xs
+  | .send _ d p, q, i, xs =>
+    match runAgainst a b (receiveFixed b some d.length) q with
+    | some (some ys,r) => offered f p r i (xs ++ ys)
+    | _ => []
+
+private theorem replay_offered (f : Nat → List B → Option (List B))
+    (p : Endpoint L (List B) A) (q : Endpoint L B C) (i : Nat) (xs : List B)
+    (g : Nat → List B → Option (List B)) (j : Nat) (ys : List B)
+    (reads : ∀ n zs, g (j+n) zs = (offered a b f p q i xs)[n]?) :
+    (connect a b (answerTo b f p i xs) q).1 = (connect a b (answerTo b g p j ys) q).1 := by
+  induction p generalizing q i xs j ys with
+  | done => rfl
+  | recv l k ih =>
+    have now := reads 0 ys
+    rw [Nat.add_zero,offered] at now
+    rw [answerTo,answerTo]
+    cases h : f i xs with
+    | none =>
+      rw [h] at now
+      rw [now]
+      rfl
+    | some m =>
+      rw [h,List.getElem?_cons_zero] at now
+      rw [now,connect_bind_log,connect_bind_log]
+      cases step : runAgainst a b (sendAll b m) q with
+      | none => rfl
+      | some pair =>
+        obtain ⟨_,r⟩ := pair
+        refine congrArg (_ ++ ·) (ih m r _ _ _ _ ?_)
+        intro n zs
+        have tail := reads (n+1) zs
+        simp only [offered,h,step,List.getElem?_cons_succ] at tail
+        rw [Nat.add_assoc,Nat.add_comm 1]
+        exact tail
+  | send l d p ih =>
+    rw [answerTo,answerTo,connect_bind_log,connect_bind_log]
+    cases step : runAgainst a b (receiveFixed b some d.length) q with
+    | none => rfl
+    | some pair =>
+      obtain ⟨_|m,r⟩ := pair
+      · rfl
+      rw [offered,step] at reads
+      exact congrArg (_ ++ ·) (ih r _ _ _ _ reads)
+
+/-- Replaying just the complete replies against the same adaptive peer
+recovers precisely the delivered log, even during a refused transfer. -/
+theorem connect_offered (f : Nat → List B → Option (List B))
+    (p : Endpoint L (List B) A) (q : Endpoint L B C) (i : Nat) (xs : List B) :
+    let replies := offered a b f p q i xs
+    (connect a b (answerTo b f p i xs) q).1 =
+      (connect a b (answerTo b (fun j _ => replies[j]?) p 0 []) q).1 :=
+  replay_offered a b f p q i xs _ _ _ (fun n _ => by rw [Nat.zero_add])
+
+theorem offered_congr (p : Endpoint L (List B) A) (q : Endpoint L B C) (i : Nat) (xs : List B)
+    {f g : Nat → List B → Option (List B)} {n : Nat}
+    (bound : ∀ u, xs.length + (p.sentStream u).length ≤ n)
+    (agree : ∀ j ys, ys.length ≤ n → f j ys = g j ys) :
+    offered a b f p q i xs = offered a b g p q i xs := by
+  induction p generalizing q i xs with
+  | done => rfl
+  | recv _ k ih =>
+    have short := bound (fun _ => [])
+    rw [offered,offered,agree i xs (by omega)]
+    cases g i xs with
+    | none => rfl
+    | some m =>
+      dsimp only
+      cases runAgainst a b (sendAll b m) q with
+      | none => rfl
+      | some r =>
+        exact congrArg (m :: ·) (ih m r.2 (i+1) xs fun u => bound (fun | 0 => m | j+1 => u j))
+  | send _ d p ih =>
+    rw [offered,offered]
+    cases step : runAgainst a b (receiveFixed b some d.length) q with
+    | none => rfl
+    | some pair =>
+      obtain ⟨_|m,r⟩ := pair
+      · rfl
+      obtain ⟨ys,len,eq⟩ := receiveFixed_result _ q _ step
+      cases Option.some.inj eq
+      refine ih r _ _ ?_
+      intro u
+      simpa only [sentStream,List.length_append,len,Nat.add_assoc] using bound u
+
+private theorem receiveFixed_map (q : Endpoint L B C) (n : Nat)
+    (decode : List B → Option A) (f : Option A → Option A) :
+    runAgainst a b (receiveFixed b (f ∘ decode) n) q =
+      (runAgainst a b (receiveFixed b decode n) q).map fun r => (f r.1,r.2) := by
+  induction n generalizing q decode with
+  | zero => rfl
+  | succ n ih =>
+    rw [receiveFixed,receiveFixed]
+    cases q with
+    | done | recv => rfl
+    | send l x q =>
+      rw [runAgainst,runAgainst]
+      split
+      · exact ih q (fun ys => decode (x :: ys))
+      · rfl
+
+/-- Splitting outgoing challenges into individual transfers preserves the
+complete replies, including when the auditor stops inside a challenge. -/
+theorem offered_fragment (f : Nat → List B → Option (List B)) (p : Endpoint L (List B) A)
+    (q : Endpoint L B C) (i : Nat) (xs : List B) :
+    offered a b f (fragment p) q i xs = offered a b f p q i xs := by
+  induction p generalizing q i xs with
+  | done => rfl
+  | recv l k ih => simp only [fragment,offered,ih]
+  | send l d p ih =>
+    rw [fragment,offered]
+    induction d generalizing q xs with
+    | nil => simpa [receiveFixed,runAgainst] using ih q i xs
+    | cons x d step =>
+      rw [List.foldr_cons,offered,List.length_cons]
+      cases q with
+      | done | recv => rfl
+      | send k v r =>
+        simp only [List.length_cons,List.length_nil,receiveFixed,runAgainst,and_true]
+        by_cases ok : a ≠ b ∧ k = a
+        · simp only [ite_eq_left ok]
+          have h := receiveFixed_map a b r d.length some (Option.map (v :: ·))
+          change runAgainst a b (receiveFixed b (fun ys => some (v :: ys)) d.length) r = _ at h
+          rw [h]
+          simp only [step, List.append_assoc, List.singleton_append]
+          cases runAgainst a b (receiveFixed b some d.length) r with
+          | none => rfl
+          | some pair => obtain ⟨_|m,r⟩ := pair <;> rfl
+        · simp only [ite_eq_right ok]
+
+end Verity.Endpoint
+
+namespace Verity.Endpoint
 variable {I L B V A : Type} [DecidableEq I] {sender s d : I} {peer : L}
   {next : Endpoint L (List B) A}
 

@@ -698,7 +698,9 @@ problem with the same error and one simulator across all supported openings.
 | Any two endpoints | Delivered reply bits and the number of delivered challenge bits |
 | Plain Flock, 22 ≤ m ≤ 35 | Delivered reply bits alone, including a partial final frame |
 
-The count generally matters. Two provers can both reply with nothing while
+The initial state and delivered replies determine every interrupted view
+exactly when they determine the number of successful challenge transfers
+(`replies_determine_iff`). Two provers can both reply with nothing while
 only one receives a challenge before stopping. In Flock the prover sends a
 nonempty cap first. An insufficient salt tape stops it immediately.
 Otherwise [replay](../../security/Proofs/Constructions/FlockTyped/BufferedView.lean)
@@ -706,7 +708,14 @@ uses the public request and the widths of live replies. The auditor chooses
 its challenges during replay, including after any malformed prefix.
 
 [Whole replies](../../security/Proofs/Constructions/FlockTyped/ProjectedView.lean)
-also suffice. The [converse](../../security/Proofs/Constructions/FlockTyped/ViewEquivalence.lean)
+also suffice. `replyView` records each reply offered by the live circuit,
+including a final reply the auditor declined to finish reading. The same
+public request drives recording and replay. Core proves that splitting
+a challenge into bits leaves the replies unchanged (`offered_fragment`)
+and replay recovers precisely the delivered bits (`connect_offered`).
+`replyView_eq` identifies these replies with the message proof's transcript.
+
+The [converse](../../security/Proofs/Constructions/FlockTyped/ViewEquivalence.lean)
 at 22 ≤ m ≤ 35 quantifies over **all** adaptive auditors. Buffer the full
 reply before releasing any of it to the original auditor, which may
 [stop after a single bit](../../security/Proofs/Constructions/FlockTyped/UnreadSuffix.lean).

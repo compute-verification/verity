@@ -25,6 +25,51 @@ def messageAuditor : List Move → Endpoint Party Bool A → Endpoint Party Mess
     | some (some d,r) => .send prover d (messageAuditor ts r)
     | _ => .done ()
 
+/-- The whole replies are independent of how consecutive challenge
+bits are grouped. The peer may stop in either direction. -/
+theorem offered_request (reply : Nat → Message → Option Message)
+    (all ts : List Move) (ds xs : List Message) (bs : Message) (i : Nat)
+    (q : Endpoint Party Bool A)
+    (widths : ds.map List.length = drawWidths ts)
+    (past : ∀ ys, (split all (xs ++ ys)).2.flatten = bs ++ (split ts ys).2.flatten) :
+    offered prover verifier reply (request ts ds) q i bs =
+      sentValues prover (connect prover verifier
+        (serve (fun j ms => reply j (split all ms.tail).2.flatten) ts i ([] :: xs)) (messageAuditor ts q)).1 := by
+  induction ts generalizing ds xs bs i q with
+  | nil => rfl
+  | cons t ts ih =>
+    cases t with
+    | send =>
+      have now : (split all xs).2.flatten = bs := by simpa [split] using past []
+      simp only [request,offered,serve,List.tail_cons,now,messageAuditor]
+      cases reply i bs with
+      | none => rfl
+      | some m =>
+        simp only [connect,sentValues]
+        cases runAgainst prover verifier (sendAll verifier m) q with
+        | none => cases serve _ ts (i+1) ([] :: xs ++ [m]) <;> rfl
+        | some pair =>
+          obtain ⟨_,r⟩ := pair
+          refine congrArg (m :: ·) (ih ds (xs ++ [m]) bs (i+1) r widths ?_)
+          intro ys
+          simpa only [List.append_assoc,List.singleton_append,split] using past (m :: ys)
+    | draw n =>
+      cases ds with
+      | nil => contradiction
+      | cons d ds =>
+        simp only [List.map_cons,drawWidths,List.cons.injEq] at widths
+        simp only [request,offered,serve,widths.1,messageAuditor]
+        cases runAgainst prover verifier (receiveFixed verifier some n) q with
+        | none => rfl
+        | some pair =>
+          obtain ⟨_|m,r⟩ := pair
+          · rfl
+          rw [connect,ite_eq_left (by decide)]
+          simp only [sentValues,List.filterMap_cons,ite_eq_right verifier_ne_prover]
+          refine ih ds (xs ++ [m]) (bs ++ m) i r widths.2 ?_
+          intro ys
+          simpa only [List.append_assoc,List.singleton_append,split,List.flatten_cons] using past (m :: ys)
+
 /-- A recorded answer can be longer than the part consumed by the bit auditor.
 Running that auditor again determines precisely the delivered prefix. -/
 def bitView (ts : List Move) (q : Endpoint Party Bool A) (log : List (Party × Message)) :=

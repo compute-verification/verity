@@ -30,10 +30,35 @@ def messageView (a : Witness) (tape : List Bool) (q : Endpoint Party Bool A) :=
     (connect prover verifier ((phase).peer reply) (Phase.messageAuditor (phase).turns q)).1
   else []
 
-/-- The auditor already knows its own challenges. Retain only complete prover
-frames, including the unread suffix when it stops during a reply. -/
+/-- The projected request and the live circuit determine the complete
+replies. Even a first bit refused by the auditor belongs to a whole
+offered reply. Missing salt stops the prover before its first offer. -/
 def replyView (a : Witness) (tape : Message) (q : Endpoint Party Bool A) :=
-  sentValues prover (messageView C s least a tape q)
+  if tapeBits 1536 shape ≤ tape.length then
+    offered prover verifier (programReply C s least a tape) (sessionRequest shape (zeroCoins shape)) q 0 []
+  else []
+
+/-- The message-level proof sees exactly these replies. Consecutive
+challenge bits may be grouped differently by the two implementations. -/
+theorem replyView_eq (a : Witness) (tape : Message) (q : Endpoint Party Bool A) :
+    replyView C s least a tape q = sentValues prover (messageView C s least a tape q) := by
+  rw [replyView,messageView]
+  split
+  · rename_i enough
+    let reply := fun (i : Nat) (bs : Message) =>
+      (sessionMessages numberCodec 128 digestCodec 512 shape
+        (session D commit setup (encode C · least) lagrange skip pinned packing omega
+          sizedNode sizedLeaf 1536 low s a tape (completeCoins numberCodec 128 shape bs)))[i]?
+    refine Eq.trans (offered_congr prover verifier (n := challengeBits shape) (g := reply) _ _ _ _ ?_ ?_) ?_
+    · intro u
+      rw [session_sends shape,List.length_nil,Nat.zero_add]
+      exact le_rfl
+    · exact programReply_eq C s least a tape enough
+    rw [← offered_fragment,sessionRequest_eq shape _ (zeroCoins_fit shape),offered_fragment]
+    exact Phase.offered_request reply (sessionTurns shape 128) _ _ [] [] 0 q
+      (sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back shape
+        (zeroCoins shape) (zeroCoins_fit shape)) (fun _ => rfl)
+  · rfl
 
 /-- The same public request drives the live prover and the simulator.
 Only the source of the replies changes. -/
@@ -51,16 +76,10 @@ theorem replayLog_eq (q : Endpoint Party Bool A) (log : List (Party × Message))
 theorem compiled_log (a : Witness) (tape : List Bool) (q : Endpoint Party Bool A) :
     (connect prover verifier (compiledProver C s least a tape) q).1 =
       replayLog C s least q (replyView C s least a tape q) := by
-  rw [replyView,replayLog_eq]
-  unfold messageView
+  rw [compiledProver,replyView]
   split
-  · rename_i enough
-    rw [compiledProver_eq C s least a tape enough]
-    unfold honestBits Phase.peer
-    exact Phase.bitView_eq _ _ _ _ _
-  · rename_i short
-    rw [compiledProver,ite_eq_right short]
-    cases q <;> rfl
+  · exact connect_offered prover verifier _ _ _ _ _
+  · cases q <;> rfl
 
 /-- All interrupted runs with the same auditor and prover randomness. -/
 def interruptedView (a : Witness) (salt : Message) (q : Endpoint Party Bool A) :=

@@ -104,6 +104,7 @@ private theorem replies_of_messages {Ω T : Type} (supported : Witness → Prop)
   refine ⟨sim.map read,fun a ha => ?_⟩
   have h := (close a ha).map read
   rw [PMF.map_comp] at h
+  simp only [replyView_eq]
   exact h
 
 /-- Statistical simulation for all adaptive auditors is invariant under

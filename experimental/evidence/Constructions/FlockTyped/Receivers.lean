@@ -100,7 +100,8 @@ private def bufferedTest : IO Unit := do
   let mut count := 0
   for x in [false,true] do
     for y in [false,true] do
-      let p := Phase.serve (fun i _ => [[x,y],[],[!x]][i]?) ts 0 [[]]
+      let reply := fun (i : Nat) (_ : Message) => [[x,y],[],[!x]][i]?
+      let p := Phase.serve (fun i _ => reply i []) ts 0 [[]]
       let bits := sendFrames p (drawWidths ts)
       for n in [:6] do
         let q : Endpoint Party Bool Unit := if n == 0 then .done () else .recv prover fun a =>
@@ -116,6 +117,9 @@ private def bufferedTest : IO Unit := do
         let actual := (connect prover verifier bits q).1
         let answers := sentValues prover ms
         let request := Phase.request ts [[false,false],[]]
+        for r in [request,fragment request] do
+          unless offered prover verifier reply r q 0 [] == answers do
+            throw (.userError "splitting a challenge changed a complete reply")
         let replay := answerTo verifier (fun i _ => answers[i]?) request 0 []
         unless (connect prover verifier replay q).1 == actual do
           throw (.userError "replaying only prover replies changed the interrupted exchange")
@@ -123,6 +127,30 @@ private def bufferedTest : IO Unit := do
           throw (.userError "the message view failed to reconstruct the interrupted bit view")
         count := count + 1
   IO.println s!"{count} bidirectional auditor checks passed"
+
+-- The first reply chooses how many challenge bits to read. A partial
+-- challenge cannot release the second reply. A partial reply is recorded
+-- in full, but the replay must stop exactly where its peer stopped.
+private def offeredTest : IO Unit := do
+  let p : Endpoint Party Message Unit := .recv prover fun m =>
+    .send prover (if m == [true] then [false,false] else [false]) (.recv prover fun _ => .done ())
+  let mut count := 0
+  for b in [false,true] do
+    let d := if b then [true,false] else [true]
+    for missing in [false,true] do
+      let reply := fun (i : Nat) (xs : Message) =>
+        if i == 0 then some [b] else if missing then none else some (xs ++ [b])
+      for n in [:4] do
+        let q : Endpoint Party Bool Unit := .recv prover fun _ =>
+          sendAll prover (d.take n) >>= fun _ => .recv prover fun _ => .done ()
+        let expected := if missing || n < d.length then [[b]] else [[b],d ++ [b]]
+        let actual := offered prover verifier reply p q 0 []
+        let replay := answerTo verifier (fun i _ => actual[i]?) p 0 []
+        let log := (connect prover verifier (answerTo verifier reply p 0 []) q).1
+        unless actual == expected && (connect prover verifier replay q).1 == log do
+          throw (.userError "adaptive request replay changed the visible prefix")
+        count := count + 1
+  IO.println s!"{count} adaptive request checks passed"
 
 -- The template prescribes widths only. A zero-bit draw and an empty
 -- reply precede the first bit. The verifier chooses the second challenge
@@ -376,6 +404,7 @@ public def main : IO Unit := do
   adaptiveTest
   answerTest
   bufferedTest
+  offeredTest
   directionTest
   budgetTest
   tailTest
