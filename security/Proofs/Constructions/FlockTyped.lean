@@ -176,6 +176,8 @@ public import Proofs.Constructions.FlockTyped.RingSwitchTablesLaw
 public import Proofs.Constructions.FlockTyped.SessionTablesLaw
 public import Proofs.Constructions.FlockTyped.PathProgram
 public import Proofs.Constructions.FlockTyped.Live
+public import Proofs.Constructions.FlockTyped.Refusal
+public import Proofs.Constructions.FlockTyped.SessionPrivacy
 public import Proofs.Constructions.FlockTyped.TreeSimulation
 public import Proofs.Constructions.FlockTyped.FoldedSides
 public import Proofs.Constructions.FlockTyped.VerifyTables

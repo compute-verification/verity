@@ -67,44 +67,42 @@ def atStatement (x : Msg) : Claims.Rel (Witness) :=
   fun y a => y = x ∧ Relation D RowOp.eval commit s.toCircuitStatement a
 
 /-- The same public conversion to prover messages works for every opening
-and for the simulator. Completion is required for each challenge vector. -/
-def RendersLogs (G : Proto (Witness)) (H : Msg → Msg) (x : Msg) (refs : List (Draw)) : Prop :=
+and for the simulator. -/
+def RendersLogs (G : Proto (Witness)) (H : Msg → Msg) (x : Msg) (ε : ℝ≥0∞) : Prop :=
   ∀ (ν : G.Nonce) (cs : Fin (G.K x) → G.Coin),
-    ∃ (c : Draw) (render : Log → List Msg),
-      (repair refs c).1.stops packing pinned (maskSlot C s) = false ∧
+    ∃ (c : Draw) (render : Log → List Msg) (law : PMF Log),
+      (∀ a, Relation D RowOp.eval commit s.toCircuitStatement a → StatClose ε (realLog C s least a c) law) ∧
       (∀ a, Relation D RowOp.eval commit s.toCircuitStatement a →
         (PMF.uniformOfFintype G.Rand).map (fun r => G.realVec H x a ν r cs) =
           (realLog C s least a c).map render) ∧
       (PMF.uniformOfFintype (G.SimRand x)).map (fun u => ((G.sim x ν cs u).eval H).1) =
-        (simulatedLog C s least refs c).map render
+        law.map render
 
 /-- Simulation at each fixed challenge vector is independent of the
 commitment scheme and of the verifier's decision to continue. -/
-theorem fixed_challenges {δ : ℝ≥0∞} (hide : LeafHides sizedLeaf 1536 δ)
-    (cov : Covered D commit setup (maskSlot C) s) (finite : logError δ ≠ ⊤)
-    (G : Proto (Witness)) (H : Msg → Msg) (x : Msg) (refs : List (Draw))
-    (logs : RendersLogs C s least G H x refs) :
-    G.SHVZK H (atStatement s x) (fun _ => (logError δ).toReal) := by
-  apply G.shvzk_of_statClose H _ (fun _ => logError δ) (fun _ => finite)
+theorem fixed_challenges {ε : ℝ≥0∞} (finite : ε ≠ ⊤)
+    (G : Proto (Witness)) (H : Msg → Msg) (x : Msg)
+    (logs : RendersLogs C s least G H x ε) :
+    G.SHVZK H (atStatement s x) (fun _ => ε.toReal) := by
+  apply G.shvzk_of_statClose H _ (fun _ => ε) (fun _ => finite)
   rintro y a ⟨rfl, rel⟩ ν cs
-  obtain ⟨c, render, live, real, sim⟩ := logs ν cs
+  obtain ⟨c, render, law, close, real, sim⟩ := logs ν cs
   rw [real a rel, sim]
-  exact (fixed_log_simulation C s least hide cov refs c live a rel).map render
+  exact (close a rel).map render
 
 /-- The committed protocol against an arbitrary verifier with auxiliary state.
 The fork term in ZKmalR charges inconsistent openings. SimCost counts
 expected oracle calls. Prefix hiding is a separate adaptive hypothesis. -/
-theorem malicious_simulation {δ : ℝ≥0∞} (hide : LeafHides sizedLeaf 1536 δ)
-    (cov : Covered D commit setup (maskSlot C) s) (finite : logError δ ≠ ⊤)
-    (G : Proto (Witness)) (H : Msg → Msg) (x : Msg) (refs : List (Draw))
-    (logs : RendersLogs C s least G H x refs) (δA : Msg → ℝ)
+theorem malicious_simulation {ε : ℝ≥0∞} (finite : ε ≠ ⊤)
+    (G : Proto (Witness)) (H : Msg → Msg) (x : Msg)
+    (logs : RendersLogs C s least G H x ε) (δA : Msg → ℝ)
     (hPrefix : G.PrefixHides H (atStatement s x) δA) (binding : G.Binding H) (t : ℕ) (ht : 0 < t) :
     ZKmalR H G.k G.prover (atStatement s x) (G.simulatorE t (t * 3 ^ t))
-      (fun y => 4 * δA y + 4 * t * (logError δ).toReal + 2 * (1 / 3) ^ t) (fun _ => 4 * t * 3 ^ t) ∧
+      (fun y => 4 * δA y + 4 * t * ε.toReal + 2 * (1 / 3) ^ t) (fun _ => 4 * t * 3 ^ t) ∧
     ∀ cChk cMsg cSim, G.CostLe H cChk cMsg cSim →
       SimCost H (G.simulatorE t (t * 3 ^ t)) fun y => (1 + 5 * t) * G.runBound cChk cMsg cSim y := by
-  exact ⟨G.gkE_zk_pow H _ t ht δA (fun _ => (logError δ).toReal) hPrefix
-    (fixed_challenges C s least hide cov finite G H x refs logs)
+  exact ⟨G.gkE_zk_pow H _ t ht δA (fun _ => ε.toReal) hPrefix
+    (fixed_challenges C s least finite G H x logs)
     (fun _ => ENNReal.toReal_nonneg) binding, fun _ _ _ hc => G.gkE_costExp H t _ _ _ _ hc⟩
 
 end Constructions.FlockTyped.Deployed
