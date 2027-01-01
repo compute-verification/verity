@@ -37,6 +37,13 @@ theorem expand_boolean {I O : Shape} (p : Program BoolGate I O) (x : I.Pos → B
   Program.expand_encode @boolean bit @BoolGate.eval @eval id (· != 0)
     (by intro b; cases b <;> rfl) (@boolean_eq) p x
 
+theorem run_boolean_seq {I X O : Shape} (p : Program BoolGate I X) (q : Code X O)
+    (x : I.Pos → Bool) :
+    run (p.expand @boolean ≫ q) (bit ∘ x) = run q (bit ∘ p.run @BoolGate.eval id x) := by
+  unfold run
+  rw [Program.run_seq]
+  exact congrArg (run q) (expand_boolean p x)
+
 def guardBits {I : Shape} (check : Program BoolGate I Limb) (p : Code I Limb) : Code I Limb :=
   (check.expand @boolean).guardThen p
 

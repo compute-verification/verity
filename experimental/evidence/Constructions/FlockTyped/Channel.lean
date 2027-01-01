@@ -264,6 +264,17 @@ private def checkAddresses : IO Unit := do
         unless List.ofFn out == List.ofFn (fun i : Fin depth => expected.testBit i.val) do
           throw (.userError s!"query address at depth {depth}, {free} challenge bits")
 
+  for q in [0,1,7] do
+    let slots := fun i : Fin q => (i.val % 5, i.val)
+    let input := fun (i : Fin q) (b : Fin 128) => (17+13*i.val).testBit b.val
+    let (size,out) ← runFrame (slotAddresses q 128 64 8 slots) (fun (i,b) => input i b) 0
+    unless size == 128*q + 2 do throw (.userError "address constants were duplicated")
+    for i in List.finRange q do
+      let (free,slot) := slots i
+      let single := (slotAddress 128 64 8 free slot).run @Circuit.BoolGate.eval id (input i)
+      unless out (i,.inl 0) && List.ofFn (fun j : Fin 8 => out (i,.inr j)) == List.ofFn single do
+        throw (.userError s!"query order at {i.val}")
+
 private def checkBatchSizes : IO Unit := do
   let block := fun (m : Nat) => Frame.delivered 4 (List.replicate m true ++ [false])
   let p : Circuit.Program Circuit.BoolGate (Frame.buffer 4) (Frame.buffer 4) := .ret (.id _)

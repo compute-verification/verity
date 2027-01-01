@@ -198,14 +198,9 @@ theorem readPath_eq (c d w i : Nat)
     | _, _, _, _ => false := by
   rw [← checkedPath_eq c d w i p q u v cap row salt path hc hr hs hp, ← pathFields_eq]
   dsimp only [readPath]
-  unfold Word64.run
-  simp only [Program.run_seq]
-  have h := @expand_boolean
-  unfold Word64.run at h
-  rw [h]
+  rw [run_boolean_seq]
   unfold queryBits
   simp -index only [Program.run_parallel,
     Program.run_ret, Program.inputs_id]
-
 
 end Constructions.FlockTyped.Deployed

@@ -118,11 +118,7 @@ theorem batchProgram_eq (lv : Level) (w : Nat) (xs : List Nat) (roots : Block n)
     (Word64.run (batchProgram n lv.cap lv.d w xs.length)
       (Word64.bit ∘ Sum.elim roots (Sum.elim (addressBits lv.cap (lv.d-lv.cap) xs) rows)) 0 != 0) =
       checkBatch (n := n) lv w xs roots rows := by
-  unfold batchProgram Word64.run
-  rw [Program.run_seq]
-  have h := @expand_boolean
-  unfold Word64.run at h
-  rw [h, separate_eq, ← Word64.run.eq_def, guardBits_eq, validBatch_eq]
+  rw [batchProgram, run_boolean_seq, separate_eq, guardBits_eq, validBatch_eq]
   unfold Word64.run
   simp only [Program.run_seq, Program.run_ret, Program.inputs_right, Program.inputs_id,
     Function.comp_apply, Sum.elim_inr]
@@ -133,7 +129,7 @@ theorem batchProgram_eq (lv : Level) (w : Nat) (xs : List Nat) (roots : Block n)
   rw [checks]
   unfold checkBatch afterBlocks remaining
   simp only [Function.comp_def]
-  clear h checks
+  clear checks
   split <;> simp_all [guard]
   split <;> simp_all
   split <;> simp_all
@@ -144,5 +140,96 @@ def batchDecision (lv : Level) (w : Nat) (xs : List Nat) (roots : Block n)
   let p := batchProgram n lv.cap lv.d w xs.length
   let input := Sum.elim roots (Sum.elim (addressBits lv.cap (lv.d-lv.cap) xs) rows)
   Word64.run p (Word64.bit ∘ input) 0 != 0
+
+open _root_.Flock (F128)
+open FlockSoundness.Refine (slotsOf)
+
+def addressesFrom (lv : Level) :=
+  slotAddresses lv.queries 128 64 (lv.cap + (lv.d-lv.cap)) (querySlot lv)
+
+theorem addressesFrom_eq (lv : Level) (xs : List F128) (fit : lv.queries ≤ xs.length)
+    (j : Fin lv.queries) :
+    let x := fun (p : Fin lv.queries × Fin 128) =>
+      packing.bit (xs.get ⟨p.1.val,p.1.isLt.trans_le fit⟩) p.2
+    let i := (positions low lv xs).getD j.val 0
+    (fun t => (addressesFrom lv).run @BoolGate.eval id x (j,t)) =
+      Sum.elim (fun _ => decide (i >>> (lv.d-lv.cap) < 2^lv.cap))
+        (Merkle.address id (lv.cap + (lv.d-lv.cap)) i) := by
+  dsimp only [addressesFrom]
+  rw [slotAddresses_eq]
+  refine Eq.trans ?_ (queryAddress_eq lv j xs (j.isLt.trans_le fit))
+  simp only [queryAddress, Program.run_let, Program.inputs_id, Program.run_ret,
+    Program.inputs_pair, Program.inputs_left, Program.inputs_right, Sum.elim_inl, Sum.elim_inr]
+  funext t
+  rcases t with b|b
+  · have : b = 0 := Subsingleton.elim _ _
+    subst b
+    exact (Frame.verdict_eq _ _ _).symm
+  · rfl
+
+def challengeBatch (n : Nat) (lv : Level) (w : Nat) :
+    Code ((fieldsOutput n (buffer n)).sum ((ChallengeWords lv.queries 128).sum (buffer n))) Limb :=
+  let prepare := Program.parallel (.ret (.id (fieldsOutput n (buffer n))))
+    ((addressesFrom lv).parallel (.ret (.id (buffer n))))
+  prepare.expand @boolean ≫ batchProgram n lv.cap lv.d w lv.queries
+
+theorem batchProgram_of_addresses (lv : Level) (w : Nat) (xs : List Nat)
+    {q : Nat} (len : xs.length = q) (roots : Block n) (rows : (buffer n).Pos → Bool)
+    (a : (Addresses lv.cap (lv.d-lv.cap) q).Pos → Bool)
+    (same : ∀ j : Fin q,
+      let i := xs.getD j.val 0
+      (fun t => a (j,t)) = Sum.elim (fun _ => decide (i >>> (lv.d-lv.cap) < 2^lv.cap))
+        (Merkle.address id (lv.cap + (lv.d-lv.cap)) i)) :
+    (Word64.run (batchProgram n lv.cap lv.d w q)
+      (Word64.bit ∘ Sum.elim roots (Sum.elim a rows)) 0 != 0) =
+      checkBatch (n := n) lv w xs roots rows := by
+  subst q
+  have eq : a = addressBits lv.cap (lv.d-lv.cap) xs := by
+    funext jt
+    obtain ⟨j,t⟩ := jt
+    simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem j.isLt, Option.getD_some,
+      addressBits] using congrFun (same j) t
+  rw [eq, batchProgram_eq]
+
+theorem challengeBatch_eq (lv : Level) (w : Nat) (xs : List F128) (fit : lv.queries ≤ xs.length)
+    (roots : Block n) (rows : (buffer n).Pos → Bool) :
+    let x := fun (p : Fin lv.queries × Fin 128) =>
+      packing.bit (xs.get ⟨p.1.val,p.1.isLt.trans_le fit⟩) p.2
+    (Word64.run (challengeBatch n lv w)
+        (Word64.bit ∘ Sum.elim roots (Sum.elim x rows)) 0 != 0) =
+      checkBatch (n := n) lv w (positions low lv xs) roots rows := by
+  have len : (positions low lv xs).length = lv.queries := by
+    unfold positions
+    rw [List.length_map, List.length_zip]
+    erw [slots_length, min_eq_left fit]
+  dsimp only [challengeBatch]
+  rw [run_boolean_seq]
+  simp -index only [Program.run_parallel, Program.run_ret, Program.inputs_id]
+  apply batchProgram_of_addresses lv w _ len
+  intro j
+  exact addressesFrom_eq lv xs fit j
+
+def readBatch (n : Nat) (lv : Level) (w : Nat) :
+    Code ((buffer n).sum ((ChallengeWords lv.queries 128).sum (buffer n))) Limb :=
+  let parse := (withFields 512 (n := n) (O := buffer n) (.ret (.id _))).parallel
+    (.ret (.id ((ChallengeWords lv.queries 128).sum (buffer n))))
+  parse.expand @boolean ≫ challengeBatch n lv w
+
+theorem readBatch_eq (lv : Level) (w : Nat) (xs : List F128) (fit : lv.queries ≤ xs.length)
+    (cap reply : Rounds.Message) (hc : cap.length ≤ n) (hr : reply.length ≤ n) :
+    let x := fun (p : Fin lv.queries × Fin 128) =>
+      packing.bit (xs.get ⟨p.1.val,p.1.isLt.trans_le fit⟩) p.2
+    (Word64.run (readBatch n lv w)
+      (Word64.bit ∘ Sum.elim (delivered n cap) (Sum.elim x (delivered n reply))) 0 != 0) =
+      match (Format.fixedList digestCodec 512).read cap,
+          (Format.queried (Format.paths digestCodec 512)).read reply with
+      | some (roots,_), some (o,_) =>
+        pathsAt sizedNode sizedLeaf 1536 w lv roots (positions low lv xs) o
+      | _, _ => false := by
+  refine Eq.trans ?_ (checkBatch_read lv w (positions low lv xs) cap reply hc hr)
+  refine Eq.trans ?_ (challengeBatch_eq lv w xs fit (fields n 512 (delivered n cap)) (delivered n reply))
+  dsimp only [readBatch]
+  rw [run_boolean_seq]
+  simp -index only [Program.run_parallel, Program.run_ret, Program.inputs_id, fields]
 
 end Constructions.FlockTyped.Deployed

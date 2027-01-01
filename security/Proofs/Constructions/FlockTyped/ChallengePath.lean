@@ -15,10 +15,13 @@ open scoped Program
 open _root_.Flock (F128)
 open FlockSoundness.Refine (slotsOf)
 
+def querySlot (lv : Level) (j : Fin lv.queries) : Nat × Nat :=
+  let slot := (slotsOf lv.strata)[j.val]'(by rw [slots_length]; exact j.isLt)
+  (lv.d-slot.1,slot.2)
+
 def queryAddress (lv : Level) (j : Fin lv.queries) :
     Program BoolGate (axis 128) (Limb.sum (axis (lv.cap + (lv.d-lv.cap)))) :=
-  let slot := (slotsOf lv.strata)[j.val]'(by rw [slots_length]; exact j.isLt)
-  let addr := slotAddress 128 64 (lv.cap + (lv.d-lv.cap)) (lv.d-slot.1) slot.2
+  let addr := slotAddress 128 64 (lv.cap + (lv.d-lv.cap)) (querySlot lv j).1 (querySlot lv j).2
   .let addr (.id _) (.let (Frame.verdict _ true) (.id _)
     (.ret (.append (.right _ (.id _)) (.left _ (.right _ (.id _))))))
 
@@ -64,7 +67,6 @@ theorem queryAddress_eq (lv : Level) (j : Fin lv.queries) (xs : List F128)
     apply decide_eq_decide.mpr
     omega
 
-
 variable {n a b e : Nat} {O P Q S : Shape}
 
 def challengePath (lv : Level) (j : Fin lv.queries) (w : Nat)
@@ -94,11 +96,7 @@ theorem challengePath_eq (lv : Level) (j : Fin lv.queries) (w : Nat)
   refine Eq.trans ?_ (readPath_eq lv.cap lv.d w ((positions low lv xs).getD j.val 0)
     p q u v cap row salt path hc hr hs hp)
   dsimp only [challengePath]
-  unfold Word64.run
-  simp only [Program.run_seq]
-  have h := @expand_boolean
-  unfold Word64.run at h
-  rw [h]
+  rw [run_boolean_seq]
   simp -index only [Program.run_parallel, Program.run_ret, Program.inputs_id,
     queryAddress_eq lv j xs hj, queryBits]
 

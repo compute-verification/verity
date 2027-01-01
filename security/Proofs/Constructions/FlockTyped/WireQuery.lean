@@ -54,7 +54,6 @@ theorem atBlock_eq (h : Format.Suffix f.read (skipBlock w))
     rw [← Option.some.inj eq]
     rfl
 
-
 theorem afterBlocks_eq (h : Format.Suffix f.read (skipBlock w))
     (m : Message) (fit : m.length ≤ n) :
     afterBlocks n w (delivered n m) = (f.list.read m).map (fun (_,t) => delivered n t) := by
@@ -99,11 +98,7 @@ theorem checkEntry_eq (c d w i j : Nat) (hj : j ≤ n) (roots : Block n)
         ((atBlock 512 j hj).run @BoolGate.eval id paths) := by
   rw [← pathFields_eq]
   dsimp only [checkEntry, entryProgram]
-  unfold Word64.run
-  simp only [Program.run_seq]
-  have h := @expand_boolean
-  unfold Word64.run at h
-  rw [h]
+  rw [run_boolean_seq]
   unfold queryBits
   simp -index only [Program.run_parallel, Program.run_ret, Program.inputs_id]
 
