@@ -145,4 +145,16 @@ theorem innerProduct_eq (k : Nat) (x y : Fin k → E) :
   rw [rows]
   exact h
 
+/-- Evaluate a list of pairs in order, including repeated or empty inputs. -/
+def sumProducts {α : Type} (xs : List α) (x y : α → E) : E :=
+  collect (M := Id) (innerProduct xs.length) (Sum.elim (x ∘ xs.get) (y ∘ xs.get)) (· 0)
+
+theorem sumProducts_eq {α : Type} (xs : List α) (x y : α → E) :
+    sumProducts xs x y = xs.foldl (fun a z => a + x z * y z) 0 := by
+  unfold sumProducts
+  erw [collect_eq,innerProduct_eq]
+  have e : (List.finRange xs.length).map xs.get = xs := by apply List.ext_getElem <;> simp
+  simpa only [List.foldl_map,Function.comp_def,scalar] using
+    congrArg (List.foldl (fun a z => a + x z * y z) 0) e
+
 end Constructions.FlockTyped.Linear

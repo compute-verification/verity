@@ -337,6 +337,25 @@ def checkSharing : IO Unit := do
     for i in List.range (2^n + 3) do
       unless cols i == eqList fold i && rows i == eqList alpha i && weights i == Wide.ofE (rows i) do
         throw (.userError "equality weight differs")
+  for n in [0,1,4] do
+    let some p := reload (Program.scan n accumulateProduct)
+      | throw (.userError "product failed to load")
+    let xs := Example.coins 3 n
+    let out := run p (Sum.elim (scalar 1) fun (i,_) => xs.getD i.val 0)
+    unless out (.inl 0) == xs.foldl (· * ·) 1 do
+      throw (.userError "product disagrees")
+  -- Include repeated addresses, empty queries and more addresses than
+  -- distinct equality weights. Check the memo fallback past the last column.
+  for pos in [[],[3],[2,1,2],[7,0,1,0,6]] do
+    let lv : Level := ⟨1,pos.length,2,1⟩
+    let alpha := Example.coins 4 2
+    let actual := consistencyTable omega lv pos alpha
+    let expected := consistency omega lv pos alpha
+    for i in List.range (actual.size+2) do
+      unless actual.fn i == expected i do throw (.userError "consistency weight disagrees")
+    let x := fun i : Fin pos.length => eqList alpha i.val
+    let y := fun i : Fin pos.length => xhat omega (svTable omega (lv.cols+1)) lv.cols (pos.get i) 1
+    replay (innerProduct pos.length) (Sum.elim x y) (scalar (expected 2).c0) [] (fun _ => pure ())
   let rs := Example.wideCoins 3 64
   let ms := (Example.wideCoins 4 64).zip (Example.wideCoins 5 64)
   let start : Wide F128 × Said F128 := (0,0,0)

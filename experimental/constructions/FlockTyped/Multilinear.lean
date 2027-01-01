@@ -33,6 +33,29 @@ def equality : (n : Nat) → Circuit (Scalar.sum (axis n)) (Size n)
 
 variable {E : Type} [Zero E] [Add E] [Mul E]
 
+/-- Multiply selected factors in order. The index list is public wiring. -/
+def accumulateProduct : Circuit Pair Pair :=
+  program xy do
+    let t ← mul xy
+    return (t,t)
+
+def foldProduct {α : Type} (xs : List α) (x : α → E) (start : E) : E :=
+  collect (M := Id) (Program.scan xs.length accumulateProduct)
+    (Sum.elim (scalar start) fun (i,_) => x (xs.get i)) (· (.inl 0))
+
+theorem foldProduct_eq {α : Type} (xs : List α) (x : α → E) (start : E) :
+    foldProduct xs x start = xs.foldl (fun a i => a * x i) start := by
+  have step (a : E) (i : α) :
+      run accumulateProduct (pair a (x i)) ∘ Sum.inl = scalar (a * x i) := by
+    funext j
+    simp only [accumulateProduct,Function.comp_apply,run,Program.run_let,Program.run_ret,Program.feed]
+    simp -index [← run.eq_def,runMul,pair,scalar]
+  have h := Program.run_scan_foldl (eval := @eval E _ _ _) (test := fun _ => false)
+    accumulateProduct scalar (fun i => scalar (x i)) (fun a i => a * x i) step xs start
+  unfold foldProduct
+  erw [collect_eq]
+  exact congrFun h 0
+
 theorem equality_eq [OfNat E 1] (n : Nat) (x : Fin n → E) :
     run (equality n) (Sum.elim (scalar 1) x) = fun i => eqAt x i.val := by
   induction n with

@@ -170,11 +170,14 @@ def xhat (sv : List E) (cols p c : Nat) : E := xhatFrom (whats ω sv p cols) col
 /-- X̂_c(ω_p) at every c of `cols` bits, tabulated. -/
 def xhatTable (sv : List E) (cols p : Nat) : Memo E :=
   let wh := whats ω sv p cols
-  memo (2 ^ cols) (xhatFrom wh cols)
+  letI : Zero E := ⟨0⟩
+  memo (2 ^ cols) fun c =>
+    Linear.foldProduct ((List.range cols).filter c.testBit) (fun i => wh.getD i 0) 1
 
 omit [Extension E] in
 @[simp] theorem xhatTable_fn (sv : List E) (cols p : Nat) : (xhatTable ω sv cols p).fn = xhat ω sv cols p := by
-  simp only [xhatTable, memo_fn]
+  letI : Zero E := ⟨0⟩
+  simp only [xhatTable, memo_fn, Linear.foldProduct_eq, List.foldl_filter]
   rfl
 
 /-- The weight a level's queries put on the next table: Σ_j eq(α, j)·X̂_c(ω_pos_j) at column c, times u on a split
@@ -186,15 +189,18 @@ def consistency (lv : Level) (pos : List Nat) (alpha : List E) (i : Nat) : Wide 
 /-- `consistency`, tabulated on the next table's entries. -/
 def consistencyTable (lv : Level) (pos : List Nat) (alpha : List E) : Memo (Wide E) :=
   let sv := svTable ω (lv.cols + 1)
-  let queries := pos.zipIdx.map fun (p, j) => (eqList alpha j, xhatTable ω sv lv.cols p)
-  let column := memo (2 ^ lv.cols) fun c => queries.foldl (fun acc (a, x) => acc + a * x.fn c) 0
+  letI : Zero E := ⟨0⟩
+  let weights := Linear.weightTable alpha
+  let queries := pos.zipIdx.map fun (p, j) => (weights j, xhatTable ω sv lv.cols p)
+  let column := memo (2 ^ lv.cols) fun c => Linear.sumProducts queries Prod.fst (fun x => x.2.fn c)
   memo (2 ^ (lv.cols + 1)) fun i =>
     let v := column.fn (i / 2)
     if i % 2 = 0 then Wide.ofE v else Wide.u * Wide.ofE v
 
 theorem consistencyTable_fn (lv : Level) (pos : List Nat) (alpha : List E) :
     (consistencyTable ω lv pos alpha).fn = consistency ω lv pos alpha := by
-  simp only [consistencyTable, memo_fn, List.foldl_map, xhatTable_fn]
+  letI : Zero E := ⟨0⟩
+  simp only [consistencyTable, memo_fn, Linear.sumProducts_eq, Linear.weightTable_eq, List.foldl_map, xhatTable_fn]
   rfl
 
 /-- What a level's commitment keeps to answer queries: its codeword's rows, their salts, and the tree's layers from
