@@ -67,6 +67,32 @@ private def adaptiveTest : IO Unit := do
   unless lengths == [0,1] do throw (.userError "unexpected refusal")
   IO.println s!"{count} runs matched, refusal lengths {lengths}"
 
+-- The template prescribes widths only. A zero-bit draw and an empty
+-- reply precede the first bit. The verifier chooses the second challenge
+-- after seeing the first response.
+private def answerTest : IO Unit := do
+  let ts : List Move := [.draw 0,.send,.draw 1,.send,.draw 1,.send]
+  let order := [verifier,prover,verifier,prover,prover]
+  let mut count := 0
+  for x in [false,true] do
+    for y in [false,true] do
+      let template := Phase.request ts [[],[x],[y]]
+      let p := answerTo verifier (fun i bs => if i == bs.length then some bs else none) template 0 []
+      for b in [false,true] do
+        let q : Endpoint Party Bool Bool := .send prover b (.recv prover fun u =>
+          .send prover (!u) (.recv prover fun v => .recv prover fun w => .done (b == v && w == !b)))
+        let log := (connect prover verifier p q).1
+        unless log == [(verifier,b),(prover,b),(verifier,!b),(prover,b),(prover,!b)] do
+          throw (.userError "template affected the actual reply")
+        for n in [:6] do
+          let (ds,r) := executePrefix (Phase.peers p q) (order.take n) (fun _ => true)
+          let some (ok,rest) := runAgainst verifier prover (r verifier) (r prover)
+            | throw (.userError "incomplete answer")
+          unless ds.length == n && ok && sameNext (A := Option Unit) rest (.done (some ())) do
+            throw (.userError "resuming a reply lost the challenge history")
+          count := count + 1
+  IO.println s!"{count} challenge history checks passed"
+
 -- One frame, one challenge and a second frame. An unused send must
 -- survive a local return, even when the budget would allow more bits.
 private def budgetTest : IO Unit := do
@@ -110,5 +136,6 @@ private def openingTest : IO Unit := do
 def main : IO Unit := do
   fixedFramesTest
   adaptiveTest
+  answerTest
   budgetTest
   openingTest

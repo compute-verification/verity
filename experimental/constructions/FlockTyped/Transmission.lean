@@ -64,4 +64,19 @@ def appendFrames (p q : Endpoint L B (Option (List V))) : Endpoint L B (Option (
     | none => .done none
     | some ms => q >>= fun ns => .done (ns.map (ms ++ ·))
 
+/-- Use a public two-party request as a template. Outgoing challenges
+supply only their lengths. The reply function sees the actual bits
+received so far, even when they differ from every template value. -/
+def answerTo (peer : L) (reply : Nat → List B → Option (List B)) :
+    Endpoint L (List B) α → Nat → List B → Endpoint L B (Option Unit)
+  | .done _, _, _ => .done (some ())
+  | .recv _ k, i, bs =>
+    match reply i bs with
+    | none => .done (some ())
+    | some m => sendAll peer m >>= fun _ => answerTo peer reply (k m) (i+1) bs
+  | .send _ d q, i, bs =>
+    receiveFixed peer some d.length >>= fun
+      | none => .done none
+      | some m => answerTo peer reply q i (bs ++ m)
+
 end Verity.Endpoint

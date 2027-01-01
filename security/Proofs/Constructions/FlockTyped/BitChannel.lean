@@ -147,4 +147,42 @@ theorem exchangeBits_eq {R C : Type} (phase : Phase R C) (limit : Nat)
       phase.exchange (messagePeer phase.turns (phase.frames limit) p) c :=
   bitReplies_parse _ _ _ _ last _ phase.takes
 
+/-- Answering a fixed request requires only the challenges received so far.
+Old replies and the public input can be discarded by this class of provers. -/
+theorem answerTo_request (reply : Nat → Message → Option Message)
+    (all ts : List Move) (ds xs : List Message) (bs : Message) (i : Nat)
+    (widths : ds.map List.length = drawWidths ts)
+    (past : ∀ ys, (split all (xs ++ ys)).2.flatten = bs ++ (split ts ys).2.flatten) :
+    answerTo verifier reply (request ts ds) i bs =
+      sendFrames (serve (fun j ms => reply j (split all ms.tail).2.flatten)
+        ts i ([] :: xs)) (drawWidths ts) := by
+  induction ts generalizing ds xs bs i with
+  | nil => rfl
+  | cons t ts ih =>
+    cases t with
+    | send =>
+      have now : (split all xs).2.flatten = bs := by simpa [split] using past []
+      simp only [request,answerTo,serve,List.tail_cons,now,drawWidths]
+      cases reply i bs with
+      | none => rfl
+      | some m =>
+        simp only [sendFrames,List.cons_append]
+        refine congrArg (fun q => sendAll verifier m >>= fun _ => q) (ih ds (xs ++ [m]) bs (i+1) widths ?_)
+        intro ys
+        simpa only [List.append_assoc,List.singleton_append,split] using past (m :: ys)
+    | draw n =>
+      cases ds with
+      | nil => contradiction
+      | cons d ds =>
+        simp only [List.map_cons,drawWidths,List.cons.injEq] at widths
+        simp only [request,answerTo,serve,drawWidths,sendFrames,widths.1,List.cons_append]
+        congr 1
+        funext x
+        cases x with
+        | none => rfl
+        | some m =>
+          refine ih ds (xs ++ [m]) (bs ++ m) i widths.2 ?_
+          intro ys
+          simpa only [List.append_assoc,List.singleton_append,split,List.flatten_cons] using past (m :: ys)
+
 end Constructions.FlockTyped.Phase
