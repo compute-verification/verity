@@ -27,7 +27,7 @@ def checkWith (S : Constraints)
   let (b,es,p) := verifyFront lagrange skip pinned packing S links m.zerocheck m.lincheck
     m.ringSwitch c (foldedRow lagrange S) (basisTable packing S)
   let (opens,paths) := checkOpeningWith ω packing.pack low S cap b.total b.sums m.opening c.opening o sch
-    (Lanes.move Lanes.step) (Lanes.finish Lanes.accumulate) tables
+    (Lanes.move Lanes.step) (Lanes.finish Arithmetic.mulAdd) tables
   (es ++ opens ++ [p], paths)
 
 def check (S : Constraints)

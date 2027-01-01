@@ -1,7 +1,7 @@
 module
 
 public import constructions.Common.MatrixProgram
-public import constructions.FlockTyped.Arithmetic
+public import constructions.FlockTyped.LincheckRound
 public import constructions.FlockTyped.IOP
 
 /-! Encoding is matrix multiplication. Rows of the left matrix are the
@@ -14,19 +14,11 @@ open Verity.Circuit Arithmetic
 open Shape (axis prod)
 open scoped Program
 
-def step : Circuit (Scalar.sum Pair) Pair :=
-  program (s,w,x) do
-    let t ← mul (x,w)
-    let y ← add (s,t)
-    return (y,y)
-
+/-- Matrix multiplication supplies the weights first. The code evaluates
+the table entry times its weight, without assuming commutativity. -/
 def inner (n : Nat) : Circuit ((vector n).sum (vector n)) Scalar :=
-  program inputs do
-    let start ← zero _ inputs
-    let pairs ← (.ret (.ofFn fun (i,q) => Sum.map (i,·) (i,·) q) :
-      Circuit ((vector n).sum (vector n)) (prod (axis n) Pair)) inputs
-    let (s,unused) ← Program.scan n step (start,pairs)
-    return s
+  .ret (.ofFn (fun j => Sum.elim (fun i => .inr (i,0)) (fun i => .inl (i,0)) j)) ≫
+    Linear.innerProduct n
 
 abbrev Basis (lv : Level) := matrix (2^lv.d) (2^lv.cols)
 abbrev Table (lv : Level) := matrix (2^lv.cols) (2^lv.lanes)
@@ -40,35 +32,15 @@ variable {E : Type} [Zero E] [Add E] [Mul E]
 def dot {n : Nat} (w x : Fin n → E) :=
   (List.finRange n).foldl (fun s i => s + x i * w i) 0
 
-theorem step_eq (s w x : E) :
-    run step (Sum.elim (fun _ => s) (Sum.elim (fun _ => w) (fun _ => x))) ∘ Sum.inl =
-      fun _ => s + x*w := by
-  funext i
-  simp only [step,run,Program.run_let,Program.run_ret,Program.feed,Function.comp_apply]
-  simp -index [← run.eq_def,runAdd,runMul]
-
 theorem inner_eq (n : Nat) (w x : Fin n → E) :
     run (inner n) (Sum.elim (row w) (row x)) = fun _ => dot w x := by
-  let pair := fun i => Sum.elim (fun _ : Fin 1 => w i) (fun _ : Fin 1 => x i)
-  have h := Program.run_scan_foldl (eval := @eval E _ _ _) (test := fun _ => false)
-    step (fun s _ => s) pair (fun s i => s + x i * w i)
-    (fun s i => step_eq s (w i) (x i)) (List.finRange n) 0
-  simp only [List.get_eq_getElem,List.getElem_finRange] at h
-  have cast (k : Nat) (e : k = (List.finRange n).length) :
-      (Program.scan k step).run (@eval E _ _ _) (fun _ => false)
-        (Sum.elim (fun _ => 0) fun (i,j) => pair (Fin.cast (e.trans List.length_finRange) i) j) ∘ Sum.inl =
-      fun _ => dot w x := by
-    subst k
-    exact h
   unfold inner run
-  erw [Program.run_let,Program.run_let,Program.run_let,Program.run_ret,Program.inputs_right,Program.inputs_left,Program.inputs_id,Program.inputs_pair]
-  simp only [Program.inputs_left,Program.inputs_right,Program.inputs_id,Sum.elim_inl,Sum.elim_inr]
-  refine Eq.trans ?_ (cast n List.length_finRange.symm)
-  apply congrArg (fun y => (Program.scan n step).run eval (fun _ => false) y ∘ Sum.inl)
-  funext q
-  rcases q with j | ⟨i,j⟩
-  · exact runZero _ j
-  · cases j <;> simp [Program.run_ret,Program.feed,pair,row]
+  rw [Program.run_seq,Program.run_ret]
+  refine Eq.trans ?_ (Linear.innerProduct_eq n x w)
+  apply congrArg (fun v => (Linear.innerProduct n).run eval (fun _ => false) v)
+  funext j
+  simp only [Program.feed,Function.comp_apply,Wiring.get_ofFn]
+  cases j <;> rfl
 
 variable [OfNat E 1] [Inv E] (ω : Nat → E)
 

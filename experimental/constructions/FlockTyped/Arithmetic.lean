@@ -38,6 +38,12 @@ abbrev Circuit := Program Gate
 def add := Program.binary Gate.add
 def mul := Program.binary Gate.mul
 
+def mulAdd : Circuit (Scalar.sum Pair) Pair :=
+  program (s,x,y) do
+    let t ← mul (x,y)
+    let v ← add (s,t)
+    return (v,v)
+
 def zero (I : Shape) : Circuit I Scalar :=
   .let (.prim .zero) (.ofFn Fin.elim0) (.ret (.right _ (.id Scalar)))
 

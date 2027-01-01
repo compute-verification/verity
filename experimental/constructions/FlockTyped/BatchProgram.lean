@@ -18,7 +18,7 @@ abbrev Row (k : Nat) := batch (k+1) Scalar Pair
 def update : Circuit (Scalar.sum (Scalar.sum Pair)) Scalar :=
   program (g,s,l,r) do
     let u ← add (l,r)
-    let (v,unused) ← Lanes.accumulate (s,u,g)
+    let (v,unused) ← Arithmetic.mulAdd (s,u,g)
     return v
 
 def group (k : Nat) : Circuit ((State k).sum (Row k)) (batch (k+1) Scalar (Scalar.sum Pair)) :=
@@ -44,7 +44,7 @@ theorem update_eq (g s l r : E) :
     run update (Sum.elim (fun _ => g) (Sum.elim (fun _ => s) (Polynomial.pairValues (l,r)))) =
       fun _ => s + (l+r)*g := by
   funext i
-  simp only [update,Lanes.accumulate,run,Program.run_let,Program.run_ret,Program.feed]
+  simp only [update,Arithmetic.mulAdd,run,Program.run_let,Program.run_ret,Program.feed]
   simp -index [← run.eq_def,runAdd,runMul,Polynomial.pairValues]
 
 theorem group_eq (a : Affine E k) (e : Equation (Affine E k) × E) :

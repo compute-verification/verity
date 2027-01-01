@@ -115,4 +115,37 @@ theorem round_eq (claim r : E) :
     Program.inputs_id, Sum.elim_inl, Sum.elim_inr]
   rfl
 
+open scoped Program
+
+def innerProduct (k : Nat) : Circuit (Tables k) Scalar :=
+  let is := List.finRange k
+  let rows : Circuit (Tables k) (prod (axis is.length) Pair) :=
+    .ret (.ofFn fun (i,j) => Sum.map (fun _ => is.get i) (fun _ => is.get i) j)
+  program xy do
+    let s ← zero _ xy
+    let pairs ← rows xy
+    let (total,unused) ← scan is.length Arithmetic.mulAdd (s,pairs)
+    return total
+
+theorem innerProduct_eq (k : Nat) (x y : Fin k → E) :
+    run (innerProduct k) (Sum.elim x y) =
+      scalar ((List.finRange k).foldl (fun a i => a + x i * y i) 0) := by
+  let is := List.finRange k
+  have h := Program.run_scan_foldl (eval := @eval E _ _ _) (test := fun _ => false)
+    Arithmetic.mulAdd scalar (fun i => pair (x i) (y i)) (fun a i => a + x i * y i)
+    (fun a i => mulAdd_eq a (x i,y i)) is 0
+  have rows : Sum.elim x y ∘ (Wiring.ofFn (I := Tables k) (O := prod (axis is.length) Pair)
+      (fun (i,j) => Sum.map (fun _ => is.get i) (fun _ => is.get i) j)).get =
+      fun (i,j) => pair (x (is.get i)) (y (is.get i)) j := by
+    funext ⟨i,j⟩
+    rw [Function.comp_apply, Wiring.get_ofFn]
+    cases j <;> rfl
+  simp only [innerProduct, run, Program.run_let, Program.run_ret, Program.feed]
+  simp -index only [← run.eq_def,Wiring.get_append,Wiring.get_left_eq,Wiring.get_right_eq,
+    Wiring.get_id_eq,Function.comp_id,Linear.assoc,Sum.comp_elim,Sum.elim_comp_inl,
+    Sum.elim_comp_inr,zeros]
+  simp only [is] at rows
+  rw [rows]
+  exact h
+
 end Constructions.FlockTyped.Linear

@@ -70,13 +70,6 @@ theorem move_eq : move (E := E) step = fun s ms rs => lanes s ms rs := by
     | nil => rfl
     | cons m ms => exact ih (next s (r,m)) ms
 
-theorem accumulate_eq {F : Type} [Zero F] [Add F] [Mul F] (s : F) (xy : F × F) :
-    run accumulate (Sum.elim (scalar s) (pair xy.1 xy.2)) ∘ Sum.inl =
-      scalar (s + xy.1 * xy.2) := by
-  funext i
-  simp only [accumulate,run,Function.comp_apply,Program.run_let,Program.run_ret,Program.feed]
-  simp -index [← run.eq_def,runMul,runAdd,pair,scalar]
-
 def term (weight : Nat → Wide E) (word : List E) (i : Nat) : Wide E × Wide E :=
   (⟨word.getD (2*i) 0,word.getD (2*i+1) 0⟩,weight i)
 
@@ -88,12 +81,12 @@ def finish (p : Circuit (Scalar.sum Pair) Pair)
   let lhs := run (Program.scan xs.length p) x (.inl 0)
   [(lhs.c0,claim.c0),(lhs.c1,claim.c1)]
 
-theorem finish_eq : finish (E := E) accumulate = lastEquation (E := E) (A := E) := by
+theorem finish_eq : finish (E := E) mulAdd = lastEquation (E := E) (A := E) := by
   funext ext weight word claim
   let xy := term weight word
   have h := Program.run_scan_foldl (eval := @eval (Wide E) _ _ _) (test := fun _ => false)
-    accumulate scalar (fun i => pair (xy i).1 (xy i).2)
-    (fun s i => s + (xy i).1 * (xy i).2) (fun s i => accumulate_eq s (xy i))
+    mulAdd scalar (fun i => pair (xy i).1 (xy i).2)
+    (fun s i => s + (xy i).1 * (xy i).2) (fun s i => mulAdd_eq s (xy i))
     (List.range (2^ext)) 0
   exact congrArg (fun g => [((g 0).c0,claim.c0),((g 0).c1,claim.c1)]) h
 

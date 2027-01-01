@@ -115,17 +115,11 @@ namespace Lanes
 open Verity.Circuit Arithmetic
 open scoped Verity.Circuit.Program
 
-def accumulate : Circuit (Scalar.sum Pair) Pair :=
-  program (s,x,y) do
-    let t ← mul (x,y)
-    let v ← add (s,t)
-    return (v,v)
-
 /-- A base-field scalar multiplies both coordinates of the extension element. -/
 def addScaled : Circuit (Pair.sum (Pair.sum Scalar)) (Pair.sum Scalar) :=
   program ((a,b),(x,y),w) do
-    let (u,unused0) ← accumulate (a,x,w)
-    let (v,unused1) ← accumulate (b,y,w)
+    let (u,unused0) ← mulAdd (a,x,w)
+    let (v,unused1) ← mulAdd (b,y,w)
     return ((u,v),w)
 
 def coords (a : Wide E) : Pair.Pos → E := Sum.elim (fun _ => a.c0) (fun _ => a.c1)
@@ -140,7 +134,7 @@ theorem addScaled_eq (a : Wide E) (x : Wide E × E) :
     run addScaled (Sum.elim (coords a) (inputsScaled x)) ∘ Sum.inl = coords (a + x.1 * x.2) := by
   funext i
   rcases i with i | i <;>
-    simp only [addScaled,accumulate,run,Function.comp_apply,Program.run_let,Program.run_ret,Program.feed] <;>
+    simp only [addScaled,mulAdd,run,Function.comp_apply,Program.run_let,Program.run_ret,Program.feed] <;>
     simp -index [← run.eq_def,runMul,runAdd,coords,inputsScaled] <;> rfl
 
 def weighted {X : Type} (xs : List X) (term : X → Wide E × E) : Wide E :=
