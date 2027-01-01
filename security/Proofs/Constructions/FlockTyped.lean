@@ -188,7 +188,7 @@ public import Proofs.Constructions.FlockTyped.SessionTablesLaw
 public import Proofs.Constructions.FlockTyped.PathProgram
 public import Proofs.Constructions.FlockTyped.Live
 public import Proofs.Constructions.FlockTyped.DeliveryVerdict
-public import Proofs.Constructions.FlockTyped.BitHonest
+public import Proofs.Constructions.FlockTyped.ProjectedSession
 public import Proofs.Constructions.FlockTyped.BitView
 public import Proofs.Constructions.FlockTyped.Refusal
 public import Proofs.Constructions.FlockTyped.SessionPrivacy
@@ -220,7 +220,6 @@ public import Proofs.Constructions.FlockTyped.FrontProjection
 public import Proofs.Constructions.FlockTyped.SwitchDelivery
 public import Proofs.Constructions.FlockTyped.FrontDelivery
 public import Proofs.Constructions.FlockTyped.DeployedFrontPlan
-public import Proofs.Constructions.FlockTyped.FrontEndpoint
 public import Proofs.Constructions.FlockTyped.PhaseDelivery
 public import Proofs.Constructions.FlockTyped.SessionDelivery
 public import Proofs.Constructions.FlockTyped.ProjectedDelivery
