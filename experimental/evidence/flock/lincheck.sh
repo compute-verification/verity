@@ -20,8 +20,8 @@ build_program_checks() {
 if [[ "${1:-}" == --receivers ]]; then
   testFile="$PWD/evidence/Constructions/FlockTyped/Receivers.lean"
   cd ../security/Proofs
-  lake build +Proofs.Constructions.FlockTyped.{ProjectedView,Example.Draws}
-  lake env lean -j1 -DwarningAsError=true --run "$testFile"
+  # Lake reads the file for its imports. Lean takes the path again after --run.
+  lake lean "$testFile" -- -j1 -DwarningAsError=true --run "$testFile"
   exit 0
 fi
 if [[ "${1:-}" == --channel ]]; then

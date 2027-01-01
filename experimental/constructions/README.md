@@ -740,6 +740,17 @@ apply to this same check on the bits actually delivered by a peer.
 A file assembled after seeing the challenges cannot establish their order
 relative to the replies.
 
+[The executable verifier](../../security/Proofs/Constructions/FlockTyped/RawTape.lean)
+uses an ordinary list of random bits. `tapeVerifier` checks its length before
+the first transfer and supplies one bit at each send. `verifyTape` replays
+the private record of that tape and the delivered prover bits.
+[The prefix proof](../../security/Proofs/Constructions/FlockTyped/TapePrefix.lean)
+covers every peer, including a peer that stops partway through a challenge.
+[The security proofs](../../security/Proofs/Constructions/FlockTyped/TapeSecurity.lean)
+give uniformity of the next challenge bits, completeness and knowledge
+soundness. The extractor makes exactly the listed reruns in order.
+Its local search is unbounded.
+
 [The reduction](../../security/Proofs/Constructions/FlockTyped/BitChannel.lean)
 turns any bit peer into one whole-message peer, fixed before the challenges.
 It retains the residual peer after each exchange. A refusal during a challenge
@@ -931,6 +942,7 @@ From `experimental/`, run `bash evidence/flock/lincheck.sh` with one option.
 | --- | --- |
 | `--proofs-only` | Build and audit the arithmetic, projection and replay proofs without Mathlib. |
 | `--opening` | Use the typed front and project the opening exchanges for both repetitions. |
+| `--receivers` | [Replay interrupted deliveries](../evidence/Constructions/FlockTyped/Receivers.lean) and check challenge tapes, malformed lengths, refusals and adaptive stops. |
 | `--queries` | Project a serialized four-row exchange. Use an additive test hash and choose each address from the received root and a verifier bit. Refuse and resume every delivery. |
 | `--hash` | Run `--opening` with serialized encoding, SHA-512, HM96, tree construction, queries and checks. Replay the resulting messages. |
 | `--plain` | Include `--hash` and project all four phases on a 2,048-bit table and compare both repetitions to the IOP and its Merkle compilation. |
