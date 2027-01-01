@@ -101,14 +101,19 @@ def splitSeeds {n m k : ℕ} {α : Type} (e : Fin n ⊕ Fin m ≃ Fin k) :
     (Fin k → α) ≃ (Fin n → α) × (Fin m → α) :=
   (Equiv.arrowCongr e.symm (Equiv.refl _)).trans (Equiv.sumArrowEquivProdArrow _ _ _)
 
+def levelZeroOrder :=
+  posEquiv _ (c.opened0 low) (c.hidden0 low)
+    (opened0_nodup low S c) (others_nodup _ _) (opened0_lt low S c) (fun _ => mem_others) rfl rfl
+
+def padOrder (hc : c.Fit) (r : Fin 2) :=
+  let hn := padsShown_fit low S c hc r
+  posEquiv _ (c.shown low r) (c.unshown low r)
+    (padsShown_nodup low _ _) (others_nodup _ _) (padsShown_lt low _ _) (fun _ => mem_others)
+    hn (unshown_length low S c r hn)
+
 def seedOrder (hc : c.Fit) : PrefinalSeeds leaf saltBits S M ≃ Unread leaf saltBits low S c M :=
-  let rows := splitSeeds (α := M.B × SaltBits saltBits) (posEquiv _ (c.opened0 low) (c.hidden0 low)
-    (opened0_nodup low S c) (others_nodup _ _) (opened0_lt low S c) (fun _ => mem_others) rfl rfl)
-  let cols := fun r =>
-    let hn := padsShown_fit low S c hc r
-    splitSeeds (α := M.B × SaltBits saltBits) (posEquiv _ (c.shown low r) (c.unshown low r)
-      (padsShown_nodup low _ _) (others_nodup _ _) (padsShown_lt low _ _) (fun _ => mem_others)
-      hn (unshown_length low S c r hn))
+  let rows := splitSeeds (α := M.B × SaltBits saltBits) (levelZeroOrder low S c)
+  let cols := fun r => splitSeeds (α := M.B × SaltBits saltBits) (padOrder low S c hc r)
   { toFun := fun p => ((rows p.1).1, (rows p.1).2, fun r => (cols r (p.2.1 r)).1,
         fun r => (cols r (p.2.1 r)).2, p.2.2)
     invFun := fun q => (rows.symm (q.1,q.2.1), (fun r => (cols r).symm (q.2.2.1 r,q.2.2.2.1 r)), q.2.2.2.2)

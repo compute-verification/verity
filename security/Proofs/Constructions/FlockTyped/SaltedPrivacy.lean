@@ -50,6 +50,31 @@ variable [Field F] [CharP F 2] [Extension F] [DecidableEq F] [Inhabited D]
   (ω : ℕ → F) (padding : F) (node : D → D → D) (tauLeaf : Word → List Bool → D)
   (point : ℕ → F) (low : F → ℕ) (bits : ℕ) (al : sl.Aligned S)
 
+def idealHashes (s : Seeds) (i : SaltIndex S) :=
+  let z := prefinalSeedsEquiv S saltBits leaf M s i
+  M.H (z.1, M.cs z.2)
+
+/-- The cut lists opened and unopened columns separately. Matching the
+cut matches the hashes in their original physical order, for any queries. -/
+theorem prefinal_hashes (c : MaskedSessionCoins F S) (hc : c.Fit)
+    {w w' : Table S} {t t' : (Tape) × (Seeds)}
+    (eq :
+      let view := prefinalView lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
+        S sl c M bits al hc
+      view w t = view w' t') :
+    idealHashes leaf saltBits S M t.2 = idealHashes leaf saltBits S M t'.2 := by
+  funext i
+  rcases i with i | ⟨r,i⟩ | r
+  · obtain ⟨j, rfl⟩ := (levelZeroOrder low S c).surjective i
+    cases j with
+    | inl j => exact congrArg (fun v => v.leaves0.1 j) eq
+    | inr j => exact congrArg (fun v => v.leaves0.2 j) eq
+  · obtain ⟨j, rfl⟩ := (padOrder low S c hc r).surjective i
+    cases j with
+    | inl j => exact congrArg (fun v => (v.leavesP r).1 j) eq
+    | inr j => exact congrArg (fun v => (v.leavesP r).2 j) eq
+  · exact congrArg (fun v => v.tauCom r) eq
+
 /-- Joint bound for the interaction before the final opening. The two
 implementations must use these salts only through their indicated hashes.
 With the hashes replaced by independent digests, the ideal cut must
@@ -69,10 +94,8 @@ theorem salted_prefinal [Fintype F] {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding 
     (ideal : ∀ a (t t' : (Tape) × (Seeds)),
       let view := prefinalView lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl
         (decode a).1 M bits al (decode a).2
-      let hashes := fun s i =>
-        let z := prefinalSeedsEquiv S saltBits leaf M s i
-        M.H (z.1, M.cs z.2)
-      view w t = view w' t' → emit a t.1 (hashes t.2) = emit' a t'.1 (hashes t'.2)) :
+      let hashes := idealHashes leaf saltBits S M t.2
+      view w t = view w' t' → emit a t.1 hashes = emit' a t'.1 hashes) :
     let view := fun R => (PMF.uniformOfFintype (Tape)).map (run R V)
     StatClose (2 * (Fintype.card (SaltIndex S) : ℝ≥0∞) * δ) (view P) (view Q) := by
   have bound := M.adaptive_hides hide U U' V
@@ -89,7 +112,9 @@ theorem salted_prefinal [Fintype F] {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding 
     obtain ⟨t, rfl⟩ := l.surjective p
     rw [Equiv.trans_apply l.symm, Equiv.symm_apply_apply, Equiv.trans_apply f, evalHash, evalHash']
     simp only [saltedMessages, l, r, Equiv.trans_apply, M.removeDigest_eq]
-    exact ideal a t (f t) (same t)
+    have hashes := prefinal_hashes leaf saltBits S sl M lagrange skip pinned packing ω padding node tauLeaf
+      point low bits al (decode a).1 (decode a).2 (w := w) (w' := w') (t := t) (t' := f t) (same t)
+    exact (ideal a t (f t) (same t)).trans (congrArg (emit' a (f t).1) hashes)
   apply StatClose.of_prCoin
   intro E
   have h := bound fixed {msgs | E msgs}
