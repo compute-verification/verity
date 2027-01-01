@@ -150,10 +150,7 @@ theorem tapeVerifier_prefix (limit : Nat) (bs : Message) (len : bs.length = chal
   let c := completeCoins numberCodec 128 shape bs
   let f := fun ms => checkBits C s least (c,ms)
   rw [tapeVerifier_eq C s least limit bs len,projectedVerifier,← tapeSession_eq shape limit bs len]
-  change limitSends (f none) (tapeSession shape limit bs >>= fun ms => .done (f ms)) n = _
-  rw [limitSends_return,tapeSession_prefix]
-  exact (projectedSession_sends shape limit _ (zeroCoins_fit shape)).short none (bs.take n)
-    (by rw [List.length_take];omega) f (by rintro (_|m) <;> simp)
+  exact (projectedSession_sends shape limit _ (zeroCoins_fit shape)).verdict_prefix f rfl bs n few
 
 theorem tapeVerifier_causal (limit : Nat) (bs cs : Message) (hb : bs.length = challengeBits shape)
     (hc : cs.length = challengeBits shape) (n : Nat) (same : bs.take n = cs.take n) :
@@ -173,19 +170,10 @@ theorem tapeVerifier_delivers {A : Type} (limit : Nat) (bs : Message) (peer : En
   by_cases len : bs.length = challengeBits shape
   · let c := completeCoins numberCodec 128 shape bs
     let f := fun ms => checkBits C s least (c,ms)
-    let p := projectedSession shape limit (zeroCoins shape)
-    have sends : Sends (fun x => x = true) (p >>= fun ms => .done (f ms)) bs.length := by
-      rw [len]
-      exact (projectedSession_sends shape limit _ (zeroCoins_fit shape)).return_map f
-        (by rintro (_|m) <;> simp [f,checkBits])
-    have eq : tapeVerifier C s least limit bs =
-        supply (f none) (p >>= fun ms => .done (f ms)) bs := by
-      rw [tapeVerifier_eq C s least limit bs len,projectedVerifier,
-        ← tapeSession_eq shape limit bs len,supply_return]
-      rfl
-    rw [eq]
-    obtain ⟨pre,all⟩ := sends.delivered (a := verifier) (b := prover) (by decide) _ peer (f none) bs
-    exact ⟨pre,fun r h => all true r h rfl⟩
+    rw [tapeVerifier_eq C s least limit bs len,projectedVerifier,← tapeSession_eq shape limit bs len]
+    have sends := projectedSession_sends shape limit _ (zeroCoins_fit shape)
+    rw [← len] at sends
+    exact sends.verdict_delivers verifier_ne_prover peer bs f rfl
   · cases peer <;> simp [tapeVerifier,len,incoming,connect,sentValues,runAgainst]
 
 end Deployed

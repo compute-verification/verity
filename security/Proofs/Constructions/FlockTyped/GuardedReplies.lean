@@ -21,13 +21,6 @@ local notation "front" => frontTurns S bits
 local notation "hidden" => Phase.turns (hiddenOpeningPhase Codec.nothing bits Codec.nothing 0 S.m)
 local notation "rep" => maskedRepetitionTurns S bits
 
-private theorem rep_turns :
-    rep = .send :: (front ++ (hidden ++ (innerPhase Codec.nothing bits Codec.nothing 0).turns)) := by
-  rw [show rep = (Phase.append (.send (Format.fixed Codec.nothing 0)) (.append
-    (frontPhase .nothing bits S) (.append (hiddenOpeningPhase .nothing bits .nothing 0 S.m)
-      (innerPhase .nothing bits .nothing 0)))).turns from rfl]
-  simp only [Phase.turns_append, Phase.turns_send, List.singleton_append, frontTurns]
-
 /-- The rank test is at the final draw of lincheck. Counting the whole
 lincheck suffices to bound every reply that precedes this test. -/
 theorem sends_rank :
@@ -35,7 +28,7 @@ theorem sends_rank :
   let next := (ringSwitchPhase Codec.nothing bits S).turns ++ (hidden ++
     (innerPhase Codec.nothing bits Codec.nothing 0).turns)
   have turns : rep = (.send :: (z ++ l)) ++ next := by
-    simp only [rep_turns, frontTurns, frontPhase, Phase.turns_append, List.cons_append, List.append_assoc, next]
+    simp only [maskedRepetitionTurns_eq, frontTurns, frontPhase, Phase.turns_append, List.cons_append, List.append_assoc, next]
   rw [turns, List.take_append_of_le_length (by simp [rankMove])]
   have sub := List.take_prefix (rankMove S bits) (Move.send :: (z ++ l))
   apply le_trans (List.Sublist.countP_le sub.sublist (p := fun m => !m.isDraw))
@@ -45,7 +38,7 @@ theorem sends_rank :
 
 theorem sends_pair :
     sendCount ((rep).take (pairMove S bits)) = 1 + sendCount (front) + (3 + sendCount (lanes)) := by
-  rw [rep_turns, pairMove, show (front).length + (lanes).length + 7 =
+  rw [maskedRepetitionTurns_eq, pairMove, show (front).length + (lanes).length + 7 =
     (front).length + ((lanes).length + 6) + 1 by omega, List.take_succ_cons, sendCount_send, sends_append]
   simp only [hiddenOpeningPhase, Phase.turns_via, Phase.turns_append, Phase.turns_send, Phase.turns_draw,
     List.nil_append, List.cons_append, List.take_succ_cons, sendCount_draw, sendCount_send, List.append_assoc]
@@ -56,7 +49,7 @@ theorem sends_pair :
 
 theorem sends_beta :
     sendCount ((rep).take (betaMove S bits)) = 1 + sendCount (front) + sendCount (hidden) + 3 := by
-  rw [rep_turns, betaMove, show (front).length + (hidden).length + 6 =
+  rw [maskedRepetitionTurns_eq, betaMove, show (front).length + (hidden).length + 6 =
     (front).length + ((hidden).length + 5) + 1 by omega, List.take_succ_cons, sendCount_send, sends_append, sends_append]
   rw [show sendCount ((innerPhase Codec.nothing bits Codec.nothing 0).turns.take 5) = 3 from rfl]
   omega

@@ -35,35 +35,55 @@ theorem query (lv : Level) : FullSize (everyQuery xs lv)
   simpa only [everyQuery,Transfer.pairs,List.map_flatMap,List.map_map,Function.comp_def] using
     both.map (fun t => (⟨t.1,t.2.1,t.2.2⟩ : QueryCoins F)) (by rintro ⟨a,b,c⟩ ⟨d,e,f⟩ eq;cases eq;rfl)
 
-theorem fold_count (m i : Nat) :
-    FullSize (everyFold xs (levelAt m i) (levelAt m (i+1)))
-      (drawWidths (laneTurns m i bits ++ foldTurns m i bits)).sum := by
-  let lv := levelAt m i
+theorem fold_count (m i q : Nat) :
+    FullSize (everyFold xs { levelAt m i with queries := q } (levelAt m (i+1)))
+      (drawWidths (laneTurns m i bits ++ closeTurns q (levelAt m (i+1)).cols bits)).sum := by
+  let lv := { levelAt m i with queries := q }
   let n := (levelAt m (i+1)).cols + 4
   have samples := ((h.sequences n).product h).sequences 2
   have all := (h.wides_count.sequences lv.lanes).product (samples.product (h.query lv))
   rw [drawWidths_append,List.sum_append,lane_width]
-  simp only [foldTurns,closeTurns,drawWidths,List.sum_cons,List.sum_nil]
+  simp only [closeTurns,drawWidths,List.sum_cons,List.sum_nil]
   convert all.map (fun t => (⟨t.1,t.2.1,t.2.2⟩ : FoldCoins F))
     (by rintro ⟨a,b,c⟩ ⟨d,e,f⟩ eq;cases eq;rfl) using 1
   · simp only [everyFold,lv,n,Transfer.pairs,List.map_flatMap,List.map_map,Function.comp_def]
   · dsimp only [lanesAt,lv,n]
     omega
 
+omit h in
+theorem split_levels (m : Nat) :
+    List.range (levelsAt m - 1) = 0 :: List.range' 1 (levelsAt m - 2) := by
+  have := levelsAt_ge m
+  rw [List.range_eq_range', show levelsAt m - 1 = (levelsAt m - 2) + 1 by omega,
+    List.range'_succ]
 
-theorem opening_count (S : Constraints) :
-    FullSize (everyOpening xs (schedule S.m) S) (drawWidths (openingTurns S.m bits)).sum := by
+/-- The two openings may use different first query counts. All later
+levels have the same challenge distribution. -/
+theorem opening_count_at (S : Constraints) (sch : List Level) (q : Nat)
+    (size : sch.length = levelsAt S.m)
+    (first : sch.getD 0 noLevel = { levelAt S.m 0 with queries := q })
+    (later : ∀ i, i + 1 < levelsAt S.m → sch.getD (i+1) noLevel = levelAt S.m (i+1)) :
+    let m := S.m
+    let R := levelsAt m - 1
+    FullSize (everyOpening xs sch S)
+      ((m-7)*bits + bits + (drawWidths (laneTurns m 0 bits ++ closeTurns q (levelAt m 1).cols bits)).sum +
+        (drawWidths ((List.range' 1 (levelsAt m - 2)).flatMap fun i => laneTurns m i bits ++ foldTurns m i bits)).sum +
+        (drawWidths (laneTurns m R bits ++ lastTurns m bits)).sum) := by
   let m := S.m
-  let is := List.range (levelsAt m - 1)
   let R := levelsAt m - 1
-  have inside : R < levelsAt m := by have := levelsAt_ge m; unfold R;omega
-  have fs := many (fun i => everyFold xs ((schedule m).getD i noLevel)
-      ((schedule m).getD (i+1) noLevel))
+  have big := levelsAt_ge m
+  have get (i : Nat) (lo : 0 < i) (hi : i < levelsAt m) : sch.getD i noLevel = levelAt m i := by
+    cases i with
+    | zero => omega
+    | succ j => exact later j hi
+  let is := List.range' 1 (levelsAt m - 2)
+  have tail := many (fun i => everyFold xs (sch.getD i noLevel) (sch.getD (i+1) noLevel))
     (fun i => (drawWidths (laneTurns m i bits ++ foldTurns m i bits)).sum) is (by
       intro i hi
-      have lt := List.mem_range.mp hi
-      rw [schedule_getD m i (by omega),schedule_getD m (i+1) (by omega)]
-      exact h.fold_count m i)
+      have := List.mem_range'.mp hi
+      rw [get i (by omega) (by omega),get (i+1) (by omega) (by omega)]
+      exact h.fold_count m i (levelAt m i).queries)
+  have fs := (h.fold_count m 0 q).pair tail List.cons (by simp)
   have last := (h.wides_count.sequences 4).product (h.query (levelAt m R))
   have all := (h.sequences (m-7)).product (h.product (fs.product last))
   have out := all.map (fun t =>
@@ -75,10 +95,20 @@ theorem opening_count (S : Constraints) :
           ((Nat.log2 ((levelAt m R).queries-1)+1)*bits + bits)) := by
     simp only [drawWidths_append,List.sum_append,lane_width,R,lanesAt_last,lastTurns,drawWidths,
       List.sum_cons,List.sum_nil,Nat.add_zero]
-  rw [openingTurns_eq,drawWidths_append,List.sum_append,drawWidths_append,List.sum_append,end_width,
-    draws_flatMap,everyOpening,length_schedule,schedule_getD _ _ inside]
-  simpa only [is,m,R,Transfer.pairs,List.map_flatMap,List.map_map,Function.comp_def,drawWidths,
-    List.sum_cons,List.sum_nil,Nat.add_zero,Nat.add_assoc] using out
+  dsimp only
+  rw [end_width,draws_flatMap,everyOpening,size,split_levels,List.map_cons,first,
+    get 1 (by decide) (by omega),get (levelsAt m - 1) (by omega) (by omega)]
+  simpa only [vectors,is,m,R,Transfer.pairs,List.map_flatMap,List.map_map,Function.comp_def,
+    Nat.add_assoc] using out
+
+theorem opening_count (S : Constraints) :
+    FullSize (everyOpening xs (schedule S.m) S) (drawWidths (openingTurns S.m bits)).sum := by
+  have count := h.opening_count_at S (schedule S.m) (levelAt S.m 0).queries
+    (length_schedule _) (schedule_getD _ 0 (by have := levelsAt_ge S.m; omega))
+    (fun i lt => schedule_getD _ _ lt)
+  rw [openingTurns_eq,split_levels,List.flatMap_cons]
+  simpa only [foldTurns,drawWidths_append,List.sum_append,drawWidths,List.sum_cons,List.sum_nil,
+    Nat.add_zero,Nat.add_assoc] using count
 
 end FullSize
 end Constructions.FlockTyped

@@ -805,6 +805,20 @@ give uniformity of the next challenge bits, completeness and knowledge
 soundness. The extractor makes exactly the listed reruns in order.
 Its local search is unbounded.
 
+[The masked verifier](../../security/Proofs/Constructions/FlockTyped/MaskedTapeVerifier.lean)
+uses `maskedTapeVerifier` online. To replay, `verifyMaskedTape` supplies
+the received bits to that same endpoint. A malformed verifier tape rejects
+before any transfer. At each interruption the endpoint up to that point
+depends only on the challenge bits already released. A positive verdict
+requires delivery of the entire tape.
+[`masked_verifier_tapes`](../../security/Proofs/Constructions/FlockTyped/MaskedChallengeTape.lean)
+proves that independent uniform bit strings give the specified challenges
+for the main execution and all reruns.
+[`maskedTape_complete` and `maskedTape_knowledge_sound`](../../security/Proofs/Constructions/FlockTyped/MaskedTapeSecurity.lean)
+preserve the masked bounds and assumptions below. Uniform challenges are
+a premise of these two results. Privacy against an auditor choosing its
+own challenges is a separate question.
+
 [The reduction](../../security/Proofs/Constructions/FlockTyped/BitChannel.lean)
 turns any bit peer into one whole-message peer, fixed before the challenges.
 It retains the residual peer after each exchange. A refusal during a challenge

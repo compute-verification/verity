@@ -277,6 +277,14 @@ theorem maskedSessionDraws_widths (S : Constraints) (c : MaskedSessionCoins E S)
 
 end back
 
+theorem maskedRepetitionTurns_eq (S : Constraints) (bits : Nat) :
+    maskedRepetitionTurns S bits = .send :: (frontTurns S bits ++
+      ((hiddenOpeningPhase .nothing bits .nothing 0 S.m).turns ++ (innerPhase Codec.nothing bits Codec.nothing 0).turns)) := by
+  rw [show maskedRepetitionTurns S bits = (Phase.append (.send (Format.fixed Codec.nothing 0)) (.append
+    (frontPhase .nothing bits S) (.append (hiddenOpeningPhase .nothing bits .nothing 0 S.m)
+      (innerPhase .nothing bits .nothing 0)))).turns from rfl]
+  simp only [Phase.turns_append, Phase.turns_send, List.singleton_append, frontTurns]
+
 theorem maskedSessionTurns_eq (S : Constraints) (bits : Nat) : maskedSessionTurns S bits =
     ([.send, .draw (2 * (24 + S.blocksLog) * bits)] ++ maskedRepetitionTurns S bits) ++
       (maskedRepetitionTurns S bits ++ [.send, .send]) :=

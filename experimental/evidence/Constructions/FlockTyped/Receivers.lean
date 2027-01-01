@@ -342,14 +342,14 @@ private def capTest (S : Constraints) : IO Unit := do
   let some d := readMaskedPrefix S [true] | throw (.userError "masked challenge missing")
   checkCap (fun limit => projectedMaskedSession S limit d) true
   for bit in [false,true] do
-    let one := tapeSession S 1 [bit]
-    let some (_,more) := Endpoint.replay verifier one [some false]
-      | throw (.userError "cap rejected at one-bit cut")
-    let .send target seen := more.head | throw (.userError "tape did not supply a challenge")
-    unless target == prover && seen == bit do throw (.userError "wrong challenge from tape")
-    let some (_,endpt) := Endpoint.replay verifier more [none]
-      | throw (.userError "challenge not delivered")
-    let .done none := endpt.head | throw (.userError "read past the tape")
+    for one in [tapeSession S 1 [bit], supply none (projectedMaskedSession S 1 (zeroMaskedCoins S)) [bit]] do
+      let some (_,more) := Endpoint.replay verifier one [some false]
+        | throw (.userError "cap rejected at one-bit cut")
+      let .send target seen := more.head | throw (.userError "tape did not supply a challenge")
+      unless target == prover && seen == bit do throw (.userError "wrong challenge from tape")
+      let some (_,endpt) := Endpoint.replay verifier more [none]
+        | throw (.userError "challenge not delivered")
+      let .done none := endpt.head | throw (.userError "read past the tape")
   IO.println s!"m={S.m}, plain and masked cap framing and one-bit interruptions checked"
 
 -- The fold tail consists of two counted lists. Neither list is expected

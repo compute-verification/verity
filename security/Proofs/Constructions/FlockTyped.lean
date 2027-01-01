@@ -383,6 +383,9 @@ public import Proofs.Constructions.FlockTyped.RecordedTrials
 public import Proofs.Constructions.FlockTyped.RecordedKnowledge
 public import Proofs.Constructions.FlockTyped.MaskedBitHonest
 public import Proofs.Constructions.FlockTyped.MaskedProverBits
+public import Proofs.Constructions.FlockTyped.MaskedChallengeTape
+public import Proofs.Constructions.FlockTyped.MaskedTapeVerifier
+public import Proofs.Constructions.FlockTyped.MaskedTapeSecurity
 public import Proofs.Constructions.FlockTyped.MaskedTerminalTrials
 public import Proofs.Constructions.FlockTyped.OpeningHiddenDecode
 public import Proofs.Constructions.FlockTyped.OpeningHiddenMisses
@@ -694,6 +697,10 @@ the masked variant, and the separate deployed byte format.
 * `MaskedBitHonest` transfers completeness to the live masked verifier when each honest reply fits (`projectedMasked_complete`).
 * `MaskedProverBits` recovers masked knowledge soundness from the challenges and the prover bits delivered on each rerun
   (`maskedProverBits_knowledge_sound`).
+* `MaskedSessionCount` and `MaskedChallengeTape` prove that uniform bit strings give exactly the prescribed
+  challenges across the main run and reruns (`masked_verifier_tapes`).
+* `MaskedTapeVerifier` supplies one bit per send and replays the same endpoint (`verifyMaskedTape_run`).
+* `MaskedTapeSecurity` transfers both guarantees to bit strings (`maskedTape_complete`, `maskedTape_knowledge_sound`).
 * `RecordedTrials` bounds extraction failure on parsed responses (`recorded_trials`).
 * `RecordedKnowledge` proves Core knowledge soundness for recorded messages and arbitrary bit provers
   (`recorded_knowledge_sound`, `projectedMasked_knowledge_sound`) from the same rerun argument.

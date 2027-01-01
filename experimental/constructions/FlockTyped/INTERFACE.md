@@ -1,13 +1,37 @@
 # Flock prover and verifier messages
 
-This is the whole-message interface of [`sessionPhase`](Conversation.lean) and
-[`maskedSessionPhase`](MaskedConversation.lean). Both parties start with the same
+The [public request](Request.lean) specifies the order of challenges and
+replies in each mode. Both parties start with the same
 public statement, mode, constraints `S` and cryptographic parameters. Let
 `m = S.blocksLog + S.kLog`, `k = S.kLog`, and `N = 2 + 2 × S.regions.length`.
 Use the [plain schedule](OpeningSchedule.lean) for m = 22…35 and the
 [masked schedule](Hidden.lean) for m = 25…35. The smaller masked example is a test.
 These are the typed schedules. The [masked opening](OpeningHidden.lean) does
 not cover deployed wide-leaf statements with different level-0 lanes at m = 32…35.
+
+## Core endpoints
+
+| Mode | Prover | Verifier | Replay |
+|---|---|---|---|
+| Plain | [`compiledProver`](../../../security/Proofs/Constructions/FlockTyped/ProjectedSession.lean) | [`tapeVerifier`](../../../security/Proofs/Constructions/FlockTyped/RawTape.lean) | `verifyTape` |
+| Masked | [`maskedBits`](../../../security/Proofs/Constructions/FlockTyped/SessionPrivacy.lean) | [`maskedTapeVerifier`](../../../security/Proofs/Constructions/FlockTyped/MaskedTapeVerifier.lean) | `verifyMaskedTape` |
+
+Fix the commitment circuit, statement and size setting. For plain replay,
+use the public limit `Frame.budget 128 512 1536 S`. For masked replay,
+use the same public per-reply limit as the live verifier.
+The verifier takes a private random bit string of the public length. It
+releases one bit at each challenge send. Save that string and the sequence
+of prover bits actually received. Replay on this pair gives the same
+verdict, counting an unfinished interaction as a failure. Replay needs
+no extra message boundaries or completion flag.
+
+The [plain](../../../security/Proofs/Constructions/FlockTyped/TapeSecurity.lean)
+and [masked](../../../security/Proofs/Constructions/FlockTyped/MaskedTapeSecurity.lean)
+theorems use Core’s `Complete` and `KnowledgeSound` with uniform verifier
+bits. Their frame budgets, size conditions and error terms differ.
+For [masked privacy](../../../security/Proofs/Constructions/FlockTyped/SessionPrivacy.lean),
+`masked_simulated` uses Core’s `Simulated` with separate hiding, simulator
+efficiency and challenge deviation hypotheses.
 
 ## Framing
 
@@ -16,27 +40,22 @@ right, including consecutive messages by the same party. Each message is a
 separate list of bits. Parentheses group fields by concatenation. The whole-message channel
 preserves boundaries. Neither channel specifies a socket header, byte alignment or padding.
 
-[The plain bit channel](BitChannel.lean) uses the same formats. Agree on a public
-maximum number of bits per prover reply before the session. Send the bits of
+Both modes use their whole-message formats on the wire. Send the bits of
 each reply consecutively. The verifier consumes the shortest prefix that parses
 as a complete reply. Remaining bits belong to the next transfer. A zero-width
 challenge needs no transfer. A failed rendezvous or a reply incomplete at the
 limit stops the check. Once the final reply is complete the verifier returns
 without waiting for disconnect.
 
-For a complete buffer of prover bits, `Phase.readStream` uses the same formats
-and requires exact consumption. [The prefix proof](../../../security/Proofs/Constructions/FlockTyped/PhaseDelivery.lean)
+The whole-message proofs use [`sessionPhase`](Conversation.lean) and
+[`maskedSessionPhase`](MaskedConversation.lean) as references. For a complete
+buffer of prover bits, `Phase.readStream` requires exact consumption.
+[The prefix proof](../../../security/Proofs/Constructions/FlockTyped/PhaseDelivery.lean)
 shows that any successfully parsed buffer fails to parse after either truncation
 or extension by a nonempty suffix. This holds for both session formats even
 when the sender chose the bits arbitrarily. It concerns parsing alone.
 
-[The verifier endpoint](../../../security/Proofs/Constructions/FlockTyped/BitSound.lean)
-is `Deployed.bitVerifier C s least limit c`. It takes the commitment circuit,
-statement, size setting, per-reply budget and the verifier's own challenges.
-Core can run it without access to the prover's code. On interruption the
-endpoint remains suspended. The experiment `verifyBits` counts an unfinished
-run as a rejection. `verifyBits_record` proves that checking the recorded
-replies gives exactly the same decision.
+## Plain verifier guarantees
 
 [Completeness](../../../security/Proofs/Constructions/FlockTyped/Budget.lean)
 holds with the original 2⁻¹²² error bound at any limit at least
@@ -48,7 +67,7 @@ the final verdict. A smaller limit can interrupt a different prefix.
 
 [Knowledge soundness](../../../security/Proofs/Constructions/FlockTyped/StreamSecurity.lean)
 holds for the same verifier on the delivered prover bitstream and the
-public challenges, with no additional record of reply boundaries or refusal.
+verifier’s challenges, with no additional record of reply boundaries or refusal.
 Reruns use the same starting peer. The extractor can recover the frames by
 running the public receiver on this input. Its running time remains unbounded.
 The standalone check rejects trailing bits in a supplied buffer. Sends after
@@ -60,6 +79,8 @@ whole-message exchange, `bit_prefix_private` preserves the statistical error
 for the delivered bits and residual auditor state. It covers the modeled sender
 schedule and delivery filter. It makes no claim about timing, simulator cost
 or zero knowledge of plain Flock.
+
+## Message formats
 
 | Symbol | Bits in order, with [the deployed codecs](../../../security/Proofs/Constructions/FlockTyped/MessageCodecs.lean) |
 |---|---|
@@ -74,7 +95,7 @@ or zero knowledge of plain Flock.
 A list retains its prefix even when the verifier knows its required length.
 For example, an empty list is the single bit `0`. An empty fixed vector uses zero
 bits. [`Format.read`](Turns.lean) consumes a prefix. `Format.codec` requires the
-entire reply to be consumed. See [`Phase`](Phase.lean) for grouping and traversal.
+entire reply to be consumed.
 
 ## Session order
 
@@ -161,8 +182,7 @@ a 256-digest cap and 68 words per row. Each masked repetition has 282 pads,
 
 ## Stopping and acceptance
 
-Use only challenges already delivered. [`Phase.peer`](Channel.lean) starts the
-turn history with the public empty input. A peer returning `none` stops.
+Use only challenges already delivered. A peer may stop at any bit.
 The first failed rendezvous blocks later deliveries. The verifier parses the
 scheduled replies it received. Missing replies, malformed encodings and
 trailing bits inside a reply fail. Sends after the final scheduled reply

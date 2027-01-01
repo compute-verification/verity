@@ -25,14 +25,19 @@ theorem front_count (S : Constraints) :
   convert count using 1
   all_goals try omega
 
-theorem repetition_count (S : Constraints) :
-    FullSize (everyRepetition xs (schedule S.m) S) (drawWidths (repetitionTurns S bits)).sum := by
-  rw [repetitionTurns_eq,drawWidths_append,List.sum_append]
+theorem repetition_of_opening (S : Constraints) (sch : List Level) {n : Nat}
+    (o : FullSize (everyOpening xs sch S) n) :
+    FullSize (everyRepetition xs sch S) ((drawWidths (frontTurns S bits)).sum + n) := by
   refine perm (repetition_front_perm xs S _).symm ?_
-  refine (h.front_count S).pair (h.opening_count S) (fun t o => frontCoins o t) ?_
+  refine (h.front_count S).pair o (fun t r => frontCoins r t) ?_
   rintro ⟨a,b,c,⟨d,e⟩,f,g,h,i⟩ o ⟨a',b',c',⟨d',e'⟩,f',g',h',i'⟩ o' eq
   cases eq
   exact ⟨rfl,rfl⟩
+
+theorem repetition_count (S : Constraints) :
+    FullSize (everyRepetition xs (schedule S.m) S) (drawWidths (repetitionTurns S bits)).sum := by
+  rw [repetitionTurns_eq,drawWidths_append,List.sum_append]
+  exact h.repetition_of_opening S _ (h.opening_count S)
 
 /-- Exactly one verifier challenge tuple per challenge tape. -/
 theorem session_count (S : Constraints) :

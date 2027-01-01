@@ -186,6 +186,25 @@ theorem fromInputs_bind (b : L) (p : Endpoint L V X) (k : X → Endpoint L V Y)
           simpa [fromInputs,e] using (ih a (u ++ v)).mpr ⟨x,u,v,rfl,hx,hy⟩
         · contradiction
 
+/-- A pure local decision can be evaluated either before or after replay. -/
+theorem fromInputs_return (b : L) (p : Endpoint L V X) (f : X → Y) (xs : List V) :
+    fromInputs b (p >>= fun x => .done (f x)) xs = (fromInputs b p xs).map f := by
+  induction p generalizing xs with
+  | done => cases xs <;> rfl
+  | send l v p ih =>
+    change fromInputs b (.send l v (p >>= fun x => .done (f x))) xs = _
+    by_cases e : l = b
+    · simpa [fromInputs,e] using ih xs
+    · simp [fromInputs,e]
+  | recv l k ih =>
+    change fromInputs b (.recv l (fun v => k v >>= fun x => .done (f x))) xs = _
+    cases xs with
+    | nil => rfl
+    | cons v vs =>
+      by_cases e : l = b
+      · simpa [fromInputs,e] using ih v vs
+      · simp [fromInputs,e]
+
 end Verity.Endpoint
 
 namespace Verity.Endpoint
@@ -227,5 +246,29 @@ theorem Sends.delivered {ok : A → Prop} (ab : a ≠ b) (p : Endpoint L V A) (q
       · obtain ⟨rfl,rfl⟩ := e
         simpa [supply,incoming,connect,runAgainst,ab,ab.symm,sentValues] using ih x q xs (h x)
       · simp [supply,incoming,connect,runAgainst,ab,ab.symm,e,sentValues]
+
+omit [DecidableEq L] in
+/-- Before all required sends, a verdict that rejects every failed read
+can only reject, regardless of what it knows about the rest of the tape. -/
+theorem Sends.verdict_prefix {p : Endpoint L V (Option A)} {n : Nat}
+    (sends : Sends (fun x => x.isSome) p n) (f : Option A → Bool) (reject : f none = false)
+    (xs : List V) (k : Nat) (few : k < n) :
+    limitSends false (supply none p xs >>= fun x => .done (f x)) k =
+      (supply none p (xs.take k) >>= fun _ => .done false) := by
+  rw [← reject,limitSends_return,limitSends_supply]
+  exact sends.short none _ (by rw [List.length_take];omega) f (by rintro (_|x) <;> simp)
+
+theorem Sends.verdict_delivers {p : Endpoint L V (Option A)} (ab : a ≠ b) (q : Endpoint L V B)
+    (xs : List V) (sends : Sends (fun x => x.isSome) p xs.length)
+    (f : Option A → Bool) (reject : f none = false) :
+    let v := supply none p xs >>= fun x => .done (f x)
+    let seen := incoming b a q v
+    seen <+: xs ∧ (∀ rest, runAgainst a b v q = some (true,rest) → seen = xs) := by
+  have h : Sends (fun x => x = true) (p >>= fun x => .done (f x)) xs.length :=
+    sends.return_map f (by rintro (_|x) <;> simp [reject])
+  dsimp only
+  rw [← supply_return]
+  obtain ⟨pre,all⟩ := h.delivered ab _ q (f none) xs
+  exact ⟨pre,fun r eq => all true r eq rfl⟩
 
 end Verity.Endpoint
