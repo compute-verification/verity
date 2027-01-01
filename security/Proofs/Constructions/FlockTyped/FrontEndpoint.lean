@@ -40,40 +40,75 @@ end Constructions.FlockTyped.Frame
 namespace Constructions.FlockTyped.Network
 open Verity Endpoint Rounds
 
+section
+variable {E : Type} (coin : Codec E) (bits : Nat)
+local notation "Peer" => Endpoint Party Message Bool
+
+private theorem level_fixed (rs : List (Wide E)) {next : Peer}
+    (h : next.Nonadaptive) : (Lanes.levelRequest coin bits rs next).Nonadaptive := by
+  unfold Lanes.levelRequest
+  exact List.foldrRecOn (motive := Nonadaptive) rs _ h fun _ tail _ _ =>
+    ⟨fun _ _ => rfl,fun _ => tail⟩
+
+private theorem close_fixed (f : FoldCoins E) {next : Peer}
+    (h : next.Nonadaptive) : (Lanes.closeRequest coin bits f next).Nonadaptive := by
+  unfold Lanes.closeRequest
+  refine List.foldrRecOn (motive := Nonadaptive) _ _ ?_ ?_
+  · exact ⟨fun _ _ => rfl,fun _ => h⟩
+  · exact fun _ rest _ _ => ⟨fun _ _ => rfl,fun _ => rest⟩
+
+private theorem levels_fixed (c : OpeningCoins E) (fs : List (FoldCoins E)) :
+    (Lanes.levelsRequest coin bits c fs).Nonadaptive := by
+  unfold Lanes.levelsRequest
+  refine List.foldrRecOn (motive := Nonadaptive) _ _ (level_fixed coin bits _ ?_) ?_
+  · exact True.intro
+  exact fun _ tail f _ => level_fixed coin bits _ (close_fixed coin bits f tail)
+
+private theorem twice_fixed (S : Constraints) (pts : LinkPoints E S) {a b : Peer}
+    (ha : a.Nonadaptive) (hb : b.Nonadaptive) : (twice coin bits S pts a b).Nonadaptive := by
+  refine ⟨fun _ _ => rfl,fun _ => ?_⟩
+  exact ha.bind fun _ => hb.bind fun _ =>
+    ⟨fun _ _ => rfl,fun _ => ⟨fun _ _ => rfl,fun _ => True.intro⟩⟩
+
+variable [Zero E] (S : Constraints)
+
+private theorem front_fixed (ch : RepetitionCoins E S) : (frontRequest coin S ch).Nonadaptive := by
+  unfold frontRequest
+  exact nonadaptive_receiveRuns _ _ _ (by trivial) _ _
+
 /-- The request fixes every transfer before the replies are known.
 The receiver can still reject a malformed frame and stop early. -/
-theorem request_nonadaptive {E : Type} [Zero E] (coin : Codec E) (bits : Nat)
-    (S : Constraints) (c : SessionCoins E S) :
+theorem request_nonadaptive (c : SessionCoins E S) :
     (request coin bits S c).Nonadaptive := by
-  have level (rs : List (Wide E)) {next : Endpoint Party Message Bool}
-      (h : next.Nonadaptive) : (Lanes.levelRequest coin bits rs next).Nonadaptive := by
-    unfold Lanes.levelRequest
-    exact List.foldrRecOn (motive := Nonadaptive) rs _ h fun _ tail _ _ =>
-      ⟨fun _ _ => rfl,fun _ => tail⟩
   have rep (ch : RepetitionCoins E S) : (repetitionRequest coin bits S ch).Nonadaptive := by
-    apply Nonadaptive.bind
-    · unfold frontRequest
-      exact nonadaptive_receiveRuns _ _ _ (by trivial) _ _
+    apply (front_fixed coin S ch).bind
+    exact fun _ => ⟨fun _ _ => rfl,fun _ => ⟨fun _ _ => rfl,fun _ => levels_fixed coin bits _ _⟩⟩
+  exact twice_fixed coin bits S _ (rep c.first) (rep c.second)
+
+/-- The masked request is also independent of all replies, even
+when a challenge list has the wrong length. -/
+theorem maskedRequest_nonadaptive (c : MaskedSessionCoins E S) :
+    (maskedRequest coin bits S c).Nonadaptive := by
+  have rep (ch : MaskedCoins E S) : (maskedRepetitionRequest coin bits S ch).Nonadaptive := by
+    refine ⟨fun _ _ => rfl,fun _ => ?_⟩
+    apply (front_fixed coin S ch.plain).bind
     intro _
-    unfold Lanes.openingRequest
-    refine ⟨fun _ _ => rfl, fun _ => ⟨fun _ _ => rfl, fun _ => ?_⟩⟩
-    refine List.foldrRecOn (motive := Nonadaptive) _ _ (level _ ?_) ?_
-    · exact True.intro
-    intro next tail f _
-    unfold Lanes.foldRequest
-    apply level
-    refine List.foldrRecOn (motive := Nonadaptive) _ _ ?_ ?_
-    · exact ⟨fun _ _ => rfl,fun _ => tail⟩
-    · exact fun _ rest _ _ => ⟨fun _ _ => rfl,fun _ => rest⟩
-  refine ⟨fun _ _ => rfl,fun _ => ?_⟩
-  exact (rep c.first).bind fun _ => (rep c.second).bind fun _ =>
-    ⟨fun _ _ => rfl,fun _ => ⟨fun _ _ => rfl,fun _ => True.intro⟩⟩
+    apply Nonadaptive.bind
+    · unfold Lanes.hiddenRequest
+      refine ⟨fun _ _ => rfl,fun _ => ⟨fun _ _ => rfl,fun _ => level_fixed coin bits _ ?_⟩⟩
+      exact ⟨fun _ _ => rfl,fun _ => close_fixed coin bits _ (levels_fixed coin bits _ _)⟩
+    intro _
+    unfold innerRequest
+    exact List.foldrRecOn (motive := Nonadaptive) _ _ (by trivial) fun _ tail _ _ =>
+      ⟨fun _ _ => rfl,fun _ => tail⟩
+  exact twice_fixed coin bits S _ (rep c.first) (rep c.second)
+end
 
 /-- The initial cap starts with a mandatory count delimiter. -/
 theorem receiveSession_stopped {A E : Type} [Zero E] (codec : Codec E) (bits : Nat) (S : Constraints)
     (db limit : Nat) (c : SessionCoins E S) (a : A) :
     (runAgainst verifier prover (receiveSession codec bits S db limit c) (.done a)).bind Prod.fst = none := by
-  simp only [receiveSession,request,Frame.replyChecks,Frame.sessionFrames,List.map_cons]
+  simp only [receiveSession,request,Network.twice,Frame.replyChecks,Frame.sessionFrames,List.map_cons]
   unfold Frame.receiveChecked
   apply readFrames_stopped
   rw [Frame.runCheck_eq,(Frame.advances_block limit db).complete [] (by simp)]
@@ -182,7 +217,6 @@ theorem front_separated (S : Constraints) :
 local notation "pointsFormat" =>
   (Format.vector (Format.vector (Format.number numberCodec 128) (24 + S.blocksLog)) 2)
 local notation "cap" => Phase.send (Format.fixedList digestCodec 512)
-local notation "owed" => Phase.send (Format.queries digestCodec 512)
 local notation "links" => Phase.draw (2 * (24 + S.blocksLog) * 128) pointsFormat
 local notation "rep" => repetitionPhase numberCodec 128 digestCodec 512 S
 
@@ -223,20 +257,70 @@ actual challenge values. The prover uses the same order and lengths. -/
 def sessionRequest (c : SessionCoins F128 S) : Endpoint Party Message Bool :=
   Network.request numberCodec 128 S c
 
+private theorem twice_eq {R C O : Type} (p : Phase R C) (owedFormat : Format O)
+    (points : LinkPoints F128 S) (a b : C) (ha : p.Fits a) (hb : p.Fits b)
+    (q r : Endpoint Party Message Bool)
+    (first : fragment q = fragment (p.template a)) (second : fragment r = fragment (p.template b)) :
+    fragment (Network.twice numberCodec 128 S points q r) =
+      fragment ((twicePhase numberCodec 128 digestCodec 512 S p owedFormat).template
+        ((),points,a,b,(),())) := by
+  unfold twicePhase
+  rw [Phase.template_append cap _ _ _ trivial,
+    Phase.template_append links _ _ _ (by rw [Phase.Fits]; trivial),
+    Phase.template_append _ _ _ _ ha,Phase.template_append _ _ _ _ hb,
+    Phase.template_append (.send owedFormat) _ _ _ trivial]
+  change _ = fragment (.recv prover fun _ => .send prover ((pointsFormat).write points) <|
+    p.template a >>= fun _ => p.template b >>= fun _ =>
+      .recv prover fun _ => .recv prover fun _ => .done true)
+  simp only [Network.twice,fragment,fragment_bind,first,second]
+
 theorem sessionRequest_eq (c : SessionCoins F128 S) (hc : c.Fit) :
     fragment (sessionRequest S c) =
       fragment ((sessionPhase numberCodec 128 digestCodec 512 S).template c) := by
-  unfold sessionPhase twicePhase
-  rw [Phase.template_via,Phase.template_append cap _ _ _ trivial,
-    Phase.template_append links _ _ _ (by rw [Phase.Fits]; trivial),
-    Phase.template_append _ _ _ _ ((repetitionPhase_fits numberCodec 128 digestCodec 512 S c.first).mpr hc.1),
-    Phase.template_append _ _ _ _ ((repetitionPhase_fits numberCodec 128 digestCodec 512 S c.second).mpr hc.2),
-    Phase.template_append owed _ _ _ trivial]
-  change _ = fragment (.recv prover fun _ => .send prover ((pointsFormat).write c.points) <|
-    (rep).template c.first >>= fun _ => (rep).template c.second >>= fun _ =>
-      .recv prover fun _ => .recv prover fun _ => .done true)
-  simp only [sessionRequest,Network.request,fragment,fragment_bind,repetition_endpoint S c.first hc.1,
-    repetition_endpoint S c.second hc.2]
+  unfold sessionRequest Network.request sessionPhase
+  rw [Phase.template_via]
+  exact twice_eq S (rep) (Format.queries digestCodec 512) c.points c.first c.second
+    ((repetitionPhase_fits numberCodec 128 digestCodec 512 S c.first).mpr hc.1)
+    ((repetitionPhase_fits numberCodec 128 digestCodec 512 S c.second).mpr hc.2)
+    _ _ (repetition_endpoint S c.first hc.1) (repetition_endpoint S c.second hc.2)
+
+private theorem innerRequest_eq (c : InnerCoins F128) (batch : c.batch.length = 10)
+    (columns : c.columns.length = innerQueries) :
+    innerRequest numberCodec 128 c = (innerPhase numberCodec 128 digestCodec 512).template c := by
+  obtain ⟨e,bs,b,cs⟩ := c
+  obtain ⟨bs,rfl⟩ := exists_ofFn (show bs.length = 10 from batch)
+  obtain ⟨cs,rfl⟩ := exists_ofFn (show cs.length = innerQueries from columns)
+  simp only [innerRequest,Phase.template,innerPhase,Phase.draws,getD_ofFn,List.length_ofFn,writeVector_eq]
+  rfl
+
+private theorem maskedRepetition_endpoint (c : MaskedCoins F128 S) (hc : c.Fit) :
+    fragment (maskedRepetitionRequest numberCodec 128 S c) =
+      fragment ((maskedRepetitionPhase numberCodec 128 digestCodec 512 S).template c) := by
+  unfold maskedRepetitionRequest maskedRepetitionPhase
+  erw [Phase.template_via,Phase.template_append (.send (Format.fixed digestCodec 512)) _ _ _ trivial,
+    Phase.template_append _ _ _ _ (front_fits ..),
+    Phase.template_append _ _ _ _ ((hiddenOpeningPhase_fits numberCodec 128 digestCodec 512 S c.opening).mpr hc.1)]
+  change _ = fragment (.recv prover fun _ =>
+    (frontPhase numberCodec 128 S).template (c.plain.zerocheck,c.plain.lincheck,c.plain.ringSwitch) >>= fun _ =>
+    (hiddenOpeningPhase numberCodec 128 digestCodec 512 S.m).template c.opening >>= fun _ =>
+    (innerPhase numberCodec 128 digestCodec 512).template c.inner)
+  simp only [fragment,fragment_bind,frontRequest_eq,
+    Lanes.hiddenRequest_eq numberCodec 128 digestCodec 512 S c.opening hc.1,
+    innerRequest_eq c.inner hc.2.1 hc.2.2]
+  rfl
+
+/-- Both modes use the same public request for the cap, link points,
+repetitions and openings. Splitting sends into bits preserves refusals. -/
+theorem maskedRequest_eq (c : MaskedSessionCoins F128 S) (hc : c.Fit) :
+    fragment (maskedRequest numberCodec 128 S c) =
+      fragment ((maskedSessionPhase numberCodec 128 digestCodec 512 S).template c) := by
+  unfold maskedRequest maskedSessionPhase
+  rw [Phase.template_via]
+  exact twice_eq S (maskedRepetitionPhase numberCodec 128 digestCodec 512 S)
+    (Format.maskedReply numberCodec 128 digestCodec 512) c.points c.first c.second
+    ((maskedRepetitionPhase_fits numberCodec 128 digestCodec 512 S c.first).mpr hc.1)
+    ((maskedRepetitionPhase_fits numberCodec 128 digestCodec 512 S c.second).mpr hc.2)
+    _ _ (maskedRepetition_endpoint S c.first hc.1) (maskedRepetition_endpoint S c.second hc.2)
 
 def projectedSession (limit : Nat) (c : SessionCoins F128 S) :=
   Network.receiveSession numberCodec 128 S 512 limit c

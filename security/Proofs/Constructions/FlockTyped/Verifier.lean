@@ -23,15 +23,15 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescriptio
 def verifyPlain (check : CheckPath (ByteDigest 64) := nativePath) :=
   let S := constraints s
   decideBy (readSessionCoins numberCodec 128 S)
-    (readSession numberCodec 128 digestCodec 512 S) fun m c =>
+    (Format.session numberCodec 128 digestCodec 512 S).parse fun m c =>
       Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low
         S m c (schedule S.m) check
 
 def verifyMasked (check : CheckPath (ByteDigest 64) := nativePath)
     (tau : Word → List Bool → ByteDigest 64 := sizedTau) :=
   let S := constraints s
-  decideBy (readMaskedSessionCoins numberCodec 128 S)
-    (readMaskedSession numberCodec 128 digestCodec 512 S) fun m c =>
+  decideBy (Draws.maskedSession (Format.number numberCodec 128) S)
+    (Format.maskedSession numberCodec 128 digestCodec 512 S).parse fun m c =>
       maskedFlock D commit constraints lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C
         sizedNode sizedLeaf tau 1536 innerPoint low s m c check
         (tableParts packing S (foldedRow lagrange S))

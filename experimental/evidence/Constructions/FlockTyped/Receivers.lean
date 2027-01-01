@@ -266,16 +266,29 @@ private def challengeBlocks : Endpoint Party Message Bool → Message → Option
     if l == prover then (challengeBlocks (k [true,false]) []).map (bs :: ·) else none
 
 -- A peer may stop between any two bits of the same field element.
-private def prefixTest (S : Constraints) : IO Unit := do
-  let template := challengeTape S (zeroCoins S)
+private def checkPrefixes {α : Type} (read : Message → Option α) (tape : α → Message)
+    (template : Message) : IO Unit := do
   for n in [0,1,127,128,129,template.length-1,template.length] do
     let bits := List.replicate n true
-    let some c := readPrefix S bits | throw (.userError "valid challenge prefix refused")
-    unless challengeTape S c == bits ++ template.drop n do
+    let some c := read bits | throw (.userError "valid challenge prefix refused")
+    unless tape c == bits ++ template.drop n do
       throw (.userError "challenge completion changed the prefix or its public suffix")
-  unless (readPrefix S (false :: template)).isNone do
+  unless (read (false :: template)).isNone do
     throw (.userError "excess challenge bit admitted")
-  IO.println s!"m={S.m}, challenge prefixes checked through {template.length} bits"
+
+private def prefixTest (S : Constraints) : IO Unit := do
+  let plain := challengeTape S (zeroCoins S)
+  let masked := maskedChallengeTape S (zeroMaskedCoins S)
+  checkPrefixes (readPrefix S) (challengeTape S) plain
+  checkPrefixes (readMaskedPrefix S) (maskedChallengeTape S) masked
+  let some c := readMaskedPrefix S (List.replicate 129 true)
+    | throw (.userError "short masked prefix refused")
+  let some actual := challengeBlocks (maskedRequest numberCodec 128 S c) []
+    | throw (.userError "incomplete masked session")
+  let reference := (maskedSessionPhase numberCodec 128 digestCodec 512 S).template c
+  unless challengeBlocks reference [] == some actual do
+    throw (.userError "masked challenges or reply boundaries differ")
+  IO.println s!"m={S.m}, plain and masked challenge prefixes checked through {plain.length} and {masked.length} bits"
 
 private def sessionTest (S : Constraints) : IO Unit := do
   let c := Example.sessionCoins S

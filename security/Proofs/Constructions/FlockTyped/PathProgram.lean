@@ -5,6 +5,7 @@ public import Proofs.Constructions.FlockTyped.MerkleHash
 public import Proofs.Flock.Verifier.Encode
 public import constructions.FlockTyped.Authentication
 public import Proofs.Constructions.FlockTyped.Verifier
+public import Proofs.Constructions.FlockTyped.MaskedDrawsBack
 public import Proofs.Constructions.FlockTyped.SessionTablesLaw
 public import Proofs.Constructions.FlockTyped.ValueWires
 public import Proofs.Constructions.FlockTyped.MaskedParameters
@@ -127,7 +128,7 @@ theorem plain_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : Cir
       sizedNode sizedLeaf 1536 low s := by
   have same (m c) := Plain.replay_authenticate lagrange skip pinned packing omega sizedNode sizedLeaf
     1536 low (constraints s) m c (schedule (constraints s).m) pathProgram_agrees
-  simp only [verifyPlain, same, Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low constraints s,
+  simp only [verifyPlain, ← Replies.session_eq, same, Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low constraints s,
     decideSession]
 
 /-- The optimized verifier and the mathematical one give the same answer
@@ -138,7 +139,7 @@ theorem masked_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : Ci
     verifyMasked constraints s pathProgram tauProgram =
     decideMaskedSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
       Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s := by
-  simp only [verifyMasked, tauProgram_eq]
+  simp only [verifyMasked, tauProgram_eq, ← Draws.maskedSession_eq, ← Replies.maskedSession_eq]
   exact decideMaskedSession_tables lagrange skip pinned packing packing_facts omega sizedNode sizedLeaf 1536 low
     D commit constraints Flock.Zk.PAD_C sizedTau innerPoint s pathProgram_agrees numberCodec 128 digestCodec 512
 

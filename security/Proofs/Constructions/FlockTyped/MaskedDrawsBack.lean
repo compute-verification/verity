@@ -13,6 +13,70 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
 
+section codecs
+variable {E D : Type} (coin : Codec E) (bits : Nat) (dg : Codec D) (db : Nat)
+local notation "num" => Format.number coin bits
+
+namespace Draws
+theorem hidden_eq (m : Nat) :
+    (hiddenOpeningPhase coin bits dg db m).coins = hidden num m := by
+  simp only [hiddenOpeningPhase,lanesPhase,closePhase,lastPhase,Phase.coins,rounds_eq,sample_eq,fold_eq,
+    hidden,levels,lanes,query,bind_assoc,pure_bind]
+
+private theorem repetition_masked (S : Constraints) :
+    (maskedRepetitionPhase coin bits dg db S).coins = Draws.maskedRepetition num S := by
+  simp only [maskedRepetitionPhase,innerPhase,Phase.coins,front_eq,hidden_eq,Draws.maskedRepetition,
+    inner,bind_assoc,pure_bind]
+
+theorem maskedSession_eq (S : Constraints) :
+    readMaskedSessionCoins coin bits S = Draws.maskedSession num S := by
+  simp only [readMaskedSessionCoins,maskedSessionPhase,twicePhase,Phase.coins,repetition_masked,
+    Draws.maskedSession,twice,bind_assoc,pure_bind]
+end Draws
+
+namespace Replies
+open Format
+
+theorem hidden_eq (m : Nat) :
+    (hiddenOpeningPhase coin bits dg db m).reply = (Format.hidden coin bits dg db m).parse := by
+  simp only [hiddenOpeningPhase,lanesPhase,closePhase,lastPhase,Phase.reply,rounds_eq,sample_eq,fold_eq,
+    Format.hidden,Format.levels,Format.lanes,parse_map,parse_pair,parse_frame,parse_frames,parse_indexed,
+    bind_assoc,pure_bind]
+
+private theorem repetition_masked (S : Constraints) :
+    (maskedRepetitionPhase coin bits dg db S).reply = (Format.maskedRepetition coin bits dg db S).parse := by
+  simp only [maskedRepetitionPhase,innerPhase,Phase.reply,front_eq,hidden_eq,Format.maskedRepetition,
+    Format.inner,parse_map,parse_pair,parse_frame,bind_assoc,pure_bind]
+
+theorem maskedSession_eq (S : Constraints) :
+    readMaskedSession coin bits dg db S = (Format.maskedSession coin bits dg db S).parse := by
+  simp only [readMaskedSession,maskedSessionPhase,twicePhase,Phase.reply,repetition_masked,
+    Format.maskedSession,Format.twice,parse_map,parse_pair,parse_frame,bind_assoc,pure_bind]
+end Replies
+
+namespace Messages
+open Format
+
+theorem hidden_eq (m : Nat) (r : HiddenResponse D E E) :
+    (hiddenOpeningPhase coin bits dg db m).messages r = (Format.hidden coin bits dg db m).write r := by
+  simp [hiddenOpeningPhase,lanesPhase,closePhase,lastPhase,samplePhase,Phase.messages,Phase.rounds,
+    fold_eq,Phase.flatten_ofFn_single,Format.hidden,Format.levels,Format.lanes,write_pair,write_map,
+    frame,frames,indexed]
+
+private theorem repetition_masked (S : Constraints) (r : MaskedResponse D E S) :
+    (maskedRepetitionPhase coin bits dg db S).messages r =
+    (Format.maskedRepetition coin bits dg db S).write r := by
+  simp [maskedRepetitionPhase,innerPhase,Phase.messages,front_eq,hidden_eq,Format.maskedRepetition,
+    Format.inner,write_pair,write_map,frame]
+
+theorem maskedSession_eq (S : Constraints) (r : MaskedSessionResponse D E S) :
+    maskedSessionMessages coin bits dg db S r = (Format.maskedSession coin bits dg db S).write r := by
+  simp [maskedSessionMessages,maskedSessionPhase,twicePhase,Phase.messages,repetition_masked,
+    Format.maskedSession,Format.twice,write_pair,write_map,frame]
+end Messages
+
+end codecs
+
 theorem length_hiddenSchedule (m : Nat) : (hiddenSchedule m).length = levelsAt m := by
   simp [hiddenSchedule, length_schedule]
 

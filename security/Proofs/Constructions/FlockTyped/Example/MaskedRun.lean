@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.Example.Run
+public import Proofs.Constructions.FlockTyped.ChallengeTape
 public import Proofs.Constructions.FlockTyped.Verifier
 public import constructions.FlockTyped.MaskedIOP
 public import constructions.FlockTyped.RingSwitchTables
@@ -60,8 +61,8 @@ def runMasked (least : Nat) (check : CheckPath (ByteDigest 64) := nativePath) : 
   let sent ← timed "masked commitments" fun _ =>
     tables.map (IOP.compileMasked sizedNode sizedLeaf sizedTau saltBits innerPoint low packing tape.salts c)
   let some response := sent | return none
-  let messages ← timed "encode replies" fun _ => maskedSessionMessages numberCodec 128 digestCodec 512 S response
-  let draws := (maskedSessionDraws numberCodec 128 c).flatten
+  let messages ← timed "encode replies" fun _ => (Format.maskedSession numberCodec 128 digestCodec 512 S).write response
+  let draws := maskedChallengeTape S c
   let verify := verifyMasked (constraints toy · least) statement check
   let first :: rest := messages | throw (.userError "no cap")
   if verify draws ((first ++ [false]) :: rest) || verify draws ([] :: rest) then

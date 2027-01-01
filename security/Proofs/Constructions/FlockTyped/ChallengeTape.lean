@@ -1,5 +1,6 @@
 module
 public import Proofs.Constructions.FlockTyped.FrontEndpoint
+public import Proofs.Constructions.FlockTyped.MaskedCoins
 public import Proofs.Constructions.FlockTyped.SessionCount
 public import Proofs.Constructions.FlockTyped.CompletenessAt
 
@@ -63,6 +64,42 @@ theorem challengeTape_eq (c : SessionCoins F128 S) (fit : c.Fit) :
   rw [challengeTape,← Endpoint.sentStream_fragment,sessionRequest_eq S c fit,Endpoint.sentStream_fragment]
   exact request_sends (sessionTurns S 128) (sessionDraws numberCodec 128 c)
     (by rw [← draws_back numberCodec 128 S c fit,drawsIn_length]) _
+
+/-- The masked challenge tape is read from the same public endpoint
+that requests the prover's replies. -/
+def maskedChallengeTape (c : MaskedSessionCoins F128 S) : Message :=
+  (Network.maskedRequest numberCodec 128 S c).sentStream (fun _ => [])
+
+theorem masked_sends (c : MaskedSessionCoins F128 S) (answer : Nat → Message) :
+    (Network.maskedRequest numberCodec 128 S c).sentStream answer = maskedChallengeTape S c :=
+  (Network.maskedRequest_nonadaptive numberCodec 128 S c).sentStream_eq answer
+
+theorem maskedChallengeTape_eq (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
+    maskedChallengeTape S c = (maskedSessionDraws numberCodec 128 c).flatten := by
+  rw [maskedChallengeTape,← Endpoint.sentStream_fragment,maskedRequest_eq S c fit,Endpoint.sentStream_fragment]
+  exact request_sends (maskedSessionTurns S 128) (maskedSessionDraws numberCodec 128 c)
+    (by rw [← masked_draws_back numberCodec 128 S c fit,drawsIn_length]) _
+
+/-- Fill only the missing suffix. The masked reference prover defaults
+to the zero vector on decoding failure. -/
+def readMaskedPrefix (bs : Message) :=
+  let pad := maskedChallengeTape S (zeroMaskedCoins S)
+  let read := (Draws.maskedSession (Format.number numberCodec 128) S).all
+  ChallengePrefix.read (fun xs => some ((read xs).getD (zeroMaskedCoins S))) pad bs
+
+theorem readMaskedPrefix_eq (bs : Message)
+    (short : bs.length ≤ (maskedChallengeTape S (zeroMaskedCoins S)).length) :
+    readMaskedPrefix S bs = some (completeMaskedCoins numberCodec 128 S bs) := by
+  unfold readMaskedPrefix
+  rw [ChallengePrefix.read,ite_eq_left short,← Draws.maskedSession_eq,
+    maskedChallengeTape_eq S _ (zeroMaskedCoins_fit S)]
+  rfl
+
+theorem readMaskedPrefix_excess (bs : Message)
+    (long : (maskedChallengeTape S (zeroMaskedCoins S)).length < bs.length) :
+    readMaskedPrefix S bs = none := by
+  unfold readMaskedPrefix
+  rw [ChallengePrefix.read,ite_eq_right (Nat.not_le.mpr long)]
 
 /-- No assumptions on how many replies are available or how they were
 chosen. A stalled request can only shorten the challenge tape. -/

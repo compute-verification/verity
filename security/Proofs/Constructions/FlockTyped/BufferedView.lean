@@ -62,7 +62,7 @@ private theorem replayBits_empty (S : Constraints) (q : Endpoint Party Bool A) :
     replayBits S q [] = [] := by
   unfold replayBits
   dsimp only
-  rw [sessionRequest,Network.request,answerTo]
+  rw [sessionRequest,Network.request,Network.twice,answerTo]
   simp only [Frame.replyBits,Frame.sessionFrames,List.getElem?_cons_zero,
     Option.map_some,Frame.capBits,Frame.blockBits,← Nat.add_assoc,List.replicate_succ,sendAll]
   cases q <;> rfl

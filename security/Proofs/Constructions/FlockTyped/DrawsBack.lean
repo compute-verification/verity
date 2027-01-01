@@ -16,11 +16,11 @@ namespace Draws
 variable {E D : Type} (coin : Codec E) (bits : Nat) (dg : Codec D) (db : Nat)
 local notation "num" => Format.number coin bits
 
-private theorem rounds_eq {A B : Type} (n : Nat) (r : Format A) (w : Nat) (g : Format B) :
+theorem rounds_eq {A B : Type} (n : Nat) (r : Format A) (w : Nat) (g : Format B) :
     (Phase.rounds n r w g).coins = vectorM (next g) n := by
   simp only [Phase.rounds,Phase.coins,pure_bind,bind_assoc,bind_pure]
 
-private theorem front_eq (S : Constraints) :
+theorem front_eq (S : Constraints) :
     (frontPhase coin bits S).coins = (do
       let z ← zerocheck num S
       let l ← lincheck num S
@@ -29,11 +29,11 @@ private theorem front_eq (S : Constraints) :
   simp only [frontPhase,zerocheckPhase,lincheckPhase,ringSwitchPhase,Phase.coins,rounds_eq,
     zerocheck,lincheck,ringSwitch,bind_assoc,pure_bind]
 
-private theorem sample_eq (cols : Nat) :
+theorem sample_eq (cols : Nat) :
     (samplePhase coin bits cols).coins = sample num cols := by
   simp only [samplePhase,Phase.coins,sample,bind_assoc,pure_bind]
 
-private theorem fold_eq (m l : Nat) :
+theorem fold_eq (m l : Nat) :
     (foldPhase coin bits dg db m l).coins = fold num m l := by
   simp only [foldPhase,lanesPhase,closePhase,Phase.coins,rounds_eq,sample_eq,
     fold,lanes,query,bind_assoc,pure_bind]
@@ -41,7 +41,7 @@ private theorem fold_eq (m l : Nat) :
 private theorem opening_eq (m : Nat) :
     (openingPhase coin bits dg db m).coins = opening num m := by
   simp only [openingPhase,lastPhase,lanesPhase,Phase.coins,rounds_eq,fold_eq,
-    opening,lanes,query,bind_assoc,pure_bind]
+    opening,levels,lanes,query,bind_assoc,pure_bind]
 
 private theorem repetition_eq (S : Constraints) :
     (repetitionPhase coin bits dg db S).coins = repetition num S := by
@@ -53,7 +53,7 @@ even when decoding fails. It is independent of every reply format. -/
 theorem session_eq (S : Constraints) :
     (sessionPhase coin bits dg db S).coins = readSessionCoins coin bits S := by
   simp only [readSessionCoins,sessionPhase,twicePhase,Phase.coins,repetition_eq,
-    session,bind_assoc,pure_bind]
+    session,twice,bind_assoc,pure_bind]
 
 end Draws
 
@@ -93,21 +93,21 @@ open Format
 variable {E D : Type} (coin : Codec E) (bits : Nat) (dg : Codec D) (db : Nat)
 local notation "num" => Format.number coin bits
 
-private theorem rounds_eq {A B : Type} (n : Nat) (r : Format A) (w : Nat) (g : Format B) :
+theorem rounds_eq {A B : Type} (n : Nat) (r : Format A) (w : Nat) (g : Format B) :
     (Phase.rounds n r w g).reply = vectorM (next r) n := by
   simp only [Phase.rounds,Phase.reply,bind_assoc,pure_bind,bind_pure]
 
-private theorem front_eq (S : Constraints) :
+theorem front_eq (S : Constraints) :
     (frontPhase coin bits S).reply = (Format.front num S).parse := by
   simp only [frontPhase,zerocheckPhase,lincheckPhase,ringSwitchPhase,Phase.reply,rounds_eq,
     Format.front,Format.zerocheck,Format.lincheck,Format.ringSwitch,parse_map,parse_pair,
     parse_frame,parse_frames,bind_assoc,pure_bind]
 
-private theorem sample_eq (cols : Nat) :
+theorem sample_eq (cols : Nat) :
     (samplePhase coin bits cols).reply = next ((num).pair (num).said) := by
   simp only [samplePhase,Phase.reply,bind_assoc,pure_bind,bind_pure]
 
-private theorem fold_eq (m l : Nat) :
+theorem fold_eq (m l : Nat) :
     (foldPhase coin bits dg db m l).reply = (Format.fold num (.fixedList dg db) m l).parse := by
   simp only [foldPhase,lanesPhase,closePhase,Phase.reply,rounds_eq,sample_eq,
     Format.fold,Format.lanes,parse_map,parse_pair,parse_frame,parse_frames,bind_assoc,pure_bind]
@@ -115,7 +115,7 @@ private theorem fold_eq (m l : Nat) :
 private theorem opening_eq (m : Nat) :
     (openingPhase coin bits dg db m).reply = (Format.opening coin bits dg db m).parse := by
   simp only [openingPhase,lastPhase,lanesPhase,Phase.reply,rounds_eq,fold_eq,
-    Format.opening,Format.lanes,parse_map,parse_pair,parse_frame,parse_frames,parse_indexed,bind_assoc,pure_bind]
+    Format.opening,Format.levels,Format.lanes,parse_map,parse_pair,parse_frame,parse_frames,parse_indexed,bind_assoc,pure_bind]
 
 private theorem repetition_eq (S : Constraints) :
     (repetitionPhase coin bits dg db S).reply = (Format.repetition coin bits dg db S).parse := by
@@ -125,7 +125,7 @@ private theorem repetition_eq (S : Constraints) :
 theorem session_eq (S : Constraints) :
     readSession coin bits dg db S = (Format.session coin bits dg db S).parse := by
   simp only [readSession,sessionPhase,twicePhase,Phase.reply,repetition_eq,
-    Format.session,parse_map,parse_pair,parse_frame,bind_assoc,pure_bind]
+    Format.session,Format.twice,parse_map,parse_pair,parse_frame,bind_assoc,pure_bind]
 
 end Replies
 
@@ -134,13 +134,13 @@ open Format
 variable {E D : Type} (coin : Codec E) (bits : Nat) (dg : Codec D) (db : Nat)
 local notation "num" => Format.number coin bits
 
-private theorem front_eq (S : Constraints) (r : ZerocheckResponse E S × LincheckResponse E S × RingSwitchResponse E S) :
+theorem front_eq (S : Constraints) (r : ZerocheckResponse E S × LincheckResponse E S × RingSwitchResponse E S) :
     (frontPhase coin bits S).messages r = (Format.front num S).write r := by
   simp [frontPhase,zerocheckPhase,lincheckPhase,ringSwitchPhase,Phase.rounds,Phase.messages,
     Phase.flatten_ofFn_single,Format.front,Format.zerocheck,Format.lincheck,Format.ringSwitch,
     write_pair,write_map,frame,frames,List.append_assoc]
 
-private theorem fold_eq (m l : Nat) (r : Fold D E) :
+theorem fold_eq (m l : Nat) (r : Fold D E) :
     (foldPhase coin bits dg db m l).messages r = (Format.fold num (.fixedList dg db) m l).write r := by
   simp [foldPhase,lanesPhase,closePhase,samplePhase,Phase.messages,Phase.rounds,
     Phase.flatten_ofFn_single,Format.fold,Format.lanes,write_pair,write_map,frame,frames,List.append_assoc]
@@ -148,7 +148,7 @@ private theorem fold_eq (m l : Nat) (r : Fold D E) :
 private theorem opening_eq (m : Nat) (r : OpeningResponse D E) :
     (openingPhase coin bits dg db m).messages r = (Format.opening coin bits dg db m).write r := by
   simp [openingPhase,lastPhase,lanesPhase,Phase.messages,Phase.rounds,fold_eq,
-    Phase.flatten_ofFn_single,Format.opening,Format.lanes,write_pair,write_map,frame,frames,indexed]
+    Phase.flatten_ofFn_single,Format.opening,Format.levels,Format.lanes,write_pair,write_map,frame,frames,indexed]
 
 private theorem repetition_eq (S : Constraints) (r : RepetitionResponse D E E S) :
     (repetitionPhase coin bits dg db S).messages r = (Format.repetition coin bits dg db S).write r := by
@@ -156,7 +156,7 @@ private theorem repetition_eq (S : Constraints) (r : RepetitionResponse D E E S)
 
 theorem session_eq (S : Constraints) (r : SessionResponse D E E S) :
     sessionMessages coin bits dg db S r = (Format.session coin bits dg db S).write r := by
-  simp [sessionMessages,sessionPhase,twicePhase,Phase.messages,repetition_eq,Format.session,
+  simp [sessionMessages,sessionPhase,twicePhase,Phase.messages,repetition_eq,Format.session,Format.twice,
     write_pair,write_map,frame]
 
 end Messages

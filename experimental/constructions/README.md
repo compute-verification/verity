@@ -730,7 +730,13 @@ exceptional state and the bound on deviations in the remaining states.
 Choosing the vector efficiently and bounding deviations need their own
 arguments. A commitment by itself does not give the simulator that vector.
 
-For the [masked message prover delivered one bit at a time](../../security/Proofs/Constructions/FlockTyped/SessionPrivacy.lean),
+The [live masked prover](../../security/Proofs/Constructions/FlockTyped/SessionPrivacy.lean)
+uses Core's `answerTo` on `Network.maskedRequest`. For each reply it reads the
+challenge prefix, checks for refusal, and compiles the masked IOP tables
+into Merkle commitments and openings. `maskedBits_eq` proves equality with
+the reference endpoint before choosing a verifier. Even a refused session
+can have a nonempty prefix.
+
 `masked_stopping_simulation` lets the verifier fix its challenge vector
 before the run and decide whether to continue after **each bit**. One
 simulator works for every valid opening. It samples one transcript and
@@ -741,8 +747,13 @@ the deployed key, a fitting challenge vector, 25 ≤ `least` ≤ 35 and
 `blockLog C s + 3 ≤ least`. The prover samples a fresh uniform tape.
 
 `masked_interruptions_simulation` also allows departures from that vector
-and adds their probability bound once. The theorem concerns the masked
-reference prover with Core's `sendFrames`. Equivalence to a projected
+and adds their probability bound once. `masked_simulated` puts this result
+in Core's `Simulated` form. For each verifier one simulator works across the
+public family. Its efficiency, a uniform error bound and the deviation
+bound for every valid opening are explicit premises.
+
+The framed wire verifier and the
+transcript proofs still use `Phase`. Equivalence to a single projected
 masked circuit, efficient simulation and obtaining the vector from a
 malicious verifier remain separate obligations.
 

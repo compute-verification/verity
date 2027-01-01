@@ -71,7 +71,8 @@ theorem masked_messages_decision :
   rw [← masked_decision]
   funext drawn ms
   unfold verifyMaskedMessages verifyMasked
-  rw [wireNumber_eq, wireDigest_eq]
+  dsimp only
+  rw [wireNumber_eq, wireDigest_eq, ← Draws.maskedSession_eq, ← Replies.maskedSession_eq]
   apply decideFramed_eq (masked_session_exact (constraints s)) (maskedSessionChecks (constraints s))
   exact fun _ h c => replayMaskedMessages_eq constraints s h c
 

@@ -62,22 +62,31 @@ def fold (m l : Nat) : Draws (FoldCoins E) := do
   let samples ← vectorM (sample f (levelAt m (l + 1)).cols) 2
   return ⟨rounds,List.ofFn samples,← query f (levelAt m l).queries⟩
 
-def opening (m : Nat) : Draws (OpeningCoins E) := do
+/-- After the first masked level the ordinary folds and final query resume. -/
+def levels (m : Nat) (is : List Nat) : Draws (List (FoldCoins E) × List (Wide E) × QueryCoins E) := do
   let last := levelsAt m - 1
+  let folds ← is.mapM (fold f m)
+  let rounds ← lanes f (lanesAt m last)
+  return (folds,rounds,← query f (levelAt m last).queries)
+
+def opening (m : Nat) : Draws (OpeningCoins E) := do
   let point ← next (f.vector (m - 7))
   let batch ← next f
-  let folds ← (List.range last).mapM (fold f m)
-  let rounds ← lanes f (lanesAt m last)
-  return ⟨List.ofFn point,batch,folds,rounds,← query f (levelAt m last).queries⟩
+  let (folds,rounds,q) ← levels f m (List.range (levelsAt m - 1))
+  return ⟨List.ofFn point,batch,folds,rounds,q⟩
 
 def repetition (S : Constraints) : Draws (RepetitionCoins E S) := do
   return ⟨← zerocheck f S,← lincheck f S,← ringSwitch f S,← opening f S.m⟩
 
+def twice {R X : Type} (S : Constraints) (rep : Draws R)
+    (join : (Fin 2 → Fin (24 + S.blocksLog) → E) → R → R → X) : Draws X := do
+  let points ← next ((f.vector (24 + S.blocksLog)).vector 2)
+  return join points (← rep) (← rep)
+
 /-- Decode one session from a challenge tape. The reader leaves any
 suffix for its caller. Use Draws.all to require exact consumption. -/
-def session (S : Constraints) : Draws (SessionCoins E S) := do
-  let points ← next ((f.vector (24 + S.blocksLog)).vector 2)
-  return ⟨points,← repetition f S,← repetition f S⟩
+def session (S : Constraints) : Draws (SessionCoins E S) :=
+  twice f S (repetition f S) SessionCoins.mk
 
 end Draws
 

@@ -84,11 +84,14 @@ variable (coin : Codec E) (bits : Nat) (digest : Codec D) (db : Nat)
 local notation "num" => number coin bits
 local notation "cap" => fixedList digest db
 
+def levels (m : Nat) (is : List Nat) :=
+  let last := lanes num (lanesAt m (levelsAt m - 1)) ((num).fields bits (width_number coin bits))
+  (indexed is (fold num cap m)).pair last
+
 def opening (m : Nat) : Format (OpeningResponse D E) Message :=
   let k := lanesAt m (levelsAt m - 1)
-  let folds := indexed (List.range (levelsAt m - 1)) (fold num cap m)
-  let last := lanes num k ((num).fields bits (width_number coin bits))
-  ((num).frame.pair ((num).said.frame.pair (folds.pair last))).map
+  let rest := levels coin bits digest db m (List.range (levelsAt m - 1))
+  ((num).frame.pair ((num).said.frame.pair rest)).map
     (fun (value,first,fs,head,tail,word) => ⟨value,first,fs,List.ofFn head ++ tail,word⟩)
     (fun r => (r.value,r.first,r.folds,fun i => r.last.getD i.val r.first,r.last.drop (k-1),r.word))
 
@@ -96,10 +99,12 @@ def repetition (S : Constraints) : Format (RepetitionResponse D E E S) Message :
   ((front num S).pair (opening coin bits digest db S.m)).map
     (fun ((z,l,r),o) => ⟨z,l,r,o⟩) (fun r => ((r.zerocheck,r.lincheck,r.ringSwitch),r.opening))
 
+/-- Commit once, repeat twice, then open both repetitions. -/
+def twice {R O : Type} (root : Format (List D)) (rep : Format R Message) (owed : Format O) :=
+  root.frame.pair (rep.pair (rep.pair (owed.frame.pair owed.frame)))
+
 def session (S : Constraints) : Format (SessionResponse D E E S) Message :=
-  let rep := repetition coin bits digest db S
-  let answers := (queries digest db).frame
-  ((cap).frame.pair (rep.pair (rep.pair (answers.pair answers)))).map
+  (twice cap (repetition coin bits digest db S) (queries digest db)).map
     (fun (root,first,second,opens) => ⟨root,first,second,opens⟩)
     (fun r => (r.root,r.first,r.second,r.openings))
 

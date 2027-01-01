@@ -125,24 +125,31 @@ theorem compile_maskedRound (S : Constraints) (w : Witness S) (tree : Committed 
     (honestFront lagrange skip pinned packing S w.table links c.plain).1.1 c.opening
   simp only [maskedRepetitionResponse,← h,compileRound,maskedRound,compile_inner]
   simp only [maskedFront, FlockTyped.read, cover, MaskedMessages.over, HiddenResponse.over,
-    compileHidden, compileOpening, laneClaim]
+    compileHidden, compileOpening_eq, laneClaim]
 
 /-- The initial table is shared by both repetitions. -/
 structure MaskedTables (E : Type) (S : Constraints) where
   initial : Codeword
   (first second : MaskedRound E S)
 
-/-- The stop test precedes the two repetitions. Neither the table prover
-nor either stop test uses the hash functions. -/
+/-- One table computation for complete and interrupted exchanges.
+On a refusal the peer may already have received some of these replies. -/
+def maskedTables (S : Constraints) (sl : MaskSlot) (z : Table S) (t : MaskedTape E S)
+    (c : MaskedSessionCoins E S) : MaskedTables E S :=
+  let w := fillSlot sl t.slot z
+  let play := fun (r : Fin 2) => maskedRound low lagrange skip pinned packing ω S w t.blinds r
+    (link S c.points) (t.pads r)
+  ⟨hiddenTable packing ω padding S w t.blinds,play 0 c.first,play 1 c.second⟩
+
+def MaskedTables.failed {S : Constraints} (t : MaskedTables E S) :=
+  t.first.failed || t.second.failed
+
+/-- For a complete response both repetitions must finish. -/
 def proveMasked (S : Constraints) (sl : MaskSlot) (z : Table S) (t : MaskedTape E S)
     (c : MaskedSessionCoins E S) : Option (MaskedTables E S) :=
   if c.stops packing pinned sl then none else
-    let w := fillSlot sl t.slot z
-    let play := fun (r : Fin 2) => maskedRound low lagrange skip pinned packing ω S w t.blinds r
-      (link S c.points) (t.pads r)
-    let a := play 0 c.first
-    let b := play 1 c.second
-    if a.failed || b.failed then none else some ⟨hiddenTable packing ω padding S w t.blinds,a,b⟩
+    let tables := maskedTables low lagrange skip pinned packing ω padding S sl z t c
+    if tables.failed then none else some tables
 
 def compileMasked {S : Constraints} (tape : List Bool) (c : MaskedSessionCoins E S) (t : MaskedTables E S) :
     MaskedSessionResponse D E S :=
@@ -161,6 +168,18 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat}
     Opening C (Blind := Blind) → Table (constraints s))
   (slot : DecidedStatement C commit → MaskSlot)
 
+/-- Compilation preserves the replies and the failure bit even when
+the challenge vector forces a refusal. No shape premise is needed. -/
+theorem compile_maskedTables (s : DecidedStatement C commit)
+    (a : Opening C (Blind := Blind)) (t : MaskedTape E (constraints s))
+    (c : MaskedSessionCoins E (constraints s)) :
+    let tables := maskedTables low lagrange skip pinned packing ω padding (constraints s) (slot s) (tableOf s a) t c
+    (compileMasked node leaf tauLeaf saltBits point low packing t.salts c tables,tables.failed) =
+      maskedResponse C commit constraints tableOf slot lagrange skip pinned packing ω padding node leaf tauLeaf
+        saltBits point low s a t c := by
+  simp only [maskedResponse,← compile_maskedRound,maskedWitness,Witness.repetition]
+  rfl
+
 /-- Equality of complete optional responses for all tapes and challenges.
 This includes both ways to stop and requires no assumption about hashing. -/
 theorem compile_proveMasked (s : DecidedStatement C commit)
@@ -173,7 +192,9 @@ theorem compile_proveMasked (s : DecidedStatement C commit)
   unfold maskedSession proveMasked
   split
   · rfl
-  simp only [maskedResponse,← compile_maskedRound,maskedWitness,Witness.repetition]
+  rw [← compile_maskedTables node leaf tauLeaf saltBits point low lagrange skip pinned packing ω padding
+    constraints tableOf slot s a t c]
+  dsimp only
   split
   · rfl
   rfl

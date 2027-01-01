@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Constructions.FlockTyped.MaskedDrawsBack
 public import Proofs.Constructions.FlockTyped.OpeningOrder
 public import Proofs.Constructions.FlockTyped.OpeningFrames
 public import Proofs.Constructions.FlockTyped.Parameters
@@ -76,25 +77,91 @@ private theorem folds_eq (m : Nat) (ls : List Nat) (fs : List (FoldCoins E))
       have tail := level_eq coin bits m l f.rounds
         ((foldTurns m l bits).tail ++ ((ls.flatMap fun i => laneTurns m i bits ++ foldTurns m i bits) ++ us))
         (tailDraws coin bits f.samples f.query ++ (fs.flatMap (foldDraws coin bits) ++ es)) h.1
-      simp only [foldRequest,ab,List.foldr_cons,List.foldr_nil,
+      simp only [foldRequest,closeRequest,ab,List.foldr_cons,List.foldr_nil,
         List.flatMap_cons,foldDraws,List.append_assoc] at tail ⊢
       exact tail
+
+private theorem levels_eq (m : Nat) (c : OpeningCoins E) (ls : List Nat) (fs : List (FoldCoins E))
+    (len : fs.length = ls.length) (fit : ∀ x ∈ ls.zip fs, FoldFits m x.1 x.2)
+    (last : c.rounds.length = lanesAt m (levelsAt m - 1)) :
+    levelsRequest coin bits c fs =
+      Phase.request ((ls.flatMap fun i => laneTurns m i bits ++ foldTurns m i bits) ++
+        (laneTurns m (levelsAt m - 1) bits ++ lastTurns m bits))
+        (fs.flatMap (foldDraws coin bits) ++ (c.rounds.map (num).wide.write ++ queryDraws coin bits c.query)) := by
+  have endLevel := level_eq coin bits m (levelsAt m - 1) c.rounds (lastTurns m bits).tail
+    (queryDraws coin bits c.query) last
+  have done := folds_eq coin bits m ls fs
+    (laneTurns m (levelsAt m - 1) bits ++ lastTurns m bits)
+    (c.rounds.map (num).wide.write ++ queryDraws coin bits c.query) len fit
+  erw [← endLevel] at done
+  exact done
 
 theorem openingRequest_eq (S : Constraints) (c : OpeningCoins E) (fit : c.Fit S) :
     openingRequest coin bits c =
       Phase.request (openingTurns S.m bits) (openingDraws coin bits S.m c) := by
   obtain ⟨_,⟨nf,fs⟩,len,_⟩ := (OpeningCoins.fit_iff S c).mp fit
-  let l := levelsAt S.m - 1
-  have last := level_eq coin bits S.m l c.rounds (lastTurns S.m bits).tail
-    (queryDraws coin bits c.query) len
   rw [openingRequest,openingTurns_eq,openingDraws_eq coin bits S c fit]
-  have done := folds_eq coin bits S.m (List.range l) c.folds
-    (laneTurns S.m l bits ++ lastTurns S.m bits)
-    (c.rounds.map (num).wide.write ++ queryDraws coin bits c.query) (by simpa [l] using nf)
-    ((forall_zip_range (fun i f => FoldFits S.m i f) c.folds l nf).mpr fs)
-  erw [← last] at done
+  have done := levels_eq coin bits S.m c (List.range (levelsAt S.m - 1)) c.folds
+    (by simpa using nf) ((forall_zip_range (fun i f => FoldFits S.m i f) c.folds _ nf).mpr fs) len
   exact congrArg (fun p : Peer => Endpoint.send prover (((num).count c.point.length).write c.point)
     (.recv prover fun _ => .send prover ((num).write c.batch) (.recv prover fun _ => p))) done
+
+variable {D : Type} (dg : Codec D) (db : Nat)
+local notation "hiddenAt" => hiddenOpeningPhase coin bits dg db
+
+private theorem hidden_draws (S : Constraints) (c : OpeningCoins E) (pair : Wide E × Wide E)
+    (fit : c.FitAt (hiddenSchedule S.m) S) (f : FoldCoins E) (fs : List (FoldCoins E))
+    (eq : c.folds = f :: fs) :
+    ((hiddenAt) S.m).draws ⟨c,pair⟩ =
+      [((num).count c.point.length).write c.point,(num).write c.batch] ++
+      (f.rounds.map (num).wide.write ++ ((num).wide.write pair.1 :: (num).wide.write pair.2 ::
+        (tailDraws coin bits f.samples f.query ++ (fs.flatMap (foldDraws coin bits) ++
+          (c.rounds.map (num).wide.write ++ queryDraws coin bits c.query))))) := by
+  obtain ⟨point,batch,folds,rounds,⟨qs,al,β⟩⟩ := c
+  cases eq
+  obtain ⟨fp,zero,⟨nf,fits⟩,fr,fq,fa⟩ := (hiddenFit_iff S point batch f fs rounds ⟨qs,al,β⟩).mp fit
+  obtain ⟨r,rs,z₀,z₁,β₀,β₁,us,as,b,rfl⟩ := foldFits_ofFn (lanesAt_pos S.m 0) zero
+  rw [← Nat.sub_add_cancel (lanesAt_pos S.m (levelsAt S.m - 1))] at fr
+  obtain ⟨x,xs,rfl⟩ := exists_cons_ofFn fr
+  obtain ⟨point,rfl⟩ := exists_ofFn fp
+  obtain ⟨qs,rfl⟩ := exists_ofFn fq
+  obtain ⟨al,rfl⟩ := exists_ofFn fa
+  have tail : (Phase.list (List.range' 1 (levelsAt S.m - 2)) (foldPhase coin bits dg db S.m)).draws fs =
+      fs.flatMap (foldDraws coin bits) := by
+    rw [Phase.draws, List.flatMap_congr fun y my => foldPhase_draws coin bits dg db S.m _ _
+      ((forall_zip_range' (fun l f => FoldFits S.m l f) fs 1 _ nf).mpr fits y my)]
+    conv_rhs => rw [← List.map_snd_zip (l₁ := List.range' 1 (levelsAt S.m - 2)) (l₂ := fs) (by simp [nf])]
+    rw [List.flatMap_map]
+  simp only [Phase.draws] at tail
+  simp only [hiddenOpeningPhase,closePhase,lastPhase,samplePhase,Phase.draws,lanesPhase_draws,
+    List.headD_cons,List.tail_cons,getD_ofFn,getD_cons,List.getD_cons_zero,tail]
+  simp [tailDraws,queryDraws,writeVector_eq,Format.count]
+
+theorem hiddenRequest_eq (S : Constraints) (c : HiddenCoins E)
+    (fit : c.opening.FitAt (hiddenSchedule S.m) S) :
+    hiddenRequest coin bits c =
+      Phase.request ((hiddenAt) S.m).turns (((hiddenAt) S.m).draws c) := by
+  obtain ⟨o,pair⟩ := c
+  obtain ⟨f,fs,eq⟩ := hiddenFit_cons fit
+  change o.folds = f :: fs at eq
+  have shape := (hiddenFit_iff S o.point o.batch f fs o.rounds o.query).mp (by rw [← eq]; exact fit)
+  obtain ⟨_,zero,⟨nf,fits⟩,last,_⟩ := shape
+  have rest := levels_eq coin bits S.m o (List.range' 1 (levelsAt S.m - 2)) fs
+    (by simpa using nf) ((forall_zip_range' (fun l f => FoldFits S.m l f) fs 1 _ nf).mpr fits) last
+  let m := S.m
+  let l := levelsAt m - 1
+  let us := ((List.range' 1 (levelsAt m - 2)).flatMap fun i => laneTurns m i bits ++ foldTurns m i bits) ++
+    (laneTurns m l bits ++ lastTurns m bits)
+  let es := fs.flatMap (foldDraws coin bits) ++ (o.rounds.map (num).wide.write ++ queryDraws coin bits o.query)
+  have lanes := level_eq coin bits m 0 f.rounds
+    (.draw (2 * bits) :: .draw (2 * bits) :: (closeTurns (hiddenQueries m) (levelAt m 1).cols bits ++ us))
+    ((num).wide.write pair.1 :: (num).wide.write pair.2 :: (tailDraws coin bits f.samples f.query ++ es)) zero.1
+  obtain ⟨a,b,ab⟩ := List.length_eq_two.mp zero.2.1
+  rw [hidden_draws coin bits dg db S o pair fit f fs eq]
+  simp only [hiddenRequest,eq,List.headD_cons,List.tail_cons,closeRequest,ab,List.foldr_cons,List.foldr_nil,
+    rest,tailDraws,List.flatMap_cons,List.flatMap_nil,List.append_assoc] at lanes ⊢
+  exact congrArg (fun p : Peer => Endpoint.send prover (((num).count o.point.length).write o.point)
+    (.recv prover fun _ => .send prover ((num).write o.batch) (.recv prover fun _ => p))) lanes
 
 end Lanes
 
