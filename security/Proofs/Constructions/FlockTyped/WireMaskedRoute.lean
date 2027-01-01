@@ -12,14 +12,14 @@ local notation "num" => Format.number numberCodec 128
 local notation "digests" => Format.fixedList digestCodec 512
 local notation "maskedAt" => maskedRepetitionPhase numberCodec 128 digestCodec 512
 
-def maskedFolds (S : Constraints) (ms : List Message) :=
+def maskedFolds {δ : Type} [Inhabited δ] (S : Constraints) (ms : List δ) :=
   let m := S.m
   let xs := (ms.drop 1).drop (sendCount (frontPhase numberCodec 128 S).turns)
   let ys := ((xs.drop 1).drop 1).drop (sendCount (lanesPhase numberCodec 128 (lanesAt m 0)).turns)
   let first := ys.drop 1
   let close := closePhase numberCodec 128 ((num).said.list.pair ((num).wide.pair
     ((num).wide.list.pair ((num).said.pair digests)))) (hiddenQueries m) (levelAt m 1).cols
-  first.headD [] :: Phase.selectMessages (foldPhase numberCodec 128 digestCodec 512 m)
+  first.headD default :: Phase.selectMessages (foldPhase numberCodec 128 digestCodec 512 m)
     (foldMessage m) (List.range' 1 (levelsAt m - 2)) (first.drop (sendCount close.turns))
 
 theorem maskedCaps_eq {S : Constraints} {ms rest : List Message} {r} {msg : Message} {root}
@@ -46,10 +46,16 @@ theorem maskedCaps_eq {S : Constraints} {ms rest : List Message} {r} {msg : Mess
   erw [f]
   rfl
 
+open Constructions.FlockTyped.Frame
+
+theorem maskedSlots (ms : List Message) (S : Constraints) (is : List Nat) :
+    (maskedFolds S is).map (messageAt ms) = maskedFolds S (is.map (messageAt ms)) := by
+  simp only [maskedFolds, List.map_cons, messageAt_head, foldSlots, List.map_drop]
+
 def checkMaskedTables (S : Constraints) (ms : List Message) (w : Fin 2) (sch : List Level)
     (challenges : OpeningCoins _root_.Flock.F128) :=
-  checkMessages true sch challenges (ms.headD [])
-    (maskedFolds S (repetitionMessages (maskedAt S) ms w)) (deferredMessage (maskedAt S) ms w)
+  checkMessages true sch challenges ms
+    (maskedFolds S (repetitionMessages (maskedAt S) (slots ms) w)) (deferredMessage (maskedAt S) (slots ms) w)
 
 theorem checkMaskedTables_eq {S : Constraints} {ms : List Message} {r}
     (h : (readMaskedSession numberCodec 128 digestCodec 512 S).all ms = some r)
@@ -63,7 +69,7 @@ theorem checkMaskedTables_eq {S : Constraints} {ms : List Message} {r}
   · rename_i y e
     cases h
     obtain ⟨a, ⟨_, b⟩, c⟩ := twiceMessages (Phase.reply_via e) w
-    rw [checkMaskedTables, checkMessages_eq, maskedCaps_eq a b]
+    rw [checkMaskedTables, checkMessages_eq, maskedSlots, repetitionSlots, deferredSlot, maskedCaps_eq a b]
     simp only [↓reduceIte]
     rw [c]
     rfl
