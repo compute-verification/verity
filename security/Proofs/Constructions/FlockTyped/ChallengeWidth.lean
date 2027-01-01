@@ -106,21 +106,42 @@ theorem readChallenges_eq {R C : Type} (p : Phase R C) (h : p.ExactChallenges) (
     | none => rfl
     | some c => exact (len (valid.mp (by rw [e]; rfl))).elim
 
+def readReplies {R C : Type} (p : Phase R C) (ms : List Message) : Option R :=
+  if Frame.exactCount (sendCount p.turns) ms.length then (p.reply ms).map Prod.fst else none
+
+theorem readReplies_eq {R C : Type} (p : Phase R C) (ms : List Message) :
+    p.readReplies ms = p.reply.all ms := by
+  rw [readReplies, Frame.exactCount_eq, Replies.all]
+  cases h : p.reply ms with
+  | none => simp
+  | some pair =>
+    obtain ⟨r, rest⟩ := pair
+    obtain ⟨le, eq⟩ := p.takes _ _ _ h
+    have len := congrArg List.length eq
+    rw [List.length_drop] at len
+    cases rest with
+    | nil =>
+      simp only [List.length_nil] at len
+      simp [show ms.length = sendCount p.turns by omega]
+    | cons x xs =>
+      rw [List.length_cons] at len
+      simp [show ms.length ≠ sendCount p.turns by omega]
+
 end Phase
 
-def decideFramed {R C A : Type} (p : Phase A C) (replies : Replies R) (test : R → C → Bool)
+def decideFramed {R C : Type} (p : Phase R C) (test : R → C → Bool)
     (drawn : Message) (ms : List Message) : Bool :=
-  (p.readChallenges drawn).any fun c => (replies.all ms).any fun r => test r c
+  (p.readChallenges drawn).any fun c => (p.readReplies ms).any fun r => test r c
 
-theorem decideFramed_eq {R C A : Type} {p : Phase A C} (h : p.ExactChallenges)
-    {replies : Replies R} {f g : R → C → Bool} {drawn : Message} {ms : List Message}
-    (same : ∀ r, replies.all ms = some r → ∀ c, f r c = g r c) :
-    decideFramed p replies f drawn ms = decideBy p.coins replies g drawn ms := by
-  rw [decideFramed, p.readChallenges_eq h, decideBy]
+theorem decideFramed_eq {R C : Type} {p : Phase R C} (h : p.ExactChallenges)
+    {f g : R → C → Bool} {drawn : Message} {ms : List Message}
+    (same : ∀ r, p.reply.all ms = some r → ∀ c, f r c = g r c) :
+    decideFramed p f drawn ms = decideBy p.coins p.reply g drawn ms := by
+  rw [decideFramed, p.readChallenges_eq h, p.readReplies_eq, decideBy]
   cases p.coins.all drawn with
   | none => rfl
   | some c =>
-    cases e : replies.all ms with
+    cases e : p.reply.all ms with
     | none => rfl
     | some r => exact same r e c
 
@@ -148,13 +169,13 @@ private theorem challengeFold {D : Type} (d : Codec D) (size m l : Nat) :
 
 private theorem challengeTwice {R C O : Type} (S : Constraints) (p : Phase R C) (f : Format O)
     (h : p.ExactChallenges) :
-    (twicePhase numberCodec 128 .nothing 0 S p f).ExactChallenges := by
+    (twicePhase numberCodec 128 digestCodec 512 S p f).ExactChallenges := by
   have links := (challengeVector (24 + S.blocksLog)).vector 2
   rw [← Nat.mul_assoc] at links
   simp only [twicePhase, Phase.ExactChallenges, h, links, and_self]
 
 theorem session_exact (S : Constraints) :
-    (sessionPhase numberCodec 128 .nothing 0 S).ExactChallenges := by
+    (sessionPhase numberCodec 128 digestCodec 512 S).ExactChallenges := by
   unfold sessionPhase
   rw [Phase.ExactChallenges]
   apply challengeTwice
@@ -162,7 +183,7 @@ theorem session_exact (S : Constraints) :
     challengeFront, challengeFold, challengeVector, suffix_number, challengeWide, forall_const, and_self]
 
 theorem masked_session_exact (S : Constraints) :
-    (maskedSessionPhase numberCodec 128 .nothing 0 S).ExactChallenges := by
+    (maskedSessionPhase numberCodec 128 digestCodec 512 S).ExactChallenges := by
   unfold maskedSessionPhase
   rw [Phase.ExactChallenges]
   apply challengeTwice

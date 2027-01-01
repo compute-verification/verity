@@ -62,7 +62,7 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescriptio
 
 def verifyMessages (drawn : Message) (ms : List Message) : Bool :=
   let S := constraints s
-  decideFramed (sessionPhase numberCodec 128 .nothing 0 S) (readSession numberCodec 128 digestCodec 512 S)
+  decideFramed (sessionPhase numberCodec 128 digestCodec 512 S)
     (fun m c => (replayMessages S ms m c).getD false) drawn ms
 
 theorem messages_decision :

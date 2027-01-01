@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Constructions.FlockTyped.RecordedCheck
 public import Proofs.Constructions.FlockTyped.WireMaskedReplay
 public import Proofs.Constructions.FlockTyped.ZkSimulation
 public import Proofs.Constructions.FlockTyped.DeployedCodecs
@@ -70,9 +71,7 @@ theorem masked_complete (large : 25 ≤ least) (small : least ≤ 35)
 /-- The test on a log requires every turn and uses precisely the challenges
 in that log. In particular it rejects a missing message. -/
 def passes (log : List (Option Message)) : Prop :=
-  ∃ ms, log = ms.map some ∧
-    let sides := split (sessionTurns shape 128) ms
-    verifyMessages setup s sides.2.flatten sides.1 = true
+  checkRecorded (sessionTurns shape 128) (verifyMessages setup s) log = true
 
 theorem recorded_iff (σ : Strategy) (c : SessionCoins F128 shape) (fit : c.Fit) :
     passes C s least (recorded C s least σ c).2 ↔
@@ -80,7 +79,7 @@ theorem recorded_iff (σ : Strategy) (c : SessionCoins F128 shape) (fit : c.Fit)
         flock D commit setup lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s r c := by
   unfold passes recorded
   rw [messages_decision]
-  exact (verdict_true σ (sessionDraws numberCodec 128 c) _ _).symm.trans
+  exact (checkRecorded_run _ _ _ _).trans
     (run_law numberCodec 128 digestCodec 512 D commit setup lagrange skip pinned packing
       omega sizedNode sizedLeaf 1536 low s σ c deployed_codecs fit)
 

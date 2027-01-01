@@ -305,15 +305,38 @@ def exactField (w : Nat) : Program BoolGate (buffer (w+1)) ((Bit).sum (axis w)) 
   .let (complete (fixed (w+1) w)) (.id _)
     (.ret (.append (.right _ (.id _)) (.left _ (.ofFn fun i => raw i.castSucc))))
 
-theorem exactField_eq (w : Nat) (m : Message) :
-    (exactField w).run @BoolGate.eval id (delivered (w+1) m) =
-      Sum.elim (fun _ => decide (m.length = w)) (padded w m) := by
+private theorem complete_fixed (w : Nat) (m : Message) :
+    (complete (fixed (w+1) w)).run @BoolGate.eval id (delivered (w+1) m) 0 =
+      decide (m.length = w) := by
   have clip : delivered (w+1) m = delivered (w+1) (m.take (w+1)) := by
     funext i
     match i with
     | .inl _ => rfl
     | .inr (.inl i) => simp [delivered, input]; omega
     | .inr (.inr i) => simp [delivered, input, padded, i.isLt]
+  rw [clip, (advances_fixed (w+1) w).complete (m.take (w+1)) (by simp; omega)]
+  unfold skipFixed
+  simp only [List.length_take]
+  split <;> simp [List.drop_eq_nil_iff] <;> omega
+
+def exactCount (w count : Nat) : Bool :=
+  match Program.deserialize (Op := BoolGate) (I := buffer (w+1)) (O := Bit)
+    (complete (fixed (w+1) w)).serialize with
+  | none => false
+  | some p => p.run @BoolGate.eval id (input (w+1) count []) 0
+
+theorem exactCount_eq (w count : Nat) : exactCount w count = decide (count = w) := by
+  have same : input (w+1) count [] = delivered (w+1) (List.replicate count false) := by
+    funext i
+    match i with
+    | .inl _ => rfl
+    | .inr (.inl i) => simp [delivered, input]
+    | .inr (.inr i) => simp [delivered, input, padded, List.getElem?_replicate]; split <;> rfl
+  simp only [exactCount, Program.deserialize_serialize, same, complete_fixed, List.length_replicate]
+
+theorem exactField_eq (w : Nat) (m : Message) :
+    (exactField w).run @BoolGate.eval id (delivered (w+1) m) =
+      Sum.elim (fun _ => decide (m.length = w)) (padded w m) := by
   rw [exactField, Program.run_let, Program.inputs_id, Program.run_ret, Program.inputs_pair,
     Program.inputs_right, Program.inputs_id, Program.inputs_left]
   funext i
@@ -321,11 +344,7 @@ theorem exactField_eq (w : Nat) (m : Message) :
   | .inl j =>
     have : j = 0 := Subsingleton.elim ..
     subst j
-    rw [Sum.elim_inl, Sum.elim_inl, Sum.elim_inr, clip,
-      (advances_fixed (w+1) w).complete (m.take (w+1)) (by simp; omega)]
-    unfold skipFixed
-    simp only [List.length_take]
-    split <;> simp [List.drop_eq_nil_iff] <;> omega
+    rw [Sum.elim_inl, Sum.elim_inl, Sum.elim_inr, complete_fixed]
   | .inr i =>
     rw [Sum.elim_inr, Sum.elim_inr]
     unfold Program.feed

@@ -42,7 +42,7 @@ theorem replayMaskedMessages_eq {ms : List Message} {m}
 
 def verifyMaskedMessages (drawn : Message) (ms : List Message) : Bool :=
   let S := constraints s
-  decideFramed (maskedSessionPhase numberCodec 128 .nothing 0 S) (readMaskedSession numberCodec 128 digestCodec 512 S)
+  decideFramed (maskedSessionPhase numberCodec 128 digestCodec 512 S)
     (fun m c => replayMaskedMessages S ms m c) drawn ms
 
 theorem masked_messages_decision :
