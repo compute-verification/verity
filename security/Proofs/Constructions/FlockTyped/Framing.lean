@@ -120,35 +120,91 @@ theorem Format.Framing.transmit {L R A : Type} [DecidableEq L] {f : Format R}
 namespace Format
 variable {X Y I : Type} {f : Format X Message} {g : Format Y Message}
 
+/-- The decision on a prefix depends only on the prefix, even if the
+two buffers are compiled with different capacities. -/
+theorem Framing.agree {x : Format X} (h : x.Framing) (k n : Nat) (m : Message)
+    (hk : m.length ≤ k) (hn : m.length ≤ n) :
+    Frame.runCheck (h.test k) (Frame.delivered k m) = Frame.runCheck (h.test n) (Frame.delivered n m) := by
+  rw [Frame.runCheck_eq,Frame.runCheck_eq,h.correct k m hk,h.correct n m hn]
+
 /-- Derive the circuits for the frames of a message format from the
 individual value codecs. The list is fixed before reading any input. -/
 class Framed (f : Format X Message) where
   tests : List Frame.Check
   correct : Replies.Checks f.parse tests
+  agree : ∀ t ∈ tests, ∀ k n (m : Message), m.length ≤ k → m.length ≤ n →
+    Frame.runCheck (t k) (Frame.delivered k m) = Frame.runCheck (t n) (Frame.delivered n m)
 
 namespace Framed
 
 scoped instance one {x : Format X} [h : x.Framing] : Framed x.frame where
   tests := [h.test]
   correct := .next h
+  agree := by
+    intro t ht
+    obtain rfl := List.mem_singleton.mp ht
+    exact h.agree
 
 scoped instance pair [x : Framed f] [y : Framed g] : Framed (f.pair g) where
   tests := x.tests ++ y.tests
   correct := by rw [parse_pair]; exact x.correct.pair y.correct
+  agree := fun t ht => (List.mem_append.mp ht).elim (x.agree t) (y.agree t)
 
 scoped instance map {pack : X → Y} {back : Y → X} [x : Framed f] :
     Framed (f.map pack back) where
   tests := x.tests
   correct := by rw [parse_map]; exact x.correct.map pack
+  agree := x.agree
 
 scoped instance many {x : Format X} {n : Nat} [h : x.Framing] : Framed (x.frames n) where
   tests := (List.replicate n [h.test]).flatten
   correct := (Replies.Checks.next h).vector n
+  agree := by
+    intro t ht
+    obtain ⟨a,ha,ht⟩ := List.mem_flatten.mp ht
+    obtain rfl := (List.mem_replicate.mp ha).2
+    obtain rfl := List.mem_singleton.mp ht
+    exact h.agree
 
 scoped instance indexed {xs : List I} {F : I → Format X Message} [x : ∀ i, Framed (F i)] :
     Framed (Format.indexed xs F) where
   tests := xs.flatMap fun i => (x i).tests
   correct := Replies.Checks.indexed (fun i => (x i).correct) xs
+  agree := by
+    intro t ht
+    obtain ⟨i,_,ht⟩ := List.mem_flatMap.mp ht
+    exact (x i).agree t ht
+
+open Endpoint
+
+/-- Buffer capacity can filter out oversized frames only. The request
+may depend on previous replies and the peer may choose arbitrary bits. -/
+theorem budget {L A : Type} [DecidableEq L] (framing : Framed f) (receiver sender : L)
+    (req : Endpoint L Message Bool) (k n : Nat) (le : k ≤ n)
+    (p : Endpoint L Bool A) (ms : List Message) :
+    let receive := fun limit => req.readFrames (fun _ f => f)
+      (framing.tests.map (Frame.receiveChecked sender limit))
+    (runAgainst receiver sender (receive k) p).bind Prod.fst = some ms ↔
+      (runAgainst receiver sender (receive n) p).bind Prod.fst = some ms ∧
+        ∀ m ∈ ms, m.length ≤ k := by
+  let fs := framing.tests
+  let read := fun limit (f : {f // f ∈ fs}) => Frame.receiveChecked sender limit f.val
+  have one : ∀ f m (u v : Endpoint L Bool A),
+      runAgainst receiver sender (read k f) u = some (some m,v) ↔
+      runAgainst receiver sender (read n f) u = some (some m,v) ∧ m.length ≤ k := by
+    intro f m u v
+    let test := fun x => Frame.runCheck (f.val n) (Frame.delivered n x)
+    have eq : read k f = receiveUntil sender test k [] := by
+      apply receiveUntil_eq
+      intro x h
+      have fit : x.length ≤ k := by simpa using h
+      exact framing.agree f.val f.property k n x fit (Nat.le_trans fit le)
+    rw [eq]
+    simpa only [List.length_nil,Nat.zero_add] using!
+      receiveUntil_budget sender receiver test n k le [] m u v
+  simpa only [read,fs,List.attach_map_val] using!
+    readFrames_filter receiver sender (read k) (read n) (fun m => m.length ≤ k) one req fs.attach p ms
+
 end Framed
 end Format
 

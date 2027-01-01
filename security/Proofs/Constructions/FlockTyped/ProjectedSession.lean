@@ -24,7 +24,7 @@ theorem projectedReplies_budget {A : Type} (k n : Nat) (le : k ≤ n)
     (p : Endpoint Party Bool A) (c : SessionCoins F128 shape) (ms : List Message) :
     projectedReplies C s least k p c = some ms ↔
       projectedReplies C s least n p c = some ms ∧ ∀ m ∈ ms, m.length ≤ k := by
-  exact Network.reply_budget 128 512 shape (Network.request numberCodec 128 shape c) k n le p ms
+  exact (plainFraming shape).budget verifier prover (sessionRequest shape c) k n le p ms
 
 def compileResponse (a : Opening D (Blind := Bits blindBits)) (tape : Message)
     (c : SessionCoins F128 shape) :=
@@ -128,8 +128,7 @@ theorem projected_transcript_iff (limit : Nat)
       ∀ m ∈ ms, m.length ≤ limit := by
   by_cases enough : tapeBits 1536 shape ≤ tape.length
   case neg =>
-    rw [compiledProver,ite_eq_right enough,projectedReplies,projectedSession,
-      Network.receiveSession_stopped]
+    rw [compiledProver,ite_eq_right enough,projectedReplies,projectedSession_stopped]
     simp [enough]
   rw [and_iff_right enough]
   obtain ⟨n,le,big⟩ := exists_frame_limit C s least limit a tape c

@@ -107,7 +107,7 @@ theorem foldBits_eq (m l : Nat) (f : Fold D E)
     length_list _ _ (length_said coin bits width),length_list _ db (show ∀ x,
       ((Format.fixed digest db).write x).length = db from dw),
     length_said coin bits width,length_number coin bits width,List.length_drop,tail,cap,
-    List.ofFn_const,List.nil_append,List.append_nil,copies,foldBits,foldFrames,tailBits,blockBits]
+    List.ofFn_const,List.nil_append,List.append_nil,copies,foldBits,tailBits,blockBits]
   rfl
 
 omit [DecidableEq D] in
@@ -133,7 +133,7 @@ theorem openingBits_eq (m : Nat) (o : OpeningResponse D E)
     Format.fields_eq,Format.pair,List.length_append,hh,
     length_list _ _ (length_said coin bits width),length_list _ _ (length_number coin bits width),
     length_said coin bits width,length_number coin bits width,List.length_drop,ls,ws,List.ofFn_const,
-    List.nil_append,List.append_nil,copies,openingBits,openingFrames,tailBits,blockBits,List.append_assoc]
+    List.nil_append,List.append_nil,copies,openingBits,tailBits,blockBits,List.append_assoc]
   rfl
 
 end Frame

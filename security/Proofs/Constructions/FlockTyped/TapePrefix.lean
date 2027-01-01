@@ -65,7 +65,7 @@ requires every challenge bit to have been delivered. -/
 theorem projectedSession_sends (limit : Nat) (c : SessionCoins _root_.Flock.F128 S) (fit : c.Fit) :
     Sends (fun x => x.isSome) (projectedSession S limit c) (challengeBits S) := by
   apply sends_readFrames (fun _ reader => reader) (p := sessionRequest S c)
-    (fs := (Frame.replyChecks 128 512 S).map (Frame.receiveChecked prover limit))
+    (fs := (plainFraming S).tests.map (Frame.receiveChecked prover limit))
   · intro l reader h
     obtain ⟨check,_,rfl⟩ := List.mem_map.mp h
     exact sends_receiveUntil prover _ _ _

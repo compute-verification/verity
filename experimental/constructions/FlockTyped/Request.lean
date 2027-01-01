@@ -1,7 +1,6 @@
 module
 public import constructions.FlockTyped.Challenges
 public import constructions.FlockTyped.FieldMessages
-public import constructions.FlockTyped.FrameSizes
 public import constructions.FlockTyped.MaskedSession
 
 @[expose] public section
@@ -99,10 +98,6 @@ def maskedRepetitionRequest (c : MaskedCoins E S) : Endpoint Party Message Bool 
 def maskedRequest (c : MaskedSessionCoins E S) : Endpoint Party Message Bool :=
   twice coin bits S c.points
     (maskedRepetitionRequest coin bits S c.first) (maskedRepetitionRequest coin bits S c.second)
-
-def receiveSession (db limit : Nat) (c : SessionCoins E S) :=
-  (request coin bits S c).readFrames (fun _ reader => reader)
-    ((Frame.replyChecks bits db S).map (Frame.receiveChecked prover limit))
 
 end Network
 end Constructions.FlockTyped

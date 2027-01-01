@@ -66,7 +66,7 @@ theorem laneCount (k : Nat) :
 open Phase in
 theorem foldCount (m l : Nat) :
     sendCount (foldAt m l).turns = (Frame.foldBits 128 512 m l).length := by
-  simp [foldPhase, turns_via, turns_append, sendCount_append, laneCount, Frame.foldBits, Frame.foldFrames]
+  simp [foldPhase, turns_via, turns_append, sendCount_append, laneCount, Frame.foldBits]
   rfl
 
 open Phase in
@@ -94,9 +94,8 @@ theorem repetitionCount_eq (S : Constraints) :
     sendCount (repetitionPhase numberCodec 128 digestCodec 512 S).turns = repetitionCount S := by
   simp only [repetitionPhase, openingPhase, lastPhase, turns_via, turns_append, sendCount_append,
     frontCount, countFolds, laneCount, turns_draw, turns_send, sendCount_draw, sendCount_send,
-    repetitionCount,Frame.openingBits,Frame.openingFrames,List.length_append,List.length_cons,
-    List.length_nil,List.length_replicate,
-    show Frame.foldBits 128 512 S.m = Frame.foldFrames id (Frame.tailBits 128) 128 512 S.m from rfl]
+    repetitionCount,Frame.openingBits,List.length_append,List.length_cons,
+    List.length_nil,List.length_replicate]
   simp only [show sendCount [] = 0 from rfl]
   omega
 

@@ -138,15 +138,6 @@ theorem masked_session_frames (S : Constraints) (limit : Nat) :
     List.map_flatMap,List.nil_append,List.append_nil,List.append_assoc,field,front,fold]
 
 
-/-- The public width calculation and the format derive the same checks. -/
-private theorem fold_tests (m l : Nat) :
-    (foldFrames m l).tests = Frame.foldFrames Frame.checkWidth (Frame.checkTail 128) 128 512 m l := by
-  let lane := Frame.checkWidth 512
-  let sample := Frame.checkWidth 640
-  change ((List.replicate (lanesAt m l - 1) [lane]).flatten ++
-    [Frame.checkTail 128 1 512 (2^(levelAt m (l+1)).cap)]) ++ [sample,sample,lane] = _
-  simp [Frame.foldFrames,lane,sample]
-
 theorem front_tests (S : Constraints) :
     (frontFrames S).tests = (Network.frontLengths S).map fun n => Frame.checkWidth (n * 128) := by
   let row := Frame.checkWidth (128*128)
@@ -155,19 +146,6 @@ theorem front_tests (S : Constraints) :
     (((List.replicate (S.kLog-6) [pair]).flatten ++ [Frame.checkWidth (64*128)]) ++
     (List.replicate S.claims [row]).flatten) = _
   simp [Network.frontLengths,pair,row]
-
-theorem session_tests (S : Constraints) :
-    (plainFraming S).tests = Frame.replyChecks 128 512 S := by
-  let m := S.m
-  let rest := lanesAt m (levelsAt m - 1) - 1
-  let rep := (frontFrames S).tests ++ (Frame.checkWidth 128 :: Frame.checkWidth 512 ::
-    ((List.range (levelsAt m - 1)).flatMap (fun l => (foldFrames m l).tests) ++
-     ((List.replicate rest [Frame.checkWidth 512]).flatten ++
-      [Frame.checkTail 128 (4-rest) 128 (2^(lastCols m + 1))])))
-  change capChecks.test :: (rep ++ (rep ++ [queryChecks.test,queryChecks.test])) = _
-  simp only [rep,front_tests,fold_tests,Frame.replyChecks,Frame.sessionFrames,Frame.openingFrames,
-    List.flatten_replicate_singleton,List.append_assoc,List.cons_append,List.nil_append]
-  rfl
 
 end Deployed
 end Constructions.FlockTyped

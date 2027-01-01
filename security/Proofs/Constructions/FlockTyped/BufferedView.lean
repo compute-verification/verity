@@ -63,7 +63,7 @@ private theorem replayBits_empty (S : Constraints) (q : Endpoint Party Bool A) :
   unfold replayBits
   dsimp only
   rw [sessionRequest,Network.request,Network.twice,answerTo]
-  simp only [Frame.replyBits,Frame.sessionFrames,List.getElem?_cons_zero,
+  simp only [Frame.replyBits,List.getElem?_cons_zero,
     Option.map_some,Frame.capBits,Frame.blockBits,← Nat.add_assoc,List.replicate_succ,sendAll]
   cases q <;> rfl
 
@@ -127,7 +127,7 @@ theorem buffered_view (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     have empty (x : Endpoint Party Bool (Option Unit)) :
         (connect prover verifier (.done (none : Option Unit)) x).1 = [] := by cases x <;> rfl
     rw [empty]
-    simp only [sessionPhase,twicePhase,Phase.turns,Phase.onto,Phase.messageAuditor,Frame.replyBits,Frame.sessionFrames,
+    simp only [sessionPhase,twicePhase,Phase.turns,Phase.onto,Phase.messageAuditor,Frame.replyBits,
       Phase.rebuild,sentValues,List.filterMap_nil,List.length_nil,Frame.capBits,
       Frame.blockBits,Nat.le_zero,Nat.add_eq_zero_iff,Nat.one_ne_zero,and_false,ite_false]
 

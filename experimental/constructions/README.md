@@ -863,8 +863,13 @@ leaves at least one reply missing because the session ends with a prover send.
 
 The reply format determines the checks.
 [`session_frames` and `masked_session_frames`](../../security/Proofs/Constructions/FlockTyped/SessionChecks.lean)
-prove that the checks implement the reference receivers. For the plain
-verifier, `session_tests` also identifies the list computed from public sizes.
+prove that the checks implement the reference receivers. Both verifiers
+use the checks derived from their formats. The public sizes determine
+the plain buffer budget. They do not decide where a reply ends.
+[`Format.Framed.budget`](../../security/Proofs/Constructions/FlockTyped/Framing.lean)
+applies even to adaptive requests and arbitrary peers. A completed exchange
+at a larger budget completes with the same replies at a smaller budget
+exactly when every delivered reply fits.
 [`projectedMaskedVerifier_eq`](../../security/Proofs/Constructions/FlockTyped/WireMaskedReplay.lean)
 proves equality of verifier endpoints for every per-reply budget and fitting
 challenge vector. This includes interruptions and malformed input. It does
