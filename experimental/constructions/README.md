@@ -808,7 +808,14 @@ probability that `openingPair` returns two valid openings to different
 bits at the same slot. It scans the shared prefix and returns the first
 difference. Core’s perfect binding gives ρ(t) = 0 (`challengeConflict_zero`).
 Computational binding must cover the two runs and certificate recovery.
-The bare endpoint does not enforce this opening check.
+
+`checkedOffers` enforces the check before delivery. A failed offer remains
+pending at the verifier, and no bit enters the prover. `checked_simulation`
+uses perfect binding to eliminate the disagreement term. Its observation
+replays the original verifier with certificates, including interruptions.
+This assumes atomic (bit, certificate) offers, fixed receipts and a trusted
+check. It gives no framing theorem for a partially transmitted certificate
+or soundness guarantee for the commitment round.
 
 If every state
 reaches its maximum length at least half the time, 128 probes give a record

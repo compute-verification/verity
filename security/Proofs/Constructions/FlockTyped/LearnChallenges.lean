@@ -196,6 +196,29 @@ theorem challengeConflict_zero {M W : Type} (dummy : Witness) (q : Endpoint Part
   rintro z ⟨i,u,v,_,ne,hu,hv⟩
   exact (ne (binding i (receipt i) u.1 v.1 ⟨_,hu⟩ ⟨_,hv⟩)).elim
 
+section
+variable {W M : Type} (pad : W) (receipt : Nat → M) (check : Nat → M → Bool → W → Bool)
+
+/-- The verifier can adapt both the next challenge and its certificate.
+Only a checked bit enters the masked prover. -/
+theorem checked_conflict_zero (dummy : Witness) (q : Endpoint Party (Bool × W) A)
+    (binding : ∀ i, Verity.Commitment.Binding (fun m b => ∃ w, check i m b w = true)) :
+    challengeConflict C s least dummy
+      (checkedOffers pad (fun i => check i (receipt i)) q 0) = 0 := by
+  let peer := checkedOffers pad (fun i => check i (receipt i)) q 0
+  let cert := fun (r : Tape) (i : Nat) =>
+    let log := (connect prover verifier (maskedBits C s least dummy r) peer).1
+    ((sentValues verifier (certifiedLog prover verifier pad q log))[i]?.map Prod.snd).getD pad
+  apply challengeConflict_zero C s least dummy peer receipt
+    (fun i m b w => check i m b w = true) cert _ binding
+  intro r i hi
+  have hv := checkedOffers_valid prover verifier pad (fun j => check j (receipt j))
+    verifier_ne_prover.symm (maskedBits C s least dummy r) q 0 i hi
+  rw [Nat.zero_add] at hv
+  exact hv
+
+end
+
 /-- A prediction can fail only at a strict length record or a conflict
 with a probe. The probability bound involves just two dummy runs. -/
 theorem probeMiss_le (dummy : Witness) (q : Endpoint Party Bool A) (n : Nat) :
@@ -205,6 +228,35 @@ theorem probeMiss_le (dummy : Witness) (q : Endpoint Party Bool A) (n : Nat) :
   longestPrefix_miss (maskedChallenges C s least dummy q) n
     (fun bs => maskedChallengeTape (shape) (maskedPath (shape) (fun i => bs[i.val]?.getD false)).1)
     (fun r => maskedPath_extends _ _ (masked_challenge_bound C s least dummy r q))
+
+/-- The verifier sees its original certificates and residual endpoint,
+including a pending refused offer. The prior fixes the receipts before
+the probes. This is a synchronous checked channel with atomic openings. -/
+theorem checked_simulation {M W : Type} (pad : W) (receipt : T → Nat → M)
+    (check : Nat → M → Bool → W → Bool)
+    (binding : ∀ i, Verity.Commitment.Binding (fun m b => ∃ w, check i m b w = true))
+    {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
+    (large : 25 ≤ least) (small : least ≤ 35) (blocks : blockLog C s + 3 ≤ least)
+    (dummy : Witness) (prior : PMF T) (q : T → Endpoint Party (Bool × W) A)
+    (n : Nat) (a : Witness) (rel : Relation D RowOp.eval commit s.toCircuitStatement a) :
+    let peer := fun t => checkedOffers pad (fun i => check i (receipt t i)) (q t) 0
+    let observe := fun z : T × Interruptions Party Bool (Option A) =>
+      replayView prover verifier (certifiedLog prover verifier pad) q
+        (z.1,recoverView prover verifier (peer z.1) z.2)
+    let risk := ∑' t, prior t *
+      recordRisk n (fun r => (maskedChallenges C s least dummy (peer t) r).length)
+    StatClose (risk + prefixError C s least δ + max (prefixError C s least δ) (logError δ))
+      ((maskedExecution C s least prior peer a).map observe)
+      ((probeSimulator C s least dummy prior peer none n).map observe) := by
+  intro peer observe risk
+  apply StatClose.map
+  apply probe_simulation C s least hide large small blocks dummy prior peer none n a rel
+  apply ENNReal.tsum_le_tsum
+  intro t
+  apply mul_le_mul_right
+  have zero : challengeConflict C s least dummy (peer t) = 0 :=
+    checked_conflict_zero C s least pad (receipt t) check dummy (q t) binding
+  simpa only [zero,mul_zero,add_zero] using probeMiss_le C s least dummy (peer t) n
 
 /-- A single simulator across all supported witnesses. The assumptions
 about challenge selection and simulator cost mention only public data.

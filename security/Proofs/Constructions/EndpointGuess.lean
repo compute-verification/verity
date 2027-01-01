@@ -132,6 +132,88 @@ theorem guessLog_close (ne : a ≠ b) {Ω : Type} (real : PMF Ω) (p : Ω → En
   simp only [PMF.map_comp,Function.comp_def,eq] at h ⊢
   exact h
 
+section
+variable {W : Type} (pad : W) (check : Nat → V → W → Bool)
+
+/-- A trusted input check in front of the prover. Slot numbers advance
+only on challenges. Failed offers are refused before delivery. -/
+def checkedOffers : Endpoint L (V × W) Y → Nat → Endpoint L V (Option Y)
+  | .done y, _ => .done (some y)
+  | .recv l k, n => .recv l fun v => checkedOffers (k (v,pad)) n
+  | .send l (v,w) q, n =>
+    if check n v w then .send l v (checkedOffers q (n+1)) else .done none
+
+/-- Reattach certificates from the original verifier. Only its successful
+send count and received replies are read from the checked execution. -/
+def certifiedLog (q : Endpoint L (V × W) Y) (log : List (L × V)) :=
+  recover a b q (readDelivery a b ((sentValues b log).length,
+    (sentValues a log).map fun v => (v,pad)))
+
+omit [DecidableEq V] in
+private theorem certifiedLog_cons (ne : a ≠ b) (s : L) (v : V)
+    (log : List (L × V)) (side : s = a ∨ s = b) :
+    (fun ss => readDelivery a b ((sentValues b ((s,v)::log)).length,
+      (sentValues a ((s,v)::log)).map fun x => (x,pad)) (s::ss)) =
+      readDelivery a b ((sentValues b log).length,(sentValues a log).map fun x => (x,pad)) := by
+  funext ss out
+  rcases side with rfl | rfl <;> cases out <;>
+    simp [readDelivery,sentValues,ne,Ne.symm ne]
+
+omit [DecidableEq V] in
+/-- Every delivered bit has its own verified certificate, including on
+incomplete runs. The replay uses neither the witness nor prover state. -/
+theorem checkedOffers_valid (ne : a ≠ b) (p : Endpoint L V X)
+    (q : Endpoint L (V × W) Y) (n : Nat) :
+    let log := (connect a b p (checkedOffers pad check q n)).1
+    let raw := sentValues b (certifiedLog a b pad q log)
+    ∀ i (h : i < (sentValues b log).length),
+      check (n+i) (sentValues b log)[i] (raw[i]?.map Prod.snd |>.getD pad) = true := by
+  induction q generalizing p n with
+  | done => cases p <;> simp [checkedOffers,connect,sentValues]
+  | recv l k ih =>
+    cases p <;> simp only [checkedOffers,connect,and_true] <;>
+      try solve | simp [sentValues]
+    rename_i t v p
+    split
+    · intro i h
+      simp only [sentValues,List.filterMap_cons,ite_eq_right ne] at h
+      unfold certifiedLog
+      rw [recover]
+      have read (log : List (L × V)) :
+          readDelivery a b ((sentValues b ((a,v)::log)).length,
+            (sentValues a ((a,v)::log)).map fun x => (x,pad)) [] none = some (v,pad) := by
+        simp [readDelivery,sentValues]
+      rw [read,certifiedLog_cons a b pad ne a v _ (.inl rfl)]
+      simpa only [sentValues,List.filterMap_cons,ite_eq_right ne,certifiedLog] using
+        ih (v,pad) p n i h
+    · simp [sentValues]
+  | send l pair q ih =>
+    obtain ⟨v,w⟩ := pair
+    simp only [checkedOffers]
+    split
+    · rename_i ok
+      cases p <;> simp only [connect,and_true] <;> try solve | simp [sentValues]
+      rename_i t k
+      split
+      · intro i h
+        unfold certifiedLog
+        rw [recover]
+        have read (log : List (L × V)) :
+            readDelivery a b ((sentValues b ((b,v)::log)).length,
+              (sentValues a ((b,v)::log)).map fun x => (x,pad)) [] (some (v,w)) = some (v,w) := by
+          simp [readDelivery,sentValues]
+        rw [read,certifiedLog_cons a b pad ne b v _ (.inr rfl)]
+        cases i with
+        | zero => simpa [sentValues] using ok
+        | succ i =>
+          simp only [sentValues,List.filterMap_cons,ite_true,List.length_cons,Nat.succ_lt_succ_iff] at h
+          simpa only [sentValues,List.filterMap_cons,ite_true,List.getElem_cons_succ,
+            List.getElem?_cons_succ,certifiedLog,Nat.add_succ,Nat.succ_add] using ih (k v) (n+1) i h
+      · simp [sentValues]
+    · cases p <;> simp [connect,sentValues]
+
+end
+
 /-- Compare only slots delivered by both runs. Return both values and
 their opening witnesses at the first difference, if any. -/
 def openingPair {W : Type} (xs ys : List V) (left right : Nat → W) :
