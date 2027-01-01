@@ -2,8 +2,9 @@ module
 
 public import constructions.FlockTyped.PlainVerifier
 public import constructions.FlockTyped.Front
+public import constructions.FlockTyped.SwitchVerifier
 
-/-! Where the two serialized sumchecks meet the existing ring switch.
+/-! The serialized sumchecks feed the ring switch.
 Only six fields come back. All coordinates come from the verifier's challenges. -/
 @[expose] public section
 set_option autoImplicit false
@@ -25,7 +26,7 @@ def resume (y : Output.Pos → E) : Batched E E S form.Basis × List (Equation E
   let (a,b) := sides (y ∘ Sum.inr ∘ Sum.inr)
   let ab : Claim E E S := ⟨a, lagrange c.lincheck.last, lincheckPoint S c.lincheck.rounds c.zerocheck.ρ⟩
   let third : Claim E E S := ⟨b, lagrange c.zerocheck.z, outerPoint pinned c.zerocheck.outer⟩
-  let (batch,checks) := checkRingSwitch packing S (gather ab third links) r c.ringSwitch form
+  let (batch,checks) := Switch.checkClaims packing S r c.ringSwitch (gather ab third links) form
   (batch,equation :: checks,product)
 
 /-- The complete input to the opening phase and every pending equation
@@ -38,7 +39,7 @@ theorem front_eq :
       (b,es,(p.claim,p.a * p.b)) := by
   obtain ⟨lhs,rhs,h,eval⟩ := sumchecks_eq lagrange skip pinned S z l c.zerocheck c.lincheck fold
   obtain ⟨rfl,rfl⟩ := Prod.mk.inj (List.cons.inj h).1
-  simp only [checkFront,eval]
+  simp only [checkFront,eval,resume,Switch.checkClaims_eq]
   rfl
 
 end Constructions.FlockTyped.Plain

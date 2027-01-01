@@ -76,7 +76,7 @@ theorem move_eq : move (E := E) step = fun s ms rs => lanes s ms rs := by
     | nil => rfl
     | cons m ms => exact ih (next s (r,m)) ms
 
-theorem accumulate_eq (s : Wide E) (xy : Wide E × Wide E) :
+theorem accumulate_eq {F : Type} [Zero F] [Add F] [Mul F] (s : F) (xy : F × F) :
     run accumulate (Sum.elim (scalar s) (pair xy.1 xy.2)) ∘ Sum.inl =
       scalar (s + xy.1 * xy.2) := by
   funext i
