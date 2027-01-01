@@ -3,6 +3,7 @@ module
 public import constructions.FlockTyped.ZerocheckVerifier
 public import constructions.FlockTyped.LincheckSkip
 public import constructions.FlockTyped.LincheckWitness
+public import constructions.FlockTyped.Multilinear
 
 /-! The prover starts with the three bit tables and public interpolation
 data. The verifier alone starts with the challenges. The two copies of
@@ -14,27 +15,9 @@ open Verity.Circuit Arithmetic Linear
 open Shape (axis prod)
 open scoped Program
 
-abbrev Size (n : Nat) := axis (2^n)
 abbrev Matrix (n : Nat) := prod (Size n) Row
 abbrev Trace (n : Nat) := (Matrix n).sum ((Matrix n).sum (Matrix n))
 abbrev Samples (n : Nat) := prod Row (Tables (2^n))
-
-/-- Extend one equality table by the next high bit, low half first. -/
-def equality : (n : Nat) → Circuit (Scalar.sum (axis n)) (Size n)
-  | 0 => .ret (.ofFn fun _ => .inl 0)
-  | n+1 =>
-    program (one,x) do
-      let (earlier,last) ← (.ret (.ofFn (Sum.elim Fin.castSucc (fun _ => Fin.last n))) :
-        Circuit (axis (n+1)) ((axis n).sum Scalar)) x
-      let t ← equality n (one,earlier)
-      let low ← add (one,last)
-      let pairs ← (.ret (.ofFn fun (i,j) => Sum.elim
-        (fun _ => .inl ⟨i.val % 2^n, Nat.mod_lt _ (Nat.two_pow_pos _)⟩)
-        (fun _ => .inr (if i.val.testBit n then .inr 0 else .inl 0)) j) :
-        Circuit ((Size n).sum Pair) (prod (Size (n+1)) Pair)) (t,low,last)
-      let entries ← mul.map (2^(n+1)) pairs
-      let row ← (.ret (.ofFn fun i => (i,0)) : Circuit (prod (Size (n+1)) Scalar) (Size (n+1))) entries
-      return row
 
 def outer (n : Nat) : Circuit ((axis 7).sum (axis (n-7))) (axis n) :=
   .ret (.ofFn fun i => if h : i.val < 7 then .inl ⟨i.val,h⟩ else .inr ⟨i.val-7,by omega⟩)

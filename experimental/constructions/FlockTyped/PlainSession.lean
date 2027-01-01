@@ -57,9 +57,10 @@ theorem check_eq (S : Constraints) (cap : List Digest) (links : Fin (2 * S.regio
 /-- Both repetitions share the same verifier programs. -/
 def replayWith (S : Constraints) (m : SessionResponse Digest E E S) (c : SessionCoins E S)
     (sch : List Level := schedule S.m)
+    (claims : Fin (2 * S.regions.length) → Claim E E S)
     (finish : Bool → Bool → List (Equation E) → Bool)
     (tables : Fin 2 → Openings Digest → CheckTables Digest) : Bool :=
-  let links := fun i => (link S c.points i).lift (A := E)
+  let links := fun i => (claims i).lift (A := E)
   let repetition := fun w msg challenges o => checkWith lagrange skip pinned packing ω low S
     m.root links msg challenges o sch (tables w o)
   let (es₁,ok₁) := repetition 0 m.first c.first m.openings.1
@@ -69,7 +70,7 @@ def replayWith (S : Constraints) (m : SessionResponse Digest E E S) (c : Session
 def replay (S : Constraints) (m : SessionResponse Digest E E S) (c : SessionCoins E S)
     (sch : List Level := schedule S.m)
     (authenticate : CheckPath Digest := opens node leaf saltBits) : Bool :=
-  replayWith lagrange skip pinned packing ω low S m c sch sessionDecision fun _ o levels =>
+  replayWith lagrange skip pinned packing ω low S m c sch (link S c.points) sessionDecision fun _ o levels =>
     opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) levels o authenticate
 
 /-- Changing the path checker preserves the entire replay, even on

@@ -22,11 +22,8 @@ def extend (w : Fin 64 → E) (a : Nat → E) (j : Nat) : E :=
 theorem extend_eq (w : Fin 64 → E) (a : Nat → E) :
     run (collapse (2^n) 64) (Sum.elim w (matrix n a)) = fun i => extend w a i.val := by
   funext i
-  unfold collapse
-  erw [Arithmetic.run.eq_def,Program.run_seq,Program.run_ret]
-  unfold Program.feed
-  erw [Function.comp_apply,Wiring.get_ofFn,Program.run_mapWith]
-  exact congrFun (readRow w (fun s => a (s + 64*i.val))) 0
+  exact (mapScalar_eq (product 64) (2^n) w (fun j s => a (s.val + 64*j.val)) i).trans
+    (congrFun (readRow w (fun s => a (s + 64*i.val))) 0)
 
 def matrices (a b c : Nat → E) : (Trace n).Pos → E :=
   Sum.elim (matrix n a) (Sum.elim (matrix n b) (matrix n c))

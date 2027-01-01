@@ -1,0 +1,61 @@
+module
+
+public import constructions.FlockTyped.LincheckRound
+
+/-! Multilinear equality weights, in low-bit-first address order.
+The link, zerocheck and ring switch all need the same table. -/
+@[expose] public section
+set_option autoImplicit false
+namespace Constructions.FlockTyped.Linear
+open Verity.Circuit Arithmetic
+open Shape (axis prod)
+open scoped Program
+
+abbrev Size (n : Nat) := axis (2^n)
+
+/-- Extend one equality table by the next high bit, low half first. -/
+def equality : (n : Nat) → Circuit (Scalar.sum (axis n)) (Size n)
+  | 0 => .ret (.ofFn fun _ => .inl 0)
+  | n+1 =>
+    program (one,x) do
+      let (earlier,last) ← (.ret (.ofFn (Sum.elim Fin.castSucc (fun _ => Fin.last n))) :
+        Circuit (axis (n+1)) ((axis n).sum Scalar)) x
+      let t ← equality n (one,earlier)
+      let low ← add (one,last)
+      let pairs ← (.ret (.ofFn fun (i,j) => Sum.elim
+        (fun _ => .inl ⟨i.val % 2^n, Nat.mod_lt _ (Nat.two_pow_pos _)⟩)
+        (fun _ => .inr (if i.val.testBit n then .inr 0 else .inl 0)) j) :
+        Circuit ((Size n).sum Pair) (prod (Size (n+1)) Pair)) (t,low,last)
+      let entries ← mul.map (2^(n+1)) pairs
+      let row ← (.ret (.ofFn fun i => (i,0)) : Circuit (prod (Size (n+1)) Scalar) (Size (n+1))) entries
+      return row
+
+variable {E : Type} [Zero E] [Add E] [Mul E]
+
+theorem equality_eq [OfNat E 1] (n : Nat) (x : Fin n → E) :
+    run (equality n) (Sum.elim (scalar 1) x) = fun i => eqAt x i.val := by
+  induction n with
+  | zero =>
+    funext i
+    simp [equality,run,Program.run_ret,Program.feed,scalar,eqAt]
+  | succ n ih =>
+    rw [equality]
+    have parts : x ∘ (Wiring.ofFn (I := axis (n+1)) (O := (axis n).sum Scalar)
+        (Sum.elim Fin.castSucc (fun _ => Fin.last n))).get =
+        Sum.elim (fun i => x i.castSucc) (scalar (x (Fin.last n))) := by
+      funext i
+      cases i <;> simp [scalar]
+    simp only [run,Program.run_let,Program.run_ret,Program.feed]
+    simp -index only [← run.eq_def,Wiring.get_append,Wiring.get_left_eq,Wiring.get_right_eq,
+      Wiring.get_id_eq,Function.comp_id,Linear.assoc,Sum.comp_elim,Sum.elim_comp_inl,
+      Sum.elim_comp_inr,parts,ih]
+    funext i
+    simp only [Function.comp_apply,Wiring.get_ofFn]
+    erw [Arithmetic.run.eq_def,Program.run_map,← Arithmetic.run.eq_def,runMul]
+    rw [eqAt_succ]
+    simp only [Function.comp_apply,Wiring.get_ofFn,Sum.elim_inl,Sum.elim_inr]
+    congr 1
+    · exact eqAt_congr _ fun j hj => by simp [Nat.testBit_mod_two_pow,hj]
+    · split <;> simp [runAdd,scalar]
+
+end Constructions.FlockTyped.Linear

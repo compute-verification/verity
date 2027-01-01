@@ -52,7 +52,7 @@ if $masked; then
   lake build +constructions.Common.{Hm96,MerkleCorrect} +verity.runtime.Circuit +constructions.FlockTyped.{Digests,RingSwitchTables,Frame}
   lake build +constructions.FlockTyped.{MaskedIOP,Polynomial,Example.Toy} +verity.circuits.Traversal
 else
-  lake build +constructions.FlockTyped.{ZerocheckResult,RingSwitchChecked} \
+  lake build +constructions.FlockTyped.{ZerocheckResult,RingSwitchChecked,LinkProgram} \
     +constructions.FlockTyped.{Compile,MaskedIOP,Polynomial,Authentication,Read,Conversation,BitChannel,Digests,FieldMessages,OpeningProgram,EncodingProgram,Example.Toy} +constructions.FlockTyped.LincheckChecked +verity.circuits.Traversal \
     +constructions.Common.{Commit,MerkleExchange,Hm96} +verity.runtime.Circuit +security.Proofs.Structured +security.Proofs.Rendezvous
   (cd "$base" && lake build +Base.Hash | tail -1)
@@ -63,7 +63,7 @@ else
       -o "$work/$proof.olean" "$proof.lean")
   done
   ./audit.sh verity.runtime.Circuit constructions.Common.{Merkle,Commit,Oracle,Consistency,MerkleQueries,MerkleLookup,MerkleCorrect,MerkleExchange,MerkleProgram,Word64,Hm96,Sha512} constructions.FlockTyped.{Values,OpeningPaths,Opening,OpeningProver,Session,OpeningVerifier,OpeningProgram,EncodingProgram} \
-    constructions.FlockTyped.{Arithmetic,FieldMessages,LincheckProgram,LincheckCircuitLaw,LincheckRound,LincheckRounds,LincheckResult} \
+    constructions.FlockTyped.{Arithmetic,FieldMessages,LincheckProgram,LincheckCircuitLaw,LincheckRound,Multilinear,LinkProgram,LincheckRounds,LincheckResult} \
     constructions.FlockTyped.{LincheckProduct,LincheckSession,LincheckMatrix,LincheckWitness,LincheckSkip,LincheckChecked} \
     constructions.FlockTyped.{ZerocheckProgram,ZerocheckVerifier,PlainVerifier,PlainFront,PlainSession,IOP,Compile,MaskedCompile,MaskedIOP,BatchProgram,Inner,InnerProgram,Polynomial,Authentication,Read} \
     constructions.FlockTyped.{ZerocheckSession,ZerocheckRounds,ZerocheckRows,ZerocheckChecked,ZerocheckResult,RingSwitchProgram,RingSwitchChecked} \

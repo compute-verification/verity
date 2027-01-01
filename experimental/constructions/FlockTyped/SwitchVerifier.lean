@@ -2,7 +2,7 @@ module
 
 public import constructions.FlockTyped.RingSwitchProgram
 public import constructions.FlockTyped.OpeningVerifier
-public import constructions.FlockTyped.ZerocheckRounds
+public import constructions.FlockTyped.Multilinear
 
 @[expose] public section
 set_option autoImplicit false
@@ -28,20 +28,6 @@ theorem projectColumn_eq (b x : Fin 128 → E) :
   rw [Program.run_ret, Program.inputs_right, Program.inputs_id]
   simp only [Sum.elim_inr]
 
-def mapScalar {S X : Shape} (p : Circuit (S.sum X) Scalar) (n : Nat) :
-    Circuit (S.sum (prod (axis n) X)) (axis n) :=
-  p.mapWith n ≫ .ret (.ofFn fun i => (i,0))
-
-theorem mapScalar_eq {S X : Shape} (p : Circuit (S.sum X) Scalar) (n : Nat)
-    (s : S.Pos → E) (x : Fin n → X.Pos → E) (i : Fin n) :
-    run (mapScalar p n) (Sum.elim s fun (i,j) => x i j) i =
-      run p (Sum.elim s (x i)) 0 := by
-  unfold mapScalar run
-  erw [Program.run_seq,Program.run_ret]
-  unfold Program.feed
-  erw [Function.comp_apply,Wiring.get_ofFn,Program.run_mapWith]
-  rfl
-
 def columns : Circuit (Slices.sum Plane) Slices :=
   program (basis,rows) do
     let cols ← (.ret (Wiring.transpose Slices Slices) : Circuit Plane Plane) rows
@@ -66,7 +52,7 @@ theorem columns_eq (b : Fin 128 → E) (x : Fin 128 → Fin 128 → E) :
 def projectClaim : Circuit ((Scalar.sum Slices).sum (Plane.sum Point)) Scalar :=
   program ((one,basis),rows,r) do
     let cols ← columns (basis,rows)
-    let eq ← Zerocheck.equality 7 (one,r)
+    let eq ← equality 7 (one,r)
     let beta ← innerProduct 128 (cols,eq)
     return beta
 
@@ -78,7 +64,7 @@ theorem projectClaim_eq (b : Fin 128 → E) (x : Fin 128 → Fin 128 → E) (r :
         (List.finRange 128).foldl (fun a v => a + x v u * b v) 0 * eqAt r u.val) 0) := by
   unfold projectClaim run
   refine Program.run_call (columns_eq b x) ?_
-  refine Program.run_call (Zerocheck.equality_eq 7 r) ?_
+  refine Program.run_call (equality_eq 7 r) ?_
   refine Program.run_call (innerProduct_eq 128
     (fun u => (List.finRange 128).foldl (fun a v => a + x v u * b v) 0)
     (fun u => eqAt r u.val)) ?_

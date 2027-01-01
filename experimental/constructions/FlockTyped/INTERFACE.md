@@ -40,14 +40,23 @@ replies gives exactly the same decision.
 
 [Completeness](../../../security/Proofs/Constructions/FlockTyped/BitHonest.lean)
 holds with the original 2⁻¹²² error bound at all sufficiently large public
-limits under the deployed size hypotheses. One threshold covers all witnesses
-and uniform draws. The existence proof uses finiteness of the encoded table.
-It does not give a practical number to configure.
+limits under the deployed size hypotheses. For each draw, an all-zero opening and a zero
+tape of the same length give the exact honest reply lengths. Taking their
+maximum across the draw support gives the minimum limit covering every
+honest reply for any opening (`frameLimit_le_iff`). Enumerating that support
+is impractical.
 [Knowledge soundness](../../../security/Proofs/Constructions/FlockTyped/BitSound.lean)
 holds for every fixed limit and arbitrary Core bit peers. Reruns use the
 same starting peer. The extractor gets the public challenges and raw replies
 on completion, or the challenges and a failure indication. This is the
 extractor's input. An interrupted peer can observe individual bits.
+
+[Prefix privacy](../../../security/Proofs/Constructions/FlockTyped/BitPrefix.lean)
+is conditional. Given a joint simulation of the auditor’s tape and the corresponding
+whole-message exchange, `bit_prefix_private` preserves the statistical error
+for the delivered bits and residual auditor state. It covers the modeled sender
+schedule and delivery filter. It makes no claim about timing, simulator cost
+or zero knowledge of plain Flock.
 
 | Symbol | Bits in order, with [the deployed codecs](../../../security/Proofs/Constructions/FlockTyped/MessageCodecs.lean) |
 |---|---|

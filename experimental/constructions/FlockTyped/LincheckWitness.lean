@@ -15,19 +15,15 @@ open scoped Program
 abbrev Columns (k b : Nat) := batch k (axis b) (axis b)
 
 def collapse (k b : Nat) : Circuit (Columns k b) (axis k) :=
-  (product b).mapWith k ≫ .ret (.ofFn fun i => (i,0))
+  mapScalar (product b) k
 
 variable {E : Type} [Zero E] [Add E] [Mul E]
 
 theorem collapse_eq (k b : Nat) (weights : Nat → E) (cells : Nat → Nat → E) (i : Fin k) :
     run (collapse k b) (Sum.elim (fun j => weights j.val) (fun (c,j) => cells c.val j.val)) i =
       sum b (fun j => weights j * cells i.val j) := by
-  unfold collapse
-  erw [Arithmetic.run.eq_def]
-  erw [Program.run_seq,Program.run_ret]
-  unfold Program.feed
-  erw [Function.comp_apply, Wiring.get_ofFn, Program.run_mapWith]
-  exact congrFun (product_eq b weights (cells i.val)) 0
+  exact (mapScalar_eq (product b) k (fun j => weights j.val) (fun c j => cells c.val j.val) i).trans
+    (congrFun (product_eq b weights (cells i.val)) 0)
 
 abbrev Data (S : Constraints) :=
   (axis (2^S.kLog)).sum (Columns (2^S.kLog) (2^S.blocksLog))

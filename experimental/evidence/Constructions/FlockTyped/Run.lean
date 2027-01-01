@@ -1,5 +1,6 @@
 import evidence.Constructions.FlockTyped.Arithmetic
 import evidence.Constructions.FlockTyped.Hash
+import constructions.FlockTyped.LinkProgram
 import constructions.FlockTyped.FieldMessages
 import constructions.FlockTyped.BitChannel
 import constructions.FlockTyped.OpeningProgram
@@ -372,7 +373,17 @@ def checkPlain (skipFront runHash lanesOnly : Bool) : IO Unit := do
   let initial := encodeTable (levels.getD 0 noLevel) table.fn
   let samples ← if skipFront then pure none else some <$> sampleTables S z
   let c := Example.sessionCoins S levels
-  let links := link S c.points
+  let links ← Vector.ofFnM fun i : Fin (2 * S.regions.length) => do
+    let R := S.regions.get ⟨i.val / 2, by omega⟩
+    let r := c.points ⟨i.val % 2, by omega⟩
+    persisted (E := F128) (Link.region S R) [] fun _ execute => do
+      let got := Link.read S (← execute (Link.ports r))
+      let expected := link S c.points i
+      unless got.value == expected.value && List.ofFn got.skip == List.ofFn expected.skip &&
+          List.ofFn got.point == List.ofFn expected.point do
+        throw (.userError "public region claim differs")
+      return got
+  let links := fun i => links[i]
   let first ← projected S z table samples links c.first
   let second ← projected S z table samples links c.second
   -- The ordinary prover is solely a comparison, never the source of a reply.

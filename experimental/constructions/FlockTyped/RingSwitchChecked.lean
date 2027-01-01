@@ -74,12 +74,9 @@ theorem slices_eq (c : Claim E E S) :
       fun v => (List.finRange (2^(S.m-7))).foldl (fun a y =>
         if bit z (128*y.val + v.val) then a + eqAt c.tail y.val else a) 0 := by
   funext v
-  unfold collapse
-  erw [Arithmetic.run.eq_def]
-  erw [Program.run_seq, Program.run_ret]
-  unfold Program.feed
-  erw [Function.comp_apply, Wiring.get_ofFn, Program.run_mapWith]
-  erw [← Arithmetic.run.eq_def, dot_eq (k := 2^(S.m-7)) (fun y => eqAt c.tail y.val) (fun y => ones (bit z) (128*y.val+v.val))]
+  refine (mapScalar_eq (product (2^(S.m-7))) 128 (fun y => eqAt c.tail y.val)
+    (fun v y => ones (bit z) (128*y.val+v.val)) v).trans ?_
+  rw [dot_eq]
   unfold scalar
   congr 1
   funext a y

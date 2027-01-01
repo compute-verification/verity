@@ -18,32 +18,6 @@ theorem terms_eq (h : Nat) (c z : Nat → E) (i : Nat) :
     Program.feed] <;> simp -index [← run.eq_def, runMul, runAdd, scalar]
 
 
-theorem equality_eq [OfNat E 1] (n : Nat) (x : Fin n → E) :
-    run (equality n) (Sum.elim (scalar 1) x) = fun i => eqAt x i.val := by
-  induction n with
-  | zero =>
-    funext i
-    simp [equality,run,Program.run_ret,Program.feed,scalar,eqAt]
-  | succ n ih =>
-    rw [equality]
-    have parts : x ∘ (Wiring.ofFn (I := axis (n+1)) (O := (axis n).sum Scalar)
-        (Sum.elim Fin.castSucc (fun _ => Fin.last n))).get =
-        Sum.elim (fun i => x i.castSucc) (scalar (x (Fin.last n))) := by
-      funext i
-      cases i <;> simp [scalar]
-    simp only [run,Program.run_let,Program.run_ret,Program.feed]
-    simp -index only [← run.eq_def,Wiring.get_append,Wiring.get_left_eq,Wiring.get_right_eq,
-      Wiring.get_id_eq,Function.comp_id,Linear.assoc,Sum.comp_elim,Sum.elim_comp_inl,
-      Sum.elim_comp_inr,parts,ih]
-    funext i
-    simp only [Function.comp_apply,Wiring.get_ofFn]
-    erw [Arithmetic.run.eq_def,Program.run_map,← Arithmetic.run.eq_def,runMul]
-    rw [eqAt_succ]
-    simp only [Function.comp_apply,Wiring.get_ofFn,Sum.elim_inl,Sum.elim_inr]
-    congr 1
-    · exact eqAt_congr _ fun j hj => by simp [Nat.testBit_mod_two_pow,hj]
-    · split <;> simp [runAdd,scalar]
-
 def group (n : Nat) (a : Nat → E) (i : Nat) : E :=
   if i < 2^n then a (2*i) else a (2*(i-2^n)+1)
 

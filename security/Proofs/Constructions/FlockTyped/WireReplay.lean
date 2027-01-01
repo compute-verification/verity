@@ -1,5 +1,7 @@
 module
 
+public import constructions.FlockTyped.LinkProgram
+public import Proofs.Constructions.FlockTyped.DeployedField
 public import Proofs.Constructions.FlockTyped.FieldSlices
 public import Proofs.Constructions.FlockTyped.WireEquations
 public import Proofs.Constructions.FlockTyped.ChallengeWidth
@@ -71,14 +73,14 @@ theorem guarded_tables (sch : List Level) (S : Constraints) (cap : List (ByteDig
 /-- Defer both table checks to finishTables, where they share the transcript. -/
 def replayMessages (S : Constraints) (ms : List Message)
     (m : SessionResponse (ByteDigest 64) F128 F128 S) (c : SessionCoins F128 S) :=
-  Plain.replayWith lagrange skip pinned circuitPacking omega low S m c (schedule S.m)
+  Plain.replayWith lagrange skip pinned circuitPacking omega low S m c (schedule S.m) (Link.claims S c.points)
     (finishTables false ms (plainIndices S ms) (schedule S.m) c.first.opening c.second.opening) (fun _ _ _ => true)
 
 theorem replayMessages_eq {S : Constraints} {ms : List Message} {m}
     (h : (readSession numberCodec 128 digestCodec 512 S).all ms = some m) (c : SessionCoins F128 S) :
     replayMessages S ms m c =
       Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S m c := by
-  rw [replayMessages, circuitPacking_eq]
+  rw [replayMessages, circuitPacking_eq, Link.claims_eq mul_zero mul_one add_zero]
   simp only [Plain.replay, Plain.replayWith, finishTables_eq, Bool.and_true,
     Plain.checkWith, checkOpeningWith,
     Lanes.move_eq, Lanes.finish_eq, checkFrom_levels, checkPlainTables_eq h, (show (1 : Fin 2) ≠ 0 by decide),

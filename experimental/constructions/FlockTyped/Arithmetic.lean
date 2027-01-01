@@ -79,4 +79,19 @@ theorem runZero (x : I.Pos → E) (i : Fin 1) :
     run (zero I) x i = 0 := by
   simp [zero, run, Program.run_let, Program.run_ret, Program.feed, Program.run_prim, eval]
 
+/-- Apply one scalar calculation to each row, sharing the left input. -/
+def mapScalar {S X : Shape} (p : Circuit (S.sum X) Scalar) (n : Nat) :
+    Circuit (S.sum (prod (axis n) X)) (axis n) :=
+  p.mapWith n ≫ .ret (.ofFn fun i => (i,0))
+
+theorem mapScalar_eq {S X : Shape} (p : Circuit (S.sum X) Scalar) (n : Nat)
+    (s : S.Pos → E) (x : Fin n → X.Pos → E) (i : Fin n) :
+    run (mapScalar p n) (Sum.elim s fun (i,j) => x i j) i =
+      run p (Sum.elim s (x i)) 0 := by
+  unfold mapScalar run
+  erw [Program.run_seq,Program.run_ret]
+  unfold Program.feed
+  erw [Function.comp_apply,Wiring.get_ofFn,Program.run_mapWith]
+  rfl
+
 end Constructions.FlockTyped.Arithmetic
