@@ -189,6 +189,7 @@ public import Proofs.Constructions.FlockTyped.PathProgram
 public import Proofs.Constructions.FlockTyped.Live
 public import Proofs.Constructions.FlockTyped.DeliveryVerdict
 public import Proofs.Constructions.FlockTyped.BitHonest
+public import Proofs.Constructions.FlockTyped.BitView
 public import Proofs.Constructions.FlockTyped.Refusal
 public import Proofs.Constructions.FlockTyped.SessionPrivacy
 public import Proofs.Constructions.FlockTyped.TreeSimulation

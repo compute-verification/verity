@@ -638,7 +638,18 @@ identifies the entire receiving endpoint with the reference parser. Thus both
 release challenges at the same point, even when the peer later stalls.
 The endpoint driver and final typed decoding still run in Lean. Rechecking
 every prefix is expensive for large limits.
-Privacy against an adaptive verifier observing individual bits remains open.
+
+[Adaptive observation](../../security/Proofs/Constructions/FlockTyped/BitView.lean).
+For a prover lowered by `sendFrames`, `bitView_eq` reproduces the exact Core
+delivery log against any bit verifier. The corresponding message verifier
+gets each whole reply, feeds it to the bit verifier, and forwards only complete
+challenges. Replay retains the bits transferred before a stop in either direction.
+`bit_private` therefore transfers a joint simulator for that message verifier's
+tape and transcript with unchanged statistical error. It assumes a public turn
+order and challenge widths. It covers delivered bits and their direction.
+Timing, resource use and transport errors outside Core are unmodelled.
+The honest-verifier simulator alone does not supply the required adaptive
+message simulator. Plain Flock has no privacy claim here.
 
 ### Messages split across deliveries
 
