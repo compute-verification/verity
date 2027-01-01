@@ -37,14 +37,17 @@ def columnClash (p : ColumnPrefix F128 S) (c : MaskedSessionCoins F128 S)
   columnCollision node leaf saltBits packing.bit root depth saved
     (columnsAt (k := padCount S) low k.inner.columns) o.inner ≠ none
 
-noncomputable def columnRate (elements : List F128) (n : ℕ) :=
+noncomputable def columnCollisionRate (elements : List F128) (n : ℕ) :=
   let cs := everyMaskedSession elements S
   let trials := Transfer.pairs cs (seqs (maskedDraws elements S) n)
   let clash := fun t : MaskedSessionCoins F128 S × List (MaskedCoins F128 S) =>
     let p := columnPrefix second t.1
     columnClash node leaf saltBits second sent p t.1 (t.2.map (columnJoin second p))
+  (hits trials clash : ℝ) / trials.length
+
+noncomputable def columnRate (elements : List F128) (n : ℕ) :=
   ((2 ^ innerDepth (padCount S) : ℕ) : ℝ) / (Real.exp 1 * n) +
-    (hits trials clash : ℝ) / trials.length
+    columnCollisionRate node leaf saltBits second sent elements n
 
 theorem column_rate (elements : List F128) (many : everyMaskedSession elements S ≠ [])
     (n : ℕ) (pos : 0 < n) :

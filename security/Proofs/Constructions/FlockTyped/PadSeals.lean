@@ -39,12 +39,15 @@ def sealClash (c : MaskedSessionCoins F128 S) (runs : List (F128 × List Bool)) 
 def sealAnswers (p : SealPrefix F128 S) (ys : List (F128 × (Fin innerQueries → F128))) :=
   ys.map fun y => sealValue second sent (sealJoin second p y)
 
-noncomputable def sealRate (elements : List F128) (n : ℕ) :=
+noncomputable def sealCollisionRate (elements : List F128) (n : ℕ) :=
   let cs := everyMaskedSession elements S
   let trials := Transfer.pairs cs (seqs (sealSuffixes elements) n)
-  1 / (Real.exp 1 * n) +
-    (hits trials (fun t => sealClash tauLeaf second sent t.1
+  (hits trials (fun t => sealClash tauLeaf second sent t.1
       (sealAnswers second sent (sealPrefix second t.1) t.2)) : ℝ) / trials.length
+
+noncomputable def sealRate (elements : List F128) (n : ℕ) :=
+  1 / (Real.exp 1 * n) +
+    sealCollisionRate tauLeaf second sent elements n
 
 variable (coin : Codec F128) (bits : ℕ) (digest : Codec Digest) (width : ℕ)
   (σ : Strategy) (d : MaskedSessionResponse Digest F128 S)

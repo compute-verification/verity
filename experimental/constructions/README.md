@@ -969,8 +969,14 @@ leaves at least one reply missing because the session ends with a prover send.
   Replay rejects trailing input. Bits the peer offers after the verifier
   has stopped are never delivered.
   The [probability bound](../../security/Proofs/Constructions/FlockTyped/RecordedProbability.lean)
-  retains pad recovery, row recovery and collision terms in addition to the
-  algebraic error. `QueriesSeed` fixes the query list and gives no time bound.
+  splits the error into $2^{-96}$, the public `missingRate` and the sum of
+  `collisionRates`. For uniform verifier tapes, `recordedWithin.of_collision_bound`
+  bounds the last term by $(3 + 2(L-1))\kappa$ if each experiment succeeds
+  with probability at most $\kappa$. The three initial terms cover the pad
+  columns, the seal and the first word. Each of the two repetitions contributes
+  one term per later level. The endpoint supplies `IsRowCollisionRate` for
+  these later levels. The bound assumes at most $2^{10}$ regions and positive
+  comparison counts. It supplies no SHA-512 budget or extractor time bound.
 * [Honest execution](../../security/Proofs/Constructions/FlockTyped/BitHonest.lean).
   `honest_bit_log` accounts for every bit, including the exposed prefix
   of an oversized frame. `honest_public_log` proves independence of the
