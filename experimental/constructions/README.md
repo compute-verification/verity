@@ -627,7 +627,9 @@ leaves at least one reply missing because the session ends with a prover send.
   extractor parses the raw replies itself. Neither theorem needs the peer to respect framing.
 * [Completeness](../../security/Proofs/Constructions/FlockTyped/BitHonest.lean).
   `bit_complete_iff` preserves the error count when each honest reply fits the
-  chosen limit. The prover needs only public challenge widths in advance.
+  chosen limit. `bit_statement_complete` proves a single public threshold
+  suffices for all openings and draws at the deployed parameters. It gives
+  the 2⁻¹²² bound for every larger limit without computing that threshold.
 
 For each reply the verifier uses one Boolean circuit at the public limit.
 It runs that circuit on each prefix, including the empty prefix.

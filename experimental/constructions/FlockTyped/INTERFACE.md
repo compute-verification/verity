@@ -25,7 +25,10 @@ limit stops the check. Once the final reply is complete the verifier returns
 without waiting for disconnect.
 
 [Completeness](../../../security/Proofs/Constructions/FlockTyped/BitHonest.lean)
-requires a limit covering every supported honest reply.
+holds with the original 2⁻¹²² error bound at all sufficiently large public
+limits under the deployed size hypotheses. One threshold covers all witnesses
+and uniform draws. The existence proof uses finiteness of the encoded table.
+It does not give a practical number to configure.
 [Knowledge soundness](../../../security/Proofs/Constructions/FlockTyped/BitSound.lean)
 holds for every fixed limit and arbitrary Core bit peers. Reruns use the
 same starting peer. The extractor gets the public challenges and raw replies
