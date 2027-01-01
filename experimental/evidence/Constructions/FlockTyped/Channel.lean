@@ -27,6 +27,10 @@ private def checkPhase {R C : Type} (name : String) (phase : Phase R C) (c : C) 
     throw (IO.userError s!"{name} incomplete log")
   let some r := phase.exchange p c | throw (IO.userError s!"{name} failed to parse")
   unless phase.messages r == ms do throw (IO.userError s!"{name} replies changed")
+  let some decodedStream := phase.readStream ms.flatten
+    | throw (.userError s!"{name} failed to recover message boundaries")
+  unless phase.messages decodedStream == ms && (phase.readStream (ms.flatten ++ [true])).isNone do
+    throw (.userError s!"{name} stream consumption")
   let bits := Endpoint.sendFrames p ((phase.draws c).map List.length)
   let limit := (ms.map List.length).foldl max 0
   let some decoded := phase.exchangeBits limit bits c
@@ -356,6 +360,13 @@ private def checkLists : IO Unit := do
 private def checkBitPeer : IO Unit := do
   let t := Phase.append (.draw 1 Format.bit) (.send Format.bits)
   let m := Format.bits.write [true,false,true]
+  let adjacent := Phase.append (.send Format.bits)
+    (.append (.send Format.bit) (.append (.draw 0 (Format.vector Format.bit 0)) (.send Format.bit)))
+  let stream := m ++ [false,true]
+  unless adjacent.readStream stream == some ([true,false,true],false,(),true) do
+    throw (.userError "adjacent replies")
+  for i in List.range stream.length do
+    unless (adjacent.readStream (stream.take i)).isNone do throw (.userError "truncated stream")
   let peer := fun (xs : Message) => Endpoint.recv verifier fun _ => Endpoint.sendAll verifier xs
   let read := fun limit => Phase.receiveChecked limit (fun n => Frame.complete (Frame.block n 1))
   let record := fun limit xs => Phase.bitReplies t.turns [read limit] (peer xs) [[true]]

@@ -5,6 +5,7 @@ public import Proofs.Constructions.FlockTyped.ZeroDelivery
 public import Proofs.Constructions.FlockTyped.LincheckProgram
 public import Proofs.Constructions.FlockTyped.SwitchDelivery
 public import Proofs.Constructions.FlockTyped.FieldBits
+public import Proofs.Constructions.FlockTyped.FrontOrder
 
 /-! The sparse row inputs to the projected program are exactly the
 indicator tables of the two matrix products and of the witness. -/
@@ -85,6 +86,22 @@ theorem frontPlan_trace (ch : RepetitionCoins F S) (ve : Evaluations F F S)
   dsimp only at hz hl ⊢
   rw [hz,hl,hs]
   exact front_trace c bits pos width back S _ _ _ _ _ _
+
+/-- The executable stream reader needs only the projected prover
+fields. The intervening challenges need not delimit the messages. -/
+theorem frontPlan_readStream (ch : RepetitionCoins F S) (ve : Evaluations F F S)
+    (vc : Fin S.claims → Claim F F S) (fold : RowFold F S)
+    (c : Codec F) (bits : Nat) (pos : 0 < bits)
+    (width : ∀ x, (c.encode x).length = bits) (back : ∀ x, c.decode (c.encode x) = some x)
+    (rest : Rounds.Message) :
+    let log := frontPlan S z nodes scale skip pinned links ch ve vc fold
+    let stream := log.flatMap fun e => if e.src == Linear.prover then c.encode e.value else []
+    let response := (honestFront (weights nodes scale 1) skip pinned packing S z links ch).2
+    (frontPhase c bits S).readStream (stream ++ rest) = if rest = [] then some response else none := by
+  have trace := frontPlan_trace S z nodes scale skip pinned packing links ch ve vc fold c bits pos width back
+  dsimp only
+  rw [FieldTrace.stream c bits pos width back trace]
+  exact Phase.readStream_eq _ (front_backs c bits width back True S) _ (front_shaped c bits _) rest
 
 theorem frontPlan_framed (ch : RepetitionCoins F S) (ve : Evaluations F F S)
     (vc : Fin S.claims → Claim F F S) (fold : RowFold F S)

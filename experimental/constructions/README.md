@@ -844,10 +844,13 @@ The [small example](../evidence/Constructions/FlockTyped/Run.lean) serializes,
 loads, executes, unrolls and projects the arithmetic. Each of 1,526 F128
 deliveries and 34 extension-field deliveries is compared against the typed
 protocol, refused once and resumed. Only completed deliveries enter
-the [phase readers](FlockTyped/Conversation.lean). In these three front
-phases, successive prover messages are separated by a verifier challenge,
-so each uninterrupted group of prover fields forms one message. This
-framing would need to change for consecutive prover messages.
+the [stream reader](FlockTyped/BitChannel.lean). It concatenates the encoded
+prover fields and recovers each boundary from the reply formats. Adjacent
+replies and zero-width challenges need no separators.
+[`frontPlan_readStream`](../../security/Proofs/Constructions/FlockTyped/FrontDelivery.lean)
+proves that the three projected plans together recover the typed response
+and that a trailing bit in the supplied buffer causes rejection. The live
+endpoint stops at the last reply, so later sends never enter this buffer.
 
 The opening starts from the resulting claims. Each projected fold supplies
 the next table to the matrix encoder. The same transcript goes to the direct

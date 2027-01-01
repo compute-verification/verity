@@ -34,6 +34,19 @@ def readers {R C : Type} : Phase R C → List (Message → Option Message)
   | .list xs p => xs.flatMap fun x => (p x).readers
   | .via p .. => p.readers
 
+/-- Recover the replies from the completed prover stream. A zero-width
+challenge or an adjacent send leaves no separator on the wire. -/
+def splitFrames : List (Message → Option Message) → Message → Option (List Message)
+  | [], [] => some []
+  | [], _ :: _ => none
+  | read :: fs, bits => do
+    let tail ← read bits
+    let m := bits.take (bits.length - tail.length)
+    return m :: (← splitFrames fs tail)
+
+def readStream {R C : Type} (phase : Phase R C) (bits : Message) : Option R :=
+  (splitFrames phase.readers bits).bind phase.reply.all
+
 /-- Read a single self-delimiting message up to a public bit budget.
 Return immediately at its first complete prefix, even at the bound. -/
 def receiveUntil (complete : Message → Bool) : Nat → Message → Endpoint Party Bool (Option Message)

@@ -113,6 +113,26 @@ theorem readers_messages {R C : Type} (p : Phase R C) (b : p.Backs True) (r : R)
         exact ih (fun a ha => b a (by simp [ha])) ys
           ⟨Nat.succ.inj s.1,fun z hz => s.2 z (by simp [hz])⟩
 
+/-- Each reader consumes exactly its own reply, regardless of following
+replies. An additional suffix after the final reply is rejected. -/
+theorem splitFrames_eq {fs : List (Message → Option Message)} {ms : List Message}
+    (closed : List.Forall₂ Closed fs ms) (rest : Message) :
+    splitFrames fs (ms.flatten ++ rest) = if rest = [] then some ms else none := by
+  induction closed with
+  | nil => cases rest <;> rfl
+  | cons h _ ih =>
+    simp only [List.flatten_cons, List.append_assoc, splitFrames, h _, Bind.bind, Option.bind_some,
+      List.length_append, Nat.add_sub_cancel, List.take_left, ih]
+    split <;> rfl
+
+theorem readStream_eq {R C : Type} (p : Phase R C) (b : p.Backs True)
+    (r : R) (s : p.Shaped r) (rest : Message) :
+    p.readStream ((p.messages r).flatten ++ rest) = if rest = [] then some r else none := by
+  rw [readStream, splitFrames_eq (p.readers_messages b r s)]
+  split
+  · exact (p.replied b r s).all
+  · rfl
+
 end Phase
 
 namespace Network

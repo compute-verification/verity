@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.FieldDelivery
+public import Proofs.Constructions.FlockTyped.PhaseDelivery
 public import Proofs.Constructions.FlockTyped.Transmission
 
 @[expose] public section
@@ -46,6 +47,35 @@ theorem fieldLog_bits (ts : List Move) (ms ds : List (List E))
         rw [field_draw c bits pos width back, List.flatMap_append, expand_fields,
           ih ms ds hm (Nat.succ.inj hd)]
         rfl
+
+/-- The prover stream contains precisely the encoded replies, even
+when the projected log has no delivery between consecutive replies. -/
+theorem FieldTrace.stream {R C : Type} {phase : Phase R C} {r : R} {ch : C}
+    {sizes : List Nat} {log : List (Delivery Nat E)}
+    (trace : FieldTrace c bits phase r ch sizes log) :
+    (log.flatMap fun e => if e.src == Linear.prover then c.encode e.value else []) =
+      (phase.messages r).flatten := by
+  have project (t : List (Delivery Nat E)) :
+      (t.flatMap fun e => if e.src == Linear.prover then c.encode e.value else []) =
+        (sentBy Linear.prover t).flatMap (fun e => c.encode e.2) := by
+    induction t with
+    | nil => rfl
+    | cons e t ih =>
+      by_cases h : Linear.prover = e.src
+      · simp [sentBy, ← h] at ih ⊢; exact ih
+      · simp [sentBy, h, Ne.symm h] at ih ⊢; exact ih
+  rw [project]
+  obtain ⟨ms,ds,hm,hd,_,msgs,_,rfl⟩ := trace
+  unfold fieldLog
+  rw [(packets_io Linear.prover Linear.verifier (by decide) _ _ _ _ _
+    (by simpa using hm) (by simpa using hd)).2, ← msgs, List.flatMap_map, List.flatMap_map]
+  have eq : (fun x => unpack c bits (pack c x)) = id := funext (unpack_pack c bits pos width back)
+  rw [eq,List.flatMap_id]
+  have join (ss : List (List E)) : ss.flatten.flatMap c.encode = (ss.map (pack c)).flatten := by
+    induction ss with
+    | nil => rfl
+    | cons x xs ih => rw [List.flatten_cons,List.flatMap_append,ih,List.map_cons,List.flatten_cons]; rfl
+  exact join ms
 
 theorem FieldTrace.bits_framed {R C : Type} {phase : Phase R C} {r : R} {ch : C}
     {sizes : List Nat} {log : List (Delivery Nat E)}

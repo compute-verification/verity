@@ -53,7 +53,7 @@ if $masked; then
   lake build +constructions.FlockTyped.{MaskedIOP,Polynomial,Example.Toy} +verity.circuits.Traversal
 else
   lake build +constructions.FlockTyped.{ZerocheckResult,RingSwitchChecked} \
-    +constructions.FlockTyped.{Compile,MaskedIOP,Polynomial,Authentication,Read,Conversation,Digests,FieldMessages,OpeningProgram,EncodingProgram,Example.Toy} +constructions.FlockTyped.LincheckChecked +verity.circuits.Traversal \
+    +constructions.FlockTyped.{Compile,MaskedIOP,Polynomial,Authentication,Read,Conversation,BitChannel,Digests,FieldMessages,OpeningProgram,EncodingProgram,Example.Toy} +constructions.FlockTyped.LincheckChecked +verity.circuits.Traversal \
     +constructions.Common.{Commit,MerkleExchange,Hm96} +verity.runtime.Circuit +security.Proofs.Structured +security.Proofs.Rendezvous
   (cd "$base" && lake build +Base.Hash | tail -1)
   export LEAN_PATH="$work:$PWD/.lake/build/lib/lean:$base/.lake/build/lib/lean"

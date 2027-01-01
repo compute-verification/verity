@@ -1,6 +1,7 @@
 import evidence.Constructions.FlockTyped.Arithmetic
 import evidence.Constructions.FlockTyped.Hash
 import constructions.FlockTyped.FieldMessages
+import constructions.FlockTyped.BitChannel
 import constructions.FlockTyped.OpeningProgram
 import constructions.FlockTyped.EncodingProgram
 import constructions.Common.MerkleExchange
@@ -170,13 +171,11 @@ def duplex {E : Type} [Zero E] [Add E] [Mul E] [BEq E] [Inhabited E] {I O : Shap
     (← IO.getStdout).flush
     return ((fun i => t[ports.index i]),log)
 
-/-- Each prover turn of these three phases is a maximal run of field deliveries.
-Only completed deliveries enter the phase reader. No reference reply is an input. -/
+/-- Read the delivered prover fields using the phase formats. -/
 def received {R C : Type} (phase : Codec F128 → Phase R C) (log : List (Nat × F128)) : IO R := do
   let field := (Constructions.FlockTyped.Format.word.map packing.pack packing.bit).codec
-  let messages := (log.splitBy fun a b => a.1 == b.1).filterMap fun group =>
-    if group.head?.any (·.1 == prover) then some (group.flatMap fun x => field.encode x.2) else none
-  let some r := (phase field).reply.all messages | throw (.userError "malformed projected reply")
+  let bits := log.flatMap fun (src,x) => if src == prover then field.encode x else []
+  let some r := (phase field).readStream bits | throw (.userError "malformed projected reply")
   return r
 
 local notation "scale" => Flock.den6Inv
