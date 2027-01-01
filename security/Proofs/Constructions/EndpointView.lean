@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Constructions.EndpointPrefix
+public import verity.runtime.Transmission
 
 @[expose] public section
 set_option autoImplicit false
@@ -34,19 +35,20 @@ theorem localResult_connect (p : Endpoint L V X) (q : Endpoint L V Y) :
     · rfl
 
 /-- Ask for just the next transfer along the sender sequence already
-observed. The auditor's program determines which sender to try. -/
-def recover : Endpoint L V Y → (List L → L → Option V) → List (L × V)
+observed. The auditor supplies its offer, or none when receiving. -/
+def recover : Endpoint L V Y → (List L → Option V → Option V) → List (L × V)
   | .done _, _ => []
-  | .send _ _ q, peek =>
-    match peek [] b with
+  | .send _ v q, peek =>
+    match peek [] (some v) with
     | none => []
     | some v => (b,v) :: recover q (fun ss => peek (b :: ss))
   | .recv _ k, peek =>
-    match peek [] a with
+    match peek [] none with
     | none => []
     | some v => (a,v) :: recover (k v) (fun ss => peek (a :: ss))
 
-private def probe (log : List (L × V)) (ss : List L) (l : L) :=
+private def probe (log : List (L × V)) (ss : List L) (offer : Option V) :=
+  let l := if offer.isSome then b else a
   ((permitted (ss ++ [l]) (fun _ => true) (log.map (between a b)))[ss.length]?).map Delivery.value
 
 private theorem probe_cons (s : L) (v : V) (log : List (L × V)) :
@@ -56,28 +58,96 @@ private theorem probe_cons (s : L) (v : V) (log : List (L × V)) :
 
 private theorem recover_probe (p : Endpoint L V X) (q : Endpoint L V Y) :
     recover a b q (probe a b (connect a b p q).1) = (connect a b p q).1 := by
-  have first (s : L) (v : V) (log : List (L × V)) :
-      probe a b ((s,v) :: log) [] s = some v := by simp [probe,permitted,between]
+  have send (v : V) (log : List (L × V)) :
+      probe a b ((b,v) :: log) [] (some v) = some v := by simp [probe,permitted,between]
+  have recv (v : V) (log : List (L × V)) :
+      probe a b ((a,v) :: log) [] none = some v := by simp [probe,permitted,between]
   induction q generalizing p with
   | done => cases p <;> rfl
   | send t v q ih =>
     cases p <;> simp only [connect] <;> try rfl
     split
-    · rw [recover,first,probe_cons]
+    · rw [recover,send,probe_cons]
       exact congrArg ((b,v) :: ·) (ih _)
     · rfl
   | recv s k ih =>
     cases p <;> simp only [connect] <;> try rfl
     split
-    · rw [recover,first,probe_cons]
+    · rw [recover,recv,probe_cons]
       exact congrArg (_ :: ·) (ih _ _)
     · rfl
+
+/-- For a fixed observer, count delivered offers and keep only the
+incoming values. The observer determines all interleaving and payloads
+in the other direction. -/
+def compactLog (log : List (L × V)) : Nat × List V :=
+  ((sentValues b log).length, sentValues a log)
+
+def readDelivery (data : Nat × List V) (ss : List L) : Option V → Option V
+  | some v => if ss.count b < data.1 then some v else none
+  | none => data.2[ss.count a]?
+
+private theorem readDelivery_cons (ne : a ≠ b) (s : L) (v : V) (log : List (L × V))
+    (h : s = a ∨ s = b) :
+    (fun ss => readDelivery a b (compactLog a b ((s,v) :: log)) (s :: ss)) =
+      readDelivery a b (compactLog a b log) := by
+  funext ss out
+  rcases h with rfl | rfl <;> cases out <;>
+    simp [readDelivery,compactLog,sentValues,ne,Ne.symm ne]
+
+theorem recover_compactLog (p : Endpoint L V X) (q : Endpoint L V Y) :
+    recover a b q (readDelivery a b (compactLog a b (connect a b p q).1)) =
+      (connect a b p q).1 := by
+  have offer (v : V) (log : List (L × V)) :
+      readDelivery a b (compactLog a b ((b,v) :: log)) [] (some v) = some v := by
+    simp [readDelivery,compactLog,sentValues]
+  have input (v : V) (log : List (L × V)) :
+      readDelivery a b (compactLog a b ((a,v) :: log)) [] none = some v := by
+    simp [readDelivery,compactLog,sentValues]
+  induction q generalizing p with
+  | done => cases p <;> rfl
+  | send t v q ih =>
+    cases p <;> simp only [connect] <;> try rfl
+    split
+    · rename_i h
+      rw [recover,offer,readDelivery_cons a b h.1 b v _ (.inr rfl)]
+      exact congrArg ((b,v) :: ·) (ih _)
+    · rfl
+  | recv s k ih =>
+    cases p <;> simp only [connect] <;> try rfl
+    split
+    · rename_i h
+      rw [recover,input,readDelivery_cons a b h.1 a _ _ (.inl rfl)]
+      exact congrArg (_ :: ·) (ih _ _)
+    · rfl
+
+
+/-- With the observer fixed, two runs have identical visible logs
+exactly when both the accepted offer count and incoming data agree. -/
+theorem compactLog_eq_iff {Z : Type} (p : Endpoint L V X) (r : Endpoint L V Z)
+    (q : Endpoint L V Y) :
+    compactLog a b (connect a b p q).1 = compactLog a b (connect a b r q).1 ↔
+      (connect a b p q).1 = (connect a b r q).1 := by
+  refine ⟨fun eq => ?_,congrArg _⟩
+  exact (recover_compactLog a b p q).symm.trans
+    ((congrArg (fun data => recover a b q (readDelivery a b data)) eq).trans (recover_compactLog a b r q))
+
+/-- Stopping before a challenge and receiving it before stopping both
+produce empty replies. The auditor distinguishes them at its first send. -/
+theorem refusal_count (ne : a ≠ b) (v : V) :
+    let q : Endpoint L V Unit := .send a v (.done ())
+    let stop : Endpoint L V Unit := .done ()
+    let wait : Endpoint L V Unit := .recv b fun _ => stop
+    compactLog a b (connect a b stop q).1 = (0,[]) ∧
+      compactLog a b (connect a b wait q).1 = (1,[]) := by
+  simp [connect,ne,Ne.symm ne,compactLog,sentValues]
 
 variable {A : L → Type}
 
 theorem recover_prefix (net : ∀ l, Endpoint L V (A l))
     (idle : ∀ l, l ≠ a → l ≠ b → ∃ x, net l = .done x) :
-    recover a b (net b) (fun ss l =>
+    recover a b (net b) (fun ss offer =>
+      let l := if offer.isSome then b else a
       ((executePrefix net (ss ++ [l]) (fun _ => true)).1[ss.length]?).map Delivery.value) =
         (connect a b (net a) (net b)).1 := by
   simp only [executePrefix_pair idle]
@@ -109,7 +179,8 @@ theorem prefixes_private_iff {W Ω T : Type} (supported : W → Prop)
   · rintro ⟨sim,close⟩
     let read := fun (x : T × (List L → (Delivery L V → Bool) →
         List (Delivery L V) × Option (Endpoint L V (A b)))) =>
-      (x.1,recover a b (q x.1) (fun ss l =>
+      (x.1,recover a b (q x.1) (fun ss offer =>
+        let l := if offer.isSome then b else a
         ((x.2 (ss ++ [l]) (fun _ => true)).1[ss.length]?).map Delivery.value))
     refine ⟨sim.map read,?_⟩
     intro w hw
@@ -126,5 +197,33 @@ theorem prefixes_private_iff {W Ω T : Type} (supported : W → Prop)
     rw [PMF.map_comp] at h
     simp only [Function.comp_def,view,← fixed w,replayPair_eq (idle w _)] at h
     exact h
+
+/-- Exact simulation criterion for a fixed adaptive observer, including
+refusals. No frame lengths or communication schedule are assumed. -/
+theorem compact_private_iff {W Ω T : Type} (supported : W → Prop)
+    (real : W → PMF Ω) (ps : W → Ω → ∀ l, Endpoint L V (A l))
+    (q : T → Endpoint L V (A b)) (tape : Ω → T)
+    (fixed : ∀ w ω, ps w ω b = q (tape ω))
+    (idle : ∀ w ω l, l ≠ a → l ≠ b → ∃ x, ps w ω l = .done x)
+    (ε : ℝ≥0∞) :
+    (∃ sim : PMF (T × (List L → (Delivery L V → Bool) →
+        List (Delivery L V) × Option (Endpoint L V (A b)))),
+      ∀ w, supported w → StatClose ε ((real w).map fun ω =>
+        (tape ω, fun ss guard =>
+          let r := executePrefix (ps w ω) ss guard
+          (r.1,some (r.2 b)))) sim) ↔
+    (∃ sim : PMF (T × Nat × List V), ∀ w, supported w → StatClose ε ((real w).map fun ω =>
+      (tape ω,compactLog a b (connect a b (ps w ω a) (ps w ω b)).1)) sim) := by
+  rw [prefixes_private_iff a b supported real ps q tape fixed idle ε]
+  constructor
+  · rintro ⟨sim,close⟩
+    let keep := fun z : T × List (L × V) => (z.1,compactLog a b z.2)
+    refine ⟨sim.map keep,fun w hw => ?_⟩
+    simpa only [PMF.map_comp,Function.comp_def,keep] using (close w hw).map keep
+  · rintro ⟨sim,close⟩
+    let read := fun z : T × Nat × List V => (z.1,recover a b (q z.1) (readDelivery a b z.2))
+    refine ⟨sim.map read,fun w hw => ?_⟩
+    simpa only [PMF.map_comp,Function.comp_def,read,← fixed w,recover_compactLog] using
+      (close w hw).map read
 
 end Verity.Endpoint

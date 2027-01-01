@@ -21,6 +21,22 @@ local notation "Witness" => Opening D (Blind := Bits blindBits)
 
 local notation "sizes" => Frame.replyBits 128 512 1536 shape
 
+/-- For this same adaptive auditor it suffices, and is necessary, to
+simulate its tape, the number of challenge bits delivered, and the exact
+reply bits delivered. No size bounds or complete frames are required. -/
+theorem compiled_deliveries_private_iff {Ω T : Type}
+    (supported : Witness → Prop) (real : Witness → PMF Ω)
+    (salt : Ω → List Bool) (tape : Ω → T) (q : T → Endpoint Party Bool A) (ε : ℝ≥0∞) :
+    (∃ sim : PMF (T × Interruptions A),
+      ∀ a, supported a → StatClose ε ((real a).map fun ω =>
+        (tape ω,interruptedView C s least a (salt ω) (q (tape ω)))) sim) ↔
+    (∃ sim : PMF (T × Nat × List Bool), ∀ a, supported a → StatClose ε ((real a).map fun ω =>
+      (tape ω,compactLog prover verifier
+        (connect prover verifier (compiledProver C s least a (salt ω)) (q (tape ω))).1)) sim) := by
+  let ps := fun a ω => Phase.peers (compiledProver C s least a (salt ω)) (q (tape ω))
+  exact compact_private_iff prover verifier supported real ps q tape
+    (fun _ _ => rfl) (fun _ _ => Phase.peers_idle _ _) ε
+
 private theorem connect_peers {α β : Type} (p : Endpoint Party Bool α) (q : Endpoint Party Bool β) :
     (connect prover verifier (Phase.peers p q prover) (Phase.peers p q verifier)).1 =
       (connect prover verifier p q).1 := rfl
