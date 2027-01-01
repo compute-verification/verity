@@ -238,24 +238,50 @@ theorem projectedVerifier_schedule {A : Type} (limit : Nat) (p : Endpoint Party 
     rw [ok]
     rfl
 
+/-- The same four error terms for all representations of a projected exchange. -/
+def projectedBound {A : Type} (limit reruns : Nat) (p : Endpoint Party Bool A) :=
+  let S := shape
+  withinBound lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
+    (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1)))
+    (draws (draws coinList (24 + S.blocksLog)) 2) (runCoins D commit setup s coinList)
+    reruns (projectedExchange C s least limit p)
+
+theorem projectedBound.onSupport {A : Type} (limit reruns : Nat) (p : Endpoint Party Bool A)
+    (x : Unit) (bad bad' : SessionCoins F128 shape × List (SessionCoins F128 shape) → Prop) :
+    let S := shape
+    let runs := sessions (draws (draws coinList (24 + S.blocksLog)) 2) (runCoins D commit setup s coinList)
+    (∀ r : SessionCoins F128 S × List (SessionCoins F128 S), r.1 ∈ runs → (∀ c ∈ r.2, c ∈ runs) → (bad r ↔ bad' r)) →
+    projectedBound C s least limit reruns p x bad → projectedBound C s least limit reruns p x bad' := by
+  intro S runs events
+  exact withinBound_onSupport lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
+    (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1)))
+    (draws (draws coinList (24 + S.blocksLog)) 2) (runCoins D commit setup s coinList)
+    reruns (projectedExchange C s least limit p) _ x bad bad' (fun _ _ => rfl) events
+
+private theorem exchange_eq {A : Type} (limit : Nat) (p : Endpoint Party Bool A) :
+    projectedExchange C s least limit p =
+      fun c => (projectedReplies C s least limit p c).bind (phase).reply.all := by
+  funext c
+  rw [projectedExchange, ← Replies.session_eq]
+  rfl
+
 /-- One extractor for all bit peers. Each rerun returns precisely the
 challenges and the raw frames delivered to the projected check. The four
 error terms are evaluated on these same runs. -/
 theorem projected_knowledge_sound {A : Type} (limit : Nat)
     (large : 22 ≤ least) (small : least ≤ 35) (narrow : blockLog C s ≤ 35)
     (ports : s.ports.length ≤ 2 ^ 10) (reruns : Nat) (positive : 0 < reruns) :
-    let S := shape
-    let points := draws (draws coinList (24 + S.blocksLog)) 2
-    let coins := runCoins D commit setup s coinList
-    let play := projectedReplies (A := A) C s least limit
     KnowledgeSound (Statement := Unit)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
-      (fun p c _ => (c,play p c))
+      (fun p c _ => (c,projectedReplies C s least limit p c))
       (fun _ t => checkBits C s least t = true)
-      UsesSeed (fun p => withinBound lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
-        (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1)))
-        points coins reruns (fun c => (play p c).bind (phase).reply.all)) := by
-  intro S points coins play
+      UsesSeed (projectedBound (A := A) C s least limit reruns) := by
+  let S := shape
+  let points := draws (draws coinList (24 + S.blocksLog)) 2
+  let coins := runCoins D commit setup s coinList
+  let play := projectedReplies (A := A) C s least limit
+  unfold projectedBound
+  simp only [exchange_eq]
   let ref := fun (p : Endpoint Party Bool A) (c : SessionCoins F128 S) =>
     Phase.bitReplies (sessionTurns S 128) ((phase).frames limit) p (sessionDraws numberCodec 128 c)
   let valid := fun c => c ∈ sessions points coins

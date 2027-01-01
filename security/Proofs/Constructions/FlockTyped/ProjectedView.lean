@@ -140,19 +140,12 @@ The extractor is still unbounded in time. -/
 theorem delivered_knowledge_sound {A : Type} (limit : Nat)
     (large : 22 ≤ least) (small : least ≤ 35) (narrow : blockLog C s ≤ 35)
     (ports : s.ports.length ≤ 2 ^ 10) (reruns : Nat) (positive : 0 < reruns) :
-    let S := shape
-    let points := draws (draws coinList (24 + S.blocksLog)) 2
-    let coins := runCoins D commit setup s coinList
-    let play := projectedReplies (A := A) C s least limit
     KnowledgeSound (Statement := Unit)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
       (fun (p : Endpoint Party Bool A) c _ =>
         (c,(connect verifier prover (projectedVerifier C s least limit c) p).1))
       (fun _ t => localResult verifier prover (projectedVerifier C s least limit t.1) t.2 = some true)
-      UsesSeed (fun p => withinBound lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
-        (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1)))
-        points coins reruns (fun c => (play p c).bind (phase).reply.all)) := by
-  intro S points coins play
+      UsesSeed (projectedBound (A := A) C s least limit reruns) := by
   let read := fun t : SessionCoins F128 shape × List (Party × Bool) =>
     (t.1,(localResult verifier prover (projectedSession shape limit t.1) t.2).join)
   refine KnowledgeSound.execution id read ?_ ?_ ?_

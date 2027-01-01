@@ -12,7 +12,6 @@ variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
 
 local notation "setup" => (constraints C · least)
 local notation "shape" => constraints C s least
-local notation "phase" => sessionPhase numberCodec 128 digestCodec 512 shape
 
 open Endpoint Game
 /-- The same challenge-and-stream record for the honest and arbitrary
@@ -43,24 +42,17 @@ theorem stream_knowledge_sound {A : Type}
     (large : 22 ≤ least) (small : least ≤ 35) (narrow : blockLog C s ≤ 35)
     (ports : s.ports.length ≤ 2 ^ 10) (reruns : Nat) (positive : 0 < reruns) :
     let S := shape
-    let points := draws (draws coinList (24 + S.blocksLog)) 2
-    let coins := runCoins D commit setup s coinList
-    let play := projectedReplies (A := A) C s least (Frame.budget 128 512 1536 S)
     KnowledgeSound (Statement := Unit)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
       (recordStream (A := A) C s least)
       (fun _ t => verifyStream C s least t.1 t.2 = true)
-      UsesSeed (fun p => withinBound lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
-        (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1)))
-        points coins reruns (fun c => (play p c).bind (phase).reply.all)) := by
-  intro S points coins play
+      UsesSeed (projectedBound (A := A) C s least (Frame.budget 128 512 1536 S) reruns) := by
+  intro S
+  let coins := runCoins D commit setup s coinList
   let k := Frame.budget 128 512 1536 S
   obtain ⟨E,uses,sound⟩ := proverBits_knowledge_sound (A := A) C s least k large small narrow ports reruns positive
   refine ⟨E,uses,fun p x => ?_⟩
-  let run := fun c => (play p c).bind (phase).reply.all
-  refine withinBound_onSupport lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
-    (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1))) points coins reruns
-    run run x _ _ (fun _ _ => rfl) ?_ (sound p x)
+  refine projectedBound.onSupport C s least k reruns p x _ _ ?_ (sound p x)
   intro r hc _
   have fit : ∀ ch ∈ coins, ch.opening.Fit S := fit_repetitionProduct _ _ _
   have good : r.1.Fit := ⟨fit _ (sessions_rep hc 0),fit _ (sessions_rep hc 1)⟩

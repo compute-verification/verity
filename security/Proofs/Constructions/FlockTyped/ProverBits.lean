@@ -12,7 +12,6 @@ variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
 
 local notation "setup" => (constraints C · least)
 local notation "shape" => constraints C s least
-local notation "phase" => sessionPhase numberCodec 128 digestCodec 512 shape
 
 open Endpoint Game
 
@@ -45,18 +44,14 @@ The same four error terms hold. Extraction remains unbounded.
 theorem proverBits_knowledge_sound {A : Type} (limit : Nat)
     (large : 22 ≤ least) (small : least ≤ 35) (narrow : blockLog C s ≤ 35)
     (ports : s.ports.length ≤ 2 ^ 10) (reruns : Nat) (positive : 0 < reruns) :
-    let S := shape
-    let points := draws (draws coinList (24 + S.blocksLog)) 2
-    let coins := runCoins D commit setup s coinList
-    let play := projectedReplies (A := A) C s least limit
     KnowledgeSound (Statement := Unit)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
       (fun p c _ => (c,proverBits C s least limit p c))
       (fun _ t => checkBits C s least (t.1,readProverBits C s least limit t.1 t.2) = true)
-      UsesSeed (fun p => withinBound lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
-        (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1)))
-        points coins reruns (fun c => (play p c).bind (phase).reply.all)) := by
-  intro S points coins play
+      UsesSeed (projectedBound (A := A) C s least limit reruns) := by
+  let S := shape
+  let points := draws (draws coinList (24 + S.blocksLog)) 2
+  let coins := runCoins D commit setup s coinList
   let read := fun t : SessionCoins F128 S × Message =>
     (t.1,readProverBits C s least limit t.1 t.2)
   refine Network.readOn (fun c => c ∈ sessions points coins) read ?_ ?_
@@ -66,8 +61,6 @@ theorem proverBits_knowledge_sound {A : Type} (limit : Nat)
     exact congrArg (c,·) (readProverBits_eq C s least limit p c
       ⟨fit _ (sessions_rep hc 0),fit _ (sessions_rep hc 1)⟩)
   · intro p x bad bad' events
-    exact withinBound_onSupport lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
-      (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1))) points coins reruns
-      (fun c => (play p c).bind (phase).reply.all) _ x bad bad' (fun _ _ => rfl) events
+    exact projectedBound.onSupport C s least limit reruns p x bad bad' events
 
 end Constructions.FlockTyped.Deployed
