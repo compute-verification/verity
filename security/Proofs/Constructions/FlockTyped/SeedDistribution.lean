@@ -1,4 +1,5 @@
 module
+public import Proofs.Constructions.FlockTyped.VerifierDistribution
 public import Proofs.Constructions.FlockTyped.ChallengeTape
 
 public section

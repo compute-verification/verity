@@ -1,4 +1,5 @@
 module
+public import Proofs.Constructions.FlockTyped.RawTape
 public import Proofs.Constructions.FlockTyped.ChallengeTape
 public import Proofs.Constructions.EndpointInput
 
@@ -75,6 +76,48 @@ variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
     {commit : Commitment (Bits blindBits) width} (C : CommitmentCircuit commit)
     (s : DecidedStatement D commit) (least : Nat)
 local notation "shape" => constraints C s least
+
+/-- For every completion of the incoming challenges, evaluating this
+reply on the public prefix gives the same result as on the complete tape.
+In particular the choice of padding cannot affect the reply. -/
+theorem programReply_prefix (a : Opening D (Blind := Bits blindBits)) (tape : Message)
+    (enough : tapeBits 1536 shape ≤ tape.length) (i : Nat) (bs : Message)
+    (len : bs.length = challengeBits shape) :
+    let ts := sessionTurns shape 128
+    let n := ((drawWidths ts).take (drawsBeforeSend ts i)).sum
+    programReply C s least a tape i (bs.take n) = programReply C s least a tape i bs := by
+  intro ts n
+  obtain ⟨c,hc,rfl⟩ := List.mem_map.mp ((challengeTape_perm shape).mem_iff.mpr
+    ((mem_seqs _).mpr ⟨len,by simp⟩))
+  have fit := session_fit shape c hc
+  let ds := sessionDraws numberCodec 128 c
+  let j := drawsBeforeSend ts i
+  have cut : (challengeTape shape c).take n = (ds.take j).flatten := by
+    have size : (ds.take j).flatten.length = n := by
+      rw [List.length_flatten,List.map_take]
+      exact congrArg (fun ws : List Nat => (ws.take j).sum)
+        (sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back shape c fit)
+    rw [challengeTape_eq shape c fit,← size]
+    change ds.flatten.take _ = _
+    conv => lhs; arg 2; rw [← List.take_append_drop j ds,List.flatten_append]
+    simp
+  have short : ((challengeTape shape c).take n).length ≤ challengeBits shape :=
+    (List.length_take_le' ..).trans len.le
+  rw [programReply_eq C s least a tape enough i _ short,
+    programReply_eq C s least a tape enough i _ len.le,completeCoins_tape shape c fit,cut]
+  obtain ⟨d,fd,drawn,eq⟩ := completeCoins_mixed numberCodec 128 deployed_codecs.long
+    deployed_codecs.back shape c fit j
+  unfold ds
+  rw [eq]
+  refine session_causal numberCodec 128 digestCodec 512 D commit (constraints C · least) (encode C · least)
+    lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s a tape
+    deployed_codecs.long deployed_codecs.back d c i fd fit ?_
+  have before : j ≤ ds.length := by
+    unfold ds
+    rw [← draws_back numberCodec 128 shape c fit,drawsIn_length]
+    exact drawsBeforeSend_le _ _
+  rw [drawn]
+  exact List.take_left' (List.length_take_of_le before)
 
 theorem tapeVerifier_eq (limit : Nat) (bs : Message) (len : bs.length = challengeBits shape) :
     tapeVerifier C s least limit bs =

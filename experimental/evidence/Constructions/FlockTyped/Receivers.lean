@@ -1,12 +1,15 @@
+module
+
 import constructions.FlockTyped.Example.Toy
-import Proofs.Constructions.SplitLengths
-import Proofs.Constructions.EndpointInput
-import constructions.FlockTyped.FrameSizes
-import Proofs.Constructions.FlockTyped.ProjectedView
 import Proofs.Constructions.FlockTyped.Traffic
 import Proofs.Constructions.FlockTyped.RawTape
 import Proofs.Constructions.FlockTyped.RecoverMessages
 import Proofs.Constructions.FlockTyped.Example.Draws
+meta import constructions.FlockTyped.Example.Toy
+meta import Proofs.Constructions.FlockTyped.Traffic
+meta import Proofs.Constructions.FlockTyped.RawTape
+meta import Proofs.Constructions.FlockTyped.RecoverMessages
+meta import Proofs.Constructions.FlockTyped.Example.Draws
 
 /-! Exercise the public endpoint equalities on small inputs without
 materializing a deployed prover table. -/
@@ -198,6 +201,18 @@ private def challengeBlocks : Endpoint Party Message Bool → Message → Option
   | .recv l k, bs =>
     if l == prover then (challengeBlocks (k [true,false]) []).map (bs :: ·) else none
 
+-- A peer may stop between any two bits of the same field element.
+private def prefixTest (S : Constraints) : IO Unit := do
+  let template := challengeTape S (zeroCoins S)
+  for n in [0,1,127,128,129,template.length-1,template.length] do
+    let bits := List.replicate n true
+    let some c := readPrefix S bits | throw (.userError "valid challenge prefix refused")
+    unless challengeTape S c == bits ++ template.drop n do
+      throw (.userError "challenge completion changed the prefix or its public suffix")
+  unless (readPrefix S (false :: template)).isNone do
+    throw (.userError "excess challenge bit admitted")
+  IO.println s!"m={S.m}, challenge prefixes checked through {template.length} bits"
+
 private def sessionTest (S : Constraints) : IO Unit := do
   let c := Example.sessionCoins S
   let some actual := challengeBlocks (sessionRequest S c) []
@@ -274,6 +289,7 @@ private def tailTest : IO Unit := do
 private def openingTest : IO Unit := do
   for b in [0,3,8,11,17,21,27] do
     let S : Constraints := ⟨8,b,by decide,fun _ => [],fun _ => [],0,[]⟩
+    if b == 0 then prefixTest S
     if b == 0 || b == 27 then capTest S
     sessionTest S
     let c := Example.openingCoins S 37
@@ -337,7 +353,7 @@ private def verifierTest : IO Unit := do
     if check (bs,[false]) then throw (.userError "incomplete proof replayed")
   IO.println s!"m={S.m}, raw verifier checked with malformed tapes, refusals and adaptive stops"
 
-def main : IO Unit := do
+public def main : IO Unit := do
   streamTest
   fixedFramesTest
   adaptiveTest

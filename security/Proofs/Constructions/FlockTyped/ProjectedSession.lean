@@ -5,6 +5,7 @@ public import constructions.FlockTyped.Read
 public import Proofs.Constructions.FlockTyped.TreeComplete
 public import Proofs.Constructions.FlockTyped.BitHonest
 public import Proofs.Constructions.FlockTyped.FrontEndpoint
+public import Proofs.Constructions.FlockTyped.ChallengeTape
 
 @[expose] public section
 set_option autoImplicit false
@@ -53,35 +54,50 @@ theorem projectedReplies_budget {A : Type} (k n : Nat) (le : k ≤ n)
   rw [projectedReplies_eq C s least k p c fit,projectedReplies_eq C s least n p c fit]
   exact Phase.bitReplies_budget _ _ k n le p _ ms
 
-/-- Recompute a reply from the received challenge prefix. Future draws
-are filled locally by the same parser used for the whole-message prover. -/
-def programResponse (a : Opening D (Blind := Bits blindBits)) (tape : List Bool) (bs : Message) :=
-  let c := completeCoins numberCodec 128 shape bs
+def compileResponse (a : Opening D (Blind := Bits blindBits)) (tape : Message)
+    (c : SessionCoins F128 shape) :=
   let m := IOP.prove circuitLagrange circuitSkip pinned circuitPacking omega low shape
     (encode C s least a) c (schedule (shape).m) (Encoding.codeword omega circuitPacking)
   IOP.compileM 1536 low TreeProgram.prepare Prod.fst Prod.snd tape c m
 
-theorem programResponse_eq (a : Opening D (Blind := Bits blindBits)) (tape : List Bool)
-    (enough : tapeBits 1536 shape ≤ tape.length) (bs : Message) :
-    programResponse C s least a tape bs =
+theorem compileResponse_eq (a : Opening D (Blind := Bits blindBits)) (tape : List Bool)
+    (enough : tapeBits 1536 shape ≤ tape.length) (c : SessionCoins F128 shape) (fit : c.Fit) :
+    compileResponse C s least a tape c =
       some (session D commit setup (encode C · least) lagrange skip pinned packing omega
-        sizedNode sizedLeaf 1536 low s a tape (completeCoins numberCodec 128 shape bs)) := by
-  rw [programResponse,circuitLagrange_eq,circuitSkip_eq,circuitPacking_eq,Encoding.codeword_eq,
+        sizedNode sizedLeaf 1536 low s a tape c) := by
+  rw [compileResponse,circuitLagrange_eq,circuitSkip_eq,circuitPacking_eq,Encoding.codeword_eq,
     ← IOP.compile_prove sizedNode sizedLeaf 1536 low lagrange skip pinned packing omega setup (encode C · least) s a]
-  have fit := completeCoins_fit numberCodec 128 shape bs
   exact TreeProgram.compile_prove packing omega low lagrange skip pinned
-    (encode C s least a) tape (completeCoins numberCodec 128 shape bs) enough
+    (encode C s least a) tape c enough
     fit.1.2.1 fit.2.2.1
+
+/-- Only the public request supplies padding. No reply is produced
+if decoding fails or the challenge history is too long. -/
+def programReply (a : Opening D (Blind := Bits blindBits)) (tape : Message)
+    (i : Nat) (bs : Message) : Option Message := do
+  let c ← readPrefix shape bs
+  let out ← compileResponse C s least a tape c
+  (sessionMessages numberCodec 128 digestCodec 512 shape out)[i]?
+
+local notation "messagesAt" => fun a t c =>
+  sessionMessages numberCodec 128 digestCodec 512 shape
+    (session D commit setup (encode C · least) lagrange skip pinned packing omega
+      sizedNode sizedLeaf 1536 low s a t c)
+
+theorem programReply_eq (a : Opening D (Blind := Bits blindBits)) (tape : Message)
+    (enough : tapeBits 1536 shape ≤ tape.length) (i : Nat) (bs : Message)
+    (short : bs.length ≤ challengeBits shape) :
+    programReply C s least a tape i bs =
+      ((messagesAt) a tape (completeCoins numberCodec 128 shape bs))[i]? := by
+  simp only [programReply,readPrefix_eq shape bs short,Option.bind_eq_bind,Option.bind_some,
+    compileResponse_eq C s least a tape enough _ (completeCoins_fit numberCodec 128 shape bs)]
 
 /-- The prover starts with no verifier randomness. The public template is
 used only for message order and widths. Every actual challenge comes from
 the peer. The compiler supplies commitments and answers from IOP tables. -/
 def compiledProver (a : Opening D (Blind := Bits blindBits)) (tape : List Bool) :=
   if tapeBits 1536 shape ≤ tape.length then
-    let reply := fun (i : Nat) (bs : Message) => do
-      let out ← programResponse C s least a tape bs
-      (sessionMessages numberCodec 128 digestCodec 512 shape out)[i]?
-    Endpoint.answerTo verifier reply (sessionRequest shape (zeroCoins shape)) 0 []
+    Endpoint.answerTo verifier (programReply C s least a tape) (sessionRequest shape (zeroCoins shape)) 0 []
   else .done none
 
 /-- Equality of endpoints holds before choosing a verifier or a schedule.
@@ -91,10 +107,17 @@ theorem compiledProver_eq (a : Opening D (Blind := Bits blindBits)) (tape : List
     compiledProver C s least a tape = honestBits C s least a tape := by
   have widths := sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back
     shape (zeroCoins shape) (zeroCoins_fit shape)
-  simp only [compiledProver,ite_eq_left enough,programResponse_eq C s least a tape enough,
-    Option.bind_eq_bind,Option.bind_some]
+  let reply := fun (i : Nat) (bs : Message) =>
+    ((messagesAt) a tape (completeCoins numberCodec 128 shape bs))[i]?
+  simp only [compiledProver,ite_eq_left enough]
+  refine Eq.trans (Endpoint.answerTo_congr (n := challengeBits shape) (g := reply) _ _ _ _ ?_ ?_) ?_
+  · intro answers
+    rw [session_sends shape _ (zeroCoins_fit shape),← challengeTape_eq shape _ (zeroCoins_fit shape),
+      List.length_nil,Nat.zero_add]
+    exact le_rfl
+  · exact programReply_eq C s least a tape enough
   rw [← Endpoint.answerTo_fragment,sessionRequest_eq shape _ (zeroCoins_fit shape),Endpoint.answerTo_fragment]
-  exact Phase.answerTo_request _ (sessionTurns shape 128) _ _ [] [] 0 widths (fun _ => rfl)
+  exact Phase.answerTo_request reply (sessionTurns shape 128) _ _ [] [] 0 widths (fun _ => rfl)
 
 /-- A single public dummy opening reproduces every interrupted sender
 sequence and challenge bit, even when a reply exceeds the budget.

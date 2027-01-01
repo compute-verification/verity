@@ -1,7 +1,7 @@
 module
-public import Proofs.Constructions.FlockTyped.RawTape
+public import Proofs.Constructions.FlockTyped.FrontEndpoint
 public import Proofs.Constructions.FlockTyped.SessionCount
-public import Proofs.Constructions.FlockTyped.VerifierDistribution
+public import Proofs.Constructions.FlockTyped.CompletenessAt
 
 @[expose] public section
 set_option autoImplicit false
@@ -26,6 +26,13 @@ theorem FullSize.encode {A : Type} {xs : List A} {n : Nat}
 namespace Deployed
 open _root_.Flock (F128)
 variable (S : Constraints)
+
+/-- Read the verifier's sends directly from its request. Empty replies
+suffice because the request ignores their contents (session_sends). -/
+def challengeTape (c : SessionCoins F128 S) : Message :=
+  (sessionRequest S c).sentStream (fun _ => [])
+
+def challengeBits : Nat := (challengeTape S (zeroCoins S)).length
 
 private theorem request_sends (ts : List Move) (ds : List Message)
     (count : ds.length = drawCount ts) (answer : Nat → Message) :
@@ -83,8 +90,8 @@ theorem session_fit (c : SessionCoins F128 S) (hc : c ∈ everySession everyNumb
 challenge distribution. There is no rejection sampling. -/
 theorem challengeTape_perm :
     ((everySession everyNumber S).map (challengeTape S)).Perm (seqs [false,true] (challengeBits S)) := by
-  have full : FullSize coinList 128 := ⟨coinList_nodup,coinList_length⟩
-  have count := (FullSize.perm coinList_perm full).session_count S
+  have full : FullSize everyNumber 128 := ⟨Finset.nodup_toList _,length_everyNumber⟩
+  have count := full.session_count S
   rw [← challengeBits_eq S] at count
   refine FullSize.encode count (challengeTape S)
     (readSessionCoins numberCodec 128 S).all (fun c h => challengeTape_length S c (session_fit S c h)) ?_
@@ -115,6 +122,39 @@ theorem challengeTape_complete (bs : Message) (len : bs.length = challengeBits S
   refine ⟨hc,rfl,?_⟩
   rw [challengeTape_eq S c fit]
   exact readSessionCoins_back numberCodec 128 deployed_codecs.long deployed_codecs.back S c fit
+
+/-- Use the public request to fill only the unread suffix. Reject
+excess bits. A short input can end even inside a field element. -/
+def readPrefix (bs : Message) : Option (SessionCoins F128 S) :=
+  if bs.length ≤ challengeBits S then
+    (readSessionCoins numberCodec 128 S).all (bs ++ (challengeTape S (zeroCoins S)).drop bs.length)
+  else none
+
+private theorem padded_length (bs : Message) (short : bs.length ≤ challengeBits S) :
+    (bs ++ (challengeTape S (zeroCoins S)).drop bs.length).length = challengeBits S := by
+  rw [List.length_append,List.length_drop]
+  exact Nat.add_sub_of_le short
+
+theorem readPrefix_eq (bs : Message) (short : bs.length ≤ challengeBits S) :
+    readPrefix S bs = some (completeCoins numberCodec 128 S bs) := by
+  have read := (challengeTape_complete S _ (padded_length S bs short)).2.2
+  rw [readPrefix,ite_eq_left short]
+  unfold completeCoins
+  rw [← challengeTape_eq S _ (zeroCoins_fit S),read]
+  rfl
+
+/-- The decoded challenges reproduce every received bit in order. -/
+theorem readPrefix_spec (bs : Message) :
+    (readPrefix S bs).map (challengeTape S) =
+      if bs.length ≤ challengeBits S then
+        some (bs ++ (challengeTape S (zeroCoins S)).drop bs.length)
+      else none := by
+  unfold readPrefix
+  split
+  · rename_i short
+    obtain ⟨_,eq,read⟩ := challengeTape_complete S _ (padded_length S bs short)
+    rw [read,Option.map_some,eq]
+  · rfl
 
 theorem decoded_tapes :
     ((seqs [false,true] (challengeBits S)).map (completeCoins numberCodec 128 S)).Perm

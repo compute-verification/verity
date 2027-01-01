@@ -147,6 +147,45 @@ private theorem receiveFixed_prefix (l : L) (xs : List B) (n : Nat)
     rw [ih [b] (fun ys => k (xs ++ ys))]
     simpa only [List.append_assoc,List.singleton_append] using ih (xs ++ [b]) k
 
+/-- A fixed reader calls its continuation only on a buffer of the
+promised width. The continuation need not agree on other inputs. -/
+theorem receiveFixed_bind_congr (l : L) (n : Nat) (decode : List B → Option V)
+    (f g : Option V → Endpoint L B α)
+    (agree : ∀ ys, ys.length = n → f (decode ys) = g (decode ys)) :
+    (receiveFixed l decode n >>= f) = (receiveFixed l decode n >>= g) := by
+  induction n generalizing decode with
+  | zero => exact agree [] rfl
+  | succ n ih =>
+    rw [receiveFixed]
+    apply congrArg (recv l)
+    funext b
+    exact ih (fun ys => decode (b :: ys)) fun ys h => agree (b :: ys) (by simp [h])
+
+/-- A bound on the request's sends suffices even when the request adapts
+to the replies. The peer can supply arbitrary bits or interrupt a transfer. -/
+theorem answerTo_congr (l : L) (p : Endpoint L (List B) α) (i : Nat) (xs : List B)
+    {f g : Nat → List B → Option (List B)} {n : Nat}
+    (bound : ∀ a, xs.length + (p.sentStream a).length ≤ n)
+    (agree : ∀ j ys, ys.length ≤ n → f j ys = g j ys) :
+    answerTo l f p i xs = answerTo l g p i xs := by
+  induction p generalizing i xs with
+  | done => rfl
+  | recv _ k ih =>
+    have short := bound (fun _ => [])
+    rw [answerTo,answerTo,agree i xs (by omega)]
+    cases g i xs with
+    | none => rfl
+    | some m =>
+      exact congrArg (fun q => sendAll l m >>= fun _ => q)
+        (ih m (i+1) xs fun a => bound (fun | 0 => m | j+1 => a j))
+  | send _ d q ih =>
+    rw [answerTo,answerTo]
+    apply receiveFixed_bind_congr
+    intro ys size
+    apply ih
+    intro a
+    simpa only [sentStream,List.length_append,size,Nat.add_assoc] using bound a
+
 theorem answerTo_fragment (l : L) (f : Nat → List B → Option (List B))
     (p : Endpoint L (List B) α) (i : Nat) (xs : List B) :
     answerTo l f (fragment p) i xs = answerTo l f p i xs := by
