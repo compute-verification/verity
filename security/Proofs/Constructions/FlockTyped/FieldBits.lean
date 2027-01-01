@@ -96,6 +96,15 @@ theorem fieldLog_bits (ts : List Move) (ms ds : List (List E))
           ih ms ds hm (Nat.succ.inj hd)]
         rfl
 
+theorem FieldTrace.bitLog {R C : Type} {phase : Phase R C} {r : R} {ch : C}
+    {sizes : List Nat} {log : List (Delivery Nat E)}
+    (trace : FieldTrace c bits phase r ch sizes log) :
+    log.flatMap (Delivery.expand c.encode) =
+      packets Linear.prover Linear.verifier id id phase.turns (phase.messages r) (phase.draws ch) := by
+  obtain ⟨ms,ds,hm,hd,_,msgs,draws,rfl⟩ := trace
+  rw [← msgs,← draws]
+  exact fieldLog_bits c bits pos width back _ _ _ hm hd
+
 /-- The prover stream contains precisely the encoded replies, even
 when the projected log has no delivery between consecutive replies. -/
 theorem FieldTrace.stream {R C : Type} {phase : Phase R C} {r : R} {ch : C}

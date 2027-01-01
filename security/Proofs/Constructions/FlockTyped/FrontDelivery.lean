@@ -58,7 +58,7 @@ def frontPlan (ch : RepetitionCoins F S) (ve : Evaluations F F S)
   let zero := (Zerocheck.session (S.m-6)).deliveryPlan some eval (fun _ => false)
     (Zerocheck.source _) (Zerocheck.target _)
     (Zerocheck.inputsFor nodes scale skip pinned S z ch.zerocheck (fun (i,j) => samples[i] j))
-  let linear := phasePlan _ (prepareTables S) interpolate
+  let linear := phasePlan _ (prepareTables S) (interpolate 64)
     (inputsFor nodes scale S ve z ch.lincheck (tabulate nodes scale S pe ve ch.lincheck fold))
   let switch := (Switch.exchange S.claims (2^(S.m-7))).deliveryPlan some eval (fun _ => false)
     (Switch.source _ _) (Switch.target _) (Switch.inputs S z pc vc ch.ringSwitch)

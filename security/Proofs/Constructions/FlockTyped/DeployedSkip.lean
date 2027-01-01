@@ -2,6 +2,7 @@ module
 
 public import Proofs.Constructions.FlockTyped.DeployedField
 public import Proofs.Constructions.FlockTyped.SkipSound
+public import Proofs.Constructions.FlockTyped.Interpolation
 
 /-! The skip domain's polynomials (`SkipPolynomials`) from interpolation at its nodes (`skipPolynomials_of_nodes`): the
 Lagrange bases on the skip points and on the output nodes, and the output nodes' bases times the skip points'
@@ -15,17 +16,6 @@ open Polynomial
 
 section nodes
 variable {F : Type} [Field F]
-
-theorem lagrange_at (n : Fin 64 → F) (hn : Function.Injective n) (s k : Fin 64) :
-    (Lagrange.basis Finset.univ n s).eval (n k) = if k = s then 1 else 0 := by
-  have inj : Set.InjOn n (Finset.univ : Finset (Fin 64)) := fun a _ b _ h => hn h
-  by_cases h : k = s
-  · subst h; simp only [↓reduceIte]; exact Lagrange.eval_basis_self inj (Finset.mem_univ k)
-  · simp only [h, ↓reduceIte]; exact Lagrange.eval_basis_of_ne (Ne.symm h) (Finset.mem_univ k)
-
-theorem lagrange_degree (n : Fin 64 → F) (hn : Function.Injective n) (s : Fin 64) :
-    (Lagrange.basis Finset.univ n s).natDegree ≤ 63 := by
-  rw [Lagrange.natDegree_basis (fun a _ b _ h => hn h) (Finset.mem_univ s)]; simp
 
 /-- **The skip domain's polynomials from interpolation at its nodes**: where the skip weights `lagS`, the output
     weights `lagΛ` and the vanishing weights `combW` interpolate at the skip points `nS` and the output nodes `nΛ`,

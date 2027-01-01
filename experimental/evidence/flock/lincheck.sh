@@ -2,8 +2,8 @@
 # Incremental F128 checks. --plain continues through both openings and verifier replay.
 set -euo pipefail
 case "$*" in
-  ""|--proofs-only|--extended|--front|--lanes|--opening|--queries|--hash|--plain|--full|--channel|--inner|--columns|--pad-paths|--masked|--masked-circuit|--masked-large) ;;
-  *) echo "Usage: $0 [--proofs-only|--extended|--front|--lanes|--opening|--queries|--hash|--plain|--full|--channel|--inner|--columns|--pad-paths|--masked|--masked-circuit|--masked-large]" >&2; exit 2 ;;
+  ""|--proofs-only|--extended|--front|--interpolation|--lanes|--opening|--queries|--hash|--plain|--full|--channel|--inner|--columns|--pad-paths|--masked|--masked-circuit|--masked-large) ;;
+  *) echo "Usage: $0 [--proofs-only|--extended|--front|--interpolation|--lanes|--opening|--queries|--hash|--plain|--full|--channel|--inner|--columns|--pad-paths|--masked|--masked-circuit|--masked-large]" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/../.."
 masked=false

@@ -260,7 +260,22 @@ def checkSwitch (S : Constraints) (z : Table S) (pc vc : Fin S.claims → Claim 
     throw (.userError "ring switch disagrees")
   return (sent,reply)
 
+-- Exercise both grids, including both kinds of node and an off-grid challenge.
+def checkInterpolation : IO Unit := do
+  persisted (E := F128) (interpolate 64) [] fun _ small =>
+    persisted (E := F128) (interpolate 128) [] fun _ large => do
+      for z in [nodes 3, skip.nodes 61, (⟨5,17⟩ : F128)] do
+        let row ← small (Sum.elim (scalar z) (basis nodes Flock.den6Inv 1))
+        let other ← small (Sum.elim (scalar z) (basis skip.nodes Flock.den6Inv 1))
+        let both ← large (Sum.elim (scalar z) (basis (n := 128) (fun i => Flock.phi8 i.val) Flock.den7Inv 1))
+        unless Array.ofFn row == Flock.skipWeights z &&
+            Array.ofFn other == Flock.lagrange Flock.nodesL Flock.den6Inv z &&
+            (Array.ofFn both).extract 64 128 == Flock.combWeights z do
+          throw (.userError "interpolation differs from the deployed verifier")
+  IO.println "All three weight rows agreed on both grids and off-grid."
+
 def checkFront : IO Unit := do
+  checkInterpolation
   -- Cross the seven pinned coordinates without materializing a 2^14-bit witness.
   let fresh : Fin 1 → F128 := fun _ => ⟨91,2⟩
   let _ ← duplex (Program.annotate prover (Zerocheck.outer 8)) (Sum.elim pinned fresh)
@@ -450,6 +465,7 @@ def main (args : List String) : IO Unit := do
   FlockTest.checkBatches
   FlockTest.checkAdaptive
   if args.contains "--queries" then return
+  if args.contains "--interpolation" then return ← FlockTest.checkInterpolation
   FlockTest.checkSharing
   if args.contains "--full" then
     let ok ← Constructions.FlockTyped.Example.run 22 FlockTest.saltWidth

@@ -13,7 +13,7 @@ namespace Constructions.FlockTyped.Linear
 open Verity.Circuit Arithmetic
 
 def checked (S : Constraints) :=
-  lincheckProgram (S.kLog - 6) (prepareTables S) interpolate
+  lincheckProgram (S.kLog - 6) (prepareTables S) (interpolate 64)
 
 variable {E : Type} [Zero E] [OfNat E 1] [Add E] [Mul E]
   (nodes : Fin 64 → E) (scale : E) (S : Constraints)
@@ -43,13 +43,13 @@ theorem checked_eq (pe ve : Evaluations E E S) (z : Table S) (ch : LincheckCoins
       (claimOf S ch ve (fun i => y (.inr (.inl i))),
         [(y (.inr (.inr (.inl 0))), y (.inr (.inr (.inr 0))))]) = checkLincheck lagrange S ve msg ch fold := by
   let lagrange := weights nodes scale 1
-  have hw : run interpolate (Sum.elim (scalar ch.last) (basis nodes scale 1)) =
+  have hw : run (interpolate 64) (Sum.elim (scalar ch.last) (basis nodes scale 1)) =
       fun i => skipWeights lagrange ch.last i.val := by
     rw [interpolate_eq]
     funext i
     simp [skipWeights,lagrange]
   have hp := prepare_eq lagrange S pe z ch.α ch.β mul_zero mul_one
-  have h := session_eq (S.kLog - 6) (prepareTables S) interpolate (basis nodes scale 1)
+  have h := session_eq (S.kLog - 6) (prepareTables S) (interpolate 64) (basis nodes scale 1)
     (dataFor S z (rowWeights lagrange S pe.z pe.ρ) (eqTable (S.outer pe.ρ))) ve.a ve.b ((fold ve.z ve.ρ ch.α ch.β ch.rounds).toArray.getD · 0)
     ch.α ch.β ch.rounds ch.last _ _ _ hp hw
   unfold checked inputsFor tabulate

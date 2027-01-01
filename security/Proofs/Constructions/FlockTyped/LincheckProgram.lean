@@ -259,11 +259,11 @@ theorem checked_trace [OfNat E 1] (nodes : Fin 64 → E) (scale : E) (S : Constr
     (pe ve : Evaluations E E S) (z : Table S) (ch : LincheckCoins E S) (fold : RowFold E S)
     (mul_zero : ∀ x : E, x * 0 = 0) (mul_one : ∀ x : E, x * 1 = x) :
     let m := (lincheck (weights nodes scale 1) S z pe ch).2
-    phasePlan _ (prepareTables S) interpolate (inputsFor nodes scale S ve z ch (tabulate nodes scale S pe ve ch fold)) =
+    phasePlan _ (prepareTables S) (interpolate 64) (inputsFor nodes scale S ve z ch (tabulate nodes scale S pe ve ch fold)) =
       transcript _ ch.rounds m.rounds m.row ch.α ch.β ch.last := by
   let l := weights nodes scale 1
   have hp := prepare_eq l S pe z ch.α ch.β mul_zero mul_one
-  have h := phasePlan_eq _ (prepareTables S) interpolate (basis nodes scale 1)
+  have h := phasePlan_eq _ (prepareTables S) (interpolate 64) (basis nodes scale 1)
     (dataFor S z (rowWeights l S pe.z pe.ρ) (eqTable (S.outer pe.ρ))) ve.a ve.b ((fold ve.z ve.ρ ch.α ch.β ch.rounds).toArray.getD · 0)
     ch.α ch.β ch.rounds ch.last _ _ hp
   simp only [lincheck,memo_fn,lincheckTables_eq]

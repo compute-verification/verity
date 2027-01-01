@@ -2,7 +2,7 @@ module
 
 public import constructions.FlockTyped.LincheckSession
 
-/-! Two scans evaluate all 64 Lagrange numerators. Each node uses the
+/-! Two scans evaluate all Lagrange numerators. Each node uses the
 product strictly before it and the product strictly after it. Start one
 scan with the inverse denominator shared by the nodes of an additive
 subspace. The same circuit works when the challenge equals a node. -/
@@ -13,7 +13,7 @@ open Verity.Circuit Arithmetic
 open Shape (axis prod)
 open scoped Program
 
-abbrev Basis := Pair.sum Row
+abbrev Basis (n : Nat) := Pair.sum (axis n)
 
 def factor : Circuit (Pair.sum Scalar) (Pair.sum Scalar) :=
   program (state,node) do
@@ -30,19 +30,16 @@ def partials (k : Nat) : Circuit (Pair.sum (axis k)) (axis k) :=
     let out ← (.ret (.ofFn fun i => (i,0)) : Circuit (prod (axis k) Scalar) (axis k)) ys
     return out
 
-def interpolate : Circuit (Scalar.sum Basis) Row :=
-  program (x,scales,nodes) do
-    let (scale,one) ← wires Pair scales
-    let reverse ← (.ret (.ofFn Fin.rev) : Circuit Row Row) nodes
-    let a ← wires Pair (x,scale)
-    let b ← wires Pair (x,one)
-    let left ← partials 64 (a,nodes)
-    let right ← partials 64 (b,reverse)
-    let pairs ← (.ret (.ofFn fun (i,j) => Sum.map (fun _ => i) (fun _ => i.rev) j) :
-      Circuit (Tables 64) (prod (axis 64) Pair)) (left,right)
-    let weights ← mul.map 64 pairs
-    let out ← (.ret (.ofFn fun i => (i,0)) : Circuit (prod (axis 64) Scalar) Row) weights
-    return out
+def backwards (n : Nat) : Circuit (axis n) (axis n) := .ret (.ofFn Fin.rev)
+
+def interpolate (n : Nat) : Circuit (Scalar.sum (Basis n)) (axis n) :=
+  program (x,(scale,one),nodes) do
+    let reverse ← backwards n nodes
+    let left ← partials n ((x,scale),nodes)
+    let right ← partials n ((x,one),reverse)
+    let suffix ← backwards n right
+    let ws ← pointwise mul n (left,suffix)
+    return ws
 
 variable {E : Type} [Zero E] [Add E] [Mul E]
 
@@ -52,10 +49,10 @@ def before : {k : Nat} → (Fin k → E) → E → E → Fin k → E
   | _+1, v, x, p, ⟨i+1,h⟩ =>
       before (fun j => v j.succ) x (p * (x + v 0)) ⟨i,Nat.lt_of_succ_lt_succ h⟩
 
-def weights (nodes : Fin 64 → E) (scale one x : E) (i : Fin 64) :=
+def weights {n : Nat} (nodes : Fin n → E) (scale one x : E) (i : Fin n) :=
   before nodes x scale i * before (nodes ∘ Fin.rev) x one i.rev
 
-def basis (nodes : Fin 64 → E) (scale one : E) : Basis.Pos → E :=
+def basis {n : Nat} (nodes : Fin n → E) (scale one : E) : (Basis n).Pos → E :=
   Sum.elim (pair scale one) nodes
 
 theorem factor_eq (x p a : E) :
@@ -100,20 +97,21 @@ theorem partials_eq {k : Nat} (v : Fin k → E) (x p : E) :
   erw [h]
   exact prefixes v x p i
 
-theorem interpolate_eq (nodes : Fin 64 → E) (scale one x : E) :
-    run interpolate (Sum.elim (scalar x) (basis nodes scale one)) = weights nodes scale one x := by
-  have rev : nodes ∘ (Wiring.ofFn (I := Row) (O := Row) Fin.rev).get = nodes ∘ Fin.rev := by
-    funext i
-    simp
-  simp only [interpolate,wires,run,Program.run_let,Program.run_ret,Program.feed]
-  simp -index only [← run.eq_def, basis,pair,Wiring.get_append,Wiring.get_left_eq,Wiring.get_right_eq,Wiring.get_id_eq,Function.comp_id,assoc,
-    Sum.comp_elim,Sum.elim_comp_inl,Sum.elim_comp_inr,rev]
-  erw [partials_eq nodes x scale, partials_eq (nodes ∘ Fin.rev) x one]
+theorem backwards_eq {n : Nat} (x : Fin n → E) : run (backwards n) x = x ∘ Fin.rev := by
   funext i
-  simp -index only [Function.comp_apply, Wiring.get_ofFn]
-  erw [Arithmetic.run.eq_def, Program.run_map]
-  simp -index only [Function.comp_apply,Wiring.get_ofFn]
-  exact runMul (fun a => Sum.elim (before nodes x scale) (before (nodes ∘ Fin.rev) x one)
-    (Sum.map (fun _ => i) (fun _ => i.rev) a)) 0
+  simp [backwards,run,Program.run_ret,Program.feed]
+
+theorem interpolate_eq {n : Nat} (nodes : Fin n → E) (scale one x : E) :
+    run (interpolate n) (Sum.elim (scalar x) (basis nodes scale one)) = weights nodes scale one x := by
+  unfold interpolate run basis
+  refine Program.run_call (backwards_eq nodes) ?_
+  refine Program.run_call (partials_eq nodes x scale) ?_
+  refine Program.run_call (partials_eq (nodes ∘ Fin.rev) x one) ?_
+  refine Program.run_call (backwards_eq (before (nodes ∘ Fin.rev) x one)) ?_
+  refine Program.run_call (pointwise_eq mul (before nodes x scale)
+    (before (nodes ∘ Fin.rev) x one ∘ Fin.rev)) ?_
+  rw [Program.run_ret,Program.inputs_right,Program.inputs_id]
+  funext i
+  simp only [Sum.elim_inr,runMul,pair,scalar,Sum.elim_inl,weights,Function.comp_apply]
 
 end Constructions.FlockTyped.Linear

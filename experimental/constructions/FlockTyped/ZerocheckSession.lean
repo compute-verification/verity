@@ -85,7 +85,7 @@ def rounds : (n : Nat) → Circuit (State n) (Pair.sum ((axis n).sum Scalar))
         Circuit (Scalar.sum (axis n)) (axis (n+1))) (issued,rs)
       return (ab,all,final)
 
-abbrev Local (n : Nat) := ((Matrix n).sum (Matrix n)).sum (Basis.sum ((axis 7).sum (Row.sum (Samples n))))
+abbrev Local (n : Nat) := ((Matrix n).sum (Matrix n)).sum ((Basis 64).sum ((axis 7).sum (Row.sum (Samples n))))
 abbrev Random (n : Nat) := (axis (n-7)).sum ((Tables 64).sum (Scalar.sum (Draws n)))
 abbrev Endpoints (n : Nat) := (Scalar.sum ((axis n).sum ((axis n).sum (Pair.sum Scalar)))).sum
   (Pair.sum Pair)
@@ -96,12 +96,12 @@ def session (n : Nat) : Circuit ((Local n).sum (Random n)) (Endpoints n) :=
     let (ab,third) ← Program.annotate prover (rows n) (one,x,samples)
     let (claim,value) ← Program.annotate verifier start ((ab,third),weights)
     let challenge ← Program.annotate prover (wires Scalar) z
-    let w ← Program.annotate prover interpolate (challenge,(scale,one),nodes)
+    let w ← Program.annotate prover (interpolate 64) (challenge,(scale,one),nodes)
     let left ← Program.annotate prover (collapse (2^n) 64) (w,a)
     let right ← Program.annotate prover (collapse (2^n) 64) (w,b)
     let (ends,rs,final) ← rounds n ((left,right),one,x,claim,draws)
     let received ← Program.annotate verifier (wires Pair) ends
-    let other ← Program.annotate prover interpolate (challenge,(scale,one),others)
+    let other ← Program.annotate prover (interpolate 64) (challenge,(scale,one),others)
     let localC ← Program.annotate prover (product 64) (third,other)
     return ((challenge,rs,x,ends,localC),received,final,value)
 
