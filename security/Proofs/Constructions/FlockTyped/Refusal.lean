@@ -9,13 +9,11 @@ open Verity Verity.Security Rounds Rounds.Execution Common
 open FlockSoundness.ZK (Strategy Responder run_eq_iff prCoin_fst prCoin_congr_equiv)
 open scoped ENNReal
 
-/-- A public refusal occurs within one of the repetitions. Neither final
-opening can be visible on that branch. -/
-theorem stops_before_openings {F : Type} [Add F] [Mul F] [OfNat F 0] [OfNat F 1] [DecidableEq F]
-    (pinned : Fin 7 → F) (packing : Packing F) (sl : MaskSlot) (bits : ℕ)
-    {S : Constraints} (c : MaskedSessionCoins F S) (stop : c.stops packing pinned sl = true) :
-    sentBefore (maskedSessionTurns S bits) (c.stopsAt pinned packing sl bits) ≤
-      1 + 2 * sendCount (maskedRepetitionTurns S bits) := by
+/-- The two final openings follow both repetitions. -/
+theorem masked_session_split (S : Constraints) (bits : ℕ) :
+    ∃ ts, maskedSessionTurns S bits = ts ++ [.send, .send] ∧
+      sendCount ts = 1 + 2 * sendCount (maskedRepetitionTurns S bits) ∧
+      ts.length = 2 + (maskedRepetitionTurns S bits).length + (maskedRepetitionTurns S bits).length := by
   let rep := maskedRepetitionTurns S bits
   let ts : List Move := [.send, .draw (2 * (24 + S.blocksLog) * bits)] ++ rep ++ rep
   have turns : maskedSessionTurns S bits = ts ++ [.send,.send] := by
@@ -24,10 +22,19 @@ theorem stops_before_openings {F : Type} [Add F] [Mul F] [OfNat F 0] [OfNat F 1]
     simp only [ts, sendCount_append, sendCount_send, sendCount_draw, show sendCount [] = 0 from rfl]
     omega
   have len : ts.length = 2 + rep.length + rep.length := by simp [ts]; omega
+  exact ⟨ts, turns, n, len⟩
+
+/-- A public refusal occurs within one of the repetitions. Neither final
+opening can be visible on that branch. -/
+theorem stops_before_openings {F : Type} [Add F] [Mul F] [OfNat F 0] [OfNat F 1] [DecidableEq F]
+    (pinned : Fin 7 → F) (packing : Packing F) (sl : MaskSlot) (bits : ℕ)
+    {S : Constraints} (c : MaskedSessionCoins F S) (stop : c.stops packing pinned sl = true) :
+    sentBefore (maskedSessionTurns S bits) (c.stopsAt pinned packing sl bits) ≤
+      1 + 2 * sendCount (maskedRepetitionTurns S bits) := by
+  obtain ⟨ts, turns, n, len⟩ := masked_session_split S bits
   have found : ∃ t < ts.length, c.stopsAt pinned packing sl bits t = true := by
     rw [stops_staged, Bool.or_eq_true] at stop
     rw [len]
-    unfold rep
     rcases stop with h | h
     · obtain ⟨u, lt, hu⟩ := MaskedCoins.stopsAt_of_stopsAfter pinned packing sl bits _ _ h
       exact ⟨2 + u, by omega, by simp [MaskedSessionCoins.stopsAt, hu]⟩
