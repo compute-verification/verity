@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.TurnsLaw
+public import Proofs.Constructions.FlockTyped.ChallengeWidth
 
 @[expose] public section
 set_option autoImplicit false
@@ -22,6 +23,22 @@ def checkRecorded (ts : List Move) (test : Message → List Message → Bool)
     (Frame.delivered (ts.length+1) (log.map Option.isSome)) &&
     let sides := split ts (log.map (·.getD []))
     test sides.2.flatten sides.1
+
+def decideRecorded {R C : Type} (ts : List Move) (p : Phase R C) (tests : List Frame.Check)
+    (test : List Message → R → C → Bool) (log : List (Option Message)) : Bool :=
+  let sides := split ts (log.map (·.getD []))
+  let drawn := sides.2.flatten
+  let inputs := drawn :: sides.1
+  Frame.validateWith (Frame.allPresent ts.length)
+    (Frame.delivered (ts.length+1) (log.map Option.isSome)) (p.inputChecks tests) inputs &&
+    replayFields p (test sides.1) drawn sides.1
+
+theorem decideRecorded_eq {R C : Type} (ts : List Move) (p : Phase R C) (tests : List Frame.Check)
+    (test : List Message → R → C → Bool) (log : List (Option Message)) :
+    decideRecorded ts p tests test log =
+      checkRecorded ts (fun drawn ms => decideFramed p tests (test ms) drawn ms) log := by
+  simp only [decideRecorded, checkRecorded, decideFramed, Frame.validateWith_eq,
+    Bool.and_assoc]
 
 theorem checkRecorded_iff (ts : List Move) (test : Message → List Message → Bool)
     (log : List (Option Message)) :

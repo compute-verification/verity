@@ -119,15 +119,51 @@ theorem checkAll_eq (ps : List Check) (ms : List Message) :
       rw [both_eq, ih, consume]
       split <;> simp_all
 
-def validate (ps : List Check) (ms : List Message) : Bool :=
-  let ns := ms.map List.length
-  match Program.deserialize (Op := BoolGate) (I := buffers ns) (O := Bit)
-    (checkAll ps ns).serialize with
+def runCheck {I : Shape} (p : Program BoolGate I Bit) (x : I.Pos → Bool) : Bool :=
+  match Program.deserialize (Op := BoolGate) (I := I) (O := Bit) p.serialize with
   | none => false
-  | some prog => prog.run @BoolGate.eval id (deliveries ms) 0
+  | some q => q.run @BoolGate.eval id x 0
+
+theorem runCheck_eq {I : Shape} (p : Program BoolGate I Bit) (x : I.Pos → Bool) :
+    runCheck p x = p.run @BoolGate.eval id x 0 := by
+  simp only [runCheck, Program.deserialize_serialize]
+
+theorem runCheck_both {I J : Shape} (p : Program BoolGate I Bit) (q : Program BoolGate J Bit)
+    (x : I.Pos → Bool) (y : J.Pos → Bool) :
+    runCheck (both p q) (Sum.elim x y) = (runCheck p x && runCheck q y) := by
+  rw [runCheck_eq, both_eq, runCheck_eq, runCheck_eq]
+
+def validate (ps : List Check) (ms : List Message) : Bool :=
+  runCheck (checkAll ps (ms.map List.length)) (deliveries ms)
 
 theorem validate_eq (ps : List Check) (ms : List Message) :
     validate ps ms = decide (consume ps ms = some []) := by
-  simp only [validate, Program.deserialize_serialize, checkAll_eq]
+  rw [validate, runCheck_eq, checkAll_eq]
+
+def validateWith {I : Shape} (p : Program BoolGate I Bit) (x : I.Pos → Bool)
+    (ps : List Check) (ms : List Message) : Bool :=
+  runCheck (both p (checkAll ps (ms.map List.length))) (Sum.elim x (deliveries ms))
+
+theorem validateWith_eq {I : Shape} (p : Program BoolGate I Bit) (x : I.Pos → Bool)
+    (ps : List Check) (ms : List Message) :
+    validateWith p x ps ms = (runCheck p x && validate ps ms) :=
+  runCheck_both p (checkAll ps (ms.map List.length)) x (deliveries ms)
+
+theorem validate_cons (p : Check) (ps : List Check) (m : Message) (ms : List Message) :
+    validate (p :: ps) (m :: ms) =
+      ((p m.length).run @BoolGate.eval id (delivered m.length m) 0 && validate ps ms) := by
+  rw [validate_eq, consume, validate_eq]
+  split <;> simp_all
+
+/-- Run the continuation on the very same input wires, only on successful parsing. -/
+def guardInput {I : Shape} (p q : Program BoolGate I Bit) : Program BoolGate I Bit :=
+  .let p (.id _) (.branch (.inr 0) (.ret (.left _ (.id _)) ≫ q) (.ret (.right _ (.id _))))
+
+theorem guardInput_eq {I : Shape} (p q : Program BoolGate I Bit) (x : I.Pos → Bool) :
+    runCheck (guardInput p q) x = (runCheck p x && runCheck q x) := by
+  simp only [runCheck_eq, guardInput, Program.run_let, Program.inputs_id,
+    Program.run_branch, Sum.elim_inr, id_eq]
+  by_cases h : p.run @BoolGate.eval id x 0 = true <;>
+    simp [h, Program.run_seq, Program.run_ret, Program.inputs_left, Program.inputs_right, Program.inputs_id]
 
 end Constructions.FlockTyped.Frame

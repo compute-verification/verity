@@ -319,15 +319,6 @@ private theorem complete_fixed (w : Nat) (m : Message) :
   simp only [List.length_take]
   split <;> simp [List.drop_eq_nil_iff] <;> omega
 
-def runCheck (p : Program BoolGate (buffer n) Bit) (x : (buffer n).Pos → Bool) : Bool :=
-  match Program.deserialize (Op := BoolGate) (I := buffer n) (O := Bit) p.serialize with
-  | none => false
-  | some q => q.run @BoolGate.eval id x 0
-
-theorem runCheck_eq (p : Program BoolGate (buffer n) Bit) (x : (buffer n).Pos → Bool) :
-    runCheck p x = p.run @BoolGate.eval id x 0 := by
-  simp only [runCheck, Program.deserialize_serialize]
-
 theorem exactField_eq (w : Nat) (m : Message) :
     (exactField w).run @BoolGate.eval id (delivered (w+1) m) =
       Sum.elim (fun _ => decide (m.length = w)) (padded w m) := by
@@ -388,16 +379,5 @@ theorem readBits_eq (w : Nat) (m : Message) :
     readBits w m = if m.length = w then some (padded w m) else none := by
   simp only [readBits, Program.deserialize_serialize, exactField_eq,
     Sum.elim_inl, decide_eq_true_eq, Function.comp_def, Sum.elim_inr]
-
-def readExact (w : Nat) (m : Message) : Option Message :=
-  (readBits w m).map List.ofFn
-
-theorem readExact_eq (w : Nat) (m : Message) :
-    readExact w m = if m.length = w then some m else none := by
-  rw [readExact, readBits_eq]
-  split
-  · rename_i h
-    rw [Option.map_some, padded_eq w m (by omega), List.take_of_length_le (by omega)]
-  · rfl
 
 end Constructions.FlockTyped.Frame

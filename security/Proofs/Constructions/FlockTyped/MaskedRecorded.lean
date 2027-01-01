@@ -26,7 +26,8 @@ def maskedRecorded (σ : Strategy) (c : Challenges) :=
   (c, chainMessages (maskedSessionTurns shape 128) σ (maskedSessionDraws numberCodec 128 c))
 
 def maskedPasses (log : List (Option Message)) : Prop :=
-  checkRecorded (maskedSessionTurns shape 128) (verifyMaskedMessages setup s) log = true
+  decideRecorded (maskedSessionTurns shape 128) (maskedSessionPhase wireNumber 128 wireDigest 512 shape)
+    (maskedSessionChecks shape).tests (replayMaskedMessages shape) log = true
 
 /-- The executable verifier passes exactly when the log parses and
 the mathematical verifier passes on the actual challenges. -/
@@ -36,6 +37,8 @@ theorem masked_recorded_iff (σ : Strategy) (c : Challenges) (fit : c.Fit) :
         maskedFlock D commit setup lagrange skip pinned packing omega Flock.Zk.PAD_C
           sizedNode sizedLeaf sizedTau 1536 innerPoint low s r c := by
   unfold maskedPasses maskedRecorded
+  rw [decideRecorded_eq]
+  change checkRecorded (maskedSessionTurns shape 128) (verifyMaskedMessages setup s) _ = true ↔ _
   rw [masked_messages_decision]
   exact (checkRecorded_run _ _ _ _).trans
     (masked_run_law numberCodec 128 digestCodec 512 D commit setup lagrange skip pinned packing

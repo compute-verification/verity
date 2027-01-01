@@ -89,52 +89,67 @@ theorem challenges_exact {R C : Type} (p : Phase R C) (h : p.ExactChallenges) :
       exact (one i).join ih List.cons
   | via p _ _ f _ _ _ a => exact (a h).map f
 
-def readChallenges {R C : Type} (p : Phase R C) (m : Message) : Option C :=
-  (Frame.readExact (drawWidths p.turns).sum m).bind fun bits => (p.coins bits).map Prod.fst
+variable {R C : Type}
 
-theorem readChallenges_eq {R C : Type} (p : Phase R C) (h : p.ExactChallenges) (m : Message) :
-    p.readChallenges m = p.coins.all m := by
-  rw [readChallenges, Frame.readExact_eq]
-  have valid := (p.challenges_exact h).all_iff m
-  split
-  · rename_i len
-    have someValue := valid.mpr len
-    unfold Draws.all at someValue ⊢
-    split at someValue <;> simp_all
-  · rename_i len
-    cases e : p.coins.all m with
-    | none => rfl
-    | some c => exact (len (valid.mp (by rw [e]; rfl))).elim
+def inputChecks (p : Phase R C) (tests : List Frame.Check) : List Frame.Check :=
+  Frame.checkWidth (drawWidths p.turns).sum :: tests
 
-def readReplies {R C : Type} (p : Phase R C) (tests : List Frame.Check) (ms : List Message) : Option R :=
-  if Frame.validate tests ms then (p.reply ms).map Prod.fst else none
+variable {p : Phase R C}
 
-theorem readReplies_eq {R C : Type} {p : Phase R C} (x : p.Checks) (ms : List Message) :
-    p.readReplies x.tests ms = p.reply.all ms := by
-  rw [readReplies, x.valid_eq, Replies.all]
-  cases p.reply ms with
-  | none => rfl
-  | some z =>
-    obtain ⟨_,t⟩ := z
-    cases t <;> rfl
+theorem Checks.input_eq (x : p.Checks) (h : p.ExactChallenges) (drawn : Message) (ms : List Message) :
+    Frame.validate (p.inputChecks x.tests) (drawn :: ms) =
+      ((p.coins.all drawn).isSome && (p.reply.all ms).isSome) := by
+  rw [inputChecks, Frame.validate_cons, x.valid_eq, Frame.checkWidth_eq _ _ _ (Nat.le_refl _)]
+  have width := (p.challenges_exact h).all_iff drawn
+  apply Bool.eq_iff_iff.mpr
+  simp only [Bool.and_eq_true, decide_eq_true_eq, width]
+
+theorem Checks.decision_iff (x : p.Checks) (h : p.ExactChallenges)
+    (drawn : Message) (ms : List Message) (body : Bool) (test : R → C → Bool) :
+    (Frame.validate (p.inputChecks x.tests) (drawn :: ms) && body) =
+      decideBy p.coins p.reply test drawn ms ↔
+      ∀ r, p.reply.all ms = some r → ∀ c, p.coins.all drawn = some c → body = test r c := by
+  rw [x.input_eq h, decideBy]
+  cases p.coins.all drawn <;> cases p.reply.all ms <;> simp
+
+open Verity.Circuit
+
+/-- The continuation receives the same wires as the parser. Its behaviour
+on malformed inputs is immaterial. -/
+theorem Checks.program_iff (x : p.Checks) (h : p.ExactChallenges)
+    (drawn : Message) (ms : List Message)
+    (body : Program BoolGate (Frame.buffers ((drawn :: ms).map List.length)) (Shape.axis 1))
+    (test : R → C → Bool) :
+    Frame.runCheck (Frame.guardInput
+      (Frame.checkAll (p.inputChecks x.tests) ((drawn :: ms).map List.length)) body)
+      (Frame.deliveries (drawn :: ms)) = decideBy p.coins p.reply test drawn ms ↔
+      ∀ r, p.reply.all ms = some r → ∀ c, p.coins.all drawn = some c →
+        body.run @BoolGate.eval id (Frame.deliveries (drawn :: ms)) 0 = test r c := by
+  rw [Frame.guardInput_eq, Frame.runCheck_eq body]
+  exact x.decision_iff h drawn ms _ test
 
 end Phase
 
+def replayFields {R C : Type} (p : Phase R C) (test : R → C → Bool)
+    (drawn : Message) (ms : List Message) : Bool :=
+  (p.coins drawn).any fun c => (p.reply ms).any fun r => test r.1 c.1
+
 def decideFramed {R C : Type} (p : Phase R C) (tests : List Frame.Check) (test : R → C → Bool)
     (drawn : Message) (ms : List Message) : Bool :=
-  (p.readChallenges drawn).any fun c => (p.readReplies tests ms).any fun r => test r c
+  Frame.validate (p.inputChecks tests) (drawn :: ms) && replayFields p test drawn ms
 
 theorem decideFramed_eq {R C : Type} {p : Phase R C} (h : p.ExactChallenges) (x : p.Checks)
     {f g : R → C → Bool} {drawn : Message} {ms : List Message}
     (same : ∀ r, p.reply.all ms = some r → ∀ c, f r c = g r c) :
     decideFramed p x.tests f drawn ms = decideBy p.coins p.reply g drawn ms := by
-  rw [decideFramed, p.readChallenges_eq h, Phase.readReplies_eq x, decideBy]
-  cases p.coins.all drawn with
-  | none => rfl
-  | some c =>
-    cases e : p.reply.all ms with
-    | none => rfl
-    | some r => exact same r e c
+  apply (x.decision_iff h drawn ms _ g).mpr
+  intro r hr c hc
+  rw [← same r hr c]
+  unfold Replies.all at hr
+  unfold Draws.all at hc
+  unfold replayFields
+  split at hr <;> simp_all only [Option.some.injEq, reduceCtorEq]
+  split at hc <;> simp_all
 
 namespace Deployed
 open Format (suffix_number Suffix)

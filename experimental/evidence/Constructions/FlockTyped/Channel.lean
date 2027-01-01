@@ -141,8 +141,30 @@ private def checkReplies : IO Unit := do
     unless out 0 == expected && Frame.validate checks ms == expected do
       throw (.userError s!"reply parser {ms}")
 
+private def checkTranscript : IO Unit := do
+  let checks := [Frame.checkWidth 2, Frame.checkWidth 1]
+  for flags in [[], [true], [true,true], [false,true], [true,false], [true,true,true]] do
+    for c in [[], [true], [false,true], [true,false], [false,true,false]] do
+      for r in [[], [true], [false], [true,true]] do
+        let msgs := [c,r]
+        let ns := msgs.map List.length
+        let valid := Frame.both (Frame.allPresent 2) (Frame.checkAll checks ns)
+        let input := Sum.elim (Frame.delivered 3 flags) (Frame.deliveries msgs)
+        let full := flags == [true,true]
+        let wellFormed := full && c.length == 2 && r.length == 1
+        let branches := 3 + if full then (if c.length == 2 then 4 else 2) else 0
+        let body : Circuit.Program Circuit.BoolGate ((Frame.buffer 3).sum (Frame.buffers ns))
+            (Circuit.Shape.axis 1) :=
+          .let (.prim .xor) (.ofFn fun i => if i.val == 0 then
+            .inr (.inl (Frame.source (n := c.length) Frame.raw 0)) else
+            .inr (.inr (.inl (Frame.source (n := r.length) Frame.raw 0))))
+            (.branch (.inr 0) (Frame.verdict _ true) (Frame.verdict _ false))
+        let (_, out) ← runFrame (Frame.guardInput valid body) input (branches + wellFormed.toNat)
+        unless out 0 == (wellFormed && c.head? != r.head?) do throw (.userError "guarded transcript")
+
 private def checkFrames : IO Unit := do
   checkReplies
+  checkTranscript
   for w in [0,1,2,7,8,16] do
     for n in [w-1,w,w+1] do
       for i in [:n+1] do

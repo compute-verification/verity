@@ -71,13 +71,16 @@ theorem masked_complete (large : 25 ≤ least) (small : least ≤ 35)
 /-- The test on a log requires every turn and uses precisely the challenges
 in that log. In particular it rejects a missing message. -/
 def passes (log : List (Option Message)) : Prop :=
-  checkRecorded (sessionTurns shape 128) (verifyMessages setup s) log = true
+  decideRecorded (sessionTurns shape 128) (sessionPhase wireNumber 128 wireDigest 512 shape)
+    (sessionChecks shape).tests (fun ms m c => (replayMessages shape ms m c).getD false) log = true
 
 theorem recorded_iff (σ : Strategy) (c : SessionCoins F128 shape) (fit : c.Fit) :
     passes C s least (recorded C s least σ c).2 ↔
       (response numberCodec 128 digestCodec 512 D commit setup s σ c).any fun r =>
         flock D commit setup lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s r c := by
   unfold passes recorded
+  rw [decideRecorded_eq]
+  change checkRecorded (sessionTurns shape 128) (verifyMessages setup s) _ = true ↔ _
   rw [messages_decision]
   exact (checkRecorded_run _ _ _ _).trans
     (run_law numberCodec 128 digestCodec 512 D commit setup lagrange skip pinned packing
