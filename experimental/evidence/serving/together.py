@@ -42,9 +42,13 @@ def one(arch, wanted):
 def child(arch):
     """A process of its own: vLLM keeps one engine's state for a process."""
     known = json.load(open(f"{case.HERE}/recorded/models.json"))[arch]
-    start = time.time()
-    p = subprocess.run([sys.executable, "-B", __file__, "-", arch, *([survey.DEFAULTS] if known.get("from") == "class defaults" else ())],
-                       capture_output=True, text=True, timeout=1500)
+    start, wanted = time.time(), [survey.DEFAULTS] if known.get("from") == "class defaults" else []
+    while True:
+        p = subprocess.run([sys.executable, "-B", __file__, "-", arch, *wanted], capture_output=True, text=True, timeout=1500)
+        lacks = re.findall(r"^(?:\[rank0\]: )?AttributeError: '\w+' object has no attribute '(\w+)'", p.stderr, re.M)
+        if not lacks or lacks[-1] in wanted:
+            break
+        wanted.append(lacks[-1])  # vLLM asked for a setting that the class lacks, as in the survey
     said = [json.loads(l[2:]) for l in p.stdout.splitlines() if l.startswith("==")]
     errors = re.findall(r"^(?:\[rank0\]: )?([\w.]*(?:Error|Refused).*)", p.stderr, re.M)
     r = (said[0] if said else {"exact": False, "why": errors[-1][:200] if errors else p.stderr[-200:]}) | {"seconds": round(time.time() - start, 1)}
