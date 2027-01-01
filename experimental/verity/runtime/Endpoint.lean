@@ -17,6 +17,7 @@ structure Endpoint.Delivery (L V : Type) where
   src : L
   dst : L
   value : V
+  deriving DecidableEq
 
 namespace Endpoint
 variable {L V α β : Type}
@@ -54,6 +55,25 @@ def handle (eval : ∀ {I O}, Op I O → (I → V) → O → V) :
 def traffic [DecidableEq L] (l : L) (t : List (Delivery L V)) :=
   t.filter fun e => decide (l = e.src ∨ l = e.dst)
 
+/-- Reconstruct the local transcript and continuation from a compact history. -/
+def replay (l : L) : Endpoint L V α → List (Option V) →
+    Option (List (Delivery L V) × Endpoint L V α)
+  | p, [] => some ([],p)
+  | .send b v k, none :: t => (replay l k t).map fun (u,q) => (⟨l,b,v⟩ :: u,q)
+  | .recv a k, some v :: t => (replay l (k v) t).map fun (u,q) => (⟨a,l,v⟩ :: u,q)
+  | _, _ => none
+
+/-- The first observable result of running one endpoint. -/
+inductive Next (L V α : Type) where
+  | done (result : α)
+  | send (to : L) (value : V)
+  | recv (fromPeer : L)
+
+def head : Endpoint L V α → Next L V α
+  | .done y => .done y
+  | .send b v _ => .send b v
+  | .recv a _ => .recv a
+
 section
 variable [DecidableEq L] {A : L → Type}
 
@@ -88,6 +108,13 @@ def executePrefix (p : ∀ l, Endpoint L V (A l)) (senders : List L)
     In particular, receiving a missing value is distinct from silence. -/
 def history (l : L) (t : List (Delivery L V)) : List (Option V) :=
   (traffic l t).map fun e => if l = e.src then none else some e.value
+
+/-- Query a local transcript, including sends. Reject wrong peers, values,
+    directions, self-transfers and any continuation past a return. -/
+def next? [DecidableEq V] (l : L) (p : Endpoint L V α) (h : List (Delivery L V)) :
+    Option (Next L V α) := do
+  let (t, q) ← replay l p (history l h)
+  if t = h ∧ ∀ e ∈ h, e.src ≠ e.dst then some q.head else none
 
 /-- Require every requested rendezvous to succeed. The final endpoints
     may still have work after the last requested delivery. -/

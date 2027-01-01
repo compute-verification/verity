@@ -79,4 +79,23 @@ theorem boundary (legal : q.Legal) (g : C.Gate) (cross : C.enters (p.block devic
   · exact .inr (.inr ⟨⟨h,inside,wire⟩,onDevice,lo,Bool.eq_false_iff.mpr
       (fun op => outside ⟨op,onDevice,lo,hi⟩)⟩)
 
+/-- A remote source used in the window must be retained at entry or
+    delivered during it. This applies to any route through the devices. -/
+theorem store_or_fetch (legal : q.Legal) {g : C.Gate} (used : p.ingress devices ticks g) :
+    g ∈ q.resident devices ticks.lower ∨ g ∈ q.received devices ticks := by
+  have cross := (p.boundary_iff devices ticks g).mpr (.inr (.inl used))
+  rcases q.boundary devices ticks legal g cross with held | moved | supplied
+  · exact .inl held
+  · exact .inr (q.received_of_enters devices ticks moved)
+  · exact (used.2 supplied.2.1).elim
+
+/-- Count each required remote source once. Copies already held on the
+    selected devices can meet part of the demand. -/
+theorem ingress_bound (legal : q.Legal) {gs : List C.Gate} (distinct : gs.Nodup)
+    (used : ∀ g ∈ gs, p.ingress devices ticks g) :
+    gs.length ≤ (q.resident devices ticks.lower).length + q.delivered devices ticks := by
+  have sub : gs ⊆ q.resident devices ticks.lower ++ q.received devices ticks :=
+    fun {g} h => List.mem_append.mpr (q.store_or_fetch devices ticks legal (used g h))
+  simpa only [delivered,List.length_append] using distinct.length_le_of_subset sub
+
 end Verity.Pebbling

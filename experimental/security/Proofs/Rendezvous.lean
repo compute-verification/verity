@@ -344,34 +344,111 @@ theorem completes [DecidableEq L] {p : ∀ l, Endpoint L V (A l)} {t : List (Del
 section
 variable [DecidableEq L] {α : Type} {l : L} {p : Endpoint L V α}
 
--- Replay a local prefix. The endpoint supplies each peer and sent value.
-private def resume (l : L) : Endpoint L V α → List (Option V) →
-    Option (List (Delivery L V) × Endpoint L V α)
-  | p, [] => some ([],p)
-  | .send b v k, none :: t => (resume l k t).map fun (u,q) => (⟨l,b,v⟩ :: u,q)
-  | .recv a k, some v :: t => (resume l (k v) t).map fun (u,q) => (⟨a,l,v⟩ :: u,q)
-  | _, _ => none
-
-private theorem resume_execute {net r : ∀ l, Endpoint L V (A l)} {t : List (Delivery L V)}
+private theorem replay_execute {net r : ∀ l, Endpoint L V (A l)} {t : List (Delivery L V)}
     (ran : execute net (t.map Delivery.src) = some (t,r)) (l : L) :
-    resume l (net l) (history l t) = some (traffic l t,r l) := by
+    replay l (net l) (history l t) = some (traffic l t,r l) := by
   induction t generalizing net with
   | nil =>
     simp [execute,executePrefix] at ran
-    subst r; simp [history,traffic,resume]
+    subst r; simp [history,traffic,replay]
   | cons e t ih =>
     obtain ⟨q,step,rest⟩ := execute_cons.mp ran
     have after := ih rest
     by_cases src : l = e.src
     · subst l
-      simp [history,traffic,resume,step.sender] at after ⊢
+      simp [history,traffic,replay,step.sender] at after ⊢
       rw [after]
     by_cases dst : l = e.dst
     · subst l
       obtain ⟨k,recv,eq⟩ := step.receiver
-      simp [history,traffic,resume,recv,src,eq] at after ⊢
+      simp [history,traffic,replay,recv,src,eq] at after ⊢
       rw [after]
     simpa [history,traffic,src,dst,step.other _ src dst] using after
+
+/-- The endpoint already contains the continuation at every interruption. -/
+theorem replay_prefix {net r : ∀ l, Endpoint L V (A l)}
+    {as : List L} {allow : Delivery L V → Bool} {t : List (Delivery L V)}
+    (ran : executePrefix net as allow = (t,r)) (l : L) :
+    replay l (net l) (history l t) = some (traffic l t,r l) :=
+  replay_execute (executePrefix_iff.mp ran).2.2 l
+
+section
+variable [DecidableEq V]
+
+/-- At every interruption, querying the local transcript gives the actual
+    next offer, wait or return. This includes a refusal by either peer. -/
+theorem next?_prefix {net r : ∀ l, Endpoint L V (A l)}
+    {as : List L} {allow : Delivery L V → Bool} {t : List (Delivery L V)}
+    (ran : executePrefix net as allow = (t,r)) (l : L) :
+    next? l (net l) (traffic l t) = some (r l).head := by
+  have distinct : ∀ e ∈ t, e.src ≠ e.dst := by
+    have complete := (executePrefix_iff.mp ran).2.2
+    clear ran
+    induction t generalizing net with
+    | nil => simp
+    | cons e t ih =>
+      obtain ⟨q,step,rest⟩ := execute_cons.mp complete
+      exact List.forall_mem_cons.mpr ⟨step.ne,ih rest⟩
+  have localOnly : history l (traffic l t) = history l t := by
+    simp [history,traffic,List.filter_filter]
+  have good : ∀ e ∈ traffic l t, e.src ≠ e.dst :=
+    fun e he => distinct e (List.mem_filter.mp he).1
+  simp [next?,localOnly,replay_prefix ran]
+  exact good
+
+theorem next?_send {b : L} (ne : l ≠ b) (v : V) (h : List (Delivery L V)) :
+    next? l (.send b v p) (⟨l,b,v⟩ :: h) = next? l p h := by
+  unfold next?
+  have eq : history l (⟨l,b,v⟩ :: h) = none :: history l h := by simp [history,traffic]
+  rw [eq,replay]
+  cases replay l p (history l h) <;> simp [ne]
+
+theorem next?_recv {a : L} (ne : l ≠ a) (v : V) (k : V → Endpoint L V α)
+    (h : List (Delivery L V)) :
+    next? l (.recv a k) (⟨a,l,v⟩ :: h) = next? l (k v) h := by
+  unfold next?
+  have eq : history l (⟨a,l,v⟩ :: h) = some v :: history l h := by simp [history,traffic,ne]
+  rw [eq,replay]
+  cases replay l (k v) (history l h) <;> simp [Ne.symm ne]
+
+/-- The runtime only transfers between distinct locations. -/
+def NoSelf (l : L) : Endpoint L V α → Prop
+  | .done _ => True
+  | .send b _ k => l ≠ b ∧ NoSelf l k
+  | .recv a k => l ≠ a ∧ ∀ v, NoSelf l (k v)
+
+/-- Equality at the boundary includes every possible reply, even those
+    never given by the other projected endpoints. -/
+theorem next?_eq_iff (ok : p.NoSelf l) (q : Endpoint L V α) :
+    (∀ h, next? l p h = next? l q h) ↔ p = q := by
+  refine ⟨?_, by rintro rfl _; rfl⟩
+  induction p generalizing q with
+  | done y =>
+    intro eq
+    have h := eq []
+    cases q <;> simp [next?,history,traffic,replay,head] at h
+    exact congrArg Endpoint.done h
+  | send b v k ih =>
+    intro eq
+    have h := eq []
+    cases q <;> simp [next?,history,traffic,replay,head] at h
+    rcases h with ⟨rfl,rfl⟩
+    congr 1
+    apply ih ok.2
+    intro rest
+    simpa only [next?_send ok.1] using eq (⟨l,b,v⟩ :: rest)
+  | recv a k ih =>
+    intro eq
+    have h := eq []
+    cases q <;> simp [next?,history,traffic,replay,head] at h
+    cases h
+    congr 1
+    funext v
+    apply ih v (ok.2 v)
+    intro rest
+    simpa only [next?_recv ok.1] using eq (⟨a,l,v⟩ :: rest)
+
+end
 
 /-- With one endpoint fixed, a local history determines its entire remaining
     computation, even when its peers, scheduler and stopping policy change. -/
@@ -379,8 +456,8 @@ theorem same_state {left right r s : ∀ l, Endpoint L V (A l)}
     {as bs : List L} {f g : Delivery L V → Bool} {t u : List (Delivery L V)}
     (a : executePrefix left as f = (t,r)) (b : executePrefix right bs g = (u,s))
     (initial : left l = right l) (same : history l t = history l u) : r l = s l := by
-  have x := resume_execute (executePrefix_iff.mp a).2.2 l
-  have y := resume_execute (executePrefix_iff.mp b).2.2 l
+  have x := replay_prefix a l
+  have y := replay_prefix b l
   rw [initial,same,y] at x
   exact (Prod.mk.inj (Option.some.inj x)).2.symm
 
@@ -392,16 +469,16 @@ theorem local_fixed {Ω : Type} (l : L) (start : Ω → ∀ l, Endpoint L V (A l
     Verity.Determines (fun w => (start w l,history l (run w).1))
       (fun w => (traffic l (run w).1,(run w).2 l)) := by
   intro run u v eq
-  have replay (w : Ω) : resume l (start w l) (history l (run w).1) =
+  have recover (w : Ω) : replay l (start w l) (history l (run w).1) =
       some (traffic l (run w).1,(run w).2 l) :=
-    resume_execute (executePrefix_iff.mp (show executePrefix (start w) (schedule w) (allow w) =
-      ((run w).1,(run w).2) from rfl)).2.2 l
+    replay_prefix (show executePrefix (start w) (schedule w) (allow w) =
+      ((run w).1,(run w).2) from rfl) l
   apply Option.some.inj
-  rw [← replay u,← replay v,(Prod.mk.inj eq).1,(Prod.mk.inj eq).2]
+  rw [← recover u,← recover v,(Prod.mk.inj eq).1,(Prod.mk.inj eq).2]
 
 private theorem before_send {b : L} {v : V} {x : α} {s t : List (Delivery L V)}
     (h : Follows l p (s ++ ⟨l,b,v⟩ :: t) x) :
-    ∃ k, resume l p (history l s) = some (traffic l s,.send b v k) := by
+    ∃ k, replay l p (history l s) = some (traffic l s,.send b v k) := by
   induction s generalizing p with
   | nil =>
     obtain ⟨_,k,rfl⟩ := start h
@@ -411,10 +488,10 @@ private theorem before_send {b : L} {v : V} {x : α} {s t : List (Delivery L V)}
     cases h with
     | send _ rest =>
       obtain ⟨k,r⟩ := ih rest
-      exact ⟨k,by simp [history,traffic,resume] at r ⊢; rw [r]⟩
+      exact ⟨k,by simp [history,traffic,replay] at r ⊢; rw [r]⟩
     | recv ne rest =>
       obtain ⟨k,r⟩ := ih rest
-      exact ⟨k,by simp [history,traffic,ne,resume] at r ⊢; rw [r]⟩
+      exact ⟨k,by simp [history,traffic,ne,replay] at r ⊢; rw [r]⟩
     | skip a b rest => simpa [history,traffic,a,b] using ih rest
 
 /-- Fix any endpoint, including its private state and randomness. Identical local

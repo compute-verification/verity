@@ -112,19 +112,34 @@ theorem same_block :
     decide
   · simp [Pebbling.delivered,Pebbling.received,server,List.ofFn_succ,Pebbling.incoming,schedule]
 
-open Classical in
-/-- For any implementation the second use forces either one storage slot
-    on the chip at tick 2 or an incoming transfer of this bit at tick 2. -/
-theorem store_or_fetch (q : Pebbling placement) (h : q.Legal) :
-    (Device.chip,addr 0) ∈ q.held 2 ∨ addr 0 ∈ q.incoming chip 2 := by
-  have use : q.available 2 .chip (addr 0) := h.read (addr 4) (addr 0)
-    (by change addr 0 ∈ [addr 0,addr 3]; exact List.mem_cons_self)
-  rcases use with (kept | ⟨_,bad⟩) | ⟨d,m,dst,src⟩
-  · exact .inl kept
-  · contradiction
-  · have ne := (h.send 2 d m).1
-    exact .inr (List.mem_map.mpr ⟨d,List.mem_filter.mpr
-        ⟨m,decide_eq_true ⟨fun eq => ne (eq.trans dst.symm),dst⟩⟩,src⟩)
+/-- Minimum incoming traffic for two XORs. Memory has one slot. The chip
+    may have none. Start at tick zero so prefetching is charged too. -/
+theorem two_reads_iff (slots bits : Nat) :
+    (∃ q : Pebbling placement, q.Legal ∧
+      q.Fits (fun x => if x = .chip then slots else 1) rate ∧
+      q.delivered chip ⟨0,3⟩ ≤ bits) ↔ (if slots = 0 then 2 else 1) ≤ bits := by
+  constructor
+  · rintro ⟨q,ok,fits,bound⟩
+    have first : placement.ingress chip ⟨0,2⟩ (addr 0) := by
+      exact ⟨⟨addr 2, by unfold Placement.block chip; decide, by decide⟩, crossing.1.2⟩
+    have second : placement.ingress chip ⟨2,3⟩ (addr 0) := ⟨crossing.2.2.2.2,crossing.1.2⟩
+    have space : (q.resident chip 2).length ≤ slots := q.resident_bound fits Device.chip 2
+    have lower := q.two_reads chip (by decide : 2 ≤ 3) ok space
+      (gs := [addr 0]) (by simp) (by simpa using first) (by simpa using second)
+    change 1 + (1 - slots) ≤ q.delivered chip ⟨0,3⟩ at lower
+    split <;> omega
+  · intro bound
+    let keep := decide (slots ≠ 0)
+    refine ⟨schedule keep,legal keep,⟨?_,(fits_one keep).2⟩,?_⟩
+    · intro t x
+      by_cases h : x = .chip ∧ slots = 0
+      · obtain ⟨rfl,rfl⟩ := h
+        match t with
+        | 0 | 1 | 2 | _+3 => simp [keep,schedule]
+      · exact Nat.le_trans ((fits_one keep).1 t x) (by dsimp only; split <;> grind)
+    · by_cases h : slots = 0 <;>
+        simpa [Pebbling.delivered,Pebbling.received,chip,List.ofFn_succ,
+          Pebbling.incoming,schedule,copy,keep,h] using bound
 
 /-- Start the window at tick zero. An external device that knows the
     address supplies the selected bit at its input. The chip receives
