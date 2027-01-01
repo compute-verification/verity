@@ -801,8 +801,16 @@ With prefix error α and fixed-tape error ε, `probe_simulated` gives
 * Simulating the fixed tape costs ε. `probe_simulation` also accepts
   the exact public miss probability instead of the two-run bound.
 
-The cost premise includes restarting the verifier at the same state. A
-commitment implementation still has to bound disagreement. If every state
+The cost premise includes restarting the verifier at the same state.
+If each delivered challenge bit has a checked opening to a receipt fixed
+before either run, `challengeConflict_le` bounds disagreement by the
+probability that `openingPair` returns two valid openings to different
+bits at the same slot. It scans the shared prefix and returns the first
+difference. Core’s perfect binding gives ρ(t) = 0 (`challengeConflict_zero`).
+Computational binding must cover the two runs and certificate recovery.
+The bare endpoint does not enforce this opening check.
+
+If every state
 reaches its maximum length at least half the time, 128 probes give a record
 term at most 2⁻¹²⁸. Rarely reached maxima can leave only the inverse-linear
 guarantee. Averaging b before taking the power would be unsound.

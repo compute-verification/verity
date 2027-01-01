@@ -1,4 +1,5 @@
 module
+public import security.Definitions.Protocols.Commitment
 public import Proofs.Constructions.FlockTyped.AdaptivePrivacy
 
 /-! Predict the verifier’s next challenges from independent executions
@@ -162,6 +163,38 @@ noncomputable def challengeConflict (dummy : Witness) (q : Endpoint Party Bool A
   let probe := maskedChallenges C s least dummy q
   (PMF.uniformOfFintype (Tape × Tape)).toOuterMeasure
     {z | ¬ probe z.1 <+: probe z.2 ∧ ¬ probe z.2 <+: probe z.1}
+
+/-- A verifier committed before either run can disagree only by supplying
+two valid openings of the same slot. The probability is for this particular
+pair of reset runs. A computational binding theorem must cover their cost. -/
+theorem challengeConflict_le {M W : Type} (dummy : Witness) (q : Endpoint Party Bool A)
+    (receipt : Nat → M) (check : Nat → M → Bool → W → Prop) (cert : Tape → Nat → W)
+    (valid : ∀ r i (h : i < (maskedChallenges C s least dummy q r).length),
+      check i (receipt i) (maskedChallenges C s least dummy q r)[i] (cert r i)) :
+    let probe := maskedChallenges C s least dummy q
+    challengeConflict C s least dummy q ≤
+      (PMF.uniformOfFintype (Tape × Tape)).toOuterMeasure {z |
+        ∃ i u v, openingPair (probe z.1) (probe z.2) (cert z.1) (cert z.2) = some (i,u,v) ∧
+          u.1 ≠ v.1 ∧ check i (receipt i) u.1 u.2 ∧ check i (receipt i) v.1 v.2} := by
+  intro probe
+  apply MeasureTheory.OuterMeasure.mono
+  exact fun z => openingPair_valid (fun i => check i (receipt i))
+    (probe z.1) (probe z.2) _ _ (valid z.1) (valid z.2)
+
+/-- Perfect binding gives zero disagreement, even with adaptive stopping. -/
+theorem challengeConflict_zero {M W : Type} (dummy : Witness) (q : Endpoint Party Bool A)
+    (receipt : Nat → M) (check : Nat → M → Bool → W → Prop) (cert : Tape → Nat → W)
+    (valid : ∀ r i (h : i < (maskedChallenges C s least dummy q r).length),
+      check i (receipt i) (maskedChallenges C s least dummy q r)[i] (cert r i))
+    (binding : ∀ i, Verity.Commitment.Binding (fun m b => ∃ w, check i m b w)) :
+    challengeConflict C s least dummy q = 0 := by
+  apply le_antisymm _ bot_le
+  refine (challengeConflict_le C s least dummy q receipt check cert valid).trans ?_
+  change _ ≤ (0 : ℝ≥0∞)
+  rw [← MeasureTheory.OuterMeasure.empty (PMF.uniformOfFintype (Tape × Tape)).toOuterMeasure]
+  apply MeasureTheory.OuterMeasure.mono
+  rintro z ⟨i,u,v,_,ne,hu,hv⟩
+  exact (ne (binding i (receipt i) u.1 v.1 ⟨_,hu⟩ ⟨_,hv⟩)).elim
 
 /-- A prediction can fail only at a strict length record or a conflict
 with a probe. The probability bound involves just two dummy runs. -/

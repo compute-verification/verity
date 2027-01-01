@@ -132,6 +132,44 @@ theorem guessLog_close (ne : a ≠ b) {Ω : Type} (real : PMF Ω) (p : Ω → En
   simp only [PMF.map_comp,Function.comp_def,eq] at h ⊢
   exact h
 
+/-- Compare only slots delivered by both runs. Return both values and
+their opening witnesses at the first difference, if any. -/
+def openingPair {W : Type} (xs ys : List V) (left right : Nat → W) :
+    Option (Nat × (V × W) × (V × W)) := do
+  let pairs := xs.zip ys
+  let i := pairs.findIdx fun p => decide (p.1 ≠ p.2)
+  let (u,v) ← pairs[i]?
+  return (i,(u,left i),(v,right i))
+
+/-- Certificates are needed only for delivered values. A missing suffix
+never requires an opening, even if the peer offered another bit. -/
+theorem openingPair_valid {W : Type} (check : Nat → V → W → Prop)
+    (xs ys : List V) (left right : Nat → W)
+    (hx : ∀ i (h : i < xs.length), check i xs[i] (left i))
+    (hy : ∀ i (h : i < ys.length), check i ys[i] (right i))
+    (conflict : ¬ xs <+: ys ∧ ¬ ys <+: xs) :
+    ∃ i u v, openingPair xs ys left right = some (i,u,v) ∧
+      u.1 ≠ v.1 ∧ check i u.1 u.2 ∧ check i v.1 v.2 := by
+  let diff := fun p : V × V => decide (p.1 ≠ p.2)
+  let i := (xs.zip ys).findIdx diff
+  have hit : i < (xs.zip ys).length := by
+    apply List.findIdx_lt_length.mpr
+    by_contra no
+    have eq (j : Nat) (a : j < xs.length) (b : j < ys.length) : xs[j] = ys[j] := by
+      by_contra ne
+      have h : j < (xs.zip ys).length := by simp [a,b]
+      exact no ⟨_,List.getElem_mem h,by simp [diff,List.getElem_zip,ne]⟩
+    rcases Nat.le_total xs.length ys.length with le | le
+    · exact conflict.1 (List.prefix_iff_getElem.mpr ⟨le,fun j a => eq j a (a.trans_le le)⟩)
+    · exact conflict.2 (List.prefix_iff_getElem.mpr ⟨le,fun j b => (eq j (b.trans_le le) b).symm⟩)
+  have ne : diff (xs.zip ys)[i] = true := List.findIdx_getElem
+  simp only [List.getElem_zip,diff,decide_eq_true_eq] at ne
+  obtain ⟨a,b⟩ := lt_min_iff.mp (List.length_zip ▸ hit : i < min xs.length ys.length)
+  refine ⟨i,(xs[i],left i),(ys[i],right i),?_,ne,hx i a,hy i b⟩
+  dsimp only [openingPair]
+  erw [List.getElem?_eq_getElem hit,List.getElem_zip]
+  rfl
+
 section
 variable {Ω : Type} [Fintype Ω] [Nonempty Ω]
 
