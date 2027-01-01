@@ -1,5 +1,5 @@
 module
-public import security.Definitions.Protocols.Commitment
+public import Proofs.Constructions.EndpointCommitment
 public import Proofs.Constructions.FlockTyped.AdaptivePrivacy
 public import Proofs.Constructions.EndpointWire
 
@@ -321,19 +321,25 @@ def probeCertificate (dummy : Witness) (q : Endpoint Party (Bool × W) A)
 /-- Two reset runs on dummy inputs. The event requires actual certificates
 for different bits at the same slot of the same receipt. It is this
 experiment, including certificate recovery, that binding must cover. -/
-noncomputable def openingRisk (dummy : Witness) (q : Endpoint Party (Bool × W) A) :=
+noncomputable def openingSample (dummy : Witness) (q : Endpoint Party (Bool × W) A) :=
   let peer := checkedOffers pad (fun i => check i (receipt i)) q 0
   let probe := maskedChallenges C s least dummy peer
   let cert := probeCertificate C s least pad receipt check dummy q
-  (PMF.uniformOfFintype (Tape × Tape)).toOuterMeasure {z |
-    ∃ i u v, openingPair (probe z.1) (probe z.2) (cert z.1) (cert z.2) = some (i,u,v) ∧
-      u.1 ≠ v.1 ∧ check i (receipt i) u.1 u.2 = true ∧ check i (receipt i) v.1 v.2 = true}
+  (PMF.uniformOfFintype (Tape × Tape)).map fun z =>
+    (openingPair (probe z.1) (probe z.2) (cert z.1) (cert z.2)).map fun (i,u,v) =>
+      (i,receipt i,u,v)
+
+noncomputable def openingRisk (dummy : Witness) (q : Endpoint Party (Bool × W) A) :=
+  (openingSample C s least pad receipt check dummy q).toOuterMeasure
+    (Verity.Commitment.equivocation check)
 
 /-- Perfect binding is one sufficient condition for zero risk. It is
 incompatible with perfect hiding for correctly opened bits. -/
 theorem openingRisk_zero (dummy : Witness) (q : Endpoint Party (Bool × W) A)
     (binding : ∀ i, Verity.Commitment.Binding (fun m b => ∃ w, check i m b w = true)) :
     openingRisk C s least pad receipt check dummy q = 0 := by
+  unfold openingRisk openingSample
+  rw [Verity.Commitment.equivocation_map]
   apply le_antisymm _ bot_le
   change _ ≤ (0 : ℝ≥0∞)
   rw [← MeasureTheory.OuterMeasure.empty (PMF.uniformOfFintype (Tape × Tape)).toOuterMeasure]
@@ -344,6 +350,8 @@ theorem openingRisk_zero (dummy : Witness) (q : Endpoint Party (Bool × W) A)
 theorem checked_conflict_le (dummy : Witness) (q : Endpoint Party (Bool × W) A) :
     challengeConflict C s least dummy (checkedOffers pad (fun i => check i (receipt i)) q 0) ≤
       openingRisk C s least pad receipt check dummy q := by
+  unfold openingRisk openingSample
+  rw [Verity.Commitment.equivocation_map]
   refine challengeConflict_le C s least dummy (checkedOffers pad (fun i => check i (receipt i)) q 0)
     receipt (fun i m b w => check i m b w = true)
     (probeCertificate C s least pad receipt check dummy q) ?_
@@ -365,6 +373,37 @@ theorem probeMiss_le (dummy : Witness) (q : Endpoint Party Bool A) (n : Nat) :
     (fun bs => maskedChallengeTape (shape) (maskedPath (shape) (fun i => bs[i.val]?.getD false)).1)
     (fun r => maskedPath_extends _ _ (masked_challenge_bound C s least dummy r q))
 
+section
+variable {M : Type} (size : Nat) (receipt : T → Nat → M)
+  (check : Nat → M → Bool → List Bool → Bool)
+
+/-- The actual verifier view, including its initial state and every
+interruption during receipt checking. -/
+noncomputable def checkedExecution (prior : PMF T) (q : T → Endpoint Party Bool A) (a : Witness) :=
+  prior.bind fun t => (PMF.uniformOfFintype (Tape)).map fun r =>
+    (t,interruptions verifier (peers verifier_ne_prover.symm
+      (serve verifier (readOffer verifier size) (fun i => check i (receipt t i))
+        (maskedBits C s least a r) 0) (q t)))
+
+/-- Restart the verifier in the same state with two independent public
+dummy runs. Output only the first conflicting opening pair, if any. -/
+noncomputable def openingExperiment (dummy : Witness) (prior : PMF T) (q : T → Endpoint Party Bool A) :=
+  let read := readOffer verifier size
+  prior.bind fun t => openingSample C s least [] (receipt t) check dummy
+    (groupOffers prover verifier read (q t) verifier read)
+
+/-- The simulator has the verifier's initial distribution and a public
+dummy opening. It never receives the real witness. -/
+noncomputable def retrySimulator (dummy : Witness) (prior : PMF T) (q : T → Endpoint Party Bool A)
+    (k : Nat) :=
+  let read := readOffer verifier size
+  let valid := fun t i => check i (receipt t i)
+  let peer := fun t => checkedOffers [] (valid t) (groupOffers prover verifier read (q t) verifier read) 0
+  prior.bind fun t => (retryLog C s least dummy (peer t) none k).map fun log =>
+    replayView prover verifier (frameLog prover verifier size (valid t)) q (t,log)
+
+end
+
 /-- An arbitrary bit verifier can stop during an opening or request
 the wrong direction. The real experiment runs the framed prover. Only
 the simulation reconstructs its wire log from a checked exchange. -/
@@ -379,14 +418,11 @@ theorem checked_simulation {M : Type} (size : Nat) (receipt : T → Nat → M)
     let peer := fun t => checkedOffers [] (valid t) (groupOffers prover verifier read (q t) verifier read) 0
     let observe := fun z : T × Interruptions Party Bool (Option Unit) =>
       let log := recoverView prover verifier (peer z.1) z.2
-      let p := serve verifier read (valid z.1) (followLog prover verifier log) 0
-      replayView prover verifier (fun _ l => l) q (z.1,(connect prover verifier p (q z.1)).1)
+      replayView prover verifier (frameLog prover verifier size (valid z.1)) q (z.1,log)
     let risk := ∑' t, prior t *
       (recordRisk n (fun r => (maskedChallenges C s least dummy (peer t) r).length) +
         n * openingRisk C s least [] (receipt t) check dummy (groupOffers prover verifier read (q t) verifier read))
-    let live := (prior.bind fun t => (PMF.uniformOfFintype (Tape)).map fun r =>
-        (t,interruptions verifier (peers verifier_ne_prover.symm
-          (serve verifier read (valid t) (maskedBits C s least a r) 0) (q t))))
+    let live := checkedExecution C s least size receipt check prior q a
     StatClose (risk + prefixError C s least δ + max (prefixError C s least δ) (logError δ))
       live
       ((probeSimulator C s least dummy prior peer none n).map observe) := by
@@ -401,7 +437,7 @@ theorem checked_simulation {M : Type} (size : Nat) (receipt : T → Nat → M)
     exact (probeMiss_le C s least dummy (peer t) n).trans (add_le_add le_rfl
       (mul_le_mul_right (checked_conflict_le C s least [] (receipt t) check dummy
         (groupOffers prover verifier read (q t) verifier read)) _))
-  unfold maskedExecution live
+  unfold maskedExecution live checkedExecution
   rw [PMF.map_bind]
   apply congrArg (PMF.bind prior)
   funext t
@@ -417,7 +453,8 @@ theorem checked_simulation {M : Type} (size : Nat) (receipt : T → Nat → M)
   rw [eq]
   exact replayView_of_log prover verifier
     (peers_idle verifier_ne_prover.symm (serve verifier read (valid t) p 0) (q t))
-    (fun _ l => l) q t _ rfl (serve_log prover verifier verifier_ne_prover.symm size (valid t) p (q t)).symm
+    (frameLog prover verifier size (valid t)) q t _ rfl
+      (serve_log prover verifier verifier_ne_prover.symm size (valid t) p (q t)).symm
 
 /-- Expected-time alternative to the bounded probe simulator. Sample
 the verifier state once, then replay the framed transcript directly
@@ -430,22 +467,21 @@ theorem checked_retry_simulation {M : Type} (size : Nat) (receipt : T → Nat �
     (dummy : Witness) (prior : PMF T) (q : T → Endpoint Party Bool A)
     (k : Nat) (pos : τ ≠ 0) (fin : τ ≠ ⊤)
     (a : Witness) (rel : Relation D RowOp.eval commit s.toCircuitStatement a) :
-    let read := readOffer verifier size
-    let valid := fun t i => check i (receipt t i)
-    let offers := fun t => groupOffers prover verifier read (q t) verifier read
-    let peer := fun t => checkedOffers [] (valid t) (offers t) 0
-    let observe := fun t log =>
-      let p := serve verifier read (valid t) (followLog prover verifier log) 0
-      replayView prover verifier (fun _ l => l) q (t,(connect prover verifier p (q t)).1)
     let α := prefixError C s least δ
     let ε := max α (logError δ)
-    let risk := ∑' t, prior t * openingRisk C s least [] (receipt t) check dummy (offers t)
+    let risk := (openingExperiment C s least size receipt check dummy prior q).toOuterMeasure
+      (Verity.Commitment.equivocation check)
     StatClose ((2⁻¹ : ℝ≥0∞)^k + ↑(maskedChallengeBits (shape) + 1) * (ε + ε + α + τ) + risk / τ)
-      (prior.bind fun t => (PMF.uniformOfFintype (Tape)).map fun r =>
-        (t,interruptions verifier (peers verifier_ne_prover.symm
-          (serve verifier read (valid t) (maskedBits C s least a r) 0) (q t))))
-      (prior.bind fun t => (retryLog C s least dummy (peer t) none k).map (observe t)) := by
-  intro read valid offers peer observe α ε risk
+      (checkedExecution C s least size receipt check prior q a)
+      (retrySimulator C s least size receipt check dummy prior q k) := by
+  intro α ε risk
+  let read := readOffer verifier size
+  let valid := fun t i => check i (receipt t i)
+  let offers := fun t => groupOffers prover verifier read (q t) verifier read
+  let peer := fun t => checkedOffers [] (valid t) (offers t) 0
+  let observe := fun t log =>
+    replayView prover verifier (frameLog prover verifier size (valid t)) q (t,log)
+  unfold checkedExecution retrySimulator
   let err := fun t => (2⁻¹ : ℝ≥0∞)^k + ↑(maskedChallengeBits (shape) + 1) * (ε + ε + α + τ) +
     challengeConflict C s least dummy (peer t) / τ
   refine StatClose.mono (StatClose.bind_mean prior err ?_) ?_
@@ -460,14 +496,54 @@ theorem checked_retry_simulation {M : Type} (size : Nat) (receipt : T → Nat �
     let p := maskedBits C s least a r
     exact replayView_of_log prover verifier
       (peers_idle verifier_ne_prover.symm (serve verifier read (valid t) p 0) (q t))
-      (fun _ l => l) q t _ rfl (serve_log prover verifier verifier_ne_prover.symm size (valid t) p (q t)).symm
-  · have h : (∑' t, prior t * challengeConflict C s least dummy (peer t)) ≤ risk :=
-      ENNReal.tsum_le_tsum fun t => mul_le_mul_right
+      (frameLog prover verifier size (valid t)) q t _ rfl
+      (serve_log prover verifier verifier_ne_prover.symm size (valid t) p (q t)).symm
+  · have h : (∑' t, prior t * challengeConflict C s least dummy (peer t)) ≤ risk := by
+      unfold risk openingExperiment
+      rw [PMF.toOuterMeasure_bind_apply]
+      exact ENNReal.tsum_le_tsum fun t => mul_le_mul_right
         (checked_conflict_le C s least [] (receipt t) check dummy (offers t)) (prior t)
     simp only [err,mul_add,ENNReal.tsum_add,ENNReal.tsum_mul_right,prior.tsum_coe,one_mul]
     apply add_le_add le_rfl
     simp only [div_eq_mul_inv,← mul_assoc,ENNReal.tsum_mul_right]
     exact mul_le_mul_left h _
+
+/-- One public simulator per auditor, uniform across all witnesses.
+Binding is a statement solely about the commitment check and its budget.
+The reduction budget includes two dummy sessions and certificate recovery.
+The simulator budget includes replay and the expected cost of retries. -/
+theorem checked_simulated {M Public Auditor : Type} (size : Nat)
+    (check : Nat → M → Bool → List Bool → Bool)
+    (statement : Public → DecidedStatement D commit) (dummy : Public → Witness)
+    (prior : Auditor → Public → PMF T) (q : Auditor → Public → T → Endpoint Party Bool A)
+    (receipt : Auditor → Public → T → Nat → M) (k : Public → Nat)
+    (efficient : (Public → PMF (T × Interruptions Party Bool A)) → Prop)
+    (cost : ∀ v, efficient (fun x => retrySimulator C (statement x) least size (receipt v x)
+      check (dummy x) (prior v x) (q v x) (k x)))
+    (feasible : (Public → PMF (Option (Nat × M × (Bool × Message) × (Bool × Message)))) → Prop)
+    (reduction : ∀ v, feasible (fun x => openingExperiment C (statement x) least size (receipt v x)
+      check (dummy x) (prior v x) (q v x)))
+    {δ β τ η : ℝ≥0∞}
+    (binding : ∀ sample, feasible sample → ∀ x,
+      (sample x).toOuterMeasure (Verity.Commitment.equivocation check) ≤ β)
+    (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
+    (large : 25 ≤ least) (small : least ≤ 35) (blocks : ∀ x, blockLog C (statement x) + 3 ≤ least)
+    (pos : τ ≠ 0) (fin : τ ≠ ⊤)
+    (bound : ∀ x, let α := prefixError C (statement x) least δ
+                  let ε := max α (logError δ)
+                  (2⁻¹ : ℝ≥0∞)^(k x) + ↑(maskedChallengeBits (constraints C (statement x) least) + 1) *
+                    (ε + ε + α + τ) + β / τ ≤ η) :
+    Simulated (fun v x => checkedExecution C (statement x) least size (receipt v x) check
+      (prior v x) (q v x)) (fun x => Relation D RowOp.eval commit (statement x).toCircuitStatement)
+      efficient (StatClose η) := by
+  intro v
+  refine ⟨_,cost v,?_⟩
+  intro x a rel
+  apply (checked_retry_simulation C (statement x) least size (receipt v x) check hide
+    large small (blocks x) (dummy x) (prior v x) (q v x) (k x) pos fin a rel).mono
+  refine le_trans (add_le_add le_rfl ?_) (bound x)
+  rw [div_eq_mul_inv,div_eq_mul_inv]
+  exact mul_le_mul_left (binding _ (reduction v) x) _
 
 /-- A single simulator across all supported witnesses. The assumptions
 about challenge selection and simulator cost mention only public data.

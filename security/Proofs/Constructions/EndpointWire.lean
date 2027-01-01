@@ -106,6 +106,12 @@ private theorem serve_log_aux (pad : W) (ne : a ≠ b)
     | send => exact (no _ _ _ rfl).elim
     | _ => rfl
 
+/-- Reconstruct the wire deliveries from the checked log. This is the
+reader for replayView, including frames interrupted before validation. -/
+def frameLog (width : Nat) (checkBit : Nat → Bool → List Bool → Bool)
+    (q : Endpoint L Bool Y) (log : List (L × Bool)) :=
+  (connect a b (serve b (readOffer b width) checkBit (followLog a b log) 0) q).1
+
 /-- A raw bit verifier can send malformed frames, stop mid-frame or
 switch direction early. Its entire delivery log can be replayed using
 only the checked inner log, with no access to prover state. -/
@@ -115,7 +121,7 @@ theorem serve_log (ne : a ≠ b) (width : Nat) (checkBit : Nat → Bool → List
     let peer := checkedOffers [] checkBit (groupOffers a b read q b read) 0
     let log := (connect a b p peer).1
     (connect a b (serve b read checkBit p 0) q).1 =
-      (connect a b (serve b read checkBit (followLog a b log) 0) q).1 := by
+      frameLog a b width checkBit q log := by
   have reads : ∀ v, Sends (fun _ => True) (readOffer b width v) 0 := by
     intro v
     cases v with

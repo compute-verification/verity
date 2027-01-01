@@ -10,6 +10,32 @@ set_option autoImplicit false
 namespace Verity.Commitment
 variable {R M : Type} {n : Nat}
 
+/-- A binding experiment reports one slot, one receipt, and two certified
+values. Failure to produce a pair loses. No protocol state or prover
+witness enters the test. -/
+def equivocation {V W : Type} (check : Nat → M → V → W → Bool) :
+    Set (Option (Nat × M × (V × W) × (V × W))) :=
+  {out | ∃ i m u v, out = some (i,m,u,v) ∧ u.1 ≠ v.1 ∧
+    check i m u.1 u.2 = true ∧ check i m v.1 v.2 = true}
+
+/-- A reduction that picks its slot after both runs still submits just
+one pair, so there is no union bound over the number of slots. -/
+theorem equivocation_map {Ω V W : Type} (check : Nat → M → V → W → Bool)
+    (receipt : Nat → M) (P : PMF Ω) (pair : Ω → Option (Nat × (V × W) × (V × W))) :
+    (P.map fun r => (pair r).map fun (i,u,v) => (i,receipt i,u,v)).toOuterMeasure
+        (equivocation check) =
+      P.toOuterMeasure {r | ∃ i u v, pair r = some (i,u,v) ∧ u.1 ≠ v.1 ∧
+        check i (receipt i) u.1 u.2 = true ∧ check i (receipt i) v.1 v.2 = true} := by
+  rw [PMF.toOuterMeasure_map_apply]
+  apply congrArg P.toOuterMeasure
+  ext r
+  simp only [Set.mem_preimage,equivocation,Set.mem_ofPred_eq]
+  cases pair r with
+  | none => simp
+  | some z =>
+    rcases z with ⟨i,u,v⟩
+    simp
+
 /-- A perfectly binding slot cannot also have identical receipt laws
 for two correctly opened bits. -/
 theorem binding_not_perfectly_hiding [Fintype R] [Nonempty R]
