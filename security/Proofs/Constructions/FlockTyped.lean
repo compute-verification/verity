@@ -160,6 +160,7 @@ public import Proofs.Constructions.FlockTyped.ChallengeCount
 public import Proofs.Constructions.FlockTyped.ChallengeBlocks
 public import Proofs.Constructions.FlockTyped.PhaseChallenges
 public import Proofs.Constructions.FlockTyped.ChallengeFields
+public import Proofs.Constructions.FlockTyped.ChallengeCapacity
 public import Proofs.Constructions.FlockTyped.ChallengeWords
 public import Proofs.Constructions.FlockTyped.ChallengeHistory
 public import Proofs.Constructions.FlockTyped.HashCausal
