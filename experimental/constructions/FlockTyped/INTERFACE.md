@@ -13,8 +13,24 @@ not cover deployed wide-leaf statements with different level-0 lanes at m = 32�
 
 Each `P(…)` is one prover reply, each `V(…)` one verifier challenge. Read left to
 right, including consecutive messages by the same party. Each message is a
-separate list of bits. Parentheses group fields by concatenation. The channel
-preserves boundaries. It specifies no socket header, byte alignment or padding.
+separate list of bits. Parentheses group fields by concatenation. The whole-message channel
+preserves boundaries. Neither channel specifies a socket header, byte alignment or padding.
+
+[The plain bit channel](BitChannel.lean) uses the same formats. Agree on a public
+maximum number of bits per prover reply before the session. Send the bits of
+each reply consecutively. The verifier consumes the shortest prefix that parses
+as a complete reply. Remaining bits belong to the next transfer. A zero-width
+challenge needs no transfer. A failed rendezvous or a reply incomplete at the
+limit stops the check. Once the final reply is complete the verifier returns
+without waiting for disconnect.
+
+[Completeness](../../../security/Proofs/Constructions/FlockTyped/BitHonest.lean)
+requires a limit covering every supported honest reply.
+[Knowledge soundness](../../../security/Proofs/Constructions/FlockTyped/BitSound.lean)
+holds for every fixed limit and arbitrary Core bit peers. Reruns use the
+same starting peer. The extractor gets the public challenges and raw replies
+on completion, or the challenges and a failure indication. This is the
+extractor's input. An interrupted peer can observe individual bits.
 
 | Symbol | Bits in order, with [the deployed codecs](../../../security/Proofs/Constructions/FlockTyped/MessageCodecs.lean) |
 |---|---|

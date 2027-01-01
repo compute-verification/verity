@@ -623,8 +623,8 @@ leaves at least one reply missing because the session ends with a prover send.
 
 * [Decision and knowledge](../../security/Proofs/Constructions/FlockTyped/BitSound.lean).
   `verifyBits_eq` covers arbitrary bit peers on supported challenges.
-  `bit_knowledge_sound` keeps all four error terms and the exhaustive extractor
-  on parsed responses. Neither theorem needs the peer to respect framing.
+  `verifyBits_knowledge_sound` keeps all four error terms. The exhaustive
+  extractor parses the raw replies itself. Neither theorem needs the peer to respect framing.
 * [Completeness](../../security/Proofs/Constructions/FlockTyped/BitHonest.lean).
   `bit_complete_iff` preserves the error count when each honest reply fits the
   chosen limit. The prover needs only public challenge widths in advance.

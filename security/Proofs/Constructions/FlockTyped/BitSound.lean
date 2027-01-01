@@ -23,13 +23,19 @@ theorem session_last (S : Constraints) (bits : Nat) : ∃ pre, sessionTurns S bi
     ← List.append_assoc, ← List.append_assoc]
   exact ⟨_,rfl⟩
 
-/-- Run the bit channel, then check the raw frames using the executable
-verifier. A stalled peer and a frame exceeding the public limit both reject. -/
+/-- The extractor sees the public challenges and raw complete frames.
+The second component is absent if the peer fails to finish. -/
+def recordBits {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
+    (c : SessionCoins F128 shape) :=
+  (c, Phase.bitReplies (sessionTurns shape 128) ((phase).frames limit) p (sessionDraws numberCodec 128 c))
+
+def checkBits (t : SessionCoins F128 shape × Option (List Message)) : Bool :=
+  t.2.any (verifyMessages setup s (sessionDraws numberCodec 128 t.1).flatten)
+
+/-- A stalled peer and a frame exceeding the public limit both reject. -/
 def verifyBits {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 shape) : Bool :=
-  let ds := sessionDraws numberCodec 128 c
-  (Phase.bitReplies (sessionTurns shape 128) ((phase).frames limit) p ds).any
-    (verifyMessages setup s ds.flatten)
+  checkBits C s least (recordBits C s least limit p c)
 
 /-- The decision includes parsing and authentication. No assumption on
 the prover, its framing or its willingness to receive challenges. -/
@@ -77,5 +83,32 @@ theorem bit_knowledge_sound {A : Type} (limit : Nat)
   exact (Phase.strategy_exchange (phase) (peer p) c
     (sessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back False nofun S)
     ((sessionPhase_fits ..).mpr fit)).trans ((phase).exchangeBits_eq limit p c (.inr (session_last S 128))).symm
+
+/-- Knowledge soundness for the same executable check as completeness.
+The extractor parses the raw replies itself, without an oracle for typed
+responses. Its running time remains unbounded. -/
+theorem verifyBits_knowledge_sound {A : Type} (limit : Nat)
+    (large : 22 ≤ least) (small : least ≤ 35) (narrow : blockLog C s ≤ 35)
+    (ports : s.ports.length ≤ 2 ^ 10) (reruns : Nat) (positive : 0 < reruns) :
+    let S := shape
+    let points := draws (draws coinList (24 + S.blocksLog)) 2
+    let coins := runCoins D commit setup s coinList
+    KnowledgeSound (Statement := Unit)
+      (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
+      (fun (p : Endpoint Party Bool A) c _ => recordBits C s least limit p c)
+      (fun _ t => checkBits C s least t = true)
+      UsesSeed (fun p => withinBound lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
+        (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1)))
+        points coins reruns ((phase).exchangeBits limit p)) := by
+  intro S points coins
+  let parse := fun t : SessionCoins F128 S × Option (List Message) =>
+    (t.1,t.2.bind (readSession numberCodec 128 digestCodec 512 S).all)
+  have sound := bit_knowledge_sound (A := A) C s least limit large small narrow ports reruns positive
+  have checked := (Plain.knowledgeSound_iff setup lagrange skip pinned packing omega sizedNode
+    sizedLeaf 1536 low s _ _ _ _ _).mp sound
+  refine knowledgeSound_parse (recordBits (A := A) C s least limit) parse SessionCoins.Fit ?_
+    (fun p => on_fitted C s least reruns ((phase).exchangeBits limit p)) checked
+  intro p c _ fit
+  exact iff_of_eq (congrArg (· = true) (verifyBits_eq C s least limit p c fit))
 
 end Constructions.FlockTyped.Deployed

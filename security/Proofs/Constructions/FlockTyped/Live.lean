@@ -6,7 +6,7 @@ public import Proofs.Constructions.FlockTyped.ZkSimulation
 public import Proofs.Constructions.FlockTyped.DeployedCodecs
 public import Proofs.Constructions.FlockTyped.MaskedStatementClosed
 public import Proofs.Constructions.FlockTyped.DeployedKnowledgeSound
-public import security.Proofs.Argument
+public import Proofs.Constructions.FlockTyped.ParseSound
 
 /-! Security of the executable message verifiers. A rerun returns the public
 challenges and the actual messages, including missing deliveries. The
@@ -93,6 +93,22 @@ theorem recorded_iff (σ : Strategy) (c : SessionCoins F128 shape) (fit : c.Fit)
     (run_law numberCodec 128 digestCodec 512 D commit setup lagrange skip pinned packing
       omega sizedNode sizedLeaf 1536 low s σ c deployed_codecs fit)
 
+/-- Only decisions at well-shaped challenges can affect the four counted
+events, including those computed from extractor reruns. -/
+theorem on_fitted (reruns : Nat) (play : Run (E := F128) (Digest := ByteDigest 64) shape)
+    (x : Unit) (bad bad' : SessionCoins F128 shape × List (SessionCoins F128 shape) → Prop)
+    (agree : ∀ r : SessionCoins F128 shape × List (SessionCoins F128 shape), r.1.Fit → (bad r ↔ bad' r)) :
+    let points := draws (draws coinList (24 + (shape).blocksLog)) 2
+    let coins := runCoins D commit setup s coinList
+    let within := withinBound lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low shape
+      (fun w l c => coinsBefore numberCodec 128 c (closeMove shape 128 w (l - 1))) points coins reruns play x
+    within bad → within bad' := by
+  intro points coins within
+  have fits : ∀ r ∈ coins, r.opening.Fit shape := fit_repetitionProduct _ _ _
+  exact withinBound_onSupport lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low shape
+    _ points coins reruns play play x bad bad' (fun _ _ => rfl)
+    (fun r hr _ => agree r ⟨fits _ (sessions_rep hr 0), fits _ (sessions_rep hr 1)⟩)
+
 /-- The extractor gets no additional oracle. It parses each recorded exchange
 and uses the original seed. The running time of the exhaustive search is
 unbounded. All four terms of the original error bound are retained. -/
@@ -109,24 +125,15 @@ theorem plain_knowledge_sound (large : 22 ≤ least) (small : least ≤ 35)
         (fun w l c => coinsBefore numberCodec 128 c (closeMove shape 128 w (l - 1)))
         points coins reruns (response numberCodec 128 digestCodec 512 D commit setup s σ)) := by
   intro points coins
-  obtain ⟨E, seed, sound⟩ := knowledge_sound_deployed C numberCodec 128 digestCodec 512
+  have sound := knowledge_sound_deployed C numberCodec 128 digestCodec 512
     sizedNode sizedLeaf 1536 s least large small narrow ports reruns positive
   let parse := fun t : SessionCoins F128 shape × List (Option Message) =>
     (t.1, (t.2.mapM id).bind fun ms =>
       (readSession numberCodec 128 digestCodec 512 shape).all (split (sessionTurns shape 128) ms).1)
-  refine ⟨fun x r => (E x r).comap parse, ?_, ?_⟩
-  · intro x r f g h
-    rw [Extractor.extract_comap, Extractor.extract_comap]
-    exact seed x r _ _ fun c hc => congrArg parse (h c hc)
-  intro σ x
-  have fits : ∀ r ∈ coins, r.opening.Fit shape := fit_repetitionProduct _ _ _
-  unfold Verity.Security.Sound at sound ⊢
-  refine withinBound_onSupport lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low shape
-    _ points coins reruns _ _ x _ _ (fun _ _ => rfl) ?_ (sound σ x)
-  intro r hr _
-  have fit : r.1.Fit := ⟨fits _ (sessions_rep hr 0), fits _ (sessions_rep hr 1)⟩
-  simp only [id_eq, recorded_iff C s least σ r.1 fit, Extractor.extract_comap]
-  rfl
+  exact knowledgeSound_parse (recorded C s least) parse SessionCoins.Fit
+    (fun σ c _ fit => recorded_iff C s least σ c fit)
+    (fun σ => on_fitted C s least reruns (response numberCodec 128 digestCodec 512 D commit setup s σ))
+    sound
 
 open Game
 open scoped ENNReal
