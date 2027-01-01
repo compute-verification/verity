@@ -202,6 +202,10 @@ public import Proofs.Constructions.FlockTyped.DirectRun
 public import Proofs.Constructions.FlockTyped.Delivery
 public import Proofs.Constructions.FlockTyped.ViewEquivalence
 public import Proofs.Constructions.FlockTyped.VerifierDistribution
+public import Proofs.Constructions.FlockTyped.ChallengeTape
+public import Proofs.Constructions.FlockTyped.SeedDistribution
+public import Proofs.Constructions.FlockTyped.EncodedSeed
+public import Proofs.Constructions.FlockTyped.TapeSecurity
 public import Proofs.Constructions.FlockTyped.UnreadSuffix
 public import Proofs.Constructions.FlockTyped.BitView
 public import Proofs.Constructions.FlockTyped.Refusal
