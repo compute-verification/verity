@@ -134,22 +134,26 @@ theorem probe_simulation {δ η : ℝ≥0∞}
     (large : 25 ≤ least) (small : least ≤ 35) (blocks : blockLog C s + 3 ≤ least)
     (dummy : Witness) (prior : PMF T) (q : T → Endpoint Party Bool A) (stop : A)
     (n : Nat) (a : Witness) (rel : Relation D RowOp.eval commit s.toCircuitStatement a)
-    (miss : ∀ t, probeMiss C s least dummy (q t) n ≤ η) :
+    (miss : (∑' t, prior t * probeMiss C s least dummy (q t) n) ≤ η) :
     StatClose (η + prefixError C s least δ + max (prefixError C s least δ) (logError δ))
       (maskedExecution C s least prior q a)
       (probeSimulator C s least dummy prior q stop n) := by
-  let path := fun bs : Message => maskedPath (shape) (fun i => bs[i.val]?.getD false)
-  let simulate := fun t bs => simulatedBitLog C s least dummy (q t) stop (path bs)
-  apply maskedExecution_close C s least prior q a
-    (fun t => learnLog (maskedChallenges C s least dummy (q t)) n (simulate t))
-  intro t
-  have h := learnLog_close prover verifier verifier_ne_prover.symm (maskedBits C s least a)
-    (q t) stop (maskedChallenges C s least dummy (q t)) n (simulate t)
-    (fun bs => maskedChallengeTape (shape) (path bs).1)
-    (fun bs => challenge_agreement_close C s least hide
-      ((covered_iff C s least).mpr ⟨large,small,blocks⟩) a dummy (q t) stop (path bs))
-    (fun bs => simulatedBitLog_close C s least hide large small blocks dummy (q t) stop (path bs) a rel)
-  exact h.mono (add_le_add (add_le_add (miss t) le_rfl) le_rfl)
+  let err := fun t => probeMiss C s least dummy (q t) n + prefixError C s least δ +
+    max (prefixError C s least δ) (logError δ)
+  unfold maskedExecution probeSimulator
+  refine StatClose.mono (StatClose.bind_mean prior err ?_) ?_
+  · intro t
+    apply maskedInterruptions_close C s least q t a
+    let path := fun bs : Message => maskedPath (shape) (fun i => bs[i.val]?.getD false)
+    let simulate := fun bs => simulatedBitLog C s least dummy (q t) stop (path bs)
+    exact learnLog_close prover verifier verifier_ne_prover.symm (maskedBits C s least a)
+      (q t) stop (maskedChallenges C s least dummy (q t)) n simulate
+      (fun bs => maskedChallengeTape (shape) (path bs).1)
+      (fun bs => challenge_agreement_close C s least hide
+        ((covered_iff C s least).mpr ⟨large,small,blocks⟩) a dummy (q t) stop (path bs))
+      (fun bs => simulatedBitLog_close C s least hide large small blocks dummy (q t) stop (path bs) a rel)
+  · simp only [err,mul_add,ENNReal.tsum_add,ENNReal.tsum_mul_right,prior.tsum_coe,one_mul]
+    exact add_le_add (add_le_add miss le_rfl) le_rfl
 
 /-- Two independent dummy sessions begin in the same verifier state.
 A shorter run is consistent if its challenges are a prefix of the longer
@@ -181,7 +185,8 @@ theorem probe_simulated {Public Auditor : Type}
     {δ ε : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
     (large : 25 ≤ least) (small : least ≤ 35) (blocks : ∀ x, blockLog C (statement x) + 3 ≤ least)
     (conflict : Auditor → Public → ℝ≥0∞)
-    (consistent : ∀ v x t, challengeConflict C (statement x) least (dummy x) (peer v x t) ≤ conflict v x)
+    (consistent : ∀ v x, (∑' t, prior v x t *
+      challengeConflict C (statement x) least (dummy x) (peer v x t)) ≤ conflict v x)
     (bound : ∀ v x, ((trials x : ℝ≥0∞) + 1)⁻¹ + trials x * conflict v x +
       prefixError C (statement x) least δ + max (prefixError C (statement x) least δ) (logError δ) ≤ ε) :
     Simulated (fun v x => maskedExecution C (statement x) least (prior v x) (peer v x))
@@ -192,7 +197,12 @@ theorem probe_simulated {Public Auditor : Type}
   refine StatClose.mono ?_ (bound v x)
   apply probe_simulation C (statement x) least hide large small (blocks x)
     (dummy x) (prior v x) (peer v x) stop (trials x) a rel
-  intro t
-  exact (probeMiss_le _ _ _ _ _ _).trans (add_le_add le_rfl (mul_le_mul_right (consistent v x t) _))
+  refine le_trans (ENNReal.tsum_le_tsum fun t => mul_le_mul_right
+    (probeMiss_le C (statement x) least (dummy x) (peer v x t) (trials x)) (prior v x t)) ?_
+  simp only [mul_add,ENNReal.tsum_add,ENNReal.tsum_mul_right,(prior v x).tsum_coe,one_mul]
+  apply add_le_add le_rfl
+  simp_rw [mul_left_comm (prior v x _) (trials x : ℝ≥0∞)]
+  rw [ENNReal.tsum_mul_left]
+  exact mul_le_mul_right (consistent v x) _
 
 end Constructions.FlockTyped.Deployed

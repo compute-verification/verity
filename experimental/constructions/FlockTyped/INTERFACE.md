@@ -333,7 +333,8 @@ has its own hypotheses.
 
 With no supplied tapes, n dummy probes give error at most
 1/(n+1) + nρ + α + ε. Here ρ bounds disagreement between two independent
-dummy sessions reset to the same verifier state, and α is the prefix error.
+dummy sessions reset to the same verifier state, averaged over the prior.
+The prefix error is α.
 The two sessions must disagree at a bit they both delivered. Stopping
 earlier by itself costs no disagreement.
 

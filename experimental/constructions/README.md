@@ -782,7 +782,8 @@ the same verifier state. It keeps the longest delivered challenge prefix,
 fills the rest with zeros and runs the fixed-tape simulator once.
 Only this last simulation supplies the observed view.
 
-Let ρ be the probability that two independent dummy runs from that state
+Draw the verifier state once from its prior. Let ρ be the probability that
+two independent dummy runs from this shared state
 disagree on a bit both delivered. A shorter prefix of the same tape counts
 as agreement. Let α be the error for the replies before the two final openings.
 Under the same hiding and size assumptions, `probe_simulated` gives error at most

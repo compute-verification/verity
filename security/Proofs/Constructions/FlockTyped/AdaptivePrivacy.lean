@@ -44,22 +44,19 @@ theorem masked_challenge_bound (a : Witness) (r : Tape) (q : Endpoint Party Bool
   rw [masked_sends]
   rfl
 
-/-- A simulation of the log at each prior state suffices for all
-interruptions of the same masked session. -/
-theorem maskedExecution_close (prior : PMF T) (q : T → Endpoint Party Bool A)
-    (a : Witness) (sim : T → PMF (List (Party × Bool))) {ε : ℝ≥0∞}
-    (close : ∀ t, StatClose ε ((PMF.uniformOfFintype (Tape)).map fun r =>
-      (connect prover verifier (maskedBits C s least a r) (q t)).1) (sim t)) :
-    StatClose ε (maskedExecution C s least prior q a)
-      (prior.bind fun t => (sim t).map fun log => replayView prover verifier (fun _ l => l) q (t,log)) := by
-  unfold maskedExecution
-  apply StatClose.bind_right
-  intro t
+/-- Simulating one log suffices for all interruptions at the same prior state. -/
+theorem maskedInterruptions_close (q : T → Endpoint Party Bool A) (t : T)
+    (a : Witness) (sim : PMF (List (Party × Bool))) {ε : ℝ≥0∞}
+    (close : StatClose ε ((PMF.uniformOfFintype (Tape)).map fun r =>
+      (connect prover verifier (maskedBits C s least a r) (q t)).1) sim) :
+    StatClose ε ((PMF.uniformOfFintype (Tape)).map fun r =>
+      (t,maskedInterruptions C s least a r (q t)))
+      (sim.map fun log => replayView prover verifier (fun _ l => l) q (t,log)) := by
   rw [← zero_add ε]
   exact replayView_close prover verifier (PMF.uniformOfFintype (Tape))
     (fun r => peers verifier_ne_prover.symm (maskedBits C s least a r) (q t))
     (fun _ => peers_idle verifier_ne_prover.symm _ _) (fun _ l => l) q t (fun _ => rfl)
-    _ (close t) ∅ (by simp) (fun _ _ => rfl)
+    _ close ∅ (by simp) (fun _ _ => rfl)
 
 /-- Charge the probability of missing the designated tape just once, even
 when the number of trials is large. A prefix can match several tapes. -/
@@ -76,10 +73,10 @@ theorem adaptive_simulation {δ η : ℝ≥0∞}
       (η + Fintype.card I * max (prefixError C s least δ) (logError δ)))
       (maskedExecution C s least prior q a)
       (maskedSimulator C s least dummy prior q stop paths pick n) := by
-  apply maskedExecution_close C s least prior q a
-    (fun t => guessLog prover verifier (q t) (pick t)
-      (fun i => simulatedBitLog C s least dummy (q t) stop (paths t i)) n)
+  unfold maskedExecution maskedSimulator
+  apply StatClose.bind_right
   intro t
+  apply maskedInterruptions_close C s least q t a
   exact guessLog_close prover verifier verifier_ne_prover.symm
     (PMF.uniformOfFintype (Tape)) (maskedBits C s least a) (q t) stop
     (fun i => maskedChallengeTape (shape) (paths t i).1) (pick t)

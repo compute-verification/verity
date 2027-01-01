@@ -250,9 +250,18 @@ theorem StatClose.bind_except {α β : Type} {b : ℝ≥0∞} (P : PMF α) {f g 
           rw [ENNReal.tsum_add, ENNReal.tsum_add, ENNReal.tsum_mul_right, P.tsum_coe, one_mul, PMF.toOuterMeasure_apply]
   exact ⟨key f g fun x hx => (h x hx E).1, key g f fun x hx => (h x hx E).2⟩
 
+/-- Mix conditional errors with the same prior as the two experiments. -/
+theorem StatClose.bind_mean {α β : Type} (P : PMF α) {f g : α → PMF β}
+    (err : α → ℝ≥0∞) (h : ∀ x, StatClose (err x) (f x) (g x)) :
+    StatClose (∑' x, P x * err x) (P.bind f) (P.bind g) := fun E => by
+  simp only [PMF.toOuterMeasure_bind_apply, ← ENNReal.tsum_add]
+  constructor
+  · exact ENNReal.tsum_le_tsum fun x => by rw [← mul_add]; exact mul_le_mul_right (h x E).1 _
+  · exact ENNReal.tsum_le_tsum fun x => by rw [← mul_add]; exact mul_le_mul_right (h x E).2 _
+
 /-- **Kernels that are close at every point give close binds**, at the same error. -/
 theorem StatClose.bind_right {α β : Type} {b : ℝ≥0∞} (P : PMF α) {f g : α → PMF β}
     (h : ∀ x, StatClose b (f x) (g x)) : StatClose b (P.bind f) (P.bind g) := by
-  simpa using StatClose.bind_except (b := b) P (f := f) (g := g) ∅ (fun x _ => h x)
+  simpa only [ENNReal.tsum_mul_right, P.tsum_coe, one_mul] using StatClose.bind_mean P (fun _ => b) h
 
 end Verity
