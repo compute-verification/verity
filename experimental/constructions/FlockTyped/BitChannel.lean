@@ -6,21 +6,6 @@ public import constructions.FlockTyped.Transmission
 
 @[expose] public section
 
-namespace Verity.Endpoint
-variable {L V A B : Type} [DecidableEq L]
-
-/-- Run the local endpoint until it returns, keeping the peer for the
-next operation. A failed rendezvous suspends the exchange. -/
-def runAgainst (here there : L) : Endpoint L V B → Endpoint L V A → Option (B × Endpoint L V A)
-  | .done b, p => some (b,p)
-  | .send l x q, .recv k f =>
-    if here ≠ there ∧ l = there ∧ k = here then runAgainst here there q (f x) else none
-  | .recv k f, .send l x p =>
-    if here ≠ there ∧ l = here ∧ k = there then runAgainst here there (f x) p else none
-  | _, _ => none
-
-end Verity.Endpoint
-
 namespace Constructions.FlockTyped.Phase
 open Verity Endpoint Rounds
 

@@ -612,9 +612,18 @@ The synthetic replies test transport and parsing only.
 
 [The verifier](FlockTyped/BitChannel.lean) reads a reply through its first
 complete prefix, up to a public per-reply limit. It then releases the next
-challenge one bit at a time. A refused rendezvous or exhausted budget rejects.
-The verifier stops after its last required reply. Further sends by the peer
-are irrelevant to its decision.
+challenge one bit at a time. An incomplete frame at the limit rejects.
+A refused transfer suspends both endpoints before the transfer. Resumption
+preserves the local result and the remaining peer. The verifier stops after
+its last required reply. Further sends by the peer are irrelevant to its decision.
+
+[The projected verifier](../../security/Proofs/Constructions/FlockTyped/ProjectedSession.lean)
+uses projection for the front, the lane rounds and the sample exchanges.
+The query exchange still distinguishes the terminal level explicitly.
+`projectedVerifier_schedule` equates a positive result in the extraction
+experiment with reaching a positive verifier return under some Core schedule.
+No scheduling or delivery policy can create an additional positive result.
+Completeness assumes that enabled transfers can proceed.
 
 [The reduction](../../security/Proofs/Constructions/FlockTyped/BitChannel.lean)
 turns any bit peer into one whole-message peer, fixed before the challenges.

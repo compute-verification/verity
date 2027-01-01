@@ -12,13 +12,13 @@ variable {A : Type}
 
 /-- Embed two ordinary endpoints in Core's network. All other labels
 return immediately. -/
-def peers (p : Endpoint Party Bool (Option Unit)) (q : Endpoint Party Bool A) :
-    ∀ l : Party, Endpoint Party Bool (if l = prover then Option Unit else if l = verifier then A else Unit) :=
+def peers {B : Type} (p : Endpoint Party Bool B) (q : Endpoint Party Bool A) :
+    ∀ l : Party, Endpoint Party Bool (if l = prover then B else if l = verifier then A else Unit) :=
   fun l => if h : l = prover then by rw [ite_eq_left h]; exact p
     else if k : l = verifier then by rw [ite_eq_right h,ite_eq_left k]; exact q
     else .done (by rw [ite_eq_right h,ite_eq_right k]; exact ())
 
-theorem peers_idle (p : Endpoint Party Bool (Option Unit)) (q : Endpoint Party Bool A)
+theorem peers_idle {B : Type} (p : Endpoint Party Bool B) (q : Endpoint Party Bool A)
     (l : Party) (h : l ≠ prover) (k : l ≠ verifier) : ∃ x, peers p q l = .done x := by
   simp [peers,h,k]
 

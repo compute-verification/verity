@@ -67,6 +67,97 @@ private theorem transferred {e : Delivery L V} (step : Step net next e)
   · rw [send,recv,connect,ite_eq_left ⟨Ne.symm ne,rfl,rfl,rfl⟩,after]
     simp [between,ne]
 
+omit [DecidableEq L] in
+theorem Step.pair {e : Delivery L V} (step : Step net next e)
+    (idle : ∀ l, l ≠ a → l ≠ b → ∃ x, net l = .done x) :
+    ((e.src = a ∧ e.dst = b) ∨ (e.src = b ∧ e.dst = a)) ∧
+    (∀ l, l ≠ a → l ≠ b → ∃ x, next l = .done x) := by
+  have src : e.src = a ∨ e.src = b := by
+    by_contra! bad
+    obtain ⟨_,no⟩ := idle _ bad.1 bad.2
+    rw [step.sender] at no
+    contradiction
+  have dst : e.dst = a ∨ e.dst = b := by
+    by_contra! bad
+    obtain ⟨_,no⟩ := idle _ bad.1 bad.2
+    obtain ⟨_,recv,_⟩ := step.receiver
+    rw [recv] at no
+    contradiction
+  have pair : (e.src = a ∧ e.dst = b) ∨ (e.src = b ∧ e.dst = a) := by
+    have := step.ne
+    grind
+  have rest : ∀ l, l ≠ a → l ≠ b → ∃ x, next l = .done x := by
+    intro l ha hb
+    rw [← step.other l (by grind) (by grind)]
+    exact idle l ha hb
+  exact ⟨pair,rest⟩
+
+/-- Resuming from any interruption gives the same local result and the
+same remaining peer. The scheduler may stop on a refused delivery. -/
+theorem runAgainst_prefix (idle : ∀ l, l ≠ a → l ≠ b → ∃ x, net l = .done x)
+    (ss : List L) (guard : Delivery L V → Bool) :
+    let r := (executePrefix net ss guard).2
+    runAgainst a b (r a) (r b) = runAgainst a b (net a) (net b) := by
+  induction ss generalizing net with
+  | nil => rfl
+  | cons s ss ih =>
+    rw [executePrefix]
+    cases h : step? net s guard with
+    | none => rfl
+    | some z =>
+      obtain ⟨⟨src,dst,x⟩,q⟩ := z
+      obtain ⟨_,_,step⟩ := step?_iff.mp h
+      obtain ⟨pair,rest⟩ := step.pair idle
+      change runAgainst _ _ ((executePrefix q ss guard).2 a) ((executePrefix q ss guard).2 b) = _
+      rw [ih rest]
+      obtain ⟨ne,send,⟨k,recv,after⟩,_⟩ := step
+      simp only at pair ne send recv after
+      rcases pair with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩
+      · rw [send,recv,runAgainst,ite_eq_left ⟨ne,rfl,rfl⟩,after]
+      · rw [send,recv,runAgainst,ite_eq_left ⟨Ne.symm ne,rfl,rfl⟩,after]
+
+private theorem rendezvous {v : V} {p : Endpoint L V (A a)} {k : V → Endpoint L V (A b)}
+    (ne : a ≠ b) (s : net a = .send b v p) (r : net b = .recv a k) :
+    ∃ q, step? net a = some (⟨a,b,v⟩,q) ∧ q a = p ∧ q b = k v := by
+  simp [step?,s,r,ne,Ne.symm ne]
+
+private theorem scheduled {p : Endpoint L V (A a)} {q : Endpoint L V (A b)}
+    {x : A a} {rest : Endpoint L V (A b)}
+    (ok : runAgainst a b p q = some (x,rest)) (pa : net a = p) (pb : net b = q) :
+    ∃ ss, (executePrefix net ss).2 a = .done x ∧ (executePrefix net ss).2 b = rest := by
+  induction p generalizing q net with
+  | done y =>
+    simp only [runAgainst,Option.some.injEq,Prod.mk.injEq] at ok
+    exact ⟨[],pa.trans (congrArg Endpoint.done ok.1),pb.trans ok.2⟩
+  | send l v p ih =>
+    cases q <;> rw [runAgainst] at ok <;> try contradiction
+    split at ok <;> try contradiction
+    rename_i h
+    obtain ⟨ne,rfl,rfl⟩ := h
+    obtain ⟨u,step,left,right⟩ := rendezvous ne pa pb
+    obtain ⟨ss,finished⟩ := ih ok left right
+    exact ⟨_ :: ss,by rw [executePrefix,step]; exact finished⟩
+  | recv l k ih =>
+    cases q <;> rw [runAgainst] at ok <;> try contradiction
+    split at ok <;> try contradiction
+    rename_i h
+    obtain ⟨ne,rfl,rfl⟩ := h
+    obtain ⟨u,step,left,right⟩ := rendezvous (Ne.symm ne) pb pa
+    obtain ⟨ss,finished⟩ := ih _ ok right left
+    exact ⟨_ :: ss,by rw [executePrefix,step]; exact finished⟩
+
+/-- Exactly the locally completed executions. Requiring the peer to
+return as well would exclude a prover with unused trailing messages. -/
+theorem runAgainst_iff (idle : ∀ l, l ≠ a → l ≠ b → ∃ x, net l = .done x)
+    (x : A a) (rest : Endpoint L V (A b)) :
+    runAgainst a b (net a) (net b) = some (x,rest) ↔
+      ∃ ss, (executePrefix net ss).2 a = .done x ∧ (executePrefix net ss).2 b = rest := by
+  constructor
+  · exact fun h => scheduled h rfl rfl
+  rintro ⟨ss,ha,hb⟩
+  rw [← runAgainst_prefix idle ss (fun _ => true),ha,hb]
+  rfl
+
 /-- Even if the peers never complete, arbitrary scheduling and delivery
 permissions only cut the two-party log. No third party participates. -/
 theorem executePrefix_pair (idle : ∀ l, l ≠ a → l ≠ b → ∃ x, net l = .done x)
@@ -82,24 +173,7 @@ theorem executePrefix_pair (idle : ∀ l, l ≠ a → l ≠ b → ∃ x, net l =
     | some z =>
       obtain ⟨e,q⟩ := z
       obtain ⟨rfl,ok,step⟩ := step?_iff.mp h
-      have src : e.src = a ∨ e.src = b := by
-        by_contra! bad
-        obtain ⟨_,no⟩ := idle _ bad.1 bad.2
-        rw [step.sender] at no
-        contradiction
-      have dst : e.dst = a ∨ e.dst = b := by
-        by_contra! bad
-        obtain ⟨_,no⟩ := idle _ bad.1 bad.2
-        obtain ⟨_,recv,_⟩ := step.receiver
-        rw [recv] at no
-        contradiction
-      have pair : (e.src = a ∧ e.dst = b) ∨ (e.src = b ∧ e.dst = a) := by
-        have := step.ne
-        grind
-      have rest : ∀ l, l ≠ a → l ≠ b → ∃ x, q l = .done x := by
-        intro l ha hb
-        rw [← step.other l (by grind) (by grind)]
-        exact idle l ha hb
+      obtain ⟨pair,rest⟩ := step.pair idle
       rw [transferred step pair]
       change e :: (executePrefix q ss allow).1 = _
       rw [ih rest]

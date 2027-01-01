@@ -125,6 +125,16 @@ def execute (p : ∀ l, Endpoint L V (A l)) (senders : List L) :
 
 end
 
+/-- Run the local endpoint until it returns, keeping the peer for the
+next operation. A failed rendezvous suspends the exchange. -/
+def runAgainst [DecidableEq L] (here there : L) : Endpoint L V β → Endpoint L V α → Option (β × Endpoint L V α)
+  | .done b, p => some (b,p)
+  | .send l x q, .recv k f =>
+    if here ≠ there ∧ l = there ∧ k = here then runAgainst here there q (f x) else none
+  | .recv k f, .send l x p =>
+    if here ≠ there ∧ l = here ∧ k = there then runAgainst here there (f x) p else none
+  | _, _ => none
+
 /-- Synchronous delivery between two peers. Preserve the delivered prefix on
     failure. A refused value (e.g. a missing answer) never reaches its peer. -/
 def connect [DecidableEq L] (a b : L) (p : Endpoint L V α) (q : Endpoint L V β)

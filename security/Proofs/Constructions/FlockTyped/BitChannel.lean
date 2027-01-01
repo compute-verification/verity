@@ -1,43 +1,11 @@
 module
 
 public import constructions.FlockTyped.BitChannel
+public import security.Proofs.Rendezvous
 public import Proofs.Constructions.FlockTyped.Channel
 
 @[expose] public section
 set_option autoImplicit false
-
-namespace Verity.Endpoint
-variable {L V A B C : Type} [DecidableEq L]
-
-theorem runAgainst_bind (a b : L) (q : Endpoint L V B) (f : B → Endpoint L V C)
-    (p : Endpoint L V A) :
-    runAgainst a b (q >>= f) p =
-      (runAgainst a b q p).bind fun x => runAgainst a b (f x.1) x.2 := by
-  change runAgainst a b (Endpoint.bind q f) p = _
-  induction q generalizing p with
-  | done => rfl
-  | send l x q ih =>
-    cases p <;> simp only [Endpoint.bind, runAgainst, Option.bind_none]
-    split <;> simp [ih]
-  | recv l g ih =>
-    cases p <;> simp only [Endpoint.bind, runAgainst, Option.bind_none]
-    split <;> simp [ih]
-
-/-- Core's two-sided completion additionally requires that the peer has returned. -/
-theorem connect_result (a b : L) (q : Endpoint L V B) (p : Endpoint L V A) :
-    (connect a b q p).2 = (runAgainst a b q p).bind fun
-      | (x,.done y) => some (x,y)
-      | _ => none := by
-  induction q generalizing p with
-  | done => cases p <;> rfl
-  | send l x q ih =>
-    cases p <;> simp only [connect, runAgainst, and_true, Option.bind_none]
-    split <;> simp [ih]
-  | recv l g ih =>
-    cases p <;> simp only [connect, runAgainst, and_true, Option.bind_none]
-    split <;> simp [ih]
-
-end Verity.Endpoint
 
 namespace Constructions.FlockTyped.Phase
 open Verity Endpoint Rounds

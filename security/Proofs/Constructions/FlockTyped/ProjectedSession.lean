@@ -43,6 +43,35 @@ theorem projectedVerifier_record {A : Type} (limit : Nat) (p : Endpoint Party Bo
   rw [projectedVerifier,Endpoint.runAgainst_bind,projectedReplies]
   cases Endpoint.runAgainst verifier prover (projectedSession shape limit c) p <;> rfl
 
+/-- Acceptance in the extraction experiment is equivalent to reaching a
+positive verifier return under some runtime schedule. Refusal can prevent
+a return, but no choice of permissions can create a new positive return. -/
+theorem projectedVerifier_schedule {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
+    (c : SessionCoins F128 shape) :
+    checkBits C s least (c,projectedReplies C s least limit p c) = true ↔
+      ∃ (ss : List Party) (guard : Endpoint.Delivery Party Bool → Bool),
+        (Endpoint.executePrefix (Phase.peers p (projectedVerifier C s least limit c)) ss guard).2 verifier =
+          .done true := by
+  rw [← projectedVerifier_record]
+  let net := Phase.peers p (projectedVerifier C s least limit c)
+  have idle : ∀ l, l ≠ verifier → l ≠ prover → ∃ x, net l = .done x :=
+    fun l hv hp => Phase.peers_idle _ _ l hp hv
+  change (Endpoint.runAgainst verifier prover (net verifier) (net prover)).any Prod.fst = true ↔ _
+  constructor
+  · intro h
+    cases e : Endpoint.runAgainst verifier prover (net verifier) (net prover) with
+    | none => rw [e] at h; contradiction
+    | some r =>
+      obtain ⟨x,q⟩ := r
+      rw [e] at h
+      obtain ⟨ss,ha,_⟩ := (Endpoint.runAgainst_iff idle x q).mp e
+      exact ⟨ss,fun _ => true,ha.trans (congrArg Endpoint.done (show x = true from h))⟩
+  · rintro ⟨ss,guard,ok⟩
+    rw [← Endpoint.runAgainst_prefix idle ss guard]
+    change (Endpoint.executePrefix net ss guard).2 verifier = .done true at ok
+    rw [ok]
+    rfl
+
 /-- The threshold is uniform in the witness. Only challenges in the
 honest experiment need to have the prescribed dimensions. -/
 theorem projected_complete (large : 22 ≤ least) (small : least ≤ 35)
