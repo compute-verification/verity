@@ -296,7 +296,15 @@ def checkSharing : IO Unit := do
   let some p := reload Lanes.step | throw (.userError "lane update failed to load")
   unless Lanes.move p start ms rs == lanes start ms rs do
     throw (.userError "repeated lane update disagrees")
-  IO.println "64 shared lane updates matched."
+  for n in [0,1,7,64] do
+    let xs := (rs.take n).zip (Example.coins 9 n)
+    let some sum := reload (Program.scan xs.length Lanes.addScaled)
+      | throw (.userError "weighted sum failed to load")
+    let expected := xs.foldl (fun a x => a + x.1 * x.2) (0 : Wide F128)
+    let out := run sum (Sum.elim (Lanes.coords 0) fun (i,j) => Lanes.inputsScaled (xs.get i) j)
+    unless out (.inl (.inl 0)) == expected.c0 && out (.inl (.inr 0)) == expected.c1 do
+      throw (.userError "weighted sum disagrees")
+  IO.println "64 shared lane updates and four weighted sums matched."
 
 def sendCoefficients (f : Front F128) : IO (Said F128) := do
   let expected := f.message
@@ -334,7 +342,7 @@ def checkOpening (S : Constraints) (table : Memo F128)
   let mut folds := #[]
   for (l,ch) in IOP.rounds levels c do
     let (next,ms) ← exchangeLanes true f ch.rounds
-    let (g,reply) := IOP.closeLevel omega low encodeTable levels l ch next ms
+    let (g,reply) ← IOP.closeLevel omega low sendCoefficients encodeTable levels l ch next ms
     folds := folds.push reply
     f := g
   let (last,ms) ← exchangeLanes false f c.rounds

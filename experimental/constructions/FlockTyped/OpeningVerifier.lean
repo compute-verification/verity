@@ -25,12 +25,6 @@ def step : Circuit (State.sum State) (State.sum Scalar) :=
     let (value,issued) ← advance (claim,(atOne,b),r)
     return ((value,next),issued)
 
-def accumulate : Circuit (Scalar.sum Pair) Pair :=
-  program (s,x,y) do
-    let t ← mul (x,y)
-    let v ← add (s,t)
-    return (v,v)
-
 variable {E : Type} [Zero E] [Add E] [Mul E] [Extension E]
 
 def fields (s : Wide E × Said E) : State.Pos → Wide E :=

@@ -89,6 +89,10 @@ theorem fuse (sch : List Level) (tape : List Bool) (f : Front E) (tree : Committ
   refine h.trans ?_
   unfold levelsFrom rounds
   congr 1
+  funext ⟨s,cm,fs,os⟩ ⟨l,fc⟩
+  unfold foldLevel
+  simp only [List.foldl_eq_foldlM]
+  rfl
 
 theorem compile_openTable (sch : List Level) (S : Constraints) (table : Memo E) (tree : Committed D)
     (w : Witness S) (b : Batched E E S) (c : OpeningCoins E) :

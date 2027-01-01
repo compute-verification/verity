@@ -29,20 +29,23 @@ def encode (lv : Level) (g : Nat → E) : Codeword :=
 
 /-- After the lane rounds, fix the next codeword before batching the
 samples and consistency claim. Both the pure and projected provers use this step. -/
-def closeLevel (encodeTable : Level → (Nat → E) → Codeword) (sch : List Level)
-    (l : Nat) (c : FoldCoins E) (next : Front E) (ms : List (Said E)) : Front E × Fold Row E :=
+def closeLevel {M : Type → Type} [Monad M] (send : Front E → M (Said E))
+    (encodeTable : Level → (Nat → E) → Codeword) (sch : List Level)
+    (l : Nat) (c : FoldCoins E) (next : Front E) (ms : List (Said E)) : M (Front E × Fold Row E) := do
   let table := encodeTable (sch.getD (l+1) noLevel) next.table
-  let (g,ys) := c.samples.foldl (fun (g,ys) (z,β) =>
+  let (g,ys) ← c.samples.foldlM (fun (g,ys) (z,β) => do
     let (weight,y) := sample g.table z
-    ((g.join weight β).tabled,ys ++ [(y,Front.message {g with weight})])) (next,[])
+    let reply ← send {g with weight}
+    return ((g.join weight β).tabled,ys ++ [(y,reply)])) (next,[])
   let lv := sch.getD l noLevel
   let weight := (consistencyTable ω lv (positions low lv c.query.queries) c.query.alpha).fn
-  ((g.join weight c.query.batch).tabled,⟨ms,table,ys,Front.message {g with weight}⟩)
+  let batch ← send {g with weight}
+  return ((g.join weight c.query.batch).tabled,⟨ms,table,ys,batch⟩)
 
 def step (encodeTable : Level → (Nat → E) → Codeword) (sch : List Level) (f : Front E) (x : Nat × FoldCoins E) : Front E × Fold Row E :=
   let (l,c) := x
   let (next,ms) := f.rounds true c.rounds
-  closeLevel ω low encodeTable sch l c next ms
+  Id.run (closeLevel ω low Front.message encodeTable sch l c next ms)
 
 def rounds (sch : List Level) (c : OpeningCoins E) :=
   (List.range (sch.length - 1)).zip c.folds

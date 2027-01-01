@@ -1,5 +1,6 @@
 module
 
+public import constructions.FlockTyped.Arithmetic
 public import constructions.FlockTyped.Memo
 public import constructions.FlockTyped.OpeningPaths
 public import constructions.FlockTyped.Zerocheck
@@ -109,6 +110,64 @@ def eqList {F : Type} [Add F] [Mul F] [OfNat F 0] [OfNat F 1] (point : List F) (
 def enforced (pack : Word → E) (fold : List (Wide E)) (alpha : List E) (rows : List (List Word)) : Wide E :=
   rows.zipIdx.foldl (fun e (row, j) =>
     e + (row.zipIdx.foldl (fun acc (w, l) => acc + eqList fold l * pack w) (0 : Wide E)) * eqList alpha j) (0 : Wide E)
+
+namespace Lanes
+open Verity.Circuit Arithmetic
+open scoped Verity.Circuit.Program
+
+def accumulate : Circuit (Scalar.sum Pair) Pair :=
+  program (s,x,y) do
+    let t ← mul (x,y)
+    let v ← add (s,t)
+    return (v,v)
+
+/-- A base-field scalar multiplies both coordinates of the extension element. -/
+def addScaled : Circuit (Pair.sum (Pair.sum Scalar)) (Pair.sum Scalar) :=
+  program ((a,b),(x,y),w) do
+    let (u,unused0) ← accumulate (a,x,w)
+    let (v,unused1) ← accumulate (b,y,w)
+    return ((u,v),w)
+
+def coords (a : Wide E) : Pair.Pos → E := Sum.elim (fun _ => a.c0) (fun _ => a.c1)
+
+def inputsScaled (x : Wide E × E) : (Pair.sum Scalar).Pos → E :=
+  Sum.elim (coords x.1) (fun _ => x.2)
+
+local instance : Zero E := ⟨0⟩
+
+omit [OfNat E 1] [Inv E] [Extension E] in
+theorem addScaled_eq (a : Wide E) (x : Wide E × E) :
+    run addScaled (Sum.elim (coords a) (inputsScaled x)) ∘ Sum.inl = coords (a + x.1 * x.2) := by
+  funext i
+  rcases i with i | i <;>
+    simp only [addScaled,accumulate,run,Function.comp_apply,Program.run_let,Program.run_ret,Program.feed] <;>
+    simp -index [← run.eq_def,runMul,runAdd,coords,inputsScaled] <;> rfl
+
+def weighted {X : Type} (xs : List X) (term : X → Wide E × E) : Wide E :=
+  collect (M := Id) (Program.scan xs.length addScaled)
+    (Sum.elim (coords 0) fun (i,j) => inputsScaled (term (xs.get i)) j)
+    fun out => ⟨out (.inl (.inl 0)),out (.inl (.inr 0))⟩
+
+omit [OfNat E 1] [Inv E] [Extension E] in
+theorem weighted_eq {X : Type} (xs : List X) (term : X → Wide E × E) :
+    weighted xs term = xs.foldl (fun a x => a + (term x).1 * (term x).2) 0 := by
+  have h := Program.run_scan_foldl (eval := @eval E _ _ _) (test := fun _ => false)
+    addScaled coords (fun x => inputsScaled (term x))
+    (fun a x => a + (term x).1 * (term x).2) (fun a x => addScaled_eq a (term x)) xs 0
+  unfold weighted
+  erw [collect_eq]
+  exact congrArg (fun f => (⟨f (.inl 0),f (.inr 0)⟩ : Wide E)) h
+
+def querySum (pack : Word → E) (fold : List (Wide E)) (alpha : List E) (rows : List (List Word)) : Wide E :=
+  weighted rows.zipIdx fun (row,j) =>
+    (weighted row.zipIdx (fun (w,l) => (eqList fold l,pack w)),eqList alpha j)
+
+@[csimp] theorem enforced_eq : @enforced = @querySum := by
+  funext E _ _ _ _ _ pack fold alpha rows
+  simp only [querySum,weighted_eq]
+  rfl
+
+end Lanes
 
 /-- An out-of-domain point, with the level it binds: none for level 0's. -/
 structure Sample (E : Type) where (point : List E) (β : E) (split : Option Nat)
