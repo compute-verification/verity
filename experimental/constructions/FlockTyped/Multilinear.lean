@@ -1,9 +1,10 @@
 module
 
-public import constructions.FlockTyped.LincheckRound
+public import constructions.FlockTyped.Arithmetic
+public import constructions.FlockTyped.Values
 
 /-! Multilinear equality weights, in low-bit-first address order.
-The link, zerocheck and ring switch all need the same table. -/
+The link, zerocheck, ring switch and opening all need the same table. -/
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Linear
@@ -57,5 +58,19 @@ theorem equality_eq [OfNat E 1] (n : Nat) (x : Fin n → E) :
     congr 1
     · exact eqAt_congr _ fun j hj => by simp [Nat.testBit_mod_two_pow,hj]
     · split <;> simp [runAdd,scalar]
+
+/-- Evaluate once, then read by low bits, including repeated and
+out-of-range indices. This is the same addressing rule as eqAt. -/
+def weightTable [OfNat E 1] (xs : List E) : Nat → E :=
+  let t := collect (M := Id) (equality xs.length) (Sum.elim (scalar 1) xs.get) Vector.ofFn
+  entryMod t
+
+theorem weightTable_eq [OfNat E 1] (xs : List E) :
+    weightTable xs = eqAt xs.get := by
+  unfold weightTable
+  erw [collect_eq,equality_eq]
+  funext i
+  rw [entryMod,Vector.getElem_ofFn]
+  exact eqAt_congr _ fun j hj => by simp [Nat.testBit_mod_two_pow,hj]
 
 end Constructions.FlockTyped.Linear

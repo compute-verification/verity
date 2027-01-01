@@ -66,9 +66,6 @@ theorem unpair_eq (x : (prod (axis h) Pair).Pos → E) :
   erw [e]
   cases j <;> simp only [Sum.elim_inl,Sum.elim_inr] <;> erw [Wiring.get_transpose]
 
-theorem assoc {W X Y Z : Type} (f : Y → Z) (g : X → Y) (h : W → X) :
-    f ∘ (g ∘ h) = (f ∘ g) ∘ h := rfl
-
 theorem zeros {I : Shape} (x : I.Pos → E) : run (zero I) x = scalar 0 := by
   funext j
   exact runZero x j

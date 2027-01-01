@@ -95,3 +95,15 @@ theorem mapScalar_eq {S X : Shape} (p : Circuit (S.sum X) Scalar) (n : Nat)
   rfl
 
 end Constructions.FlockTyped.Arithmetic
+
+namespace Constructions.FlockTyped.Linear
+open Arithmetic
+variable {E : Type}
+
+def scalar (x : E) : Scalar.Pos → E := fun _ => x
+def pair (x y : E) : Pair.Pos → E := Sum.elim (scalar x) (scalar y)
+
+theorem assoc {W X Y Z : Type} (f : Y → Z) (g : X → Y) (h : W → X) :
+    f ∘ (g ∘ h) = (f ∘ g) ∘ h := rfl
+
+end Constructions.FlockTyped.Linear

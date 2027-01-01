@@ -313,6 +313,14 @@ local instance : Inhabited (Wide F128) := ⟨0⟩
 -- Each round reads its incoming claim more than once. Without sharing,
 -- even this short scan would repeatedly evaluate the whole prefix.
 def checkSharing : IO Unit := do
+  for n in [0,1,3,6] do
+    let fold := Example.wideCoins 3 n
+    let alpha := Example.coins 4 n
+    let cols := weightTable fold
+    let rows := weightTable alpha
+    for i in List.range (2^n + 3) do
+      unless cols i == eqList fold i && rows i == eqList alpha i do
+        throw (.userError "equality weight differs")
   let rs := Example.wideCoins 3 64
   let ms := (Example.wideCoins 4 64).zip (Example.wideCoins 5 64)
   let start : Wide F128 × Said F128 := (0,0,0)

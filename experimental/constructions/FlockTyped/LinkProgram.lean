@@ -1,6 +1,7 @@
 module
 
 public import constructions.FlockTyped.Multilinear
+public import constructions.FlockTyped.LincheckRound
 public import constructions.FlockTyped.Link
 
 /-! Evaluate a public region by contracting its free coordinates first,

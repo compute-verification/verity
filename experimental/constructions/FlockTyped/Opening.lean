@@ -1,6 +1,6 @@
 module
 
-public import constructions.FlockTyped.Arithmetic
+public import constructions.FlockTyped.Multilinear
 public import constructions.FlockTyped.Memo
 public import constructions.FlockTyped.OpeningPaths
 public import constructions.FlockTyped.Zerocheck
@@ -153,12 +153,15 @@ theorem weighted_eq {X : Type} (xs : List X) (term : X → Wide E × E) :
   exact congrArg (fun f => (⟨f (.inl 0),f (.inr 0)⟩ : Wide E)) h
 
 def querySum (pack : Word → E) (fold : List (Wide E)) (alpha : List E) (rows : List (List Word)) : Wide E :=
+  letI : Zero (Wide E) := ⟨⟨0,0⟩⟩
+  let columns := Linear.weightTable fold
+  let queries := Linear.weightTable alpha
   weighted rows.zipIdx fun (row,j) =>
-    (weighted row.zipIdx (fun (w,l) => (eqList fold l,pack w)),eqList alpha j)
+    (weighted row.zipIdx (fun (w,l) => (columns l,pack w)),queries j)
 
 @[csimp] theorem enforced_eq : @enforced = @querySum := by
   funext E _ _ _ _ _ pack fold alpha rows
-  simp only [querySum,weighted_eq]
+  simp only [querySum,weighted_eq,Linear.weightTable_eq]
   rfl
 
 end Lanes

@@ -12,10 +12,6 @@ open Shape (axis batch)
 
 variable {E : Type}
 
-def scalar (x : E) : Scalar.Pos → E := fun _ => x
-def pair (x y : E) : Pair.Pos → E := Sum.elim (scalar x) (scalar y)
-
-
 theorem mulAdd_eq {F : Type} [Zero F] [Add F] [Mul F] (s : F) (xy : F × F) :
     run mulAdd (Sum.elim (scalar s) (pair xy.1 xy.2)) ∘ Sum.inl =
       scalar (s + xy.1 * xy.2) := by
