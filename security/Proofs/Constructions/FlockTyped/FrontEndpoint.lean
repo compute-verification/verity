@@ -76,15 +76,23 @@ theorem repetition_endpoint (hc : ch.opening.Fit S) :
 
 local notation "cap" => Phase.send (Format.fixedList digestCodec 512)
 local notation "owed" => Phase.send (Format.queries digestCodec 512)
-local notation "links" => Phase.draw (2 * (24 + S.blocksLog) * 128)
+local notation "pointsFormat" =>
   (Format.vector (Format.vector (Format.number numberCodec 128) (24 + S.blocksLog)) 2)
+local notation "links" => Phase.draw (2 * (24 + S.blocksLog) * 128) pointsFormat
+
+/-- A single incoming message. The format supplies only its framing test. -/
+def receiveOne {R : Type} {f : Format R} (limit : Nat) (test : Phase.Checks (.send f)) :
+    Endpoint Party Bool (Option (List Message)) :=
+  let ask : Endpoint Party Message Bool := .recv prover fun _ => .done true
+  ask.readFrames (fun _ reader => reader) (test.tests.map (Phase.receiveChecked limit))
 
 def projectedSession (limit : Nat) (c : SessionCoins F128 S) :=
-  appendFrames (capChecks.endpoint limit ()) <|
-    appendFrames ((links).receiver limit c.points) <|
+  let openings := receiveOne limit queryChecks
+  appendFrames (receiveOne limit capChecks) <|
+    appendFrames (sendAll prover ((pointsFormat).write c.points) >>= fun _ => .done (some [])) <|
     appendFrames (projectedRepetition S limit c.points c.first) <|
     appendFrames (projectedRepetition S limit c.points c.second) <|
-    appendFrames (queryChecks.endpoint limit ()) (queryChecks.endpoint limit ())
+    appendFrames openings openings
 
 include fit in
 theorem session_endpoint (c : SessionCoins F128 S) (hc : c.Fit) :
@@ -99,7 +107,8 @@ theorem session_endpoint (c : SessionCoins F128 S) (hc : c.Fit) :
     Phase.receiver_append owed _ _ _ _ trivial,
     repetition_endpoint S c.points c.first limit fit hc.1,repetition_endpoint S c.points c.second limit fit hc.2]
   unfold projectedSession
-  rw [capChecks.endpoint_eq,queryChecks.endpoint_eq]
+  unfold Phase.receiver
+  rw [← capChecks.endpoint_eq,← queryChecks.endpoint_eq]
   rfl
 
 end Constructions.FlockTyped.Deployed
