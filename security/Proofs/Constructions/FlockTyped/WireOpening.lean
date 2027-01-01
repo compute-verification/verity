@@ -1,6 +1,7 @@
 module
 
-public import Proofs.Constructions.FlockTyped.WireLevels
+public import Proofs.Constructions.FlockTyped.TableProgram
+public import Proofs.Constructions.FlockTyped.CapProgram
 
 /-! Authentication from the cap message, the fold messages and the final reply. -/
 @[expose] public section
@@ -58,7 +59,8 @@ local notation "num" => Format.number numberCodec 128
 local notation "digests" => Format.fixedList digestCodec 512
 
 def capWires (n : Nat) (masked : Bool) :=
-  readCaps (finalBlock n 512) (if masked then firstMaskedCap n else foldCap n) (foldCap n)
+  readCaps (capResult (n := n) (readCap n)) (capResult (n := n) (readFoldCap n masked))
+    (capResult (n := n) (readFoldCap n false))
 
 def capValues (masked : Bool) :=
   let later := fun m => ((((num).said.list.pair digests).codec.decode m).map Prod.snd)
@@ -71,6 +73,8 @@ theorem capWires_eq (masked : Bool) (root : Message) (folds : List Message)
     Option.Rel (List.Forall₂ (SameCap (n := n)))
       (capWires n masked (delivered n root) (folds.map (delivered n))) (capValues masked root folds) := by
   unfold capWires capValues
+  rw [show capResult (n := n) (readCap n) = finalBlock n 512 from funext readCap_eq,
+    funext (readFoldCap_eq (n := n) masked), funext (readFoldCap_eq (n := n) false)]
   refine readCaps_rel (delivered n) root folds (initialCap_eq root hr) ?_ ?_
   · intro x hx
     cases masked with
@@ -84,9 +88,9 @@ def authenticateTables (n : Nat) (masked : Bool) (sch : List Level) (pos : List 
   (capWires n masked root folds).any fun caps =>
     let levels := sch.zip (caps.zip pos)
     if masked then
-      maskedLevels (n := n) (fun l lv => 2^lv.lanes + if l = 0 then extraLanes else 0) levels reply
+      tableDecision (n := n) true (fun l lv => 2^lv.lanes + if l = 0 then extraLanes else 0) levels reply
     else
-      plainLevels (n := n) (fun _ lv => 2^lv.lanes) levels reply
+      tableDecision (n := n) false (fun _ lv => 2^lv.lanes) levels reply
 
 theorem authenticateTables_eq (masked : Bool) (sch : List Level) (pos : List (List Nat))
     (root : Message) (folds : List Message) (reply : Message)
@@ -111,7 +115,12 @@ theorem authenticateTables_eq (masked : Bool) (sch : List Level) (pos : List (Li
   | some caps =>
     have levels := SameLevel.zip caps sch pos
     cases masked with
-    | false => exact plainLevels_eq _ _ _ levels reply ht
-    | true => exact maskedLevels_eq _ _ _ levels reply ht
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, Option.any_some]
+      exact plainLevels_eq (fun _ lv => 2^lv.lanes) _ _ levels reply ht
+    | true =>
+      simp only [↓reduceIte, Option.any_some]
+      exact maskedLevels_eq (fun l lv => 2^lv.lanes + if l = 0 then extraLanes else 0)
+        _ _ levels reply ht
 
 end Constructions.FlockTyped.Deployed
