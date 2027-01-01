@@ -153,6 +153,11 @@ theorem stable_queried {D : Type} {f : Format (List (List D))} (h : Stable f.rea
   exact stable_pair (stable_list (stable_list (stable_vector stable_bit 128)))
     (stable_pair (stable_list stable_bits) h)
 
+theorem stable_queries {D : Type} (digest : Codec D) (width : Nat) :
+    Stable (queries digest width).read := by
+  simp only [queries_eq,paths_eq,fixedList,fields_eq]
+  exact stable_list (stable_queried (stable_list (stable_list (stable_fixed digest width))))
+
 theorem stable_wide {E : Type} {f : Format E} (h : Stable f.read) : Stable f.wide.read := by
   apply stable_map
   exact stable_pair h h
@@ -177,18 +182,16 @@ theorem frontPhase_stable {E : Type} (coin : Codec E) (bits : Nat) (S : Constrai
 
 theorem sessionPhase_stable {E D : Type} (coin : Codec E) (bits : Nat) (digest : Codec D)
     (width : Nat) (S : Constraints) : (sessionPhase coin bits digest width S).Stable := by
-  have q := stable_list (stable_queried (stable_list (stable_list (stable_fixed digest width))))
   simp only [sessionPhase,twicePhase,repetitionPhase,frontPhase_stable,
     openingPhase,lastPhase,lanesPhase,foldPhase,closePhase,samplePhase,Phase.rounds,Phase.Stable,
-    stable_said,Format.queries_eq,Format.paths_eq,Format.fixedList,Format.fields_eq,Format.number,q,stable_fixed,
+    stable_said,stable_queries,Format.fixedList,Format.fields_eq,Format.number,stable_fixed,
     stable_pair,stable_list,and_true,implies_true]
 
 theorem maskedSessionPhase_stable {E D : Type} (coin : Codec E) (bits : Nat) (digest : Codec D)
     (width : Nat) (S : Constraints) : (maskedSessionPhase coin bits digest width S).Stable := by
-  have q := stable_list (stable_queried (stable_list (stable_list (stable_fixed digest width))))
   simp only [maskedSessionPhase,Format.maskedReply_eq,twicePhase,maskedRepetitionPhase,frontPhase_stable,hiddenOpeningPhase,
     innerPhase,lastPhase,lanesPhase,foldPhase,closePhase,samplePhase,Phase.rounds,Phase.Stable,
-    stable_said,stable_wide,Format.queries_eq,Format.paths_eq,Format.fixedList,Format.fields_eq,Format.number,q,stable_maskedOpenings,stable_fixed,
+    stable_said,stable_wide,stable_queries,Format.paths_eq,Format.fixedList,Format.fields_eq,Format.number,stable_maskedOpenings,stable_fixed,
     stable_pair,stable_list,and_true,true_and,and_self,implies_true]
   have n := stable_fixed coin bits
   exact stable_pair (stable_list (stable_said n)) (stable_pair (stable_wide n)

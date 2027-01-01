@@ -1,6 +1,7 @@
 module
 
 public import security.Proofs.Transmission
+public import Proofs.Constructions.FlockTyped.PrefixRead
 public import constructions.FlockTyped.BitChannel
 public import Proofs.Constructions.FlockTyped.OpeningFormat
 
@@ -48,6 +49,40 @@ theorem Format.Framing.receive_eq {L R : Type} {f : Format R} (reader : f.Framin
   intro m fit
   rw [Frame.runCheck_eq, reader.correct _ _ (by simpa using fit)]
   exact Format.Suffix.decode (f := f) (fun _ => rfl) m
+
+/-- The circuit stops at the end of every accepted frame, including
+noncanonical inputs. No assumption about the following frame is needed. -/
+theorem Format.Framing.follows {L R : Type} [DecidableEq L] {f : Format R}
+    (reader : f.Framing) (stable : Format.Stable f.read) {l s : L} (ne : l ≠ s)
+    {limit : Nat} {m : Message} (fit : m.length ≤ limit) {x : R} (ok : f.read m = some (x,[])) :
+    Endpoint.Follows l (Frame.receiveChecked s limit reader.test)
+      (m.map fun b => ⟨s,l,b⟩) (some m) := by
+  rw [reader.receive_eq]
+  apply Endpoint.follows_receiveUntil ne _ _ _ fit
+  intro i le
+  rw [decide_eq_true_eq]
+  refine Endpoint.first_complete (read := fun p => (f.read p).map Prod.snd) ?_ (by simp [ok]) i le
+  intro p h tail
+  obtain ⟨⟨y,t⟩,hy,e⟩ := Option.map_eq_some_iff.mp h
+  change t = [] at e
+  subst t
+  exact congrArg (Option.map Prod.snd) (stable _ _ _ hy tail)
+
+/-- Expand a typed execution using the format's own circuit. Only
+incoming values on this execution must fit and decode correctly. -/
+theorem Format.Framing.transmit {L R A : Type} [DecidableEq L] {f : Format R}
+    (reader : f.Framing) (stable : Format.Stable f.read) {l : L} {limit : Nat}
+    {p : Endpoint L R A} {t : List (Endpoint.Delivery L R)} {a : A} (run : Endpoint.Follows l p t a)
+    (valid : ∀ s x, (⟨s,l,x⟩ : Endpoint.Delivery L R) ∈ t →
+      (f.write x).length ≤ limit ∧ f.read (f.write x) = some (x,[])) :
+    Endpoint.Follows l (p.transmit f.write fun s =>
+      Frame.receiveChecked s limit reader.test >>= fun m => .done (m.bind f.codec.decode))
+      (t.flatMap (Endpoint.Delivery.expand f.write)) (some a) := by
+  apply run.transmit_of_mem
+  intro s x ne mem
+  obtain ⟨fit,ok⟩ := valid s x mem
+  apply (reader.follows stable ne fit ok).map
+  simp [Format.codec,ok]
 
 namespace Phase
 variable {R C U V X : Type}

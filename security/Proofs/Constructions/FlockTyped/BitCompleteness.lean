@@ -76,16 +76,8 @@ theorem bitReplies_encoded {R C : Type} (phase : Phase R C) (limit : Nat)
   rw [← phase.widths back c fit]
   refine bitReplies_exact _ _ _ _ _ last (ok.length_eq.symm.trans phase.length_readers) ?_ fits
   refine List.forall₂_of_length_eq_of_get ok.length_eq ?_
-  intro j hj hj' i le
-  have complete := ok.get hj hj'
-  constructor
-  · intro early
-    have h := stable.closed _ (List.get_mem _ ⟨j,hj⟩) _ early
-      (((replies phase.turns p (phase.draws c)).get ⟨j,hj'⟩).drop i)
-    rw [List.take_append_drop,complete] at h
-    exact Nat.le_antisymm le (List.drop_eq_nil_iff.mp (Option.some.inj h).symm)
-  · rintro rfl
-    simpa using complete
+  intro j hj hj'
+  exact first_complete (stable.closed _ (List.get_mem _ ⟨j,hj⟩)) (ok.get hj hj')
 
 theorem exchangeBits_exact {R C : Type} (phase : Phase R C) (limit : Nat)
     (p : Endpoint Party Message A) (c : C)

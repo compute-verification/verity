@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.BitPrefix
+public import Proofs.Constructions.FlockTyped.SessionChecks
 public import Proofs.Constructions.FlockTyped.BitSound
 public import Proofs.Constructions.FlockTyped.HonestLaw
 public import Proofs.Constructions.FlockTyped.OpeningLengths
@@ -10,6 +11,26 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open Verity Verity.Security Rounds Rounds.Execution Common
 open _root_.Flock (F128)
+
+open Format in
+/-- The deployed variable-length opening can cross an ordinary typed
+endpoint boundary. The limit applies separately to each incoming opening. -/
+theorem transmit_queries {L A : Type} [DecidableEq L] {l : L} {limit : Nat}
+    {p : Endpoint L (List (Queried (ByteDigest 64))) A}
+    {t : List (Endpoint.Delivery L (List (Queried (ByteDigest 64))))} {a : A}
+    (run : Endpoint.Follows l p t a)
+    (fits : ∀ s x, ⟨s,l,x⟩ ∈ t → ((queries digestCodec 512).write x).length ≤ limit) :
+    Endpoint.Follows l (p.transmit (queries digestCodec 512).write fun s =>
+      Frame.receiveChecked s limit queryChecks.test >>= fun m =>
+        .done (m.bind (queries digestCodec 512).codec.decode))
+      (t.flatMap (Endpoint.Delivery.expand (queries digestCodec 512).write)) (some a) := by
+  refine queryChecks.transmit (stable_queries digestCodec 512) run ?_
+  intro s x mem
+  refine ⟨fits s x mem,?_⟩
+  have h := reads_queries digestCodec 512
+    (reads_number digestCodec 512 deployed_codecs.longDigest deployed_codecs.backDigest) x []
+  simpa only [Draws.next,StateT.run,List.append_nil] using h
+
 variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
     {commit : Commitment (Bits blindBits) width} (C : CommitmentCircuit commit)
     (s : DecidedStatement D commit) (least : Nat)

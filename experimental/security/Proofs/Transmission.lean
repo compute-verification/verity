@@ -44,23 +44,36 @@ theorem reads_fixed {decode : List B → Option V} {n : Nat}
   rw [← width v, ← back v]
   exact follows_receiveFixed ne decode _
 
-theorem Follows.transmit {p : Endpoint L V α} {t : List (Delivery L V)} {a : α}
-    (h : Follows l p t a) (codec : ReadsFrames encode (L := L) read) :
+/-- A receiver only needs to handle the values it receives in this run.
+In particular a finite budget need not bound a whole list type. -/
+theorem Follows.transmit_of_mem {p : Endpoint L V α} {t : List (Delivery L V)} {a : α}
+    (h : Follows l p t a)
+    (codec : ∀ s v, l ≠ s → (⟨s,l,v⟩ : Delivery L V) ∈ t →
+      Follows l (read s) ((encode v).map fun b => ⟨s,l,b⟩) (some v)) :
     Follows l (p.transmit encode read) (t.flatMap (Delivery.expand encode)) (some a) := by
   induction h with
   | done => exact .done _
   | @send d v p t x ne _ ih =>
     rw [Endpoint.transmit, List.flatMap_cons]
-    exact (follows_sendAll ne (encode v)).bind ih
+    exact (follows_sendAll ne (encode v)).bind
+      (ih fun _ _ ne mem => codec _ _ ne (List.mem_cons_of_mem _ mem))
   | @recv s v k t x ne _ ih =>
     rw [Endpoint.transmit, List.flatMap_cons]
-    exact (codec l s ne v).bind ih
+    exact (codec s v ne List.mem_cons_self).bind
+      (ih fun _ _ ne mem => codec _ _ ne (List.mem_cons_of_mem _ mem))
   | @skip s d v p t x ns nd _ ih =>
     rw [List.flatMap_cons, Delivery.expand]
+    specialize ih fun _ _ ne mem => codec _ _ ne (List.mem_cons_of_mem _ mem)
+    clear codec
     generalize encode v = bs
     induction bs with
     | nil => exact ih
     | cons b bs more => exact .skip ns nd more
+
+theorem Follows.transmit {p : Endpoint L V α} {t : List (Delivery L V)} {a : α}
+    (h : Follows l p t a) (codec : ReadsFrames encode (L := L) read) :
+    Follows l (p.transmit encode read) (t.flatMap (Delivery.expand encode)) (some a) :=
+  h.transmit_of_mem fun s v ne _ => codec l s ne v
 
 section
 theorem Delivery.senders_expand {n : Nat} (width : ∀ v, (encode v).length = n)
@@ -89,19 +102,8 @@ theorem transmit_take (h : ∀ l, Follows l (p l) t (y l)) (codec : ReadsFrames 
     (n : Nat) :
     let u := t.flatMap (Delivery.expand encode)
     (executePrefix (fun l => (p l).transmit encode read) ((u.map Delivery.src).take n)).1 =
-      u.take n := by
-  intro u
-  have localPrefix : ∀ l, traffic l (u.take n) <+: traffic l u := by
-    intro l
-    refine ⟨traffic l (u.drop n), ?_⟩
-    rw [traffic, traffic, ← List.filter_append, List.take_append_drop]
-    rfl
-  obtain ⟨q, ran⟩ := (prefix_iff (fun l => (h l).transmit codec) _).mpr localPrefix
-  rw [← List.map_take]
-  simp only [execute] at ran
-  split at ran
-  · exact congrArg Prod.fst (Option.some.inj ran)
-  · contradiction
+      u.take n :=
+  executePrefix_take (fun l => (h l).transmit codec) n
 
 end
 
@@ -719,6 +721,49 @@ theorem receiveUntil_iff {a b : L} (ne : a ≠ b) (test : List B → Bool) (limi
       p = (sendAll a m >>= fun _ => q) ∧ m.length ≤ limit ∧
         ∀ i, i ≤ m.length → (test (m.take i) = true ↔ i = m.length) := by
   simpa [ne] using receiveUntil_from_iff (a := a) (b := b) test limit [] m p q
+
+/-- If a complete read leaves all later symbols untouched, the first
+complete prefix of any accepted input is the entire input. -/
+theorem first_complete {read : List B → Option (List B)} {m : List B}
+    (stable : ∀ p, read p = some [] → ∀ tail, read (p ++ tail) = some tail)
+    (complete : read m = some []) (i : Nat) (le : i ≤ m.length) :
+    read (m.take i) = some [] ↔ i = m.length := by
+  constructor
+  · intro early
+    have h := stable _ early (m.drop i)
+    rw [List.take_append_drop,complete] at h
+    exact Nat.le_antisymm le (List.drop_eq_nil_iff.mp (Option.some.inj h).symm)
+  · rintro rfl
+    simpa using complete
+
+private theorem follows_input {a b : L} (ne : a ≠ b) (p : Endpoint L B A)
+    (bs : List B) (x : A)
+    (h : runAgainst a b p (sendAll a bs >>= fun _ => .done ()) = some (x,.done ())) :
+    Follows a p (bs.map fun v => ⟨b,a,v⟩) x := by
+  induction bs generalizing p with
+  | nil =>
+    change runAgainst a b p (.done ()) = _ at h
+    cases p <;> simp [runAgainst] at h
+    subst x
+    exact .done _
+  | cons v bs ih =>
+    change runAgainst a b p (.send a v (sendAll a bs >>= fun _ => .done ())) = _ at h
+    cases p with
+    | done | send => simp [runAgainst] at h
+    | recv l k =>
+      rw [runAgainst] at h
+      split at h
+      · rename_i labels
+        obtain rfl := labels.2.2
+        exact .recv ne (ih _ h)
+      · contradiction
+
+/-- The streaming rule needed by transmission, including empty messages. -/
+theorem follows_receiveUntil {a b : L} (ne : a ≠ b) (test : List B → Bool)
+    (limit : Nat) (m : List B) (fit : m.length ≤ limit)
+    (first : ∀ i, i ≤ m.length → (test (m.take i) = true ↔ i = m.length)) :
+    Follows a (receiveUntil b test limit []) (m.map fun v => ⟨b,a,v⟩) (some m) :=
+  follows_input ne _ _ _ ((receiveUntil_iff ne test limit m _ _).mpr ⟨rfl,fit,first⟩)
 
 /-- All recognized messages within the budget can be streamed unchanged
 exactly when none has a recognized proper prefix. This concerns the

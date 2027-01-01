@@ -308,6 +308,21 @@ theorem prefix_iff (h : ∀ l, Follows l (p l) s (y l)) (t : List (Delivery L V)
       obtain ⟨r,exec⟩ := (tail step).mpr ok
       exact ⟨r,q,step,exec⟩
 
+/-- Interrupt the prescribed execution after any number of transfers. -/
+theorem executePrefix_take {u : List (Delivery L V)} (h : ∀ l, Follows l (p l) u (y l)) (n : Nat) :
+    (executePrefix p ((u.map Delivery.src).take n)).1 = u.take n := by
+  have localPrefix : ∀ l, traffic l (u.take n) <+: traffic l u := by
+    intro l
+    refine ⟨traffic l (u.drop n), ?_⟩
+    rw [traffic, traffic, ← List.filter_append, List.take_append_drop]
+    rfl
+  obtain ⟨q, ran⟩ := (prefix_iff h _).mpr localPrefix
+  rw [← List.map_take]
+  simp only [execute] at ran
+  split at ran
+  · exact congrArg Prod.fst (Option.some.inj ran)
+  · contradiction
+
 /-- A complete execution exists exactly for the interleavings preserving
     each endpoint's ordered deliveries. A sender choice cannot change the
     recipient, payload, or result at any location. -/
