@@ -64,7 +64,7 @@ theorem projectedMaskedReplies_honest (limit : Nat) (a : Witness) (t : Tape) (c 
     True (fun _ => reads_number digestCodec 512 deployed_codecs.longDigest deployed_codecs.backDigest) (shape)
   have ok := ((phase).readers_messages back r shaped).imp
     (S := fun g m => g m = some []) (fun _ _ h => by simpa using h [])
-  rw [maskedBits_eq, projectedMaskedReplies, ← masked_session_endpoint _ _ c fit, Phase.Checks.endpoint_eq]
+  rw [maskedBits_eq, projectedMaskedReplies, ← masked_session_endpoint _ _ c fit]
   have eq := (phase).bitReplies_encoded limit (peer a t) c (.inr (twicePhase_last ..))
     (maskedSessionPhase_stable ..)
     (maskedSessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back False nofun _)

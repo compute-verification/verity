@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.FlockTyped.PhaseChecks
+public import Proofs.Constructions.FlockTyped.Framing
 public import Proofs.Constructions.FlockTyped.PhaseLaw
 
 @[expose] public section

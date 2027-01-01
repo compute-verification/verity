@@ -80,9 +80,7 @@ theorem encodeChallenges {P C B T U W : Type} [DecidableEq B]
       within p x (fun r => bad (Prod.map write (List.map write) r))) := by
   obtain ⟨E,uses,sound⟩ := h
   refine ⟨fun x bs => (UsesSeed.encode write read E x bs).comap restore,?_,fun p x => ?_⟩
-  · intro x bs f g agree
-    rw [Extractor.extract_comap,Extractor.extract_comap]
-    exact UsesSeed.encoded write read E uses x bs _ _ fun b hb => congrArg restore (agree b hb)
+  · exact (UsesSeed.encoded write read E uses).comap restore
   refine localBound p x _ _ ?_ (sound p x)
   intro r hc hs
   simp only [Prod.map,id_eq,Extractor.extract_comap,verdict p r.1 x hc]

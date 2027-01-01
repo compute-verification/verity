@@ -71,9 +71,6 @@ counts later. Substituting the expected counts here changes interruptions. -/
 def checkTail (bits : Nat) (_lanes width _count : Nat) : Check := fun n =>
   complete (Verity.Circuit.Program.seq (block n (4*bits)) (next (block n width)))
 
-def openingChecks (bits db m : Nat) :=
-  openingFrames checkWidth (checkTail bits) bits db m
-
 def replyChecks (bits db : Nat) (S : Constraints) :=
   sessionFrames checkWidth (checkTail bits) bits db S
     (fun n => complete (block n db)) (fun n => complete (queries db n))

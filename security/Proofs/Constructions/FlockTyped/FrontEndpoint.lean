@@ -188,14 +188,17 @@ variable (S : Constraints) (z : Table S) (points : LinkPoints F128 S)
     (ch : RepetitionCoins F128 S) (ve : Evaluations F128 F128 S)
     (vc : Fin S.claims → Claim F128 F128 S) (limit : Nat) (fit : 128 * 128 ≤ limit)
 
+local notation "front" => frontPhase numberCodec 128 S
+
 include fit in
 theorem front_endpoint :
-    (frontChecks S).endpoint limit (ch.zerocheck,ch.lincheck,ch.ringSwitch) =
+    Phase.requestBits (front).turns ((front).frames limit) ((front).draws (ch.zerocheck,ch.lincheck,ch.ringSwitch)) =
       frontReceiver S z points ch ve vc := by
   unfold frontReceiver
-  rw [← bind_pure ((frontChecks S).endpoint _ _)]
+  rw [← bind_pure (Phase.requestBits _ _ _)]
   refine FieldTrace.endpoint numberCodec 128 (by decide) deployed_codecs.long deployed_codecs.back
-    (projected_front_trace S z points ch ve vc) (frontChecks S) (front_tests S) limit ?_ _ _ ?_
+    (projected_front_trace S z points ch ve vc) limit ?_ ?_ _ _ ?_
+  · rw [front_frames,front_tests]
   · intro n hn
     simp [frontLengths,List.mem_replicate] at hn
     omega
@@ -325,22 +328,25 @@ theorem maskedRequest_eq (c : MaskedSessionCoins F128 S) (hc : c.Fit) :
 def projectedSession (limit : Nat) (c : SessionCoins F128 S) :=
   Network.receiveSession numberCodec 128 S 512 limit c
 
+local notation "plain" => sessionPhase numberCodec 128 digestCodec 512 S
+local notation "masked" => maskedSessionPhase numberCodec 128 digestCodec 512 S
+
 theorem session_endpoint (c : SessionCoins F128 S) (hc : c.Fit) :
-    (sessionChecks S).endpoint limit c = projectedSession S limit c := by
+    Phase.requestBits (plain).turns ((plain).frames limit) ((plain).draws c) = projectedSession S limit c := by
   have eq := sessionRequest_eq S c hc
   unfold sessionRequest at eq
-  rw [projectedSession,Network.receiveSession,← session_tests,← readFrames_fragment,eq,readFrames_fragment]
+  rw [session_frames,session_tests,projectedSession,Network.receiveSession,← readFrames_fragment,eq,readFrames_fragment]
   rfl
 
 /-- The verifier reads exactly the frames derived from the masked reply
 format, using the same public request that drives the masked prover. -/
 def projectedMaskedSession (limit : Nat) (c : MaskedSessionCoins F128 S) :=
   (maskedRequest numberCodec 128 S c).readFrames (fun _ reader => reader)
-    ((maskedFrames S).tests.map (Frame.receiveChecked prover limit))
+    ((maskedFraming S).tests.map (Frame.receiveChecked prover limit))
 
 theorem masked_session_endpoint (c : MaskedSessionCoins F128 S) (hc : c.Fit) :
-    (maskedSessionChecks S).endpoint limit c = projectedMaskedSession S limit c := by
-  rw [projectedMaskedSession,← masked_tests,← readFrames_fragment,maskedRequest_eq S c hc,readFrames_fragment]
+    Phase.requestBits (masked).turns ((masked).frames limit) ((masked).draws c) = projectedMaskedSession S limit c := by
+  rw [masked_session_frames,projectedMaskedSession,← readFrames_fragment,maskedRequest_eq S c hc,readFrames_fragment]
   rfl
 
 end Constructions.FlockTyped.Deployed

@@ -98,7 +98,7 @@ theorem plain_width (S : Constraints) :
 
 def verifyMessages (drawn : Message) (ms : List Message) : Bool :=
   let S := constraints s
-  decideFramed (challengeBits S) (plainFrames S).tests (readSessionCoins wireNumber 128 S)
+  decideFramed (challengeBits S) (plainFraming S).tests (readSessionCoins wireNumber 128 S)
     (Format.session wireNumber 128 wireDigest 512 S).parse (replayMessages S ms) drawn ms
 
 theorem messages_decision :
@@ -109,7 +109,7 @@ theorem messages_decision :
   unfold verifyMessages decideSession
   dsimp only
   rw [wireNumber_eq,wireDigest_eq,Replies.session_eq]
-  apply decideFramed_eq (plain_width _) (plainFrames _).correct
+  apply decideFramed_eq (plain_width _) (plainFraming _).correct
   intro m h c
   rw [← Replies.session_eq] at h
   rw [replayMessages_eq h, Plain.flock_eq lagrange skip pinned packing omega sizedNode

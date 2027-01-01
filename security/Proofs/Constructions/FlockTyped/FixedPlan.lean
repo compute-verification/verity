@@ -95,21 +95,6 @@ theorem requestBits_append (ts us : List Move)
             funext b
             cases b <;> rfl
 
-/-- The semantic endpoint, independent of which circuit implements each reader. -/
-def receiver {R C : Type} (p : Phase R C) (limit : Nat) (c : C) :=
-  requestBits p.turns (p.frames limit) (p.draws c)
-
-theorem receiver_append {R C U V : Type} (p : Phase R C) (q : Phase U V)
-    (limit : Nat) (c : C) (d : V) (fit : p.Fits c) :
-    (p.append q).receiver limit (c,d) = appendFrames (p.receiver limit c) (q.receiver limit d) := by
-  simp only [receiver,turns_append,draws,frames,readers,List.map_append]
-  exact requestBits_append _ _ _ _ _ _ (by rw [List.length_map,length_readers]) (p.length_draws c fit)
-
-theorem receiver_via {R C U V : Type} (p : Phase R C) (r : R → U) (s : U → R)
-    (c : C → V) (d : V → C) (hr : ∀ a, s (r a) = a) (hc : ∀ a, d (c a) = a)
-    (limit : Nat) (v : V) :
-    (p.via r s c d hr hc).receiver limit v = p.receiver limit (d v) := rfl
-
 /-- A list of fixed-width items still needs a parser. The first bit
 may terminate an empty list or begin a nonempty length. -/
 theorem block_ne_fixed (w limit n : Nat) :
@@ -219,16 +204,17 @@ theorem FieldTrace.endpoint {E R C : Type} (c : Codec E) (bits : Nat) (pos : 0 <
     (width : ∀ x, (c.encode x).length = bits) (back : ∀ x, c.decode (c.encode x) = some x)
     {phase : Phase R C} {r : R} {ch : C} {sizes : List Nat} {log : List (Delivery Nat E)}
     (trace : FieldTrace c bits phase r ch sizes log)
-    (checks : Phase.Checks phase)
-    (fixed : checks.tests = sizes.map fun n => Frame.checkWidth (n * bits))
-    (limit : Nat) (fit : ∀ n ∈ sizes, n * bits ≤ limit)
+    (limit : Nat)
+    (fixed : phase.frames limit =
+      (sizes.map fun n => Frame.checkWidth (n * bits)).map (Frame.receiveChecked prover limit))
+    (fit : ∀ n ∈ sizes, n * bits ≤ limit)
     (k : Option (List Message) → Peer) (g : Message → Peer)
     (agree : ∀ xs : List Message, xs.map List.length = sizes.map (· * bits) → k (some xs) = g xs.flatten) :
-    (checks.endpoint limit ch >>= k) =
+    (requestBits phase.turns (phase.frames limit) (phase.draws ch) >>= k) =
       receivePlan (log.flatMap (Delivery.expand c.encode)) g := by
   obtain ⟨ms,ds,hm,hd,rfl,_,draws,rfl⟩ := trace
-  rw [Checks.endpoint, ← draws, fieldLog_bits c bits pos width back _ _ _ hm hd]
-  have h : checks.tests.map (Frame.receiveChecked prover limit) = fixedFrames limit (ms.map (pack c)) := by
+  rw [← draws, fieldLog_bits c bits pos width back _ _ _ hm hd]
+  have h : phase.frames limit = fixedFrames limit (ms.map (pack c)) := by
     rw [fixed,fixedFrames]
     simp only [List.map_map,Function.comp_def,pack_length c bits width]
   rw [h]

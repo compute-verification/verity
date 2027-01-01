@@ -22,12 +22,6 @@ variable {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
 local notation "Coins" => SessionCoins F128 shape
 local notation "Reply" => SessionResponse (ByteDigest 64) F128 F128 shape
 
-private theorem exchange_response (c : Coins) (fit : c.Fit) :
-    response numberCodec 128 digestCodec 512 D commit setup s (bitStrategy shape limit p) c =
-      projectedExchange C s least limit p c := by
-  rw [projectedExchange, projectedReplies_eq C s least limit p c fit, ← Replies.session_eq]
-  exact bitStrategy_response C s least limit p c fit
-
 /-- Both repetitions share the initial commitment. Each later commitment
 can depend on the challenges already received, including earlier repetitions. -/
 def history {S : Constraints} (c : SessionCoins F128 S) (w : Fin 2) :
@@ -87,8 +81,8 @@ private theorem fixed_caps :
     exact ⟨f,fun c m ok w i => hf _ _ ⟨c,m,w,i,ok,rfl,rfl⟩⟩
   apply Oracle.select_unique r
   rintro _ _ _ ⟨c,m,w,i,ok,rfl,rfl⟩ ⟨d,n,v,j,good,eq,rfl⟩
-  have hm := (exchange_response C s least limit p c ok.1).trans ok.2.1
-  have hn := (exchange_response C s least limit p d good.1).trans good.2.1
+  have hm := (bitStrategy_response C s least limit p c ok.1).trans ok.2.1
+  have hn := (bitStrategy_response C s least limit p d good.1).trans good.2.1
   cases i <;> cases j <;> simp only [history,Option.some.injEq,Prod.mk.injEq] at eq
   · exact response_rooted numberCodec 128 digestCodec 512 D commit setup s (bitStrategy shape limit p) c d m n hm hn
   · cases eq

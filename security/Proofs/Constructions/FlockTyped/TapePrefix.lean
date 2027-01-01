@@ -48,12 +48,12 @@ theorem tapeSession_eq (limit : Nat) (bs : Message) (len : bs.length = challenge
   obtain ⟨hc,eq,_⟩ := challengeTape_complete S bs len
   have fit := session_fit S _ hc
   have widths := sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S
-  have law := Phase.supply_requestBits limit (sessionChecks S).tests (sessionTurns S 128)
+  have law := Phase.supply_requestBits limit (plainFraming S).tests (sessionTurns S 128)
     (sessionDraws numberCodec 128 (zeroCoins S)) (sessionDraws numberCodec 128 (completeCoins numberCodec 128 S bs))
     ((widths _ (zeroCoins_fit S)).trans (widths _ fit).symm)
   rw [challengeTape_eq S _ fit] at eq
   rw [eq] at law
-  rw [tapeSession,← session_endpoint S limit _ (zeroCoins_fit S),← session_endpoint S limit _ fit]
+  rw [tapeSession,← session_endpoint S limit _ (zeroCoins_fit S),← session_endpoint S limit _ fit,session_frames]
   exact law
 
 theorem tapeSession_prefix (limit : Nat) (bs : Message) (n : Nat) :

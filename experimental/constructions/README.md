@@ -655,7 +655,8 @@ rounds and sample exchanges. The query exchange distinguishes the terminal
 level explicitly. The reference transcript proofs still use `Phase` to
 describe the schedule.
 
-[The compiled prover and projected verifier](../../security/Proofs/Constructions/FlockTyped/ProjectedSession.lean)
+[The compiled prover](../../security/Proofs/Constructions/FlockTyped/ProjectedSession.lean)
+and [projected verifier](../../security/Proofs/Constructions/FlockTyped/BitSound.lean)
 use this request differently. The prover needs only the public order and
 widths. It computes replies from its opening, tape and the challenge bits
 received so far. The verifier supplies the actual challenges and reads each
@@ -827,9 +828,10 @@ leaves at least one reply missing because the session ends with a prover send.
 * [Decision and knowledge](../../security/Proofs/Constructions/FlockTyped/BitSound.lean).
   The live verifier uses its own challenges directly. `checkBits_wire`
   proves agreement with the standalone reader on supported challenges
-  for arbitrary replies. `verifyBits_eq` covers arbitrary bit peers.
-  `verifyBits_knowledge_sound` keeps all four error terms. The exhaustive
-  extractor parses the raw replies itself. Neither theorem needs the peer to respect framing.
+  for arbitrary replies. `projected_knowledge_sound` applies Core’s
+  [execution theorem](../security/Proofs/Argument.lean) to those replies
+  and keeps all four error terms.
+  The extractor parses its own reruns. No framing assumption constrains the peer.
 * [Masked completeness](../../security/Proofs/Constructions/FlockTyped/MaskedBitHonest.lean).
   `projectedMasked_complete` runs `maskedBits` against `projectedMaskedVerifier`.
   For 25 ≤ `least` ≤ 35 and `blockLog C s + 4 ≤ least`, the fraction of
@@ -859,9 +861,10 @@ leaves at least one reply missing because the session ends with a prover send.
   witness and tape contents for fixed tape length, even outside the
   deployed size range.
 
-Both message verifiers derive their frame checks from the typed reply format.
-[`plain_tests` and `masked_tests`](../../security/Proofs/Constructions/FlockTyped/SessionChecks.lean)
-prove equality of the entire lists of circuits with the reference checks.
+The reply format determines the checks.
+[`session_frames` and `masked_session_frames`](../../security/Proofs/Constructions/FlockTyped/SessionChecks.lean)
+prove that the checks implement the reference receivers. For the plain
+verifier, `session_tests` also identifies the list computed from public sizes.
 [`projectedMaskedVerifier_eq`](../../security/Proofs/Constructions/FlockTyped/WireMaskedReplay.lean)
 proves equality of verifier endpoints for every per-reply budget and fitting
 challenge vector. This includes interruptions and malformed input. It does
@@ -869,7 +872,7 @@ not establish that a particular budget suffices for honest replies.
 
 For each reply the verifier uses one Boolean circuit at the public limit.
 It runs that circuit on each prefix, including the empty prefix.
-[The framing proof](../../security/Proofs/Constructions/FlockTyped/PhaseChecks.lean)
+[The framing proof](../../security/Proofs/Constructions/FlockTyped/Framing.lean)
 identifies the entire receiving endpoint with the reference parser. Thus both
 release challenges at the same point, even when the peer later stalls.
 The endpoint driver and final typed decoding still run in Lean. Rechecking

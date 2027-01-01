@@ -2,7 +2,6 @@ module
 
 public import security.Proofs.Transmission
 public import Proofs.Constructions.FlockTyped.PrefixRead
-public import constructions.FlockTyped.BitChannel
 public import Proofs.Constructions.FlockTyped.OpeningFormat
 
 @[expose] public section
@@ -153,83 +152,4 @@ scoped instance indexed {xs : List I} {F : I → Format X Message} [x : ∀ i, F
 end Framed
 end Format
 
-namespace Phase
-variable {R C U V X : Type}
-
-/-- A circuit per reply, correct on complete messages and on every
-interrupted reception. Structural instances assemble these proofs from
-the formats at the leaves. -/
-class Checks (p : Phase R C) where
-  tests : List Frame.Check
-  correct : p.reply.Checks tests
-  frames : ∀ limit, tests.map (Frame.receiveChecked prover limit) = p.frames limit
-
-namespace Checks
-variable {p : Phase R C} {q : Phase U V}
-
-scoped instance send {f : Format R} [reader : f.Framing] : Checks (.send f) where
-  tests := [reader.test]
-  correct := .next reader
-  frames := by
-    intro limit
-    simp only [Phase.frames, readers, List.map_cons, List.map_nil]
-    congr 1
-    exact reader.receive_eq prover limit
-
-scoped instance draw {n : Nat} {f : Format C} : Checks (.draw n f) := ⟨[], Replies.Checks.pure (), fun _ => rfl⟩
-
-scoped instance append [x : Checks p] [y : Checks q] : Checks (.append p q) where
-  tests := x.tests ++ y.tests
-  frames := by
-    intro limit
-    rw [List.map_append,x.frames,y.frames]
-    simp only [Phase.frames,readers,List.map_append]
-  correct := x.correct.pair y.correct
-
-scoped instance via {r : R → U} {s : U → R} {c : C → V} {d : V → C}
-    {hr : ∀ a, s (r a) = a} {hc : ∀ a, d (c a) = a} [x : Checks p] :
-    Checks (.via p r s c d hr hc) where
-  tests := x.tests
-  frames := x.frames
-  correct := x.correct.map r
-
-scoped instance each {n : Nat} [x : Checks p] : Checks (.each n p) where
-  tests := (List.replicate n x.tests).flatten
-  frames := by
-    intro limit
-    have one := x.frames limit
-    unfold Phase.frames at one ⊢
-    rw [readers]
-    induction n with
-    | zero => rfl
-    | succ n ih =>
-      rw [List.replicate_succ,List.replicate_succ,List.flatten_cons,List.flatten_cons,
-        List.map_append,List.map_append,one,ih]
-  correct := x.correct.vector n
-
-scoped instance list {xs : List X} {f : X → Phase R C} [x : ∀ i, Checks (f i)] :
-    Checks (.list xs f) where
-  tests := xs.flatMap fun i => (x i).tests
-  frames := by
-    intro limit
-    rw [Phase.frames,readers,List.map_flatMap,List.map_flatMap]
-    exact congrArg (fun g => xs.flatMap g) (funext fun i => (x i).frames limit)
-  correct := Replies.Checks.indexed (fun i => (x i).correct) xs
-
-/-- One checked phase fixes the order, the circuit for each reply and
-the encoding of every challenge. The runtime receives only an endpoint. -/
-def endpoint (x : Checks p) (limit : Nat) (c : C) : Endpoint Party Bool (Option (List Message)) :=
-  requestBits p.turns (x.tests.map (Frame.receiveChecked prover limit)) (p.draws c)
-
-/-- Equality before connecting any peer includes every interrupted run. -/
-theorem endpoint_eq (x : Checks p) (limit : Nat) (c : C) :
-    x.endpoint limit c = requestBits p.turns (p.frames limit) (p.draws c) := by
-  rw [endpoint,x.frames]
-
-theorem valid_eq (x : Checks p) (ms : List Message) :
-    Frame.validate x.tests ms = (p.reply.all ms).isSome := by
-  rw [Frame.validate_eq, x.correct.all]
-
-end Checks
-end Phase
 end Constructions.FlockTyped

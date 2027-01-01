@@ -189,7 +189,6 @@ public import Proofs.Constructions.FlockTyped.SessionTablesLaw
 public import Proofs.Constructions.FlockTyped.PathProgram
 public import Proofs.Constructions.FlockTyped.TreeProgram
 public import Proofs.Constructions.FlockTyped.Live
-public import Proofs.Constructions.FlockTyped.DeliveryVerdict
 public import Proofs.Constructions.FlockTyped.ProjectedSession
 public import Proofs.Constructions.FlockTyped.OracleReads
 public import Proofs.Constructions.FlockTyped.ProjectedOracle
@@ -365,7 +364,6 @@ public import Proofs.Constructions.FlockTyped.MaskedLinkCount
 public import Proofs.Constructions.FlockTyped.MaskedTable
 public import Proofs.Constructions.FlockTyped.MaskedRecovery
 public import Proofs.Constructions.FlockTyped.MaskedExtract
-public import Proofs.Constructions.FlockTyped.MaskedRecorded
 public import Proofs.Constructions.FlockTyped.MaskedRadius
 public import Proofs.Constructions.FlockTyped.MaskedCosts
 public import Proofs.Constructions.FlockTyped.MaskedCount
@@ -682,7 +680,6 @@ the masked variant, and the separate deployed byte format.
 * `MaskedTable` gives a satisfying table on the bounded list (`maskedFlock_table`).
 * `MaskedRecovery` decodes a circuit opening using only the reruns (`masked_recovery`).
 * `MaskedExtract` reduces failed extraction on a passing session to six errors (`masked_extract`).
-* `MaskedRecorded` verifies the decision on the recorded messages (`masked_recorded_iff`).
 * `MaskedCosts` counts the initial padding, front and link errors on one candidate list (`masked_early_count`).
 * `MaskedCount` combines all six errors at fixed reruns (`masked_count`).
 * `MaskedTrials` averages over reruns and applies the row bound (`masked_trials`).
@@ -702,8 +699,8 @@ the masked variant, and the separate deployed byte format.
 * `MaskedTapeVerifier` supplies one bit per send and replays the same endpoint (`verifyMaskedTape_run`).
 * `MaskedTapeSecurity` transfers both guarantees to bit strings (`maskedTape_complete`, `maskedTape_knowledge_sound`).
 * `RecordedTrials` bounds extraction failure on parsed responses (`recorded_trials`).
-* `RecordedKnowledge` proves Core knowledge soundness for recorded messages and arbitrary bit provers
-  (`recorded_knowledge_sound`, `projectedMasked_knowledge_sound`) from the same rerun argument.
+* `RecordedKnowledge` proves Core knowledge soundness for arbitrary bit provers
+  (`projectedMasked_knowledge_sound`) using the replies delivered to the verifier.
 * `OpeningAgreement`: disagreement is exactly a missing or conflicting verified row (`verified_rows_iff`).
 * `Counts/Strata`, `Counts/Fibers`, `OpeningQueryBlock`, `OpeningQueryWeight`, `OpeningQueries`: the queries' count at a
   level, at fixed coins before them (`queries_block`, `hits_far`, `next_claim`, `queries_prefix`, `hits_strata_miss`,

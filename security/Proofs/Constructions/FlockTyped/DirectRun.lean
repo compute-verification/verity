@@ -34,9 +34,9 @@ theorem projected_iff_direct (limit : Nat) (a : Opening D (Blind := Bits blindBi
     exact long ((projected_transcript_iff C s least limit a tape c fit ms).mp run).1
   obtain ⟨n,le,fits⟩ := exists_frame_limit C s least limit a tape c
   rw [projected_budget C s least limit n le _ c fit, and_iff_right long,
-    ← bitVerifier_projected C s least n c fit, compiledProver_eq C s least a tape long,
-    ← verifyBits,verifyBits_honest C s least n a tape c fit fits,
-    ← IOP.replay_compiled (constraints := setup) (tableOf := (encode C · least)),
+    compiledProver_eq C s least a tape long,
+    projectedVerifier_replay,projectedExchange_honest C s least n a tape c fit fits,Option.any_some,
+    ← IOP.compile_prove (constraints := setup) (tableOf := (encode C · least)),
     IOP.replay_prove sizedNode sizedLeaf 1536 lagrange skip pinned packing omega low shape tape long
       (encode C s least a) c fit.1.2.1 fit.2.2.1, and_comm]
 

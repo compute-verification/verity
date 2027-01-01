@@ -1,16 +1,11 @@
 module
 
-public import Proofs.Constructions.FlockTyped.RecordedCheck
 public import Proofs.Constructions.FlockTyped.WireMaskedReplay
 public import Proofs.Constructions.FlockTyped.ZkSimulation
 public import Proofs.Constructions.FlockTyped.DeployedCodecs
 public import Proofs.Constructions.FlockTyped.MaskedStatementClosed
-public import Proofs.Constructions.FlockTyped.DeployedKnowledgeSound
-public import Proofs.Constructions.FlockTyped.ParseSound
 
-/-! Security of the executable message verifiers. A rerun returns the public
-challenges and the actual messages, including missing deliveries. The
-extractor reads the messages itself. -/
+/-! Completeness and the verifier’s view for the masked message experiment. -/
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
@@ -23,29 +18,6 @@ variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
 
 local notation "setup" => (constraints C · least)
 local notation "shape" => constraints C s least
-
-/-- The experiment records the public challenges and the messages at
-each turn. A refusal is still observable as a missing delivery. -/
-def recorded (σ : Strategy) (c : SessionCoins F128 shape) :=
-  (c, chainMessages (sessionTurns shape 128) σ (sessionDraws numberCodec 128 c))
-
-/-- State the live game independently of the draw distribution. -/
-def PlainComplete (draws : List (List Bool × SessionCoins F128 shape)) (error : Nat) : Prop :=
-    Complete (Statement := Unit) (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a)
-      (fun _ a t => honestProver numberCodec 128 digestCodec 512 D commit setup (encode C · least)
-        lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s a t) id
-      (fun σ c _ => verdictRun (sessionTurns shape 128) (verifyMessages setup s) σ (sessionDraws numberCodec 128 c))
-      (fun _ v => v = some [true]) (fun _ _ E => hits draws E ≤ error)
-
-/-- Transfer any proved completeness bound, in particular the bound of
-`conversation_statement_complete_deployed` at 1536 salt bits. -/
-theorem plain_complete (draws : List (List Bool × SessionCoins F128 shape)) (error : Nat)
-    (h : ConversationCompleteness numberCodec 128 digestCodec 512 D RowOp.eval commit setup
-      (encode C · least) lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s draws error) :
-    PlainComplete C s least draws error := by
-  unfold PlainComplete
-  rw [messages_decision]
-  exact h
 
 /-- Sixteen blocks give the 1024 mask words used in the rank bound. -/
 theorem masked_complete (large : 25 ≤ least) (small : least ≤ 35) (blocks : blockLog C s + 4 ≤ least)
@@ -74,67 +46,6 @@ theorem masked_complete (large : 25 ≤ least) (small : least ≤ 35) (blocks : 
     1536 low deployed_codecs least large small fits many Flock.Zk.PAD_C sizedTau innerPoint tapes held
   dsimp only [MaskedConversationCompleteness, maskedVerdictAt] at h
   exact h
-
-/-- The test on a log requires every turn and uses precisely the challenges
-in that log. In particular it rejects a missing message. -/
-def passes (log : List (Option Message)) : Prop :=
-  decideRecorded (sessionTurns shape 128) (challengeBits shape) (plainFrames shape).tests
-    (readSessionCoins wireNumber 128 shape) (Format.session wireNumber 128 wireDigest 512 shape).parse
-    (replayMessages shape) log = true
-
-theorem recorded_iff (σ : Strategy) (c : SessionCoins F128 shape) (fit : c.Fit) :
-    passes C s least (recorded C s least σ c).2 ↔
-      (response numberCodec 128 digestCodec 512 D commit setup s σ c).any fun r =>
-        flock D commit setup lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s r c := by
-  unfold passes recorded
-  rw [decideRecorded_eq]
-  change checkRecorded (sessionTurns shape 128) (verifyMessages setup s) _ = true ↔ _
-  rw [messages_decision]
-  exact (checkRecorded_run _ _ _ _).trans
-    (run_law numberCodec 128 digestCodec 512 D commit setup lagrange skip pinned packing
-      omega sizedNode sizedLeaf 1536 low s σ c deployed_codecs fit)
-
-/-- Only decisions at well-shaped challenges can affect the four counted
-events, including those computed from extractor reruns. -/
-theorem on_fitted (reruns : Nat) (play : Run (E := F128) (Digest := ByteDigest 64) shape)
-    (x : Unit) (bad bad' : SessionCoins F128 shape × List (SessionCoins F128 shape) → Prop)
-    (agree : ∀ r : SessionCoins F128 shape × List (SessionCoins F128 shape), r.1.Fit → (bad r ↔ bad' r)) :
-    let points := draws (draws coinList (24 + (shape).blocksLog)) 2
-    let coins := runCoins D commit setup s coinList
-    let within := withinBound lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low shape
-      (fun w l c => coinsBefore numberCodec 128 c (closeMove shape 128 w (l - 1))) points coins reruns play x
-    within bad → within bad' := by
-  intro points coins within
-  have fits : ∀ r ∈ coins, r.opening.Fit shape := fit_repetitionProduct _ _ _
-  exact withinBound_onSupport lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low shape
-    _ points coins reruns play play x bad bad' (fun _ _ => rfl)
-    (fun r hr _ => agree r ⟨fits _ (sessions_rep hr 0), fits _ (sessions_rep hr 1)⟩)
-
-/-- The extractor gets no additional oracle. It parses each recorded exchange
-and uses the original seed. The running time of the exhaustive search is
-unbounded. All four terms of the original error bound are retained. -/
-theorem plain_knowledge_sound (large : 22 ≤ least) (small : least ≤ 35)
-    (narrow : blockLog C s ≤ 35) (ports : s.ports.length ≤ 2 ^ 10)
-    (reruns : Nat) (positive : 0 < reruns) :
-    let points := draws (draws coinList (24 + (shape).blocksLog)) 2
-    let coins := runCoins D commit setup s coinList
-    KnowledgeSound (Statement := Unit) (Prover := Strategy)
-      (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
-      (fun σ c _ => recorded C s least σ c)
-      (fun _ t => passes C s least t.2) UsesSeed
-      (fun σ => withinBound lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low shape
-        (fun w l c => coinsBefore numberCodec 128 c (closeMove shape 128 w (l - 1)))
-        points coins reruns (response numberCodec 128 digestCodec 512 D commit setup s σ)) := by
-  intro points coins
-  have sound := knowledge_sound_deployed C numberCodec 128 digestCodec 512
-    sizedNode sizedLeaf 1536 s least large small narrow ports reruns positive
-  let parse := fun t : SessionCoins F128 shape × List (Option Message) =>
-    (t.1, (t.2.mapM id).bind fun ms =>
-      (readSession numberCodec 128 digestCodec 512 shape).all (split (sessionTurns shape 128) ms).1)
-  exact knowledgeSound_parse (recorded C s least) parse SessionCoins.Fit
-    (fun σ c _ fit => recorded_iff C s least σ c fit)
-    (fun σ => on_fitted C s least reruns (response numberCodec 128 digestCodec 512 D commit setup s σ))
-    sound
 
 open Game
 open scoped ENNReal

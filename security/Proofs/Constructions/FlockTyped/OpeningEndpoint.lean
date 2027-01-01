@@ -165,17 +165,4 @@ theorem hiddenRequest_eq (S : Constraints) (c : HiddenCoins E)
 
 end Lanes
 
-namespace Deployed
-open _root_.Flock (F128)
-
-def projectedOpening (S : Constraints) (limit : Nat) (c : OpeningCoins F128) :=
-  (Lanes.openingRequest numberCodec 128 c).readFrames (fun _ reader => reader)
-    ((Frame.openingChecks 128 512 S.m).map (Frame.receiveChecked prover limit))
-
-theorem projectedOpening_eq (S : Constraints) (limit : Nat) (c : OpeningCoins F128) (fit : c.Fit S) :
-    projectedOpening S limit c = (openingChecks S.m).endpoint limit c := by
-  rw [projectedOpening,← opening_tests,Lanes.openingRequest_eq _ _ _ _ fit]
-  rfl
-
-end Deployed
 end Constructions.FlockTyped

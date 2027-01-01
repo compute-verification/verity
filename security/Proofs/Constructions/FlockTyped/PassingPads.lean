@@ -2,7 +2,9 @@ module
 
 public import Proofs.Constructions.FlockTyped.PadRecovery
 public import Proofs.Constructions.FlockTyped.PadParameters
-public import Proofs.Constructions.FlockTyped.MaskedRecorded
+public import Proofs.Constructions.FlockTyped.MaskedExtract
+public import Proofs.Constructions.FlockTyped.DeployedCodecs
+public import Proofs.Constructions.FlockTyped.StatementLaw
 public import Proofs.Constructions.FlockTyped.SessionSupport
 
 /-! Invalid pads in parsed, passing sessions. -/

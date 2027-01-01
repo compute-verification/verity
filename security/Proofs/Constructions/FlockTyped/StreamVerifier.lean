@@ -32,7 +32,7 @@ theorem verifyStream_iff (limit : Nat) (c : SessionCoins F128 shape) (fit : c.Fi
     checkBits C s least (c,readProverBits C s least limit c xs) = true ↔
       verifyStream C s least c xs = true ∧ Frame.budget 128 512 1536 shape ≤ limit := by
   unfold verifyStream readProverBits
-  rw [checkBits_eq,checkBits_eq,← session_endpoint shape limit c fit,Phase.Checks.endpoint_eq,
+  rw [checkBits_eq,checkBits_eq,← session_endpoint shape limit c fit,
     Frame.budget_all]
   have sizes := sessionPhase_exact numberCodec 128 deployed_codecs.long digestCodec 512
     deployed_codecs.longDigest shape

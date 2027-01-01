@@ -1,6 +1,7 @@
 module
 
-public import Proofs.Constructions.FlockTyped.PhaseChecks
+public import Proofs.Constructions.FlockTyped.Framing
+public import constructions.FlockTyped.BitChannel
 public import constructions.FlockTyped.FrameSizes
 
 @[expose] public section
@@ -80,148 +81,92 @@ local instance maskedRepFrames (S : Constraints) : Format.Framed (Format.maskedR
   dsimp only [Format.maskedRepetition,Format.inner]
   infer_instance
 
-@[implicit_reducible] def maskedFrames (S : Constraints) : Format.Framed (Format.maskedSession numberCodec 128 digestCodec 512 S) := by
+@[implicit_reducible] def maskedFraming (S : Constraints) : Format.Framed (Format.maskedSession numberCodec 128 digestCodec 512 S) := by
   dsimp only [Format.maskedSession,Format.twice]
   infer_instance
 
-@[implicit_reducible] def plainFrames (S : Constraints) : Format.Framed (Format.session numberCodec 128 digestCodec 512 S) := by
+@[implicit_reducible] def plainFraming (S : Constraints) : Format.Framed (Format.session numberCodec 128 digestCodec 512 S) := by
   dsimp only [Format.session,Format.twice,Format.repetition,Format.opening]
   infer_instance
 
-open Phase.Checks
+/-- One proof per field format gives exactly the same receiver at every
+budget, including on prefixes of messages that will never be completed. -/
+private theorem field {R : Type} (f : Format R) [x : Format.Framing f] (limit : Nat) :
+    Phase.receiveFrame (fun m => (f.read m).map Prod.snd) limit [] =
+      Frame.receiveChecked prover limit x.test :=
+  (x.receive_eq prover limit).symm
 
--- Unfold the named phases at their call sites. The structural instances
--- follow the resulting tree, including lists indexed by a level.
-local instance foldChecks (m l : Nat) : Phase.Checks (foldPhase numberCodec 128 digestCodec 512 m l) := by
-  dsimp only [foldPhase,lanesPhase,closePhase,samplePhase,Phase.rounds]
-  infer_instance
+private theorem fold_frames (m l limit : Nat) :
+    (foldPhase numberCodec 128 digestCodec 512 m l).frames limit =
+      (foldFrames m l).tests.map (Frame.receiveChecked prover limit) := by
+  dsimp +instances only [foldFrames,id,inferInstance,Format.Framed.map,Format.Framed.pair,Format.Framed.many,Format.Framed.one]
+  simp only [foldPhase,lanesPhase,closePhase,samplePhase,Phase.rounds,Phase.frames,Phase.readers,
+    List.map_append,List.map_flatten,List.map_replicate,List.map_cons,List.map_nil,
+    List.nil_append,List.append_nil,List.append_assoc,field]
 
-local instance frontChecks (S : Constraints) : Phase.Checks (frontPhase numberCodec 128 S) := by
-  dsimp only [frontPhase,zerocheckPhase,lincheckPhase,ringSwitchPhase,Phase.rounds]
-  infer_instance
+theorem front_frames (S : Constraints) (limit : Nat) :
+    (frontPhase numberCodec 128 S).frames limit =
+      (frontFrames S).tests.map (Frame.receiveChecked prover limit) := by
+  dsimp +instances only [frontFrames,id,inferInstance,Format.Framed.map,Format.Framed.pair,Format.Framed.many,Format.Framed.one]
+  simp only [frontPhase,zerocheckPhase,lincheckPhase,ringSwitchPhase,Phase.rounds,Phase.frames,Phase.readers,
+    List.map_append,List.map_flatten,List.map_replicate,List.map_cons,List.map_nil,
+    List.nil_append,List.append_nil,field]
 
-local instance hiddenChecks (m : Nat) : Phase.Checks (hiddenOpeningPhase numberCodec 128 digestCodec 512 m) := by
-  dsimp only [hiddenOpeningPhase,lastPhase,lanesPhase,closePhase,samplePhase,Phase.rounds]
-  infer_instance
+theorem session_frames (S : Constraints) (limit : Nat) :
+    (sessionPhase numberCodec 128 digestCodec 512 S).frames limit =
+      (plainFraming S).tests.map (Frame.receiveChecked prover limit) := by
+  have front := front_frames S limit
+  have fold := fun l => fold_frames S.m l limit
+  unfold Phase.frames at front fold
+  dsimp +instances only [plainFraming,levelFrames,id,inferInstance,Format.Framed.map,Format.Framed.pair,
+    Format.Framed.many,Format.Framed.one,Format.Framed.indexed]
+  simp only [sessionPhase,twicePhase,repetitionPhase,openingPhase,lastPhase,lanesPhase,Phase.rounds,
+    Phase.frames,Phase.readers,List.map_append,List.map_flatten,List.map_replicate,List.map_cons,List.map_nil,
+    List.map_flatMap,List.nil_append,List.append_nil,List.append_assoc,field,front,fold]
 
-local instance openingChecks (m : Nat) : Phase.Checks (openingPhase numberCodec 128 digestCodec 512 m) := by
-  dsimp only [openingPhase,lastPhase,lanesPhase,Phase.rounds]
-  infer_instance
+theorem masked_session_frames (S : Constraints) (limit : Nat) :
+    (maskedSessionPhase numberCodec 128 digestCodec 512 S).frames limit =
+      (maskedFraming S).tests.map (Frame.receiveChecked prover limit) := by
+  have front := front_frames S limit
+  have fold := fun l => fold_frames S.m l limit
+  unfold Phase.frames at front fold
+  dsimp +instances only [maskedFraming,maskedRepFrames,hiddenFrames,levelFrames,id,inferInstance,
+    Format.Framed.map,Format.Framed.pair,Format.Framed.many,Format.Framed.one,Format.Framed.indexed]
+  simp only [maskedSessionPhase,twicePhase,maskedRepetitionPhase,innerPhase,hiddenOpeningPhase,
+    closePhase,samplePhase,lastPhase,lanesPhase,Phase.rounds,Phase.frames,Phase.readers,
+    List.map_append,List.map_flatten,List.map_replicate,List.map_cons,List.map_nil,
+    List.map_flatMap,List.nil_append,List.append_nil,List.append_assoc,field,front,fold]
 
-local instance (S : Constraints) : Phase.Checks (repetitionPhase numberCodec 128 digestCodec 512 S) := by
-  dsimp only [repetitionPhase]
-  infer_instance
 
-local instance maskedRepetitionChecks (S : Constraints) : Phase.Checks (maskedRepetitionPhase numberCodec 128 digestCodec 512 S) := by
-  dsimp only [maskedRepetitionPhase,innerPhase]
-  exact via
-
-@[implicit_reducible] def sessionChecks (S : Constraints) :
-    Phase.Checks (sessionPhase numberCodec 128 digestCodec 512 S) := by
-  dsimp only [sessionPhase,twicePhase]
-  infer_instance
-
-@[implicit_reducible] def maskedSessionChecks (S : Constraints) :
-    Phase.Checks (maskedSessionPhase numberCodec 128 digestCodec 512 S) := by
-  dsimp only [maskedSessionPhase,twicePhase]
-  infer_instance
-
+/-- The public width calculation and the format derive the same checks. -/
 private theorem fold_tests (m l : Nat) :
-    (foldChecks m l).tests = Frame.foldFrames Frame.checkWidth (Frame.checkTail 128) 128 512 m l := by
+    (foldFrames m l).tests = Frame.foldFrames Frame.checkWidth (Frame.checkTail 128) 128 512 m l := by
   let lane := Frame.checkWidth 512
   let sample := Frame.checkWidth 640
-  change (List.replicate (lanesAt m l - 1) [lane]).flatten ++
-    [Frame.checkTail 128 1 512 (2^(levelAt m (l+1)).cap),sample,sample,lane] = _
+  change ((List.replicate (lanesAt m l - 1) [lane]).flatten ++
+    [Frame.checkTail 128 1 512 (2^(levelAt m (l+1)).cap)]) ++ [sample,sample,lane] = _
   simp [Frame.foldFrames,lane,sample]
 
-theorem opening_tests (m : Nat) :
-    (openingChecks m).tests = Frame.openingChecks 128 512 m := by
-  let rest := lanesAt m (levelsAt m - 1) - 1
-  change Frame.checkWidth 128 :: Frame.checkWidth 512 ::
-    ((List.range (levelsAt m - 1)).flatMap (fun l => (foldChecks m l).tests) ++
-     ((List.replicate rest [Frame.checkWidth 512]).flatten ++
-      [Frame.checkTail 128 (4-rest) 128 (2^(lastCols m + 1))])) = _
-  simp [Frame.openingChecks,Frame.openingFrames,fold_tests,rest]
-
 theorem front_tests (S : Constraints) :
-    (frontChecks S).tests = (Network.frontLengths S).map fun n => Frame.checkWidth (n * 128) := by
+    (frontFrames S).tests = (Network.frontLengths S).map fun n => Frame.checkWidth (n * 128) := by
   let row := Frame.checkWidth (128*128)
   let pair := Frame.checkWidth (2*128)
   change (row :: ((List.replicate (S.m-6) [pair]).flatten ++ [pair])) ++
     (((List.replicate (S.kLog-6) [pair]).flatten ++ [Frame.checkWidth (64*128)]) ++
-    ((List.replicate S.claims [row]).flatten ++ [])) = _
+    (List.replicate S.claims [row]).flatten) = _
   simp [Network.frontLengths,pair,row]
 
 theorem session_tests (S : Constraints) :
-    (sessionChecks S).tests = Frame.replyChecks 128 512 S := by
-  let rep := (frontChecks S).tests ++ (openingChecks S.m).tests
+    (plainFraming S).tests = Frame.replyChecks 128 512 S := by
+  let m := S.m
+  let rest := lanesAt m (levelsAt m - 1) - 1
+  let rep := (frontFrames S).tests ++ (Frame.checkWidth 128 :: Frame.checkWidth 512 ::
+    ((List.range (levelsAt m - 1)).flatMap (fun l => (foldFrames m l).tests) ++
+     ((List.replicate rest [Frame.checkWidth 512]).flatten ++
+      [Frame.checkTail 128 (4-rest) 128 (2^(lastCols m + 1))])))
   change capChecks.test :: (rep ++ (rep ++ [queryChecks.test,queryChecks.test])) = _
-  dsimp only [rep]
-  rw [front_tests,opening_tests]
-  rfl
-
-private theorem fold_frames (m l : Nat) : (foldChecks m l).tests = (foldFrames m l).tests := by
-  let lane := Frame.checkWidth 512
-  let sample := Frame.checkWidth 640
-  change _ = (((List.replicate (lanesAt m l - 1) [lane]).flatten ++
-    [Frame.checkTail 128 1 512 (2^(levelAt m (l+1)).cap)]) ++ [sample,sample,lane])
-  simp [fold_tests,Frame.foldFrames,lane,sample]
-
-private theorem front_frames (S : Constraints) : (frontChecks S).tests = (frontFrames S).tests := by
-  let row := Frame.checkWidth (128*128)
-  let pair := Frame.checkWidth (2*128)
-  change _ = (row :: ((List.replicate (S.m-6) [pair]).flatten ++ [pair])) ++
-    (((List.replicate (S.kLog-6) [pair]).flatten ++ [Frame.checkWidth (64*128)]) ++
-    (List.replicate S.claims [row]).flatten)
-  simp [front_tests,Network.frontLengths,row,pair]
-
-private theorem level_frames (m : Nat) (is : List Nat) :
-    is.flatMap (fun l => (foldChecks m l).tests) ++
-    ((List.replicate (lanesAt m (levelsAt m - 1) - 1) [Frame.checkWidth 512]).flatten ++
-      [Frame.checkTail 128 0 128 0]) = (levelFrames m is).tests := by
-  simp only [fold_frames]
-  rfl
-
-private theorem opening_frames (m : Nat) :
-    (openingChecks m).tests = Frame.checkWidth 128 :: Frame.checkWidth 512 ::
-      (levelFrames m (List.range (levelsAt m - 1))).tests := by
-  rw [← level_frames]
-  rfl
-
-private theorem hidden_frames (m : Nat) :
-    (hiddenChecks m).tests = (hiddenFrames m).tests := by
-  let head := Frame.checkWidth 128 :: Frame.checkWidth 512 ::
-    (List.replicate (lanesAt m 0 - 1) [Frame.checkWidth 512]).flatten
-  let close := [Frame.checkWidth 512,hiddenTailChecks.test,
-    Frame.checkWidth 640,Frame.checkWidth 640,Frame.checkWidth 512]
-  let is := List.range' 1 (levelsAt m - 2)
-  rw [← show head ++ (close ++ (levelFrames m is).tests) = (hiddenFrames m).tests from rfl,
-    ← level_frames]
-  dsimp only [head]
-  rw [List.cons_append,List.cons_append]
-  rfl
-
-private theorem masked_rep_frames (S : Constraints) :
-    (maskedRepetitionChecks S).tests =
-    (maskedRepFrames S).tests := by
-  let tail := [Frame.checkWidth 128,Frame.checkWidth 256,Frame.checkWidth 512,fun n => Frame.complete (Frame.block n 128)]
-  change Frame.checkWidth 512 :: ((frontChecks S).tests ++ ((hiddenChecks S.m).tests ++ tail)) =
-    Frame.checkWidth 512 :: ((frontFrames S).tests ++ ((hiddenFrames S.m).tests ++ tail))
-  rw [front_frames,hidden_frames]
-
-theorem masked_tests (S : Constraints) :
-    (maskedSessionChecks S).tests = (maskedFrames S).tests := by
-  let a := fun n => Frame.complete (Frame.maskedReply 128 512 n)
-  change capChecks.test :: ((maskedRepetitionChecks S).tests ++ ((maskedRepetitionChecks S).tests ++ [a,a])) = _
-  rw [masked_rep_frames]
-  rfl
-
-theorem plain_tests (S : Constraints) :
-    (sessionChecks S).tests = (plainFrames S).tests := by
-  let rep := (frontChecks S).tests ++ (openingChecks S.m).tests
-  change capChecks.test :: (rep ++ (rep ++ [queryChecks.test,queryChecks.test])) = _
-  dsimp only [rep]
-  rw [front_frames, opening_frames]
+  simp only [rep,front_tests,fold_tests,Frame.replyChecks,Frame.sessionFrames,Frame.openingFrames,
+    List.flatten_replicate_singleton,List.append_assoc,List.cons_append,List.nil_append]
   rfl
 
 end Deployed

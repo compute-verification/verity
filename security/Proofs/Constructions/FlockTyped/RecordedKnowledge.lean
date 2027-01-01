@@ -4,6 +4,8 @@ public import Proofs.Constructions.FlockTyped.RecordedTrials
 public import Proofs.Constructions.FlockTyped.SessionSupport
 public import Proofs.Constructions.FlockTyped.MaskedCausal
 public import Proofs.Constructions.FlockTyped.BitChannel
+public import Proofs.Constructions.FlockTyped.WireMaskedReplay
+public import Proofs.Constructions.FlockTyped.ReadOn
 import security.Proofs.Transfer.Finite
 
 /-! Masked knowledge soundness for a fixed circuit statement, from parsed replies to arbitrary bit peers. -/
@@ -89,9 +91,7 @@ theorem masked_knowledge_of_execution {P T : Type} (strategy : P → Strategy)
   have uses : UsesSeed (fun _ => extract) :=
     maskedExtractor_usesSeed sizedNode sizedLeaf 1536 Flock.Zk.PAD_C rep (decode C s least)
   refine ⟨rate, rates, (fun _ seed => (extract seed).comap read), ?_, ?_⟩
-  · intro x seed f g agree
-    rw [Extractor.extract_comap,Extractor.extract_comap]
-    exact uses x seed _ _ fun c hc => congrArg read (agree c hc)
+  · exact uses.comap read
   intro p x
   unfold Verity.Security.Sound recordedWithin
   intro u v n hu hv pos budget positive error
@@ -110,29 +110,6 @@ theorem masked_knowledge_of_execution {P T : Type} (strategy : P → Strategy)
     (fun c h => replay p c (fit_maskedSession (((mem_seqs cs).mp hs).2 c h)))] at failed
   exact failed
 
-/-- The collision experiments and extractor are fixed before the prover.
-The efficiency predicate restricts oracle access only. -/
-theorem recorded_knowledge_sound (second : Bool)
-    (large : 25 ≤ (shape).m) (small : (shape).m ≤ 35) :
-    let cs := everyMaskedSession coinList (shape)
-    let run := maskedRunResponse numberCodec 128 digestCodec 512 D commit setup s
-    let entries := fun (i : (Cap)) σ c => laterEntries low i.1 c (run σ c)
-    ∃ d : MaskedSessionResponse (ByteDigest 64) F128 (shape),
-      (maskedSessionPhase numberCodec 128 digestCodec 512 (shape)).Shaped d ∧
-    ∃ rate : (Cap) → Strategy → ℕ → ℝ,
-      (∀ i, IsRowCollisionRate sizedNode sizedLeaf 1536 cs (entries i) i.1 i.2.val (rate i)) ∧
-      KnowledgeSound (Statement := Unit) (Prover := Strategy)
-        (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
-        (fun σ c _ => maskedRecorded C s least σ c)
-        (fun _ t => maskedPasses C s least t.2) UsesSeed (recordedWithin C s least second d rate) := by
-  exact masked_knowledge_of_execution C s least id (maskedRecorded C s least)
-    (fun t => maskedPasses C s least t.2)
-    (fun t => (t.1, (t.2.mapM id).bind fun ms =>
-      (readMaskedSession numberCodec 128 digestCodec 512 shape).all
-        (split (maskedSessionTurns shape 128) ms).1))
-    (fun _ _ _ => rfl)
-    (fun σ c fit => (masked_recorded_iff C s least σ c fit).mp) second large small
-
 local notation "phase" => maskedSessionPhase numberCodec 128 digestCodec 512 (shape)
 
 def projectedMaskedReplies {A : Type} (S : Constraints) (limit : Nat) (p : Endpoint Party Bool A)
@@ -144,7 +121,7 @@ theorem maskedBitStrategy_response {A : Type} (limit : Nat) (p : Endpoint Party 
     (projectedMaskedReplies (shape) limit p c).bind
       (readMaskedSession numberCodec 128 digestCodec 512 (shape)).all =
       responseAt ((phase).bitStrategy limit p) c := by
-  rw [projectedMaskedReplies,← masked_session_endpoint _ _ c fit,Phase.Checks.endpoint_eq]
+  rw [projectedMaskedReplies,← masked_session_endpoint _ _ c fit]
   exact ((phase).bitStrategy_exchange limit p c (.inr (twicePhase_last ..))
     (maskedSessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back False nofun _)
     ((maskedSessionPhase_fits ..).mpr fit)).symm
@@ -165,7 +142,7 @@ theorem projectedMaskedVerifier_replay {A : Type} (limit : Nat) (p : Endpoint Pa
         sizedNode sizedLeaf sizedTau 1536 innerPoint low s r c := by
   rw [projectedMaskedVerifier_eq setup s limit c fit, Endpoint.runAgainst_bind,
     ← maskedBitStrategy_response C s least limit p c fit,
-    projectedMaskedReplies, ← masked_session_endpoint _ _ c fit, Phase.Checks.endpoint_eq]
+    projectedMaskedReplies, ← masked_session_endpoint _ _ c fit]
   cases Endpoint.runAgainst verifier prover
     (Phase.requestBits (phase).turns ((phase).frames limit) ((phase).draws c)) p <;> rfl
 

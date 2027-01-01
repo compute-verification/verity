@@ -19,15 +19,15 @@ theorem supply_masked (limit : Nat) (c : MaskedSessionCoins F128 S) (fit : c.Fit
       projectedMaskedSession S limit c := by
   have widths := maskedSessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S
   rw [← masked_session_endpoint S limit _ (zeroMaskedCoins_fit S),← masked_session_endpoint S limit _ fit,
-    maskedChallengeTape_eq S c fit]
-  exact Phase.supply_requestBits limit (maskedSessionChecks S).tests (maskedSessionTurns S 128)
+    maskedChallengeTape_eq S c fit,masked_session_frames]
+  exact Phase.supply_requestBits limit (maskedFraming S).tests (maskedSessionTurns S 128)
     (maskedSessionDraws numberCodec 128 (zeroMaskedCoins S)) (maskedSessionDraws numberCodec 128 c)
     ((widths _ (zeroMaskedCoins_fit S)).trans (widths _ fit).symm)
 
 theorem projectedMaskedSession_sends (limit : Nat) :
     Sends (fun x => x.isSome) (projectedMaskedSession S limit (zeroMaskedCoins S)) (maskedChallengeBits S) := by
   apply sends_readFrames (fun _ reader => reader) (p := Network.maskedRequest numberCodec 128 S (zeroMaskedCoins S))
-    (fs := (maskedFrames S).tests.map (Frame.receiveChecked prover limit))
+    (fs := (maskedFraming S).tests.map (Frame.receiveChecked prover limit))
   · intro l reader h
     obtain ⟨check,_,rfl⟩ := List.mem_map.mp h
     exact sends_receiveUntil prover _ _ _

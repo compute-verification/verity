@@ -1,8 +1,11 @@
 module
 
 public import Proofs.Constructions.FlockTyped.BitChannel
+public import Proofs.Constructions.FlockTyped.FrontEndpoint
 public import Proofs.Constructions.FlockTyped.DeployedEndpoint
-public import Proofs.Constructions.FlockTyped.Live
+public import Proofs.Constructions.FlockTyped.WireReplay
+public import Proofs.Constructions.FlockTyped.DeployedCodecs
+public import Proofs.Constructions.FlockTyped.ReadOn
 
 @[expose] public section
 set_option autoImplicit false
@@ -20,33 +23,6 @@ local notation "phase" => sessionPhase numberCodec 128 digestCodec 512 shape
 
 theorem session_last (S : Constraints) (bits : Nat) : ∃ pre, sessionTurns S bits = pre ++ [.send] :=
   twicePhase_last ..
-
-/-- Communication up to the last reply. Both the verifier and the
-extraction experiment use this endpoint. -/
-def readBits (limit : Nat) (c : SessionCoins F128 shape) :
-    Endpoint Party Bool (Option (List Message)) :=
-  Phase.requestBits (sessionTurns shape 128)
-    ((Frame.replyChecks 128 512 shape).map (Frame.receiveChecked prover limit))
-    (sessionDraws wireNumber 128 c)
-
-theorem readBits_eq (limit : Nat) (c : SessionCoins F128 shape) :
-    readBits C s least limit c = (sessionChecks shape).endpoint limit c := by
-  rw [readBits,wireNumber_eq,← session_tests]
-  rfl
-
-/-- The extractor sees the public challenges and raw complete frames.
-The second component is absent if the peer fails to finish. -/
-def recordBits {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
-    (c : SessionCoins F128 shape) :=
-  (c, (Endpoint.runAgainst verifier prover (readBits C s least limit c) p).bind Prod.fst)
-
-theorem recordBits_eq {A : Type} (limit : Nat) :
-    recordBits (A := A) C s least limit = fun p c =>
-      (c, Phase.bitReplies (sessionTurns shape 128) ((phase).frames limit) p
-        (sessionDraws numberCodec 128 c)) := by
-  funext p c
-  rw [recordBits,readBits_eq,Phase.Checks.endpoint_eq]
-  rfl
 
 /-- Agreement on successful parses suffices for equality of decisions. -/
 theorem any_parsed {T : Type} (x : Option T) (f g : T → Bool)
@@ -91,32 +67,42 @@ theorem checkBits_wire (c : SessionCoins F128 shape) (fit : c.Fit) (ms : Option 
     | none => rfl
     | some m => exact Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low setup s m c
 
-/-- The verifier can run on its own. Its inputs are public parameters
-and its own challenges. It returns without asking the prover to disconnect. -/
-def bitVerifier (limit : Nat) (c : SessionCoins F128 shape) : Endpoint Party Bool Bool :=
-  readBits C s least limit c >>= fun ms => .done (checkBits C s least (c,ms))
+/-- Projection determines the front and lane traffic. The framing
+circuits still decide where each variable-length reply ends. -/
+def projectedVerifier (limit : Nat) (c : SessionCoins F128 shape) : Endpoint Party Bool Bool :=
+  projectedSession shape limit c >>= fun ms => .done (checkBits C s least (c,ms))
 
-/-- A stalled peer and a frame exceeding the public limit both reject. -/
-def verifyBits {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
-    (c : SessionCoins F128 shape) : Bool :=
-  (Endpoint.runAgainst verifier prover (bitVerifier C s least limit c) p).any Prod.fst
+def projectedReplies {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
+    (c : SessionCoins F128 shape) :=
+  (Endpoint.runAgainst verifier prover (projectedSession shape limit c) p).bind Prod.fst
 
-theorem verifyBits_record {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
-    (c : SessionCoins F128 shape) :
-    verifyBits C s least limit p c = checkBits C s least (recordBits C s least limit p c) := by
-  rw [verifyBits, bitVerifier, Endpoint.runAgainst_bind, recordBits]
-  cases Endpoint.runAgainst verifier prover (readBits C s least limit c) p <;> rfl
-
-/-- The decision includes parsing and authentication. No assumption on
-the prover, its framing or its willingness to receive challenges. -/
-theorem verifyBits_eq {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
-    (c : SessionCoins F128 shape) :
-    verifyBits C s least limit p c =
-      ((phase).exchangeBits limit p c).any fun r =>
-        flock D commit setup lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s r c := by
-  rw [verifyBits_record,recordBits_eq,checkBits_eq]
-  simp only [Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low setup s]
+theorem projectedReplies_eq {A : Type} (limit : Nat)
+    (p : Endpoint Party Bool A) (c : SessionCoins F128 shape) (fit : c.Fit) :
+    projectedReplies C s least limit p c =
+      Phase.bitReplies (phase).turns ((phase).frames limit) p ((phase).draws c) := by
+  rw [projectedReplies,← session_endpoint _ _ c fit]
   rfl
+
+theorem projectedVerifier_record {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
+    (c : SessionCoins F128 shape) :
+    (Endpoint.runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst =
+      checkBits C s least (c,projectedReplies C s least limit p c) := by
+  rw [projectedVerifier,Endpoint.runAgainst_bind,projectedReplies]
+  cases Endpoint.runAgainst verifier prover (projectedSession shape limit c) p <;> rfl
+
+/-- Parse the frames delivered by projection, consuming the full list. -/
+def projectedExchange {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
+    (c : SessionCoins F128 shape) :=
+  (projectedReplies C s least limit p c).bind
+    (Replies.all (Format.session numberCodec 128 digestCodec 512 shape).parse)
+
+/-- Replay is exact before introducing any tables or cryptographic assumptions. -/
+theorem projectedVerifier_replay {A : Type} (limit : Nat)
+    (p : Endpoint Party Bool A) (c : SessionCoins F128 shape) :
+    (Endpoint.runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst =
+      (projectedExchange C s least limit p c).any fun m =>
+        Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low shape m c := by
+  rw [projectedVerifier_record,checkBits_eq,Replies.session_eq,projectedExchange]
 
 def bitStrategy {A : Type} (S : Constraints) (limit : Nat) (p : Endpoint Party Bool A) :=
   (sessionPhase numberCodec 128 digestCodec 512 S).bitStrategy limit p
@@ -124,63 +110,51 @@ def bitStrategy {A : Type} (S : Constraints) (limit : Nat) (p : Endpoint Party B
 theorem bitStrategy_response {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 shape) (fit : c.Fit) :
     response numberCodec 128 digestCodec 512 D commit setup s (bitStrategy shape limit p) c =
-      (phase).exchangeBits limit p c := by
+      projectedExchange C s least limit p c := by
+  rw [projectedExchange,projectedReplies_eq C s least limit p c fit,← Replies.session_eq]
   exact (phase).bitStrategy_exchange limit p c (.inr (session_last shape 128))
     (sessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back False nofun shape)
     ((sessionPhase_fits ..).mpr fit)
 
-/-- One message prover simulates the same bit peer for every challenge
-stream. The frame budget is fixed before the experiment. -/
-theorem bit_knowledge_sound {A : Type} (limit : Nat)
-    (large : 22 ≤ least) (small : least ≤ 35) (narrow : blockLog C s ≤ 35)
-    (ports : s.ports.length ≤ 2 ^ 10) (reruns : Nat) (positive : 0 < reruns) :
-    let S := shape
-    let points := draws (draws coinList (24 + S.blocksLog)) 2
-    let coins := runCoins D commit setup s coinList
-    let play := fun p : Endpoint Party Bool A => (phase).exchangeBits limit p
-    KnowledgeSound (Statement := Unit)
-      (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
-      (fun a c _ => (c,play a c))
-      (fun _ t => t.2.any fun m =>
-        Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S m t.1)
-      UsesSeed (fun a => withinBound lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
-        (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1)))
-        points coins reruns (play a)) := by
-  intro S points coins play
-  exact replay_knowledge_sound C numberCodec 128 digestCodec 512 sizedNode sizedLeaf 1536 s least
-    large small narrow ports reruns positive (bitStrategy S limit) play
-    (fun p c _ => bitStrategy_response C s least limit p c)
+/-- The same four error terms for all representations of a projected exchange. -/
+def projectedBound {A : Type} (limit reruns : Nat) (p : Endpoint Party Bool A) :=
+  let S := shape
+  withinBound lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
+    (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1)))
+    (draws (draws coinList (24 + S.blocksLog)) 2) (runCoins D commit setup s coinList)
+    reruns (projectedExchange C s least limit p)
 
-/-- Knowledge soundness for the same executable check as completeness.
-The extractor parses the raw replies itself, without an oracle for typed
-responses. Its running time remains unbounded. -/
-theorem verifyBits_knowledge_sound {A : Type} (limit : Nat)
+theorem projectedBound.onSupport {A : Type} (limit reruns : Nat) (p : Endpoint Party Bool A)
+    (x : Unit) (bad bad' : SessionCoins F128 shape × List (SessionCoins F128 shape) → Prop) :
+    let S := shape
+    let runs := sessions (draws (draws coinList (24 + S.blocksLog)) 2) (runCoins D commit setup s coinList)
+    (∀ r : SessionCoins F128 S × List (SessionCoins F128 S), r.1 ∈ runs → (∀ c ∈ r.2, c ∈ runs) → (bad r ↔ bad' r)) →
+    projectedBound C s least limit reruns p x bad → projectedBound C s least limit reruns p x bad' := by
+  intro S runs events
+  exact withinBound_onSupport lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
+    (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1)))
+    (draws (draws coinList (24 + S.blocksLog)) 2) (runCoins D commit setup s coinList)
+    reruns (projectedExchange C s least limit p) _ x bad bad' (fun _ _ => rfl) events
+
+/-- One extractor for all bit peers. Each rerun returns precisely the
+challenges and the raw frames delivered to the projected check. The four
+error terms are evaluated on these same runs. -/
+theorem projected_knowledge_sound {A : Type} (limit : Nat)
     (large : 22 ≤ least) (small : least ≤ 35) (narrow : blockLog C s ≤ 35)
     (ports : s.ports.length ≤ 2 ^ 10) (reruns : Nat) (positive : 0 < reruns) :
-    let S := shape
-    let points := draws (draws coinList (24 + S.blocksLog)) 2
-    let coins := runCoins D commit setup s coinList
     KnowledgeSound (Statement := Unit)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
-      (fun (p : Endpoint Party Bool A) c _ => recordBits C s least limit p c)
+      (fun p c _ => (c,projectedReplies C s least limit p c))
       (fun _ t => checkBits C s least t = true)
-      UsesSeed (fun p => withinBound lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
-        (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1)))
-        points coins reruns ((phase).exchangeBits limit p)) := by
-  intro S points coins
-  let parse := fun t : SessionCoins F128 S × Option (List Message) =>
-    (t.1,t.2.bind (readSession numberCodec 128 digestCodec 512 S).all)
-  have sound := bit_knowledge_sound (A := A) C s least limit large small narrow ports reruns positive
-  have checked := (Plain.knowledgeSound_iff setup lagrange skip pinned packing omega sizedNode
-    sizedLeaf 1536 low s _ _ _ _ _).mp sound
-  rw [recordBits_eq]
-  let run := fun (p : Endpoint Party Bool A) (c : SessionCoins F128 S) =>
-    (c, Phase.bitReplies (sessionTurns S 128) ((phase).frames limit) p (sessionDraws numberCodec 128 c))
-  refine knowledgeSound_parse run parse SessionCoins.Fit ?_
-    (fun p => on_fitted C s least reruns ((phase).exchangeBits limit p)) checked
-  intro p c _ _
-  have h := verifyBits_eq C s least limit p c
-  rw [verifyBits_record, recordBits_eq] at h
-  exact iff_of_eq (congrArg (· = true) h)
+      UsesSeed (projectedBound (A := A) C s least limit reruns) := by
+  let parse := fun t : SessionCoins F128 shape × Option (List Message) =>
+    (t.1,t.2.bind (Replies.all (Format.session numberCodec 128 digestCodec 512 shape).parse))
+  have sound := replay_knowledge_sound C numberCodec 128 digestCodec 512 sizedNode sizedLeaf 1536 s least
+    large small narrow ports reruns positive (bitStrategy (A := A) shape limit)
+    (projectedExchange C s least limit) (fun p c _ => bitStrategy_response C s least limit p c)
+  refine KnowledgeSound.execution id parse (fun _ _ _ => rfl) ?_ (fun _ uses => uses.comap parse) sound
+  intro p c _
+  rw [checkBits_eq, Replies.session_eq]
+  rfl
 
 end Constructions.FlockTyped.Deployed

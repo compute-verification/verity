@@ -170,8 +170,6 @@ theorem delivered_knowledge_sound {A : Type} (limit : Nat)
     cases runAgainst verifier prover (projectedVerifier C s least limit c) p with
     | none => simp
     | some r => simp
-  · intro E uses x seed f g agree
-    rw [Extractor.extract_comap,Extractor.extract_comap]
-    exact uses x seed _ _ fun c hc => congrArg read (agree c hc)
+  · exact fun _ uses => uses.comap read
 
 end Constructions.FlockTyped.Deployed

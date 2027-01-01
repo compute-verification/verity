@@ -317,22 +317,24 @@ applies it to the table opening. Native code uses one typed traversal
 by `Format.native_framed`. Interpretation of field values, the masked
 inner opening and assembly of separate messages still involve Lean.
 
-[Security at this interface](../../../security/Proofs/Constructions/FlockTyped/Live.lean)
-uses the same statement relation, challenges and messages as the mathematical
-proofs. Each guarantee has its own hypotheses.
+The security theorems for [plain](../../../security/Proofs/Constructions/FlockTyped/TapeSecurity.lean)
+and [masked](../../../security/Proofs/Constructions/FlockTyped/MaskedTapeSecurity.lean)
+Flock use the statement relation and the delivered bits. Each guarantee
+has its own hypotheses.
 
 | Claim | Scope |
 |---|---|
 | Plain completeness | At most 2⁻¹²² of the uniform draws fail under the statement size and layout hypotheses. |
 | Masked completeness | At most 2⁻¹²² + 4m·2⁻¹²⁸ fail. The masks need enough words and the supplied tapes must satisfy the width and shape checks. |
-| Plain knowledge soundness | For any prover, the extractor reads the recorded challenges and messages on its reruns. Missing deliveries reject. The [four-term bound](../../../security/Proofs/Constructions/FlockTyped/SoundBounds.lean) retains the algebraic error, two collision counts and a loss that depends on the number of reruns. |
+| Plain knowledge soundness | For any bit prover, the extractor reads the challenge tape and delivered prover bits on its reruns. Missing deliveries reject. The [four-term bound](../../../security/Proofs/Constructions/FlockTyped/SoundBounds.lean) retains the algebraic error, two collision counts and a loss that depends on the number of reruns. |
+| Masked knowledge soundness | The same access restriction holds. The bound includes the costs of recovering pads and rows and counts conflicting openings. |
 | Masked privacy | For covered statements and challenges sampled in advance, the simulator reproduces the ordered deliveries, stops and final verdict up to the leaf hiding error and the probability that all attempted completions stop. |
 
 The extractor searches every table. The theorem gives no polynomial time
 bound, and the algebraic term 2⁻²⁰⁰ alone is not the knowledge error.
 Hiding of the deployed leaf is an assumption. The privacy result gives no
 simulator runtime bound and does not cover adaptive challenge selection,
-timing or transport metadata. Masked knowledge soundness remains open.
+timing or transport metadata. The adaptive transfer requires separate hypotheses.
 
 ### What the dishonest prover can do
 
@@ -363,7 +365,7 @@ expensive to implement.
 [KnowledgeSound](../../security/Definitions/Argument.lean) quantifies
 over one extractor for all strategies at the fixed statement. It can
 rerun the same prover on chosen verifier challenges and read transcripts.
-[Plain Flock](../../../security/Proofs/Constructions/FlockTyped/Live.lean)
+[Plain Flock](../../../security/Proofs/Constructions/FlockTyped/BitSound.lean)
 instantiates the parameter called `efficient` with
 [UsesSeed](../../../security/Proofs/Constructions/FlockTyped/Reruns.lean).
 If two transcript oracles agree on every challenge sequence in the
@@ -841,18 +843,16 @@ of the root. It searches the padded list for a satisfying table and
 applies the statement decoder. It never receives the pads, the later
 row pools or the reference session.
 
-[On recorded messages](../../../security/Proofs/Constructions/FlockTyped/MaskedRecorded.lean)
-the extractor parses its own reruns. A missing delivery yields no reply.
-For every prover and seed its output equals the result on the parsed
-sessions. For challenges of the prescribed lengths the executable
-verifier passes exactly when parsing succeeds and the mathematical
-verifier passes.
+[On the wire](../../../security/Proofs/Constructions/FlockTyped/MaskedProverBits.lean)
+the extractor reconstructs frames from the prover bits delivered on
+each rerun. A partial frame stays partial. The verifier rejects missing,
+malformed and trailing input.
 
-### Knowledge error on recorded messages
+### Masked knowledge error
 
 [The knowledge soundness theorem](../../../security/Proofs/Constructions/FlockTyped/RecordedKnowledge.lean)
 fixes a circuit statement and either repetition. One extractor works for
-every strategy in Core's delivery-history model. Its `UsesSeed` guarantee
+every bit prover. Its `UsesSeed` guarantee
 restricts which verifier challenges it can use to query the prover.
 [The bound](../../../security/Proofs/Constructions/FlockTyped/RecordedTrials.lean)
 counts the joint event of passing and failing extraction. Draw one live session

@@ -55,7 +55,7 @@ private theorem final_frame {R C : Type} (p : Phase R C) (limit : Nat) (c : C) (
 /-- Even an empty list of queries carries a length delimiter. -/
 theorem session_lastInput (S : Constraints) (limit : Nat) (c : SessionCoins F128 S) (fit : c.Fit) :
     LastInput prover (projectedSession S limit c) := by
-  rw [← session_endpoint S limit c fit,Phase.Checks.endpoint_eq]
+  rw [← session_endpoint S limit c fit]
   let f := fun xs => ((Format.queries digestCodec 512).read xs).map Prod.snd
   refine final_frame (sessionPhase numberCodec 128 digestCodec 512 S) limit c
     ((sessionPhase_fits ..).mpr fit) (twicePhase_last ..) f ?_ ?_
@@ -66,7 +66,7 @@ theorem session_lastInput (S : Constraints) (limit : Nat) (c : SessionCoins F128
 /-- The masked opening starts with the same length delimiter. -/
 theorem maskedSession_lastInput (S : Constraints) (limit : Nat) (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
     LastInput prover (projectedMaskedSession S limit c) := by
-  rw [← masked_session_endpoint S limit c fit,Phase.Checks.endpoint_eq]
+  rw [← masked_session_endpoint S limit c fit]
   let f := fun xs => ((Format.maskedReply numberCodec 128 digestCodec 512).read xs).map Prod.snd
   refine final_frame (maskedSessionPhase numberCodec 128 digestCodec 512 S) limit c
     ((maskedSessionPhase_fits ..).mpr fit) (twicePhase_last ..) f ?_ ?_

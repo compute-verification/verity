@@ -66,7 +66,7 @@ theorem masked_width (S : Constraints) :
 
 def verifyMaskedMessages (drawn : Message) (ms : List Message) : Bool :=
   let S := constraints s
-  decideFramed (maskedChallengeBits S) (maskedFrames S).tests
+  decideFramed (maskedChallengeBits S) (maskedFraming S).tests
     (Draws.maskedSession (Format.number wireNumber 128) S)
     (Format.maskedSession wireNumber 128 wireDigest 512 S).parse (replayMaskedMessages S ms) drawn ms
 
@@ -79,7 +79,7 @@ theorem masked_messages_decision :
   unfold verifyMaskedMessages verifyMasked
   dsimp only
   rw [wireNumber_eq,wireDigest_eq]
-  apply decideFramed_eq (masked_width _) (maskedFrames _).correct
+  apply decideFramed_eq (masked_width _) (maskedFraming _).correct
   intro m h c
   rw [← Replies.maskedSession_eq] at h
   exact replayMaskedMessages_eq constraints s h c
@@ -102,7 +102,7 @@ theorem projectedMaskedVerifier_eq (limit : Nat) (c : MaskedSessionCoins F128 (c
           maskedFlock D commit constraints lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C
             sizedNode sizedLeaf sizedTau 1536 innerPoint low s r c)) := by
   intro S p
-  rw [projectedMaskedVerifier,← masked_session_endpoint _ _ c fit,Phase.Checks.endpoint_eq,
+  rw [projectedMaskedVerifier,← masked_session_endpoint _ _ c fit,
     maskedChallengeTape_eq _ _ fit,masked_messages_decision]
   apply congrArg (fun k => Phase.requestBits p.turns (p.frames limit) (p.draws c) >>= k)
   funext ms

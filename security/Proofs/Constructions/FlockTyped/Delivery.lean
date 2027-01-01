@@ -63,7 +63,7 @@ theorem projected_traffic (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     (compiledProver C s least a tape)).1 = _
   split
   · rename_i long
-    rw [compiledProver_eq C s least a tape long,← bitVerifier_projected C s least limit c fit]
+    rw [compiledProver_eq C s least a tape long]
     apply (Phase.publicPrefix_iff guard).mpr blind ss _ _
       (connect_senders verifier prover _ _) (traffic_senders _ _ _)
     rw [honest_bit_log C s least limit a tape c fit,← traffic_fragment,sessionRequest_eq shape c fit,

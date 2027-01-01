@@ -30,6 +30,10 @@ theorem reads_bytes (n : ℕ) (d : ByteDigest n) : Reads (Draws.next (Format.byt
 namespace Deployed
 open _root_.Flock (F128)
 
+-- Legacy proofs also supply a default for the same subtype of byte arrays.
+-- Use the codec's zero bytes consistently, regardless of import order.
+attribute [scoped instance high] instInhabitedByteDigest
+
 /-- **The deployed codecs** write 128 and 512 bits and read back what they write; the laws that take `Codecs`
 (`run_law`, `honest_law`, `masked_run_law`) apply here. The digest is `ByteDigest 64`, the byte strings of size 64, and
 not the deployed verifier's `ByteArray`, and `node` and `leaf` below are arbitrary functions into it: nothing here is
