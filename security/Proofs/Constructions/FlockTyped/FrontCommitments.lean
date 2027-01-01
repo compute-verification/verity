@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.FlockTyped.RingPrivacy
+public import Proofs.Constructions.FlockTyped.SessionSalts
 
 @[expose] public section
 set_option autoImplicit false
@@ -67,14 +67,14 @@ def frontRoots (w : Table S) (r : Tape) : Roots :=
     ⟨fillSlot sl t.slot w, t.salts⟩ t.blinds,
     fun j => padsRoot node leaf unpack point {t.pads j with h := closePads S (t.pads j).h})
 
-private def rootsFromLeaves (ds : (Index) → D) : Roots :=
+def rootsFromLeaves (ds : (Index) → D) : Roots :=
   let lv := hiddenLevel0 S.m
   ((Merkle.layersUp node (lv.d - lv.cap) (List.ofFn fun i : Fin (A) => ds (.inl i))).getLastD [],
     fun j => ((Merkle.layersUp node (innerDepth (K))
       (List.ofFn fun i : Fin (B) => ds (.inr (j,i)))).getLastD []).getD 0 default)
 
-private def frontRows (w : Table S) (p : (Rest) × (Draw)) : (Index) → List Word :=
-  let t := window (frontWindow S sl saltBits al (p,0))
+def commitmentRows (w : Table S) (r : Tape) : (Index) → List Word :=
+  let t := window r
   Sum.elim (fun i => hiddenRow ω padding unpack (hiddenLevel0 S.m) t.blinds
     (packed pack (S := S) ⟨fillSlot sl t.slot w, []⟩) i.val)
     (fun ri =>
@@ -83,22 +83,42 @@ private def frontRows (w : Table S) (p : (Rest) × (Draw)) : (Index) → List Wo
       [unpack (codeAt (withPadding (closePads S q.h) q.hPad) z),
        unpack (codeAt (withPadding q.μ q.μPad) z)])
 
+private def frontRows (w : Table S) (p : (Rest) × (Draw)) :=
+  commitmentRows S sl saltBits ω padding pack unpack point w (frontWindow S sl saltBits al (p,0))
+
 local notation "roots" => frontRoots S sl saltBits node leaf ω padding pack unpack point
 local notation "rows" => frontRows S sl saltBits al ω padding pack unpack point
 
-private theorem frontRoots_eq (w : Table S) (p : (Rest) × (Draw)) (y : Salts) :
-    roots w (frontWindow S sl saltBits al (p,y)) =
-      rootsFromLeaves S node (fun i => leaf (rows w p i) (y i).bits) := by
+/-- The three roots read their salts only when hashing their respective rows. -/
+theorem frontRoots_replace (w : Table S) (r : Tape) (s : SaltIndex S → SaltBits saltBits) :
+    roots w (replaceSalts S sl saltBits r s) =
+      rootsFromLeaves S node (fun i => leaf (commitmentRows S sl saltBits ω padding pack unpack point w r i)
+        (s (Sum.map id Sum.inl i)).bits) := by
   apply Prod.ext
   · simp only [frontRoots, hiddenCommitment, hiddenCommit_eq, rootsFromLeaves]
     apply cap_of_digests node leaf (hiddenLevel0 S.m)
     intro i
-    exact congrArg (leaf (rows w p (.inl i))) (levelZeroSalts_read saltBits S p.1.1 (fun k => y (.inl k)) i)
+    exact congrArg (leaf (commitmentRows S sl saltBits ω padding pack unpack point w r (.inl i)))
+      (levelZeroSalts_read saltBits S ((levelZeroSalts saltBits S).symm r.salts).1 (fun k => s (.inl k)) i)
   · funext j
     apply padsRoot_of_digests node leaf unpack point S
     intro i
     simp only [columnLeaf, window, PadsWindow.pads, extendFin, i.isLt, ↓reduceDIte]
     rfl
+
+private theorem frontRoots_eq (w : Table S) (p : (Rest) × (Draw)) (y : Salts) :
+    roots w (frontWindow S sl saltBits al (p,y)) =
+      rootsFromLeaves S node (fun i => leaf (rows w p i) (y i).bits) := by
+  let s : SaltIndex S → SaltBits saltBits := Sum.elim (fun i => y (.inl i))
+    (Sum.elim (fun ri => y (.inr ri)) (fun j => (bitsEquiv saltBits).symm (p.1.2.2.2 j).2.2.2))
+  have eq : replaceSalts S sl saltBits (frontWindow S sl saltBits al (p,0)) s =
+      frontWindow S sl saltBits al (p,y) := by
+    simp only [replaceSalts, frontWindow, Equiv.coe_fn_mk, Equiv.symm_apply_apply, s,
+      Sum.elim_inl, Sum.elim_inr, Equiv.apply_symm_apply]
+  rw [← eq, frontRoots_replace]
+  apply congrArg (rootsFromLeaves S node)
+  funext i
+  cases i <;> rfl
 
 variable [Fintype F]
 
