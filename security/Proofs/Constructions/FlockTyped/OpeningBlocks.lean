@@ -13,7 +13,7 @@ open Verity Common
 
 variable {F : Type} (elements : List F)
 
-private theorem two_samples (n : ℕ) :
+theorem two_samples (n : ℕ) :
     seqs ((seqs elements n).flatMap fun z => elements.map fun β => (z, β)) 2 =
       sampleDraws elements n := by
   have one {A : Type} (xs : List A) : seqs xs 1 = xs.map (fun a => [a]) := by
