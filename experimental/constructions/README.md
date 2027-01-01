@@ -816,6 +816,15 @@ leaves at least one reply missing because the session ends with a prover send.
   for arbitrary replies. `verifyBits_eq` covers arbitrary bit peers.
   `verifyBits_knowledge_sound` keeps all four error terms. The exhaustive
   extractor parses the raw replies itself. Neither theorem needs the peer to respect framing.
+* [Masked completeness](../../security/Proofs/Constructions/FlockTyped/MaskedBitHonest.lean).
+  `projectedMasked_complete` runs `maskedBits` against `projectedMaskedVerifier`.
+  For 25 ≤ `least` ≤ 35 and `blockLog C s + 4 ≤ least`, the fraction of
+  failing draws is at most $2^{-122} + 4m/2^{128}$ under uniform challenges
+  and any nonempty list of prover windows. The public limit must cover each
+  individual honest reply. `exists_masked_limit` proves that one such limit
+  works across all openings and all prover windows. Even though the opening
+  has an unbounded index, the prover sees it through a finite Boolean table.
+  Computing a practical limit from the statement remains open.
 * [Masked knowledge](../../security/Proofs/Constructions/FlockTyped/RecordedKnowledge.lean).
   `projectedMasked_knowledge_sound` applies to any bit prover at a fixed
   frame budget for 25 ≤ `m` ≤ 35. One message prover represents that

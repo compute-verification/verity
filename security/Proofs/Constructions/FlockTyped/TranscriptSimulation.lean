@@ -2,7 +2,7 @@ module
 
 public import Proofs.Constructions.FlockTyped.MaskedHonestLaw
 public import Proofs.Core.Game.StatClose
-public import Proofs.Constructions.FlockTyped.Completeness
+public import Proofs.Constructions.FlockTyped.MaskedCompleteness
 
 /-! A completed response simulates a stopped transcript if the replacement
 challenges preserve every draw used by a delivered reply. Keep the original
@@ -192,14 +192,9 @@ theorem transcript_simulation_repair (eval : ∀ {n}, Op n → Bits n → Bool)
     (same c) ?_ a rel
   intro w valid t
   apply answers s w (window t) (repair c).1 (correct s w valid) unread lo hi (repair c).2.1 (repair c).2.2 _
-    (window_pads_salted t)
+    (window_holds t).2
     (Bool.eq_false_iff.mpr good)
-  apply salted_of_length
-  change tapeBits saltBits (constraints s) ≤ (List.ofFn t.salts).length
-  rw [List.length_ofFn]
-  have h := headD_le_sum ((schedule (constraints s).m).map fun lv => 2 ^ lv.d * saltBits)
-  simp only [tapeBits,maskedTapeLength]
-  omega
+  exact salted_of_length saltBits _ (window_holds t).1
 
 omit [DecidableEq Digest] in
 /-- Honest-verifier privacy for the joint law of challenges and the entire

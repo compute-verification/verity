@@ -2,7 +2,7 @@ module
 
 public import Proofs.Constructions.FlockTyped.ZkInner
 public import Proofs.Constructions.FlockTyped.ZkSimSplit
-public import Proofs.Constructions.FlockTyped.Completeness
+public import Proofs.Constructions.FlockTyped.MaskedCompleteness
 public import Proofs.Constructions.FlockTyped.ZkPadding
 public import Proofs.Constructions.FlockTyped.ZkRank
 
@@ -41,12 +41,7 @@ omit [CharP F 2] [Extension F] [DecidableEq F] [Fintype F] [Inhabited Digest] [D
 theorem window_salted (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
     (t : Window F (constraints s) (slot s) saltBits) (r : ℕ) (hr : r < 2) :
     ((maskedWitness D commit constraints encode slot s a (window t)).repetition saltBits r).Salted saltBits := by
-  have h := headD_le_sum ((schedule (constraints s).m).map fun lv => 2 ^ lv.d * saltBits)
-  simp only [Witness.Salted, Witness.repetition, repetitionTape, maskedWitness, window, List.length_append, List.length_take,
-    List.length_drop]
-  rw [List.length_ofFn]
-  simp only [maskedTapeLength]
-  rcases (by omega : r = 0 ∨ r = 1) with rfl | rfl <;> simp only [zero_mul, one_mul] <;> omega
+  exact salted_of_length saltBits _ (window_holds t).1 r hr
 
 include facts fixed pf in
 /-- **Masked Flock is honest-verifier zero knowledge** on the ordinary functions, from the links: at a covered

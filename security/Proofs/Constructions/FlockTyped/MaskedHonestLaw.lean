@@ -198,10 +198,7 @@ theorem masked_honest_law : MaskedHonestLaw coin numberBits digest digestBits D 
         simp at miss
     rw [none_mapM, Option.bind_none]
   · rw [ite_eq_right st]
-    have free : ∀ t < ts.length, c.stopsAt pinned packing (slot s) numberBits t = false := fun t h => by
-      by_contra ne
-      exact st ((stopsAt_iff pinned packing (slot s) numberBits c).mp ⟨t, h, by simpa using ne⟩)
-    have all : n = sendCount ts := sentBefore_none ts _ free
+    have all : n = sendCount ts := sentBefore_full pinned packing (slot s) numberBits c st
     have answer' : ∀ a' b', ts = a' ++ .send :: b' → F (sendCount a') ([] :: weave a' (msgs c) ds) =
         (msgs c)[sendCount a']? := fun a' b' e => by
       rw [answer a' b' e, List.take_of_length_le (by omega)]

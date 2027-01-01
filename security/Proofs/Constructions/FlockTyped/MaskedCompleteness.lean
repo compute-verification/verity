@@ -20,6 +20,16 @@ variable {E : Type}
 def MaskedTape.Holds (saltBits : ℕ) {S : Constraints} (t : MaskedTape E S) : Prop :=
   tapeBits saltBits S ≤ t.salts.length ∧ ∀ r, (t.pads r).Salted saltBits
 
+/-- A masking window supplies every required salt for both repetitions. -/
+theorem window_holds [OfNat E 0] {S : Constraints} {sl : MaskSlot} {saltBits : ℕ}
+    (t : Window E S sl saltBits) : (window t).Holds saltBits := by
+  refine ⟨?_, window_pads_salted t⟩
+  change tapeBits saltBits S ≤ (List.ofFn t.salts).length
+  rw [List.length_ofFn]
+  have h := headD_le_sum ((schedule S.m).map fun lv => 2 ^ lv.d * saltBits)
+  simp only [tapeBits,maskedTapeLength]
+  omega
+
 /-- A tape that holds the salts exists at every size: all its bits false, all its numbers `default`. -/
 theorem maskedTape_holds [Inhabited E] (saltBits : ℕ) (S : Constraints) : ∃ t : MaskedTape E S, t.Holds saltBits :=
   ⟨⟨List.replicate (tapeBits saltBits S) false, fun _ => false, ⟨fun _ _ => default, fun _ _ => default⟩,

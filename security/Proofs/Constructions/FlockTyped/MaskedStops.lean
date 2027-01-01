@@ -234,6 +234,15 @@ theorem stopsAt_iff {S : Constraints} (c : MaskedSessionCoins E S) :
       refine ⟨2 + (maskedRepetitionTurns S numberBits).length + u, by omega, ?_⟩
       simp [MaskedSessionCoins.stopsAt, hu]
 
+/-- When no challenge triggers a stop, all the replies are due. -/
+theorem sentBefore_full {S : Constraints} (c : MaskedSessionCoins E S)
+    (go : ¬c.stops packing pinned sl = true) :
+    let ts := maskedSessionTurns S numberBits
+    sentBefore ts (c.stopsAt pinned packing sl numberBits) = sendCount ts := by
+  apply sentBefore_none
+  intro t ht
+  by_contra ne
+  exact go ((stopsAt_iff pinned packing sl numberBits c).mp ⟨t,ht,by simpa using ne⟩)
 
 end moves
 
