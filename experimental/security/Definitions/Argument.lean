@@ -31,7 +31,18 @@ def reruns : Extractor C T W → Nat
   | output _ => 0
   | rerun c next => (next (oracle c)).reruns + 1
 
+/-- Ask once per entry, retaining the order and multiplicity of challenges.
+Only after the last reply can the local decoder decide on a witness. -/
+def rerunAll : List C → (List T → Option W) → Extractor C T W
+  | [], answer => .output (answer [])
+  | c :: cs, answer => .rerun c fun t => rerunAll cs fun ts => answer (t :: ts)
+
 end Extractor
+
+/-- The seed specifies the exact query sequence for each public statement.
+This restricts access to the prover and leaves the decoder's work unbounded. -/
+def QueriesSeed {X C T W : Type} (E : X → List C → Extractor C T W) : Prop :=
+  ∀ x seed, ∃ answer, E x seed = Extractor.rerunAll seed answer
 
 universe u
 variable {Statement Witness Verifier Coins Tape Seed Transcript : Type}

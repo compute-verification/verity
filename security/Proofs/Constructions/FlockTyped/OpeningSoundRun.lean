@@ -225,7 +225,7 @@ theorem conversation_sound_exhaustive_run (s : DecidedStatement D commit) (rad L
     (opening : openingBound (constraints s) elements.length rad L eLanes ≤ e.opening) :
     ConversationKnowledgeSoundness coin numberBits digest digestBits D eval commit constraints lagrange skip pinned
       packing ω node leaf saltBits low s (draws (draws elements (24 + (constraints s).blocksLog)) 2)
-      (runCoins D commit constraints s elements) seeds UsesSeed e (L 0) :=
+      (runCoins D commit constraints s elements) seeds QueriesSeed e (L 0) :=
   conversation_sound_exhaustive_listSize coin numberBits digest digestBits D eval commit constraints decode lagrange
     skip pinned packing ω node leaf saltBits low s rad L elements
     (openingProduct elements (constraints s) (zeroOpeningCoins (constraints s).m)) seeds e decodes h1 h2 none indep

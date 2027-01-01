@@ -5,7 +5,6 @@ public import Proofs.Constructions.FlockTyped.FrontEndpoint
 public import Proofs.Constructions.FlockTyped.DeployedEndpoint
 public import Proofs.Constructions.FlockTyped.WireReplay
 public import Proofs.Constructions.FlockTyped.DeployedCodecs
-public import Proofs.Constructions.FlockTyped.ReadOn
 
 @[expose] public section
 set_option autoImplicit false
@@ -146,7 +145,7 @@ theorem projected_knowledge_sound {A : Type} (limit : Nat)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
       (fun p c _ => (c,projectedReplies C s least limit p c))
       (fun _ t => checkBits C s least t = true)
-      UsesSeed (projectedBound (A := A) C s least limit reruns) := by
+      QueriesSeed (projectedBound (A := A) C s least limit reruns) := by
   let parse := fun t : SessionCoins F128 shape × Option (List Message) =>
     (t.1,t.2.bind (Replies.all (Format.session numberCodec 128 digestCodec 512 shape).parse))
   have sound := replay_knowledge_sound C numberCodec 128 digestCodec 512 sizedNode sizedLeaf 1536 s least

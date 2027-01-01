@@ -94,18 +94,18 @@ theorem knowledge_sound_sim {g : Game α} {accepted : α → Prop} {β W : Type}
     {Ω T : Type} {Prover : Type u} [Fintype Ω] [Nonempty Ω] (run : Prover → Ω → T) (accepts : T → Prop)
     (sim : Simulates run accepts g accepted read) :
     RerunKnowledgeAt run accepts R runs fun P => ε (sim.strategy P) := by
-  refine ⟨fun _ seed => Security.Extractor.rerunAll runs seed (fun ts => ans (ts.map sim.view)),
-    fun x seed oracle => Security.Extractor.reruns_rerunAll _ _ _ _, fun P x => ?_⟩
+  refine ⟨fun _ seed => Security.Extractor.rerunAll (List.ofFn seed) (fun ts => ans (ts.map sim.view)),
+    fun _ _ _ => by rw [Security.Extractor.reruns_rerunAll, List.length_ofFn], fun P x => ?_⟩
   let σ : Strategy g := sim.strategy P
   have hpt : ∀ r : Ω × (Fin runs → Ω),
-      (accepts (run P r.1) ∧ ¬∃ w', (Security.Extractor.rerunAll runs r.2 (fun ts => ans (ts.map sim.view))).extract
+      (accepts (run P r.1) ∧ ¬∃ w', (Security.Extractor.rerunAll (List.ofFn r.2) (fun ts => ans (ts.map sim.view))).extract
         (fun c => run P c) = some w' ∧ R w') →
       miss σ (List.ofFn fun i => Draws.out g σ (sim.draws P) (r.2 i)) (Draws.out g σ (sim.draws P) r.1) := by
     rintro ⟨ω, ωs⟩ ⟨hacc, hnot⟩
     by_contra hm
     obtain ⟨w, hw, hR⟩ := hans σ _ _ (sim.accepted_of P ω hacc) hm
     refine hnot ⟨w, ?_, hR⟩
-    rw [Security.Extractor.extract_rerunAll, List.map_ofFn]
+    rw [Security.Extractor.extract_rerunAll, List.map_ofFn, List.map_ofFn]
     rw [List.map_ofFn] at hw
     refine Eq.trans (congrArg (fun v => ans (List.ofFn v)) (funext fun i => ?_)) hw
     exact (sim.read_eq P (ωs i)).symm

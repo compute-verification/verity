@@ -1,7 +1,8 @@
 module
 
 public import Proofs.Constructions.FlockTyped.MaskedTable
-public import Proofs.Constructions.FlockTyped.Reruns
+public import constructions.FlockTyped.Extractor
+public import security.Proofs.Argument
 
 /-! Recover an opening from the masked reruns alone. -/
 @[expose] public section
@@ -48,13 +49,9 @@ theorem maskedWord_eq (seed : List C) (run : C → Option R) (cap : List Digest)
 about the work needed to compute that list. -/
 noncomputable def maskedExtractor {W : Type} (padding : F128) (rep : ℕ)
     (decode : Table S → W) (seed : List C) : Extractor C (C × Option R) W :=
-  rerunAll seed fun logs =>
+  Extractor.rerunAll seed fun logs =>
     let tables := maskedTables S padding rep (maskedWord node leaf saltBits logs)
     (tables.find? fun z => decide (Satisfies S z)).map decode
-
-theorem maskedExtractor_usesSeed {W : Type} (padding : F128) (rep : ℕ) (decode : Table S → W) :
-    UsesSeed fun _ => maskedExtractor node leaf saltBits padding rep decode :=
-  fun _ seed f g agree => rerunAll_congr seed _ f g agree
 
 /-- The verifier's decoded table yields a circuit opening. The reference
 session need not occur in the seed. Its only role is to name the root. -/
@@ -84,7 +81,7 @@ theorem masked_recovery {Op : Nat → Type} {Blind : Type} {w : Nat}
     rw [← masked_sent_reads coin bits digest width D commit constraints s σ u d r shape ok,
       ← masked_sent_reads coin bits digest width D commit constraints s σ c d m shape parsed]
     exact masked_root_fixed coin bits digest width σ d u c (fits u hu) fit
-  rw [maskedExtractor, extract_rerunAll, maskedWord_eq node leaf saltBits seed run m.root fixed]
+  rw [maskedExtractor, Extractor.extract_rerunAll, maskedWord_eq node leaf saltBits seed run m.root fixed]
   let tables := maskedTables (constraints s) padding rep word
   change ∃ a, ((tables.find? fun t => decide (Satisfies (constraints s) t)).map (decode s)) =
     some a ∧ _

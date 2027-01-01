@@ -46,7 +46,7 @@ theorem stream_knowledge_sound {A : Type}
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
       (recordStream (A := A) C s least)
       (fun _ t => verifyStream C s least t.1 t.2 = true)
-      UsesSeed (projectedBound (A := A) C s least (Frame.budget 128 512 1536 S) reruns) := by
+      QueriesSeed (projectedBound (A := A) C s least (Frame.budget 128 512 1536 S) reruns) := by
   intro S
   let coins := runCoins D commit setup s coinList
   let k := Frame.budget 128 512 1536 S

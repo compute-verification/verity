@@ -5,7 +5,6 @@ public import Proofs.Constructions.FlockTyped.SessionSupport
 public import Proofs.Constructions.FlockTyped.MaskedCausal
 public import Proofs.Constructions.FlockTyped.BitChannel
 public import Proofs.Constructions.FlockTyped.WireMaskedReplay
-public import Proofs.Constructions.FlockTyped.ReadOn
 import security.Proofs.Transfer.Finite
 
 /-! Masked knowledge soundness for a fixed circuit statement, from parsed replies to arbitrary bit peers. -/
@@ -77,7 +76,7 @@ theorem masked_knowledge_of_execution {P T : Type} (strategy : P → Strategy)
       (∀ i, IsRowCollisionRate sizedNode sizedLeaf 1536 cs (entries i) i.1 i.2.val (rate i)) ∧
       KnowledgeSound (Statement := Unit) (Prover := P)
         (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
-        (fun p c _ => execute p c) (fun _ => passes) UsesSeed
+        (fun p c _ => execute p c) (fun _ => passes) QueriesSeed
         (fun p => recordedWithin C s least second d rate (strategy p)) := by
   intro cs entries
   have many : coinList ≠ [] := List.length_pos_iff.mp (by rw [coinList_length]; positivity)
@@ -88,10 +87,9 @@ theorem masked_knowledge_of_execution {P T : Type} (strategy : P → Strategy)
     numberCodec 128 digestCodec 512 D commit setup s d shaped low coinList (masked_session_ne_nil many _)
   let rep := if second then 1 else 0
   let extract := maskedExtractor sizedNode sizedLeaf 1536 Flock.Zk.PAD_C rep (decode C s least)
-  have uses : UsesSeed (fun _ => extract) :=
-    maskedExtractor_usesSeed sizedNode sizedLeaf 1536 Flock.Zk.PAD_C rep (decode C s least)
+  have queries : QueriesSeed (fun _ : Unit => extract) := fun _ _ => ⟨_,rfl⟩
   refine ⟨rate, rates, (fun _ seed => (extract seed).comap read), ?_, ?_⟩
-  · exact uses.comap read
+  · exact queries.comap read
   intro p x
   unfold Verity.Security.Sound recordedWithin
   intro u v n hu hv pos budget positive error
@@ -106,7 +104,7 @@ theorem masked_knowledge_of_execution {P T : Type} (strategy : P → Strategy)
   refine ⟨m,reply,ok,?_⟩
   change ¬ ∃ a, ((extract seed).comap read).extract (execute p) =
     some a ∧ Relation D RowOp.eval commit s.toCircuitStatement a at failed
-  rw [Extractor.extract_comap,uses x seed _ (fun c => (c,responseAt (strategy p) c))
+  rw [Extractor.extract_comap,queries.congr x seed _ (fun c => (c,responseAt (strategy p) c))
     (fun c h => replay p c (fit_maskedSession (((mem_seqs cs).mp hs).2 c h)))] at failed
   exact failed
 
@@ -160,7 +158,7 @@ theorem projectedMasked_knowledge_sound {A : Type} (limit : Nat) (second : Bool)
         (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
         (fun p c _ => (c,projectedMaskedReplies (shape) limit p c))
         (fun _ t => t.2.any (verifyMaskedMessages setup s (maskedChallengeTape (shape) t.1)) = true)
-        UsesSeed (fun p => recordedWithin C s least second d rate ((phase).bitStrategy limit p)) := by
+        QueriesSeed (fun p => recordedWithin C s least second d rate ((phase).bitStrategy limit p)) := by
   refine masked_knowledge_of_execution C s least ((phase).bitStrategy limit)
     (fun p c => (c,projectedMaskedReplies (shape) limit p c))
     (fun t => t.2.any (verifyMaskedMessages setup s (maskedChallengeTape (shape) t.1)) = true)

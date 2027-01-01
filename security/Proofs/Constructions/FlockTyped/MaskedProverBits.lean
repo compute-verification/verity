@@ -2,7 +2,6 @@ module
 
 public import Proofs.Constructions.FlockTyped.LastReply
 public import Proofs.Constructions.FlockTyped.RecordedKnowledge
-public import Proofs.Constructions.FlockTyped.ReadOn
 import security.Proofs.Transfer.Finite
 
 /-! Masked verification and extraction from the receiver's incoming bits. -/
@@ -86,14 +85,14 @@ theorem maskedProverBits_knowledge_sound {A : Type} (limit : Nat) (second : Bool
         (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
         (fun p c _ => (c,incoming verifier prover (projectedMaskedVerifier setup s limit c) p))
         (fun _ t => checkMaskedProverBits C s least limit t.1 t.2 = true)
-        UsesSeed (fun p => recordedWithin C s least second d rate ((phase).bitStrategy limit p)) := by
+        QueriesSeed (fun p => recordedWithin C s least second d rate ((phase).bitStrategy limit p)) := by
   intro cs run entries
   obtain ⟨d,shaped,rate,rates,sound⟩ :=
     projectedMasked_knowledge_sound (A := A) C s least limit second large small
   refine ⟨d,shaped,rate,rates,?_⟩
   let read := fun t : (Draw) × Message =>
     (t.1,(fromInputs prover (projectedMaskedSession (shape) limit t.1) t.2).join)
-  refine Network.readOn (fun c => c ∈ cs) read ?_ ?_ sound
+  refine KnowledgeSound.readOn (fun c => c ∈ cs) read ?_ ?_ sound
   · intro p c x hc
     exact congrArg (c,·) (readMaskedProverBits_eq C s least limit p c (fit_maskedSession hc))
   · intro p

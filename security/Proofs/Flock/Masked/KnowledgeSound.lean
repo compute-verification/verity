@@ -100,14 +100,14 @@ theorem rerun_sound (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl) (T : T
 
 open Classical in
 /-- **Knowledge soundness of one compiled masked Flock table**, as `Verity.Security.KnowledgeSound`, for the extractor
-`Extractor.rerunAll runs seed (answer A Hs T f)`. -/
+`Extractor.rerunAll (List.ofFn seed) (answer A Hs T f)`. -/
 theorem knowledge_sound (A : Arith F K) (hA : A.Correct) (Hs : Hashes F D Sl) (T : TabZK F mPts) {W : Type}
     (R : W → Prop) (f : Witness T.S.m → W) (hf : ∀ z, T.S.Satisfies z → R (f z)) (runs : ℕ) (hK : 1 ≤ runs) :
     Security.KnowledgeSound (Statement := Unit) (Prover := Strategy (maskedTable A Hs T))
       (Seed := Fin runs → Coins (maskedTable A Hs T))
       (fun _ w => R w) id (fun σ c _ => play (maskedTable A Hs T) σ c)
       (fun _ outs => (outs.getD 0 dfltOutZC).accepted = true)
-      (fun Ex => Ex = fun _ seed => Security.Extractor.rerunAll runs seed (answer A Hs T f))
+      (fun Ex => Ex = fun _ seed => Security.Extractor.rerunAll (List.ofFn seed) (answer A Hs T f))
       (fun σ _ ev => prRuns (maskedTable A Hs T) σ runs ev ≤ knowledgeError A Hs T runs σ) :=
   (rerun_sound A hA Hs T R f hf runs hK).knowledgeSound _ rfl
 

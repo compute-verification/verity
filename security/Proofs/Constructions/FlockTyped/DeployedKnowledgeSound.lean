@@ -41,7 +41,7 @@ theorem knowledge_sound_deployed (s : DecidedStatement D commit) (least : Nat) (
       (fun σ c _ => ((c, respond σ c) : RunTranscript (E := F128) (Digest := Digest) S))
       (fun _ t => t.2.any fun m => flock (lagrange := lagrange) (skip := skip) (pinned := pinned)
         (packing := packing) (ω := omega) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D)
-        (commit := commit) (constraints := (circuitOf C · least)) s m t.1) UsesSeed
+        (commit := commit) (constraints := (circuitOf C · least)) s m t.1) QueriesSeed
       (fun σ => withinBound lagrange skip pinned packing omega node leaf saltBits low S
         (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1)))
         points coins reruns (respond σ)) := by
@@ -56,7 +56,7 @@ theorem knowledge_sound_deployed (s : DecidedStatement D commit) (least : Nat) (
     exact errors_small _ h1 h2
       (by simp only [Constructions.FlockTyped.constraints, List.length_map, List.length_finRange]; exact ports) _
   exact conversation_knowledge_sound_bounded coin numberBits digest digestBits D RowOp.eval commit (circuitOf C · least)
-    lagrange skip pinned packing omega node leaf saltBits low s _ _ reruns _ UsesSeed _
+    lagrange skip pinned packing omega node leaf saltBits low s _ _ reruns _ QueriesSeed _
     (fit_repetitionProduct _ _ _) some (by omega)
     (conversation_sound_exhaustive_deployed C coin numberBits digest digestBits node leaf saltBits s least large small
       narrow _) numbers

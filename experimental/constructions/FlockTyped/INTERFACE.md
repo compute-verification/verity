@@ -362,16 +362,28 @@ so the strategy sends the same cap on both runs. Its answers to the
 queries can differ. This comparison works even if a strategy is too
 expensive to implement.
 
-[KnowledgeSound](../../security/Definitions/Argument.lean) quantifies
-over one extractor for all strategies at the fixed statement. It can
-rerun the same prover on chosen verifier challenges and read transcripts.
-[Plain Flock](../../../security/Proofs/Constructions/FlockTyped/BitSound.lean)
-instantiates the parameter called `efficient` with
-[UsesSeed](../../../security/Proofs/Constructions/FlockTyped/Reruns.lean).
-If two transcript oracles agree on every challenge sequence in the
-seed, extraction gives the same result. This bounds what information
-can affect the result. It bounds neither the number of oracle calls
-nor the work between calls.
+### Extractor queries
+
+[KnowledgeSound](../../security/Definitions/Argument.lean) requires one
+extractor for all prover strategies. Both modes use Core’s `QueriesSeed`.
+For each statement and list of challenges, the extractor reruns the same
+starting prover once per entry, in order, including repetitions. It then
+computes its answer from the resulting list of transcripts. The empty
+list makes zero calls. Changing a reply outside the list has no effect.
+
+The [Core proofs](../../security/Proofs/Argument.lean) separate two claims.
+
+* `QueriesSeed.count` gives the exact number of calls.
+* `KnowledgeSound.queriesSeed_iff_sound` gives the limit of that guarantee.
+  If the error budget allows the empty event, existence of such an extractor
+  is equivalent to bounding acceptance on false statements. An unrestricted
+  decoder can ignore every reply and choose a witness from the statement
+  whenever one exists.
+
+The [plain](Extractor.lean) and
+[masked](../../../security/Proofs/Constructions/FlockTyped/MaskedRecovery.lean)
+recovery proofs use concrete decoders that search tables recovered from
+reruns. Their local work remains unbounded.
 
 ### Reducing a masked repetition
 
@@ -852,8 +864,8 @@ malformed and trailing input.
 
 [The knowledge soundness theorem](../../../security/Proofs/Constructions/FlockTyped/RecordedKnowledge.lean)
 fixes a circuit statement and either repetition. One extractor works for
-every bit prover. Its `UsesSeed` guarantee
-restricts which verifier challenges it can use to query the prover.
+every bit prover. It reruns the prover on exactly the supplied list of
+verifier challenges (`QueriesSeed`).
 [The bound](../../../security/Proofs/Constructions/FlockTyped/RecordedTrials.lean)
 counts the joint event of passing and failing extraction. Draw one live session
 and $n>0$ independent reruns uniformly, using the same strategy.

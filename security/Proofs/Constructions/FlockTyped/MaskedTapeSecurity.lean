@@ -1,7 +1,6 @@
 module
 public import Proofs.Constructions.FlockTyped.MaskedBitHonest
 public import Proofs.Constructions.FlockTyped.MaskedTapeVerifier
-public import Proofs.Constructions.FlockTyped.EncodedSeed
 import security.Proofs.Transfer.Finite
 
 public section
@@ -75,7 +74,7 @@ theorem maskedTape_knowledge_sound {A : Type} (second : Bool)
       KnowledgeSound (Statement := Unit) (Prover := Endpoint Party Bool A)
         (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
         (recordMaskedTape C s least limit) (fun _ t => verifyMaskedTape C s least limit t = true)
-        UsesSeed (fun p x bad => recordedWithin C s least second d rate (represent p) x
+        QueriesSeed (fun p x bad => recordedWithin C s least second d rate (represent p) x
           (fun r => bad (Prod.map write (List.map write) r))) := by
   intro cs run entries write
   let strategy := (maskedSessionPhase numberCodec 128 digestCodec 512 (shape)).bitStrategy (A := A) limit
@@ -86,7 +85,7 @@ theorem maskedTape_knowledge_sound {A : Type} (second : Bool)
     rw [← Replies.maskedSession_eq]
     exact (maskedBitStrategy_response C s least limit p c fit).symm
   let read := completeMaskedCoins numberCodec 128 (shape)
-  refine Network.encodeChallenges (fun c => c ∈ cs) write read (Prod.map read id)
+  refine KnowledgeSound.encodeChallenges (fun c => c ∈ cs) write read (Prod.map read id)
     (fun c h => completeMaskedCoins_tape _ c (fit_maskedSession h)) ?_ ?_ ?_ sound
   · intro p c x hc
     have fit := fit_maskedSession hc

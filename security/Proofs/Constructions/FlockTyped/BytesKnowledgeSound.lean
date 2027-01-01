@@ -99,7 +99,7 @@ theorem bytes_knowledge_sound (C : CommitmentCircuit commit) (coin : Codec F128)
     KnowledgeSound (Statement := Unit) (Prover := Strategy)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
       (fun σ c _ => ((c, respond σ c) : RunTranscript (E := F128) (Digest := ByteArray) S))
-      (fun _ t => BytesAccept S t) UsesSeed
+      (fun _ t => BytesAccept S t) QueriesSeed
       (fun σ => withinBound lagrange skip pinned packing omega hmNode hmLeaf 1536 low S
         (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1)))
         points coins reruns (respond σ)) := by
@@ -122,7 +122,7 @@ theorem endpoint_bytes_knowledge_sound {A : Type} (C : CommitmentCircuit commit)
     KnowledgeSound (Statement := Unit)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
       (fun σ c _ => ((c, respond σ c) : RunTranscript (E := F128) (Digest := ByteArray) S))
-      (fun _ t => BytesAccept S t) UsesSeed
+      (fun _ t => BytesAccept S t) QueriesSeed
       (fun σ => withinBound lagrange skip pinned packing omega hmNode hmLeaf 1536 low S
         (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1)))
         points coins reruns (respond σ)) := by

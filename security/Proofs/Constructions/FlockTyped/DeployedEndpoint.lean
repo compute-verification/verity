@@ -1,7 +1,6 @@
 module
 
 public import Proofs.Constructions.FlockTyped.DeployedKnowledgeSound
-public import Proofs.Constructions.FlockTyped.EndpointSound
 public import Proofs.Constructions.FlockTyped.Replay
 public import Proofs.Constructions.FlockTyped.Channel
 
@@ -25,7 +24,7 @@ variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
 
 include large small narrow ports positive
 
-/-- Same relation, seed dependence and four error terms as
+/-- Same relation, exact reruns and four error terms as
 `knowledge_sound_deployed`. A packet trace can supply the replay
 hypothesis with `Network.Records.replay`. -/
 theorem replay_knowledge_sound {P : Type} (strategy : P → Strategy)
@@ -40,19 +39,23 @@ theorem replay_knowledge_sound {P : Type} (strategy : P → Strategy)
       (fun a c _ => ((c,play a c) : RunTranscript (E := F128) (Digest := Digest) S))
       (fun _ t => t.2.any fun m =>
         Plain.replay lagrange skip pinned packing omega node leaf saltBits low S m t.1)
-      UsesSeed (fun a => withinBound lagrange skip pinned packing omega node leaf saltBits low S
+      QueriesSeed (fun a => withinBound lagrange skip pinned packing omega node leaf saltBits low S
         (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1)))
         points coins reruns (play a)) := by
   intro S points coins recorded
   have fits : ∀ r ∈ coins, r.opening.Fit S := fit_repetitionProduct _ _ _
   apply (Plain.knowledgeSound_iff (circuitOf C · least) lagrange skip pinned packing omega node leaf
     saltBits low s _ _ _ _ _).mpr
-  refine Network.sessionKnowledgeSound lagrange skip pinned packing omega node leaf saltBits low
-    coin numberBits digest digestBits D commit (circuitOf C · least) s
-    points coins reruns strategy play ?_ _ _ ?_
-  · exact fun a c hc => recorded a c hc ⟨fits _ (sessions_rep hc 0),fits _ (sessions_rep hc 1)⟩
-  · exact knowledge_sound_deployed C coin numberBits digest digestBits node leaf saltBits s least
-      large small narrow ports reruns positive
+  have same (p : P) (c) (hc : c ∈ sessions points coins) :=
+    recorded p c hc ⟨fits _ (sessions_rep hc 0),fits _ (sessions_rep hc 1)⟩
+  refine KnowledgeSound.replay (· ∈ sessions points coins) strategy ?_ ?_
+    (knowledge_sound_deployed C coin numberBits digest digestBits node leaf saltBits s least
+      large small narrow ports reruns positive)
+  · exact fun p c _ hc => congrArg (c,·) (same p c hc).symm
+  · intro p x bad bad' events
+    exact withinBound_onSupport lagrange skip pinned packing omega node leaf saltBits low S
+      (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1)))
+      points coins reruns _ _ x bad bad' (same p) events
 
 /-- On the whole-message channel no scheduling hypothesis on the prover
 is necessary. A peer can be any Core endpoint fixed before the challenges.
@@ -70,7 +73,7 @@ theorem endpoint_knowledge_sound {A : Type}
       (fun a c _ => ((c,play a c) : RunTranscript (E := F128) (Digest := Digest) S))
       (fun _ t => t.2.any fun m =>
         Plain.replay lagrange skip pinned packing omega node leaf saltBits low S m t.1)
-      UsesSeed (fun a => withinBound lagrange skip pinned packing omega node leaf saltBits low S
+      QueriesSeed (fun a => withinBound lagrange skip pinned packing omega node leaf saltBits low S
         (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1)))
         points coins reruns (play a)) := by
   intro S points coins play

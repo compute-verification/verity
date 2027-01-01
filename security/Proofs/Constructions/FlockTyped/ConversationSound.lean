@@ -173,13 +173,12 @@ theorem conversation_sound_exhaustive (s : DecidedStatement D commit) (radius li
     ConversationKnowledgeSoundness coin numberBits digest digestBits D eval commit constraints lagrange skip pinned
       packing ω node leaf saltBits low s (draws (draws elements (24 + (constraints s).blocksLog)) 2)
       ((Transfer.pairs (frontCoinDraws elements (constraints s)) openings).map fun (t, oc) => frontCoins oc t) seeds
-      UsesSeed e list :=
+      QueriesSeed e list :=
   conversation_knowledge_sound_front coin numberBits digest digestBits D eval commit constraints decode lagrange skip
     pinned packing ω node leaf saltBits low s (fun s => searchDecoder packing ω (constraints s) radius) radius list
-    _ elements openings seeds UsesSeed e decodes hm none indep d W O V P facts
+    _ elements openings seeds QueriesSeed e decodes hm none indep d W O V P facts
     (searchDecoder_complete packing ω _ radius) (searchDecoder_few packing ω _ radius list size)
-    (extractor_usesSeed lagrange skip pinned packing ω node leaf saltBits low (constraints s)
-      (searchDecoder packing ω (constraints s) radius) (decode s)) nodup fit front
+    (fun _ _ => ⟨_,rfl⟩) nodup fit front
     (fun z fails => (link_sound elements nodup (constraints s) z fails).trans link) openingSound
 
 end front

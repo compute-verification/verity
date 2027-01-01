@@ -99,7 +99,7 @@ theorem conversation_sound_exhaustive_deployed (s : DecidedStatement D commit) (
     ConversationKnowledgeSoundness coin numberBits digest digestBits D RowOp.eval commit (circuitOf C · least)
       lagrange skip pinned packing omega node leaf saltBits low s
       (draws (draws coinList (24 + (circuitOf C s least).blocksLog)) 2)
-      (runCoins D commit (circuitOf C · least) s coinList) seeds UsesSeed (errors (circuitOf C s least))
+      (runCoins D commit (circuitOf C · least) s coinList) seeds QueriesSeed (errors (circuitOf C s least))
       (listAt (circuitOf C s least) 0) := by
   obtain ⟨h1, h2⟩ := m_range C s least large small narrow
   exact conversation_sound_exhaustive_run coin numberBits digest digestBits D RowOp.eval commit (circuitOf C · least)

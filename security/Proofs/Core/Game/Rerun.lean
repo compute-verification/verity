@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Core.Game.Tapes
-public import security.Definitions.Argument
+public import security.Proofs.Argument
 
 /-!
 # A game as an argument, at one statement
@@ -23,34 +23,6 @@ game: the argument's statement type is `Unit`, and nothing here quantifies over 
 @[expose] public section
 
 set_option autoImplicit false
-
-namespace Verity.Security.Extractor
-
-variable {Coins Transcript Witness : Type}
-
-/-- Rerun on each of `K` coins in order, then answer from the transcripts in that order. -/
-def rerunAll : (K : ℕ) → (Fin K → Coins) → (List Transcript → Option Witness) →
-    Extractor Coins Transcript Witness
-  | 0, _, f => .output (f [])
-  | K + 1, cs, f => .rerun (cs 0) fun t => rerunAll K (fun i => cs i.succ) fun ts => f (t :: ts)
-
-theorem extract_rerunAll (oracle : Coins → Transcript) :
-    ∀ (K : ℕ) (cs : Fin K → Coins) (f : List Transcript → Option Witness),
-    (rerunAll K cs f).extract oracle = f (List.ofFn fun i => oracle (cs i))
-  | 0, _, _ => rfl
-  | K + 1, cs, f => by
-      simp only [rerunAll, extract, List.ofFn_succ]
-      exact extract_rerunAll oracle K _ _
-
-theorem reruns_rerunAll (oracle : Coins → Transcript) :
-    ∀ (K : ℕ) (cs : Fin K → Coins) (f : List Transcript → Option Witness),
-    (rerunAll K cs f).reruns oracle = K
-  | 0, _, _ => rfl
-  | K + 1, cs, f => by
-      simp only [rerunAll, reruns]
-      rw [reruns_rerunAll oracle K]
-
-end Verity.Security.Extractor
 
 namespace Verity.Game
 
@@ -116,13 +88,13 @@ coins and answers `answer`, under any requirement `good` that extractor meets: t
 (`rfl`), or that it makes exactly `K` reruns (`Extractor.reruns_rerunAll`). -/
 theorem RerunSound.knowledgeSound (h : RerunSound g accepts R answer K ε)
     (good : (Unit → (Fin K → Coins g) → Extractor (Coins g) α W) → Prop)
-    (hgood : good fun _ seed => Extractor.rerunAll K seed answer) :
+    (hgood : good fun _ seed => Extractor.rerunAll (List.ofFn seed) answer) :
     Security.KnowledgeSound (Statement := Unit) (Prover := Strategy g) (Seed := Fin K → Coins g)
       (fun _ w => R w) id (fun σ c _ => play g σ c) (fun _ a => accepts a) good
       fun σ _ ev => prRuns g σ K ev ≤ ε σ :=
   ⟨_, hgood, fun σ _ => (prRuns_mono fun r hr => ⟨hr.1, fun hw => hr.2 (by
-    show ∃ w, Extractor.extract _ (Extractor.rerunAll K r.2 answer) = some w ∧ R w
-    rw [Extractor.extract_rerunAll]
+    show ∃ w, Extractor.extract _ (Extractor.rerunAll (List.ofFn r.2) answer) = some w ∧ R w
+    rw [Extractor.extract_rerunAll, List.map_ofFn]
     exact hw)⟩).trans (h σ)⟩
 
 end Verity.Game

@@ -1,9 +1,7 @@
 module
 public import security.Proofs.Counting
-public import Proofs.Constructions.FlockTyped.Queries
 public import Proofs.Constructions.ChallengeBits
 public import Proofs.Constructions.FlockTyped.TapePrefix
-public import Proofs.Constructions.FlockTyped.EncodedSeed
 public import Proofs.Constructions.FlockTyped.SeedDistribution
 
 @[expose] public section
@@ -126,10 +124,9 @@ theorem tape_knowledge_sound {A : Type}
       (fun _ t => verifyTape C s least t = true)
       QueriesSeed (fun p _ => tapeBound C s least reruns p) := by
   let S := shape
-  apply (queriesSeed_iff _ _ _ _ _).mpr
   have fit (c : SessionCoins F128 S) (hc : c ∈ challenges) : c.Fit :=
     session_fit S c ((verifier_challenges C s least).mem_iff.mp hc)
-  refine Network.encodeChallenges (fun c => c ∈ challenges) (challengeTape S)
+  refine KnowledgeSound.encodeChallenges (fun c => c ∈ challenges) (challengeTape S)
     (completeCoins numberCodec 128 S) (Prod.map (completeCoins numberCodec 128 S) id)
     (fun c hc => completeCoins_tape S c (fit c hc)) ?_ ?_ ?_
     (stream_knowledge_sound (A := A) C s least large small narrow ports reruns positive)
@@ -181,7 +178,7 @@ theorem argument_knowledge_sound {A : Type}
       (fun x a => Relation D RowOp.eval commit (statement x).toCircuitStatement a) id
       (recordArgument (A := A) C least statement) (fun x t => verifyTape C (statement x) least t = true)
       QueriesSeed (fun p x => tapeBound C (statement x) least reruns p) := by
-  apply (queriesSeed_family _ _ _ _ _).mpr
+  apply (KnowledgeSound.queriesSeed_family _ _ _ _ _).mpr
   intro x
   exact tape_knowledge_sound C (statement x) least large small (narrow x) (ports x) reruns positive
 

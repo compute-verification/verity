@@ -1,6 +1,5 @@
 module
 public import Proofs.Constructions.FlockTyped.LastReply
-public import Proofs.Constructions.FlockTyped.ReadOn
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
@@ -47,13 +46,13 @@ theorem proverBits_knowledge_sound {A : Type} (limit : Nat)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
       (fun p c _ => (c,proverBits C s least limit p c))
       (fun _ t => checkBits C s least (t.1,readProverBits C s least limit t.1 t.2) = true)
-      UsesSeed (projectedBound (A := A) C s least limit reruns) := by
+      QueriesSeed (projectedBound (A := A) C s least limit reruns) := by
   let S := shape
   let points := draws (draws coinList (24 + S.blocksLog)) 2
   let coins := runCoins D commit setup s coinList
   let read := fun t : SessionCoins F128 S × Message =>
     (t.1,readProverBits C s least limit t.1 t.2)
-  refine Network.readOn (fun c => c ∈ sessions points coins) read ?_ ?_
+  refine KnowledgeSound.readOn (fun c => c ∈ sessions points coins) read ?_ ?_
     (projected_knowledge_sound (A := A) C s least limit large small narrow ports reruns positive)
   · intro p c _ hc
     have fit : ∀ r ∈ coins, r.opening.Fit S := fit_repetitionProduct _ _ _

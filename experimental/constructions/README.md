@@ -854,7 +854,7 @@ leaves at least one reply missing because the session ends with a prover send.
   has stopped are never delivered.
   The [probability bound](../../security/Proofs/Constructions/FlockTyped/RecordedProbability.lean)
   retains pad recovery, row recovery and collision terms in addition to the
-  algebraic error. `UsesSeed` limits oracle access and gives no time bound.
+  algebraic error. `QueriesSeed` fixes the query list and gives no time bound.
 * [Honest execution](../../security/Proofs/Constructions/FlockTyped/BitHonest.lean).
   `honest_bit_log` accounts for every bit, including the exposed prefix
   of an oversized frame. `honest_public_log` proves independence of the
@@ -892,14 +892,14 @@ message simulator. Plain Flock has no privacy claim here.
 
 ### Messages split across deliveries
 
-[`Network.knowledgeSound`](../../security/Proofs/Constructions/FlockTyped/Network.lean)
-transfers knowledge soundness from a conversation to endpoint executions at a
-fixed statement. The extractor, its efficiency requirement and its error budget
-stay the same. The proof fixes one starting prover endpoint and replays it on
-the challenges received so far, even when a turn spans several deliveries.
+Core’s [`KnowledgeSound.replay`](../security/Proofs/Argument.lean)
+transfers the extractor from a conversation to a fixed endpoint when the
+transcripts agree on the challenges used in the experiment. This includes
+every rerun. The proof of agreement can use
+[`Records.replay`](../../security/Proofs/Constructions/FlockTyped/Network.lean)
+even when a turn spans several deliveries.
 
-The hypothesis `Records` applies to every verifier challenge stream, including
-all extractor reruns. Every completed reply must be readable before the next challenge,
+Every completed reply must be readable before the next challenge,
 independently of any later sends. `Records.grouped_run` proves this for one
 delivery per message. For a message split into a variable number of ports,
 `packets_framed` reduces the proof to decoding each complete reply from
@@ -907,20 +907,20 @@ the corresponding prefix of ports. The reader can reject malformed replies. If t
 cannot produce the next reply, the conversation also records it as missing.
 Blocking a ready send externally requires separate treatment.
 
-When the game and extractor use only supported challenges, `knowledgeSoundOn`
-requires equality of parsed responses only on those challenges. The error bound must be unchanged
-by changing replies and failure events outside its support. The extractor
-must give the same result on supported seeds when its oracles agree on
-supported challenges. For [Flock’s extractor](../../security/Proofs/Constructions/FlockTyped/Reruns.lean),
-`extractor_usesSeed` establishes this via `UsesSeed.onSupport`. The conversation
-theorem retains `UsesSeed` for the same extractor.
-This restricts which replies affect its result. Search time remains unbounded.
+Both modes use Core’s [`QueriesSeed`](../security/Definitions/Argument.lean).
+The extractor queries each challenge in the supplied list once, in order,
+including duplicates. `KnowledgeSound.readOn` recovers transcripts from
+received bits. `KnowledgeSound.encodeChallenges` transports the guarantee
+to challenge tapes. Only the decoder translates the tapes and replies.
+The replay and decoding laws need hold only on supported draws.
+The query count gives no bound on local work. See
+[the precise limitation](FlockTyped/INTERFACE.md#extractor-queries)
+and `KnowledgeSound.queriesSeed_iff_sound`.
 
-[Network.sessionKnowledgeSound](../../security/Proofs/Constructions/FlockTyped/EndpointSound.lean)
-specializes the transfer to Flock. The verifier and all reruns draw from
-`sessions points coins`. Each pair counted in the error bound also comes
-from this list, even when we filter pairs by a common prefix. Consequently
-`withinBound_onSupport` proves that all four error terms survive replay.
+In plain Flock the verifier and all reruns draw from `sessions points coins`.
+Each pair counted in the error bound also comes from this list, even when
+we filter pairs by a common prefix. Consequently `withinBound_onSupport`
+proves that all four error terms survive replay.
 
 `Deployed.replay_knowledge_sound` exposes this more general result for
 the reloaded verifier. For a circuit that sends a reply over several

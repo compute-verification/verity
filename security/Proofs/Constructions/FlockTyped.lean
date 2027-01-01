@@ -203,7 +203,6 @@ public import Proofs.Constructions.FlockTyped.ViewEquivalence
 public import Proofs.Constructions.FlockTyped.VerifierDistribution
 public import Proofs.Constructions.FlockTyped.ChallengeTape
 public import Proofs.Constructions.FlockTyped.SeedDistribution
-public import Proofs.Constructions.FlockTyped.EncodedSeed
 public import Proofs.Constructions.FlockTyped.TapeSecurity
 public import Proofs.Constructions.FlockTyped.TapePrefix
 public import Proofs.Constructions.FlockTyped.UnreadSuffix
@@ -286,7 +285,6 @@ public import Proofs.Constructions.FlockTyped.Counts.Fibers
 public import Proofs.Constructions.FlockTyped.Counts.Strata
 public import Proofs.Constructions.FlockTyped.SoundSkeleton
 public import Proofs.Constructions.FlockTyped.SoundBounds
-public import Proofs.Constructions.FlockTyped.EndpointSound
 public import Proofs.Constructions.FlockTyped.LinkSound
 public import Proofs.Constructions.FlockTyped.FrontCover
 public import Proofs.Constructions.FlockTyped.FrontCount
@@ -546,8 +544,8 @@ the masked variant, and the separate deployed byte format.
 * `Network` relates a completed endpoint trace to one prover for every challenge stream.
   `messages` allows several deliveries per turn. For one delivery per message,
   `Records.grouped_run` discharges framing. `Records.replay` also covers a
-  failed parse or missing reply. `Network.knowledgeSound` transfers the extractor
-  when every run, including reruns, satisfies `Records`.
+  failed parse or missing reply. Core’s `KnowledgeSound.replay` transfers the
+  extractor when the transcripts agree on the supported challenges.
 * `PhaseDelivery` (`Network.Records.phase`) recovers a well-shaped response from
   a stream of bits using the phase's own readers, including length-prefixed lists.
 * `ProjectedDelivery` derives the complete or unfinished reply from a projected circuit's

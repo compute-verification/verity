@@ -1,7 +1,8 @@
 module
 
 public import constructions.FlockTyped.Session
-public import Proofs.Constructions.FlockTyped.Reruns
+public import constructions.FlockTyped.Extractor
+public import security.Proofs.Argument
 public import constructions.Common.Count
 public import Proofs.Constructions.FlockTyped.Counts.Rounds
 public import Mathlib.Analysis.SpecialFunctions.Exp
@@ -435,7 +436,7 @@ theorem knowledge_sound
     D eval commit constraints s run before decodeList radius list points coins seeds efficient e
     _ ?_ cheap complete few fit frontSound linkSound openingSound
   intro P seed z zl sat
-  rw [extractor, extract_rerunAll]
+  rw [extractor, Extractor.extract_rerunAll]
   let candidates := decodeList s (filled lagrange skip pinned packing ω node leaf saltBits low
     (constraints s) (seed.map fun c => (c, run P c)))
   rcases hf : candidates.find? (fun z => decide (Satisfies (constraints s) z)) with _ | z'

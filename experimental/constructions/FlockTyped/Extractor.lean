@@ -79,11 +79,6 @@ local notation "entriesOf" => sessionEntries lagrange skip pinned packing ω low
 
 /-! ## The extractor -/
 
-/-- Rerun on each coins in order, then answer from the transcripts. -/
-def rerunAll {C T W : Type} : List C → (List T → Option W) → Extractor C T W
-  | [], answer => .output (answer [])
-  | c :: cs, answer => .rerun c fun t => rerunAll cs fun ts => answer (t :: ts)
-
 instance instDecidableSatisfies (S : Constraints) (z : Table S) : Decidable (Satisfies S z) := by
   unfold Satisfies Region.At; infer_instance
 
@@ -107,7 +102,7 @@ local notation "filledOf" => filled lagrange skip pinned packing ω node leaf sa
 def extractor [DecidableEq Digest] {W : Type} (S : Constraints) (decodeList : (Nat → List Word) → List (Table S))
     (decode : Table S → W) (seed : List (SessionCoins E S)) :
     Extractor (SessionCoins E S) (RunTranscript (E := E) (Digest := Digest) S) W :=
-  rerunAll seed fun ts => ((decodeList (filledOf S ts)).find? fun z => decide (Satisfies S z)).map decode
+  Extractor.rerunAll seed fun ts => ((decodeList (filledOf S ts)).find? fun z => decide (Satisfies S z)).map decode
 
 /-- Row q of level 0's codeword of table z, as the honest commitment's. -/
 def codeword (S : Constraints) (z : Table S) (q : Nat) : List Word :=
