@@ -19,29 +19,25 @@ variable {E Digest : Type} [Zero E] [Add E] [Mul E] [OfNat E 1] [Inv E] [Extensi
 
 /-- Run the local program on the two responses, then check its remaining
 obligations against the original cap, link claims, slices and opened rows. -/
-def checkWith (S : Constraints) (program : Arithmetic.Circuit (Input S) Output)
-    (step : Arithmetic.Circuit (Lanes.State.sum Lanes.State) (Lanes.State.sum Arithmetic.Scalar))
-    (product : Arithmetic.Circuit (Arithmetic.Scalar.sum Arithmetic.Pair) Arithmetic.Pair)
+def checkWith (S : Constraints)
     (cap : List Digest) (links : Fin (2 * S.regions.length) → Claim E E S)
     (m : RepetitionResponse Digest E E S) (c : RepetitionCoins E S) (o : Openings Digest)
     (sch : List Level := schedule S.m)
     (tables : CheckTables Digest) : List (Equation E) × Bool :=
   let row := coefficients S c.zerocheck c.lincheck (foldedRow lagrange S)
   let x := inputs lagrange skip pinned S m.zerocheck m.lincheck c.zerocheck c.lincheck row
-  let y := Circuit.Program.runGates (M := Id) Arithmetic.eval (fun _ => false) program x
+  let y := Circuit.Program.runGates (M := Id) Arithmetic.eval (fun _ => false) (sumchecks S) x
   let (b,es,p) := resume lagrange pinned packing S links m.ringSwitch c (basisTable packing S) y
   let (opens,paths) := checkOpeningWith ω packing.pack low S cap b.total b.sums m.opening c.opening o sch
-    (Lanes.move step) (Lanes.finish product) tables
+    (Lanes.move Lanes.step) (Lanes.finish Lanes.accumulate) tables
   (es ++ opens ++ [p], paths)
 
-def check (S : Constraints) (program : Arithmetic.Circuit (Input S) Output)
-    (step : Arithmetic.Circuit (Lanes.State.sum Lanes.State) (Lanes.State.sum Arithmetic.Scalar))
-    (product : Arithmetic.Circuit (Arithmetic.Scalar.sum Arithmetic.Pair) Arithmetic.Pair)
+def check (S : Constraints)
     (cap : List Digest) (links : Fin (2 * S.regions.length) → Claim E E S)
     (m : RepetitionResponse Digest E E S) (c : RepetitionCoins E S) (o : Openings Digest)
     (sch : List Level := schedule S.m)
     (authenticate : CheckPath Digest := opens node leaf saltBits) : Bool :=
-  let (es,ok) := checkWith lagrange skip pinned packing ω low S program step product cap links m c o sch
+  let (es,ok) := checkWith lagrange skip pinned packing ω low S cap links m c o sch
     fun levels => opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) levels o authenticate
   ok && es.all fun e => decide (e.1 = e.2)
 
@@ -49,7 +45,7 @@ local notation "trial" => check lagrange skip pinned packing ω node leaf saltBi
 
 theorem check_eq (S : Constraints) (cap : List Digest) (links : Fin (2 * S.regions.length) → Claim E E S)
     (m : RepetitionResponse Digest E E S) (c : RepetitionCoins E S) (o : Openings Digest) :
-    trial S (sumchecks S) Lanes.step Lanes.accumulate cap links m c o =
+    trial S cap links m c o =
       let (es,p,paths) := checkRepetition lagrange skip pinned packing ω node leaf saltBits low S cap links m c o
       paths && es.all (fun e => decide (e.1 = e.2)) && decide (p.claim = p.a * p.b) := by
   have h := front_eq lagrange skip pinned packing S links m.zerocheck m.lincheck m.ringSwitch c
@@ -67,9 +63,8 @@ def replayWith (S : Constraints) (m : SessionResponse Digest E E S) (c : Session
     (finish : Bool → Bool → List (Equation E) → Bool)
     (tables : Fin 2 → Openings Digest → CheckTables Digest) : Bool :=
   let links := fun i => (link S c.points i).lift (A := E)
-  let p := sumchecks S
-  let repetition := fun w msg challenges o => checkWith lagrange skip pinned packing ω low S p Lanes.step
-    Lanes.accumulate m.root links msg challenges o sch (tables w o)
+  let repetition := fun w msg challenges o => checkWith lagrange skip pinned packing ω low S
+    m.root links msg challenges o sch (tables w o)
   let (es₁,ok₁) := repetition 0 m.first c.first m.openings.1
   let (es₂,ok₂) := repetition 1 m.second c.second m.openings.2
   finish ok₁ ok₂ (es₁ ++ es₂)
@@ -93,7 +88,7 @@ theorem replay_authenticate (S : Constraints) (m : SessionResponse Digest E E S)
 theorem replay_checks (S : Constraints) (m : SessionResponse Digest E E S) (c : SessionCoins E S) :
     replay lagrange skip pinned packing ω node leaf saltBits low S m c =
       let links := fun i => (link S c.points i).lift (A := E)
-      let verify := trial S (sumchecks S) Lanes.step Lanes.accumulate m.root links
+      let verify := trial S m.root links
       verify m.first c.first m.openings.1 &&
         verify m.second c.second m.openings.2 := by
   simp only [replay, replayWith, check,

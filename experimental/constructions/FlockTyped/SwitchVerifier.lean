@@ -168,7 +168,9 @@ theorem weights_eq :
   simp only [factors,Function.comp_apply,Wiring.get_ofFn,Sum.elim_inl,Sum.elim_inr,switchWeight]
   split <;> rfl
 
-def evaluateClaim : Circuit (Scalar.sum (Scalar.sum ((axis 64).sum Slices))) Scalar :=
+abbrev ClaimInput := Scalar.sum ((axis 64).sum Slices)
+
+def evaluateClaim : Circuit (Scalar.sum ClaimInput) Scalar :=
   program (one,low,skip,slices) do
     let high ← add (one,low)
     let w ← weights (skip,low,high)
@@ -188,17 +190,23 @@ theorem evaluateClaim_eq (s : Fin 128 → E) :
 
 variable (cs : Fin S.claims → Claim E A S) [Sent E A] (form : BasisForm E S)
 
+/-- Both sides use the same response. Neither depends on the other's result. -/
+def verifyClaims (k : Nat) :
+    Circuit ((Projection k).sum (Scalar.sum (prod (axis k) ClaimInput))) (Scalar.sum (axis k)) :=
+  (total k).parallel (mapScalar evaluateClaim k)
+
 def checkClaims : Batched E A S form.Basis × List (Equation A) :=
-  let value : E := collect (M := Id) (total S.claims) (projectionInput p S m c) (fun y => y 0)
   let args := fun i => Sum.elim (scalar (cs i).low) (Sum.elim (cs i).skip (m.slices i))
-  let checks := collect (E := E) (M := Id) (mapScalar evaluateClaim S.claims)
-    (Sum.elim (scalar 1) fun (i,j) => args i j) fun y =>
-      (List.finRange S.claims).map fun i => ((Sent.zero E : A) + (y i : E), (cs i).value)
-  (⟨(Sent.zero E : A) + value, form.of cs c⟩,checks)
+  let x := Sum.elim (projectionInput p S m c) (Sum.elim (scalar 1) fun (i,j) => args i j)
+  collect (E := E) (M := Id) (verifyClaims S.claims) x fun y =>
+    (⟨(Sent.zero E : A) + y (.inl 0), form.of cs c⟩,
+      (List.finRange S.claims).map fun i => ((Sent.zero E : A) + y (.inr i), (cs i).value))
 
 theorem checkClaims_eq : checkClaims p S m c cs form = checkRingSwitch p S cs m c form := by
   conv => rhs; simp [checkRingSwitch]
-  simp only [checkClaims,collect_eq,total_eq]
+  simp only [checkClaims,collect_eq,verifyClaims,run]
+  erw [Program.run_parallel]
+  simp only [← run.eq_def,total_eq,Sum.elim_inl,Sum.elim_inr]
   congr 1
   apply List.map_congr_left
   intro i _
