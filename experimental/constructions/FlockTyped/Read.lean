@@ -158,7 +158,7 @@ theorem check_of_reads (cap : List D) (links : Fin (2 * S.regions.length) → Cl
   have sends := (shapes_eq (schedule S.m) m.opening.folds tables).2.2.2
   unfold ReadsFrom at same
   dsimp only [front,r] at eqs sizes
-  simp only [checkRepetition,plainParts,checkOpeningOn,check,interpret,same,Option.any_some,
+  simp only [checkRepetition,plainParts,checkOpeningOn,checkOpeningWith,check,interpret,same,Option.any_some,
     eqs,sizes,sends,Bool.and_eq_true]
   rintro ⟨⟨⟨⟨h,_⟩,a⟩,b⟩,d⟩
   exact ⟨⟨⟨h,a⟩,b⟩,d⟩
@@ -173,7 +173,7 @@ theorem accepts_of_replay (m : SessionResponse D E E S) (c : SessionCoins E S)
     accepts lagrange skip pinned packing ω low S
       ⟨initial,interpret left m.first,interpret right m.second⟩ c = true := by
   let links := fun i => (link S c.points i).lift (A := E)
-  simp only [Plain.replay,Arithmetic.reload,Circuit.Program.deserialize_serialize,
+  simp only [Plain.replay_checks,
     Option.some.injEq,Plain.check_eq] at ok
   obtain ⟨a,b⟩ := Bool.and_eq_true_iff.mp ok
   apply Bool.and_eq_true_iff.mpr

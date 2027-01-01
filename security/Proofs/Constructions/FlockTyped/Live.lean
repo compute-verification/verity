@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.FlockTyped.WireMaskedRoute
+public import Proofs.Constructions.FlockTyped.WireReplay
 public import Proofs.Constructions.FlockTyped.ZkSimulation
 public import Proofs.Constructions.FlockTyped.DeployedCodecs
 public import Proofs.Constructions.FlockTyped.MaskedStatementClosed
@@ -33,7 +33,7 @@ def PlainComplete (draws : List (List Bool × SessionCoins F128 shape)) (error :
     Complete (Statement := Unit) (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a)
       (fun _ a t => honestProver numberCodec 128 digestCodec 512 D commit setup (encode C · least)
         lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s a t) id
-      (fun σ c _ => verdictRun (sessionTurns shape 128) (verifyPlain setup s) σ (sessionDraws numberCodec 128 c))
+      (fun σ c _ => verdictRun (sessionTurns shape 128) (verifyMessages setup s) σ (sessionDraws numberCodec 128 c))
       (fun _ v => v = some [true]) (fun _ _ E => hits draws E ≤ error)
 
 /-- Transfer any proved completeness bound, in particular the bound of
@@ -43,7 +43,7 @@ theorem plain_complete (draws : List (List Bool × SessionCoins F128 shape)) (er
       (encode C · least) lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s draws error) :
     PlainComplete C s least draws error := by
   unfold PlainComplete
-  rw [native_plain_decision]
+  rw [messages_decision]
   exact h
 
 theorem masked_complete (large : 25 ≤ least) (small : least ≤ 35)
@@ -72,14 +72,14 @@ in that log. In particular it rejects a missing message. -/
 def passes (log : List (Option Message)) : Prop :=
   ∃ ms, log = ms.map some ∧
     let sides := split (sessionTurns shape 128) ms
-    verifyPlain setup s nativePath sides.2.flatten sides.1 = true
+    verifyMessages setup s sides.2.flatten sides.1 = true
 
 theorem recorded_iff (σ : Strategy) (c : SessionCoins F128 shape) (fit : c.Fit) :
     passes C s least (recorded C s least σ c).2 ↔
       (response numberCodec 128 digestCodec 512 D commit setup s σ c).any fun r =>
         flock D commit setup lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s r c := by
   unfold passes recorded
-  rw [native_plain_decision]
+  rw [messages_decision]
   exact (verdict_true σ (sessionDraws numberCodec 128 c) _ _).symm.trans
     (run_law numberCodec 128 digestCodec 512 D commit setup lagrange skip pinned packing
       omega sizedNode sizedLeaf 1536 low s σ c deployed_codecs fit)

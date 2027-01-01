@@ -261,6 +261,19 @@ def checkFrom (sch : List Level) (S : Constraints) (cap : List Digest) (basis : 
     (folds.zipIdx.drop 1).all fun (f, l) => f.Sends sch l
   (finish ext weight word s.claim.1, shapes, sch.zip (caps.zip (pos ++ [p])))
 
+abbrev CheckTables (Digest : Type) := List (Level × List Digest × List Nat) → Bool
+
+def checkOpeningWith (S : Constraints)
+    (cap : List Digest) (total : A) (basis : BasisSums E) (r : OpeningResponse Digest A) (c : OpeningCoins E)
+    (o : Openings Digest) (sch : List Level := schedule S.m)
+    (advance : Wide A × Said A → List (Said A) → List (Wide E) → Wide A × Said A := fun s ms rs => lanes s ms rs)
+    (finish : Nat → (Nat → Wide E) → List A → Wide A → List (Equation A) := lastEquation)
+    (tables : CheckTables Digest) : List (Equation A) × Bool :=
+  let (eqs, shapes, levels) := checkFrom ω pack low sch S cap basis r.folds r.last r.word c o
+    (begin total r.value r.first c.point c.batch) advance finish
+  (eqs, shapes && tables levels &&
+    (r.folds.zipIdx.take 1).all fun (f, l) => f.Sends sch l)
+
 /-- **The opening's check** of a claim given by its total and its basis's sums: level 0's start, then `checkFrom` at the
     schedule. Its equations are the last one's; its bit, that every list of the response whose length a phase reads
     has the schedule's length, level 0's round messages among them (`Fold.Sends`), and every path verifies, each row
@@ -271,10 +284,8 @@ def checkOpeningOn [DecidableEq Digest] (node : Digest → Digest → Digest) (l
     (advance : Wide A × Said A → List (Said A) → List (Wide E) → Wide A × Said A := fun s ms rs => lanes s ms rs)
     (finish : Nat → (Nat → Wide E) → List A → Wide A → List (Equation A) := lastEquation)
     (authenticate : CheckPath Digest := opens node leaf saltBits) : List (Equation A) × Bool :=
-  let (eqs, shapes, levels) := checkFrom ω pack low sch S cap basis r.folds r.last r.word c o
-    (begin total r.value r.first c.point c.batch) advance finish
-  (eqs, shapes && opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) levels o authenticate &&
-    (r.folds.zipIdx.take 1).all fun (f, l) => f.Sends sch l)
+  checkOpeningWith ω pack low S cap total basis r c o sch advance finish fun levels =>
+    opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) levels o authenticate
 
 /-- The opening's check of a batched claim. -/
 def checkOpening [DecidableEq Digest] (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat) (S : Constraints)
