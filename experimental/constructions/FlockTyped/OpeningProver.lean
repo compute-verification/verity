@@ -1,6 +1,7 @@
 module
 
 public import constructions.FlockTyped.Opening
+public import constructions.FlockTyped.LincheckRound
 public import constructions.Common.Oracle
 
 /-! Flock's opening, the prover's side: the honest computation of `Opening.lean`'s check, and each piece's law. The
@@ -102,6 +103,58 @@ theorem sample_eq (g : Nat → E) (z : List E) : sample g z =
     (fun y => Wide.ofE (eqList z y), (List.range (2 ^ z.length)).foldl (fun acc y => acc + g y * eqList z y) 0) := by
   simp only [sample, entryMod_eqTable]
   rfl
+
+namespace Lanes
+open Verity.Circuit Arithmetic Linear
+open Shape (axis)
+open scoped Program
+
+abbrev SampleInput (n : Nat) := (axis n).sum (Scalar.sum (Size n))
+
+/-- Only the point crosses to the prover. Return its evaluation to the
+verifier and keep the same equality table for the next batch. -/
+def evaluateAt (n : Nat) : Circuit (SampleInput n) (Scalar.sum (Size n)) :=
+  Program.annotate prover <| program (point,one,table) do
+    let weights ← equality n (one,point)
+    let value ← innerProduct (2^n) (table,weights)
+    return (value,weights)
+
+def sampleInputs (g : Nat → E) (z : List E) : (SampleInput z.length).Pos → E :=
+  Sum.elim z.get (Sum.elim (scalar 1) (fun i => g i.val))
+
+omit [Inv E] [Extension E] in
+theorem evaluateAt_eq (g : Nat → E) (z : List E) :
+    letI : Zero E := ⟨0⟩
+    run (evaluateAt z.length) (sampleInputs g z) =
+      Sum.elim (scalar (sample g z).2) (fun i => eqList z i.val) := by
+  letI : Zero E := ⟨0⟩
+  have idx : List.range (2^z.length) = (List.finRange (2^z.length)).map Fin.val := by
+    apply List.ext_getElem <;> simp
+  unfold evaluateAt run sampleInputs
+  rw [Program.run_annotate]
+  refine Program.run_call (equality_eq _ z.get) ?_
+  refine Program.run_call (innerProduct_eq _ (fun i => g i.val) (fun i => eqAt z.get i.val)) ?_
+  rw [sample_eq,idx,List.foldl_map,Program.run_ret]
+  funext j
+  cases j <;> simp -index only [Program.feed,Function.comp_apply,Wiring.get_append,Wiring.get_right,
+    Wiring.get_left,Wiring.get_id,Sum.elim_inl,Sum.elim_inr,eqList]
+
+def readSample (g : Nat → E) (z : List E) : (Nat → Wide E) × E :=
+  letI : Zero E := ⟨0⟩
+  collect (M := Id) (evaluateAt z.length) (sampleInputs g z) fun out =>
+    (Wide.ofE ∘ entryMod (Vector.ofFn (fun i => out (.inr i))),out (.inl 0))
+
+@[csimp] theorem sample_circuit : @sample = @readSample := by
+  funext E _ _ _ _ g z
+  letI : Zero E := ⟨0⟩
+  unfold readSample
+  erw [collect_eq,evaluateAt_eq]
+  simp only [sample_eq,Sum.elim_inr,Sum.elim_inl,scalar]
+  refine Prod.ext (funext fun i => ?_) rfl
+  simp only [Function.comp_apply,entryMod,Vector.getElem_ofFn,eqList]
+  exact congrArg Wide.ofE (eqAt_congr _ fun j hj => by simp [Nat.testBit_mod_two_pow,hj])
+
+end Lanes
 
 variable (ω : Nat → E)
 

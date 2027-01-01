@@ -23,18 +23,23 @@ theorem exchange_projects (k d : Nat) : Projectable some (exchange k d) := by
 
 end Constructions.FlockTyped.Switch
 
-namespace Constructions.FlockTyped.Zerocheck
-open Verity.Circuit.Program
+namespace Constructions.FlockTyped.Linear
 open Verity.Dataflow.Projection
-open Constructions.FlockTyped.Linear
 
-private theorem equality_local (n : Nat) :
+theorem equality_local (n : Nat) :
     localTo prover ((equality n).graph.filterMapAnnotations some) = true := by
   induction n with
   | zero => rfl
   | succ n ih =>
     rw [equality]
     exact congrArg (fun b => true && (b && true)) ih
+
+end Constructions.FlockTyped.Linear
+
+namespace Constructions.FlockTyped.Zerocheck
+open Verity.Circuit.Program
+open Verity.Dataflow.Projection
+open Constructions.FlockTyped.Linear
 
 private theorem quadratic_local (n : Nat) :
     localTo prover ((quadratic n).graph.filterMapAnnotations some) = true :=

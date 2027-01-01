@@ -123,10 +123,10 @@ theorem deliveries_self [Numbering I] (s : I → L) (x : I → V) :
     deliveries s s x = [] := by simp [deliveries, packet]
 
 /-- Bundles arrive in order, even when only some wires cross the boundary. -/
-theorem deliveries_sum {X Y : Type} [a : Numbering X] [b : Numbering Y]
-    (s : X → L) (t : Y → L) (d : L) (x : X → V) (y : Y → V) :
-    deliveries (Sum.elim s t) (fun _ => d) (Sum.elim x y) =
-      deliveries s (fun _ => d) x ++ deliveries t (fun _ => d) y := by
+theorem deliveries_bundles {X Y : Type} [a : Numbering X] [b : Numbering Y]
+    (s : X → L) (t : Y → L) (u : X → L) (v : Y → L) (x : X → V) (y : Y → V) :
+    deliveries (Sum.elim s t) (Sum.elim u v) (Sum.elim x y) =
+      deliveries s u x ++ deliveries t v y := by
   have split : List.finRange (a.size + b.size) =
       (List.finRange a.size).map (Fin.castAdd b.size) ++ (List.finRange b.size).map (Fin.natAdd a.size) := by
     apply List.ext_getElem
@@ -144,6 +144,13 @@ theorem deliveries_sum {X Y : Type} [a : Numbering X] [b : Numbering Y]
   change (List.finRange (a.size + b.size)).flatMap _ = _
   rw [split,List.flatMap_append,List.flatMap_map,List.flatMap_map]
   simp [left,right]
+
+theorem deliveries_sum {X Y : Type} [a : Numbering X] [b : Numbering Y]
+    (s : X → L) (t : Y → L) (d : L) (x : X → V) (y : Y → V) :
+    deliveries (Sum.elim s t) (fun _ => d) (Sum.elim x y) =
+      deliveries s (fun _ => d) x ++ deliveries t (fun _ => d) y := by
+  simpa only [Sum.elim_lam_const_lam_const] using
+    deliveries_bundles s t (fun _ => d) (fun _ => d) x y
 
 private theorem transfer_ok [num : Numbering I] (src dst : I → L) (x : I → V) (l : L) :
     Follows l ((transfer src dst l).run (handle eval) test (localValues src x l))

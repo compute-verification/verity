@@ -318,6 +318,13 @@ def checkSharing : IO Unit := do
     let alpha := Example.coins 4 n
     let cols := weightTable fold
     let rows := weightTable alpha
+    let table := Example.coins 11 (2^n)
+    let g := fun i => table.getD i 0
+    let value := (sample g alpha).2
+    let _ ← duplex (Lanes.evaluateAt alpha.length) (Lanes.sampleInputs g alpha)
+      (Sum.elim (scalar value) (fun i => eqList alpha i.val)) [prover]
+      (Sum.elim (fun _ => verifier) (fun _ => prover)) (Sum.elim (fun _ => verifier) (fun _ => prover))
+      ((alpha.map fun a => (verifier,a)) ++ [(prover,value)])
     for i in List.range (2^n + 3) do
       unless cols i == eqList fold i && rows i == eqList alpha i do
         throw (.userError "equality weight differs")
