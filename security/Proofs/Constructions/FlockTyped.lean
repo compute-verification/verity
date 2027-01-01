@@ -146,6 +146,7 @@ public import Proofs.Constructions.FlockTyped.CapPrivacy
 public import Proofs.Constructions.FlockTyped.PadsPrivacy
 public import Proofs.Constructions.FlockTyped.RingPrivacy
 public import Proofs.Constructions.FlockTyped.FrontCommitments
+public import Proofs.Constructions.FlockTyped.PrefinalPrivacy
 public import Proofs.Constructions.FlockTyped.DeployedCodes
 public import Proofs.Constructions.FlockTyped.DeployedMaskedFrontContract
 public import Proofs.Constructions.FlockTyped.DeployedMaskedOpeningContract

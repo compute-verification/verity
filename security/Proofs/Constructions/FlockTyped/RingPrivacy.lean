@@ -48,25 +48,25 @@ theorem ringSwitch_perm (t : Fin 3)
 
 open Verity Rounds Rounds.Execution Common
 
-/-- Some message can be sent after this repetition's rank test. -/
-def pastRank (bits : ℕ) (r : Fin 2) : Prop :=
+/-- The session permits a reply after a particular check in repetition r. -/
+def pastCheck (bits : ℕ) (r : Fin 2) (check : ℕ) : Prop :=
   let ts := maskedSessionTurns S bits
   let start := 2 + r.val * (maskedRepetitionTurns S bits).length
-  sendCount (ts.take (start + rankMove S bits)) < sentBefore ts (c.stopsAt pinned packing sl bits)
+  sendCount (ts.take (start + check)) < sentBefore ts (c.stopsAt pinned packing sl bits)
 
 omit [CharP F 2] [Extension F] in
 theorem ranked_releases (bits : ℕ) :
     ∃ t : Fin 3, maskRanked packing pinned S sl ([c.first, c.second].take t.val) = true ∧
-      ∀ r, pastRank pinned packing S sl c bits r → r.val < t.val := by
-  by_cases second : pastRank pinned packing S sl c bits 1
+      ∀ r, pastCheck pinned packing S sl c bits r (rankMove S bits) → r.val < t.val := by
+  by_cases second : pastCheck pinned packing S sl c bits 1 (rankMove S bits)
   · refine ⟨2, ?_, fun r _ => r.isLt⟩
-    unfold pastRank at second
+    unfold pastCheck at second
     have h := ((lt_sentBefore_iff _ _ _).mp second).2 _ le_rfl
     simp [MaskedSessionCoins.stopsAt, MaskedCoins.stopsAt] at h
     exact h.2.1.1.2
-  by_cases first : pastRank pinned packing S sl c bits 0
+  by_cases first : pastCheck pinned packing S sl c bits 0 (rankMove S bits)
   · refine ⟨1, ?_, ?_⟩
-    · unfold pastRank at first
+    · unfold pastCheck at first
       have h := ((lt_sentBefore_iff _ _ _).mp first).2 _ le_rfl
       simp [MaskedSessionCoins.stopsAt, MaskedCoins.stopsAt] at h
       exact h.1.1.1.2
@@ -101,7 +101,7 @@ theorem adaptiveFront_perm [Fintype F] {D M C : Type} [Inhabited M] {n : ℕ}
       (∀ r, let b := cover (closePads S (h r)) (x a u r)
             let b' := cover (closePads S (h' r)) (y a u' r)
             b.zerocheck = b'.zerocheck ∧ b.lincheck = b'.lincheck) →
-      (∀ r : Fin 2, pastRank pinned packing S sl (draws a) bits r →
+      (∀ r : Fin 2, pastCheck pinned packing S sl (draws a) bits r (rankMove S bits) →
         (frontPhases lagrange skip pinned packing S (draws a) r (filledAt S sl w u)).2.2.2 =
         (frontPhases lagrange skip pinned packing S (draws a) r (filledAt S sl w' u')).2.2.2) →
       P.msg (u,h) a = Q.msg (u',h') a) :

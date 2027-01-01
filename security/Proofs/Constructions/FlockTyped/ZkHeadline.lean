@@ -135,15 +135,15 @@ theorem ringSwitch_slices_link (z : Table S) (ab cc ab' cc' : Claim F F S) (L : 
   simp only [ringSwitch_eq]
   rw [gather_linkClaim, gather_linkClaim]
 
-/-- **The region claims send the public slices** (`hreg`): at a satisfying table whose regions are of whole words,
+/-- **The region claims send the public slices** (`hreg`): at a table holding public region data whose regions are of whole words,
     on a slot they do not read. -/
-theorem sReg_eq (w : Table S) (whole : S.WholeWords) (unread : sl.Unread S) (hz : Satisfies S w) :
+theorem sReg_eq (w : Table S) (whole : S.WholeWords) (unread : sl.Unread S) (hz : RegionsPublic S w) :
     (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).sReg w =
       (tableAt lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M).pubReg := by
   funext i v
   show slicesAt lagrange skip pinned packing S sl c _ w _ v = slicesAt lagrange skip pinned packing S sl c _ (publicTable S) _ v
   simp only [slicesAt, frontPhases, regionClaim']
-  rw [link_slices_public packing S sl w (fun _ => false) (fun _ => false) c.points _ _ _ _ v whole unread hz,
+  rw [link_slices_at packing S sl w (fun _ => false) (fun _ => false) c.points _ _ _ _ v whole unread hz,
     ringSwitch_slices_link]
 
 /-- The pair's coins, independent over F, make W^r bijective. -/

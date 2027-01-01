@@ -125,7 +125,7 @@ theorem masked_flock_zk {δ : ℝ≥0∞} (hide : LeafHides leaf saltBits δ)
       (rank_at lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low D commit constraints slot pf M
         s c cov hc ranked) pads.1 hW pads.2 hβ (encode s a)
       (sReg_eq lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low (constraints s) (slot s) c M
-        (encode s a) cov.1 cov.2.2.1 hz)
+        (encode s a) cov.1 cov.2.2.1 hz.regionsPublic)
       (inner_at lagrange skip pinned facts fixed packing pf ω padding node leaf tauLeaf saltBits point low D commit
         constraints encode slot M s a c cov hz hc hst)
       (publicTable (constraints s))

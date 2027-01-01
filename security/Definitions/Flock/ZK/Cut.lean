@@ -38,7 +38,7 @@ open Finset
 
 namespace Table
 
-variable {F K W Salt Seed D Hi VL : Type} [Field F] [Field K] (T : Table F K W Salt Seed D Hi VL)
+variable {F K W Salt Seed D Hi VL : Type} [Field F] [CommRing K] (T : Table F K W Salt Seed D Hi VL)
 
 /-- **Which guarded messages a table sent**: masked claim `k`'s `ŝ` (`cl`), rep `r`'s restarted table `y₁'^r` with levels
 ≥ 1 (`y1`), and rep `r`'s `Y` (`fin`). -/

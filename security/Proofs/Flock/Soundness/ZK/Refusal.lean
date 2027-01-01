@@ -42,7 +42,7 @@ set_option synthInstance.maxHeartbeats 1000000 -- instance search over the ZK vi
 
 namespace Table
 
-variable {F K W Salt Seed D Hi VL : Type} [Field F] [Field K] (T : Table F K W Salt Seed D Hi VL) [CharP F 2]
+variable {F K W Salt Seed D Hi VL : Type} [Field F] [CommRing K] (T : Table F K W Salt Seed D Hi VL) [CharP F 2]
 
 /-- The rank check over fewer claims passes. -/
 theorem RankOn.mono {P Q : Fin T.nC → Prop} (hQP : ∀ k, Q k → P k) (h : T.RankOn P) : T.RankOn Q := by

@@ -158,7 +158,7 @@ theorem adaptiveFront_hides {δ : ℝ≥0∞} (hide : LeafHides leaf saltBits δ
       (∀ r, let b := cover (closePads S (h r)) (x d a u r)
             let b' := cover (closePads S (h' r)) (y d a u' r)
             b.zerocheck = b'.zerocheck ∧ b.lincheck = b'.lincheck) →
-      (∀ r : Fin 2, pastRank pinned packing S sl (challenges d a) bits r →
+      (∀ r : Fin 2, pastCheck pinned packing S sl (challenges d a) bits r (rankMove S bits) →
         (frontPhases lagrange skip pinned packing S (challenges d a) r (filledAt S sl w u)).2.2.2 =
         (frontPhases lagrange skip pinned packing S (challenges d a) r (filledAt S sl w' u')).2.2.2) →
       (P d).msg (u,h) a = (Q d).msg (u',h') a) :
