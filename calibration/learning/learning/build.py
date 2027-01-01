@@ -3,7 +3,6 @@
 import argparse
 import json
 from collections import Counter
-from functools import lru_cache
 from pathlib import Path
 
 import jax
@@ -23,28 +22,9 @@ from .witnesses.projections import (
 )
 
 
-@lru_cache(None)
 def dot(root, dtype, k):
-    compiler.imports()
-    from op_circuits.registry.ref_prims import LinearRef
-
-    from verity.circuits import Program, bind, codec, count
-    from verity.circuits.layout import resolve
-
-    program = Program(bind(LinearRef, K=k, N=1, DT=dtype, BIAS=False), theta=["w"])
-    weights = program.input_coll(1).refs
-    require(
-        all(
-            resolve(program.circuit.root_scope, r) == k + i
-            for i, r in enumerate(weights)
-        ),
-        "unexpected weight port",
-    )
-    cost = count.count(program)[codec.descriptor_id(program.root)]
-    key = corpus.store_bytes(
-        root, "circuits", b"".join(codec.descriptor_chunks(program))
-    )
-    return dict(circuit=key, gates=cost.gates, ands=cost.ands)
+    raw, gates = compiler.dot(k, dtype)
+    return dict(circuit=corpus.store_bytes(root, "circuits", raw), gates=gates)
 
 
 def lower(root, arm, batch, plan, dense):
@@ -128,10 +108,6 @@ def prepare(root, arm, steps, rate, advice, *, update_batch=BATCH):
 
 def inspect(root, row, name, batch, token, out, inner):
     """Resolve one projection weight to a source and the corresponding dot input."""
-    compiler.imports()
-    from verity.circuits.program import is_input
-    from verity.circuits.restrict import program
-
     plan = corpus.read(root, "witnesses", row["witness"])
     source = locate(plan, row["budget_bits"], name, batch, out, inner)
     for phase in row["phases"]:
@@ -139,24 +115,15 @@ def inspect(root, row, name, batch, token, out, inner):
             graph = corpus.read(root, "graphs", phase["graph"])
             op = next(p for p in graph["products"] if p.get("projection") == name)
             require(0 <= token < op["shape"][0], "invalid token")
-            p = program(corpus.read_bytes(root, "circuits", op["circuit"]))
-            index = op["shape"][1] + inner
-            require(is_input(p.circuit.gate(index).prim), "expected input")
-            # BF16 reference dots finish with one cast after the chain of FP32 FMAs.
-            mac = p.circuit.size - 1 - op["shape"][1] + inner
-            gate = p.circuit.gate(mac)
-            require(gate.prim.id == "F32Fma_v1", "expected reference FMA")
-            cast = p.circuit.gate(gate.operands[1])
-            require(
-                cast.prim.id == "Bf16ToF32_v1" and tuple(cast.operands) == (index,),
-                "weight port mismatch",
-            )
+            k = op["shape"][1]
+            raw = corpus.read_bytes(root, "circuits", op["circuit"])
+            require(raw == compiler.dot(k, "bf16")[0], "unexpected dot")
             return dict(
-                mac=mac,
+                mac=compiler.mac(k, inner),
                 node=op["node"],
                 dot=(token, out),
                 circuit=op["circuit"],
-                weight_ref=index,
+                weight_ref=k + inner,
                 source=source,
             )
         batch -= phase["batches"]

@@ -45,7 +45,7 @@ def circuit : CircuitDescription Op :=
   { ops with
     parts := .group fun t : Fin 4 =>
       let outputs := [raw t, result t]
-      Subcircuits.leaf outputs outputs }
+      SelectionTree.leaf outputs outputs }
 
 /-- The circuit is fixed for this construction. A nomination names a
     pair of projections of the designated operation, in port order. -/

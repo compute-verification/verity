@@ -72,7 +72,7 @@ theorem correct_word {V : Type} (f : ∀ {n}, Op n → (Fin n → V) → V)
 
 theorem ports (h : Fin 32) : (circuit.query [h.val]).map (fun b => (b.inputs,b.outputs)) =
     some ((List.finRange 64).flatMap fun w => List.ofFn (source h w),outputs h) := by
-  have found : circuit.locate [h.val] = some (outputs h,outputs h) := by simp [CircuitDescription.locate,Subcircuits.find,circuit,h.isLt];rfl
+  have found : circuit.locate [h.val] = some (outputs h,outputs h) := by simp [CircuitDescription.locate,SelectionTree.find,circuit,h.isLt];rfl
   have distinct : (outputs h).Nodup := by
     apply List.pairwise_map.mpr
     apply (List.nodup_finRange 64).imp

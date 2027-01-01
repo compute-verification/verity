@@ -62,10 +62,16 @@ This is a model of retention and movement on one unrolling. Tick duration, withi
 | Tick | Memory | Chip |
 |---|---|---|
 | 0 | gate 0 supplies x | |
-| 1 | | gate 1 supplies salt u, gate 2 computes x XOR u |
-| 2 | | gate 3 supplies salt v, gate 4 computes x XOR v |
+| 1 | | gate 1 supplies challenge u, gate 2 computes x XOR u |
+| 2 | | gate 3 supplies challenge v, gate 4 computes x XOR v |
 
-At the chip over [1,3), x is one ingress dependency used by two operations. Widen X to the whole server over [1,3) and x is carried state. Split the chip at tick 2 and both windows depend on x. With the salts fixed, the joint results have at most two possibilities. Omitting x entirely from the salts-only record fails the coverage condition. [Two legal pebblings](Examples/Pebbling.lean) use the same placement and capacities. Fetching x at tick 1 and keeping it on chip takes one delivery. Keeping it in memory and fetching it again takes two. The theorem `store_or_fetch` quantifies over every legal pebbling of this circuit. Either x occupies a chip slot at the start of tick 2 or it arrives on the chip during tick 2.
+Over [1,3) both chip operations use x. For the whole server, x is carried state. Split the window at tick 2 and each interval requires x. With the challenges fixed, the joint results have at most two possibilities. A record containing just the challenges fails the coverage condition.
+
+[Two legal pebblings](Examples/Pebbling.lean) use the same placement and capacities. Fetching x at tick 1 and keeping it on the chip takes one delivery. Fetching it again takes two.
+
+The [general bound](Accounting/Probes.lean) applies to every legal pebbling. Suppose the same $n$ distinct external sources are used in two successive intervals and at most $s$ copies are present at the cut. At least $n + \max(0,n-s)$ bits must enter across the two intervals. Count from tick zero to include prefetches.
+
+For these two XORs, [`two_reads_iff`](Examples/Pebbling.lean) proves the exact minimum. With one memory slot and a link carrying at most one bit per tick, the chip needs two incoming bits with no persistent storage and one with at least one slot. This statement fixes the gates, their sources, devices and ticks. The external protocol alone does not imply the bound.
 
 The first result is fixed before tick 2. [Placement.before](Accounting/Hardware.lean) proves this generally. Take all devices from tick zero to the earliest release of a challenge. If the earlier inputs are fixed by the prior history, every value produced strictly before release is fixed by that history. A message derived from these values inherits this property. No particular prover implementation is assumed. A simultaneous send needs an ordering rule or finer-grained ticks. Freshness of the challenge and the correspondence of gate times to observed clocks still need justification.
 

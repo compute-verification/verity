@@ -162,35 +162,6 @@ section
 variable {Op : Nat → Type} {B I : Type} (D : CircuitDescription Op)
     (eval : ∀ {n}, Op n → Bits n → Bool)
 
-/-- Given the same block inputs, computing a gate or copying its correct
-    value yields the same assignment. This also verifies the copied gates. -/
-theorem agree_inside (inside : D.Gate → Prop) (a w : D.Trace)
-    (inputs : ∀ g, D.enters inside g → a g = w g)
-    (step : ∀ g, inside g → D.correctAt eval a g ∨ a g = w g)
-    (valid : ∀ g, inside g → D.correctAt eval w g)
-    (g : D.Gate) (hg : inside g) : a g = w g ∧ D.correctAt eval a g := by
-  induction g using (measure (fun i : D.Gate => i.val)).wf.induction with
-  | h g ih =>
-    have eq := valid g hg
-    have choice := step g hg
-    unfold CircuitDescription.correctAt at eq choice ⊢
-    cases gate : D.gate g with
-    | input => exact ⟨inputs g (.inl ⟨hg,by simp [CircuitDescription.computed,gate]⟩),trivial⟩
-    | apply op src =>
-      rw [gate] at eq choice
-      have rhs : w g = eval op (fun i => a ((src i).castLE (Nat.le_of_lt g.isLt))) := by
-        rw [eq]
-        apply congrArg (eval op)
-        funext i
-        let s := (src i).castLE (Nat.le_of_lt g.isLt)
-        by_cases hs : inside s
-        · exact (ih s (src i).isLt hs).1.symm
-        · exact (inputs s (.inr ⟨hs,g,hg,by
-            simp only [CircuitDescription.sources,gate,List.mem_ofFn]
-            exact ⟨i,rfl⟩⟩)).symm
-      have e : a g = w g := choice.elim (fun h => Eq.trans h rhs.symm) id
-      exact ⟨e,e.trans rhs⟩
-
 /-- Fix keys before the corresponding challenge. The same interpretation
     works for every block and every other protocol reading these values.
     Only the inputs and outputs of the selected block need openings. -/
@@ -198,91 +169,17 @@ theorem committed_io {Key : Type} {opens : Key → Bool → Prop}
     (binding : Commitment.Binding opens) :
     ∃ read : Key → Option Bool, (∀ k x, read k = some x ↔ opens k x) ∧
       ∀ (key : D.Gate → Key) (inside : D.Gate → Prop),
-        LocallyCorrect D eval (read ∘ key) inside ↔
+        D.LocallyCorrect eval (read ∘ key) inside ↔
           ∃ t, (∀ g, D.boundary inside g → opens (key g) (t g)) ∧
                ∀ g, inside g → D.correctAt eval t g := by
   obtain ⟨read,h⟩ := binding.assignment
   refine ⟨read,h,fun key inside => ?_⟩
-  simp only [LocallyCorrect,Function.comp_apply,h]
+  simp only [CircuitDescription.LocallyCorrect,Function.comp_apply,h]
 
 variable (io : D.PartialTrace)
 
-open Classical in
-/-- Local correctness is exactly evaluation on the given inputs and
-    agreement on the outputs. The default is never used for a missing
-    input of a correct block, since the right side also checks presence. -/
-theorem block_iff (inside : D.Gate → Prop) :
-    let part : CircuitDescription Op :=
-      { D with gate := fun g => if inside g then D.gate g else .input, parts := .empty }
-    LocallyCorrect D eval io inside ↔
-      ∀ g, D.boundary inside g → io g = some (part.evaluate eval (fun i => (io i).getD false) g) := by
-  intro part
-  let x := fun g => (io g).getD false
-  let a : D.Trace := part.evaluate eval x
-  have evals (g) (h : inside g) : D.correctAt eval a g := by
-    have eq := part.evaluate_correct eval x g
-    unfold CircuitDescription.correctAt at eq ⊢
-    rw [show part.gate g = D.gate g from ite_eq_left h] at eq
-    cases gate : D.gate g <;> rw [gate] at eq <;> exact eq
-  constructor
-  · rintro ⟨w,edge,valid⟩
-    have inputs (g) (h : D.enters inside g) : a g = w g := by
-      apply (part.evaluate_input eval x g ?_).trans
-      · simp [x,edge g (.inl h)]
-      · rcases h with ⟨hg,raw⟩ | ⟨outside,_⟩
-        · cases gate : D.gate g <;> simp [CircuitDescription.computed,part,hg,gate] at raw ⊢
-        · simp [CircuitDescription.computed,part,outside]
-    have same := agree_inside D eval inside a w inputs (fun g h => .inl (evals g h)) valid
-    intro g h
-    change io g = some (a g)
-    rw [edge g h,h.elim (inputs g) (fun out => (same g out.1).1)]
-  · exact fun edge => ⟨a,edge,evals⟩
-
 variable (block : B → D.Gate → Prop)
   (disjoint : ∀ i j g, block i g → block j g → i = j)
-
-include disjoint in
-/-- In a partition, an input of another block is an output of its producer. -/
-private theorem shared (i j : B) (g : D.Gate) (inside : block j g)
-    (edge : D.boundary (block i) g) : D.boundary (block j) g := by
-  by_cases eq : i = j
-  · exact eq ▸ edge
-  have outside : ¬block i g := fun h => eq (disjoint i j g h inside)
-  rcases edge with (⟨h,_⟩ | ⟨_,k,hk,src⟩) | ⟨h,_⟩
-  · contradiction
-  · exact .inr ⟨inside,.inr ⟨k,fun h => eq (disjoint i j k hk h),src⟩⟩
-  · contradiction
-
-include disjoint in
-/-- One assignment works for all locally correct blocks in a partition.
-    An unrelated commitment to an internal gate cannot change the result. -/
-theorem common_completion :
-    ∃ t, ∀ b, LocallyCorrect D eval io (block b) →
-      (∀ g, D.boundary (block b) g → io g = some (t g)) ∧
-      ∀ g, block b g → D.correctAt eval t g := by
-  classical
-  let cut := fun g => ∃ b, D.boundary (block b) g
-  let part : CircuitDescription Op :=
-    { D with gate := fun g => if cut g then .input else D.gate g, parts := .empty }
-  let x := fun g => (io g).getD false
-  let t : D.Trace := part.evaluate eval x
-  refine ⟨t,?_⟩
-  rintro b ⟨w,edge,valid⟩
-  have same (g) (h : D.boundary (block b) g) : t g = w g := by
-    have hc : cut g := ⟨b,h⟩
-    exact (part.evaluate_input eval x g (by simp [CircuitDescription.computed,part,hc])).trans
-      (by simp [x,edge g h])
-  refine ⟨fun g h => by rw [same g h]; exact edge g h,?_⟩
-  have step (g) (inside : block b g) : D.correctAt eval t g ∨ t g = w g := by
-    by_cases h : cut g
-    · obtain ⟨j,hj⟩ := h
-      exact .inr (same g (shared D block disjoint j b g inside hj))
-    · have eq := part.evaluate_correct eval x g
-      unfold CircuitDescription.correctAt at eq ⊢
-      rw [show part.gate g = D.gate g by simp [part,h]] at eq
-      left
-      cases gate : D.gate g <;> rw [gate] at eq <;> exact eq
-  exact fun g h => (agree_inside D eval _ t w (fun i hi => same i (.inl hi)) step valid g h).2
 
 include disjoint in
 theorem sampled_iff (ids : I → B) :
@@ -293,7 +190,7 @@ theorem sampled_iff (ids : I → B) :
   · rintro ⟨t,h⟩ i bad
     exact bad ⟨t,h i⟩
   · intro h
-    obtain ⟨t,valid⟩ := common_completion D eval io block disjoint
+    obtain ⟨t,valid⟩ := D.common_completion eval io block disjoint
     exact ⟨t,fun i => valid _ (Classical.byContradiction (h i))⟩
 
 /-- Stage two must reuse the stage-one inputs and outputs. The other
@@ -301,15 +198,15 @@ theorem sampled_iff (ids : I → B) :
 theorem refinement_iff (inside : D.Gate → Prop) (child : B → D.Gate → Prop)
     (cover : ∀ g, inside g ↔ ∃ j, child j g)
     (apart : ∀ i j g, child i g → child j g → i = j) :
-    LocallyCorrect D eval io inside ↔
+    D.LocallyCorrect eval io inside ↔
       ∃ next : D.PartialTrace, (∀ g, D.boundary inside g → next g = io g) ∧
-        ∀ j, LocallyCorrect D eval next (child j) := by
+        ∀ j, D.LocallyCorrect eval next (child j) := by
   constructor
   · rintro ⟨w,edge,valid⟩
     exact ⟨fun g => some (w g), fun g h => (edge g h).symm,
       fun j => ⟨w,fun _ _ => rfl,fun g h => valid g ((cover g).mpr ⟨j,h⟩)⟩⟩
   · rintro ⟨next,reuse,good⟩
-    obtain ⟨t,valid⟩ := common_completion D eval next child apart
+    obtain ⟨t,valid⟩ := D.common_completion eval next child apart
     refine ⟨t,?_,?_⟩
     · intro g h
       rw [← reuse g h]
@@ -446,7 +343,7 @@ theorem Coverage.two_stage {Op : Nat → Type} {D : CircuitDescription Op}
     (M : B → Bool) (marked : ∀ b, M b = true ↔ incorrect D eval io p.parent b)
     (one exception : A × R → Prop)
     (checked : ∀ w, one w → ¬exception w →
-      Selected sampler w (fun b k => LocallyCorrect D eval (next w.1 b) (p.child b k))) :
+      Selected sampler w (fun b k => D.LocallyCorrect eval (next w.1 b) (p.child b k))) :
     let pairs := as.flatMap fun a => rs.map (Prod.mk a)
     ¬condition M ∨ hits pairs one ≤ ε.allowance pairs.length + hits pairs exception := by
   apply coverage.bound M (fun a b k => incorrect D eval (next a b) (p.child b) k) _ one exception

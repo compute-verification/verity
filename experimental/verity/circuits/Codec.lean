@@ -14,7 +14,7 @@ namespace Verity.CircuitDescription
 open Lean
 variable {Op : Nat → Type}
 
-private def tree {n : Nat} : Subcircuits (Fin n) → Json
+private def tree {n : Nat} : SelectionTree (Fin n) → Json
   | .empty => .null
   | .leaf ops outputs => .arr #[toJson (ops.map Fin.val),toJson (outputs.map Fin.val)]
   | .group children => .arr #[.arr (Array.ofFn fun i => tree (children i))]
@@ -106,7 +106,7 @@ private def readCall (size : Nat) (compact : Bool) : Json → Option Call
       (← readRefs b compact outs).map Fin.val⟩
   | _ => none
 
-private def partsAt (n : Nat) : Nat → Json → Option (Subcircuits (Fin n))
+private def partsAt (n : Nat) : Nat → Json → Option (SelectionTree (Fin n))
   | 0, _ => none
   | _+1, .null => some .empty
   | depth+1, .arr #[.arr children] => do

@@ -65,6 +65,7 @@ members = [
     "verity-pouw-benchmarks",
     "verity-pouw-verifier-difftest",
     "verity-pouw-window-difftest",
+    "verity-program",
     "verity-slack-events",
     "verity-tc-probe",
     "verity-tc-probe-fp4",
@@ -2830,6 +2831,17 @@ version = "0.0.0"
 source = { virtual = "tests/verity/protocols/accounting/compute/pouw/verifier/lean/window" }
 
 [[package]]
+name = "verity-program"
+version = "0.1.0"
+source = { editable = "integrations/program" }
+dependencies = [
+    { name = "numpy" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "numpy" }]
+
+[[package]]
 name = "verity-slack-events"
 version = "0.0.0"
 source = { virtual = "tests/infra/slack-events" }
@@ -2928,6 +2940,7 @@ dependencies = [
     { name = "numpy" },
     { name = "verity" },
     { name = "verity-config" },
+    { name = "verity-program" },
     { name = "verity-torch" },
 ]
 
@@ -2947,6 +2960,7 @@ requires-dist = [
     { name = "torch", marker = "extra == 'torch'", specifier = ">=2.4" },
     { name = "verity", editable = "." },
     { name = "verity-config", editable = "tools/config" },
+    { name = "verity-program", editable = "integrations/program" },
     { name = "verity-torch", editable = "adapters/torch" },
 ]
 provides-extras = ["torch", "research"]

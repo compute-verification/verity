@@ -111,10 +111,9 @@ theorem decode_correct (least : ℕ) :
         exact (gateRow_holds (portCircuit C s p) x one (portColumn s (portSizes C s) p) g).mp this
       · have input := C.inputs slot n g (by omega)
         unfold CircuitDescription.correctAt
-        unfold CircuitDescription.computed at input
-        split at input
-        · trivial
-        · cases input
+        cases gate : (C.circuit slot n).gate g with
+        | input => trivial
+        | apply op src => simp [CircuitDescription.computed, gate] at input
     · show x (portColumn s _ p j) = (decode C s least z).1 _
       rw [trace, portColumn_message]
     · have := portColumn_lt C s p ⟨n + j, by show n + j.val < (C.circuit slot n).size; omega⟩

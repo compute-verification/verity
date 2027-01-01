@@ -1,6 +1,7 @@
 module
 
 public import verity.protocols.proof.Sampling
+public import verity.circuits.Subcircuit
 public import security.Definitions.Complexity
 public import security.Definitions.Finite
 
@@ -8,19 +9,11 @@ public import security.Definitions.Finite
 
 namespace Verity.Security
 
-/-- Local correctness of one subcircuit. Only its inputs and outputs
-    are read from io. Missing bits fail. Other claims are irrelevant. -/
-def LocallyCorrect {Op : Nat → Type} (D : CircuitDescription Op)
-    (eval : ∀ {n}, Op n → Bits n → Bool)
-    (io : D.PartialTrace) (inside : D.Gate → Prop) : Prop :=
-  ∃ t, (∀ g, D.boundary inside g → io g = some (t g)) ∧
-       ∀ g, inside g → D.correctAt eval t g
-
 /-- The incorrect blocks at one stage, before its challenge. -/
 def incorrect {Op : Nat → Type} {B : Type} (D : CircuitDescription Op)
     (eval : ∀ {n}, Op n → Bits n → Bool) (io : D.PartialTrace)
     (block : B → D.Gate → Prop) (b : B) : Prop :=
-  ¬ LocallyCorrect D eval io (block b)
+  ¬ D.LocallyCorrect eval io (block b)
 
 /-- The union of the outputs of the blocks marked in M. A gate counts
     once, including when several other blocks read it. -/

@@ -162,7 +162,7 @@ theorem by_unrolling {accept : W → H → Prop} {view : W → H → Z} {E : Z �
     (checked z) (output z) shapes
     (cap z) transfer ban
 
-/-- Core charges each reached test and each emitted bit as work.
+/-- Core charges each computation gate and each reached test once.
 A budget on total work is a conservative bound on NANDs. -/
 theorem gate_budget (c : Run) {G : Nat} (bound : c.circuit.unitWork ≤ G) :
     c.circuit.computedGates.length ≤ G := by

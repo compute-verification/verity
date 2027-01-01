@@ -1,5 +1,31 @@
 # verity-vllm
 
+## vLLM with its program
+
+~~~py
+from verity_vllm import Request, Room, VerityVLLM
+from vllm import SamplingParams
+
+model = VerityVLLM(dict(model=path, dtype="bfloat16", max_model_len=64), Room(requests=8), accounting=[])
+model.program                                       # fixed before anything is served
+run = model.serve([Request(prompt, SamplingParams(temperature=0, max_tokens=8))])
+run.outputs, run.responses, run.advice
+run.replay([("step", 2), ("row", 0), ("token", 1), ("forced matmul", 5)])
+
+with model.listen() as server:                      # vLLM's own HTTP server, at server.address
+    ...
+server.runs                                         # each a run of the same program
+~~~
+
+`VerityVLLM` takes vLLM's own engine arguments and sampling parameters. `Room` is the most the program holds.
+The scheduler is written once in `mirror/scheduler.py`, and the model is traced from the one vLLM loaded.
+[The evidence](../../experimental/evidence/serving/README.md) compares it with vLLM bit for bit and says what is not
+expressed. It runs tiny models on a CPU, with kernels whose order of additions is stated. It does not describe a GPU's
+kernels or several workers, so the adapter below is still the one for those. It will be removed as this one
+covers it.
+
+## The older adapter
+
 Makes a vLLM server a workload Verity can audit. For the benchmark, start with the
 [inference guide](../../benchmarks/serving/README.md). It separates replay correctness
 from the cost of serving and includes a CPU walk-through.

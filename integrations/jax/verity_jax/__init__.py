@@ -13,8 +13,8 @@ def trace(fn, *examples):
     return jax.make_jaxpr(fn)(*examples)
 
 
-def derive(graph, *, theta=()):
-    """Lower a supported trace to a Verity reference Program. theta indexes flat input leaves."""
+def derive(graph):
+    """Translate a supported trace into a Verity program: its family and definitions."""
     from .lower import program
 
-    return program(graph, theta)
+    return program(graph)

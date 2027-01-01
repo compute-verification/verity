@@ -203,7 +203,7 @@ The [enwik8 study](PROTOCOL.md) measures perplexity and compute at matched start
 **Full learning test suite.** Use a full checkout with Python 3.12, Lean 4.34.0, JAX 0.8.1 and Optax 0.2.6. The matrix tests also read the repository’s Python `verity/` library and `calibration/hardware/cards/`. The two small examples above need neither JAX nor Optax.
 
 ~~~sh
-JAX_PLATFORMS=cpu PYTHONPATH=.:calibration/learning:library/ml:library/circuits:integrations/jax \
+JAX_PLATFORMS=cpu PYTHONPATH=.:calibration/learning:library/ml:library/circuits:integrations/program:integrations/jax \
   python -m unittest discover -s tests/calibration/learning
 ~~~
 

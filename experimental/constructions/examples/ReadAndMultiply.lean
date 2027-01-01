@@ -112,8 +112,8 @@ private def check {I O : Shape} (p : Program Op I O) (x : I.Pos → UInt16)
   let some q := (Program.deserialize p.serialize : Option (Program Op I O)) | return false
   let ports := List.ofFn O.order.name
   let some c := q.execute words ports (Sum.inr ∘ x) | return false
-  let some ⟨d,_⟩ := q.unroll ports [] | return false
-  return q.serialize.data == p.serialize.data && c.advice? == some [] &&
+  let some d := q.unroll ports [] | return false
+  return q.serialize.data == p.serialize.data && c.decisionBits? == some [] &&
     ports.map (q.run eval (fun _ => false) x) == expected &&
     List.ofFn (c.trace ∘ c.circuit.output) == expected.map Sum.inr &&
     d.calls == c.circuit.calls && d.calls.map (·.tag) == tags && d.size == c.circuit.size &&

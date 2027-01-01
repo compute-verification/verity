@@ -77,13 +77,13 @@ private def check {O : Shape} (p : Program BoolGate (sum bit (sum bit bit)) O)
   let some q := Program.deserialize (Op := BoolGate) (I := sum bit (sum bit bit)) (O := O)
     p.serialize | return false
   let ports := List.ofFn O.order.name
-  let some ⟨d,_⟩ := q.unroll ports [] | return false
+  let some d := q.unroll ports [] | return false
   for k in [false,true] do
     for e in [false,true] do
       for s in [false,true] do
         let x := Sum.elim (fun _ : Fin 1 => k) (Sum.elim (fun _ : Fin 1 => e) (fun _ : Fin 1 => s))
         let some c := q.execute BoolGate.eval ports x | return false
-        unless c.advice? == some [] && d.calls == c.circuit.calls && d.size == c.circuit.size &&
+        unless c.decisionBits? == some [] && d.calls == c.circuit.calls && d.size == c.circuit.size &&
             List.ofFn (Fin.val ∘ d.output) == List.ofFn (Fin.val ∘ c.circuit.output) &&
             List.ofFn (c.trace ∘ c.circuit.output) == expected k e s do return false
   return true
@@ -103,7 +103,7 @@ private def check {O : Shape} (p : Program BoolGate (sum bit (sum bit bit)) O)
   let expected : List Verity.Call := index.calls.toList.map fun c =>
     ⟨c.tag,c.path,7+c.start,7+c.stop,c.inputs.map wire,c.outputs.map wire⟩
   let some c := p.execute BoolGate.eval [] (fun i => (order.index i).val % 2 == 0) | return false
-  let some ⟨d,_⟩ := p.unroll [] [] | return false
+  let some d := p.unroll [] [] | return false
   let [u,v,w] := d.calls | return false
   let values := List.ofFn c.trace
   return index.tiles && d.calls == expected && c.circuit.calls == expected &&
@@ -147,7 +147,7 @@ private def loadRepeated (m : Nat) : Option (Program BoolGate (Shape.batch m pai
   let ports := List.ofFn (prod (axis 3) pair).order.name
   let some c := p.execute BoolGate.eval ports
     (Sum.elim (Sum.elim (fun _ => true) (fun _ => false)) fun (i,_) => i.val == 1) | return false
-  let some ⟨d,_⟩ := p.unroll ports [] | return false
+  let some d := p.unroll ports [] | return false
   return d.calls == c.circuit.calls && d.calls.length == 3 &&
     List.ofFn (c.trace ∘ c.circuit.output) == [true,false,true,true,true,false]
 

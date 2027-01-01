@@ -10,26 +10,49 @@ request, served with the kernels of `fixed_order.py`. A model reaches the last o
 
 Nothing here is specific to a model.
 """
-import json, multiprocessing as mp, multiprocessing.connection, os, re, subprocess, sys, tempfile, time, traceback
+import contextlib, inspect, json, pathlib, multiprocessing as mp, multiprocessing.connection, os, re, signal, subprocess, sys, tempfile, time, traceback
 import record  # sets vLLM's environment
 import numpy as np
 import torch
-import case, fixed_order, from_torch, loops, model
+import case
+from verity_vllm.mirror import fixed_order, from_torch, loops, model
 
 # Small values for the names configurations use. Only the names a configuration already has are set.
 SMALL = {
-    **dict.fromkeys(["vocab_size"], 64), **dict.fromkeys(["hidden_size", "n_embd", "d_model", "word_embed_proj_dim"], 16),
+    **dict.fromkeys(["vocab_size", "padded_vocab_size"], 64), **dict.fromkeys(["hidden_size", "n_embd", "d_model", "word_embed_proj_dim"], 16),
     **dict.fromkeys(["num_hidden_layers", "n_layer", "num_layers", "n_layers"], 3),
-    **dict.fromkeys(["num_attention_heads", "n_head", "n_heads"], 2), **dict.fromkeys(["num_key_value_heads", "num_kv_heads"], 2),
+    **dict.fromkeys(["num_attention_heads", "n_head", "n_heads"], 2), **dict.fromkeys(["num_key_value_heads", "num_kv_heads", "num_attention_groups"], 2),
     **dict.fromkeys(["intermediate_size", "ffn_dim", "n_inner", "ffn_hidden_size", "moe_intermediate_size"], 16), "head_dim": 8,
     **dict.fromkeys(["shared_expert_intermediate_size"], 16),
-    **dict.fromkeys(["max_position_embeddings", "n_positions", "seq_length"], 16), "rotary_dim": 4,
+    **dict.fromkeys(["max_position_embeddings", "original_max_position_embeddings", "n_positions", "seq_length"], 16), "rotary_dim": 4,
     **dict.fromkeys(["num_experts", "num_local_experts", "n_routed_experts", "moe_num_experts"], 4),
     **dict.fromkeys(["num_experts_per_tok", "moe_k", "moe_topk", "moe_top_k"], 2),
-    "n_shared_experts": 1, "n_group": 1, "topk_group": 1, "first_k_dense_replace": 1,
+    "n_shared_experts": 1, "n_group": 1, "topk_group": 1, "num_expert_group": 1, "num_experts_per_token": 2, "zero_expert_num": 2, "expert_ffn_hidden_size": 16, "expert_hidden_dim": 16,
+    "moe_shared_expert_intermediate_size": 16, "dense_intermediate_size": 16, "first_k_dense_replace": 1, "num_dense_layers": 1,
     "q_lora_rank": 16, "kv_lora_rank": 8, "qk_nope_head_dim": 8, "qk_rope_head_dim": 8, "v_head_dim": 8,
+    "max_seq_len": 16, "kv_n_heads": 2, "attention_hidden_size": 16, "attention_head_dim": 8, "kv_channels": 8, "num_query_groups": 2,
+    "vocab_size_per_layer_input": 64, "hidden_size_per_layer_input": 8, "laurel_rank": 8, "n_mamba_heads": 2, "mamba_n_heads": 2,
+    **dict.fromkeys(["linear_key_head_dim", "linear_value_head_dim"], 8),
+    **dict.fromkeys(["linear_num_key_heads", "linear_num_value_heads"], 2),
     "index_n_heads": 2, "index_head_dim": 8, "index_topk": 4, "pad_token_id": 0, "bos_token_id": 1, "eos_token_id": 2,
+    "rope_head_dim": 8, "mova_num_experts": 4, "mova_num_experts_per_tok": 2, "share_expert_dim": 16, "share_q_dim": 16, "max_position_embedding": 16,
+    # Which layers have no experts, or have them: the first has none.
+    "mlp_only_layers": [0], "moe_layers_enum": "1,2",
+    "n_heads_in_group": 1, "num_kv_shared_layers": 1, "block_dim": 16, "block_ff_dim": 16, "block_multiple_of": 8, "intermediate_size_mlp": 16,
+    # A state's sizes: twice the hidden size is two heads of 16.
+    **dict.fromkeys(["state_size", "ssm_state_size", "mamba_d_state", "time_step_rank"], 4),
+    **dict.fromkeys(["expand", "mamba_expand", "mamba_num_heads"], 2), **dict.fromkeys(["conv_dim", "conv_dim_out"], 16),
+    **dict.fromkeys(["mamba_d_head", "mamba_head_dim", "mamba_headdim"], 16), "mamba_d_ssm": 32, "adapter_rank": 8,
+    # Keys and values of two widths, in the layers with a window.
+    "swa_num_attention_heads": 2, "swa_num_key_value_heads": 2, "swa_head_dim": 8, "swa_v_head_dim": 4, "sliding_window_size": 4,
+    "sliding_window": 4,  # shorter than a run, so the window is used
 }
+# Settings a published configuration may leave to its model's own code, which is never run here. Given only when vLLM
+# asks for them.
+FILL = {"rope_theta": 10000.0, "max_position_embeddings": 16, "original_max_position_embeddings": 16, "tie_word_embeddings": False,
+        "rms_norm_eps": 1e-6, "rope_parameters": {"rope_type": "default", "rope_theta": 10000.0}, "rope_local_theta": 10000.0,
+        "layer_types": ["sliding_attention", "full_attention", "full_attention"], "hidden_act": "silu", "qkv_bias": False, "norm_topk_prob": True,
+        "router_enable_expert_bias": True, "interleaved_sliding_window": [4, None, None], "routed_scaling_factor": 1.5}
 POSITIONS, PROMPT, NEW = 16, [5, 6, 7, 8, 9], 4
 
 
@@ -42,6 +65,14 @@ class Loose(fixed_order.InOrder):
         return func(*args, **kwargs)
 
 
+def known(arch):
+    try:
+        kind(arch)
+        return True
+    except LookupError:
+        return False
+
+
 def kind(arch):
     """The configuration class for an architecture, from transformers or from vLLM."""
     from transformers import CONFIG_MAPPING
@@ -49,9 +80,9 @@ def kind(arch):
     from vllm.transformers_utils.config import _CONFIG_REGISTRY as ours
     plain = lambda s: s.replace("_", "").lower()
     stem = plain(re.sub("(ForCausalLM|LMHeadModel|ForConditionalGeneration|Model)$", "", arch))
-    for k, v in names.items():
+    for k, v in sorted(names.items(), key=lambda x: not x[0].endswith("_text")):  # not one that also has images
         if arch == v or arch in v:
-            return CONFIG_MAPPING[k]
+            return ours[k] if k in ours else CONFIG_MAPPING[k]
     for table in (ours, CONFIG_MAPPING):
         for k in sorted(table):
             if plain(k) in (stem, stem + "text"):
@@ -59,21 +90,144 @@ def kind(arch):
     raise LookupError("no configuration known offline")
 
 
-def configuration(arch, wanted=()):
-    """Tiny, with one layer of each kind the default has. `wanted` names settings vLLM asked for that the class lacks."""
-    cls = kind(arch)
-    c = cls()
-    d = c.to_dict()
-    small = {k: v for k, v in SMALL.items() if d.get(k, getattr(c, k, None)) is not None or k in ("pad_token_id", *wanted)}
-    count = d.get("num_hidden_layers")
-    each = {k: v for k, v in d.items() if isinstance(v, list) and len(v) == count}
-    kinds = {json.dumps([v[i] for v in each.values()]): i for i in reversed(range(count or 0))}
+def like(arch):
+    """Another model vLLM builds with the same code, or with a class this one's derives from, whose configuration is known."""
+    from vllm.model_executor.models import ModelRegistry, registry
+    table = {**registry._TEXT_GENERATION_MODELS}
+    bases = [b.__name__ for b in ModelRegistry._try_load_model_cls(arch).__mro__[1:]]
+    for name in [a for a in table if a != arch and table[a] == table[arch]] + [b for b in bases if b in table]:
+        if known(name) or (PUBLISHED / f"{name}.json").exists():
+            return name
+
+
+def shrink(d, wanted):
+    """Small sizes, and one layer of each kind. A part of a configuration is shrunk like a whole one."""
+    apart = {int(k): v for k, v in (d.pop("per_layer_config", None) or {}).items()}  # sizes that differ by layer
+    inner = {}
+    parts = lambda v: isinstance(v, list) and v and all(isinstance(x, dict) for x in v)
+    d = {k: shrink(v, wanted) if isinstance(v, dict) and not k.startswith(("vision", "audio")) and k not in ("id2label", "label2id")
+         else [shrink(x, wanted) for x in v] if parts(v) else v for k, v in d.items()}
+    if count := d.get("num_hidden_layers"):  # a part's lists of layers' numbers stand beside the whole's, counted from 0
+        for part in [k for k, v in d.items() if isinstance(v, dict)]:
+            lists = {k: v for k, v in d[part].items() if "layers" in str(k) and isinstance(v, list) and v and all(type(i) is int for i in v)}
+            first = int(sorted(sum(lists.values(), [])) == [*range(1, count + 1)])
+            d |= {f"{part}.layers.{k}": [i - first for i in v] for k, v in lists.items()}
+            inner[part] = {k: first for k in lists}
+    unset = {"pad_token_id", "n_group", "topk_group", "num_experts_per_tok"}  # often None by default, which means they are not chosen yet
+    small = {k: v for k, v in SMALL.items() if d.get(k) not in (None, []) or k in d and k in unset or k in wanted}
+    small |= {k: 1 for k in small if k.startswith("num_experts_per_tok") and d.get(k) == 1}  # vLLM has a case for one
+    small |= {k: 2 for k in ("n_groups", "mamba_n_groups", "mamba_ngroups") if (d.get(k) or 1) > 1}
+    if "state_size" in small and "num_heads" in d:  # these heads are the state's
+        small |= {"num_heads": 2, "head_dim": 16} | ({"intermediate_size": 32} if "intermediate_size" in small else {})
+    elif "head_dim" in small and "num_heads" in d and "num_attention_heads" not in d:  # a part for one kind of layer
+        small["num_heads"] = 2
+    if d.get("index_kpool"):  # the choice of pools is mirrored only where it leaves none out
+        small.pop("index_topk", None)
+    if d.get("attention_hidden_size") == 2 * (d.get("hidden_size") or 0) > 0:
+        small |= {"attention_hidden_size": 32, "attention_head_dim": 16}
+    small |= {k: v for k, v in FILL.items() if k in wanted and d.get(k) is None}
+    count = d.get("num_hidden_layers") or len(d.get("layers_block_type") or ())  # some classes count the list
+    each = {k: v for k, v in d.items() if isinstance(v, list) and v and len(v) == count}
+    # A list of layers' numbers says which layers are of a kind.
+    chosen = {k: v for k, v in d.items() if isinstance(v, list) and v and re.search("layers|layer_ids|idxs", k) and k not in small
+              and all(type(i) is int for i in v) and v == sorted(set(v)) and v[-1] < (count or 0) and (len(v) > 2 or v[-1] > 1)}
+    kinds = {json.dumps([v[i] for k, v in each.items() if k not in chosen] + [i in v for v in chosen.values()]): i for i in reversed(range(count or 0))}
     kept = sorted(kinds.values()) if len(kinds) > 1 else [0] * SMALL["num_hidden_layers"]
-    d |= small | {k: [v[i] for i in kept] for k, v in each.items()}
+    if d.get("num_kv_shared_layers"):  # the last ones read the caches of the first
+        kept, small["num_kv_shared_layers"] = kept * 2, len(kept)
+    if apart:
+        d["per_layer_config"] = {i: shrink(apart[k], wanted) for i, k in enumerate(kept) if k in apart}
+    d |= small | {k: [min(v[i], small[k]) if k in small else v[i] for i in kept] for k, v in each.items()}
+    d |= {k: [i for i, old in enumerate(kept) if old in v] for k, v in chosen.items()}
+    for part, lists in inner.items():
+        d[part] |= {k: [i + first for i in d.pop(f"{part}.layers.{k}")] for k, first in lists.items()}
+    d |= {k: d[k][:SMALL["head_dim"] // 2] for k in ("short_factor", "long_factor") if isinstance(d.get(k), list)}  # one for each pair turned
+    if 0 < (d.get("partial_rotary_factor") or 1) < 1:
+        d["partial_rotary_factor"] = 0.5  # an even part of a small head
     if "num_hidden_layers" in small:
         d["num_hidden_layers"] = len(kept)
-    d |= {"architectures": [arch], "torch_dtype": "float32", "model_type": c.model_type}
-    d.pop("transformers_version", None)
+    return d
+
+
+PUBLISHED = pathlib.Path(__file__).with_name("configs")
+DTYPE = os.environ.get("SURVEY_DTYPE", "float32")  # the type vLLM serves in: float32, or bfloat16
+DEFAULTS = "the class's defaults"  # in `wanted`: start from them, though a published configuration is known
+LEVELS = ["not running", "served", "traced", "exact"]
+
+
+class Named(dict):
+    """A part of a configuration whose settings are read as attributes, as a list of blocks' are."""
+    def __getattr__(self, name):
+        try:
+            return self[name]
+        except KeyError:
+            raise AttributeError(name) from None
+
+    @staticmethod
+    def of(x):
+        return Named({k: Named.of(v) for k, v in x.items()}) if isinstance(x, dict) else [Named.of(v) for v in x] if isinstance(x, list) else x
+
+
+def holding(t, d, others={}):
+    """A class for the settings `d` of a model of type `t` that keeps each under its own name. `others` are other names for some."""
+    from transformers import AutoConfig, PretrainedConfig
+    early = {k: d[k] for k in ("max_position_embeddings",) if k in d}  # transformers reads it before it is set
+
+    def init(self, **settings):
+        PretrainedConfig.__init__(self, **settings)
+        for k, v in list(vars(self).items()):
+            if isinstance(v, list):
+                setattr(self, k, Named.of(v))
+    cls = type("HoldingConfig", (PretrainedConfig,), {"model_type": t, "__init__": init, "attribute_map": others, **early})
+    AutoConfig.register(t, cls, exist_ok=True)
+    return cls
+
+
+def published(arch, wanted=()):
+    """A model's published configuration, from `configs/`, and its class. Only its sizes are shrunk. A text model gets the
+    part for text, unless vLLM asked it for that part."""
+    from transformers import CONFIG_MAPPING
+    from vllm.transformers_utils.config import _CONFIG_REGISTRY as ours
+    d = json.load(open(PUBLISHED / f"{arch}.json"))
+    if arch.endswith("ForCausalLM") and "model_type" in d.get("text_config", ()) and "text_config" not in wanted:  # a model that also reads images holds this one
+        d = d["text_config"]
+    t = d.get("model_type")
+    cls = ours[t] if t in ours else CONFIG_MAPPING[t] if t in CONFIG_MAPPING else None
+    if cls is None:
+        # Its class ships only as the model's own code, which is never run here. A plain class holds the published
+        # settings instead, so vLLM's model reads them as it would.
+        t = t or re.sub("(?<!^)(?=[A-Z])", "_", re.sub("(ForCausalLM|LMHeadModel|ForConditionalGeneration|Model)$", "", arch)).lower()
+        cls = holding(t, d)
+    return cls, {k: v for k, v in d.items() if k not in ("auto_map", "quantization_config")}
+
+
+def configuration(arch, wanted=()):
+    """A tiny one. `wanted` names settings vLLM asked for that the class lacks. The class's defaults are the start, or
+    the published configuration where `configs/` has one."""
+    if (PUBLISHED / f"{arch}.json").exists() and DEFAULTS not in wanted:
+        cls, d = published(arch, wanted)
+        c = cls.from_dict(dict(d))
+        d = c.to_dict()
+    elif not known(arch) and (other := like(arch)):
+        return configuration(other, wanted) | {"architectures": [arch]}
+    else:
+        if not known(arch):  # each setting is one that vLLM's own code for the model names
+            from vllm.model_executor.models import ModelRegistry
+            named = inspect.getsource(sys.modules[ModelRegistry._try_load_model_cls(arch).__module__])
+            wanted = (*wanted, *(k for k in SMALL | FILL if re.search(rf"config\.{k}\b|config, *\"{k}\"", named)))
+        cls = kind(arch) if known(arch) else holding(arch.lower(), {})
+        c = cls()
+        d = c.to_dict()
+        if "rope_theta" in wanted and not c.sub_configs:  # transformers has moved it, and vLLM's model still reads it where it was
+            cls = holding(c.model_type, d, c.attribute_map)
+        if (PUBLISHED / f"{arch}.json").exists():
+            real, settings = published(arch)
+            lost = {*(real.from_dict(settings).to_dict().get("layer_types") or ())} - {*(d.get("layer_types") or ())}
+            assert not lost, f"the class's defaults have no layer of kind {', '.join(sorted(lost))}"
+    d |= {k: v for k in SMALL if k not in d and isinstance(v := vars(type(c)).get(k), int)}  # defaults the class keeps to itself
+    d = shrink(d, wanted)
+    d |= {"architectures": [arch], "torch_dtype": DTYPE, "model_type": c.model_type}
+    d = {k: v for k, v in d.items() if k != "transformers_version" and (k, v) != ("auto_map", None)}
     while True:  # some settings are computed from others
         try:
             cls.from_dict(dict(d))
@@ -87,12 +241,12 @@ def configuration(arch, wanted=()):
 
 def recorded(passes, tokens, layers):
     """The run as `record.py` would write it. One request runs alone, so its schedule is plain."""
-    steps = [{"kind": "step", "step": k, "rows": [["r", 0, len(PROMPT)] if k == 0 else ["r", len(PROMPT) + k - 1, 1]], "emitted": {"r": 1},
+    steps = [{"kind": "step", "step": k, "rows": [["r", 0, len(PROMPT)] if k == 0 else ["r", len(PROMPT) + k - 1, 1]], "emitted": {"r": 1}, "preempted": [],
               "finished": {"r": {"reason": "length"}} if k == NEW - 1 else {}} for k in range(NEW)]
     arrive = {"kind": "arrive", "request": "r", "before_step": 0, "prompt_len": len(PROMPT), "sampling": {"max_tokens": NEW}}
     return {"trace": [arrive, *steps], "requests": 2, "positions": POSITIONS, "layers": layers, "vocab": SMALL["vocab_size"],
             "budget": POSITIONS, "max_running": 2, "blocks": 8, "block_size": record.BLOCK, "threshold": 0, "prompts": [PROMPT],
-            "outputs": [tokens], "eos": SMALL["vocab_size"], "made": passes}
+            "outputs": [tokens], "stops": [[]], "made": passes}
 
 
 def compute(arch, run, ours):
@@ -122,7 +276,7 @@ def serve(arch, wanted, note):
     with tempfile.TemporaryDirectory() as d:
         json.dump(configuration(arch, wanted), open(f"{d}/config.json", "w"))
         llm = LLMEngine.from_engine_args(EngineArgs(
-            model=d, skip_tokenizer_init=True, load_format="dummy", dtype="float32", max_model_len=POSITIONS, block_size=record.BLOCK,
+            model=d, skip_tokenizer_init=True, language_model_only=True, load_format="dummy", dtype=DTYPE, max_model_len=POSITIONS, block_size=record.BLOCK,
             max_num_batched_tokens=64, max_num_seqs=2, enable_prefix_caching=False, async_scheduling=False, enforce_eager=True,
             num_gpu_blocks_override=9, seed=0, disable_log_stats=True))
     Loose.missing.clear(), Loose.apart.clear()
@@ -148,17 +302,19 @@ def serve(arch, wanted, note):
         m.forward, m.compute_logits = plain
         traces = model.export(m, POSITIONS)
         with Loose():
-            made = model.replay(m, traces, PROMPT + tokens[:-1])
+            made = model.replay(m, traces, PROMPT + tokens[:-1], POSITIONS, len(PROMPT))
         for name, ours in (("hidden", [h for h, _ in made]), ("scores", [s for _, s in made[len(PROMPT) - 1:]])):
-            ours = torch.stack(ours).numpy()
+            ours = torch.stack(ours).float().numpy()
             theirs = np.array([x for p in passes for x in p[name]], np.uint32).view(np.float32).reshape(ours.shape)
             found[f"{name} off"] = float(abs(ours - theirs).max() / abs(theirs).max())
+            found[f"{name} off by token"] = [int((o != t).sum()) for o, t in zip(ours, theirs)]
         if max(found["hidden off"], found["scores off"]) > 1e-4:
             raise ValueError("the trace differs from what vLLM served")
         found["level"] = "traced"
         note(found)
         ours = from_torch.Model(POSITIONS, *traces)
         found["loops"] = [[len(p.copies), len(p.body)] for p in ours.body.parts if isinstance(p, loops.Loop)]
+        found["windows"] = sorted(r for r in set(ours.rooms.values()) if r < POSITIONS)
         if Loose.missing:
             raise NotImplementedError("no stated order for " + ", ".join(sorted(Loose.missing)))
         found.update(compute(arch, recorded(passes, tokens, len(model.attentions(m))), ours))
@@ -171,6 +327,7 @@ def serve(arch, wanted, note):
 
 
 def child(arch, wanted, pipe):
+    os.setsid()  # so that stopping it stops the Lean run it started
     log = os.open(f"{os.environ.get('SURVEY_LOGS', tempfile.gettempdir())}/survey-{arch}.log", os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
     os.dup2(log, 1), os.dup2(log, 2)
     torch.set_num_threads(1)
@@ -186,7 +343,7 @@ def child(arch, wanted, pipe):
 
 def survey(archs, at_once=3, limit=90):
     """Each architecture's result, as it finishes. One thread does all the forking."""
-    waiting, running = [(a, ()) for a in archs], {}
+    waiting, running, first = [(a, ()) for a in archs], {}, {}
     while waiting or running:
         while waiting and len(running) < at_once:
             here, there = mp.Pipe(False)
@@ -206,14 +363,25 @@ def survey(archs, at_once=3, limit=90):
             if not done:
                 reached.update(r)
                 continue
-            p.kill()
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(p.pid, signal.SIGKILL)
             p.join()
             del running[pipe]
             lacks = re.search("has no attribute '(\\w+)'", r.get("why", ""))
-            if lacks and lacks[1] in SMALL and lacks[1] not in wanted:
+            if lacks and (lacks[1] in SMALL or lacks[1] in FILL or lacks[1] == "text_config") and lacks[1] not in wanted:
                 waiting.append((arch, (*wanted, lacks[1])))
                 continue
-            yield arch, r | {"seconds": took}
+            r |= {"seconds": took}
+            if r["level"] != "exact" and DEFAULTS not in wanted and (PUBLISHED / f"{arch}.json").exists() and known(arch):
+                first[arch] = r | {"from": "published configuration"}
+                waiting.append((arch, (DEFAULTS,)))  # and keep the better
+                continue
+            if arch in first:
+                r |= {"from": "class defaults"}
+                if r["level"] != "exact":
+                    print(arch, "also", first[arch]["level"], first[arch].get("why", ""), flush=True)
+                r = max(first.pop(arch), r, key=lambda r: LEVELS.index(r["level"]))
+            yield arch, r
 
 
 def main(out, *archs):
@@ -222,10 +390,16 @@ def main(out, *archs):
     from vllm.model_executor.models import registry
     archs = archs or list(registry._TEXT_GENERATION_MODELS)
     found = {}
-    for arch, r in survey(archs):
+    at_once, limit = int(os.environ.get("SURVEY_AT_ONCE", 3)), int(os.environ.get("SURVEY_SECONDS", 90))
+    for arch, r in survey(archs, at_once, limit):
         found[arch] = r
         print(arch, r["seconds"], r["level"], r.get("why", ""), flush=True)
-    json.dump(dict(sorted(found.items())), open(out, "w"), indent=1)
+    write(found, out)
+
+
+def write(found, out):
+    """One model a line, so a change to one is one changed line."""
+    open(out, "w").write("{\n" + ",\n".join(f" {json.dumps(k)}: {json.dumps(v)}" for k, v in sorted(found.items())) + "\n}\n")
 
 
 if __name__ == "__main__":

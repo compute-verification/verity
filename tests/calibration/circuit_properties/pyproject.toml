@@ -3,8 +3,7 @@ name = "verity-circuit-properties"
 version = "0.1.0"
 description = "Structural properties of a circuit's counted operations, measured exactly: a_out, a_in, |J|, s_x, and which a partition computes whole."
 requires-python = ">=3.12"
-# The circuits are verity.circuits' Programs; the reference layer is the served b1 registry's on bits.
-dependencies = ["verity", "op-circuits"]
+dependencies = ["numpy"]
 
 [build-system]
 requires = ["hatchling"]
@@ -15,19 +14,18 @@ packages = ["circuit_properties"]
 
 [tool.pytest.ini_options]
 testpaths = ["."]
-pythonpath = ["../../../calibration/circuit_properties"]
+pythonpath = ["../../../calibration/circuit_properties", "../../../integrations/program"]
 markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 
 [tool.verity.tests]
-# The constructed configurations' shapes are calibration/slowdown's (references.configs imports the slowdown calculator by path and loads its
-# registry), and test_smollm2_layer holds its SmolLM2-135M shapes to the measured layer (run.slowdown_shapes). The registry
+# The circuits are saved programs (`library/programs/kernels`). The configurations' shapes are calibration/slowdown's, whose registry
 # reads the inference-only policy's calibrations and the H200 servers' cards (slowdown/params.py). The runner writes its metric into the run's result with
 # the measurement record's writer (`tools/measure`, which reads `verity_config`).
 inputs = ["tools/measure",
           "tools/config/verity_config",
           "calibration/slowdown/slowdown", "calibration/slowdown/data", "calibration/hardware/cards/h200-sxm-141gb.toml",
           "calibration/hardware/cards/dgx-h200.toml", "calibration/hardware/cards/rtx-pro-6000-server.toml",
-          "library/circuits/op_circuits",
+          "integrations/program/verity_program", "library/programs/kernels",
           "verity/__init__.py",
           "verity/protocols/__init__.py", "verity/protocols/policy/__init__.py", "verity/protocols/policy/training_detection/__init__.py",
           "verity/protocols/policy/training_detection/inference_only/__init__.py", "calibration/slowdown/__init__.py", "calibration/circuit_properties",

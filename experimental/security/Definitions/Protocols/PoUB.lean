@@ -9,7 +9,6 @@ public import security.Definitions.Complexity
 @[expose] public section
 set_option autoImplicit false
 namespace Verity.PoUB
-open Security
 variable {W Side Target : Type} {n : Nat}
 
 /-- The arrivals suffice with A. Even if the receiver can process them

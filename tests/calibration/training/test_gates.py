@@ -1,23 +1,11 @@
-"""training_slowdown.gates: every price is a Definition's whole gate count, the one circuit-check pins the ANDs of."""
-import importlib.util
-import json
-from pathlib import Path
-
+"""training_slowdown.gates: every price is the whole gate count of a saved circuit."""
 import pytest
 
 from training_slowdown import gates
 
 
-def test_each_and_count_is_circuit_checks_pin():
-    for name, (module, ands, _, _) in gates.DEFINITIONS.items():
-        sidecar = Path(importlib.util.find_spec(module).origin).with_suffix(".circuit-check.json")
-        pins = json.loads(sidecar.read_text())["definitions"]
-        assert pins[name]["and"] == ands, name
-
-
-def test_each_count_is_the_definitions():
-    pytest.importorskip("verity.circuits.evaluation.bits")
-    assert gates.recompute() == {n: tuple(v[1:]) for n, v in gates.DEFINITIONS.items()}
+def test_each_count_is_the_circuits():
+    assert gates.recompute() == gates.DEFINITIONS
 
 
 def test_prices():

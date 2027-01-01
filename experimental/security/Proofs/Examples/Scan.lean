@@ -74,8 +74,8 @@ private def selected (F : Description) (x : Word) := do
   return (C.inputs, C.circuit.tests.map Fin.val, C.decisions,
     C.circuit.computedGates.length, List.ofFn (Fin.val ∘ C.circuit.output), C.circuit.unitWork)
 
-#guard selected selectConstant [false] == some ([false,true,false],[2],[false],0,[0],2)
-#guard selected selectConstant [true] == some ([false,true,true],[2],[true],0,[1],2)
+#guard selected selectConstant [false] == some ([false,true,false],[2],[false],0,[0],1)
+#guard selected selectConstant [true] == some ([false,true,true],[2],[true],0,[1],1)
 
 -- The NAND decides whether to read and test a second input.
 -- The three possible decision sequences are 0, 10 and 11.
@@ -83,9 +83,9 @@ private def nested : Description :=
   ⟨[(2,.result [0]),(2,.result [1]),(2,.input (.cond 2 0 1 [0,1] (.result [3])))],
     .input (.nand 2 2 (.cond 3 0 2 [0,1] (.output 4 exitCode)))⟩
 
-#guard selected nested [true] == some ([false,true,true],[3],[false],1,[0],3)
+#guard selected nested [true] == some ([false,true,true],[3],[false],1,[0],2)
 #guard [false,true].all fun b =>
-  selected nested [false,b] == some ([false,true,false,b],[3,4],[true,b],1,[b.toNat],4)
+  selected nested [false,b] == some ([false,true,false,b],[3,4],[true,b],1,[b.toNat],3)
 #guard (nested.execute [false]).isNone && (nested.execute [true,false]).isNone
 
 -- Share the inverted selector across all three-NAND muxes.
@@ -114,7 +114,7 @@ private def circuits (shared : Bool) :=
     (c.circuit.tests.map Fin.val, List.ofFn (Fin.val ∘ c.circuit.output))
   let ok := runs.all fun c => c.circuit.size == 11 &&
     c.circuit.computedGates.isEmpty && c.circuit.tests.length == 8 &&
-    c.circuit.outputCount == 8 && c.circuit.unitWork == 16
+    c.circuit.outputCount == 8 && c.circuit.unitWork == 8
   (runs.length, ok, signatures.eraseDups.length)
 
 #guard circuits true == (512, true, 2)
@@ -129,17 +129,21 @@ private def sameOutput : Description :=
   ⟨[(2,.result [1]), (2,.nand 0 0 (.result [2]))],
    .input (.input (.nand 2 3 (.cond 4 0 1 [2,3] (.output 5 exitCode))))⟩
 
-#guard selected sameOutput [true,false] == some ([false,true,true,false],[4],[true],2,[5],4)
+#guard selected sameOutput [true,false] == some ([false,true,true,false],[4],[true],2,[5],3)
 #guard Id.run do
-  let some ⟨d,f⟩ := sameOutput.unroll [false] | return false
+  let some d := sameOutput.unroll [false] | return false
+  let some f := Unroll.assign d.tests [false] | return false
   let τ := d.evaluate BitOp.eval fun i => i.val == 1 || i.val == 2
-  return d.unitWork == 3 && List.ofFn (τ ∘ d.output) == [false] && d.decisions τ == [true] && d.tests.map f == [some false]
+  return d.unitWork == 2 && List.ofFn (τ ∘ d.output) == [false] && d.decisions τ == [true] && d.tests.map f == [some false]
 
 -- One tested wire cannot consistently take two different values.
 #guard Id.run do
   let p := selectBits true 2
-  let some ⟨d,f⟩ := p.unroll [true,true] | return false
-  return (p.unroll [true,false]).isNone && (p.unroll [false,true]).isNone &&
+  let some d := p.unroll [true,true] | return false
+  let some f := Unroll.assign d.tests [true,true] | return false
+  let some a := p.unroll [true,false] | return false
+  let some b := p.unroll [false,true] | return false
+  return (Unroll.assign a.tests [true,false]).isNone && (Unroll.assign b.tests [false,true]).isNone &&
     d.tests.map Fin.val == [2,2] && d.tests.map f == [some true,some true] &&
     ((List.finRange d.size).filterMap f) == [true]
 
@@ -156,7 +160,7 @@ def expected (args : Fin i → Fin n) (out : Fin o → Fin i) : Call :=
   ⟨1, [], n, n, ⟨i, Fin.val ∘ args⟩, ⟨o, Fin.val ∘ args ∘ out⟩⟩
 
 theorem unrolled (args : Fin i → Fin n) (out : Fin o → Fin i) :
-    ((graph args out).unroll []).map (fun d => d.1.calls) = some [expected args out] := by
+    ((graph args out).unroll []).map (fun d => d.calls) = some [expected args out] := by
   rfl
 
 theorem executed (args : Fin i → Fin n) (out : Fin o → Fin i) (x : Fin n → Bool) :
@@ -168,7 +172,7 @@ theorem executed (args : Fin i → Fin n) (out : Fin o → Fin i) (x : Fin n →
 -- would ask for every wire, defeating the purpose of this test.
 private def wide (n : Nat) : Bool := Id.run do
   let p := graph (id : Fin n → Fin n) id
-  let some ⟨d,_⟩ := p.unroll [] | return false
+  let some d := p.unroll [] | return false
   let some v := p.execute BitOp.eval (fun i => i.val == 0) | return false
   let [a] := d.calls | return false
   let [b] := v.circuit.calls | return false
@@ -193,8 +197,9 @@ private def tagged : Description :=
 #guard Id.run do
   let outer : Call := ⟨7,[0],3,3,.ofArray #[2,1],.ofArray #[2]⟩
   let inner : Call := ⟨7,[0,0,0,0],3,3,.ofArray #[2,2,1],.ofArray #[2,2]⟩
-  let some ⟨c,f⟩ := tagged.unroll [true] | return false
-  let some ⟨d,_⟩ := tagged.unroll [false] | return false
+  let some c := tagged.unroll [true] | return false
+  let some f := Unroll.assign c.tests [true] | return false
+  let some d := tagged.unroll [false] | return false
   let some ran := tagged.execute [true] | return false
   let some raw := U tagged.encode [true] | return false
   let op : ∀ k, Nat → Option (BitOp k)
@@ -205,15 +210,15 @@ private def tagged : Description :=
   return c.calls == [outer,inner] && d.calls == [outer] && ran.circuit.calls == c.calls &&
     raw.2.circuit.calls == c.calls && restored.calls == c.calls &&
     (List.finRange c.size).map f == [none,none,some true] &&
-    c.unitWork == 2 && d.unitWork == 2
+    c.unitWork == 1 && d.unitWork == 1
 
 -- Identical arms refer to the same definition. Their occurrences must
 -- remain distinct, and neither choice changes the subsequent path.
 #guard Id.run do
   let p : Description := ⟨[(1,.result [0]), (1,.annotate 5 0 [0] (.result [1]))],
     .input (.cond 2 0 0 [2] (.annotate 5 1 [3] exitCode))⟩
-  let some ⟨d,_⟩ := p.unroll [true] | return false
-  let some ⟨e,_⟩ := p.unroll [false] | return false
+  let some d := p.unroll [true] | return false
+  let some e := p.unroll [false] | return false
   return d.calls.map Call.path == [[0,0,0],[1]] && e.calls.map Call.path == [[0,1,0],[1]]
 
 -- All three calls share a tag. The carry names the prior result.
@@ -222,8 +227,9 @@ private def steps (n : Nat) : Description :=
     .input (.scan n 0 [2] 0 (.output 3 exitCode))⟩
 
 #guard Id.run do
-  let some ⟨d,f⟩ := (steps 3).unroll [] | return false
-  let some ⟨z,_⟩ := (steps 0).unroll [] | return false
+  let some d := (steps 3).unroll [] | return false
+  let some f := Unroll.assign d.tests [] | return false
+  let some z := (steps 0).unroll [] | return false
   return z.calls.isEmpty && d.calls == (List.range 3).map (fun i =>
     ⟨3,[0,i,0],i+3,i+4,.one (i+2),.one (i+3)⟩) && ((List.finRange d.size).filterMap f).isEmpty
 
@@ -234,11 +240,11 @@ private def steps (n : Nat) : Description :=
     | _, _ => none
   let tag : ∀ {k}, BitOp k → Nat := fun _ => 0
   let decode := CircuitDescription.decode op tag
-  let some ⟨d,_⟩ := sameOutput.unroll [true] | return false
+  let some d := sameOutput.unroll [true] | return false
   let repeated := { d with tests := d.tests ++ d.tests }
   let .ok t := decode (repeated.encode tag) | return false
   let .ok plain := decode "[1,[null],[0],null]" | return false
-  return t.tests.map Fin.val == [4,4] && t.unitWork == 5 &&
+  return t.tests.map Fin.val == [4,4] && t.unitWork == 4 &&
     plain.tests.isEmpty && plain.encode tag == "[1,[null],[0],null]" &&
     (decode "[2,[null],[0],null,[1]]").toOption.isNone &&
     (decode "[2,[null],[0],null,[]]").toOption.isNone
@@ -246,20 +252,20 @@ private def steps (n : Nat) : Description :=
 private def checkStreams (n : Nat) (w : Bool) (xs : Word) : Bool :=
   let y := xs.map fun x => !(w && x)
   let programs := [looped n, explicitCalls n, array n]
-  programs.all fun p => observed p (w :: xs) == some (y,2*n)
+  programs.all fun p => observed p (w :: xs) == some (y,n)
 
-#guard [true,false].all fun x => observed once [x] == some ([x],3) &&
-  observed twice [x] == some ([x],4)
+#guard [true,false].all fun x => observed once [x] == some ([x],2) &&
+  observed twice [x] == some ([x],3)
 #guard (List.range 6).all fun n => (words n).all fun xs =>
   (checkStreams n true xs && checkStreams n false xs) &&
-  observed (parity n) xs == some ([xs.count true % 2 == 1], n + xs.count true + 1)
+  observed (parity n) xs == some ([xs.count true % 2 == 1], n + xs.count true)
 #guard (words 5).all fun x => observed (doubled 2) x == observed (looped 4) x
 #guard (words 7).all fun x =>
   selected (chooseMany 3) x == some (false :: true :: x, [2], [x.head!], 0,
-    (if x.head! then [3,4,5] else [6,7,8]), 4)
+    (if x.head! then [3,4,5] else [6,7,8]), 1)
 #guard (words 7).all fun x =>
   let want := if x.head! then (x.drop 1).take 3 else x.drop 4
-  observed (chooseMany 3) x == some (want,4) && observed (muxMany 3) x == some (want,13)
+  observed (chooseMany 3) x == some (want,1) && observed (muxMany 3) x == some (want,10)
 #guard observed (looped 3) [true,false] == none
 #guard observed (looped 0) [true,false] == none
 #guard observed ⟨[], .output 2 exitCode⟩ [] == none
@@ -273,7 +279,7 @@ private def checkStreams (n : Nat) (w : Bool) (xs : Word) : Bool :=
 -- Increasing the count changes only the encoded integer.
 #guard (looped 64).encode.length < (explicitCalls 64).encode.length
 #guard (doubled 6).encode.length < (explicitCalls 64).encode.length
-#guard observed (looped 64) (List.replicate 65 true) == some (List.replicate 64 false,128)
+#guard observed (looped 64) (List.replicate 65 true) == some (List.replicate 64 false,64)
 
 -- Each scan iteration must transmit before it can read the next item.
 private def interactive (es : List Event) : Option (Word × Nat) := do
@@ -283,7 +289,7 @@ private def interactive (es : List Event) : Option (Word × Nat) := do
 
 #guard
   let bit := Event.deliver .external
-  interactive [bit true,bit false,.transmit,bit true,.transmit] == some ([true,false],4) &&
+  interactive [bit true,bit false,.transmit,bit true,.transmit] == some ([true,false],2) &&
   interactive [bit true,bit false,bit true,.transmit,.transmit] == none &&
   interactive [bit true,bit false,.transmit] == none &&
   interactive [bit true,bit false,.transmit,.deliver .challenge true,.transmit] == none
@@ -321,9 +327,10 @@ private def arrival : Program Op 2 :=
   let v : Vector UInt16 2 := #v[9,12]
   let x := fun i : Fin 2 => if i == 0 then Sum.inl b else Sum.inr v
   let some c := arrival.execute (eval (Vector.map (· + 1)) (fun _ => false)) x | return false
-  let some ⟨d,f⟩ := arrival.unroll [b,b] | return false
+  let some d := arrival.unroll [b,b] | return false
+  let some f := Unroll.assign d.tests [b,b] | return false
   let want := if b then v.map (· + 2) else v
-  return c.advice? == some [b,b] && d.tests.map Fin.val == [0,2] &&
+  return c.decisionBits? == some [b,b] && d.tests.map Fin.val == [0,2] &&
     (List.finRange d.size).filterMap f == [b,b] &&
     List.ofFn (c.trace ∘ c.circuit.output) == [.inr want]
 
@@ -336,8 +343,9 @@ private def generate : Program Op 1 :=
 
 #guard [0,1,2].all fun x : UInt16 => Id.run do
   let some c := generate.execute (eval (· + 1) (· == 1)) (fun _ => .inr x) | return false
-  let some a := c.advice? | return false
-  let some ⟨d,f⟩ := generate.unroll a | return false
+  let some a := c.decisionBits? | return false
+  let some d := generate.unroll a | return false
+  let some f := Unroll.assign d.tests a | return false
   let stop := x == 0
   return a == [stop] && d.size == (if stop then 3 else 4) &&
     (List.finRange d.size).map f == [none,none,some stop] ++ (if stop then [] else [none]) &&

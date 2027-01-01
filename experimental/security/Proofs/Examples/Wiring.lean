@@ -178,7 +178,7 @@ private def rotated : CircuitDescription BitOp :=
     .annotate "turn" (.ret turn)
   let q : Verity.Program BitOp slots :=
     .let (Verity.Program.recordAnnotations (fun _ => 1) p) Numbering.index (.ret Fin.elim0)
-  ((q.unroll []).get (by rfl)).1
+  (q.unroll []).get (by rfl)
 
 private def rotation : Blocks :=
   Blocks.axis stride (by decide) ((decode (read 256 256) (true :: (increment 8).encode)).get

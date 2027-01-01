@@ -137,6 +137,11 @@ def Description.link (p : Description) : Option (Program BitOp 2) := do
   if h : o = 0 then return .let g id (.ret (Sum.inr ∘ Fin.cast h.symm)) else none
 
 
+/-- The binary machine used for input complexity also pays to emit
+    every bit, including repeated uses of the same gate. -/
+def History.workWithOutputs {n : Nat} (h : History BitOp Bool n) : Nat :=
+  h.work + h.sent.length
+
 def Description.run (p : Description) (x : List Bool) :=
   match p.link with
   | none => none
@@ -146,9 +151,8 @@ def Description.execute (p : Description) (x : List Bool) : Option (Computation 
   (p.run x).map fun h => h.2.assigned
 
 /-- Interpret the closed binary format using the same circuit interpreter. -/
-def Description.unroll (p : Description) (advice : Word) :
-    Option (Σ d : CircuitDescription BitOp, d.PartialTrace) :=
-  p.link.bind fun g => Program.unroll g advice
+def Description.unroll (p : Description) (decisions : Word) : Option (CircuitDescription BitOp) :=
+  p.link.bind fun g => Program.unroll g decisions
 
 /-- Self-delimiting base two. Zero ends the word. For n+1, emit the
     low bit of n after a continuation bit and recurse on n / 2. -/

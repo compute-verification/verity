@@ -26,7 +26,7 @@ under (H) at `q = β_w β_x` and (E) at `b` (`training-cut-hardness`, `training-
   `K_thr` or any product's contraction, the weight gradients alone, and the products with a weight operand or
   without, each less its contractions below any product's, each at the threshold on `β_w β_x` where its term is largest; `F` is
   `share(ω)` of the arrays' graph (`clique`) where every product states its pairs, else the kinds' rule. The
-  training benchmark's calculator, `circuit_properties.work.bound` and the inference-only policy read their works
+  training benchmark's calculator and the inference-only policy read their works
   into products and call it; `tests/test_one_slowdown.py` at the root holds every other file away from `bound`.
 - `min_cut.bound_charged(c, k, n, blocks=…, untied=…, untied_macs=…, w=…, N=…, O=…, size=…)` is the bound over a
   monitoring period's `blocks` blocks when at most `untied` of the words they read are untied, each at most `word`

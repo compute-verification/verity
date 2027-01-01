@@ -3,9 +3,13 @@
 Build first with `lake build serving`. `recorded/` holds what vLLM did, which is not regenerated here.
 """
 import array, copy, dataclasses, json, os, resource, subprocess, sys
+import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(__file__))
-import case, frontend, scheduler
+import case
+from verity_vllm.mirror import scheduler, supplied
+from verity_program import frontend
+from verity_program.gates import scalars
 from case import BIN, HERE, OUT, recorded
 
 RUNS = ["batching", "stops", "chunked", "capped", "preempt"]
@@ -136,21 +140,312 @@ def tiny(kind):
     if kind != "real":
         return not good, f"a changed {kind} is caught"
     steps = [[n for _, _, n in s["rows"]] for s in case.load(run)[1]]
-    spans = case.rows(r["calls"]) == (steps + [[]] * (case.STEPS - len(steps)), {run["layers"]})
+    spans = case.rows(r["calls"]) == (steps + [[]] * (case.room(run) - len(steps)), {run["layers"]})
     hidden, scores = (sum(map(len, each)) for _, each in c["made"])
     return good and spans, (f"computing vLLM's Llama gives its {hidden} hidden numbers and {scores} scores bit for bit, "
                             f"its {len(c['advice']) // 6} tokens and its rows: {r['gates']} gates, {r['tests']} tests, {r['advice']} bits of advice")
 
 
+def sampled(kind):
+    """Random sampling: vLLM's noise is an input, and the program computes each token from it."""
+    run = recorded("sampled")
+    c, w = case.with_model(run, weights("sampled")), len(weights("sampled"))
+    each = run["positions"] + 4 + run["positions"] * run["vocab"]  # a request's inputs: prompt, lengths, stop, temperature, noise
+    if kind == "temperature":
+        c["inputs"][w + run["positions"] + 3] = 0  # the first request's, which draws from vLLM's generator: now greedy
+    elif kind == "noise":
+        # The seeded request's first noise row, at the token it drew: large enough that it can no longer win.
+        c["inputs"][w + each + run["positions"] + 4 + run["outputs"][1][0]] = int(np.array(1e30, np.float32).view(np.uint32))
+    (good,), (r,) = compute(f"sampled-{kind}", "sampled", [c])
+    if kind != "real":
+        return not good, f"a changed {kind} is caught"
+    random = sum(t > 0 for t, o in zip(run["temperatures"], run["outputs"]) for _ in o)
+    return good, (f"random sampling: {random} tokens drawn at temperatures {sorted(set(run['temperatures']) - {0.0})}, one request with "
+                  f"its own seed, and {len(c['advice']) // 6 - random} greedy, bit for bit: {r['gates']} gates, {r['advice']} bits of advice")
+
+
+def cut(kind):
+    """Top-k and top-p: each random sample keeps the scores vLLM's rule keeps, after sorting the row and summing it in order."""
+    run = recorded("cut")
+    c, w = case.with_model(run, weights("cut")), len(weights("cut"))
+    each = run["positions"] + 4 + run["positions"] * run["vocab"] + 2  # prompt, lengths, stop, temperature, noise, top-k, top-p
+    if kind == "top-k":
+        c["inputs"][w + each - 2] = run["vocab"]  # the first request's top-k of 5: now none
+    elif kind == "top-p":
+        c["inputs"][w + 3 * each - 1] = int(np.array(1.0, np.float32).view(np.uint32))  # the third request's top-p of 0.35: now none
+    (good,), (r,) = compute(f"cut-{kind}", "cut", [c])
+    if kind != "real":
+        return not good, f"a changed {kind} is caught"
+    drawn = sum(len(o) for o, (k, p) in zip(run["outputs"], run["cut"]) if k < run["vocab"] or p < 1)
+    return good, (f"top-k and top-p: {drawn} tokens drawn with top-k {[k for k, _ in run['cut']]} and top-p "
+                  f"{[p for _, p in run['cut']]} of a vocabulary of {run['vocab']}, bit for bit: {r['gates']} gates")
+
+
+def penalized(kind):
+    """Penalties: each request's scores change with the tokens of its prompt and the ones it has made, before it samples."""
+    run = recorded("penalized")
+    c, w = case.with_model(run, weights("penalized")), len(weights("penalized"))
+    each = run["positions"] + 4 + run["positions"] * run["vocab"] + 3  # prompt, lengths, stop, temperature, noise, penalties
+    f32 = lambda x: int(np.array(x, np.float32).view(np.uint32))
+    # The third request, which has none and repeats itself: now with one of each.
+    if kind == "repetition":
+        c["inputs"][w + 3 * each - 3] = f32(2.0)
+    elif kind == "presence":
+        c["inputs"][w + 3 * each - 1] = f32(5.0)
+    (good,), (r,) = compute(f"penalized-{kind}", "penalized", [c])
+    if kind != "real":
+        return not good, f"a changed {kind} penalty is caught"
+    return good, (f"penalties: {sum(map(len, run['outputs']))} tokens of requests with (repetition, frequency, presence) "
+                  f"{[tuple(p) for p in run['penalties']]}, greedy and drawn, bit for bit: {r['gates']} gates")
+
+
+def logprobs(kind):
+    """Log probabilities: each sample gives its token's, its rank and the three likeliest tokens with theirs."""
+    run = recorded("logprobs")
+    c = case.with_model(run, weights("logprobs"))
+    rings = run["positions"] * run["requests"]
+    if kind == "value":
+        c["outputs"][rings + (-len(run["outputs"][0])) % run["positions"] * 8] ^= 1  # the first token's, by its last bit
+    (good,), (r,) = compute(f"logprobs-{kind}", "logprobs", [c])
+    if kind != "real":
+        return not good, "a changed log probability is caught"
+    return good, (f"log probabilities: {sum(map(len, run['outputs']))} tokens, greedy and drawn, each with its own, its rank and "
+                  f"the {run['top']} likeliest, bit for bit: {r['gates']} gates")
+
+
+def min_p(kind):
+    """Min-p: each random sample drops the tokens whose softmax is less than the largest times the request's min-p."""
+    run = recorded("min_p")
+    c, w = case.with_model(run, weights("min_p")), len(weights("min_p"))
+    each = run["positions"] + 4 + run["positions"] * run["vocab"] + 3  # prompt, lengths, stop, temperature, noise, top-k, top-p, min-p
+    if kind == "min-p":
+        c["inputs"][w + each - 1] = 0  # the first request's min-p of 0.3: now none
+    (good,), (r,) = compute(f"min_p-{kind}", "min_p", [c])
+    if kind != "real":
+        return not good, "a changed min-p is caught"
+    return good, (f"min-p: {sum(map(len, run['outputs']))} tokens with min-p {run['min_p']}, two with top-k or top-p too, "
+                  f"bit for bit: {r['gates']} gates")
+
+
+def parallel(kind):
+    """Parallel sampling: vLLM makes a request with n samples into n children, which here are n requests."""
+    run = recorded("parallel")
+    c, w = case.with_model(run, weights("parallel")), len(weights("parallel"))
+    each = run["positions"] + 4 + run["positions"] * run["vocab"]
+    if kind == "noise":  # the second child's noise is the first child's, so it would draw the first child's tokens
+        a, b = w + each + run["positions"] + 4, w + 2 * each + run["positions"] + 4
+        c["inputs"][b:b + run["positions"] * run["vocab"]] = c["inputs"][a:a + run["positions"] * run["vocab"]]
+    (good,), (r,) = compute(f"parallel-{kind}", "parallel", [c])
+    if kind != "real":
+        return not good, "a child given another child's noise is caught"
+    (first, n), = run["parallel"].items()
+    children = run["outputs"][int(first):int(first) + n]
+    return good, (f"parallel sampling: one request with n = {n}, whose children share a prompt and draw {children}, beside two "
+                  f"others, bit for bit: {r['gates']} gates")
+
+
+def bf16(kind):
+    """bfloat16: the weights are bfloat16, and each operation that makes one rounds to it, as PyTorch does."""
+    run = recorded("bf16")
+    c = case.with_model(run, weights("bf16"))
+    (good,), (r,) = compute(f"bf16-{kind}", "bf16" if kind == "real" else "sampled", [c])
+    if kind != "real":
+        return not good, "the same run, with the program that does not round to bfloat16, is caught"
+    return good, (f"bfloat16: {sum(map(len, run['outputs']))} tokens, greedy and drawn, served in bfloat16, and every layer's "
+                  f"numbers, bit for bit: {r['gates']} gates")
+
+
+def processed(kind):
+    """vLLM's least number of tokens and logit bias: the first request's stop token is kept out until it has made six,
+    and the second has two tokens biased."""
+    run = recorded("processed")
+    c, w = case.with_model(run, weights("processed")), len(weights("processed"))
+    each = run["positions"] + 4 + run["vocab"]  # prompt, lengths, stop, least, biases
+    if kind == "least":
+        c["inputs"][w + run["positions"] + 3] = 0
+    elif kind == "bias":
+        c["inputs"][w + each + run["positions"] + 4 + 63] = 0  # its bias of -5, which keeps that token out
+    (good,), (r,) = compute(f"processed-{kind}", "processed", [c])
+    if kind != "real":
+        return not good, f"a changed {'least number of tokens' if kind == 'least' else 'logit bias'} is caught"
+    return good, (f"least number of tokens and logit bias: {sum(map(len, run['outputs']))} tokens, greedy, bit for bit: "
+                  f"{r['gates']} gates")
+
+
+def ends(kind):
+    """Several stop tokens for a request: the first stops on its third, and the second is kept from two of its own until it
+    has made five."""
+    run = recorded("ends")
+    c, w = case.with_model(run, weights("ends")), len(weights("ends"))
+    each = run["positions"] + 2 + run["ends"] + 1 + run["vocab"]  # prompt, lengths, stops, least, biases
+    if kind != "real":
+        q, token = (0, 24) if kind == "stop" else (1, 34)
+        at = c["inputs"].index(token, w + q * each + run["positions"] + 2)
+        assert at < w + q * each + run["positions"] + 2 + run["ends"]
+        c["inputs"][at] = run["vocab"]
+    (good,), (r,) = compute(f"ends-{kind}", "ends", [c])
+    if kind != "real":
+        return not good, f"a stop token taken away {'is caught' if kind == 'stop' else 'while the request was kept from it is caught'}"
+    return good, f"several stop tokens: {sum(map(len, run['outputs']))} tokens, greedy, bit for bit: {r['gates']} gates"
+
+
+def leaves(kind):
+    """Requests that leave while running, part way through a prompt, while waiting and on arrival."""
+    run = recorded("leaves")
+    c, w = case.with_model(run, weights("leaves")), len(weights("leaves"))
+    if kind != "real":  # the first request stays
+        q, (t, _) = run["requests"], [(r["before_step"], r) for r in run["trace"] if r["kind"] == "leave" and r["request"] == "r0"][0]
+        at = len(c["inputs"]) - 2 * q * (run["steps"] - t) + q
+        assert c["inputs"][at] is True
+        c["inputs"][at] = False
+    (good,), (r,) = compute(f"leaves-{kind}", "leaves", [c])
+    if kind != "real":
+        return not good, "a request kept after it left is caught"
+    left = sum(r["kind"] == "leave" for r in run["trace"])
+    return good, f"requests that leave: {left} of {len(run['outputs'])}, {sum(map(len, run['outputs']))} tokens, bit for bit: {r['gates']} gates"
+
+
+def state(kind):
+    """A Mamba layer and one that attends. Rows of generated tokens go before those of prompts."""
+    run = recorded("state")
+    c = case.with_model(run, weights("state"))
+    if kind != "real":
+        c["made"][0][1][9][3] ^= 1
+    (good,), (r,) = compute(f"state-{kind}", "state", [c])
+    if kind != "real":
+        return not good, "a changed number of a model with a state is caught"
+    return good, f"a model with a state: {sum(map(len, run['outputs']))} tokens and every number, bit for bit: {r['gates']} gates"
+
+
+def live(k):
+    """A run of the live server's, on the program made before it listened. The second starts with nothing cached."""
+    run = recorded("live")["runs"][k]
+    (good,), (r,) = compute(f"live-{k}", "live", [case.with_model(run, weights("live"))])
+    return good, (f"live server, run {k + 1}: {len(run['outputs'])} requests over HTTP, {sum(map(len, run['outputs']))} tokens, bit for bit: "
+                  f"{r['gates']} gates")
+
+
+def spec(kind):
+    """N-gram speculative decoding: drafts from the tokens so far, checked by sampling after each, and forgotten when
+    rejected."""
+    run = recorded("spec")
+    c = case.with_model(run, weights("spec"))
+    if kind == "draft":
+        # The advice for the first draft vLLM accepted, now another token: the next sample no longer matches it.
+        steps, at = case.load(run)[1], 0
+        for s in steps:
+            for r, _, _ in s["rows"]:
+                if s["emitted"].get(r, 0) > 1:
+                    break
+                at += s["emitted"].get(r, 0)
+            else:
+                continue
+            break
+        width = (run["vocab"] - 1).bit_length()
+        k = (at + 1) * width - 1
+        c["advice"] = c["advice"][:k] + "10"[int(c["advice"][k])] + c["advice"][k + 1:]
+    elif kind == "prompt":
+        # The second request's prompt, which repeats one token, now with one other: vLLM's drafts for it change.
+        c["inputs"][len(weights("spec")) + run["positions"] + 3 + 2] = 11
+    (good,), (r,) = compute(f"spec-{kind}", "spec", [c])
+    if kind != "real":
+        return not good, f"speculative decoding: a changed {'accepted draft' if kind == 'draft' else 'prompt'} is caught"
+    drafted = sum(n for d in run["drafted"] for n in d.values())
+    extra = sum(n - 1 for s in case.load(run)[1] for n in s["emitted"].values())
+    return good, (f"speculative decoding: {sum(map(len, run['outputs']))} tokens, {drafted} drafts of which {extra} accepted, "
+                  f"bit for bit: {r['gates']} gates")
+
+
+def prefix(kind):
+    """Prefix caching: requests that find their first block already computed start after it, and read its entries."""
+    run = recorded("prefix")
+    c, w = case.with_model(run, weights("prefix")), len(weights("prefix"))
+    if kind == "prompt":
+        c["inputs"][w + run["positions"] + 3 + 5] ^= 1  # the second request's sixth token: its first block is no longer shared
+    elif kind == "coverage":
+        c["outputs"][-1] = 0
+    (good,), (r,) = compute(f"prefix-{kind}", "prefix", [c])
+    if kind != "real":
+        return not good, f"a changed {kind} is caught"
+    steps = case.load(run)[1]
+    return good, (f"prefix caching: two requests find a block of {run['block_size']} computed, one while its first holder runs and one "
+                  f"after it has finished, and vLLM's {sum(s['T'] for s in steps)} computed tokens, numbers and tokens match: "
+                  f"{r['gates']} gates, {r['advice']} bits of advice")
+
+
+def accounted(kind):
+    """vLLM with a forced read and a forced multiply in every linear layer, and a challenge for each step."""
+    run, stored = recorded("accounted"), weights("accounted")
+    c = case.with_model(run, stored)
+    if kind == "real":
+        (good,), (r,) = compute("accounted-real", "accounted", [c])
+        steps = run["accounting"]["steps"]
+        return good, (f"forced reads and multiplies: vLLM's tokens and numbers, and its {sum(len(s['answers'] + s['said']) for s in steps)} "
+                      f"answers to {len(steps)} challenges, bit for bit: {r['gates']} gates, {r['advice']} bits of advice")
+    (each, last), rings = run["accounting"]["blank"], run["requests"] * run["positions"]
+    size, changed = run["accounting"]["answers"] + last, list(c["inputs"])
+    step = lambda out, t: out[rings + t * size:rings + (t + 1) * size]
+    if kind == "challenge":
+        changed[len(stored) + 3 * each] ^= 1  # a word of step 3's challenge for the reads
+        changed[len(stored) + 4 * each - 1] ^= 1  # and the one for its multiplies
+    else:
+        changed[len(stored) - 1 - 16 * 16] ^= 1  # a word of the last block but one, as it is stored
+    out, = values(f"accounted-{kind}", "accounted", [changed], len(c["outputs"]))
+    same = [step(out, t) == step(c["outputs"], t) for t in range(len(run["accounting"]["steps"]))]
+    if kind == "challenge":
+        read = run["accounting"]["answers"]
+        both = all(step(out, 3)[a:b] != step(c["outputs"], 3)[a:b] for a, b in ((0, read), (read, size)))
+        return same[:3] == [True] * 3 and both, "another challenge at one step changes both answers there, and none before it"
+    return not any(same), "a changed word of the stored encoding changes the answers of every step"
+
+
+def values(name, program, cases, outputs):
+    source = f"{OUT}/{name}.json"
+    json.dump(cases, open(source, "w"))
+    p = subprocess.run([f"{case.LAKE}/build/bin/program-values", "words", f"{HERE}/recorded/{program}.bin", source, str(outputs)], capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    return [json.loads(l)["outputs"] for l in p.stdout.splitlines()]
+
+
+def replayed():
+    """Parts of that run, computed again by themselves. Their programs are the constructions'."""
+    for name, p in recorded("accounted")["parts"].items():
+        n, told, wrong = len(p["outputs"]), p["answered"], list(p["inputs"])
+        wrong[-1] ^= 1 << (0 if name == "read" else 22)
+        out, bad = values(f"part-{name}", f"accounted-{name}", [p["inputs"], wrong], n)
+        whole = " ".join(f"{k} {i}" for k, i in p["part"])
+        yield out == p["outputs"] and out[-len(told):] == told, f"replay of {whole}: its inputs give the outputs, and what the run answered"
+        yield bad[-len(told):] != told, f"replay of {whole} from a changed input is caught"
+        # Build the call again from what Lean saves now.
+        call, k = (supplied.read, 16) if name == "read" else (supplied.multiply, len(p["inputs"]) // (2 + n))
+        sizes = (k * k, k * k, k) if name == "read" else (k, k * n // 2) * 2
+        family = scalars(recorded("accounted")["tags"])
+        ours = frontend.build(family, lambda *x: call(*x), *map(frontend.array, sizes))
+        ours = case.part(family, frontend.write(family, ours), p["part"][-1][0], len(p["inputs"]), n)
+        yield same(ours, open(f"{HERE}/recorded/accounted-{name}.bin", "rb").read()), f"and its program is the constructions' own, on {k} by {n // 2 if name != 'read' else k}"
+
+
+def same(*programs):
+    """The same program, however its definitions are ordered."""
+    known, ends = {}, set()
+    for p in programs:
+        at = []
+        for d in frontend.read(p)[1]:
+            at.append(known.setdefault(repr([at[x] if j in frontend.inside(d) else x for j, x in enumerate(d)]), len(known)))
+        ends.add(at[-1])
+    return len(ends) == 1
+
+
 if __name__ == "__main__":
     a = case.prepare(recorded("chunked"))["advice"]
     k = a.rfind("0", 0, len(a) // 2)
-    jobs = [(tiny, k) for k in ("real", "output", "hidden number", "score", "advice", "weight")] + [(positive, n) for n in reversed(RUNS)] + [
+    jobs = [(live, 0), (live, 1), (leaves, "real"), (leaves, "stay"), (state, "real"), (state, "changed")] + [(accounted, k) for k in ("real", "challenge", "encoding")] + [(tiny, k) for k in ("real", "output", "hidden number", "score", "advice", "weight")] + [
+        (sampled, k) for k in ("real", "temperature", "noise")] + [(prefix, k) for k in ("real", "prompt", "coverage")] + [(cut, k) for k in ("real", "top-k", "top-p")] + [(penalized, k) for k in ("real", "repetition", "presence")] + [(spec, k) for k in ("real", "draft", "prompt")] + [(processed, k) for k in ("real", "least", "bias")] + [(ends, k) for k in ("real", "stop", "held")] + [(logprobs, k) for k in ("real", "value")] + [(min_p, k) for k in ("real", "min-p")] + [(parallel, k) for k in ("real", "noise")] + [(bf16, k) for k in ("real", "float32")] + [(positive, n) for n in reversed(RUNS)] + [
         (reject, "token budget 7", dict(budget=7)), (reject, "chunk limit 4", dict(threshold=4)),
         (reject, "advice cut", None, a[:-1]), (reject, "advice with one bit flipped", None, a[:k] + "1" + a[k+1:])]
     with ThreadPoolExecutor(4) as pool:
         results = [f.result() for f in [pool.submit(*j) for j in jobs]]
-    results += [*tampered(), *files(), *token()]
+    results += [*tampered(), *files(), *token(), *replayed()]
     for ok, what in results:
         print("ok  " if ok else "FAIL", what)
     sys.exit(not all(ok for ok, _ in results))

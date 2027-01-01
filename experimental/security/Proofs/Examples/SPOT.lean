@@ -30,7 +30,7 @@ private def io (g : Fin 3) := some (g == 1)
 /-- The two overlapping blocks pass separately. The middle bit is internal
     to the whole circuit, but is a claimed input of the last operation. -/
 theorem overlap :
-    (∀ b, LocallyCorrect d eval io (block b)) ∧
+    (∀ b, d.LocallyCorrect eval io (block b)) ∧
     ¬Sampled id (fun b t => ∀ g, d.boundary (block b) g → io g = some (t g))
       (fun b t => ∀ g, block b g → d.correctAt eval t g) := by
   constructor
@@ -204,8 +204,8 @@ private def resolve : Rounds.Message → Option (Statement hidden Bool) := fun _
 theorem omitted_output :
     Local hidden eval Eq resolve [] ∧
     ¬Names hidden resolve [] (· = 1) keys ∧
-    ¬LocallyCorrect hidden eval io (· = 1) := by
-  let leaf : SubcircuitDescription hidden.Gate := ⟨[1].contains,[0,0],[]⟩
+    ¬hidden.LocallyCorrect eval io (· = 1) := by
+  let leaf : GateSelection hidden.Gate := ⟨[1].contains,[0,0],[]⟩
   have found : hidden.query [] = some leaf := by rfl
   have edge : hidden.boundary (· = 1) 1 :=
     .inr ⟨rfl, .inr ⟨2,by decide,by change (1 : Fin 3) ∈ [1,1]; decide⟩⟩
@@ -342,7 +342,7 @@ private theorem checked : ∀ b, BaseSound testArg (Local D eval Eq decode) [[b]
   have : [b] = [true] := congrFun (congrArg Prod.fst (Option.some.inj ok)) 0
   cases List.cons.inj this |>.1
   apply bad
-  let leaf : SubcircuitDescription (Fin 3) := ⟨[2].contains,[0,0],[2]⟩
+  let leaf : GateSelection (Fin 3) := ⟨[2].contains,[0,0],[2]⟩
   refine ⟨[1],keys,leaf,rfl,rfl,fun _ => false,?_,?_⟩
   · intro g mem
     change g ∈ ([0,0,2] : List (Fin 3)) at mem

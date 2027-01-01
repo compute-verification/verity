@@ -7,32 +7,15 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import optax
-from learning.compiler import reference_values
 from learning.experiments.jax_training import RECIPES, example
 from learning.programs.functional import next_byte
-from verity_jax import analyze, derive, glue, trace
+from values import floats, run
+from verity_jax import analyze, glue, trace
 from verity_ml.train import learner, optimizer
-
-from verity.circuits import codec, count
-from verity.circuits.layout import resolve
 
 
 def evaluate(fn, args):
-    program = derive(trace(fn, *args), theta=range(len(jax.tree.leaves(args[0][0]))))
-    circuit = program.circuit
-    inputs = [
-        np.asarray(x).view(np.uint32).flatten().tolist() for x in jax.tree.leaves(args)
-    ]
-    values = reference_values(program, inputs)
-    actual = np.array(
-        [values[resolve(circuit.root_scope, r)] for r in circuit.root.body.ret],
-        dtype=np.uint32,
-    ).view(np.float32)
-    expected = np.concatenate(
-        [np.asarray(x).flatten() for x in jax.tree.leaves(fn(*args))]
-    )
-    assert count.count(program)[codec.descriptor_id(program.root)].gates > 0
-    return actual, expected
+    return map(floats, run(fn, *args))
 
 
 class Learning(unittest.TestCase):

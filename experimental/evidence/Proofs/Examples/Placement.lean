@@ -100,7 +100,7 @@ def partialInputs (b : Bool) : Site → Endpoint Site (Option Message) Unit
 /-- Both reference turns are skipped. The direct executions deliver
     different first arguments before delivering the missing second one. -/
 theorem skip_loses_information :
-    ¬ Security.FixedBy (fun b : Bool => Execution.view "worker"
+    ¬ Verity.Determines (fun b : Bool => Execution.view "worker"
         [.turn 0 "worker" ([some [b],none].mapM id) none])
       (fun b => Endpoint.history worker
         (Endpoint.executePrefix (A := fun _ => Unit) (partialInputs b) [service,service]).1) := by
@@ -127,7 +127,7 @@ def incoming (ready : Bool) :=
     timeout or negative acknowledgement. Incoming payloads alone do
     not determine the sender's state at every prefix. -/
 theorem incoming_insufficient :
-    ¬ Security.FixedBy incoming (fun w => (run w).2 worker) := by
+    ¬ Verity.Determines incoming (fun w => (run w).2 worker) := by
   intro h
   have bad := h (u := true) (v := false) (by rfl)
   change (Endpoint.done () : Endpoint Site Bool Unit) =

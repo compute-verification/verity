@@ -92,7 +92,7 @@ private def execute (run : Word → Option (Snapshot BitOp)) (c : Nat) : Nat →
   | 0, _ => none
   | fuel+1, (_,x) :: pending => do
     let h ← run x
-    guard (h.2.work ≤ c)
+    guard (h.2.workWithOutputs ≤ c)
     let (out,msgs) ← readEmission h.2.sent
     let rest ← execute run c fuel (deliver pending msgs)
     return rest.prepend x out h
@@ -113,7 +113,7 @@ private theorem sound {f : Nat} {pending : List Delivery}
       cases a : F.run x with
       | none => simp [a] at ok
       | some h =>
-        by_cases b : h.2.work ≤ c
+        by_cases b : h.2.workWithOutputs ≤ c
         · cases d : readEmission h.2.sent with
           | none => simp [a,b,d] at ok
           | some ys =>
@@ -130,7 +130,7 @@ private theorem complete {pending : List Delivery} (noEmpty : F.run [] = none)
   induction ok generalizing f with
   | done => cases f <;> rfl
   | @step gap x xs h out msgs rest ran sent _ ih =>
-    obtain ⟨small,cap⟩ := Nat.max_le.mp (show max h.2.work rest.cost.cLoc ≤ c from cap)
+    obtain ⟨small,cap⟩ := Nat.max_le.mp (show max h.2.workWithOutputs rest.cost.cLoc ≤ c from cap)
     have pos : 0 < x.length := by
       cases x with
       | nil => rw [noEmpty] at ran; contradiction

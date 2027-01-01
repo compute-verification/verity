@@ -147,15 +147,15 @@ def acquire(name, fn, inputs, metadata, output=None, circuit=True):
         **summary,
     )
     if circuit:
-        from verity.circuits import codec
+        from verity_program.frontend import write
 
         from ..survey import costs
 
-        program = derive(g, theta=range(len(params)))
+        program = derive(g)
         row.update(costs(program, row["macs"]))
         if output:
             row["circuit"] = corpus.store_bytes(
-                output, "circuits", b"".join(codec.descriptor_chunks(program))
+                output, "circuits", write(*program)
             )
     if output:
         row["graph"] = corpus.store(output, "jaxprs", report)

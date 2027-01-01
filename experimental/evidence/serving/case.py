@@ -1,17 +1,15 @@
-"""From a recorded vLLM run: the program's inputs and advice, and the circuit read off the trace.
-
-This file never sees the program's execution. It reads which rows vLLM ran (the adapter's step trace) and
-writes (1) the advice string in the order the program asks for it and (2) the model gates those rows
-performed. `compare` holds the unrolled circuit, and its named calls, to (2).
-"""
-import contextlib, dataclasses, itertools, json, os, sys
+"""The recorded runs, and for each the circuit read off its schedule: the model gates its rows performed. `compare` holds the
+unrolled circuit, and its named calls, to that. It never sees the program run."""
+import contextlib, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-import frontend, scheduler
+ROOT = os.path.join(HERE, "../../..")
+sys.path[:0] = [HERE, f"{ROOT}/adapters/vllm", f"{ROOT}/integrations/program"]
+from verity_program import frontend
+from verity_vllm.mirror import scheduler
+from verity_vllm.mirror.case import config, lengths, load, part, prepare, room, with_model
 LAKE = os.path.join(HERE, "../../.lake")
 BIN, OUT = LAKE + "/build/bin/serving", LAKE + "/serving"
 os.makedirs(OUT, exist_ok=True)
-STEPS = 32  # every registered program holds this many, whatever a run needs
 MODEL = {"embed", "kv", "attn0", "attn", "mlp", "sample"}
 CALLS = ("step", "row", "token", "layer")
 
@@ -20,54 +18,9 @@ def recorded(name):
     return json.load(open(f"{HERE}/recorded/{name}.json"))
 
 
-def load(run):
-    recs = run["trace"]
-    arrive = [r for r in recs if r["kind"] == "arrive"]
-    steps = sorted((r for r in recs if r["kind"] == "step"), key=lambda r: r["step"])
-    assert [s["step"] for s in steps] == list(range(len(steps))) and len(steps) <= STEPS
-    return arrive, steps
-
-
-def config(run):
-    return scheduler.Config(steps=STEPS, **{k: run[k] for k in (
-        "requests", "positions", "layers", "budget", "max_running", "blocks", "block_size", "threshold")})
-
-
 def program(run):
     """The registered file. It depends on the settings and on nothing else about the run."""
     return frontend.write(scheduler.FAMILY, scheduler.registered(config(run)))
-
-
-def word(n, w):
-    assert n < 2 ** w
-    return format(n, f"0{w}b")
-
-
-def lengths(arrive):
-    return [a["prompt_len"] for a in arrive], [a["prompt_len"] + a["sampling"]["max_tokens"] for a in arrive]
-
-
-def advice(run):
-    """Arrivals by step, two lengths per request, and one stop bit per sample. Nothing else."""
-    arrive, steps = load(run)
-    w, index = config(run).width, {a["request"]: i for i, a in enumerate(arrive)}
-    known, limit = lengths(arrive)
-    finished = {index[r]: s["step"] for s in steps for r in s["finished"] if s["finished"][r]["reason"] == "stop"}
-    out, seen = [], set()
-    for t in range(STEPS):
-        for i in range(run["requests"]):
-            if i in seen:
-                continue
-            here = i < len(arrive) and arrive[i]["before_step"] <= t
-            out.append("1" if here else "0")
-            if here:
-                seen.add(i)
-                out += [word(known[i], w), word(limit[i], w)]
-        for r, _, _ in steps[t]["rows"] if t < len(steps) else ():
-            if steps[t]["emitted"].get(r):
-                assert steps[t]["emitted"][r] == 1
-                out.append("1" if finished.get(index[r]) == t else "0")
-    return "".join(out)
 
 
 def circuit(run):
@@ -115,7 +68,7 @@ def circuit(run):
             for r, start, n in s["rows"]:
                 with call("row"):
                     row(index[r], start, n, s["emitted"].get(r))
-    calls["step"] += [[len(gates)] * 2] * (STEPS - len(steps))  # the steps after the run do nothing
+    calls["step"] += [[len(gates)] * 2] * (room(run) - len(steps))  # the steps after the run do nothing
     return gates, calls
 
 
@@ -154,61 +107,6 @@ def model_gates(run, result):
     return out, calls, counts
 
 
-def samples(run):
-    """Each request's prefixes and the token vLLM sampled after each. Refuse two answers to one prefix."""
-    table = {}
-    for prompt, out in zip(run["prompts"], run["outputs"]):
-        for t in range(len(out)):
-            key = tuple(prompt + out[:t])
-            assert table.setdefault(key, out[t]) == out[t], "one prefix sampled two tokens"
-    return [[list(k), v] for k, v in table.items()]
-
-
-def prepare(run):
-    """The inputs and advice for the program. Unused requests are empty and never arrive."""
-    arrive, steps = load(run)
-    known, limit = lengths(arrive)
-    q, l = run["requests"], run["positions"]
-    spare = [0] * (q - len(arrive))
-    inputs = [x for p, n, m in zip(run["prompts"] + [[] for _ in spare], known + spare, limit + spare)
-              for x in [*p, *[0] * (l - len(p)), n, m, run["eos"]]]
-    inputs += [i < len(arrive) and arrive[i]["before_step"] <= t for t in range(STEPS) for i in range(q)]
-    # Ask for the last layer of the last token of the last row of the last step.
-    rows = steps[-1]["rows"]
-    return {**dataclasses.asdict(config(run)), "inputs": inputs,
-            "owners": [i if p < l else None for i in range(q) for p in range(l + 3)],
-            # The most tokens each request can generate. A stop position is at most this.
-            "limits": [a["sampling"]["max_tokens"] for a in arrive] + spare,
-            # The first stop token among each request's outputs, counting from one. Zero is none.
-            "stops": [o.index(run["eos"]) + 1 if run["eos"] in o else 0 for o in run["outputs"]] + spare,
-            "samples": samples(run), "advice": advice(run),
-            "find": [["step", len(steps) - 1], ["row", len(rows) - 1], ["token", rows[-1][2] - 1], ["layer", run["layers"] - 1]]}
-
-
-def with_model(run, weights):
-    """The case for a program that holds the model too. Its advice is the tokens vLLM sampled and the experts its layers
-    chose, and nothing else. They come in the order of the program's tests: row by row, token by token, layer by layer."""
-    said, advice, scores, rings = {a["request"]: iter(o) for a, o in zip(load(run)[0], run["outputs"])}, [], [], []
-    choice = lambda k, of: word(k, (of - 1).bit_length()) if of > 1 else ""
-    for s, made in zip(load(run)[1], run["made"], strict=True):
-        tokens = iter(range(len(made["hidden"])))
-        for (r, _, n), score in zip(s["rows"], made["scores"], strict=True):  # rows that sample nothing are scored too
-            for t in itertools.islice(tokens, n):
-                advice += [choice(k, of) for of, chosen in made["experts"] for k in chosen[t]]
-            if s["emitted"].get(r):
-                advice.append(choice(next(said[r]), run["vocab"]))
-                scores.append(score)
-    for p, o in zip(run["prompts"], run["outputs"]):
-        # A ring ends turned to the last token, which was sampled and never computed.
-        ring, at = [*p, *o, *[0] * (run["positions"] - len(p) - len(o))], len(p) + len(o) - 1
-        rings += ring[at:] + ring[:at]
-    rings += [0] * run["positions"] * (run["requests"] - len(run["prompts"]))
-    return {"inputs": [*weights, *prepare(run)["inputs"]], "unknown": len(weights), "outputs": rings,
-            "advice": "".join(advice),
-            # What vLLM's model made, in the order of the program's calls.
-            "made": [["token", [x for p in run["made"] for x in p["hidden"]]], ["scores", scores]]}
-
-
 def rows(calls):
     """Tokens in each row of each step, from the paths of the named calls. Also the layers in each token."""
     step, row, token, layer = ([p for t, p in calls if scheduler.FAMILY.tags[t] == n] for n in CALLS)
@@ -236,3 +134,5 @@ if __name__ == "__main__":
         same, counts = compare(run, json.load(open(paths[1])))
         print("the unrolled circuit agrees with the recorded rows:", same, counts)
         sys.exit(not all(same.values()))
+
+

@@ -1,149 +1,186 @@
-"""Small Boolean circuits whose properties are known by hand, covering each form the summaries map through: calls, a batch
-sharing its activation (axis None), batches over axis 0 and axis 1, a scan carrying its accumulator, a Definition passing
-its parameter through, constant activation leaves, and a counted op outside every `Lin` (not counted).
+"""Small programs on bits whose products are known by hand, and the same measurement done the slow way: gate by gate.
 
-`MulLanes_v1{N}` is the counted op: lane k computes from a[k] and b[k] (two bits each) seven gates of its own (eight in lane
-0), beside a constant and one gate reading two lanes, and folds the lanes into an accumulator. `Coord_v1{K,N}` is one
-output of a linear map, K/N MulLanes steps from a zero accumulator.
+`dot` is the counted call: lane k computes from a[k] and b[k], two bits each, seven gates of its own (eight in lane 0), beside a
+constant and one gate that reads two lanes, and folds the lanes into a running pair. `coordinate` is one output of a linear map.
 """
+import re
 
-from __future__ import annotations
+from verity_program import frontend
+from verity_program.frontend import array, concat, fill, named, record, scan, scan_with
+from verity_program.gates import and_, bits, not_, one, xor, zero
+from verity_program.products import Products
 
-from circuit_properties.ops import Designation, Site
-
-from verity.circuits import boolean as BL
-from verity.circuits.defs import CompositeDefinition, bind
-from verity.circuits.program import Program
-from verity.circuits.refs import Coll, broadcast, concat, tuple_of
-from verity.circuits.types import Array, Tuple
-
-BIT = BL.BIT
-LANE = Array(2, BIT)
-OUT = Array(2, BIT)
-
-DESIGNATION = Designation(sites=(Site(op=r"MulLanes_v\d+", x="a", w="b", within=r"Lin\w*_v\d+"),),
-                          entries=r"Coord_v\d+|LinScan_v\d+")
+LANE = array(2)
+#: two lanes: a running pair, then two activations and two weights of two bits
+PRODUCTS = Products(op="dot", x=(2, 2, 2), w=(6, 2, 2), within=r"lin\w*", entries="coordinate|lin_scan")
 
 
-def _and(B, a, b):
-    return B.call(BL.AND, BL.operands(a, b))
+@named("dot")
+def dot(state, a, b):
+    ones, out = one(), []
+    for k in range(2):
+        q = xor(and_(a[k][0], b[k][0]), and_(a[k][1], b[k][1]))
+        r = and_(not_(a[k][0]), not_(b[k][1]))
+        s = xor(q, ones)
+        out.append((not_(s) if k == 0 else s, r))
+    x, y = state
+    for s, r in out:
+        x, y = xor(x, s), and_(y, r)
+    return x, xor(y, and_(a[0][0], a[1][0]))
 
 
-def _xor(B, a, b):
-    return B.call(BL.XOR, BL.operands(a, b))
+def zeros(n):
+    return fill(array(n), zero())
 
 
-def _not(B, a):
-    return B.call(BL.NOT, a)
+@named("coordinate")
+def coordinate(x, w):
+    z = zero()
+    state = z, z
+    for i in range(0, len(x), 2):
+        state = dot(state, x[i:i + 2], w[i:i + 2])
+    return not_(state[0]), xor(*state)
 
 
-def _def(name: str, statics: tuple, sig, body) -> CompositeDefinition:
-    return CompositeDefinition(name, 1, statics, sig, body, register=False)
+@named("lin")
+def lin(x, rows):
+    """One output for each row of weights."""
+    return scan_with(lambda x, s, w: (s, coordinate(x, w)), x, (), rows)[1]
 
 
-def _zeros(B, n: int) -> Coll:
-    s, i, j = B.call(BL.constant(0)).refs[0]
-    return Coll(Array(n, BIT), broadcast(s, i, j, n))
+@named("lin_tokens")
+def lin_tokens(xs, w):
+    """One output for each row of activations."""
+    return scan_with(lambda w, s, x: (s, coordinate(x, w)), w, (), xs)[1]
 
 
-def _mul_lanes(B, S, acc, a, b):
-    one = B.call(BL.constant(1))
-    s_out, r_out = [], []
-    for k in range(S.N):
-        q = _xor(B, _and(B, a[k][0], b[k][0]), _and(B, a[k][1], b[k][1]))
-        r = _and(B, _not(B, a[k][0]), _not(B, b[k][1]))
-        s = _xor(B, q, one)
-        s_out.append(_not(B, s) if k == 0 else s)
-        r_out.append(r)
-    o0, o1 = acc[0], acc[1]
-    for k in range(S.N):
-        o0, o1 = _xor(B, o0, s_out[k]), _and(B, o1, r_out[k])
-    if S.N > 1:
-        o1 = _xor(B, o1, _and(B, a[0][0], a[1][0]))
-    return Coll(OUT, concat([o0.refs, o1.refs]))
+@named("lin_scan")
+def lin_scan(xs, w):
+    z = zero()
+
+    def step(w, state, x):
+        state = dot(state, x, w)
+        return state, xor(*state)
+    return scan_with(step, w, (z, z), xs)
 
 
-MulLanes = _def("MulLanes", ("N",), lambda S: ((("acc", OUT), ("a", Array(S.N, LANE)), ("b", Array(S.N, LANE))), OUT),
-                _mul_lanes)
+@record
+class Inputs:
+    x: object
+    xs: object
+    turns: object
+    w1: object
+    w2: object
+    w3: object
+    w4: object
+    w5: object
 
 
-def _coord(B, S, x, w):
-    acc, step = _zeros(B, 2), bind(MulLanes, N=S.N)
-    for s in range(S.K // S.N):
-        acc = B.call(step, acc, x[s * S.N:(s + 1) * S.N], w[s * S.N:(s + 1) * S.N])
-    return Coll(OUT, concat([_not(B, acc[0]).refs, _xor(B, acc[0], acc[1]).refs]))
+SHAPES = Inputs(*(array(*s) for s in ((4, LANE), (2, array(4, LANE)), (3, array(2, LANE)), (4, array(4, LANE)),
+                                      (3, array(4, LANE)), (4, LANE), (2, LANE), (2, array(4, LANE)))))
 
 
-Coord = _def("Coord", ("K", "N"), lambda S: ((("x", Array(S.K, LANE)), ("w", Array(S.K, LANE))), OUT), _coord)
-
-Lin = _def("Lin", ("K", "M", "N"),
-           lambda S: ((("x", Array(S.K, LANE)), ("w", Array(S.M, Array(S.K, LANE)))), Array(S.M, OUT)),
-           lambda B, S, x, w: B.batch(bind(Coord, K=S.K, N=S.N), x, w, axes=(None, 0)))
-LinCols = _def("LinCols", ("K", "M", "N"),
-               lambda S: ((("x", Array(S.K, LANE)), ("w", Array(S.K, Array(S.M, LANE)))), Array(S.M, OUT)),
-               lambda B, S, x, w: B.batch(bind(Coord, K=S.K, N=S.N), x, w, axes=(None, 1)))
-LinTokens = _def("LinTokens", ("T", "K", "N"),
-                 lambda S: ((("x", Array(S.T, Array(S.K, LANE))), ("w", Array(S.K, LANE))), Array(S.T, OUT)),
-                 lambda B, S, x, w: B.batch(bind(Coord, K=S.K, N=S.N), x, w, axes=(0, None)))
-
-
-def _scan_step(B, S, carry, x, w):
-    c = B.call(bind(MulLanes, N=S.N), carry, x, w)
-    return tuple_of(c, _xor(B, c[0], c[1]))
+def net(i):
+    h = lin(i.x, i.w1)
+    pairs = frontend.Array(4, LANE, frontend.pack(h))
+    g = lin(pairs, i.w2)
+    t = lin_tokens(i.xs, i.w3)
+    turns = lin_scan(i.turns, i.w4)
+    z = zero()
+    outside = dot((z, z), i.x[0:2], pairs[0:2])  # in no linear map, so it is not counted
+    padded = lin(concat(i.x[0:2], fill(array(2, LANE), z)), i.w5)
+    return h, g, t, turns, outside, padded
 
 
-ScanStep = _def("ScanStep", ("N",),
-                lambda S: ((("carry", OUT), ("x", Array(S.N, LANE)), ("w", Array(S.N, LANE))), Tuple(OUT, BIT)), _scan_step)
+#: lin 4 x 4, 3 x 4, tokens 2 x 4, the loop 3 x 2, the padded one 2 x 4. x[0] and x[1] feed 4 outputs and the padded 2 (a constant is not counted). The loop's first output sums 2 products.
+NET = dict(products=50, s_x=7, s_x_max=8, a_out=6, a_in=2)
 
 
-def _lin_scan(B, S, xs, w):
-    out = B.scan(bind(ScanStep, N=S.N), _zeros(B, 2), xs=[xs], shared=[w])
-    return Coll(Array(2 + S.T, BIT), out.refs)
+def program(f=net, *shapes):
+    family = bits()
+    return family, frontend.build(family, f, *(shapes or (SHAPES,)))
 
 
-LinScan = _def("LinScan", ("T", "N"),
-               lambda S: ((("xs", Array(S.T, Array(S.N, LANE))), ("w", Array(S.N, LANE))), Array(2 + S.T, BIT)), _lin_scan)
-Identity = _def("Identity", ("K",), lambda S: ((("x", Array(S.K, LANE)),), Array(S.K, LANE)), lambda B, S, x: x)
+class Expanded:
+    """Every gate of a program, what it reads, and every call. A wire is a gate's number, or -1 - i for input i."""
+
+    def __init__(self, family, defs):
+        self.defs, self.names = defs, [tag.split("{")[0] for tag in family.tags]
+        self.reads, self.calls = [], []
+
+    def width(self, i):
+        if i[0] == "axis":
+            return i[1]
+        a, b = self.width(i[1]), self.width(i[2])
+        return a * b if i[0] == "prod" else a + b
+
+    def run(self, d, args, inside=()):
+        while self.defs[d][0] == "let":
+            _, body, wires, d = self.defs[d]
+            args = args + self.run(body, self.pick(args, wires), inside)
+        form, *f = self.defs[d]
+        if form == "prim":
+            self.reads.append(tuple(args))
+            return [len(self.reads) - 1]
+        if form == "ret":
+            return self.pick(args, f[2])
+        if form == "scan":
+            end = f[1]
+            while self.defs[end][0] != "ret":
+                end = self.defs[end][3 if self.defs[end][0] == "let" else 2]
+            kept, made = self.width(self.defs[end][2][1]), []
+            state, items = args[:kept], args[kept:]
+            each = len(items) // f[0]
+            for i in range(f[0]):
+                out = self.run(f[1], state + items[i * each:(i + 1) * each], inside)
+                state, made = out[:kept], made + out[kept:]
+            return state + made
+        name, first = self.names[f[0]], len(self.reads)
+        out = self.run(f[1], args, (*inside, name))
+        self.calls.append((name, inside, f[1], args, out, range(first, len(self.reads))))
+        return out
+
+    @staticmethod
+    def pick(wires, runs):
+        return [wires[first + r * outer + j * step] for first, n, step, k, outer in ((*r, 1, 0)[:5] for r in runs)
+                for r in range(k) for j in range(n)]
 
 
-def _net(B, S, x, xs, xr, w1, w2, w3, w4, w5):
-    h = B.call(bind(Lin, K=4, M=4, N=2), x, w1)
-    h2 = B.call(bind(Identity, K=4), Coll(Array(4, LANE), h.refs))
-    g = B.call(bind(LinCols, K=4, M=3, N=2), h2, w2)
-    t = B.call(bind(LinTokens, T=2, K=4, N=2), xs, w3)
-    sc = B.call(bind(LinScan, T=3, N=2), xr, w4)
-    ex = B.call(bind(MulLanes, N=2), _zeros(B, 2), x[0:2], h2[0:2])
-    pad = Coll(Array(4, LANE), concat([x[0:2].refs, _zeros(B, 4).refs]))
-    c = B.call(bind(Lin, K=4, M=2, N=2), pad, w5)
-    return Coll(Array(29, BIT), concat([o.refs for o in (h, g, t, sc, ex, c)]))
-
-
-NET_PARAMS = (("x", Array(4, LANE)), ("xs", Array(2, Array(4, LANE))), ("xr", Array(3, Array(2, LANE))),
-              ("w1", Array(4, Array(4, LANE))), ("w2", Array(4, Array(3, LANE))), ("w3", Array(4, LANE)),
-              ("w4", Array(2, LANE)), ("w5", Array(2, Array(4, LANE))))
-Net = _def("Net", (), lambda S: (NET_PARAMS, Array(29, BIT)), _net)
-WEIGHTS = ("w1", "w2", "w3", "w4", "w5")
-
-#: |𝒥| by hand: Lin 4 x 4, LinCols 3 x 4, LinTokens 2 x 4, LinScan 3 x 2, the padded Lin 2 x 4 (the MulLanes in no Lin
-#: isn't counted); x[0] and x[1] feed Lin's 4 coordinates and the padded Lin's 2; the scan's first output y_0 sums 2
-NET = {"products": 50, "s_x": 7, "s_x_max": 8, "a_out": 6, "a_in": 2, "constant_leaves": {"Const1[0x0]_v1": 8},
-       "excluded": {"MulLanes_v1{N=2}": 1}}
-
-
-def net() -> Program:
-    return Program(bind(Net), registered=WEIGHTS, theta=WEIGHTS)
-
-
-def _dup(B, S, x, w):
-    return B.call(bind(Coord, K=2, N=2), Coll(Array(2, LANE), concat([x[0].refs, x[0].refs])), w)
-
-
-Dup = _def("Dup", (), lambda S: ((("x", Array(1, LANE)), ("w", Array(2, LANE))), OUT), _dup)
-
-
-def dup() -> Program:
-    """One activation value bound to both lanes of one Coord: 2 products each feeding it."""
-    return Program(bind(Dup), registered=("w",))
-
-
-DUP_DESIGNATION = Designation(sites=(Site(op=r"MulLanes_v\d+", x="a", w="b"),), entries=r"Coord_v\d+")
+def gate_by_gate(family, defs, inputs, products):
+    """The measured quantities by their definitions, from every gate."""
+    whole = Expanded(family, defs)
+    whole.run(len(defs) - 1, [-1 - i for i in range(inputs)])
+    lanes, feeds, known = [], {}, {}
+    for name, inside, d, args, _, gates in whole.calls:
+        if not re.fullmatch(products.op, name) or not any(re.fullmatch(products.within, n) for n in inside):
+            continue
+        if d not in known:
+            alone = Expanded(family, defs)  # its own inputs, so one wire given to two lanes is still two inputs
+            alone.run(d, [-1 - i for i in range(len(args))])
+            needs, known[d] = [], []
+            for reads in alone.reads:
+                needs.append(set().union(*(needs[r] if r >= 0 else {r} for r in reads)))
+            for k in range(products.x[1]):
+                mine = [{-1 - i for i in range(first + k * bits, first + (k + 1) * bits)}
+                        for first, _, bits in (products.x, products.w)]
+                known[d].append((mine[0], [g for g, need in enumerate(needs) if need and need <= mine[0] | mine[1]]))
+        for x, own in known[d]:
+            lanes.append([gates.start + g for g in own])
+            for wire in {args[-1 - i] for i in x}:
+                if wire < 0 or whole.reads[wire]:
+                    feeds[wire] = feeds.get(wire, 0) + 1
+    fed = []
+    for name, _, _, _, out, gates in whole.calls:
+        if re.fullmatch(products.entries, name):
+            for wire in out:
+                seen, todo = set(), [wire]
+                while todo:
+                    g = todo.pop()
+                    if g in gates and g not in seen:
+                        seen.add(g)
+                        todo += whole.reads[g]
+                fed.append(sum(not seen.isdisjoint(own) for own in lanes))
+    sizes = [len(own) for own in lanes]
+    half = len(whole.reads) // 2
+    return dict(gates=len(whole.reads), products=len(lanes), s_x=min(sizes), s_x_max=max(sizes), a_out=max(feeds.values()),
+                a_in=min(n for n in fed if n)), sum(own[0] < half <= own[-1] for own in lanes)

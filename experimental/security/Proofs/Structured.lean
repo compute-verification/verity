@@ -13,22 +13,41 @@ namespace Verity.Circuit.Program
 open Verity.Program (Word)
 variable {Op : Nat → Type} [GateCodec Op] {I O : Shape} {V L : Type}
 
-/-- The direct traversal recovers exactly the circuit and tested partial
-    trace of every execution. Its converse also checks inputs and gates. -/
+/-- A leaf consumes exactly one decision per test. No strict extension
+    of its decision sequence denotes another leaf. -/
+theorem unroll_leaf {p : Program Op I O} {ports : List O.Pos} {a : Word}
+    {c : CircuitDescription Op} (path : p.unroll ports a = some c) :
+    c.tests.length = a.length ∧ ∀ {b d}, p.unroll ports b = some d → a <+: b → a = b := by
+  rw [unroll_eq] at path
+  refine ⟨(Verity.Program.unroll_path path).1, ?_⟩
+  intro b d next pre
+  rw [unroll_eq] at next
+  exact (Verity.Program.unroll_prefix path next pre).2
+
+/-- The direct traversal recovers exactly the circuit for the decisions of
+    every execution. Its converse also checks inputs and gates. -/
 theorem execute_iff [BooleanValue V] (eval : ∀ {n}, Op n → (Fin n → V) → V)
     {p : Program Op I O} {ports : List O.Pos} {x : I.Pos → V} {c : Computation Op V} :
     p.execute eval ports x = some c ↔
-      c.advice?.bind (p.unroll ports) = some ⟨c.circuit,c.circuit.tested c.trace⟩ ∧
+      c.decisionBits?.bind (p.unroll ports) = some c.circuit ∧
       c.inputs = List.ofFn (x ∘ I.order.name) ∧ c.Valid eval := by
   rw [execute_eq,Verity.Program.execute_iff,funext (unroll_eq p ports),List.append_nil]
   rfl
 
-theorem assigned_iff {p : Program Op I O} {ports : List O.Pos} {a : Word}
-    {d : CircuitDescription Op} {f : d.PartialTrace}
-    (built : p.unroll ports a = some ⟨d,f⟩) (i : d.Gate) :
-    (f i).isSome = true ↔ i ∈ d.tests := by
-  rw [unroll_eq] at built
-  exact Verity.Program.assigned_iff built i
+/-- A proposed execution must justify the particular decisions supplied,
+    even if another sequence of decisions yields the same circuit. -/
+theorem verify_iff [BooleanValue V] (eval : ∀ {n}, Op n → (Fin n → V) → V)
+    {p : Program Op I O} {ports : List O.Pos} {x : I.Pos → V} {c : Computation Op V}
+    {d : Word} (path : p.unroll ports d = some c.circuit) :
+    (p.execute eval ports x = some c ∧ c.decisionBits? = some d) ↔
+      c.inputs = List.ofFn (x ∘ I.order.name) ∧ c.Valid eval ∧
+      c.decisions = d.map BooleanValue.flag := by
+  rw [execute_iff eval]
+  constructor
+  · exact fun ⟨⟨_,inputs,valid⟩,word⟩ => ⟨inputs,valid,Verity.Program.flags_iff.mp word⟩
+  · rintro ⟨inputs,valid,decisions⟩
+    have word : c.decisionBits? = some d := Verity.Program.flags_iff.mpr decisions
+    exact ⟨⟨by rw [word]; exact path,inputs,valid⟩,word⟩
 
 /-- The index keeps the same input coordinates and numeric tags. -/
 theorem buildIndex_correct (eval : ∀ {n}, Op n → (Fin n → Bool) → Bool)

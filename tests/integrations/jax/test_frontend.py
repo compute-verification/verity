@@ -1,39 +1,20 @@
 """Exact small oracles and large static counts, independent of the Torch frontend."""
 
-import json
 import unittest
-from unittest.mock import patch
 
 import jax
 import jax.numpy as jnp
 import numpy as np
+from values import run
 from verity_jax import analyze, derive, trace
-
-from verity.circuits import codec, count
-from verity.circuits.defs import REGISTRY
-from verity.circuits.evaluation.reference import evaluate_region
-from verity.circuits.layout import Circuit, resolve
+from verity_program.count import measure
+from verity_program.frontend import write
 
 
 def check(fn, *args):
     """Compare every output word on exactly representable probes."""
-    p = derive(trace(fn, *args), theta=[0])
-    c = p.circuit
-    values = {}
-    for i, x in enumerate(jax.tree.leaves(args)):
-        for ref, v in zip(
-            p.input_coll(i).refs, np.asarray(x).view(np.uint32).flat, strict=True
-        ):
-            values[resolve(c.root_scope, ref)] = int(v)
-    result = evaluate_region(c, c[:], values)
-    got = [result[resolve(c.root_scope, r)] for r in c.root.body.ret]
-    expected = [
-        int(v)
-        for y in jax.tree.leaves(fn(*args))
-        for v in np.asarray(y).view(np.uint32).flat
-    ]
+    got, expected = run(fn, *args)
     np.testing.assert_array_equal(got, expected)
-    return p
 
 
 class Frontend(unittest.TestCase):
@@ -125,20 +106,18 @@ class Frontend(unittest.TestCase):
                 jax.ShapeDtypeStruct((n, 2, 2), jnp.float32),
             )
 
-        with patch.object(Circuit, "gates", side_effect=AssertionError("expanded")):
-            sizes = []
-            for n in (1, 100000):
-                graph = make(n)
-                summary = analyze(graph)["summary"]
-                self.assertEqual(summary["macs"], 8 * n)
-                program = derive(graph, theta=[0])
-                cost = count.count(program)[codec.descriptor_id(program.root)]
-                raw = b"".join(codec.descriptor_chunks(program))
-                codec.decode_program(json.loads(raw), REGISTRY)
-                sizes.append((summary["sites"], cost.gates, len(raw)))
-            self.assertEqual(sizes[0][0], sizes[1][0])
-            self.assertEqual(sizes[1][1], 100000 * sizes[0][1])
-            self.assertLess(sizes[1][2] - sizes[0][2], 1000)
+        sizes = []
+        for n in (1, 100000):
+            graph = make(n)
+            summary = analyze(graph)["summary"]
+            self.assertEqual(summary["macs"], 8 * n)
+            family, defs = derive(graph)
+            gates = measure(family, defs)[0]
+            self.assertEqual(gates["ffma"], 8 * n)
+            sizes.append((summary["sites"], gates["fadd"], len(write(family, defs))))
+        self.assertEqual(sizes[0][0], sizes[1][0])
+        self.assertEqual(sizes[1][1], 100000 * sizes[0][1])
+        self.assertLess(sizes[1][2] - sizes[0][2], 1000)
 
     def test_refusals(self):
         x = jnp.ones(2)

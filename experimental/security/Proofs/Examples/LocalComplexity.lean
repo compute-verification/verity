@@ -17,7 +17,7 @@ private def sharedResult : Description :=
 /-- One NAND, one conditional and two outputs. Neither control flow
     nor repeated output adds a gate to the realized circuit. -/
 theorem shared :
-    ((sharedResult.run [true]).map fun t => (t.2.trace,t.2.sent,t.2.work)) =
+    ((sharedResult.run [true]).map fun t => (t.2.trace,t.2.sent,t.2.workWithOutputs)) =
       some ([false,true,true,false],[false,false],4) ∧
     ((sharedResult.run [false]).map fun t => t.2.sent) = some [true,true] := by decide
 
@@ -62,7 +62,7 @@ theorem two_blocks : N_le F 8 2 τ 2 := by
   · decide
 
 private def report (x : List Bool) :=
-  (F.run x).map fun t => (t.2.work, t.2.sent)
+  (F.run x).map fun t => (t.2.workWithOutputs, t.2.sent)
 
 private theorem report_spec (x : List Bool) : report x =
     match x with

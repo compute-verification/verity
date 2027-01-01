@@ -214,9 +214,9 @@ def operations : {k : Nat} → History Op V k → Nat
 /-- One value per gate, including inputs, in execution order. -/
 def trace (h : History Op V n) : List V := List.ofFn h.value
 
-/-- Count each gate, reached conditional and output once. This measures
+/-- Count each computation gate and reached test once. This measures
     Boolean work only when the gate basis and values are Boolean. -/
-def work (h : History Op V n) := h.operations + h.tests.length + h.sent.length
+def work (h : History Op V n) := h.operations + h.tests.length
 
 end History
 
@@ -368,21 +368,17 @@ def assign {n : Nat} : List (Fin n) → Word → Option (Fin n → Option Bool)
     else some fun j => if j = i then some b else rest j
   | _, _ => none
 
-/-- Traversal consumes exactly the supplied word. Consistency of repeated
-    tests is checked on the resulting circuit by `assign`. -/
-def path (p : Program Op n) (advice : Word) : Option (CircuitDescription Op) :=
-  match read p advice with
+/-- Only a complete sequence of decisions specifies a path. -/
+def completePath : Option (CircuitDescription Op × Word) → Option (CircuitDescription Op)
   | some (c, []) => some c
   | _ => none
 
 end Unroll
 
-/-- Recover the circuit and exactly the tested part of its trace.
-    No values, gate evaluator or model weights are required. -/
-def unroll (p : Program Op n) (advice : Word) :
-    Option (Σ d : CircuitDescription Op, d.PartialTrace) :=
-  (Unroll.path p advice).bind fun d =>
-    (Unroll.assign d.tests advice).bind fun f => some ⟨d,f⟩
+/-- Recover the circuit for a path, including paths no input can follow.
+    Whether a trace justifies the decisions is a separate question. -/
+def unroll (p : Program Op n) (decisions : Word) : Option (CircuitDescription Op) :=
+  Unroll.completePath (Unroll.read p decisions)
 
 inductive BitOp : Nat → Type where
   | nand : BitOp 2

@@ -6,7 +6,7 @@ public import verity.circuits.Query
 
 namespace Verity.Compute
 variable {Op : Nat → Type} (d : CircuitDescription Op)
-  (recognise : List Nat → SubcircuitDescription d.Gate → Bool)
+  (recognise : List Nat → GateSelection d.Gate → Bool)
   (paths : List (List Nat))
 
 /-- The construction decides which queried subcircuits are eligible.
