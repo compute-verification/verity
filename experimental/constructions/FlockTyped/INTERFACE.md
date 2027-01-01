@@ -24,6 +24,12 @@ challenge needs no transfer. A failed rendezvous or a reply incomplete at the
 limit stops the check. Once the final reply is complete the verifier returns
 without waiting for disconnect.
 
+For a complete buffer of prover bits, `Phase.readStream` uses the same formats
+and requires exact consumption. [The prefix proof](../../../security/Proofs/Constructions/FlockTyped/PhaseDelivery.lean)
+shows that any successfully parsed buffer fails to parse after either truncation
+or extension by a nonempty suffix. This holds for both session formats even
+when the sender chose the bits arbitrarily. It concerns parsing alone.
+
 [The verifier endpoint](../../../security/Proofs/Constructions/FlockTyped/BitSound.lean)
 is `Deployed.bitVerifier C s least limit c`. It takes the commitment circuit,
 statement, size setting, per-reply budget and the verifier's own challenges.

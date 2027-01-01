@@ -40,18 +40,18 @@ def Closed (read : Message → Option Message) (m : Message) : Prop :=
 
 /-- A successful parse of precisely this message suffices. The encoder
 and its image play no role. -/
-theorem Stable.closed {R C : Type} {p : Phase R C} (h : p.Stable) :
-    ∀ f ∈ p.readers, ∀ m, f m = some [] → Closed f m := by
+theorem Stable.extend {R C : Type} {p : Phase R C} (h : p.Stable) :
+    ∀ f ∈ p.readers, ∀ m t, f m = some t → ∀ tail, f (m ++ tail) = some (t ++ tail) := by
   induction p with
   | send f =>
-    intro g hg m ok tail
+    intro g hg m rest ok tail
     simp only [readers,List.mem_singleton] at hg
     subst g
     obtain ⟨⟨x,t⟩,hx,e⟩ := Option.map_eq_some_iff.mp ok
-    change t = [] at e
-    subst t
+    change t = rest at e
+    subst rest
     change Format.Stable f.read at h
-    exact congrArg (Option.map Prod.snd) (h m x [] hx tail)
+    exact congrArg (Option.map Prod.snd) (h m x t hx tail)
   | draw => simp [readers]
   | append p q hp hq =>
     intro f hf
@@ -68,6 +68,10 @@ theorem Stable.closed {R C : Type} {p : Phase R C} (h : p.Stable) :
     intro f hf
     obtain ⟨x,hx,a⟩ := List.mem_flatMap.mp hf
     exact ih x (h x hx) f a
+
+theorem Stable.closed {R C : Type} {p : Phase R C} (h : p.Stable) :
+    ∀ f ∈ p.readers, ∀ m, f m = some [] → Closed f m :=
+  fun f hf m ok tail => h.extend f hf m [] ok tail
 
 theorem Stable.closed_prefix {R C : Type} {p : Phase R C} (h : p.Stable)
     {fs later : List (Message → Option Message)} {ms : List Message}
@@ -132,6 +136,43 @@ theorem readStream_eq {R C : Type} (p : Phase R C) (b : p.Backs True)
   split
   · exact (p.replied b r s).all
   · rfl
+
+private theorem splitFrames_prefix {fs : List (Message → Option Message)}
+    (stable : ∀ f ∈ fs, ∀ m t, f m = some t → ∀ tail, f (m ++ tail) = some (t ++ tail))
+    {xs tail : Message} (extra : tail ≠ []) (ok : splitFrames fs xs ≠ none) :
+    splitFrames fs (xs ++ tail) = none := by
+  induction fs generalizing xs with
+  | nil =>
+    cases xs with
+    | nil => cases tail <;> simp_all [splitFrames]
+    | cons => exact False.elim (ok rfl)
+  | cons f fs ih =>
+    cases hx : f xs with
+    | none => simp [splitFrames,hx] at ok
+    | some t =>
+      have next : splitFrames fs t ≠ none := by
+        intro fail
+        simp [splitFrames,hx,fail] at ok
+      have stop := ih (fun g hg => stable g (List.mem_cons_of_mem _ hg)) next
+      simp [splitFrames,stable f (by simp) xs t hx tail,stop]
+
+/-- No two successful streams are proper prefixes of one another.
+This applies even to noncanonical inputs from an arbitrary peer. -/
+theorem Stable.prefix_free {R C : Type} {p : Phase R C} (h : p.Stable)
+    {xs tail : Message} (extra : tail ≠ []) (ok : p.readStream xs ≠ none) :
+    p.readStream (xs ++ tail) = none := by
+  have parsed : splitFrames p.readers xs ≠ none := by
+    intro fail
+    exact ok (by rw [readStream,fail]; rfl)
+  rw [readStream,splitFrames_prefix h.extend extra parsed]
+  rfl
+
+theorem Stable.truncated {R C : Type} {p : Phase R C} (h : p.Stable)
+    {xs : Message} (ok : p.readStream xs ≠ none) {n : Nat} (short : n < xs.length) :
+    p.readStream (xs.take n) = none := by
+  by_contra early
+  have extra : xs.drop n ≠ [] := by simp [List.drop_eq_nil_iff, Nat.not_le.mpr short]
+  exact ok (by simpa only [List.take_append_drop] using h.prefix_free extra early)
 
 end Phase
 
