@@ -1,3 +1,4 @@
+import constructions.FlockTyped.OpeningAddress
 import constructions.FlockTyped.Channel
 import constructions.FlockTyped.ReplyChecks
 import constructions.FlockTyped.MaskedConversation
@@ -253,6 +254,16 @@ private def checkLoops : IO Unit := do
 
 /-- One circuit consumes all query levels, leaving the masked inner reply
 untouched. The branch count checks skipped components and later levels. -/
+private def checkAddresses : IO Unit := do
+  for depth in [0,1,8,64,65,80] do
+    for free in [0,depth/2,depth] do
+      for x in [0,1,2^64-1,2^64,2^127+37] do
+        let slot := 5 % 2^(depth-free)
+        let expected := (slot <<< free) ||| (x % 2^64) % 2^free
+        let (_, out) ← runFrame (slotAddress 128 64 depth free slot) (fun i => x.testBit i.val) 0
+        unless List.ofFn out == List.ofFn (fun i : Fin depth => expected.testBit i.val) do
+          throw (.userError s!"query address at depth {depth}, {free} challenge bits")
+
 private def checkQueries : IO Unit := do
   let empty : Message := [false,false,false]
   let tail := [true,false,true]
@@ -325,6 +336,7 @@ def main : IO Unit := do
   checkLists
   checkLoops
   checkQueries
+  checkAddresses
   checkMaskedReply
   checkFrames
   checkLengths (Format.list Format.bit)

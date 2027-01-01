@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.FlockTyped.WirePath
+public import Proofs.Constructions.FlockTyped.ChallengePath
 
 /-! Select a row, its salt and its authentication path from the same reply. -/
 @[expose] public section

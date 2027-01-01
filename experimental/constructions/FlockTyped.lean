@@ -11,6 +11,7 @@ public import constructions.FlockTyped.Polynomial
 public import constructions.FlockTyped.Authentication
 public import constructions.FlockTyped.Read
 public import constructions.FlockTyped.OpeningProgram
+public import constructions.FlockTyped.OpeningAddress
 public import constructions.FlockTyped.EncodingProgram
 public import constructions.FlockTyped.Masked
 public import constructions.FlockTyped.OpeningProver
