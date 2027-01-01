@@ -816,6 +816,16 @@ leaves at least one reply missing because the session ends with a prover send.
   for arbitrary replies. `verifyBits_eq` covers arbitrary bit peers.
   `verifyBits_knowledge_sound` keeps all four error terms. The exhaustive
   extractor parses the raw replies itself. Neither theorem needs the peer to respect framing.
+* [Masked knowledge](../../security/Proofs/Constructions/FlockTyped/RecordedKnowledge.lean).
+  `projectedMasked_knowledge_sound` applies to any bit prover at a fixed
+  frame budget for 25 ≤ `m` ≤ 35. One message prover represents that
+  prover for every supported challenge, including all extractor reruns.
+  The extractor sees the challenges and the received frames, or a failed
+  reception. It parses the frames itself. `projectedMaskedVerifier_record`
+  identifies the decision with the result of running the live verifier.
+  The [probability bound](../../security/Proofs/Constructions/FlockTyped/RecordedProbability.lean)
+  retains pad recovery, row recovery and collision terms in addition to the
+  algebraic error. `UsesSeed` limits oracle access and gives no time bound.
 * [Honest execution](../../security/Proofs/Constructions/FlockTyped/BitHonest.lean).
   `honest_bit_log` accounts for every bit, including the exposed prefix
   of an oversized frame. `honest_public_log` proves independence of the

@@ -18,10 +18,8 @@ local notation "setup" => (constraints C · least)
 local notation "shape" => constraints C s least
 local notation "phase" => sessionPhase numberCodec 128 digestCodec 512 shape
 
-theorem session_last (S : Constraints) (bits : Nat) : ∃ pre, sessionTurns S bits = pre ++ [.send] := by
-  rw [sessionTurns_eq, show [Move.send, .send] = [Move.send] ++ [Move.send] from rfl,
-    ← List.append_assoc, ← List.append_assoc]
-  exact ⟨_,rfl⟩
+theorem session_last (S : Constraints) (bits : Nat) : ∃ pre, sessionTurns S bits = pre ++ [.send] :=
+  twicePhase_last ..
 
 /-- Communication up to the last reply. Both the verifier and the
 extraction experiment use this endpoint. -/
@@ -121,17 +119,15 @@ theorem verifyBits_eq {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
   rfl
 
 def bitStrategy {A : Type} (S : Constraints) (limit : Nat) (p : Endpoint Party Bool A) :=
-  Phase.strategy (sessionTurns S 128) (Phase.messagePeer (sessionTurns S 128)
-    ((sessionPhase numberCodec 128 digestCodec 512 S).frames limit) p)
+  (sessionPhase numberCodec 128 digestCodec 512 S).bitStrategy limit p
 
 theorem bitStrategy_response {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 shape) (fit : c.Fit) :
     response numberCodec 128 digestCodec 512 D commit setup s (bitStrategy shape limit p) c =
       (phase).exchangeBits limit p c := by
-  let peer := Phase.messagePeer (sessionTurns shape 128) ((phase).frames limit) p
-  exact (Phase.strategy_exchange (phase) peer c
+  exact (phase).bitStrategy_exchange limit p c (.inr (session_last shape 128))
     (sessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back False nofun shape)
-    ((sessionPhase_fits ..).mpr fit)).trans ((phase).exchangeBits_eq limit p c (.inr (session_last shape 128))).symm
+    ((sessionPhase_fits ..).mpr fit)
 
 /-- One message prover simulates the same bit peer for every challenge
 stream. The frame budget is fixed before the experiment. -/

@@ -174,6 +174,13 @@ theorem twicePhase_turns {R C O : Type} (S : Constraints) (p : Phase R C) (owed 
       ([.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++ p.turns) ++ (p.turns ++ [.send, .send]) := by
   simp only [twicePhase, Phase.turns_append, Phase.turns_send, Phase.turns_draw, List.cons_append, List.nil_append]
 
+/-- A refusal while sending a challenge always leaves a reply outstanding. -/
+theorem twicePhase_last {R C O : Type} (S : Constraints) (p : Phase R C) (owed : Format O) :
+    ∃ pre, (twicePhase coin numberBits digest digestBits S p owed).turns = pre ++ [.send] := by
+  rw [twicePhase_turns, show [Move.send, .send] = [Move.send] ++ [Move.send] from rfl,
+    ← List.append_assoc, ← List.append_assoc]
+  exact ⟨_,rfl⟩
+
 theorem sessionTurns_eq (S : Constraints) (bits : Nat) : sessionTurns S bits =
     ([.send, .draw (2 * (24 + S.blocksLog) * bits)] ++ repetitionTurns S bits) ++
       (repetitionTurns S bits ++ [.send, .send]) :=

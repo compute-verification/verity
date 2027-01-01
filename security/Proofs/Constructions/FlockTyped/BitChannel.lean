@@ -147,6 +147,19 @@ theorem exchangeBits_eq {R C : Type} (phase : Phase R C) (limit : Nat)
       phase.exchange (messagePeer phase.turns (phase.frames limit) p) c :=
   bitReplies_parse _ _ _ _ last _ phase.takes
 
+/-- One message prover represents the bit peer across every challenge and rerun.
+Frame the replies with the verifier's own readers. -/
+def bitStrategy {R C : Type} (phase : Phase R C) (limit : Nat) (p : Endpoint Party Bool A) :=
+  strategy phase.turns (messagePeer phase.turns (phase.frames limit) p)
+
+theorem bitStrategy_exchange {R C : Type} (phase : Phase R C) (limit : Nat)
+    (p : Endpoint Party Bool A) (c : C)
+    (last : phase.turns = [] ∨ ∃ pre, phase.turns = pre ++ [.send])
+    (back : phase.Backs False) (fit : phase.Fits c) :
+    ((chainMessages phase.turns (phase.bitStrategy limit p) (phase.draws c)).mapM id).bind
+      (fun xs => phase.reply.all (split phase.turns xs).1) = phase.exchangeBits limit p c :=
+  (phase.strategy_exchange _ c back fit).trans (phase.exchangeBits_eq limit p c last).symm
+
 /-- Answering a fixed request requires only the challenges received so far.
 Old replies and the public input can be discarded by this class of provers. -/
 theorem answerTo_request (reply : Nat → Message → Option Message)
