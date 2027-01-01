@@ -82,8 +82,10 @@ def checkMaskedWith [Inhabited Digest] [DecidableEq Digest] (S : Constraints) (r
     (links : Fin (2 * S.regions.length) → Claim E E S) (m : MaskedResponse Digest E S) (c : MaskedCoins E S)
     (o : MaskedOpenings Digest E) (parts : CheckParts E S := plainParts lagrange packing S)
     (keep : Wide (Affine E (padCount S)) → Wide (Affine E (padCount S)) := id)
-    (authenticate : CheckPath Digest) (tables : CheckTables Digest) : List (Equation E) × Bool :=
-  let (b, clear, rows) := maskedFront lagrange skip pinned packing S links m.covered m.inner.c c.plain parts.fold parts.form
+    (authenticate : CheckPath Digest) (tables : CheckTables Digest)
+    (switch : CheckSwitch E (Affine E (padCount S)) S parts.form :=
+      fun cs r k => checkRingSwitch packing S cs r k parts.form) : List (Equation E) × Bool :=
+  let (b, clear, rows) := maskedFront lagrange skip pinned packing S links m.covered m.inner.c c.plain parts.fold parts.form switch
   let r := (read m.covered).opening
   let (hand, last, opens) := checkHiddenWith ω packing.pack low padding S rep cap
     (laneClaim b.total r c.opening.opening keep) (parts.sums b.basis) r c.opening o.table tables

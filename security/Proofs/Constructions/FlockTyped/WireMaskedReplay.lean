@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.WireReplay
+public import constructions.FlockTyped.SwitchVerifier
 
 @[expose] public section
 set_option autoImplicit false
@@ -34,8 +35,9 @@ def replayMaskedMessages (S : Constraints) (ms : List Message)
   maskedChecks m c checkEquations fun w r k o =>
     checkMaskedWith lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C
       sizedNode sizedLeaf tauProgram 1536 innerPoint low S w.val m.root (link S c.points) r k o
-      (tableParts packing S (foldedRow lagrange S)) Wide.tabulate pathProgram fun _ =>
-        checkMaskedTables S ms w (hiddenSchedule S.m) k.opening.opening
+      (tableParts packing S (foldedRow lagrange S)) Wide.tabulate pathProgram (fun _ =>
+        checkMaskedTables S ms w (hiddenSchedule S.m) k.opening.opening)
+      (fun cs a b => Switch.checkClaims packing S a b cs (tableParts packing S (foldedRow lagrange S)).form)
 
 variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescription Op}
   {commit : Commitment Blind width} (constraints : DecidedStatement D commit → Constraints)
@@ -49,6 +51,7 @@ theorem replayMaskedMessages_eq {ms : List Message} {m}
         sizedNode sizedLeaf tauProgram 1536 innerPoint low s m c pathProgram
         (tableParts packing (constraints s) (foldedRow lagrange (constraints s))) := by
   simp only [replayMaskedMessages, maskedFlock, maskedChecks, checkEquations_eq, checkMaskedRepetition, checkMaskedWith,
+    Switch.checkClaims_eq,
     checkHiddenWith, checkFrom_levels, checkMaskedTables_eq h, (show (1 : Fin 2) ≠ 0 by decide),
     Fin.isValue, ↓reduceIte, opened_eq sizedNode sizedLeaf 1536 pathProgram_agrees,
     FlockTyped.read, MaskedMessages.over, HiddenResponse.over, guarded_masked]

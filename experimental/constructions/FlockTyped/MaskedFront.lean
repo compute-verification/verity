@@ -20,11 +20,13 @@ variable {Digest E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E]
     `fold` and `form` are `checkFront`'s. -/
 def maskedFront (S : Constraints) (links : Fin (2 * S.regions.length) → Claim E E S) (m : MaskedMessages Digest E E S)
     (c' : E) (c : RepetitionCoins E S) (fold : RowFold E S := foldedRow lagrange S)
-    (form : BasisForm E S := basisTable packing S) :
+    (form : BasisForm E S := basisTable packing S)
+    (switch : CheckSwitch E (Affine E (padCount S)) S form :=
+      fun cs r k => checkRingSwitch packing S cs r k form) :
     Batched E (Affine E (padCount S)) S form.Basis × List (Equation E) × List (Equation (Affine E (padCount S))) :=
   let r := read m
   let (b, es, p) := checkFront lagrange skip pinned packing S (fun i => (links i).lift) r.zerocheck r.lincheck r.ringSwitch c
-    fold form
+    fold form switch
   let owed := fun i => es.getD i (0, 0)
   let cRows := through (Affine.received c' (Slot.c : Slot S).index) (owed 2)
   (b, (es.drop 3).map fun e => (e.1.const, e.2.const),
