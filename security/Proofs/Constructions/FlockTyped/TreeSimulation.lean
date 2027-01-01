@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Flock.Claims.ZK.Matching
 public import Proofs.Constructions.FlockTyped.ChallengeTree
 
 /-! A session with the deployed challenge check. The prover receives
@@ -67,6 +68,67 @@ def ReadsThrough (read : List FlockDeploy.Coin → Draw)
     unpack (cs.take j) =
       (maskedSessionDraws numberCodec 128 (read cs).1).take (drawsIn (maskedSessionTurns shape 128) (cut j))
 
+local notation "logOf" => maskedLog numberCodec 128 digestCodec 512 D commit setup (encode C · least)
+  (maskSlot C) lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
+  1536 innerPoint low s
+
+/-- This equality also holds for the dummy opening, which need not
+satisfy the relation. -/
+theorem proverRound_eq (read : List FlockDeploy.Coin → Draw)
+    (unpack : List FlockDeploy.Coin → List Message) (cut : ℕ → ℕ) (frame : Log → ℕ → Msg)
+    (x : Msg) (reads : ReadsThrough C s least read unpack cut x)
+    (a : Witness) (r : Tape) (cs : List FlockDeploy.Coin) (len : cs.length = refK x)
+    (j : ℕ) (hj : j ≤ cs.length) :
+    proverRound C s least unpack cut frame a r (cs.take j) (cs.take j).length =
+      frameThrough cut frame (logOf a (read cs) r) j := by
+  rw [List.length_take, Nat.min_eq_left hj]
+  unfold proverRound frameThrough maskedLog
+  simp only [Phase.connect_take]
+  rw [reads cs len j hj]
+  rfl
+
+/-- A fixed-sequence test on the typed session. The exceptional set is
+independent of all challenges. A single injection matches the log through
+the last turn before the final opening, including any earlier refusal. -/
+def MatchesEarlyLog (read : List FlockDeploy.Coin → Draw) (cut : ℕ → ℕ)
+    (x : Msg) (dummy : Witness) (ε : ℝ) : Prop :=
+  ∀ a, Relation D RowOp.eval commit s.toCircuitStatement a →
+    ∃ good : Set (Tape), Claims.Pr (fun r => r ∉ good) ≤ ε ∧
+      ∀ cs : List FlockDeploy.Coin, cs.length = refK x →
+        ∃ f : Tape → Tape, Set.InjOn f good ∧ ∀ r ∈ good,
+          (logOf dummy (read cs) (f r)).take (cut (refK x - 1)) =
+          (logOf a (read cs) r).take (cut (refK x - 1))
+
+private theorem paired_round (read : List FlockDeploy.Coin → Draw)
+    (unpack : List FlockDeploy.Coin → List Message) (cut : ℕ → ℕ) (frame : Log → ℕ → Msg)
+    (x : Msg) (reads : ReadsThrough C s least read unpack cut x) (mono : Monotone cut)
+    (a b : Witness) (r t : Tape) (cs : List FlockDeploy.Coin) (len : cs.length = refK x)
+    (same : (logOf a (read cs) r).take (cut (refK x - 1)) =
+      (logOf b (read cs) t).take (cut (refK x - 1))) (j : ℕ) (hj : j < refK x) :
+    proverRound C s least unpack cut frame a r (cs.take j) (cs.take j).length =
+    proverRound C s least unpack cut frame b t (cs.take j) (cs.take j).length := by
+  have le : j ≤ cs.length := by omega
+  rw [proverRound_eq C s least read unpack cut frame x reads a r cs len j le,
+    proverRound_eq C s least read unpack cut frame x reads b t cs len j le]
+  exact congrArg (fun log => frame log j) (take_prefix (mono (show j ≤ refK x - 1 by omega)) same)
+
+theorem tree_prefix (nr : Msg → ℕ → ℕ) (read : List FlockDeploy.Coin → Draw)
+    (unpack : List FlockDeploy.Coin → List Message) (cut : ℕ → ℕ) (frame : Log → ℕ → Msg)
+    (refs : List (Draw)) (dummy : Witness) (H : Msg → Msg) (x : Msg)
+    (reads : ReadsThrough C s least read unpack cut x) (mono : Monotone cut)
+    (ε : ℝ) (pairs : MatchesEarlyLog C s least read cut x dummy ε) :
+    (treeSession C s least nr read unpack cut frame refs dummy).PrefixHides H
+      (atStatement s x) (fun _ => ε) := by
+  apply Proto.prefixHides_of_matching
+  rintro y a ⟨rfl, rel⟩ ν
+  obtain ⟨good, small, matchAt⟩ := pairs a rel
+  refine ⟨good, small, ?_⟩
+  intro cs len
+  obtain ⟨f, inj, same⟩ := matchAt cs len
+  refine ⟨f, inj, ?_⟩
+  exact fun r hr => paired_round C s least read unpack cut frame y reads mono dummy a (f r) r
+    cs len (same r hr)
+
 theorem tree_renders (nr : Msg → ℕ → ℕ) (read : List FlockDeploy.Coin → Draw)
     (unpack : List FlockDeploy.Coin → List Message) (cut : ℕ → ℕ) (frame : Log → ℕ → Msg)
     (refs : List (Draw)) (dummy : Witness)
@@ -83,9 +145,7 @@ theorem tree_renders (nr : Msg → ℕ → ℕ) (read : List FlockDeploy.Coin �
     rw [PMF.map_comp]
     apply congrArg (PMF.map · (PMF.uniformOfFintype (Tape)))
     funext r
-    let log := maskedLog numberCodec 128 digestCodec 512 D commit setup (encode C · least)
-      (maskSlot C) lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
-      1536 innerPoint low s a (read (List.ofFn cs)) r
+    let log := logOf a (read (List.ofFn cs)) r
     change (List.range (refK x + 1)).map (fun j =>
       proverRound C s least unpack cut frame a r ((List.ofFn cs).take j) ((List.ofFn cs).take j).length) =
       (List.range (refK x + 1)).map (frameThrough cut frame log)
@@ -94,11 +154,7 @@ theorem tree_renders (nr : Msg → ℕ → ℕ) (read : List FlockDeploy.Coin �
     have le : j ≤ (List.ofFn cs).length := by
       rw [List.length_ofFn]
       exact Nat.le_of_lt_succ (List.mem_range.mp hj)
-    rw [List.length_take, Nat.min_eq_left le]
-    unfold proverRound frameThrough log maskedLog
-    simp only [Phase.connect_take]
-    erw [reads (List.ofFn cs) List.length_ofFn j le]
-    rfl
+    exact proverRound_eq C s least read unpack cut frame x reads a r _ List.length_ofFn j le
   · unfold simulatedLog simulated
     rw [PMF.monad_map_eq_map, PMF.map_comp, PMF.map_comp]
     rfl
