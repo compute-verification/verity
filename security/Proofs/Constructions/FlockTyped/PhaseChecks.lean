@@ -55,7 +55,10 @@ theorem receiveUntil_eq (f g : Message → Bool) (n : Nat) (xs : Message)
     funext b
     exact ih _ fun m hm => eq m (by simp only [List.length_append,List.length_cons,List.length_nil] at hm; omega)
 
-structure Checks (p : Phase R C) where
+/-- A circuit per reply, correct on complete messages and on every
+interrupted reception. Structural instances assemble these proofs from
+the formats at the leaves. -/
+class Checks (p : Phase R C) where
   tests : List Frame.Check
   correct : p.reply.Checks tests
   frames : ∀ limit, tests.map (receiveChecked limit) = p.frames limit
@@ -63,7 +66,7 @@ structure Checks (p : Phase R C) where
 namespace Checks
 variable {p : Phase R C} {q : Phase U V}
 
-def send {f : Format R} (test : Frame.Check)
+@[implicit_reducible] def send {f : Format R} (test : Frame.Check)
     (ok : ∀ n (m : Message), m.length ≤ n → (test n).run @BoolGate.eval id (Frame.delivered n m) 0 =
       (f.codec.decode m).isSome) : Checks (.send f) where
   tests := [test]
@@ -93,9 +96,9 @@ def send {f : Format R} (test : Frame.Check)
         cases t <;> simp [hr]
     exact eq _ rfl
 
-def draw {n : Nat} {f : Format C} : Checks (.draw n f) := ⟨[], Replies.Checks.pure (), fun _ => rfl⟩
+scoped instance draw {n : Nat} {f : Format C} : Checks (.draw n f) := ⟨[], Replies.Checks.pure (), fun _ => rfl⟩
 
-def append (x : Checks p) (y : Checks q) : Checks (.append p q) where
+scoped instance append [x : Checks p] [y : Checks q] : Checks (.append p q) where
   tests := x.tests ++ y.tests
   frames := by
     intro limit
@@ -105,8 +108,8 @@ def append (x : Checks p) (y : Checks q) : Checks (.append p q) where
     rw [reply, ← List.append_nil y.tests]
     exact x.correct.bind fun _ => y.correct.bind fun _ => .pure _
 
-def via {r : R → U} {s : U → R} {c : C → V} {d : V → C}
-    {hr : ∀ a, s (r a) = a} {hc : ∀ a, d (c a) = a} (x : Checks p) :
+scoped instance via {r : R → U} {s : U → R} {c : C → V} {d : V → C}
+    {hr : ∀ a, s (r a) = a} {hc : ∀ a, d (c a) = a} [x : Checks p] :
     Checks (.via p r s c d hr hc) where
   tests := x.tests
   frames := x.frames
@@ -114,7 +117,7 @@ def via {r : R → U} {s : U → R} {c : C → V} {d : V → C}
     rw [reply, ← List.append_nil x.tests]
     exact x.correct.bind fun _ => .pure _
 
-def each {n : Nat} (x : Checks p) : Checks (.each n p) where
+scoped instance each {n : Nat} [x : Checks p] : Checks (.each n p) where
   tests := (List.replicate n x.tests).flatten
   frames := by
     intro limit
@@ -136,7 +139,7 @@ def each {n : Nat} (x : Checks p) : Checks (.each n p) where
         rw [← List.append_nil (List.replicate n x.tests).flatten]
         exact ih.bind fun _ => .pure _
 
-def list {xs : List X} {f : X → Phase R C} (x : ∀ i, Checks (f i)) :
+scoped instance list {xs : List X} {f : X → Phase R C} [x : ∀ i, Checks (f i)] :
     Checks (.list xs f) where
   tests := xs.flatMap fun i => (x i).tests
   frames := by
@@ -152,6 +155,16 @@ def list {xs : List X} {f : X → Phase R C} (x : ∀ i, Checks (f i)) :
       exact (x i).correct.bind fun _ => by
         rw [← List.append_nil (xs.flatMap fun j => (x j).tests)]
         exact ih.bind fun _ => .pure _
+
+/-- One checked phase fixes the order, the circuit for each reply and
+the encoding of every challenge. The runtime receives only an endpoint. -/
+def endpoint (x : Checks p) (limit : Nat) (c : C) : Endpoint Party Bool (Option (List Message)) :=
+  requestBits p.turns (x.tests.map (receiveChecked limit)) (p.draws c)
+
+/-- Equality before connecting any peer includes every interrupted run. -/
+theorem endpoint_eq (x : Checks p) (limit : Nat) (c : C) :
+    x.endpoint limit c = requestBits p.turns (p.frames limit) (p.draws c) := by
+  rw [endpoint,x.frames]
 
 theorem valid_eq (x : Checks p) (ms : List Message) :
     Frame.validate x.tests ms = (p.reply.all ms).isSome := by

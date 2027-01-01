@@ -15,7 +15,7 @@ public import Proofs.Constructions.FlockTyped.LincheckLaw
 public import Proofs.Constructions.FlockTyped.LincheckProgram
 public import Proofs.Constructions.FlockTyped.LincheckBits
 public import Proofs.Constructions.FlockTyped.TransmissionPrivacy
-public import Proofs.Constructions.FlockTyped.OpeningDelivery
+public import Proofs.Constructions.FlockTyped.OpeningFrames
 public import Proofs.Constructions.FlockTyped.Replay
 public import Proofs.Constructions.FlockTyped.ZerocheckLaw
 public import Proofs.Constructions.FlockTyped.MaskedLaw

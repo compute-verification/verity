@@ -27,8 +27,10 @@ theorem session_last (S : Constraints) (bits : Nat) : ∃ pre, sessionTurns S bi
 extraction experiment use this endpoint. -/
 def readBits (limit : Nat) (c : SessionCoins F128 shape) :
     Endpoint Party Bool (Option (List Message)) :=
-  Phase.requestBits (sessionTurns shape 128) ((sessionChecks shape).tests.map (Phase.receiveChecked limit))
-    (sessionDraws wireNumber 128 c)
+  let checks : Phase.Checks (sessionPhase wireNumber 128 wireDigest 512 shape) := by
+    rw [wireNumber_eq,wireDigest_eq]
+    exact sessionChecks shape
+  checks.endpoint limit c
 
 /-- The extractor sees the public challenges and raw complete frames.
 The second component is absent if the peer fails to finish. -/
@@ -42,7 +44,8 @@ theorem recordBits_eq {A : Type} (limit : Nat) :
         (sessionDraws numberCodec 128 c)) := by
   funext p c
   unfold recordBits readBits
-  rw [(sessionChecks shape).frames, wireNumber_eq]
+  dsimp only
+  rw [Phase.Checks.endpoint_eq,wireNumber_eq,wireDigest_eq]
   rfl
 
 def checkBits (t : SessionCoins F128 shape × Option (List Message)) : Bool :=
