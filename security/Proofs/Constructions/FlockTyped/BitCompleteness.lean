@@ -57,37 +57,23 @@ theorem bitReplies_budget (ts : List Move) (fs : List (Message → Option Messag
           exact ⟨m,q,r,⟨ok,(List.forall_mem_cons.mp fits).1⟩,
             ⟨more,(List.forall_mem_cons.mp fits).2⟩,rfl⟩
 
-/-- Exact reads are final under extension. Hence a longer exact frame
-can never be mistaken for a shorter one. -/
-private theorem incomplete {f : Message → Option Message}
-    (stable : ∀ m, f m = some [] → Closed f m) (xs : Message) (b : Bool) (bs : Message)
-    (ok : f (xs ++ b :: bs) = some []) : f xs ≠ some [] := by
-  intro early
-  have h := stable xs early (b :: bs)
-  rw [ok] at h
-  cases Option.some.inj h
-
 theorem receiveFrame_sendAll {f : Message → Option Message}
     (stable : ∀ m, f m = some [] → Closed f m) (xs bs : Message) (limit : Nat)
     (ok : f (xs ++ bs) = some []) (fits : bs.length ≤ limit)
     (q : Endpoint Party Bool A) :
     runAgainst verifier prover (receiveFrame f limit xs)
       (sendAll verifier bs >>= fun _ => q) = some (some (xs ++ bs),q) := by
-  induction bs generalizing xs limit with
-  | nil =>
-    rw [List.append_nil] at ok ⊢
-    cases limit <;> simp only [receiveFrame, receiveUntil, ok, decide_true, ite_true] <;> rfl
-  | cons b bs ih =>
-    cases limit with
-    | zero => simp at fits
-    | succ limit =>
-      have missing := incomplete stable xs b bs ok
-      rw [receiveFrame, receiveUntil, ite_eq_right (by simpa only [decide_eq_true_eq] using missing), sendAll]
-      change (if verifier ≠ prover ∧ verifier = verifier ∧ prover = prover then
-        runAgainst verifier prover (receiveFrame f limit (xs ++ [b])) (sendAll verifier bs >>= fun _ => q)
-        else none) = _
-      rw [ite_eq_left ⟨verifier_ne_prover,rfl,rfl⟩,ih _ _ (by simpa using ok) (Nat.le_of_succ_le_succ fits)]
-      simp
+  apply (receiveUntil_from_iff _ _ _ _ _ _).mpr
+  refine ⟨bs,rfl,rfl,Or.inr verifier_ne_prover,fits,?_⟩
+  intro i le
+  rw [decide_eq_true_eq]
+  constructor
+  · intro early
+    have h := stable _ early (bs.drop i)
+    rw [List.append_assoc,List.take_append_drop,ok] at h
+    exact Nat.le_antisymm le (List.drop_eq_nil_iff.mp (Option.some.inj h).symm)
+  · rintro rfl
+    simpa using ok
 
 /-- Streaming each complete response and buffering the challenge bits
 recovers exactly the original list, even at adjacent sends. -/

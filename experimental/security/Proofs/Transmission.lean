@@ -647,22 +647,99 @@ end
 
 variable [DecidableEq L] (here : L)
 
-private theorem received_length (f : List B → Bool) (n : Nat) (xs m : List B)
-    (p q : Endpoint L B A)
-    (ok : runAgainst here peer (receiveUntil peer f n xs) p = some (some m,q)) :
-    xs.length ≤ m.length := by
-  induction n generalizing xs p with
+/-- A completed read characterizes the entire sender prefix. The sender
+may be arbitrary, and the remaining endpoint is determined exactly. -/
+theorem receiveUntil_from_iff {a b : L} (test : List B → Bool) (n : Nat) (xs m : List B)
+    (p q : Endpoint L B A) :
+    runAgainst a b (receiveUntil b test n xs) p = some (some m,q) ↔
+      ∃ bs : List B, m = xs ++ bs ∧ p = (sendAll a bs >>= fun _ => q) ∧
+        (bs = [] ∨ a ≠ b) ∧ bs.length ≤ n ∧
+        ∀ i, i ≤ bs.length → (test (xs ++ bs.take i) = true ↔ i = bs.length) := by
+  induction n generalizing p xs with
   | zero =>
-    simp only [receiveUntil,runAgainst,Option.some.injEq,Prod.mk.injEq] at ok
-    split at ok <;> simp_all
+    simp only [receiveUntil,runAgainst,Option.some.injEq,Prod.mk.injEq]
+    constructor
+    · rintro ⟨h,rfl⟩
+      split at h
+      · cases h
+        exact ⟨[],by simp,rfl,Or.inl rfl,Nat.zero_le _,by simp_all⟩
+      · contradiction
+    · rintro ⟨bs,rfl,rfl,_,fit,ok⟩
+      obtain rfl := List.eq_nil_of_length_eq_zero (by omega : bs.length = 0)
+      have h : test xs = true := by simpa using ok 0 (Nat.zero_le _)
+      rw [ite_eq_left h,List.append_nil]
+      exact ⟨rfl,rfl⟩
   | succ n ih =>
-    rw [receiveUntil] at ok
-    split at ok
-    · simp only [runAgainst,Option.some.injEq,Prod.mk.injEq] at ok
-      exact Nat.le_of_eq (congrArg List.length ok.1)
-    cases p <;> rw [runAgainst] at ok <;> try contradiction
-    split at ok <;> try contradiction
-    exact Nat.le_trans (by simp) (ih _ _ ok)
+    rw [receiveUntil]
+    split
+    · rename_i ready
+      rw [runAgainst]
+      constructor
+      · rintro h
+        cases h
+        exact ⟨[],by simp,rfl,Or.inl rfl,Nat.zero_le _,by simp [ready]⟩
+      · rintro ⟨bs,rfl,rfl,_,_,ok⟩
+        have h : 0 = bs.length := (ok 0 (Nat.zero_le _)).mp (by simpa)
+        obtain rfl := List.eq_nil_of_length_eq_zero h.symm
+        rw [List.append_nil]
+        rfl
+    · rename_i wait
+      constructor
+      · intro h
+        cases p with
+        | done | recv => contradiction
+        | send l v p =>
+          rw [runAgainst] at h
+          split at h
+          · rename_i labels
+            obtain rfl := labels.2.1
+            obtain ⟨bs,hm,rfl,_,fit,ok⟩ := (ih _ _).mp h
+            refine ⟨v :: bs,by simpa using hm,rfl,Or.inr labels.1,by simpa,?_⟩
+            rintro (_|i) le
+            · simp [wait]
+            · simpa using ok i (Nat.le_of_succ_le_succ le)
+          · contradiction
+      · rintro ⟨bs,rfl,rfl,labels,fit,ok⟩
+        cases bs with
+        | nil => exact (wait (by simpa using ok 0 (Nat.zero_le _))).elim
+        | cons v bs =>
+          have ne : a ≠ b := labels.resolve_left (by simp)
+          change runAgainst a b (.recv b _) (.send a v (sendAll a bs >>= fun _ => q)) = _
+          rw [runAgainst,ite_eq_left ⟨ne,rfl,rfl⟩]
+          apply (ih _ _).mpr
+          refine ⟨bs,by simp,rfl,Or.inr ne,by simpa using fit,?_⟩
+          intro i le
+          simpa using ok (i+1) (Nat.succ_le_succ le)
+
+/-- Exact success criterion against an arbitrary endpoint. The same
+continuation remains available, including its next send or refusal. -/
+theorem receiveUntil_iff {a b : L} (ne : a ≠ b) (test : List B → Bool) (limit : Nat)
+    (m : List B) (p q : Endpoint L B A) :
+    runAgainst a b (receiveUntil b test limit []) p = some (some m,q) ↔
+      p = (sendAll a m >>= fun _ => q) ∧ m.length ≤ limit ∧
+        ∀ i, i ≤ m.length → (test (m.take i) = true ↔ i = m.length) := by
+  simpa [ne] using receiveUntil_from_iff (a := a) (b := b) test limit [] m p q
+
+/-- All recognized messages within the budget can be streamed unchanged
+exactly when none has a recognized proper prefix. This concerns the
+decoder's full language, including noncanonical encodings. -/
+theorem receiveUntil_all_iff {a b : L} (ne : a ≠ b) (test : List B → Bool) (limit : Nat) :
+    (∀ m : List B, m.length ≤ limit → test m = true →
+      ∀ {R : Type} (q : Endpoint L B R), runAgainst a b (receiveUntil b test limit [])
+        (sendAll a m >>= fun _ => q) = some (some m,q)) ↔
+    ∀ m : List B, m.length ≤ limit → test m = true →
+      ∀ i, i < m.length → test (m.take i) = false := by
+  constructor
+  · intro all m fit ok i lt
+    have first := ((receiveUntil_iff ne test limit m _ _).mp (all m fit ok (.done ()))).2.2
+    exact Bool.eq_false_iff.mpr fun early =>
+      (Nat.ne_of_lt lt) ((first i (Nat.le_of_lt lt)).mp early)
+  · intro free m fit ok R q
+    refine (receiveUntil_iff ne test limit m _ _).mpr ⟨rfl,fit,?_⟩
+    intro i le
+    rcases Nat.eq_or_lt_of_le le with rfl | lt
+    · simp [ok]
+    · simp [free m fit ok i lt,Nat.ne_of_lt lt]
 
 /-- Raising the limit never changes a completed reply or its continuation.
 Conversely, a larger read is possible at the smaller limit precisely when
@@ -672,32 +749,12 @@ theorem receiveUntil_budget (f : List B → Bool) (n k : Nat) (le : k ≤ n) (xs
     runAgainst here peer (receiveUntil peer f k xs) p = some (some m,q) ↔
       runAgainst here peer (receiveUntil peer f n xs) p = some (some m,q) ∧
         m.length ≤ xs.length + k := by
-  induction n generalizing xs k p with
-  | zero =>
-    obtain rfl : k = 0 := by omega
-    simp only [receiveUntil,runAgainst,Option.some.injEq,Prod.mk.injEq]
-    split <;> simp; grind
-  | succ n ih =>
-    cases k with
-    | zero =>
-      rw [receiveUntil,receiveUntil]
-      by_cases hx : f xs
-      · simp [hx,runAgainst]; grind
-      simp only [hx,Bool.false_eq_true,ite_false,runAgainst,Option.some.injEq,Prod.mk.injEq,
-        reduceCtorEq,false_and,Nat.add_zero,false_iff]
-      rintro ⟨ok,short⟩
-      cases p <;> rw [runAgainst] at ok <;> try contradiction
-      split at ok <;> try contradiction
-      have long := received_length peer here _ _ _ _ _ _ ok
-      simp at long
-      omega
-    | succ k =>
-      rw [receiveUntil,receiveUntil]
-      split
-      · simp [runAgainst]; grind
-      cases p <;> simp only [runAgainst] <;> try simp
-      rw [ih k (by omega)]
-      simp [and_assoc]; intros; omega
+  rw [receiveUntil_from_iff,receiveUntil_from_iff]
+  constructor
+  · rintro ⟨bs,rfl,sends,labels,fit,first⟩
+    exact ⟨⟨bs,rfl,sends,labels,Nat.le_trans fit le,first⟩,by simp [fit]⟩
+  · rintro ⟨⟨bs,rfl,sends,labels,_,first⟩,fit⟩
+    exact ⟨bs,rfl,sends,labels,by simpa using fit,first⟩
 
 theorem receiveUntil_log (test : List B → Bool) (n : Nat) (xs m : List B)
     (p q : Endpoint L B A)
