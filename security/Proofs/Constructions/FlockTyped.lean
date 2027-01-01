@@ -206,6 +206,7 @@ public import Proofs.Constructions.FlockTyped.ChallengeTape
 public import Proofs.Constructions.FlockTyped.SeedDistribution
 public import Proofs.Constructions.FlockTyped.EncodedSeed
 public import Proofs.Constructions.FlockTyped.TapeSecurity
+public import Proofs.Constructions.FlockTyped.TapePrefix
 public import Proofs.Constructions.FlockTyped.UnreadSuffix
 public import Proofs.Constructions.FlockTyped.BitView
 public import Proofs.Constructions.FlockTyped.Refusal
@@ -436,8 +437,29 @@ public import Proofs.Constructions.FlockTyped.BytesKnowledgeSound
 /-!
 # The proofs about Flock and masked Flock
 
-What `experimental/constructions/FlockTyped.lean` states is proved here, except `KnowledgeSoundness`, which follows from
-named counts not all proved. A line is a group of files, what it proves, and its headline theorems.
+## Flock over a bit channel
+
+Start with `Deployed.compiledProver` and `Deployed.tapeVerifier`. The verifier
+uses one random tape and sends bits in projection order. The prover has
+its own salt tape and receives challenges through the channel.
+
+* `tapeVerifier_causal`, `tapeVerifier_delivers` and `tapeVerifier_fresh`
+  describe the interrupted endpoint, the prefix received by the peer
+  and the conditional distribution of the next challenge bits.
+* `verifyTape_run` proves that replaying the verifier's private record
+  agrees with live execution. The record contains the entire verifier
+  tape and the delivered prover bits. A record alone cannot establish
+  the order in which the prover learned the challenges.
+* `tape_complete` bounds rejection by 2⁻¹²² for every sufficient salt tape.
+  `tape_knowledge_sound` gives an extractor against an arbitrary
+  fixed peer. `QueriesSeed.count` bounds its interaction exactly. The offline
+  search is unbounded. Its error includes three counted terms in addition to 2⁻²⁰⁰.
+  `verifier_tapes` identifies the independent uniform samples for reruns.
+* `compiled_private_iff` transfers statistical simulation between messages
+  and interrupted bit views. Proving privacy still requires a message simulator.
+
+The remaining sections cover the underlying mathematical protocol,
+the masked variant, and the separate deployed byte format.
 
 ## The kit
 * `Algebra/*`: folds as sums, the library's sums, the equality weights (`eqAt_sum`).

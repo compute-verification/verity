@@ -1,4 +1,5 @@
 module
+public import security.Proofs.Transmission
 
 public import Proofs.Constructions.EndpointView
 
@@ -164,5 +165,47 @@ theorem fromInputs_bind (b : L) (p : Endpoint L V X) (k : X → Endpoint L V Y)
         · rename_i e
           simpa [fromInputs,e] using (ih a (u ++ v)).mpr ⟨x,u,v,rfl,hx,hy⟩
         · contradiction
+
+end Verity.Endpoint
+
+namespace Verity.Endpoint
+variable {L V A B : Type} [DecidableEq L] {a b : L}
+
+/-- The peer gets a prefix of the tape. If the sender finishes with
+a designated result, the peer got the whole tape. No condition on
+the peer's own result, inputs or willingness to receive is needed. -/
+theorem Sends.delivered {ok : A → Prop} (ab : a ≠ b) (p : Endpoint L V A) (q : Endpoint L V B)
+    (stop : A) (xs : List V) (h : Sends ok p xs.length) :
+    let sent := supply stop p xs
+    let seen := Endpoint.incoming b a q sent
+    seen <+: xs ∧ (∀ x rest, runAgainst a b sent q = some (x,rest) → ok x → seen = xs) := by
+  induction p generalizing xs q with
+  | done x =>
+    have nil : Endpoint.incoming b a q (.done x) = [] := by cases q <;> rfl
+    refine ⟨by simp [supply,nil],?_⟩
+    intro y rest run hy
+    cases run
+    exact nil.trans (List.length_eq_zero_iff.mp (h hy)).symm
+  | send l v p ih =>
+    cases xs with
+    | nil => exact False.elim (Nat.lt_irrefl _ h.1)
+    | cons x xs =>
+      cases q with
+      | done | send => simp [supply,incoming,connect,runAgainst,receivedBy]
+      | recv j k =>
+        by_cases e : l = b ∧ j = a
+        · obtain ⟨rfl,rfl⟩ := e
+          obtain ⟨pre,last⟩ := ih (k x) xs h.2
+          simpa [supply,incoming,connect,runAgainst,ab,ab.symm,between,receivedBy] using
+            And.intro pre last
+        · simp [supply,incoming,connect,runAgainst,ab,ab.symm,e,receivedBy]
+  | recv l k ih =>
+    cases q with
+    | done | recv => simp [supply,incoming,connect,runAgainst,receivedBy]
+    | send j x q =>
+      by_cases e : j = a ∧ l = b
+      · obtain ⟨rfl,rfl⟩ := e
+        simpa [supply,incoming,connect,runAgainst,ab,ab.symm,between,receivedBy] using ih x q xs (h x)
+      · simp [supply,incoming,connect,runAgainst,ab,ab.symm,e,receivedBy]
 
 end Verity.Endpoint

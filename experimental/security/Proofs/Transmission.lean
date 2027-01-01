@@ -351,3 +351,105 @@ theorem fragment_receiveRuns (sender : I) (peer : L) (encode : V → List B)
       · rw [ite_eq_right hs,fragment,receiveRuns_send hs,ih]
         simp
 end Verity.Endpoint
+
+namespace Verity.Endpoint
+variable {L V A B : Type}
+
+/-- Interrupt just before the next send after n sends. -/
+def limitSends (stop : A) : Endpoint L V A → Nat → Endpoint L V A
+  | .done a, _ => .done a
+  | .recv l k, n => .recv l fun v => limitSends stop (k v) n
+  | .send _ _ _, 0 => .done stop
+  | .send l x p, n+1 => .send l x (limitSends stop p n)
+
+/-- The entire endpoint up to the next send depends only on the tape
+prefix, including its behavior on inputs no honest peer would send. -/
+theorem limitSends_supply (stop : A) (p : Endpoint L V A) (xs : List V) (n : Nat) :
+    limitSends stop (supply stop p xs) n = supply stop p (xs.take n) := by
+  induction p generalizing xs n with
+  | done => rfl
+  | recv l k ih => simp [supply,limitSends,ih]
+  | send l x q ih => cases xs <;> cases n <;> simp [supply,limitSends,ih]
+
+theorem supply_return (stop : A) (p : Endpoint L V A) (f : A → B) (xs : List V) :
+    supply (f stop) (p >>= fun a => .done (f a)) xs =
+      (supply stop p xs >>= fun a => .done (f a)) := by
+  induction p generalizing xs with
+  | done => rfl
+  | recv l k ih =>
+    change Endpoint.recv l _ = Endpoint.recv l _
+    exact congrArg _ (funext fun v => ih v xs)
+  | send l x q ih =>
+    cases xs with
+    | nil => rfl
+    | cons v vs => exact congrArg (Endpoint.send l v) (ih vs)
+
+theorem supply_sendAll (stop : A) (l : L) (xs ys zs : List V) (same : xs.length = ys.length)
+    (q : Endpoint L V A) :
+    supply stop (sendAll l xs >>= fun _ => q) (ys ++ zs) =
+      (sendAll l ys >>= fun _ => supply stop q zs) := by
+  induction xs generalizing ys with
+  | nil =>
+    cases ys with
+    | nil => rfl
+    | cons => simp at same
+  | cons x xs ih =>
+    cases ys with
+    | nil => simp at same
+    | cons y ys => exact congrArg (Endpoint.send l y) (ih ys (Nat.succ.inj same))
+
+/-- At most n sends on any path. Every path returning a result
+satisfying ok must use exactly n, even on arbitrary incoming values. -/
+def Sends (ok : A → Prop) : Endpoint L V A → Nat → Prop
+  | .done a, n => ok a → n = 0
+  | .send _ _ q, n => 0 < n ∧ Sends ok q (n-1)
+  | .recv _ k, n => ∀ v, Sends ok (k v) n
+
+theorem Sends.return_map {ok : A → Prop} {good : B → Prop} {n : Nat}
+    {p : Endpoint L V A} (h : Sends ok p n) (f : A → B) (back : ∀ x, good (f x) → ok x) :
+    Sends good (p >>= fun a => .done (f a)) n := by
+  induction p generalizing n with
+  | done a => exact fun g => h (back a g)
+  | recv l k ih => exact fun v => ih v (h v)
+  | send l x q ih => exact ⟨h.1,ih h.2⟩
+
+theorem Sends.sendAll {ok : A → Prop} {p : Endpoint L V A} {n : Nat}
+    (h : Sends ok p n) (l : L) (m : List V) :
+    Sends ok (Endpoint.sendAll l m >>= fun _ => p) (m.length+n) := by
+  induction m with
+  | nil => rw [List.length_nil,Nat.zero_add]; exact h
+  | cons x xs ih =>
+    rw [List.length_cons,Nat.succ_add]
+    exact ⟨Nat.succ_pos _,ih⟩
+
+/-- When there are too few symbols left to finish, no successful
+result can be observed. The final check may be replaced by rejection. -/
+theorem Sends.short {ok : A → Prop} {p : Endpoint L V A} {n : Nat}
+    (h : Sends ok p n) (stop : A) (xs : List V) (few : xs.length < n)
+    (f : A → B) (reject : ∀ a, ¬ok a → f a = f stop) :
+    (supply stop p xs >>= fun a => .done (f a)) =
+      (supply stop p xs >>= fun _ => .done (f stop)) := by
+  induction p generalizing xs n with
+  | done a =>
+    have bad : ¬ok a := fun ha => by have := h ha; omega
+    exact congrArg Endpoint.done (reject a bad)
+  | recv l k ih => exact congrArg (Endpoint.recv l) (funext fun v => ih v (h v) xs few)
+  | send l x q ih =>
+    cases xs with
+    | nil => rfl
+    | cons v vs =>
+      rw [List.length_cons] at few
+      exact congrArg (Endpoint.send l v) (ih h.2 vs (by omega))
+
+theorem limitSends_return (stop : A) (p : Endpoint L V A) (f : A → B) (n : Nat) :
+    limitSends (f stop) (p >>= fun a => .done (f a)) n =
+      (limitSends stop p n >>= fun a => .done (f a)) := by
+  induction p generalizing n with
+  | done => rfl
+  | recv l k ih => exact congrArg (Endpoint.recv l) (funext fun v => ih v n)
+  | send l x q ih =>
+    cases n with
+    | zero => rfl
+    | succ k => exact congrArg (Endpoint.send l x) (ih k)
+
+end Verity.Endpoint

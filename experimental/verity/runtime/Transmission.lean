@@ -96,4 +96,12 @@ def sendFrames : Endpoint L (List B) α → List Nat → Endpoint L B (Option α
     | none => .done none
     | some d => sendFrames (k d) ns
 
+/-- Replace successive sends by the supplied values. A missing value
+stops the endpoint before delivery. Keep every receive continuation. -/
+def supply (stop : α) : Endpoint L V α → List V → Endpoint L V α
+  | .done a, _ => .done a
+  | .recv l k, xs => .recv l fun v => supply stop (k v) xs
+  | .send _ _ _, [] => .done stop
+  | .send l _ p, x :: xs => .send l x (supply stop p xs)
+
 end Verity.Endpoint

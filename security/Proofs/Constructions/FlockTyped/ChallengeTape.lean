@@ -1,4 +1,5 @@
 module
+public import Proofs.Constructions.FlockTyped.RawTape
 public import Proofs.Constructions.FlockTyped.SessionCount
 public import Proofs.Constructions.FlockTyped.VerifierDistribution
 
@@ -25,11 +26,6 @@ theorem FullSize.encode {A : Type} {xs : List A} {n : Nat}
 namespace Deployed
 open _root_.Flock (F128)
 variable (S : Constraints)
-
-def challengeBits : Nat := (drawWidths (sessionTurns S 128)).sum
-
-def challengeTape (c : SessionCoins F128 S) : Message :=
-  (sessionDraws numberCodec 128 c).flatten
 
 theorem challengeTape_length (c : SessionCoins F128 S) (fit : c.Fit) :
     (challengeTape S c).length = challengeBits S := by

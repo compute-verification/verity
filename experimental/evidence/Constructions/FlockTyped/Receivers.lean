@@ -1,8 +1,10 @@
+import constructions.FlockTyped.Example.Toy
 import Proofs.Constructions.SplitLengths
 import Proofs.Constructions.EndpointInput
 import constructions.FlockTyped.FrameSizes
 import Proofs.Constructions.FlockTyped.ProjectedView
 import Proofs.Constructions.FlockTyped.Traffic
+import Proofs.Constructions.FlockTyped.RawTape
 import Proofs.Constructions.FlockTyped.RecoverMessages
 import Proofs.Constructions.FlockTyped.Example.Draws
 
@@ -203,6 +205,19 @@ private def sessionTest (S : Constraints) : IO Unit := do
   let reference := (sessionPhase numberCodec 128 digestCodec 512 S).template c
   unless challengeBlocks reference [] == some actual do
     throw (.userError "session challenges or reply boundaries differ")
+  let tape := actual.flatten
+  unless tape.length == challengeBits S && tape == challengeTape S c do
+    throw (.userError "projected sends differ from the random tape")
+  let read := (readSessionCoins numberCodec 128 S).all
+  let some decoded := read tape | throw (.userError "complete tape rejected")
+  unless challengeTape S decoded == tape do throw (.userError "challenge decoder reordered bits")
+  if S.m == 8 || S.m == 35 then
+    for bit in [false,true] do
+      let bs := List.replicate tape.length bit
+      let some d := read bs | throw (.userError "constant tape rejected")
+      unless challengeTape S d == bs do throw (.userError "constant tape changed")
+    unless (read tape.tail).isNone && (read (true :: tape)).isNone do
+      throw (.userError "wrong tape length admitted")
   let sizes := Frame.replyBits 128 512 1536 S
   unless sizes.length + 1 == actual.length do
     throw (.userError "public frame count differs from the projected session")
@@ -226,7 +241,16 @@ private def capTest (S : Constraints) : IO Unit := do
   let (x :: _) :: _ := sessionDraws numberCodec 128 c | throw (.userError "empty points")
   unless l == prover && b == x do throw (.userError "wrong first challenge bit")
   let .done none := (projectedSession S 0 c).head | throw (.userError "zero budget")
-  IO.println s!"m={S.m}, cap framing checked"
+  for bit in [false,true] do
+    let one := tapeSession S 1 [bit]
+    let some (_,more) := Endpoint.replay verifier one [some false]
+      | throw (.userError "cap rejected at one-bit cut")
+    let .send target seen := more.head | throw (.userError "tape did not supply a challenge")
+    unless target == prover && seen == bit do throw (.userError "wrong challenge from tape")
+    let some (_,endpt) := Endpoint.replay verifier more [none]
+      | throw (.userError "challenge not delivered")
+    let .done none := endpt.head | throw (.userError "read past the tape")
+  IO.println s!"m={S.m}, cap framing and one-bit interruptions checked"
 
 -- Compare all challenge values and directions through the final level.
 private def openingTest : IO Unit := do
@@ -271,6 +295,30 @@ private def streamTest : IO Unit := do
   unless valid == 8 do throw (.userError "expected four messages at each sufficient limit")
   IO.println s!"{count} stream checks passed, {valid} accepted"
 
+-- Supply challenges to the actual verifier. The peer chooses what to
+-- do after the first bit. A one-bit cap can start the exchange, but
+-- an incomplete record never authenticates.
+private def verifierTest : IO Unit := do
+  let S := constraints Example.toy Example.statement 22
+  let n := challengeBits S
+  let start := tapeVerifier Example.toy Example.statement 22 1
+  let check := verifyTape Example.toy Example.statement 22
+  for bs in [List.replicate (n-1) false,List.replicate (n+1) true] do
+    let .done false := (start bs).head | throw (.userError "invalid tape did not reject immediately")
+    if check (bs,[]) then throw (.userError "invalid tape replayed")
+  let .done none := (compiledProver Example.toy Example.statement 22 Example.opening []).head
+    | throw (.userError "short salt tape admitted")
+  for b in [true,false] do
+    let bs := b :: (!b) :: List.replicate (n-2) true
+    let peer : Endpoint Party Bool Unit :=
+      .send verifier false (.recv verifier fun first =>
+        if first then .done () else .recv verifier fun _ => .done ())
+    let log := (Endpoint.connect verifier prover (start bs) peer).1
+    let expected := [(prover,false),(verifier,b)] ++ if b then [] else [(verifier,!b)]
+    unless log == expected do throw (.userError "unexpected challenge delivery before the peer stopped")
+    if check (bs,[false]) then throw (.userError "incomplete proof replayed")
+  IO.println s!"m={S.m}, raw verifier checked with malformed tapes, refusals and adaptive stops"
+
 def main : IO Unit := do
   streamTest
   fixedFramesTest
@@ -280,3 +328,4 @@ def main : IO Unit := do
   directionTest
   budgetTest
   openingTest
+  verifierTest
