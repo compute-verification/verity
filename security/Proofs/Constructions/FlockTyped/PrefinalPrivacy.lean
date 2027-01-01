@@ -132,6 +132,20 @@ noncomputable def prefinalView (hc : c.Fit) (w : Table S) (t : Tape) : (T).Cut :
 
 open FlockSoundness.ZK (Strategy Responder run)
 
+/-- Transport the matching to the same tape type for all query positions. -/
+theorem prefinalView_perm [Fintype F] (pf : PackingFacts packing)
+    (whole : S.WholeWords) (unread : sl.Unread S) (w w' : Table S)
+    (reg : RegionsPublic S w) (reg' : RegionsPublic S w') (hc : c.Fit) :
+    let view := prefinalView lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M bits al hc
+    ∃ f : Equiv.Perm (Tape), ∀ t, view w t = view w' (f t) := by
+  obtain ⟨f, eq⟩ := prefinal_at lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl
+    c M bits pf whole unread w w' reg reg'
+  let e := prefinalSplit lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M al hc
+  refine ⟨e.trans (((f.prodCongr (Equiv.refl _)).prodCongr (Equiv.refl _)).trans e.symm), ?_⟩
+  intro t
+  simp only [prefinalView, Equiv.trans_apply, e, Equiv.apply_symm_apply]
+  exact eq (e t).1.1
+
 /-- The matched tape may depend on all challenges, including query positions.
 The single adaptive matching is valid because the tape type itself is fixed. -/
 theorem adaptive_prefinal_perm [Fintype F] (pf : PackingFacts packing)
@@ -147,15 +161,8 @@ theorem adaptive_prefinal_perm [Fintype F] (pf : PackingFacts packing)
     ∃ f : Equiv.Perm (Tape), ∀ t, run Q V (f t) = run P V t := by
   apply Claims.ZKMal.run_perm
   intro a
-  obtain ⟨f, eq⟩ := prefinal_at lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl
-    (decode a).1 M bits pf whole unread w w' reg reg'
-  let e := prefinalSplit lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl
-    (decode a).1 M al (decode a).2
-  refine ⟨e.trans (((f.prodCongr (Equiv.refl _)).prodCongr (Equiv.refl _)).trans e.symm), ?_⟩
-  intro t
-  symm
-  apply same
-  simp only [prefinalView, Equiv.trans_apply, e, Equiv.apply_symm_apply]
-  exact eq (e t).1.1
+  obtain ⟨f, eq⟩ := prefinalView_perm lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl
+    (decode a).1 M bits al pf whole unread w w' reg reg' (decode a).2
+  exact ⟨f, fun t => (same a t (f t) (eq t)).symm⟩
 
 end Constructions.FlockTyped
