@@ -165,13 +165,10 @@ theorem checkAll_eq (ps : List Check) (ms : List Message) :
       split <;> simp_all
 
 def runCheck {I : Shape} (p : Program BoolGate I Bit) (x : I.Pos → Bool) : Bool :=
-  match Program.deserialize (Op := BoolGate) (I := I) (O := Bit) p.serialize with
-  | none => false
-  | some q => q.run @BoolGate.eval id x 0
+  p.run @BoolGate.eval id x 0
 
 theorem runCheck_eq {I : Shape} (p : Program BoolGate I Bit) (x : I.Pos → Bool) :
-    runCheck p x = p.run @BoolGate.eval id x 0 := by
-  simp only [runCheck, Program.deserialize_serialize]
+    runCheck p x = p.run @BoolGate.eval id x 0 := rfl
 
 theorem runCheck_both {I J : Shape} (p : Program BoolGate I Bit) (q : Program BoolGate J Bit)
     (x : I.Pos → Bool) (y : J.Pos → Bool) :

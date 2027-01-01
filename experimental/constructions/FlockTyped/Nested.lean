@@ -368,16 +368,12 @@ theorem allPresent_eq (n : Nat) (flags : Message) :
     simp [Nat.succ_le_iff]
 
 def readBits (w : Nat) (m : Message) : Option (Bits w) :=
-  match Program.deserialize (Op := BoolGate) (I := buffer (w+1)) (O := (Bit).sum (axis w))
-    (exactField w).serialize with
-  | none => none
-  | some p =>
-    let y := p.run @BoolGate.eval id (delivered (w+1) m)
-    if y (.inl 0) then some (y ∘ Sum.inr) else none
+  let y := (exactField w).run @BoolGate.eval id (delivered (w+1) m)
+  if y (.inl 0) then some (y ∘ Sum.inr) else none
 
 theorem readBits_eq (w : Nat) (m : Message) :
     readBits w m = if m.length = w then some (padded w m) else none := by
-  simp only [readBits, Program.deserialize_serialize, exactField_eq,
+  simp only [readBits, exactField_eq,
     Sum.elim_inl, decide_eq_true_eq, Function.comp_def, Sum.elim_inr]
 
 end Constructions.FlockTyped.Frame

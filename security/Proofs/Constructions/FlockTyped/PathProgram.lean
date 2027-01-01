@@ -116,7 +116,7 @@ def tauProgram (t : Word) (salt : List Bool) : ByteDigest 64 :=
     rfl
   · rfl
 
-/-- Both repetitions use the reloaded arithmetic programs and the same
+/-- Both repetitions use the arithmetic programs and the same
 path verifier as masked Flock. The readers are shared, so the equality
 also covers interrupted exchanges and malformed draws or replies. -/
 theorem plain_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
@@ -128,7 +128,7 @@ theorem plain_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : Cir
   have same (m c) := Plain.replay_authenticate lagrange skip pinned packing omega sizedNode sizedLeaf
     1536 low (constraints s) m c (schedule (constraints s).m) pathProgram_agrees
   simp only [verifyPlain, same, Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low constraints s,
-    Option.getD_some, decideSession]
+    decideSession]
 
 /-- The optimized verifier and the mathematical one give the same answer
 on all challenge bits and reply lists. No prover or validity premise. -/

@@ -72,7 +72,7 @@ theorem masked_complete (large : 25 ≤ least) (small : least ≤ 35)
 in that log. In particular it rejects a missing message. -/
 def passes (log : List (Option Message)) : Prop :=
   decideRecorded (sessionTurns shape 128) (sessionPhase wireNumber 128 wireDigest 512 shape)
-    (sessionChecks shape).tests (fun ms m c => (replayMessages shape ms m c).getD false) log = true
+    (sessionChecks shape).tests (replayMessages shape) log = true
 
 theorem recorded_iff (σ : Strategy) (c : SessionCoins F128 shape) (fit : c.Fit) :
     passes C s least (recorded C s least σ c).2 ↔

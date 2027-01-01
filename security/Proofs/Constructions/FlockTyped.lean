@@ -665,7 +665,7 @@ named counts not all proved. A line is a group of files, what it proves, and its
   (`Deployed.close_of_near`, `Deployed.listSize`).
 * `DeployedKnowledgeSound`: the knowledge soundness in shares there, for any prover, the unbound and the reruns' counts
   proved (`Deployed.knowledge_sound_deployed`).
-* `DeployedEndpoint` applies the same bound to a fixed prover endpoint and the reloaded verifier
+* `DeployedEndpoint` applies the same bound to a fixed prover endpoint and the program verifier
   on the whole-message channel (`Deployed.endpoint_knowledge_sound`).
 * `StatementOut`, `BytesKnowledgeSound`: a circuit statement's constraints as a deployed statement that no circuit file
   sets up (`stmtOut`, `constraintsOf_stmtOut`), and the knowledge soundness in shares with the deployed bytes verifier

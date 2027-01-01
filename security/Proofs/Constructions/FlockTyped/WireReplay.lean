@@ -77,8 +77,8 @@ theorem replayMessages_eq {S : Constraints} {ms : List Message} {m}
     replayMessages S ms m c =
       Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S m c := by
   rw [replayMessages, circuitPacking_eq]
-  simp only [Plain.replay, Plain.replayWith, Arithmetic.reload, checkEquations_eq,
-    Circuit.Program.deserialize_serialize, Plain.checkWith, checkOpeningWith,
+  simp only [Plain.replay, Plain.replayWith, checkEquations_eq,
+    Plain.checkWith, checkOpeningWith,
     Lanes.move_eq, Lanes.finish_eq, checkFrom_levels, checkPlainTables_eq h, (show (1 : Fin 2) ≠ 0 by decide),
     Fin.isValue, ↓reduceIte, guarded_tables]
 
@@ -89,7 +89,7 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescriptio
 def verifyMessages (drawn : Message) (ms : List Message) : Bool :=
   let S := constraints s
   decideFramed (sessionPhase wireNumber 128 wireDigest 512 S) (sessionChecks S).tests
-    (fun m c => (replayMessages S ms m c).getD false) drawn ms
+    (replayMessages S ms) drawn ms
 
 theorem messages_decision :
     verifyMessages constraints s =
@@ -102,7 +102,6 @@ theorem messages_decision :
   intro m h c
   rw [replayMessages_eq h, Plain.flock_eq lagrange skip pinned packing omega sizedNode
     sizedLeaf 1536 low constraints s]
-  rfl
 
 end Deployed
 end Constructions.FlockTyped

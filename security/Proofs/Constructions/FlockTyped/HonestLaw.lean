@@ -113,7 +113,7 @@ theorem exchange_honest (s : DecidedStatement D commit) (a : Opening D (Blind :=
         packing ω node leaf saltBits low s a tape c codecs fit)
 
 /-- On any supported multiset of tapes and challenges, running the honest
-peer against the reloaded verifier leaves completeness unchanged. -/
+peer against the program verifier leaves completeness unchanged. -/
 theorem exchange_complete_iff [DecidableEq E] [DecidableEq Digest]
     (eval : ∀ {n}, Op n → Bits n → Bool) (s : DecidedStatement D commit)
     (codecs : Codecs coin numberBits digest digestBits)
@@ -123,7 +123,7 @@ theorem exchange_complete_iff [DecidableEq E] [DecidableEq Digest]
       (fun _ a tape => phase.peer (honestReply coin numberBits digest digestBits D commit constraints encode
         lagrange skip pinned packing ω node leaf saltBits low s a tape)) id
       (fun p c _ => (phase.exchange p c).any fun m =>
-        (Plain.replay lagrange skip pinned packing ω node leaf saltBits low (constraints s) m c).getD false)
+        Plain.replay lagrange skip pinned packing ω node leaf saltBits low (constraints s) m c)
       (fun _ accepted => accepted = true) (fun _ _ event => hits draws event ≤ ε) ↔
     Completeness D eval commit constraints encode lagrange skip pinned packing ω node leaf saltBits low s draws ε := by
   intro phase
@@ -137,8 +137,7 @@ theorem exchange_complete_iff [DecidableEq E] [DecidableEq Digest]
     pinned packing ω node leaf saltBits low s a d.1 d.2 codecs (fits d mem)
   dsimp only at h
   unfold phase
-  simp only [h,Option.any_some,Plain.flock_eq lagrange skip pinned packing ω node leaf saltBits low constraints s,
-    Option.getD_some]
+  simp only [h,Option.any_some,Plain.flock_eq lagrange skip pinned packing ω node leaf saltBits low constraints s]
 
 end run
 

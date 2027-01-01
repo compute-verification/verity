@@ -5,7 +5,7 @@ public import constructions.FlockTyped.Session
 public import constructions.FlockTyped.OpeningVerifier
 
 /-! Replay both repetitions against one cap. The sumchecks, lane updates
-and final inner product all use the verifier's own serialized programs. -/
+and final inner product all use the verifier’s arithmetic programs. -/
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Plain
@@ -61,25 +61,22 @@ theorem check_eq (S : Constraints) (cap : List Digest) (links : Fin (2 * S.regio
   rw [List.all_append, List.all_cons, List.all_nil, Bool.and_true, ← Bool.and_assoc]
   rfl
 
-/-- Serialize once per shape and reuse the decoded programs for both
-repetitions. Only our own compiler output is loaded. -/
+/-- Both repetitions share the same verifier programs. -/
 def replayWith (S : Constraints) (m : SessionResponse Digest E E S) (c : SessionCoins E S)
     (sch : List Level := schedule S.m)
     (finish : Bool → Bool → List (Equation E) → Bool)
-    (tables : Fin 2 → Openings Digest → CheckTables Digest) : Option Bool :=
+    (tables : Fin 2 → Openings Digest → CheckTables Digest) : Bool :=
   let links := fun i => (link S c.points i).lift (A := E)
-  match Arithmetic.reload (sumchecks S), Arithmetic.reload Lanes.step, Arithmetic.reload Lanes.accumulate with
-  | some p, some step, some product =>
-    let verify := fun w m' c' o => checkWith lagrange skip pinned packing ω low S p step product
-      m.root links m' c' o sch (tables w o)
-    let (es₁,ok₁) := verify 0 m.first c.first m.openings.1
-    let (es₂,ok₂) := verify 1 m.second c.second m.openings.2
-    some (finish ok₁ ok₂ (es₁ ++ es₂))
-  | _, _, _ => none
+  let p := sumchecks S
+  let repetition := fun w msg challenges o => checkWith lagrange skip pinned packing ω low S p Lanes.step
+    Lanes.accumulate m.root links msg challenges o sch (tables w o)
+  let (es₁,ok₁) := repetition 0 m.first c.first m.openings.1
+  let (es₂,ok₂) := repetition 1 m.second c.second m.openings.2
+  finish ok₁ ok₂ (es₁ ++ es₂)
 
 def replay (S : Constraints) (m : SessionResponse Digest E E S) (c : SessionCoins E S)
     (sch : List Level := schedule S.m)
-    (authenticate : CheckPath Digest := opens node leaf saltBits) : Option Bool :=
+    (authenticate : CheckPath Digest := opens node leaf saltBits) : Bool :=
   replayWith lagrange skip pinned packing ω low S m c sch sessionDecision fun _ o levels =>
     opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) levels o authenticate
 
@@ -90,17 +87,17 @@ theorem replay_authenticate (S : Constraints) (m : SessionResponse Digest E E S)
     (h : CheckPath.Agrees node leaf saltBits authenticate) :
     replay lagrange skip pinned packing ω node leaf saltBits low S m c sch authenticate =
       replay lagrange skip pinned packing ω node leaf saltBits low S m c sch := by
-  simp only [replay, replayWith, Arithmetic.reload, Circuit.Program.deserialize_serialize, checkWith,
+  simp only [replay, replayWith, checkWith,
     checkOpeningWith, opened_eq node leaf saltBits h]
 
 theorem replay_checks (S : Constraints) (m : SessionResponse Digest E E S) (c : SessionCoins E S) :
     replay lagrange skip pinned packing ω node leaf saltBits low S m c =
       let links := fun i => (link S c.points i).lift (A := E)
       let verify := trial S (sumchecks S) Lanes.step Lanes.accumulate m.root links
-      some (verify m.first c.first m.openings.1 &&
-        verify m.second c.second m.openings.2) := by
-  simp only [replay, replayWith, Arithmetic.reload, Circuit.Program.deserialize_serialize, check,
-    sessionDecision, List.all_append, Option.some.injEq]
+      verify m.first c.first m.openings.1 &&
+        verify m.second c.second m.openings.2 := by
+  simp only [replay, replayWith, check,
+    sessionDecision, List.all_append]
   ac_rfl
 
 /-- The check of a decoded transcript only needs the constraints. It also
@@ -108,19 +105,18 @@ applies to a statement read from a file, before relating it to a circuit. -/
 theorem replay_eq (S : Constraints) (m : SessionResponse Digest E E S) (c : SessionCoins E S) :
     replay lagrange skip pinned packing ω node leaf saltBits low S m c =
       let r := equations lagrange skip pinned packing ω node leaf saltBits low S m c
-      some (r.2.2 && r.1.all (fun e => decide (e.1 = e.2)) &&
-        r.2.1.all fun p => decide (p.claim = p.a * p.b)) := by
+      r.2.2 && r.1.all (fun e => decide (e.1 = e.2)) &&
+        r.2.1.all fun p => decide (p.claim = p.a * p.b) := by
   rw [replay_checks]
-  simp only [Option.some.injEq,
-    equations,check_eq,List.all_cons,List.all_nil,List.all_append,Bool.and_true]
+  simp only [equations,check_eq,List.all_cons,List.all_nil,List.all_append,Bool.and_true]
   ac_rfl
 
 theorem replay_iff (S : Constraints) (m : SessionResponse Digest E E S) (c : SessionCoins E S) :
-    replay lagrange skip pinned packing ω node leaf saltBits low S m c = some true ↔
+    replay lagrange skip pinned packing ω node leaf saltBits low S m c = true ↔
       let r := equations lagrange skip pinned packing ω node leaf saltBits low S m c
       Hold r.1 ∧ (∀ p ∈ r.2.1, p.Holds) ∧ r.2.2 = true := by
   rw [replay_eq]
-  simp only [Option.some.injEq, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq,
+  simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq,
     Hold, Product.Holds, and_assoc, and_left_comm, and_comm]
 
 variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescription Op}
@@ -131,17 +127,16 @@ No honest prover, valid opening or distribution of challenges is assumed. -/
 theorem flock_eq (s : DecidedStatement D commit) (m : SessionResponse Digest E E (constraints s))
     (c : SessionCoins E (constraints s)) :
     replay lagrange skip pinned packing ω node leaf saltBits low (constraints s) m c =
-      some (flock D commit constraints lagrange skip pinned packing ω node leaf saltBits low s m c) := by
+      flock D commit constraints lagrange skip pinned packing ω node leaf saltBits low s m c := by
   exact replay_eq lagrange skip pinned packing ω node leaf saltBits low (constraints s) m c
 
 /-- Equality of decision functions lets the same completeness and extraction
-games use the reloaded verifier. In particular, applying Option.any to
+games use the program verifier. In particular, applying Option.any to
 an interrupted response still rejects, and the extractor sees the same transcript. -/
 theorem verifier_eq (s : DecidedStatement D commit) :
-    (fun m c => (replay lagrange skip pinned packing ω node leaf saltBits low (constraints s) m c).getD false) =
+    (fun m c => replay lagrange skip pinned packing ω node leaf saltBits low (constraints s) m c) =
       flock D commit constraints lagrange skip pinned packing ω node leaf saltBits low s := by
   funext m c
-  rw [flock_eq]
-  rfl
+  exact flock_eq lagrange skip pinned packing ω node leaf saltBits low constraints s m c
 
 end Constructions.FlockTyped.Plain

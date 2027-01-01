@@ -105,17 +105,15 @@ theorem reply_eq : reply (E := E) coefficient = Front.message := by
   funext f
   exact congrArg (fun g => (g (.inl 0),g (.inr 0))) (send_eq f)
 
-/-- Deserialize the two bodies once. The typed opening owns the schedule,
+/-- The typed opening owns the schedule,
 the level split and the distribution of salts. -/
 def prove {Digest : Type} [Inhabited Digest] [OfNat E 1] [Inv E]
     (ω : Nat → E) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
     (low : E → Nat) (saltBits : Nat) (packing : Packing E) (S : Constraints)
     (w : Witness S) (b : Batched E E S) (c : OpeningCoins E)
     (sch : List Level) (state : Memo E × Committed Digest) :
-    Option (Openings Digest × OpeningResponse Digest E) :=
-  match reload foldColumn, reload coefficient with
-  | some p, some q => some (opening ω node leaf low saltBits packing.pack packing.bit S w b c sch state (fold p) (reply q))
-  | _, _ => none
+    Openings Digest × OpeningResponse Digest E :=
+  opening ω node leaf low saltBits packing.pack packing.bit S w b c sch state (fold foldColumn) (reply coefficient)
 
 theorem prove_eq {Digest : Type} [Inhabited Digest] [OfNat E 1] [Inv E]
     (ω : Nat → E) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
@@ -123,7 +121,7 @@ theorem prove_eq {Digest : Type} [Inhabited Digest] [OfNat E 1] [Inv E]
     (w : Witness S) (b : Batched E E S) (c : OpeningCoins E)
     (sch : List Level) (state : Memo E × Committed Digest) :
     prove ω node leaf low saltBits packing S w b c sch state =
-      some (opening ω node leaf low saltBits packing.pack packing.bit S w b c sch state) := by
-  simp only [prove,reload,Program.deserialize_serialize,fold_eq,reply_eq]
+      opening ω node leaf low saltBits packing.pack packing.bit S w b c sch state := by
+  simp only [prove,fold_eq,reply_eq]
 
 end Constructions.FlockTyped.Lanes

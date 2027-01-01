@@ -2,7 +2,7 @@ import constructions.FlockTyped.OpeningAddress
 import constructions.FlockTyped.Channel
 import constructions.FlockTyped.ReplyChecks
 import constructions.FlockTyped.MaskedConversation
-import verity.circuits.Traversal
+import evidence.Constructions.FlockTyped.Programs
 
 /-! Scheduling and parsing tests. These syntactically valid zero replies
 are deliberately unrelated to any witness. -/
@@ -37,17 +37,10 @@ private def checkPhase {R C : Type} (name : String) (phase : Phase R C) (c : C) 
 
 private def runFrame {I O : Circuit.Shape} (p : Circuit.Program Circuit.BoolGate I O)
     (x : I.Pos → Bool) (branches : Nat) : IO (Nat × (O.Pos → Bool)) := do
-  let some q := Circuit.Program.deserialize p.serialize (Op := Circuit.BoolGate) (I := I) (O := O)
-    | throw (.userError "frame decode")
-  let ports := List.ofFn O.order.name
-  let some t := q.execute Circuit.BoolGate.eval ports x | throw (.userError "frame execution")
-  let some bits := t.advice? | throw (.userError "frame advice")
-  let some ⟨d,_⟩ := q.unroll ports bits | throw (.userError "frame unroll")
-  unless bits.length == branches && d.size == t.circuit.size && d.calls == t.circuit.calls do
-    throw (.userError "frame trace")
-  if h : O.order.size = t.circuit.outputCount then
-    return (d.size, fun j => t.trace (t.circuit.output (Fin.cast h (O.order.index j))))
-  else throw (.userError "frame output width")
+  let some q := FlockTest.reload p | throw (.userError "frame decode")
+  let (size,count,out) ← FlockTest.traceProgram Circuit.BoolGate.eval q x
+  unless count == branches do throw (.userError "frame trace")
+  return (size,out)
 
 private def checkHeader (xs : List Bool) (missing : Bool) (expected : List Bool) : IO Unit := do
   let (size, out) ← runFrame (Frame.header xs.length) (Frame.scanBits xs.length true xs) 0

@@ -33,17 +33,12 @@ def checkEquations (first second : Bool) (es : List (Equation F128)) : Bool :=
   let n := es.length + es.length + 2
   let x := equationWords first second fun i => (es.get i).1
   let y := equationWords true true fun i => (es.get i).2
-  match Program.deserialize (I := (Shape.axis n).sum (Shape.axis n)) (O := Limb)
-      (Op := Gate) (equal n).serialize with
-  | some q => Program.evaluate (@Common.Word64.eval) (· != 0) q (Sum.elim x y) 0 != 0
-  | none => false
+  Common.Word64.run (equal n) (Sum.elim x y) 0 != 0
 
 theorem checkEquations_eq (first second : Bool) (es : List (Equation F128)) :
     checkEquations first second es = sessionDecision first second es := by
-  simp only [checkEquations, Program.deserialize_serialize, ← Program.run_eq_evaluate]
-  have eq := equal_eq
-  unfold Common.Word64.run at eq
-  erw [eq]
+  dsimp only [checkEquations]
+  erw [equal_eq]
   apply Bool.eq_iff_iff.mpr
   split <;> rename_i h <;> rw [equationWords_eq] at h <;>
     simpa [funext_iff, sessionDecision, List.all_eq_true, List.mem_iff_get, and_assoc] using h

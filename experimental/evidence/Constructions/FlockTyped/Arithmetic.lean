@@ -1,6 +1,5 @@
 import constructions.FlockTyped.Arithmetic
-import verity.circuits.Serialization
-import verity.circuits.Traversal
+import evidence.Constructions.FlockTyped.Programs
 
 /-! Shared checks on persisted field programs. -/
 set_option autoImplicit false

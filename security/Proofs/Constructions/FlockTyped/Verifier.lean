@@ -24,8 +24,8 @@ def verifyPlain (check : CheckPath (ByteDigest 64) := nativePath) :=
   let S := constraints s
   decideBy (readSessionCoins numberCodec 128 S)
     (readSession numberCodec 128 digestCodec 512 S) fun m c =>
-      (Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low
-        S m c (schedule S.m) check).getD false
+      Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low
+        S m c (schedule S.m) check
 
 def verifyMasked (check : CheckPath (ByteDigest 64) := nativePath)
     (tau : Word → List Bool → ByteDigest 64 := sizedTau) :=

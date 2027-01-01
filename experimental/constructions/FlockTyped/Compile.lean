@@ -134,8 +134,8 @@ theorem replay_compiled [DecidableEq D] [DecidableEq E] (s : DecidedStatement C 
     let response := prove lagrange skip pinned packing ω low (constraints s) (tableOf s a) c
     Plain.replay lagrange skip pinned packing ω node leaf saltBits low (constraints s)
         (compile node leaf saltBits low tape c response) c =
-      some (flock C commit constraints lagrange skip pinned packing ω node leaf saltBits low s
-        (session C commit constraints tableOf lagrange skip pinned packing ω node leaf saltBits low s a tape c) c) := by
+      flock C commit constraints lagrange skip pinned packing ω node leaf saltBits low s
+        (session C commit constraints tableOf lagrange skip pinned packing ω node leaf saltBits low s a tape c) c := by
   dsimp only
   rw [compile_prove, Plain.flock_eq]
 

@@ -1,7 +1,6 @@
 module
 
 public import verity.runtime.Circuit
-public import verity.circuits.Serialization
 public import constructions.Common.WordBits
 public import Proofs.Constructions.FlockTyped.WordPacking
 
@@ -14,8 +13,7 @@ open _root_.Flock (F128)
 namespace Coordinates
 def slices (n width : Nat) (mask : UInt64) : Vector (Code Pair Limb) (2*n) :=
   Vector.ofFn fun i =>
-    let p := slice (decide (n ≤ i.val)) (width * (if i.val < n then i.val else i.val - n)) mask
-    (Program.deserialize p.serialize).getD p
+    slice (decide (n ≤ i.val)) (width * (if i.val < n then i.val else i.val - n)) mask
 
 def extract {n : Nat} (ps : Vector (Code Pair Limb) n) (x : F128) (i : Fin n) :=
   Program.evaluate (@eval) (· != 0) ps[i.val] (Sum.elim (fun _ => x.lo) (fun _ => x.hi)) 0
@@ -24,8 +22,7 @@ private theorem extract_eq (n width : Nat) (mask : UInt64) (x : F128) (i : Fin (
     extract (slices n width mask) x i =
       if i.val < n then (x.lo >>> (width * i.val).toUInt64) &&& mask
       else (x.hi >>> (width * (i.val - n)).toUInt64) &&& mask := by
-  simp only [extract, slices, Vector.getElem_ofFn, Program.deserialize_serialize,
-    Option.getD_some, ← Program.run_eq_evaluate]
+  simp only [extract, slices, Vector.getElem_ofFn, ← Program.run_eq_evaluate]
   have h := slice_eq (decide (n ≤ i.val)) (width * (if i.val < n then i.val else i.val - n))
     mask x.lo x.hi
   unfold run at h

@@ -49,19 +49,16 @@ def eval : ∀ {n}, Gate n → (Fin n → E) → E
 
 def run (p : Circuit I O) (x : I.Pos → E) := p.run eval (fun _ => false) x
 
-def reload (p : Circuit I O) : Option (Circuit I O) :=
-  Program.deserialize p.serialize
-
-/-- Reload a circuit and read all its outputs together. Keeping the effect
+/-- Evaluate a circuit and read all its outputs together. Keeping the effect
 abstract prevents the compiler from repeating the scan at each output. -/
 @[noinline, nospecialize] def collect {M : Type → Type} [Monad M] {A : Type}
     (p : Circuit I O) (x : I.Pos → E) (read : (O.Pos → E) → A) : M A := do
-  let out ← Program.runGates eval (fun _ => false) ((reload p).getD p) x
+  let out ← Program.runGates eval (fun _ => false) p x
   return read out
 
 theorem collect_eq {A : Type} (p : Circuit I O) (x : I.Pos → E) (read : (O.Pos → E) → A) :
     collect (M := Id) p x read = read (run p x) := by
-  rw [collect, reload, Program.deserialize_serialize, Option.getD_some, run, Program.run_eq_evaluate]
+  rw [collect, run, Program.run_eq_evaluate]
   rfl
 
 theorem runAdd (x : Pair.Pos → E) (i : Fin 1) :

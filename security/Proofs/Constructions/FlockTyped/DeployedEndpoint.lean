@@ -5,8 +5,7 @@ public import Proofs.Constructions.FlockTyped.EndpointSound
 public import Proofs.Constructions.FlockTyped.Replay
 public import Proofs.Constructions.FlockTyped.Channel
 
-/-! At the deployed parameters the verifier can reload its circuits and
-the prover can be a network endpoint. Only the runs in the draw list
+/-! At the deployed parameters the prover can be a network endpoint. Only the runs in the draw list
 need to match the protocol, including the extractor's reruns. -/
 @[expose] public section
 set_option autoImplicit false
@@ -40,7 +39,7 @@ theorem replay_knowledge_sound {P : Type} (strategy : P → Strategy)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
       (fun a c _ => ((c,play a c) : RunTranscript (E := F128) (Digest := Digest) S))
       (fun _ t => t.2.any fun m =>
-        (Plain.replay lagrange skip pinned packing omega node leaf saltBits low S m t.1).getD false)
+        Plain.replay lagrange skip pinned packing omega node leaf saltBits low S m t.1)
       UsesSeed (fun a => withinBound lagrange skip pinned packing omega node leaf saltBits low S
         (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1)))
         points coins reruns (play a)) := by
@@ -70,7 +69,7 @@ theorem endpoint_knowledge_sound {A : Type}
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
       (fun a c _ => ((c,play a c) : RunTranscript (E := F128) (Digest := Digest) S))
       (fun _ t => t.2.any fun m =>
-        (Plain.replay lagrange skip pinned packing omega node leaf saltBits low S m t.1).getD false)
+        Plain.replay lagrange skip pinned packing omega node leaf saltBits low S m t.1)
       UsesSeed (fun a => withinBound lagrange skip pinned packing omega node leaf saltBits low S
         (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1)))
         points coins reruns (play a)) := by

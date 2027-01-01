@@ -129,15 +129,14 @@ def applyColumns {k : Nat} (one r : E) (a : Fin k → E) (use : Fin k → Fin k 
   let js := List.finRange k
   let x := columnInput js one r a (fun i j => (use i j,a j))
   let p := updateColumns k js.length
-  let q := (reload p).getD p
-  let out := Program.evaluate (@markedEval E _ _ _) marked q x
+  let out := Program.evaluate (@markedEval E _ _ _) marked p x
   Vector.ofFn fun i => number (out (i,0))
 
 theorem applyColumns_eq {k : Nat} (one r : E) (a : Fin k → E) (use : Fin k → Fin k → Bool) :
     applyColumns one r a use = Vector.ofFn fun i =>
       Fin.foldl k (fun s j => if use i j then s + a j else s) (a i * (one + r)) := by
   unfold applyColumns
-  simp only [reload,Program.deserialize_serialize,Option.getD_some,← Program.run_eq_evaluate]
+  rw [← Program.run_eq_evaluate]
   apply congrArg Vector.ofFn
   funext i
   erw [updateColumns_eq (List.finRange k) one r a (fun i j => (use i j,a j)) i,

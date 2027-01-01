@@ -70,7 +70,7 @@ theorem step_eq (a : Affine E k) (e : Equation (Affine E k) × E) :
   refine Eq.trans (congrFun (update_eq e.2 (coord a i) (coord e.1.1 i) (coord e.1.2 i)) j) ?_
   cases i using Fin.cases <;> rfl
 
-/-- The complete batched form, read from the reloaded scan. -/
+/-- The complete batched form, read from the scan. -/
 def combine (rows : List (Equation (Affine E k))) (γ : List E) : Affine E k :=
   let xs := rows.zip γ
   let p := Program.scan xs.length (step k)

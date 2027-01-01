@@ -32,10 +32,10 @@ theorem complete_iff [Inhabited Digest] (eval : ∀ {n}, Op n → Bits n → Boo
       (fun wt (c : SessionCoins E (constraints s)) _ =>
         let tables := IOP.prove lagrange skip pinned packing ω low (constraints s) (tableOf s wt.1)
           c (schedule (constraints s).m) (Encoding.codeword ω packing)
-        (verify (IOP.compile node leaf saltBits low wt.2 c tables) c).getD false)
+        verify (IOP.compile node leaf saltBits low wt.2 c tables) c)
       (fun _ accepted => accepted = true) (fun _ _ event => hits draws event ≤ ε) ↔
     Completeness D eval commit constraints tableOf lagrange skip pinned packing ω node leaf saltBits low s draws ε := by
-  simp only [Encoding.prove_eq, IOP.replay_compiled, Option.getD_some, Completeness]
+  simp only [Encoding.prove_eq, IOP.replay_compiled, Completeness]
 
 /-- For any prover type and any bound, keep the original
 interaction and transcript parser. A missing response still rejects.
@@ -46,11 +46,11 @@ theorem knowledgeSound_iff {P : Type _} {W V C Seed : Type}
     (efficient : (Unit → Seed → Extractor C (RunTranscript (E := E) (Digest := Digest) (constraints s)) W) → Prop)
     (within : P → Unit → (C × Seed → Prop) → Prop) :
     KnowledgeSound relation verifier play
-      (fun _ t => t.2.any fun m => (verify m t.1).getD false) efficient within ↔
+      (fun _ t => t.2.any fun m => verify m t.1) efficient within ↔
     KnowledgeSound relation verifier play
       (fun _ t => t.2.any fun m =>
         flock D commit constraints lagrange skip pinned packing ω node leaf saltBits low s m t.1)
       efficient within := by
-  simp only [flock_eq, Option.getD_some]
+  simp only [flock_eq]
 
 end Constructions.FlockTyped.Plain

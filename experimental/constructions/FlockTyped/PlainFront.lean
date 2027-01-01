@@ -4,7 +4,7 @@ public import constructions.FlockTyped.PlainVerifier
 public import constructions.FlockTyped.Front
 public import constructions.FlockTyped.SwitchVerifier
 
-/-! The serialized sumchecks feed the ring switch.
+/-! The sumchecks feed the ring switch.
 Only six fields come back. All coordinates come from the verifier's challenges. -/
 @[expose] public section
 set_option autoImplicit false

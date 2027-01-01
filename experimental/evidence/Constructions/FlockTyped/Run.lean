@@ -51,7 +51,7 @@ def checkAdaptive : IO Unit := do
         (.ret (.ofFn fun i => if i.val = 0 then .inr 0 else .inl (.inl (.inr 0)))))
   let make : Word64.Code (Merkle.Rows Word64.Limb 0 2) (Merkle.Rows Word64.Limb 0 2) := .ret (.id _)
   let p := Merkle.exchange (.ret (.id _)) Word64.plus (Word64.equal 1) make choose prover verifier
-  let some code := Hash.load p | throw (.userError "invalid tree exchange")
+  let some code := reload p | throw (.userError "invalid tree exchange")
   let some net := code.project? some (Sum.elim (fun _ => prover) (fun _ => verifier)) (fun _ => verifier)
     | throw (.userError "tree exchange did not project")
   for offset in [0,1] do
@@ -402,7 +402,7 @@ def checkPlain (skipFront runHash : Bool) : IO Unit := do
     else pure compiled
   let ⟨cap,a,b,left,right⟩ := m
   let verdict := fun msg => Plain.replay (directWeights scale) skip pinned packing omega hmNode hmLeaf saltWidth low S msg c levels
-  unless verdict m == some true do throw (.userError "projected plain session failed")
+  unless verdict m do throw (.userError "projected plain session failed")
   -- The ordinary prover is solely a comparison, never the source of a reply.
   let ref := IOP.prove (directWeights scale) skip pinned packing omega low S z c levels
   let same := fun (x y : IOP.Codeword) => x.map Hash.bytes == y.map Hash.bytes
@@ -415,7 +415,7 @@ def checkPlain (skipFront runHash : Bool) : IO Unit := do
   unless cap == compiled.root && a.opening.folds.map (·.cap) == compiled.first.opening.folds.map (·.cap) &&
       b.opening.folds.map (·.cap) == compiled.second.opening.folds.map (·.cap) &&
       Hash.sameAnswers left compiled.openings.1 && Hash.sameAnswers right compiled.openings.2 &&
-      verdict compiled == some true do throw (.userError "compiled openings differ")
+      verdict compiled do throw (.userError "compiled openings differ")
   IO.println "Replayed both repetitions from the IOP tables and delivered replies."
   let o :: os := right | throw (.userError "missing answers")
   let (s :: path) :: ps := o.paths | throw (.userError "missing authentication path")
@@ -432,7 +432,7 @@ def checkPlain (skipFront runHash : Bool) : IO Unit := do
     ("missing level", {m with openings := (left,os)}),
     ("last word", {m with first := {a with opening := {a.opening with word := a.opening.word.map (· + 1)}}})]
   for (label,msg) in mutations do
-    unless verdict msg == some false do throw (.userError s!"{label} mutation did not reject")
+    if verdict msg then throw (.userError s!"{label} mutation did not reject")
   IO.println s!"Plain session accepted, both repetitions opened, {mutations.length} mutations rejected."
 
 end FlockTest

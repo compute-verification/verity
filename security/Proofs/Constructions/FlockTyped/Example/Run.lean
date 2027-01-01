@@ -64,7 +64,7 @@ def run (least saltBits : Nat) : IO Bool := do
   let reference ← timed "flock" fun _ => flock (lagrange := lagrange) (skip := skip) (pinned := pinned)
     (packing := packing) (ω := omega) (node := hmNode) (leaf := hmLeaf) (saltBits := saltBits) (low := low)
     (D := circuit) (commit := toyCommitment) (constraints := (constraints toy · least)) statement response c
-  unless compiled.root == response.root && replayed == some reference && ideal == reference do
+  unless compiled.root == response.root && replayed == reference && ideal == reference do
     throw (.userError "direct reads, compiled replay and fused session disagree")
   return reference
 

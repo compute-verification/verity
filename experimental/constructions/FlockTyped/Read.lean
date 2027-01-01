@@ -169,12 +169,11 @@ theorem accepts_of_replay (m : SessionResponse D E E S) (c : SessionCoins E S)
     (initial : Codeword) (left right : Nat → Codeword)
     (first : ReadsFrom low initial left m.first c.first m.openings.1)
     (second : ReadsFrom low initial right m.second c.second m.openings.2)
-    (ok : Plain.replay lagrange skip pinned packing ω node leaf saltBits low S m c = some true) :
+    (ok : Plain.replay lagrange skip pinned packing ω node leaf saltBits low S m c = true) :
     accepts lagrange skip pinned packing ω low S
       ⟨initial,interpret left m.first,interpret right m.second⟩ c = true := by
   let links := fun i => (link S c.points i).lift (A := E)
-  simp only [Plain.replay_checks,
-    Option.some.injEq,Plain.check_eq] at ok
+  simp only [Plain.replay_checks, Plain.check_eq] at ok
   obtain ⟨a,b⟩ := Bool.and_eq_true_iff.mp ok
   apply Bool.and_eq_true_iff.mpr
   exact ⟨check_of_reads ω low lagrange skip pinned packing node leaf saltBits
