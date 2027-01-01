@@ -67,6 +67,17 @@ theorem inputs_id (x : I.Pos → V) : feed (Wiring.id I) x = x := by
   funext i
   simp
 
+def parallel (p : Program Op I O) (q : Program Op X Y) : Program Op (I.sum X) (O.sum Y) :=
+  program (a,b) do
+    let u ← p a
+    let v ← q b
+    return (u,v)
+
+theorem run_parallel (p : Program Op I O) (q : Program Op X Y) (x : I.Pos → V) (y : X.Pos → V) :
+    (p.parallel q).run @eval test (Sum.elim x y) = Sum.elim (p.run @eval test x) (q.run @eval test y) := by
+  simp only [parallel, run_let, run_ret, inputs_pair, inputs_left, inputs_right, inputs_id,
+    Sum.elim_inl, Sum.elim_inr]
+
 theorem run_annotate (k : Nat) (p : Program Op I O) :
     (annotate k p).run @eval test = p.run @eval test := by
   unfold run

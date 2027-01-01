@@ -37,6 +37,22 @@ theorem expand_boolean {I O : Shape} (p : Program BoolGate I O) (x : I.Pos → B
   Program.expand_encode @boolean bit @BoolGate.eval @eval id (· != 0)
     (by intro b; cases b <;> rfl) (@boolean_eq) p x
 
+def guardBits {I : Shape} (check : Program BoolGate I Limb) (p : Code I Limb) : Code I Limb :=
+  .let (check.expand @boolean) (.id _)
+    (.branch (.inr 0) (.ret (.left _ (.id _)) ≫ p) (.ret (.right _ (.id _))))
+
+theorem guardBits_eq {I : Shape} (check : Program BoolGate I Limb) (p : Code I Limb)
+    (x : I.Pos → Bool) :
+    (run (guardBits check p) (bit ∘ x) 0 != 0) =
+      (check.run @BoolGate.eval id x 0 && (run p (bit ∘ x) 0 != 0)) := by
+  have h := expand_boolean check x
+  unfold run at h ⊢
+  simp only [guardBits, Program.run_let, Program.inputs_id, h, Program.run_branch, Sum.elim_inr,
+    Function.comp_apply]
+  by_cases ok : check.run @BoolGate.eval id x 0 = true <;>
+    simp [bit, ok, Program.run_seq, Program.run_ret, Program.inputs_left, Program.inputs_right,
+      Program.inputs_id, Function.comp_def]
+
 def appendBit : Code Pair Pair :=
   program (acc,b) do
     let twice ← plus (acc,acc)
