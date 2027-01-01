@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.SessionChecks
+public import Proofs.Constructions.FlockTyped.BitChannel
 public import Proofs.Constructions.FlockTyped.FieldBits
 
 /-! A fixed-width verifier can follow the projected delivery order directly.
@@ -8,6 +9,66 @@ It takes all incoming bits from the peer, including replies that disagree
 with the run used to calculate the order. -/
 @[expose] public section
 set_option autoImplicit false
+namespace Constructions.FlockTyped.Phase
+open Verity Endpoint Rounds
+
+private theorem fixed_suffix (f : Message → Bool) (limit n : Nat) (xs : Message) :
+    receiveUntil f limit xs = receiveFixed prover (fun ys => some (xs ++ ys)) n ↔
+    n ≤ limit ∧ ∀ ys : Message, ys.length ≤ n → (f (xs ++ ys) = true ↔ ys.length = n) := by
+  induction n generalizing limit xs with
+  | zero =>
+    cases limit <;> cases h : f xs <;>
+      simp [receiveUntil, receiveFixed, h]
+  | succ n ih =>
+    cases limit with
+    | zero => simp [receiveUntil, receiveFixed]
+    | succ limit =>
+      rw [receiveUntil,receiveFixed]
+      split
+      · rename_i h
+        refine iff_of_false (by simp) ?_
+        intro ⟨_,all⟩
+        have := all [] (by simp)
+        simp [h] at this
+      · rename_i h
+        rw [Endpoint.recv.injEq, and_iff_right rfl, funext_iff]
+        have step (b : Bool) := ih limit (xs ++ [b])
+        simp only [List.append_assoc, List.singleton_append] at step
+        simp only [step]
+        constructor
+        · intro all
+          refine ⟨Nat.succ_le_succ (all false).1, ?_⟩
+          rintro (_ | ⟨b,bs⟩) fit
+          · simp [h]
+          · simpa using (all b).2 bs (by simpa using fit)
+        · rintro ⟨fit,all⟩ b
+          refine ⟨Nat.le_of_succ_le_succ fit, ?_⟩
+          intro bs len
+          simpa using all (b :: bs) (by simpa using len)
+
+/-- Exact criterion for replacing a parser by a fixed receive, including
+its behavior on arbitrary bit strings and at every interruption. -/
+theorem receiveUntil_fixed_iff (f : Message → Bool) (limit n : Nat) :
+    receiveUntil f limit [] = receiveFixed prover some n ↔
+    n ≤ limit ∧ ∀ m : Message, m.length ≤ n → (f m = true ↔ m.length = n) := by
+  simpa using fixed_suffix f limit n []
+
+/-- A list of fixed-width items still needs a parser. The first bit
+may terminate an empty list or begin a nonempty length. -/
+theorem block_ne_fixed (w limit n : Nat) :
+    receiveFrame (Frame.skipBlock w) limit [] ≠ receiveFixed prover some n := by
+  intro eq
+  have all := ((receiveUntil_fixed_iff _ _ _).mp eq).2
+  cases n with
+  | zero => simpa [Frame.skipBlock, Frame.read_nil] using all [] (by simp)
+  | succ n =>
+    have short := all [false] (by simp)
+    have more := all [true] (by simp)
+    simp [Frame.skipBlock, Frame.read_stop] at short
+    simp [Frame.skipBlock, Frame.read_more, Frame.read_nil, short] at more
+
+end Constructions.FlockTyped.Phase
+
 namespace Constructions.FlockTyped.Network
 open Verity Endpoint Rounds Phase
 
@@ -33,30 +94,19 @@ private theorem plan_draw (d : Message) (es : Plan) (k : Message → Peer) :
     rw [List.map_cons,List.cons_append,receivePlan,ite_eq_right (show Linear.verifier ≠ Linear.prover by decide),ih]
     rfl
 
-private theorem plan_reply (w : Nat) (xs m : Message) (n : Nat)
-    (size : xs.length + m.length = w) (fit : m.length ≤ n)
-    (es : Plan) (k : Message → Peer) (f : Option Message → Peer)
+private theorem plan_reply (xs m : Message) (es : Plan) (k : Message → Peer)
+    (f : Option Message → Peer)
     (cont : ∀ a, f (some a) = receivePlan es (fun ys => k (a ++ ys))) :
-    (receiveUntil (fun a => decide (a.length = w)) n xs >>= f) =
+    (receiveFixed prover (fun ys => some (xs ++ ys)) m.length >>= f) =
       receivePlan ((m.map fun b => ⟨Linear.prover,Linear.verifier,b⟩) ++ es)
         (fun ys => k (xs ++ ys)) := by
-  induction m generalizing xs n with
-  | nil =>
-    simp only [List.length_nil,Nat.add_zero] at size
-    cases n <;> simp only [receiveUntil,size,decide_true,ite_true,List.map_nil,List.nil_append] <;>
-      exact cont xs
+  induction m generalizing xs with
+  | nil => simpa [receiveFixed,show ∀ a, (Endpoint.done a >>= f) = f a from fun _ => rfl] using cont xs
   | cons b bs ih =>
-    cases n with
-    | zero => simp at fit
-    | succ n =>
-      simp only [List.length_cons] at size fit
-      have ne : xs.length ≠ w := by omega
-      simp only [receiveUntil, ne,decide_false,Bool.false_eq_true,ite_false,List.map_cons,List.cons_append,
-        receivePlan,ite_true]
-      apply congrArg (Endpoint.recv prover)
-      funext x
-      simpa only [List.append_assoc,List.singleton_append] using!
-        ih (xs ++ [x]) n (by simp; omega) (by omega)
+    simp only [List.length_cons,receiveFixed,List.map_cons,List.cons_append,receivePlan,ite_true]
+    apply congrArg (Endpoint.recv prover)
+    funext x
+    simpa only [List.append_assoc,List.singleton_append] using! ih (xs ++ [x])
 
 def fixedFrames (limit : Nat) (ms : List Message) :=
   ms.map fun m => receiveChecked limit (Frame.checkWidth m.length)
@@ -76,7 +126,7 @@ theorem request_plan (ts : List Move) (ms ds : List Message) (limit : Nat)
       cases ds with
       | nil => simp at hd
       | cons d ds =>
-        rw [requestBits,bind_assoc,ih ms ds hm (Nat.succ.inj hd) fit]
+        rw [requestBits_draw,bind_assoc,ih ms ds hm (Nat.succ.inj hd) fit]
         exact (plan_draw d _ _).symm
     | send =>
       rw [sendCount_send] at hm
@@ -84,11 +134,12 @@ theorem request_plan (ts : List Move) (ms ds : List Message) (limit : Nat)
       cases ms with
       | nil => simp at hm
       | cons m ms =>
-        rw [fixedFrames,List.map_cons,requestBits,bind_assoc,receiveChecked]
+        rw [fixedFrames,List.map_cons,requestBits_send,bind_assoc,receiveChecked]
         rw [receiveUntil_eq _ (fun a => decide (a.length = m.length)) _ _ (by
           intro a h
           rw [Frame.runCheck_eq,Frame.checkWidth_eq _ _ _ (by simpa using h)])]
-        refine plan_reply m.length [] m limit (by simp) (fit m (by simp))
+        rw [(receiveUntil_fixed_iff _ _ m.length).mpr ⟨fit m (by simp), by simp⟩]
+        refine plan_reply [] m
           (packets Linear.prover Linear.verifier id id ts ms ds) (fun a => k (some a)) _ ?_
         intro a
         dsimp only

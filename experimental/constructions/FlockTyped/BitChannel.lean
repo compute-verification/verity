@@ -64,16 +64,10 @@ def receiveChecked (limit : Nat) (check : Frame.Check) : Endpoint Party Bool (Op
   let p := check limit
   receiveUntil (fun m => Frame.runCheck p (Frame.delivered limit m)) limit []
 
-/-- The verifier releases each challenge only after receiving the preceding
-frames. A failed read never enters the continuation. -/
-def requestBits : List Move → List (Endpoint Party Bool (Option Message)) → List Message →
-    Endpoint Party Bool (Option (List Message))
-  | [], _, _ => .done (some [])
-  | .send :: ts, f :: fs, ds => f >>= fun
-    | none => .done none
-    | some m => requestBits ts fs ds >>= fun ms => .done (ms.map (m :: ·))
-  | .draw _ :: ts, fs, d :: ds => sendAll prover d >>= fun _ => requestBits ts fs ds
-  | _, _, _ => .done none
+/-- Compile the same message endpoint used by the whole-message game.
+All readers here already name the prover as the source. -/
+def requestBits (ts : List Move) (fs : List (Endpoint Party Bool (Option Message))) (ds : List Message) :=
+  (request ts ds).readFrames (fun _ f => f) fs
 
 def bitReplies {A : Type} (ts : List Move) (fs : List (Endpoint Party Bool (Option Message)))
     (p : Endpoint Party Bool A) (ds : List Message) : Option (List Message) :=

@@ -64,6 +64,22 @@ private theorem replies_done (ts : List Move) (ds : List Message) :
   unfold replies
   cases request ts ds <;> rfl
 
+theorem requestBits_send (ts : List Move) (f : Endpoint Party Bool (Option Message))
+    (fs : Frames) (ds : List Message) :
+    requestBits (.send :: ts) (f :: fs) ds = (f >>= fun
+      | none => .done none
+      | some m => requestBits ts fs ds >>= fun ms => .done (ms.map (m :: ·))) := by
+  rw [requestBits,request,readFrames]
+  congr 1
+  funext x
+  cases x <;> rfl
+
+theorem requestBits_draw (n : Nat) (ts : List Move) (fs : Frames) (d : Message) (ds : List Message) :
+    requestBits (.draw n :: ts) fs (d :: ds) =
+      (sendAll prover d >>= fun _ => requestBits ts fs ds) := by
+  rw [requestBits,request,readFrames]
+  rfl
+
 theorem bitReplies_send (ts : List Move) (f : Endpoint Party Bool (Option Message))
     (fs : Frames) (p : Endpoint Party Bool A) (ds : List Message) :
     bitReplies (.send :: ts) (f :: fs) p ds =
@@ -71,7 +87,7 @@ theorem bitReplies_send (ts : List Move) (f : Endpoint Party Bool (Option Messag
       | some (some m,q) => (bitReplies ts fs q ds).map (m :: ·)
       | _ => none := by
   unfold bitReplies
-  rw [requestBits, runAgainst_bind]
+  rw [requestBits_send, runAgainst_bind]
   cases runAgainst verifier prover f p with
   | none => rfl
   | some x =>
@@ -87,7 +103,7 @@ theorem bitReplies_draw (n : Nat) (ts : List Move) (fs : Frames)
     bitReplies (.draw n :: ts) fs p (d :: ds) =
       (runAgainst verifier prover (sendAll prover d) p).bind fun x => bitReplies ts fs x.2 ds := by
   unfold bitReplies
-  rw [requestBits, runAgainst_bind, Option.bind_assoc]
+  rw [requestBits_draw, runAgainst_bind, Option.bind_assoc]
 
 theorem last_tail {t : Move} {ts : List Move}
     (last : t :: ts = [] ∨ ∃ pre, t :: ts = pre ++ [.send]) :

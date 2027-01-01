@@ -1,5 +1,6 @@
 module
 
+public import Mathlib.Data.List.Forall2
 public import constructions.FlockTyped.Transmission
 public import security.Proofs.Rendezvous
 
@@ -61,6 +62,60 @@ theorem Follows.transmit {p : Endpoint L V α} {t : List (Delivery L V)} {a : α
     induction bs with
     | nil => exact ih
     | cons b bs more => exact .skip ns nd more
+
+/-- Match the supplied readers to incoming deliveries in order. -/
+def ReadsLog [DecidableEq L] {F : Type} (l : L)
+    (read : L → F → Endpoint L B (Option (List B))) (fs : List F)
+    (t : List (Delivery L (List B))) : Prop :=
+  List.Forall₂ (fun e f => Follows l (read e.src f) (e.expand id) (some e.value))
+    (t.filter (fun e => decide (l = e.dst))) fs
+
+/-- Each reader is responsible only for its own incoming frame. The
+message endpoint can choose its continuation from the received value. -/
+theorem Follows.readFrames [DecidableEq L] {F : Type}
+    {p : Endpoint L (List B) Bool} {t : List (Delivery L (List B))} {ok : Bool}
+    (h : Follows l p t ok) {read : L → F → Endpoint L B (Option (List B))} {fs : List F}
+    (valid : ReadsLog l read fs t) :
+    Follows l (p.readFrames read fs) (t.flatMap (Delivery.expand id))
+      (if ok then some (receivedBy l t) else none) := by
+  unfold ReadsLog at valid
+  induction h generalizing fs with
+  | done => exact .done _
+  | @send d v p t x ne _ ih =>
+    simp only [List.filter_cons,ne,decide_false,Bool.false_eq_true,ite_false] at valid
+    simp only [Endpoint.readFrames,List.flatMap_cons,receivedBy,List.filterMap_cons,ne,ite_false]
+    exact (follows_sendAll ne v).bind (ih valid)
+  | @recv s v k t x ne _ ih =>
+    simp only [List.filter_cons,decide_true,ite_true] at valid
+    cases valid with
+    | cons first rest =>
+      rw [Endpoint.readFrames,List.flatMap_cons]
+      apply first.bind
+      apply (ih rest).map
+      cases x <;> simp [receivedBy]
+  | @skip s d v p t x ns nd _ ih =>
+    simp only [List.filter_cons,nd,decide_false,Bool.false_eq_true,ite_false] at valid
+    have tail := ih valid
+    simp only [List.flatMap_cons,Delivery.expand,id_eq,receivedBy,List.filterMap_cons,nd,ite_false]
+    clear valid
+    induction v with
+    | nil => exact tail
+    | cons b bs more => exact .skip ns nd more
+
+/-- With matching readers at each party, an interruption exposes exactly
+the allowed prefix of the expanded message log, including partial frames. -/
+theorem readFrames_prefix [DecidableEq L] {F : Type}
+    {p : L → Endpoint L (List B) Bool} {t : List (Delivery L (List B))} {ok : L → Bool}
+    (h : ∀ l, Follows l (p l) t (ok l))
+    {read : L → L → F → Endpoint L B (Option (List B))} {fs : L → List F}
+    (valid : ∀ l, ReadsLog l (read l) (fs l) t)
+    (allow : Delivery L B → Bool) :
+    let u := t.flatMap (Delivery.expand id)
+    (executePrefix (fun l => (p l).readFrames (read l) (fs l)) (u.map Delivery.src) allow).1 =
+      u.takeWhile allow := by
+  intro u
+  have ran := (execute_iff (fun l => (h l).readFrames (valid l)) u _).mpr ⟨fun _ => rfl,rfl⟩
+  exact executePrefix_takeWhile ran allow
 
 section
 theorem Delivery.senders_expand {n : Nat} (width : ∀ v, (encode v).length = n)

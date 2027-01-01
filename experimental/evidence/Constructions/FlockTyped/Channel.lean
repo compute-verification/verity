@@ -369,6 +369,18 @@ private def checkBitPeer : IO Unit := do
     unless (adjacent.readStream (stream.take i)).isNone do throw (.userError "truncated stream")
   let peer := fun (xs : Message) => Endpoint.recv verifier fun _ => Endpoint.sendAll verifier xs
   let read := fun limit => Phase.receiveChecked limit (fun n => Frame.complete (Frame.block n 1))
+  -- The response to a variable-length frame depends on the live value.
+  let echo : Endpoint Party Message Bool := .recv prover fun xs =>
+    .send prover [xs != [false]] (.done true)
+  for xs in [[false],m] do
+    let sender := Endpoint.sendAll verifier xs >>= fun _ => Endpoint.recv verifier Endpoint.done
+    let receiver := echo.readFrames (fun _ => read) [m.length]
+    unless (Endpoint.connect prover verifier sender receiver).2 == some (xs == m, some [xs]) do
+      throw (.userError "adaptive frame response")
+  unless (Phase.bitReplies [.draw 1] [] (.recv verifier fun _ => .done ()) []).isNone do
+    throw (.userError "missing challenge")
+  unless (Phase.bitReplies [.send] [] (.send verifier true (.done ())) []).isNone do
+    throw (.userError "missing reader")
   let record := fun limit xs => Phase.bitReplies t.turns [read limit] (peer xs) [[true]]
   for limit in [m.length - 1, m.length, m.length + 1] do
     for k in List.range (m.length + 2) do

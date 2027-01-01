@@ -27,6 +27,19 @@ def transmit (encode : V → List B) (read : L → Endpoint L B (Option V)) :
     | none => .done none
     | some v => transmit encode read (k v)
 
+/-- Lower a message receiver to a stream. At each input, use the next
+reader and pass the actual message to the endpoint's continuation.
+Missing readers, rejected frames and incomplete requests all fail.
+The endpoint alone decides which party sends next. -/
+def readFrames {F : Type} (read : L → F → Endpoint L B (Option (List B))) :
+    Endpoint L (List B) Bool → List F → Endpoint L B (Option (List (List B)))
+  | .done ok, _ => .done (if ok then some [] else none)
+  | .send l m q, fs => sendAll l m >>= fun _ => readFrames read q fs
+  | .recv _ _, [] => .done none
+  | .recv l k, f :: fs => read l f >>= fun
+    | none => .done none
+    | some m => readFrames read (k m) fs >>= fun ms => .done (ms.map (m :: ·))
+
 /-- Expand a delivery in place, preserving sender, recipient and order. -/
 def Delivery.expand (encode : V → List B) (e : Delivery L V) : List (Delivery L B) :=
   (encode e.value).map fun b => ⟨e.src, e.dst, b⟩

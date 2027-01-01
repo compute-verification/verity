@@ -11,11 +11,13 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped.Phase
 open Verity Rounds
 
-/-- The verifier's communication, before parsing the replies. -/
-def request : List Move → List Message → Endpoint Party Message Unit
+/-- The verifier's communication, before parsing the replies. The
+result says whether there was a challenge for every draw. -/
+def request : List Move → List Message → Endpoint Party Message Bool
+  | [], _ => .done true
   | .send :: ts, ds => .recv prover fun _ => request ts ds
   | .draw _ :: ts, d :: ds => .send prover d (request ts ds)
-  | _, _ => .done ()
+  | .draw _ :: _, [] => .done false
 
 /-- A turn function sees the public input followed by the transcript so
 far, in the same order as `Strategy.turns`. Returning none ends the peer. -/

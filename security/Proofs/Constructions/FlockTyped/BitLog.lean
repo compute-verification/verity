@@ -82,14 +82,14 @@ theorem bitReplies_log (ts : List Move) (fs : List (Message → Option Message))
     cases t with
     | send =>
       cases fs with
-      | nil => simp [bitReplies,requestBits,runAgainst] at ok
+      | nil => simp [bitReplies,requestBits,request,readFrames,runAgainst] at ok
       | cons f fs =>
         rw [List.map_cons,bitReplies_send] at ok
         split at ok
         · rename_i m q ran
           obtain ⟨rest,tail,rfl⟩ := Option.map_eq_some_iff.mp ok
           have got := receive_log _ limit [] m p q ran
-          rw [List.map_cons,requestBits,connect_bind_log,ran]
+          rw [List.map_cons,requestBits_send,connect_bind_log,ran]
           simp only [List.map_nil,List.nil_append] at got
           change (connect verifier prover (receiveFrame f limit []) p).1 = _ at got
           rw [got]
@@ -98,11 +98,11 @@ theorem bitReplies_log (ts : List Move) (fs : List (Message → Option Message))
         · contradiction
     | draw n =>
       cases ds with
-      | nil => simp [bitReplies,requestBits,runAgainst] at ok
+      | nil => simp [bitReplies,requestBits,request,readFrames,runAgainst] at ok
       | cons d ds =>
         rw [bitReplies_draw] at ok
         obtain ⟨⟨_,q⟩,ran,tail⟩ := Option.bind_eq_some_iff.mp ok
-        rw [requestBits,connect_bind_log,ran,send_log d p q ran]
+        rw [requestBits_draw,connect_bind_log,ran,send_log d p q ran]
         simp only [ih fs ds ms q tail]
         rfl
 
