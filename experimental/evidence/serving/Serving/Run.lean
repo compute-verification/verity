@@ -60,14 +60,6 @@ abbrev Inputs (requests positions steps : Nat) : Circuit.Shape :=
     (.prod (.axis steps) (.axis requests))
 abbrev Outputs (requests positions : Nat) : Circuit.Shape := .prod (.axis requests) (.axis positions)
 
-/-- What is run: Core's `execute` and `unroll`, and the decoder for short advice, with every output selected. -/
-structure Subject where
-  inputs : Nat
-  execute : (∀ {k}, Op k → (Fin k → Val) → Val) → (Fin inputs → Val) → Option (Computation Op Val)
-  unroll : Program.Word → Option (Σ d : CircuitDescription Op, d.PartialTrace)
-  lengthen : Program.Word → Option Program.Word
-  fromStops : Source Op Val Program.Word → (Fin inputs → Val) → Program.Word → Option Unit
-
 /-- Hold a source's answers to a full word. Stop at the first that differs. -/
 def matching (next : Source Op Val Unit) : Source Op Val Program.Word := fun h i known w =>
   match next h i known (), w with
@@ -76,11 +68,50 @@ def matching (next : Source Op Val Unit) : Source Op Val Program.Word := fun h i
 
 def knownControl : ∀ {k}, Op k → (Fin k → Option Val) → Option Val := Op.known (fun _ => 0) Op.control
 
-def ofFile {I O : Circuit.Shape} (p : Circuit.Program Op I O) : Subject :=
+private def replay {I O : Circuit.Shape} (p : Circuit.Program Op I O) (j : Json)
+    (target : String) : IO UInt32 := do
   let outs := List.ofFn O.order.name
-  ⟨I.width, fun e x => p.execute e outs (x ∘ I.order.index), p.unroll outs,
-    fun a => lengthened (walkCircuit p outs knownControl fromBits (fun _ => none) a),
-    fun next x w => (walkCircuit p outs knownControl next (fun i => some (x i)) w).bind fun (_, w) => guard w.isEmpty⟩
+  -- 1. The trace's advice, lengthened to a bit per test, then Core's unroll. No prompt, token or length is supplied.
+  let advice := (← get String j "advice").toList.map (· == '1')
+  let some word := lengthened (walkCircuit p outs knownControl fromBits (fun _ => none) advice) | do
+    IO.eprintln "the advice was refused"
+    return 1
+  let some d := p.unroll outs word | do IO.eprintln "the advice was refused"; return 1
+  let some f := Program.Unroll.assign d.tests word | do IO.eprintln "the advice was refused (conflicting decisions)"; return 1
+  let unrolled := showCircuit d
+  -- 2. Core's execute on the recorded inputs, with the recorded samples as the model.
+  let table : Std.HashMap (List Nat) Nat :=
+    (← get (Array (Array Nat × Nat)) j "samples").foldl (fun t (k,v) => t.insert k.toList v) {}
+  let oracle := fun k => table.getD k 1000000007
+  let values ← (← get (Array Json) j "inputs").mapM fun v => match v with
+    | .bool b => pure (Val.flag b)
+    | v => return Val.data (← IO.ofExcept (fromJson? v))
+  unless values.size = I.width do throw (.userError s!"the program has {I.width} inputs, not {values.size}")
+  let x : Fin I.width → Val := fun i => values.getD i.val (.data 0)
+  let C ← need "the recorded inputs do not execute" (p.execute (Op.eval oracle) outs (x ∘ I.order.index))
+  let same := showCircuit C.circuit == unrolled
+  let decided := C.decisionBits? == some word && (d.tests.map f).all (·.isSome)
+  -- 3. One stop position per request, with every input known.
+  let owners ← get (Array (Option Nat)) j "owners"
+  let limits ← get (List Nat) j "limits"
+  let short := encodeStops limits (← get (List Nat) j "stops")
+  let recovers (a : List Bool) : Bool := Id.run do
+    let some stops := decodeStops limits a | return false
+    let next := matching (fromStops (fun i => owners.getD i none) stops)
+    let some (_, rest) := walkCircuit p outs knownControl next (some ∘ x) word | return false
+    return rest.isEmpty
+  let stops := recovers short
+  -- A different word cannot give this circuit with the recorded outcomes.
+  let tries := (List.range short.length).map fun i => Task.spawn fun _ => recovers (short.modify i (!·))
+  let wrong := (tries.filter (·.get)).length
+  -- 4. One layer of one step, by name.
+  let path ← get (List (String × Nat)) j "find"
+  IO.FS.writeFile target <| (Json.mkObj [("execution_equals_unrolling", toJson same), ("decisions_agree", toJson decided),
+    ("stops_recover_the_advice", toJson stops), ("changed_stops_accepted", toJson wrong), ("events", .arr unrolled),
+    ("inputs", toJson I.width), ("found", ((find d path).map showCall).getD .null),
+    ("calls", .arr (d.calls.map showCall).toArray)]).compress
+  IO.println s!"tests {word.length}  calls {d.calls.length}  advice from the trace {advice.length}  stop positions {short.length}"
+  return if same && decided && stops && wrong == 0 then 0 else 1
 
 def main (args : List String) : IO UInt32 := do
   if let ["load", file, requests, positions, steps] := args then
@@ -93,42 +124,7 @@ def main (args : List String) : IO UInt32 := do
   let [file, source, target] := args | throw (.userError "usage: serving program.bin case.json out.json")
   let j ← IO.ofExcept (Json.parse (← IO.FS.readFile source))
   let (requests, positions, steps) := (← get Nat j "requests", ← get Nat j "positions", ← get Nat j "steps")
-  let some file := (Circuit.Program.deserialize (← IO.FS.readBinFile file) :
+  let some p := (Circuit.Program.deserialize (← IO.FS.readBinFile file) :
       Option (Circuit.Program Op (Inputs requests positions steps) (Outputs requests positions))) | do
     IO.eprintln "the program file was refused"; return 2
-  let p := ofFile file
-  -- 1. The trace's advice, lengthened to a bit per test, then Core's unroll. No prompt, token or length is supplied.
-  let advice := (← get String j "advice").toList.map (· == '1')
-  let some word := p.lengthen advice | do IO.eprintln "the advice was refused"; return 1
-  let some ⟨d, f⟩ := p.unroll word | do IO.eprintln "the advice was refused"; return 1
-  let unrolled := showCircuit d
-  -- 2. Core's execute on the recorded inputs, with the recorded samples as the model.
-  let table : Std.HashMap (List Nat) Nat :=
-    (← get (Array (Array Nat × Nat)) j "samples").foldl (fun t (k,v) => t.insert k.toList v) {}
-  let oracle := fun k => table.getD k 1000000007
-  let values ← (← get (Array Json) j "inputs").mapM fun v => match v with
-    | .bool b => pure (Val.flag b)
-    | v => return Val.data (← IO.ofExcept (fromJson? v))
-  unless values.size = p.inputs do throw (.userError s!"the program has {p.inputs} inputs, not {values.size}")
-  let x : Fin p.inputs → Val := fun i => values.getD i.val (.data 0)
-  let C ← need "the recorded inputs do not execute" (p.execute (Op.eval oracle) x)
-  let same := showCircuit C.circuit == unrolled
-  let decided := C.advice? == some word && (d.tests.map f).all (·.isSome)
-  -- 3. One stop position per request, with every input known.
-  let owners ← get (Array (Option Nat)) j "owners"
-  let limits ← get (List Nat) j "limits"
-  let short := encodeStops limits (← get (List Nat) j "stops")
-  let recovers (a : List Bool) : Bool := ((decodeStops limits a).bind fun stops =>
-    p.fromStops (matching (fromStops (fun i => owners.getD i none) stops)) x word).isSome
-  let stops := recovers short
-  -- A different word cannot give this circuit with the recorded outcomes.
-  let tries := (List.range short.length).map fun i => Task.spawn fun _ => recovers (short.modify i (!·))
-  let wrong := (tries.filter (·.get)).length
-  -- 4. One layer of one step, by name.
-  let path ← get (List (String × Nat)) j "find"
-  IO.FS.writeFile target <| (Json.mkObj [("execution_equals_unrolling", toJson same), ("decisions_agree", toJson decided),
-    ("stops_recover_the_advice", toJson stops), ("changed_stops_accepted", toJson wrong), ("events", .arr unrolled),
-    ("inputs", toJson p.inputs), ("found", ((find d path).map showCall).getD .null),
-    ("calls", .arr (d.calls.map showCall).toArray)]).compress
-  IO.println s!"tests {word.length}  calls {d.calls.length}  advice from the trace {advice.length}  stop positions {short.length}"
-  return if same && decided && stops && wrong == 0 then 0 else 1
+  replay p j target

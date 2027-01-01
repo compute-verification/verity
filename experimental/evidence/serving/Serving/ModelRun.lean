@@ -54,12 +54,12 @@ def main (args : List String) : IO UInt32 := do
     let inside := c.made.all fun (name, want) =>
       let calls := run.circuit.calls.filter fun call => Serving.tags[call.tag]? == some name
       calls.length == want.size && (calls.zip want.toList).all fun (a, b) => begins a b
-    -- The decoder is given no weights. Core's unrolling checks the word it makes.
+    -- The decoder is given no weights. Compare its decisions against execution below.
     let word := lengthened (walkCircuit p ports Arith.known fromBits
       (fun i => if i.val < c.unknown then none else some (input i.val)) (c.advice.toList.map (· == '1')))
     -- The word must be the decisions this execution made, so that it unrolls to this circuit.
-    let decided := word.isSome && run.advice? == word
-    let unrolled := decided && (word.bind (p.unroll ports)).any fun ⟨d, _⟩ => alike d run.circuit
+    let decided := word.isSome && run.decisionBits? == word
+    let unrolled := decided && (word.bind (p.unroll ports)).any fun d => alike d run.circuit
     ok := ok && wrong == 0 && inside && x.size == first.inputs.size && c.outputs.size == first.outputs.size && unrolled
     IO.println <| Json.compress <| Json.mkObj [("outputs", toJson out.length), ("wrong", toJson wrong), ("calls agree", toJson inside),
       ("gates", toJson (run.circuit.size - x.size)), ("tests", toJson run.circuit.tests.length),

@@ -33,7 +33,7 @@ theorem same_bound (send : Trial 184 → Bits 256)
       (trials 184).length := by
   let received := fun w => incoming receivers 0 transfer (trace (send w))
   let blockValues := fun w => circuit.values (placed.block receivers window) (trace (send w))
-  have identified : Security.FixedBy received blockValues := fun _ _ => frame_determination _ _
+  have identified : Verity.Determines received blockValues := fun _ _ => frame_determination _ _
   obtain ⟨recover,eq⟩ := identified.factor
   let aux := fun w => (transfer.stored receivers 0 (trace (send w)),fun _ : Fin 32 => ())
   have single : possibilities E aux 1 :=

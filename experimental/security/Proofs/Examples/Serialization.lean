@@ -2,6 +2,8 @@ module
 
 import all verity.circuits.Structured
 meta import verity.circuits.Combinators
+meta import verity.circuits.Query
+meta import verity.circuits.Partition
 public import verity.circuits.Serialization
 public import security.Proofs.Structured
 meta import verity.circuits.Serialization
@@ -50,9 +52,9 @@ def check (flags : Word) : Bool := Id.run do
   let some p := readBack (advance flags.length) | return false
   let some c := p.execute eval [.inl 0] (Sum.elim (fun _ => .inr 42)
     fun (i,_) => .inl (flags.get i)) | return false
-  let some ⟨d,_⟩ := p.unroll [.inl 0] flags | return false
+  let some d := p.unroll [.inl 0] flags | return false
   let n := flags.count true
-  return c.advice? == some flags &&
+  return c.decisionBits? == some flags &&
     List.ofFn (c.trace ∘ c.circuit.output) == [.inr (42+n)] &&
     d.size == flags.length + 1 + n &&
     d.tests.map Fin.val == List.range' 1 flags.length &&
@@ -112,7 +114,7 @@ def report : Program Op (sum One Pair) (sum One (sum Pair One)) :=
 #guard Id.run do
   let some p := readBack (report.scanWith 2) | return false
   let ports := List.ofFn (batch 2 One (sum Pair One)).order.name
-  let some ⟨d,_⟩ := p.unroll ports [] | return false
+  let some d := p.unroll ports [] | return false
   let some c := p.execute eval ports
     (Sum.elim (fun _ => .inr 10) (Sum.elim (fun _ => .inr 20) (fun (i,_) => .inr (30+i.val)))) | return false
   return List.ofFn (Fin.val ∘ d.output) == [5,0,2,1,0,3,4] &&
@@ -121,7 +123,7 @@ def report : Program Op (sum One Pair) (sum One (sum Pair One)) :=
 
 #guard Id.run do
   let some p := readBack (report.scanWith 0) | return false
-  let some ⟨d,_⟩ := p.unroll [.inl 0] [] | return false
+  let some d := p.unroll [.inl 0] [] | return false
   return d.calls.isEmpty && List.ofFn (Fin.val ∘ d.output) == [1]
 
 -- The step transposes two wires. There is no carry.
@@ -130,7 +132,7 @@ def swap : Program Op (.sum Zero Pair) (.sum Zero Pair) :=
 
 #guard Id.run do
   let some p := readBack (Program.scan 2 swap) | return false
-  let some ⟨d,_⟩ := p.unroll (List.ofFn (batch 2 Zero Pair).order.name) [] | return false
+  let some d := p.unroll (List.ofFn (batch 2 Zero Pair).order.name) [] | return false
   return List.ofFn (Fin.val ∘ d.output) == [1,0,3,2]
 
 abbrev Cache := prod (axis 256) (prod (axis 80) (axis 131072))
@@ -147,7 +149,7 @@ def nested : Nat → Program BitOp Cache Cache
 
 #guard Id.run do
   let some p := readBack shift | return false
-  let some ⟨d,_⟩ := p.unroll [] [] | return false
+  let some d := p.unroll [] [] | return false
   let [c] := d.calls | return false
   let w := 80 * 131072
   return c.inputs.count == 256*w && c.outputs.count == 256*w &&
@@ -156,7 +158,7 @@ def nested : Nat → Program BitOp Cache Cache
 
 def deep (b : Bool) : Bool := Id.run do
   let some p := readBack (nested 64) | return false
-  let some ⟨d,_⟩ := p.unroll [(255,0,0)] (List.replicate 64 b) | return false
+  let some d := p.unroll [(255,0,0)] (List.replicate 64 b) | return false
   let some c := p.execute BitOp.eval [(255,0,0)] (fun _ => b) | return false
   let [call] := d.calls | return false
   return p.definitions == 66 && d.tests.length == 64 && c.circuit.calls.map (·.path) == d.calls.map (·.path) &&
@@ -193,7 +195,7 @@ def deep (b : Bool) : Bool := Id.run do
 #guard Id.run do
   let w : Wiring (axis 6) (axis 5) := ⟨[.run 1 3 2,.run 0 2 0],by decide,by decide⟩
   let some p := readBack (Program.annotate 0 (Program.ret (Op := Op) w)) | return false
-  let some ⟨d,_⟩ := p.unroll [] [] | return false
+  let some d := p.unroll [] [] | return false
   let [c] := d.calls | return false
   return c.outputs.toList == [1,3,5,0,0]
 
@@ -204,7 +206,7 @@ def scores (n : Nat) : Program BitOp (prod (axis 2) (axis n)) (prod (axis n) (ax
 #guard Id.run do
   let some p := readBack (scores 131072) | return false
   let ports := [(0,0),(0,1),(131071,0),(131071,1),(0,0)]
-  let some ⟨d,_⟩ := p.unroll ports [] | return false
+  let some d := p.unroll ports [] | return false
   let some c := p.execute BitOp.eval ports (fun (h,i) => (h == 1) != (i == 0)) | return false
   return p.serialize.size == 22 && d.size == 262144 && d.tests.isEmpty && d.calls.isEmpty &&
     List.ofFn (Fin.val ∘ d.output) == [0,131072,131071,262143,0] &&
@@ -218,7 +220,7 @@ def scores (n : Nat) : Program BitOp (prod (axis 2) (axis n)) (prod (axis n) (ax
   let w : Wiring (axis 9) (axis 9) :=
     ⟨[⟨1,2,2,2,5⟩,⟨2,2,1,2,0⟩,.run 0 1 1], by decide, by decide⟩
   let some p := readBack (Program.ret (Op := Op) w) | return false
-  let some ⟨d,_⟩ := p.unroll (List.ofFn id) [] | return false
+  let some d := p.unroll (List.ofFn id) [] | return false
   return List.ofFn (Fin.val ∘ d.output) == [1,3,6,8,2,3,2,3,0]
 
 -- An empty dimension is represented by no slices. Reject zero-sized rows,
@@ -257,7 +259,9 @@ def scanStep : Program BoolGate Pair Pair :=
 #guard Id.run do
   let some p := readBack (nested 64) | return false
   let .error .branch := p.buildIndex | return false
-  return (p.unroll [] (true :: List.replicate 63 false)).isNone &&
+  let bits := true :: List.replicate 63 false
+  let some d := p.unroll [] bits | return false
+  return (Verity.Program.Unroll.assign d.tests bits).isNone &&
     (p.unroll [] (List.replicate 63 false)).isNone &&
     (p.unroll [] (List.replicate 65 false)).isNone
 
@@ -280,7 +284,7 @@ def invertNext : ∀ {n}, Op n → Program BoolGate (axis n) One
   let some p := readBack ((advance 3).expand invertNext) | return false
   let some c := p.execute BoolGate.eval [.inl 0] (Sum.elim (fun _ => true)
     fun (i,_) => i.val == 1) | return false
-  return c.advice? == some [false,true,false] &&
+  return c.decisionBits? == some [false,true,false] &&
     List.ofFn (c.trace ∘ c.circuit.output) == [false] && c.circuit.size == 5
 
 def doubled : Nat → Program Op One One
@@ -293,7 +297,7 @@ def doubled : Nat → Program Op One One
 #guard Id.run do
   let some p := readBack (doubled 12) | return false
   let some c := p.execute eval [0,0] (fun _ => .inr 11) | return false
-  let some ⟨d,_⟩ := p.unroll [0,0] [] | return false
+  let some d := p.unroll [0,0] [] | return false
   return d.size == 4097 && c.circuit.size == d.size &&
     List.ofFn (Fin.val ∘ d.output) == [4096,4096] &&
     List.ofFn (c.trace ∘ c.circuit.output) == [.inr 4107,.inr 4107] &&
@@ -325,11 +329,11 @@ def mixed : Program BoolGate Pair One :=
   let ops := l.gates.toList.map fun g => (g.arity, GateCodec.encode g.op)
   unless ops == [(0,1),(1,2),(2,3),(2,4)] && l.reads? 0 == some [.inl (.inl 0),.inl (.inr 0)] do
     return false
-  let some ⟨d,_⟩ := p.unroll [0] [] | return false
+  let some d := p.unroll [0] [] | return false
   for a in [false,true] do
     for b in [false,true] do
       let some c := p.execute BoolGate.eval [0] (Sum.elim (fun _ => a) (fun _ => b)) | return false
-      unless d.computedGates.length == 4 && d.unitWork == 5 && d.calls == c.circuit.calls &&
+      unless d.computedGates.length == 4 && d.unitWork == 4 && d.calls == c.circuit.calls &&
           List.ofFn (c.trace ∘ c.circuit.output) == [!(!a && b)] do return false
   return true
 
@@ -351,10 +355,35 @@ def mixed : Program BoolGate Pair One :=
   for (p,n) in [(once,1),(twice,2)] do
     let some q := readBack p | return false
     let .ok l := q.buildIndex | return false
-    let some ⟨d,_⟩ := q.unroll [.inl 0,.inr 0] [] | return false
-    unless l.gates.count == n && d.computedGates.length == n &&
+    let some d := q.unroll [.inl 0,.inr 0] [] | return false
+    unless l.gates.count == n && d.computedGates.length == n && d.unitWork == n &&
         List.ofFn (Fin.val ∘ d.output) == [0,n-1] do return false
   return true
+
+-- A gate can be used twice and its result returned twice. Each belongs
+-- to the minimal boundary once, even in a part containing an input.
+#guard Id.run do
+  let twice : Program BoolGate One Pair := program x do
+    let y ← Program.binary BoolGate.and (x,x)
+    return (y,y)
+  let some p := readBack twice | return false
+  let some d := p.unroll [.inl 0,.inr 0] [] | return false
+  let [g] := d.computedGates | return false
+  let π := Verity.Partition.byKey (fun _ : d.Gate => ())
+  letI : DecidableRel π.r := fun _ _ => .isTrue rfl
+  let s := d.part π g
+  return d.unitWork == 1 && (d.sources g).length == 2 &&
+    List.ofFn (Fin.val ∘ d.output) == [1,1] &&
+    s.gates.map Fin.val == [1] && s.inputs.map Fin.val == [0] && s.outputs.map Fin.val == [1]
+
+-- Both arms share one serialized definition. Only the input gate belongs
+-- to the common prefix, even though the two results share an index.
+#guard Id.run do
+  let some p := readBack (Program.branch 0 invert invert) | return false
+  let some ⟨a,left⟩ := p.gateNames [0] [false] | return false
+  let some ⟨b,right⟩ := p.gateNames [0] [true] | return false
+  return (List.finRange a.size).map left == [([],0),([false],1)] &&
+    (List.finRange b.size).map right == [([],0),([true],1)]
 
 -- Twelve records per row. Every bit, including the flag, stays with its record.
 abbrev Fields := sum One (axis 32)
@@ -366,7 +395,7 @@ def records : Program BoolGate (prod (prod (axis 2) (axis 12)) Fields)
   let some p := readBack records | return false
   let .ok l := p.buildIndex | return false
   let ports := List.ofFn (prod (prod (axis 12) (axis 2)) Fields).order.name
-  let some ⟨d,_⟩ := p.unroll ports [] | return false
+  let some d := p.unroll ports [] | return false
   let source := fun ((i,j),b) => ((j,i),b)
   let order := (prod (prod (axis 2) (axis 12)) Fields).order
   return l.gates.count == 0 && d.tests.isEmpty &&

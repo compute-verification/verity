@@ -102,7 +102,7 @@ theorem product (τ : Fin 19 → Bool) (j : Fin 4) (h : correct τ j) :
 /-- The declaration cannot choose the wiring of this fixed circuit.
     `addresses` and `correct_iff` establish the raw ports and correction.
     Only a raw multiplication path can nominate work. -/
-private def isRawProduct (p : List Nat) (_ : SubcircuitDescription circuit.Gate) : Bool :=
+private def isRawProduct (p : List Nat) (_ : GateSelection circuit.Gate) : Bool :=
   match p with
   | [j] => j < 4
   | _ => false

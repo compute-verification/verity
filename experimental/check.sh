@@ -25,7 +25,7 @@ export LEAN_PATH="$work"
 lean --version
 # The only shared inputs to the mathematical statements are data types, sampling designs
 # and circuit evaluation. No scheduler, executable verifier or proof file.
-basis=(verity/Family verity/protocols/accounting/compute/Batch verity/Wires verity/Program/Notation verity/Program verity/Instruction verity/circuits/Partition verity/protocols/Message verity/protocols/proof/Sampling verity/circuits/{Description,Program,ProgramCode})
+basis=(verity/math/Determination verity/Family verity/protocols/accounting/compute/Batch verity/Wires verity/Program/Notation verity/Program verity/Instruction verity/circuits/Partition verity/protocols/Message verity/protocols/proof/Sampling verity/circuits/{Description,Evaluation,Subcircuit,Program,ProgramCode})
 definitions=(security/Definitions/{Goals,Finite,Composition,Causality,Correspondence,Complexity,Reads,LocalComplexity,InputComplexity,Task,Communication,Declared,Transfer,Cost}
   security/Definitions/Models/Hardware
   security/Definitions/Protocols/{Registration,Policy,SPOT,Recursion,Hashing,Leakage,Commitment,Compute,PoUB,PoUS,Network})
@@ -51,7 +51,7 @@ workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
 rounds=(verity/protocols/{Dataflow,Composition,Verity,proof/SPOT,proof/Normalize,proof/Recursion}
   verity/protocols/accounting/{Attestation,memory/PoUS,memory/PoUB} verity/runtime/Runtime)
-implementation=("${basis[@]}" verity/math/{Blocks,Sums} verity/{Layout,Named,circuits/Index,circuits/Wiring} verity/Projection verity/runtime/Endpoint verity/circuits/{Evaluation,Query,Growth,Composition,Repeat,Codec}
+implementation=("${basis[@]}" verity/math/{Blocks,Sums} verity/{Layout,Named,circuits/Index,circuits/Wiring} verity/Projection verity/runtime/Endpoint verity/circuits/{Query,Growth,Composition,Repeat,Codec}
   verity/protocols/Encoding verity/circuits/{Shape,Definitions,Jump,Structured,Notation,Combinators,Serialization,Traversal} verity/protocols/policy/Inference "${rounds[@]}"
   verity/protocols/accounting/compute/{Nominations,Ticket,Compute})
 matrix=(evidence/Constructions/{Opening,Traffic,Flock/Frames,Rows,Link}

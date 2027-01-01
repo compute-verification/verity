@@ -149,7 +149,7 @@ def lookup : Description :=
     (2,finish),(2,tag),(2,start)],.input (.cond 2 1 0 [0,1] (.result []))⟩
 
 private abbrev emits (F : Description) (x : Word) (out : Word) (msgs : List Delivery) (work : Nat) :=
-  (F.run x).map (fun h => (h.2.sent,h.2.work)) = some (emission out msgs,work)
+  (F.run x).map (fun h => (h.2.sent,h.2.workWithOutputs)) = some (emission out msgs,work)
 
 private theorem start (d : Bool) : emits lookup (frame [] ++ [d]) [] [(0,[d])] 7 := by
   cases d <;> decide +kernel
@@ -167,7 +167,7 @@ private theorem finish (d : Bool) :
   cases d <;> decide +kernel
 
 private theorem sent {F : Description} {x : Word} {out : Word} {msgs : List Delivery} {c : Nat} (ok : emits F x out msgs c) :
-    ∃ h, F.run x = some h ∧ h.2.sent = emission out msgs ∧ h.2.work = c := by
+    ∃ h, F.run x = some h ∧ h.2.sent = emission out msgs ∧ h.2.workWithOutputs = c := by
   obtain ⟨h,ran,eq⟩ := Option.map_eq_some_iff.mp ok
   exact ⟨h,ran,Prod.mk.inj eq⟩
 

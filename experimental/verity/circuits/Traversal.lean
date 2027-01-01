@@ -330,39 +330,58 @@ private theorem branch_agree {Y : Type} (i : Nat) {y n : Unit → M Op (Y → Na
 
 end Replay
 
+private def replay (p : Program Op I O) (ports : List O.Pos) (bits : Word) :=
+  traverse (m := Replay.M Op) Replay.step Replay.note Replay.branch p ports Fin.val
+    (⟨_,.start (fun _ : Fin I.width => (.constant,()))⟩,bits)
+
 private def read (p : Program Op I O) (ports : List O.Pos) : Unroll.Result Op :=
-  fun bits => (traverse (m := Replay.M Op) Replay.step Replay.note Replay.branch p ports Fin.val
-    (⟨_,.start (fun _ : Fin I.width => (.constant,()))⟩,bits)).bind
-    fun (_, h, rest) => some (collected h.2,rest)
+  fun bits => (replay p ports bits).bind fun (_, h, rest) => some (collected h.2,rest)
 
 private theorem read_eq (p : Program Op I O) (ports : List O.Pos) :
     read p ports = Unroll.read (p.close ports) := by
   funext bits
-  unfold read
+  unfold read replay
   rw [traverse_eq]
   simp only [collected_eq]
   exact Agree.fold Replay.step_agree Replay.note_agree Replay.branch_agree
     (p.close ports) Fin.val (fun _ h a => some (h.2.circuit,a))
     (⟨_,.start (fun _ : Fin I.width => (.constant,()))⟩,bits)
 
-/-- Recover the selected circuit and the partial assignment on tested wires. -/
-def unroll (p : Program Op I O) (ports : List O.Pos) (advice : Word) :
-    Option (Σ d : CircuitDescription Op, d.PartialTrace) := do
-  let (c, []) ← read p ports advice | none
-  return ⟨c, ← Unroll.assign c.tests advice⟩
+/-- Recover the circuit for a complete sequence of decisions. -/
+def unroll (p : Program Op I O) (ports : List O.Pos) (decisions : Word) :
+    Option (CircuitDescription Op) :=
+  Unroll.completePath (read p ports decisions)
 
 theorem unroll_eq (p : Program Op I O) (ports : List O.Pos) (a : Word) :
     p.unroll ports a = (p.close ports).unroll a := by
   unfold unroll
   rw [read_eq]
-  simp only [Verity.Program.unroll,Unroll.path]
-  cases Unroll.read (p.close ports) a with
+  rfl
+
+/-- A test precedes the creation of gate i exactly when i was still
+    outside the table at that test. Scan the history only on demand. -/
+private def priorTests (i : Nat) : {n : Nat} → History Op Unit n → Nat → Nat
+  | _, .start _, count => count
+  | n, .test h _, count => priorTests i h (if n ≤ i then count + 1 else count)
+  | _, .mark h _ _, count | _, .emit h _, count | _, .input h _ _, count
+  | _, .apply h _ _ _, count => priorTests i h count
+
+/-- Gate names for comparing paths. An input keeps the empty prefix.
+    A gate created after a branch belongs to that arm even when the other
+    arm computes the same function at the same local index. -/
+def gateNames (p : Program Op I O) (ports : List O.Pos) (decisions : Word) :
+    Option (Σ c : CircuitDescription Op, c.Gate → Word × Nat) := do
+  let (_, h, []) ← replay p ports decisions | none
+  return ⟨collected h.2,fun g => (decisions.take (priorTests g.val h.2 0),g.val)⟩
+
+theorem gateNames_eq (p : Program Op I O) (ports : List O.Pos) (a : Word) :
+    (p.gateNames ports a).map Sigma.fst = p.unroll ports a := by
+  unfold gateNames unroll read
+  cases replay p ports a with
   | none => rfl
-  | some v =>
-    rcases v with ⟨c,s⟩
-    cases s with
-    | cons => rfl
-    | nil => simp
+  | some r =>
+    rcases r with ⟨_,_,rest⟩
+    cases rest <;> rfl
 
 variable {D : Type} [BooleanValue D] (interpret : ∀ {n}, Op n → (Fin n → D) → D)
 

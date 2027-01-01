@@ -1,12 +1,18 @@
-# Circuit descriptions
+# Circuits and programs
 
-A [circuit](Description.lean) lists gates in dependency order. Each gate receives an input or applies an operation to earlier wires. The operation family fixes the gates and their arities. The evaluator gives them meaning. A trace assigns a value to each wire. [Evaluation](Evaluation.lean) proves that the inputs determine the correct trace for a given evaluator.
+A [circuit](Description.lean) lists its gates in dependency order. An input gate has no predecessors. Each computation gate specifies a function and an ordered tuple of earlier gates. A trace assigns one value to each gate. [Evaluation](Evaluation.lean) proves that the inputs determine a unique correct trace.
+
+A [subcircuit](Subcircuit.lean) keeps the original gate names. Its computation gates inherit their equations. The minimal subcircuit on a set of computation gates takes their external predecessors as inputs. It exposes every result required outside the set or returned by the circuit. Agreement on those inputs forces agreement inside whenever both traces satisfy the local equations.
+
+A [partition](Partition.lean) specifies which gates belong together. On a decision tree a gate is introduced at one decision prefix. `Partition.consistent_iff` characterizes when partitions of individual paths extend to the tree. The theorem requires agreement on every shared prefix and gives the finest extension. A part has no intrinsic name. Use `Partition.byKey` when particular block names are useful.
+
+[Determination](../math/Determination.lean) connects these definitions. `Determines f g` means that whenever two cases agree on `f`, they also agree on `g`. Equivalently, `g` factors uniquely through the image of `f`. The theorem `Subcircuit.determines` applies this to the input and output values of a subcircuit. For disjoint blocks, `common_completion` gives one trace satisfying every locally correct block with the specified boundary values.
 
 ## Writing a circuit program
 
 Use [`Verity.Circuit.Program Op I O`](Structured.lean) for a finite dataflow graph with input shape $I$ and output shape $O$. An axis names a range of positions. A sum separates two bundles. A product gives coordinates within an array, with the right coordinate varying fastest. Shape equality matters even when two interfaces have the same width.
 
-Use `BoolGate` for Boolean circuits and `BoolGate.eval` to run them. Each executed gate costs one, including each constant. Inputs and wiring contribute zero gates. To share a result, bind it once and reuse its wires.
+Use `BoolGate` for Boolean circuits and `BoolGate.eval` to run them. Each computation gate costs one, including each constant. Each reached test costs one. Inputs, wiring and returning results are free. To share a result, bind it once and reuse its wires.
 
 | Gate | Inputs | Family 1 code |
 | --- | --- | --- |
@@ -58,7 +64,7 @@ The explicit fallback `Wiring.ofFn` enumerates the output positions. Use `Wiring
 | `p.expand rule` | `run_expand` reduces value correctness to each gate replacement. Substitution traverses stored definitions. Work and communication require separate arguments. |
 | `p.project? location src dst` | `location` selects placement tags. On success, `project_correct` gives the ordered deliveries and local outputs of each endpoint. |
 | `p.execute eval ports x` | Return the realized circuit and trace with the selected outputs in order. |
-| `p.unroll ports advice` | Recover the circuit and the partial trace on tested wires. |
+| `p.unroll ports decisions` | Recover the circuit, including the gate tested at each decision, in order. |
 | `p.serialize` | `deserialize_serialize` recovers the entire program at the expected operation family and shapes. |
 
 ## Sharing inputs across iterations
@@ -71,15 +77,23 @@ Choose [`scanWith`](Combinators.lean) when a loop reads a fixed input and update
 
 The [traversal](Traversal.lean) records a call only when reached. Its results agree with first recording all boundaries on the graph and then using the [reference evaluator](Program.lean). Select `[0]` for the output of `twice` or `[]` to record calls alone. Each wiring captures its input and output numberings once when building the graph. Execution and unrolling return the state after each instruction. They collect outputs and tests in one backward pass and replay call boundaries in order. The theorems `execute_eq` and `unroll_eq` compare the complete results with the reference evaluator.
 
-For a small interface of shape $O$, `List.ofFn O.order.name` selects every position. The output selection is external to the saved program. For Boolean circuit size use `d.computedGates.length` or, before execution of a static program, `index.gates.count`. The separate `d.unitWork` measure also charges for reached tests and emitted bits.
+For a small interface of shape $O$, `List.ofFn O.order.name` selects every position. The output selection is external to the saved program. Use `d.computedGates.length` for the number of computation gates or `index.gates.count` for a static program before execution. `d.unitWork` adds one per reached test. Repeating a test costs another unit. Returning a result twice is free.
 
 Use `p.traverse` for a custom traversal, such as recovering test outcomes from compressed advice. The theorem `traverse_eq` equates it to traversing the closed program. The evaluator caches selected bundles up to 65,536 positions and looks up wider ones on demand. This threshold has no effect on the result.
 
 Use `Bool` for bits or `Bool ⊕ α` for flags and other data. A branch requires a flag. Testing a token directly fails. A custom value type supplies `BooleanValue` to identify its flags.
 
-Unrolling takes one bit per reached test and evaluates no gates. Repeated tests of the same wire must agree. Missing and trailing bits fail. [`execute_iff`](../../security/Proofs/Structured.lean) characterizes execution by the unrolled circuit, tested values, inputs and gate equations. An unrolling alone can select an infeasible path.
+[Unrolling](../../security/Proofs/Structured.lean) consumes exactly one bit per reached test and evaluates no gates. By `unroll_leaf`, a complete decision sequence has no proper extension that also reaches a leaf. Missing or trailing decisions fail. Both branches remain inspectable even when one is impossible. For example, two tests of the same gate admit the path `[true, false]`. No trace justifies both decisions. [`verify_iff`](../../security/Proofs/Structured.lean) checks the input, every gate equation and all decisions on the specified path. Use `Unroll.assign` to turn consistent decisions into a partial trace when one is needed.
 
 For interactive replay, the underlying evaluator also supports external input streams. `executeEvents` checks the channel of each delivery and can stop at a prefix. See the [vector and token examples](../../security/Proofs/Examples/Scan.lean).
+
+## Structural queries
+
+For a circuit `d`, read `d.gate` for the gate and its ordered sources, `d.output` for the source of each returned result and `d.tests` for the successive decision gates. These lookups apply to the same [circuit](Description.lean) after either execution or unrolling.
+
+Gate numbers are local to a path. To compare paths, use `p.gateNames ports decisions`. It returns the same circuit as `unroll` together with a map from each gate to its decision prefix at creation and its local index. Inputs have the empty prefix. Distinct arms can use the same index for different gates. For a partition given by a key on those names, use `Partition.byKey (key ∘ name)` on the returned circuit.
+
+Given a decidable partition of the realized gates, [`d.part π g`](Query.lean) returns the minimal subcircuit for the part containing `g`. Its `gates.length` counts computation gates and its boundary lists each gate once. Use `d.query path` for an explicitly selected operation list. It preserves repeated operand uses and returns only the requested outputs. `query_inputs` identifies the set of those input gates with the minimal input boundary.
 
 ## Looking up a call
 
@@ -125,7 +139,7 @@ Full equality can visit every position. Use indexed lookups for wide calls.
 
 ## Saving a program
 
-[`serialize`](Serialization.lean) takes a program. `Program.deserialize bytes` returns a program of the expected type or `none`. The reader validates every definition, including unused ones. Each operation family provides one `GateCodec` with an identifier, a numeric code at each arity and a proof that decoding recovers the operation. Boolean circuits use family 1 with the codes above. The separate NAND complexity model uses family 0 and code 0 at arity 2. The evaluator is supplied separately.
+[`serialize`](Serialization.lean) takes a program. `Program.deserialize bytes` returns a program of the expected type or `none`. The theorem `deserialize_serialize` recovers the program itself, so all queries and executions agree after a round trip. The size in bits is `8 * p.serialize.size`, including final padding. The reader validates every definition, including unused ones. Each operation family provides one `GateCodec` with an identifier, a numeric code at each arity and a proof that decoding recovers the operation. Boolean circuits use family 1 with the codes above. The separate NAND complexity model uses family 0 and code 0 at arity 2. The evaluator is supplied separately.
 
 ### Binary format, version 2
 
@@ -184,7 +198,7 @@ contains neither the input values nor the address program itself.
 
 ## Bit programs
 
-[Closed descriptions](ProgramCode.lean) encode NANDs, input and output ports, conditionals and scans. They fix the two initial constants. `F.execute x` and `F.unroll a` specialize the program operations above. A unit charge per NAND, test and output bit applies to this Boolean model. A word or kernel operation needs its own cost or a lowering to Boolean gates.
+[Closed descriptions](ProgramCode.lean) specialize the same traversal to the NAND machine used for input complexity. That machine starts with two fixed inputs, zero and one. `History.workWithOutputs` adds one per emitted bit to ordinary work. A word or kernel operation needs its own cost or a lowering to Boolean gates.
 
 ## What a proof exposes
 

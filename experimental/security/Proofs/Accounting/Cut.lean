@@ -53,25 +53,7 @@ theorem cut (inside : C.Gate → Prop) (x : W → C.Gate → V) (code : W → K)
     (g : C.Gate) (localGate : inside g) :
     code ⟶[∞,0] (fun w => C.evaluate eval (x w) g) := by
   intro u v eq
-  induction g using (measure (fun i : C.Gate => i.val)).wf.induction with
-  | h g ih =>
-    cases hg : C.gate g with
-    | input =>
-      exact covers g (.inl ⟨localGate,by simp [computed,hg]⟩) eq
-    | apply op src =>
-      change C.evaluate eval (x u) g = C.evaluate eval (x v) g
-      have hu := evaluate_correct C eval (x u) g
-      have hv := evaluate_correct C eval (x v) g
-      unfold correctAt at hu hv
-      rw [hg] at hu hv
-      rw [hu,hv]
-      apply congrArg (eval op)
-      funext i
-      let a := (src i).castLE (Nat.le_of_lt g.isLt)
-      by_cases ha : inside a
-      · exact ih a (src i).isLt ha
-      · apply covers a (.inr ⟨ha,g,localGate,?_⟩) eq
-        simp only [sources,hg,List.mem_ofFn]
-        exact ⟨i,rfl⟩
+  exact C.agree_on eval inside (fun i _ => C.evaluate_correct eval (x u) i)
+    (fun i _ => C.evaluate_correct eval (x v) i) (fun i hi => covers i hi eq) g localGate
 
 end Verity.CircuitDescription

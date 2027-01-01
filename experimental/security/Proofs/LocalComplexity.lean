@@ -75,14 +75,18 @@ variable {F : Description} {τ y : List Bool} {c k n b m : Nat} {S T : List Nat}
     computation recorded by the executor must meet the work bound c. -/
 theorem K_le_iff_U : K_le F c y k ↔
     ∃ x : List Bool, x.length ≤ k ∧ ∃ h, U F.encode x = some h ∧
-      h.2.circuit.unitWork ≤ c ∧
+      h.2.circuit.unitWork + h.2.circuit.outputCount ≤ c ∧
       List.ofFn (h.2.assigned.trace ∘ h.2.circuit.output) = y := by
+  have cost_eq {n : Nat} (h : History BitOp Bool n) :
+      h.workWithOutputs = h.circuit.unitWork + h.circuit.outputCount := by
+    rw [History.workWithOutputs,h.work_eq,← h.sends,List.length_map]
+    rfl
   simp only [U_encode]
   constructor
   · rintro ⟨x,bits,h,ok,cost,out⟩
-    exact ⟨x,bits,h,ok,h.2.work_eq ▸ cost,h.2.execution.trans out⟩
+    exact ⟨x,bits,h,ok,cost_eq h.2 ▸ cost,h.2.execution.trans out⟩
   · rintro ⟨x,bits,h,ok,cost,out⟩
-    exact ⟨x,bits,h,ok,h.2.work_eq.symm ▸ cost,h.2.execution.symm.trans out⟩
+    exact ⟨x,bits,h,ok,(cost_eq h.2).symm ▸ cost,h.2.execution.symm.trans out⟩
 
 theorem K_le.output (h : K_le F c y k) : y.length ≤ c := by
   obtain ⟨_,_,⟨_,_⟩,_,work,rfl⟩ := h

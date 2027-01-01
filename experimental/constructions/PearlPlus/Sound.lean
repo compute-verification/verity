@@ -123,7 +123,7 @@ theorem ticketOf_eq : ticketOf S saltBits sampleBits σ d c1 c2 =
   by_cases h : c1.length = saltBits <;> cases σ [[c1]] <;> simp [Message.sized,h]
 
 /-- For any prover, the first challenge fixes the ticket. -/
-theorem ticket_fixed : FixedBy (fun ω : Message × Message => ω.1)
+theorem ticket_fixed : Verity.Determines (fun ω : Message × Message => ω.1)
     (fun ω => ticketOf S saltBits sampleBits σ d ω.1 ω.2) := by
   intro u v same
   simp only [ticketOf_eq]

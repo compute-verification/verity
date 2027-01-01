@@ -235,7 +235,7 @@ In reading order, each with one job and a header of two to five lines saying wha
 - `Name/Honest.lean`: the honest prover, a `Strategy` (import `security.Proofs.Protocols.Strategy`); an
   accepted and a rejected run by `#guard`.
 - `Name/Sound.lean`: what acceptance establishes for any prover on Core's execution, and which
-  values are fixed before which coins, derived from the run (`FixedBy`). ONE execution; no assumption.
+  values are fixed before which coins, derived from the run (`Determines`). ONE execution; no assumption.
 - `Name/Count.lean`: the counting over executions with the primitives idealized, about a device that is
   any functions. It imports the primitive and Core's counting, not the protocol.
 - `Name/Device.lean`: the device, and `Name/Join.lean`: the devices of a run as one `Strategy` on Core's

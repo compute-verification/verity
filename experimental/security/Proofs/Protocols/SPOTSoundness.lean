@@ -59,7 +59,7 @@ theorem Names.correct {read : K → Option Bool}
     {resolve : Message → Option (Statement D K)} {m : Message}
     {inside : D.Gate → Prop} {key : D.Gate → K}
     (names : Names D resolve m inside key) (valid : Local D eval opens resolve m) :
-    Security.LocallyCorrect D eval (read ∘ key) inside := by
+    D.LocallyCorrect eval (read ∘ key) inside := by
   obtain ⟨path,keys,leaf,h,found,exactly,ports⟩ := names
   obtain ⟨q,ks,block,h',found',t,io,correct⟩ := valid
   obtain ⟨rfl,rfl⟩ := Prod.mk.inj (Option.some.inj (h.symm.trans h'))
@@ -202,7 +202,7 @@ theorem Coverage.sound
     (Nat.add_le_add_left (Nat.mul_le_mul_right _ ?_) _)
   let pairs := firsts.flatMap fun a => seconds.map (Prod.mk a)
   let good := fun w : A × R => Selected s w (fun b k =>
-    LocallyCorrect D eval (read ∘ later w.1 b) (part.child b k))
+    D.LocallyCorrect eval (read ∘ later w.1 b) (part.child b k))
   have limit := Coverage.two_stage part coverage eval (read ∘ initial) (fun a b => read ∘ later a b)
     (fun a ha b hb g h => congrArg read (reuse a ha b hb g h)) M marked
     good (fun _ => False) (fun _ ok _ => ok)

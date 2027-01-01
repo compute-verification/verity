@@ -189,7 +189,7 @@ theorem identity (bs : Word) :
   | nil => exact ⟨.empty,⟨rfl,.done⟩,rfl,by simp [Cost.fits,Result.empty]⟩
   | cons b bs ih =>
     obtain ⟨r,⟨_,run⟩,out,bounds⟩ := ih
-    have step : ∃ h, bitCopy.run [false,b] = some h ∧ h.2.sent = frame [b] ∧ h.2.work = 4 := by
+    have step : ∃ h, bitCopy.run [false,b] = some h ∧ h.2.sent = frame [b] ∧ h.2.workWithOutputs = 4 := by
       cases b <;> exact ⟨_,rfl,by decide +kernel,by decide +kernel⟩
     obtain ⟨h,ran,send,work⟩ := step
     refine ⟨r.prepend [false,b] [b] h,⟨by simp,?_⟩,by simp [Result.prepend,out],?_⟩

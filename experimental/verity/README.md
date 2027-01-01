@@ -31,7 +31,7 @@ An annotation wraps one region. **Name** it for a query or **place** it for proj
 | Operation | Takes | Returns |
 | --- | --- | --- |
 | [`scanIndexed`](Program.lean) | A program for each index | One program that runs the steps in order |
-| [`unroll`](circuits/README.md#executing-and-unrolling-a-program) | A program and branch advice | The realized circuit and a partial trace, if the advice is consistent |
+| [`unroll`](circuits/README.md#executing-and-unrolling-a-program) | A program and a complete sequence of decisions | The circuit along that path, including its decision gates |
 | [`chain`](circuits/Growth.lean) | A circuit and the links between copies | A circuit and a map locating the final copy |
 
 ### Named wiring
@@ -103,7 +103,7 @@ A [bit program](circuits/Program.lean) specializes `Program` to explicit input, 
 2. **Link.** `Description.link` checks wire indices, branch results, arities and scan ranges, then returns a graph. The main body starts with the constants zero and one and emits its outputs explicitly. `U F.encode x` takes the binary description of $F$ and the input $x$ separately. `U_encode` proves that encoding a description and passing it to `U` gives exactly `Description.run`, including failures.
 3. **Run.** `start` folds the graph, pausing at each input or output. An interactive run resumes on a matching event. A closed run supplies only external input and consumes it exactly. Both record the same kind of history. [Earlier gates, tests and messages survive resumption](../security/Proofs/Program.lean).
 
-A closed description has two ways to obtain the circuit of a run. `F.execute x` returns the circuit and trace on input `x`. `F.unroll a` returns the circuit and a partial trace assigning the tested wires. Missing, trailing or contradictory answers fail. [Unrolling the decisions read from a successful trace recovers the exact circuit](../security/Proofs/Unroll.lean), including repeated tests, every output wire and the nested calls actually reached.
+`F.execute x` returns the circuit and trace on input `x`. `F.unroll d` returns the circuit along the path specified by the decisions `d`. [Unrolling the decisions of a successful execution recovers its exact circuit](../security/Proofs/Unroll.lean), including repeated tests, every output gate and the nested calls reached. A complete path can exist even when no input follows it.
 
 For a finite circuit program, [`Program.deserialize p.serialize = some p`](circuits/README.md#saving-a-program) recovers its wiring, branches, scans and annotations. The [execution theorem](../security/Proofs/Structured.lean) applies directly to the restored program.
 

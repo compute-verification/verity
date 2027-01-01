@@ -389,7 +389,7 @@ theorem same_state {left right r s : ∀ l, Endpoint L V (A l)}
 theorem local_fixed {Ω : Type} (l : L) (start : Ω → ∀ l, Endpoint L V (A l))
     (schedule : Ω → List L) (allow : Ω → Delivery L V → Bool) :
     let run := fun w => executePrefix (start w) (schedule w) (allow w)
-    Security.FixedBy (fun w => (start w l,history l (run w).1))
+    Verity.Determines (fun w => (start w l,history l (run w).1))
       (fun w => (traffic l (run w).1,(run w).2 l)) := by
   intro run u v eq
   have replay (w : Ω) : resume l (start w l) (history l (run w).1) =
