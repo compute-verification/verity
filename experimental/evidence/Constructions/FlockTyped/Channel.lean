@@ -118,7 +118,20 @@ private def checkField (xs : Message) (padding w : Nat) : IO Unit := do
     unless Frame.unpackField (n := n) 1 next == wanted do
       throw (.userError "field consumed padding")
 
+private def checkDeliveries (w : Nat) (xs : Message) : IO Unit := do
+  let x := Frame.delivered (w+1) xs
+  let (_, field) ← runFrame (Frame.exactField w) x 1
+  let (_, present) ← runFrame (Frame.allPresent w) x 1
+  let full := xs.length == w
+  unless field (.inl 0) == full && List.ofFn (field ∘ Sum.inr) == List.ofFn (Frame.padded w xs) &&
+      present 0 == (full && xs.all id) do
+    throw (.userError s!"delivery flags {xs}, expected {w}")
+
 private def checkFrames : IO Unit := do
+  for w in [0,1,2,7,8,16] do
+    for n in [w-1,w,w+1] do
+      for i in [:n+1] do
+        checkDeliveries w ((List.range n).map (· != i))
   for xs in [[], [true,true], [true,false,true], [true,false,true,false],
       [false,false,false], [true,true,false,true,false,true,false,true]] do
     checkPrefix xs 4

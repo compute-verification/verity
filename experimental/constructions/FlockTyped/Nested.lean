@@ -319,11 +319,17 @@ private theorem complete_fixed (w : Nat) (m : Message) :
   simp only [List.length_take]
   split <;> simp [List.drop_eq_nil_iff] <;> omega
 
-def exactCount (w count : Nat) : Bool :=
-  match Program.deserialize (Op := BoolGate) (I := buffer (w+1)) (O := Bit)
-    (complete (fixed (w+1) w)).serialize with
+def runCheck (p : Program BoolGate (buffer n) Bit) (x : (buffer n).Pos → Bool) : Bool :=
+  match Program.deserialize (Op := BoolGate) (I := buffer n) (O := Bit) p.serialize with
   | none => false
-  | some p => p.run @BoolGate.eval id (input (w+1) count []) 0
+  | some q => q.run @BoolGate.eval id x 0
+
+theorem runCheck_eq (p : Program BoolGate (buffer n) Bit) (x : (buffer n).Pos → Bool) :
+    runCheck p x = p.run @BoolGate.eval id x 0 := by
+  simp only [runCheck, Program.deserialize_serialize]
+
+def exactCount (w count : Nat) : Bool :=
+  runCheck (complete (fixed (w+1) w)) (input (w+1) count [])
 
 theorem exactCount_eq (w count : Nat) : exactCount w count = decide (count = w) := by
   have same : input (w+1) count [] = delivered (w+1) (List.replicate count false) := by
@@ -332,7 +338,7 @@ theorem exactCount_eq (w count : Nat) : exactCount w count = decide (count = w) 
     | .inl _ => rfl
     | .inr (.inl i) => simp [delivered, input]
     | .inr (.inr i) => simp [delivered, input, padded, List.getElem?_replicate]; split <;> rfl
-  simp only [exactCount, Program.deserialize_serialize, same, complete_fixed, List.length_replicate]
+  simp only [exactCount, runCheck_eq, same, complete_fixed, List.length_replicate]
 
 theorem exactField_eq (w : Nat) (m : Message) :
     (exactField w).run @BoolGate.eval id (delivered (w+1) m) =
@@ -350,6 +356,37 @@ theorem exactField_eq (w : Nat) (m : Message) :
     unfold Program.feed
     erw [Function.comp_apply, Wiring.get_ofFn]
     rfl
+
+def lastFlag : (n : Nat) → (stream n).Pos
+  | 0 => .inl 0
+  | n+1 => .inr (Fin.last n, 0)
+
+def allPresent (n : Nat) : Program BoolGate (buffer (n+1)) Bit :=
+  exactField n ≫
+    .ret (.ofFn (Sum.elim Sum.inl (fun p => .inr p.1))) ≫
+    header n ≫ .ret (.ofFn fun _ => lastFlag n)
+
+theorem allPresent_eq (n : Nat) (flags : Message) :
+    (allPresent n).run @BoolGate.eval id (delivered (n+1) flags) 0 = true ↔
+      flags.length = n ∧ n ≤ ones flags := by
+  have feed : Program.feed (I := (Bit).sum (axis n)) (O := stream n)
+      (.ofFn (Sum.elim Sum.inl (fun p => .inr p.1)))
+      (Sum.elim (fun _ => decide (flags.length = n)) (padded n flags)) =
+      scanBits n (decide (flags.length = n)) flags := by
+    funext i
+    unfold Program.feed
+    erw [Function.comp_apply, Wiring.get_ofFn]
+    cases i <;> rfl
+  simp only [allPresent, Program.run_seq, exactField_eq, Program.run_ret, feed]
+  unfold Program.feed
+  erw [Function.comp_apply, Wiring.get_ofFn]
+  cases n with
+  | zero =>
+    change decide (flags.length = 0) = true ↔ _
+    simp
+  | succ n =>
+    rw [lastFlag, header_eq]
+    simp [Nat.succ_le_iff]
 
 def readExact (w : Nat) (m : Message) : Option Message :=
   match Program.deserialize (Op := BoolGate) (I := buffer (w+1)) (O := (Bit).sum (axis w))
