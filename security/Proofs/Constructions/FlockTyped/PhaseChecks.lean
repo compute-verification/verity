@@ -38,6 +38,17 @@ theorem Checks.all {r : Replies X} (h : Checks r a) (ms : List Message) :
 
 end Replies
 
+/-- The circuit and the format reader agree even if transmission stops
+inside a value. The sender can choose arbitrary bits. -/
+theorem Format.Framing.receive_eq {L R : Type} {f : Format R} (reader : f.Framing)
+    (peer : L) (limit : Nat) :
+    Frame.receiveChecked peer limit reader.test =
+      Endpoint.receiveUntil peer (fun m => decide ((f.read m).map Prod.snd = some [])) limit [] := by
+  apply Endpoint.receiveUntil_eq
+  intro m fit
+  rw [Frame.runCheck_eq, reader.correct _ _ (by simpa using fit)]
+  exact Format.Suffix.decode (f := f) (fun _ => rfl) m
+
 namespace Phase
 variable {R C U V X : Type}
 
@@ -52,35 +63,20 @@ class Checks (p : Phase R C) where
 namespace Checks
 variable {p : Phase R C} {q : Phase U V}
 
-@[implicit_reducible] def send {f : Format R} (test : Frame.Check)
-    (ok : ∀ n (m : Message), m.length ≤ n → (test n).run @BoolGate.eval id (Frame.delivered n m) 0 =
-      (f.codec.decode m).isSome) : Checks (.send f) where
-  tests := [test]
+scoped instance send {f : Format R} [reader : f.Framing] : Checks (.send f) where
+  tests := [reader.test]
   correct := by
     intro ms
     cases ms with
     | nil => rfl
     | cons m ms =>
-      simp only [reply, Replies.next, Frame.consume, ok _ m (Nat.le_refl _)]
+      simp only [reply, Replies.next, Frame.consume, reader.correct _ m (Nat.le_refl _)]
       cases f.codec.decode m <;> rfl
   frames := by
     intro limit
     simp only [Phase.frames, readers, List.map_cons, List.map_nil]
     congr 1
-    apply Endpoint.receiveUntil_eq
-    intro m fit
-    rw [Frame.runCheck_eq, ok _ _ (by simpa using fit)]
-    dsimp only [Format.codec]
-    have eq : ∀ r : Option (R × Message), f.read m = r →
-        (f.codec.decode m).isSome = decide ((f.read m).map Prod.snd = some []) := by
-      intro r hr
-      dsimp only [Format.codec]
-      cases r with
-      | none => simp [hr]
-      | some z =>
-        obtain ⟨x,t⟩ := z
-        cases t <;> simp [hr]
-    exact eq _ rfl
+    exact reader.receive_eq prover limit
 
 scoped instance draw {n : Nat} {f : Format C} : Checks (.draw n f) := ⟨[], Replies.Checks.pure (), fun _ => rfl⟩
 

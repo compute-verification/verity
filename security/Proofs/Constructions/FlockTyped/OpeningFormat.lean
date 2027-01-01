@@ -2,6 +2,7 @@ module
 
 public import Proofs.Constructions.FlockTyped.MessageCodecs
 public import constructions.FlockTyped.MaskedConversation
+public import constructions.FlockTyped.Framing
 
 /-! Exact parsing decisions for the two deferred replies. -/
 @[expose] public section
@@ -10,9 +11,6 @@ namespace Constructions.FlockTyped.Format
 open Verity Rounds
 
 variable {X Y Z : Type}
-
-def Suffix (read : Message → Option (X × Message)) (r : Message → Option Message) : Prop :=
-  ∀ m, (read m).map Prod.snd = r m
 
 variable {a : Message → Option (X × Message)} {b : Message → Option (Y × Message)}
   {r s : Message → Option Message} {f : Format X} {g : Format Y}
@@ -114,16 +112,6 @@ theorem Suffix.vector {w : Nat} (h : Suffix f.read (Frame.skipFixed w)) (c : Nat
     rw [← chain_fixed]
     exact h.join ih prepend m
 
-theorem Suffix.decode (h : Suffix f.read r) (m : Message) :
-    (f.codec.decode m).isSome = decide (r m = some []) := by
-  rw [← h m]
-  simp only [codec]
-  cases f.read m with
-  | none => rfl
-  | some pair =>
-    obtain ⟨_, t⟩ := pair
-    cases t <;> simp
-
 theorem Suffix.fixed {w : Nat} (h : Suffix f.read (Frame.skipFixed w)) :
     Suffix (Format.fixed f.codec w).read (Frame.skipFixed w) := by
   intro m
@@ -164,13 +152,6 @@ theorem suffix_queries {c : Codec X} {w : Nat} (h : Suffix (fixed c w).read (Fra
     Suffix (queries c w).read (Frame.skipQueries w) := by
   rw [queries_eq]
   exact (suffix_queried h).list
-
-theorem Suffix.decides {n : Nat}
-    {p : Circuit.Program Circuit.BoolGate (Frame.buffer n) (Frame.cursor n)}
-    (hp : Frame.Advances p r) (h : Suffix f.read r) (m : Message) (fit : m.length ≤ n) :
-    (Frame.complete p).run @Circuit.BoolGate.eval id (Frame.delivered n m) 0 =
-      (f.codec.decode m).isSome := by
-  rw [hp.complete m fit, h.decode]
 
 theorem queries_wellFormed {c : Codec X} {w n : Nat}
     (h : Suffix (fixed c w).read (Frame.skipFixed w)) (m : Message) (fit : m.length ≤ n) :

@@ -1,21 +1,9 @@
 module
 
 public import constructions.FlockTyped.Channel
-public import constructions.FlockTyped.ReplyChecks
-public import verity.runtime.Transmission
+public import constructions.FlockTyped.Framing
 
 @[expose] public section
-
-namespace Constructions.FlockTyped.Frame
-open Verity Rounds
-
-/-- The same circuit is used on every prefix. Only the delivery mask and
-data bits change. Neither the typed value nor a terminal offset is needed. -/
-def receiveChecked (peer : Party) (limit : Nat) (check : Frame.Check) : Endpoint Party Bool (Option Message) :=
-  let p := check limit
-  Endpoint.receiveUntil peer (fun m => Frame.runCheck p (Frame.delivered limit m)) limit []
-
-end Constructions.FlockTyped.Frame
 
 namespace Constructions.FlockTyped.Phase
 open Verity Endpoint Rounds

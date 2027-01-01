@@ -8,27 +8,8 @@ namespace Constructions.FlockTyped
 open Verity Verity.Circuit Rounds
 open scoped Program
 
-namespace Phase.Checks
-variable {R : Type} {f : Format R}
-
-@[implicit_reducible] def parsed {r : Message → Option Message} (p : (n : Nat) → Program BoolGate (Frame.buffer n) (Frame.cursor n))
-    (hp : ∀ n, Frame.Advances (p n) r) (h : Format.Suffix f.read r) : Checks (.send f) :=
-  send (fun n => Frame.complete (p n)) fun n m fit => h.decides (hp n) m fit
-
-@[implicit_reducible] def fixed {w : Nat} (h : Format.Suffix f.read (Frame.skipFixed w)) : Checks (.send f) :=
-  send (Frame.checkWidth w) fun n m fit => by
-    rw [Frame.checkWidth_eq _ n _ fit, h.decode]
-    apply Bool.eq_iff_iff.mpr
-    unfold Frame.skipFixed
-    split <;> simp [List.drop_eq_nil_iff] <;> omega
-
-@[implicit_reducible] def block {w : Nat} (h : Format.Suffix f.read (Frame.skipBlock w)) : Checks (.send f) :=
-  parsed (fun n => Frame.block n w) (fun n => Frame.advances_block n w) h
-
-end Phase.Checks
-
 namespace Deployed
-open Phase.Checks
+open Format.Framing
 open Format (suffix_number suffix_digest suffix_digestBlock)
 local notation "num" => Format.number numberCodec 128
 local notation "numbers" => Format.fields num 128 (Format.width_number numberCodec 128)
@@ -46,12 +27,12 @@ theorem numberBlock : Format.Suffix ((num).fields 128 (Format.width_number numbe
   exact suffix_number.block
 
 @[implicit_reducible] def tailChecks {T : Type} {f : Format T} {w : Nat} (h : Format.Suffix f.read (Frame.skipBlock w)) :
-    Phase.Checks (.send ((num).said.list.pair f)) :=
+    Format.Framing ((num).said.list.pair f) :=
   parsed (fun n => Frame.block n 512 ≫ Frame.next (Frame.block n w))
     (fun n => (Frame.advances_block n 512).seq (Frame.advances_block n w)) (saidWidth.block.pair h)
 
-local instance hiddenTailChecks : Phase.Checks (.send ((num).said.list.pair ((num).wide.pair
-    ((num).wide.list.pair ((num).said.pair cap))))) :=
+local instance hiddenTailChecks : Format.Framing ((num).said.list.pair ((num).wide.pair
+    ((num).wide.list.pair ((num).said.pair cap)))) :=
   parsed (fun n => Frame.block n 512 ≫ Frame.next (Frame.fixed n 256 ≫ Frame.next
     (Frame.block n 256 ≫ Frame.next (Frame.fixed n 512 ≫ Frame.next (Frame.block n 512)))))
     (fun n => (Frame.advances_block n 512).seq ((Frame.advances_fixed n 256).seq
@@ -59,23 +40,25 @@ local instance hiddenTailChecks : Phase.Checks (.send ((num).said.list.pair ((nu
     (saidWidth.block.pair (wideWidth.pair (wideWidth.block.pair (saidWidth.pair suffix_digestBlock))))
 
 -- Only codecs used by this deployment are in scope here.
-local instance : Phase.Checks (.send num) := fixed suffix_number
-local instance : Phase.Checks (.send (num).said) := fixed saidWidth
-local instance : Phase.Checks (.send ((num).wide.pair (num).wide)) := fixed saidWidth
-local instance : Phase.Checks (.send ((num).pair num)) := fixed (suffix_number.fixedPair suffix_number)
-local instance : Phase.Checks (.send ((num).pair (num).said)) := fixed (suffix_number.fixedPair saidWidth)
-local instance (n : Nat) : Phase.Checks (.send (.vector num n)) := fixed (suffix_number.vector n)
-local instance (n : Nat) : Phase.Checks (.send ((Format.vector num n).pair (.vector num n))) :=
+local instance : Format.Framing num := fixed suffix_number
+local instance : Format.Framing (num).said := fixed saidWidth
+local instance : Format.Framing ((num).wide.pair (num).wide) := fixed saidWidth
+local instance : Format.Framing ((num).pair num) := fixed (suffix_number.fixedPair suffix_number)
+local instance : Format.Framing ((num).pair (num).said) := fixed (suffix_number.fixedPair saidWidth)
+local instance (n : Nat) : Format.Framing (.vector num n) := fixed (suffix_number.vector n)
+local instance (n : Nat) : Format.Framing ((Format.vector num n).pair (.vector num n)) :=
   fixed ((suffix_number.vector n).fixedPair (suffix_number.vector n))
-local instance : Phase.Checks (.send (.fixed digestCodec 512)) := fixed suffix_digest
-local instance capChecks : Phase.Checks (.send cap) := block suffix_digestBlock
-local instance : Phase.Checks (.send numbers) := block numberBlock
-local instance : Phase.Checks (.send ((num).said.list.pair cap)) := tailChecks suffix_digestBlock
-local instance : Phase.Checks (.send ((num).said.list.pair numbers)) := tailChecks numberBlock
-local instance queryChecks : Phase.Checks (.send (.queries digestCodec 512)) :=
-  send (fun n => Frame.complete (Frame.queries 512 n)) fun _ m fit => Format.plain_opening_parse m fit
-local instance : Phase.Checks (.send (.maskedReply numberCodec 128 digestCodec 512)) :=
-  send (fun n => Frame.complete (Frame.maskedReply 128 512 n)) fun _ m fit => Format.masked_opening_parse m fit
+local instance : Format.Framing (.fixed digestCodec 512) := fixed suffix_digest
+local instance capChecks : Format.Framing cap := block suffix_digestBlock
+local instance : Format.Framing numbers := block numberBlock
+local instance : Format.Framing ((num).said.list.pair cap) := tailChecks suffix_digestBlock
+local instance : Format.Framing ((num).said.list.pair numbers) := tailChecks numberBlock
+local instance queryChecks : Format.Framing (.queries digestCodec 512) :=
+  Format.Framing.mk (fun n => Frame.complete (Frame.queries 512 n)) fun _ m fit => Format.plain_opening_parse m fit
+local instance : Format.Framing (.maskedReply numberCodec 128 digestCodec 512) :=
+  Format.Framing.mk (fun n => Frame.complete (Frame.maskedReply 128 512 n)) fun _ m fit => Format.masked_opening_parse m fit
+
+open Phase.Checks
 
 -- Unfold the named phases at their call sites. The structural instances
 -- follow the resulting tree, including lists indexed by a level.
