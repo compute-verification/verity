@@ -57,7 +57,7 @@ and its own challenges. It returns without asking the prover to disconnect. -/
 def bitVerifier (limit : Nat) (c : SessionCoins F128 shape) : Endpoint Party Bool Bool :=
   readBits C s least limit c >>= fun ms => .done (checkBits C s least (c,ms))
 
-/-- Both repetitions can take their first three phases directly from
+/-- Both repetitions can take their first three phases and every opening lane from
 projection. Equality precedes connection, so the peer may be arbitrary,
 and applies at every interruption as well as to the final decision. -/
 theorem bitVerifier_projected (limit : Nat) (large : 128 * 128 ≤ limit)

@@ -155,6 +155,31 @@ private theorem request_zip (inside : Bool) (encode : Wide E → Rounds.Message)
         ite_true,Bool.false_eq_true,ih true ms (Nat.succ.inj len)]
       rfl
 
+/-- The plan fixes the requests, before choosing a reader for any frame. -/
+theorem rounds_request [OfNat E 1] (split : Bool) (f : Front E) (k : Nat)
+    (rs : List (Wide E)) (len : rs.length = k) (pos : 1 ≤ k) (c : Codec E) (bits : Nat)
+    (ts : List Move) (ds : List Rounds.Message) :
+    let log := (f.roundsM split rs recordReceive recordSend).run []
+    let encode := (Format.number c bits).wide.write
+    receiveRuns Linear.prover FlockTyped.prover encode (Phase.request ts ds) log.2 false =
+      Phase.request ((lanesPhase c bits k).turns ++ .send :: ts) (rs.map encode ++ ds) := by
+  dsimp only
+  rw [rounds_plan,List.nil_append,request_zip false _ (2 * bits) _ _ _ _ (Front.length_rounds _ _ _)]
+  have shift (n : Nat) :
+      (List.replicate n [Move.send,.draw (2*bits)]).flatten ++ .send :: ts =
+        .send :: ((List.replicate n [Move.draw (2*bits),.send]).flatten ++ ts) := by
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [List.replicate_succ,List.flatten_cons,List.append_assoc,ih]; rfl
+  have hk : rs.length = (k - 1) + 1 := by omega
+  rw [hk,List.replicate_succ,List.flatten_cons]
+  symm
+  simp only [lanesPhase,Phase.rounds,Phase.turns_append,Phase.turns_each,List.append_assoc]
+  change Phase.request (.draw (2*bits) :: ((List.replicate (k-1) [.send,.draw (2*bits)]).flatten ++
+    .send :: ts)) _ = _
+  rw [shift]
+  rfl
+
 /-- The last incoming frame includes the following cap or final word.
 The same endpoint works for every reader list and continuation, even
 when a peer truncates a frame or changes its advertised list length. -/
@@ -168,19 +193,7 @@ theorem rounds_endpoint [OfNat E 1] (split : Bool) (f : Front E) (k : Nat)
       (receiveRuns Linear.prover FlockTyped.prover (Format.number c bits).wide.write (Phase.request ts ds) log.2 false).readFrames
         (fun _ reader => reader) fs := by
   dsimp only
-  rw [rounds_plan,List.nil_append,request_zip false _ (2 * bits) _ _ _ _ (Front.length_rounds _ _ _),
-    lanesPhase_draws,Phase.requestBits]
-  have shift (n : Nat) :
-      (List.replicate n [Move.send,.draw (2*bits)]).flatten ++ .send :: ts =
-        .send :: ((List.replicate n [Move.draw (2*bits),.send]).flatten ++ ts) := by
-    induction n with
-    | zero => rfl
-    | succ n ih => simp only [List.replicate_succ,List.flatten_cons,List.append_assoc,ih]; rfl
-  simp only [lanesPhase,Phase.rounds,Phase.turns_append,Phase.turns_each,List.append_assoc,
-    List.length_cons,List.length_ofFn,List.replicate_succ,List.flatten_cons]
-  change (Phase.request (.draw (2*bits) :: ((List.replicate (k-1) [.send,.draw (2*bits)]).flatten ++
-    .send :: ts)) _).readFrames _ _ = _
-  rw [shift]
+  rw [rounds_request split f ((k-1)+1) _ (by simp) (by omega),Phase.requestBits,lanesPhase_draws]
   rfl
 
 end Constructions.FlockTyped.Lanes

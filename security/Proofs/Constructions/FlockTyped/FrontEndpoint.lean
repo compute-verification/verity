@@ -1,6 +1,7 @@
 module
 
 public import Mathlib.Data.List.SplitLengths
+public import Proofs.Constructions.FlockTyped.OpeningEndpoint
 public import Proofs.Constructions.FlockTyped.DrawsBack
 public import Proofs.Constructions.FlockTyped.FixedPlan
 public import Proofs.Constructions.FlockTyped.DeployedFrontPlan
@@ -62,14 +63,14 @@ def projectedRepetition (S : Constraints) (limit : Nat) (points : LinkPoints F12
     (ch : RepetitionCoins F128 S) :=
   appendFrames (frontReceiver S (fun _ _ => false) points ch
     ⟨0,fun _ => 0,fun _ => 0,0,0,0⟩ (fun _ => ⟨0,fun _ => 0,fun _ => 0⟩))
-    ((openingChecks S.m).endpoint limit ch.opening)
+    (projectedOpening S limit ch.opening)
 
 include fit in
-theorem repetition_endpoint :
+theorem repetition_endpoint (hc : ch.opening.Fit S) :
     (repetitionPhase numberCodec 128 digestCodec 512 S).receiver limit ch =
       projectedRepetition S limit points ch := by
   unfold repetitionPhase projectedRepetition
-  rw [Phase.receiver_via,Phase.receiver_append _ _ _ _ _ (front_fits ..),
+  rw [projectedOpening_eq _ _ _ hc,Phase.receiver_via,Phase.receiver_append _ _ _ _ _ (front_fits ..),
     ← front_endpoint _ _ _ _ _ _ limit fit,(frontChecks S).endpoint_eq,(openingChecks S.m).endpoint_eq]
   rfl
 
@@ -96,7 +97,7 @@ theorem session_endpoint (c : SessionCoins F128 S) (hc : c.Fit) :
     Phase.receiver_append _ _ _ _ _ ((repetitionPhase_fits numberCodec 128 digestCodec 512 S c.first).mpr hc.1),
     Phase.receiver_append _ _ _ _ _ ((repetitionPhase_fits numberCodec 128 digestCodec 512 S c.second).mpr hc.2),
     Phase.receiver_append owed _ _ _ _ trivial,
-    repetition_endpoint S c.points c.first limit fit,repetition_endpoint S c.points c.second limit fit]
+    repetition_endpoint S c.points c.first limit fit hc.1,repetition_endpoint S c.points c.second limit fit hc.2]
   unfold projectedSession
   rw [capChecks.endpoint_eq,queryChecks.endpoint_eq]
   rfl
