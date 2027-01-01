@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.FlockTyped.BitCompleteness
+public import Proofs.Constructions.FlockTyped.BitLog
 public import Proofs.Constructions.FlockTyped.BitSound
 public import Proofs.Constructions.FlockTyped.HonestLaw
 public import Proofs.Constructions.FlockTyped.OpeningLengths
@@ -30,11 +30,11 @@ def honestBits (a : Opening D (Blind := Bits blindBits)) (tape : List Bool) :=
 
 /-- The budget must cover each individual honest reply, including the
 two variable-length openings. It need not cover their concatenation. -/
-theorem exchangeBits_honest (limit : Nat) (a : Opening D (Blind := Bits blindBits))
+theorem bitReplies_honest (limit : Nat) (a : Opening D (Blind := Bits blindBits))
     (tape : List Bool) (c : SessionCoins F128 shape) (fit : c.Fit)
     (fits : ∀ m ∈ sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c), m.length ≤ limit) :
-    (phase).exchangeBits limit (honestBits C s least a tape) c =
-      some (honest a tape c) := by
+    Phase.bitReplies (phase).turns ((phase).frames limit) (honestBits C s least a tape) ((phase).draws c) =
+      some ((phase).messages (honest a tape c)) := by
   let reply := honestReply numberCodec 128 digestCodec 512 D commit setup (encode C · least)
     lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s a tape
   have b := sessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back
@@ -46,8 +46,35 @@ theorem exchangeBits_honest (limit : Nat) (a : Opening D (Blind := Bits blindBit
     lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s a tape c fit
   have backs := sessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back
     True (fun _ => reads_number digestCodec 512 deployed_codecs.longDigest deployed_codecs.backDigest) shape
-  exact (phase).exchangeBits_peer limit reply c (honest a tape c)
+  exact (phase).bitReplies_peer limit reply c (honest a tape c)
     (.inr (session_last shape 128)) (sessionPhase_stable ..) b backs f shaped run parts fits
+
+theorem exchangeBits_honest (limit : Nat) (a : Opening D (Blind := Bits blindBits))
+    (tape : List Bool) (c : SessionCoins F128 shape) (fit : c.Fit)
+    (fits : ∀ m ∈ sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c), m.length ≤ limit) :
+    (phase).exchangeBits limit (honestBits C s least a tape) c =
+      some (honest a tape c) := by
+  rw [Phase.exchangeBits,bitReplies_honest C s least limit a tape c fit fits,Option.bind_some]
+  have shaped := session_shaped numberCodec 128 digestCodec 512 D commit setup (encode C · least)
+    lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s a tape c fit
+  have backs := sessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back
+    True (fun _ => reads_number digestCodec 512 deployed_codecs.longDigest deployed_codecs.backDigest) shape
+  exact ((phase).replied backs _ shaped).all
+
+/-- Every bit in Core's log is accounted for by one challenge or one
+reply, in order. This includes both sets of authentication paths. -/
+theorem honest_bit_log (limit : Nat) (a : Opening D (Blind := Bits blindBits))
+    (tape : List Bool) (c : SessionCoins F128 shape) (fit : c.Fit)
+    (fits : ∀ m ∈ sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c), m.length ≤ limit) :
+    (Endpoint.connect verifier prover (bitVerifier C s least limit c) (honestBits C s least a tape)).1 =
+      (Network.grouped (phase).turns ((phase).messages (honest a tape c)) ((phase).draws c)).flatMap
+        fun e => e.value.map (Prod.mk e.src) := by
+  rw [bitVerifier,Endpoint.connect_return_log]
+  unfold readBits
+  dsimp only
+  rw [Phase.Checks.endpoint_eq,wireNumber_eq,wireDigest_eq]
+  exact Phase.bitReplies_log (phase).turns (phase).readers limit _ _ _
+    (bitReplies_honest C s least limit a tape c fit fits)
 
 private theorem check_some {α : Type} (f : α → Bool) {v : Bool} {m : Option α} {x : α}
     (check : v = m.any f) (ok : m = some x) : v = f x := by
@@ -76,6 +103,26 @@ theorem frameLengths_eq (a : Opening D (Blind := Bits blindBits)) (tape : List B
   exact session_frame_lengths numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.longDigest
     lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low D commit setup (encode C · least) s a
     (fun _ => false,fun _ _ => false) tape (List.replicate tape.length false) (by simp) c
+
+/-- At a sufficient public budget, the whole sequence of senders and
+challenge bits is independent of the witness and the contents of the
+tape. This is a scheduling result, with prover payloads erased. -/
+theorem honest_public_log (limit : Nat) (a b : Opening D (Blind := Bits blindBits))
+    (t u : List Bool) (same : t.length = u.length)
+    (c : SessionCoins F128 shape) (fit : c.Fit)
+    (budget : ∀ n ∈ frameLengths C s least t.length c, n ≤ limit) :
+    let log := fun x tape =>
+      (Endpoint.connect verifier prover (bitVerifier C s least limit c) (honestBits C s least x tape)).1
+    (log a t).map Phase.publicBit = (log b u).map Phase.publicBit := by
+  have sizes := frameLengths_eq C s least a t c
+  have sizes' := frameLengths_eq C s least b u c
+  rw [← same] at sizes'
+  dsimp only
+  rw [honest_bit_log C s least limit a t c fit
+        (fun m hm => budget _ (by rw [← sizes]; exact List.mem_map_of_mem hm)),
+      honest_bit_log C s least limit b u c fit
+        (fun m hm => budget _ (by rw [← sizes']; exact List.mem_map_of_mem hm))]
+  exact Phase.public_log_eq _ _ _ _ (sizes.trans sizes'.symm)
 
 /-- Exact budget for a given support. Enumerating all challenges is an
 expensive reference calculation, independent of the witness space. -/

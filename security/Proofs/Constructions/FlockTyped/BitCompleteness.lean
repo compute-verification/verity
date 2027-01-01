@@ -104,6 +104,18 @@ theorem bitReplies_exact (ts : List Move) (p : Endpoint Party Message A)
           · simp [h] at full; omega
 
 /-- All challenge widths are public and fixed independently of their values. -/
+theorem bitReplies_encoded {R C : Type} (phase : Phase R C) (limit : Nat)
+    (p : Endpoint Party Message A) (c : C)
+    (last : phase.turns = [] ∨ ∃ pre, phase.turns = pre ++ [.send])
+    (stable : phase.Stable) (back : phase.Backs False) (fit : phase.Fits c)
+    (ok : List.Forall₂ (fun f m => f m = some []) phase.readers (replies phase.turns p (phase.draws c)))
+    (fits : ∀ m ∈ replies phase.turns p (phase.draws c), m.length ≤ limit) :
+    bitReplies phase.turns (phase.frames limit) (sendFrames p (drawWidths phase.turns)) (phase.draws c) =
+      some (replies phase.turns p (phase.draws c)) := by
+  unfold frames
+  rw [← phase.widths back c fit]
+  exact bitReplies_exact _ _ _ _ _ last (ok.length_eq.symm.trans phase.length_readers) ok stable.closed fits
+
 theorem exchangeBits_exact {R C : Type} (phase : Phase R C) (limit : Nat)
     (p : Endpoint Party Message A) (c : C)
     (last : phase.turns = [] ∨ ∃ pre, phase.turns = pre ++ [.send])
@@ -111,16 +123,14 @@ theorem exchangeBits_exact {R C : Type} (phase : Phase R C) (limit : Nat)
     (ok : List.Forall₂ (fun f m => f m = some []) phase.readers (replies phase.turns p (phase.draws c)))
     (fits : ∀ m ∈ replies phase.turns p (phase.draws c), m.length ≤ limit) :
     phase.exchangeBits limit (sendFrames p (drawWidths phase.turns)) c = phase.exchange p c := by
-  unfold exchangeBits frames
-  rw [← phase.widths back c fit,
-    bitReplies_exact _ _ _ _ _ last (ok.length_eq.symm.trans phase.length_readers) ok stable.closed fits]
+  rw [exchangeBits,phase.bitReplies_encoded limit p c last stable back fit ok fits]
   rfl
 
 open Rounds.Execution
 
 /-- The same response is recovered from the encoded peer as from its
 turn function. All framing conditions refer to the typed response. -/
-theorem exchangeBits_peer {R C : Type} (phase : Phase R C) (limit : Nat)
+theorem bitReplies_peer {R C : Type} (phase : Phase R C) (limit : Nat)
     (f : Nat → List Message → Option Message) (c : C) (r : R)
     (last : phase.turns = [] ∨ ∃ pre, phase.turns = pre ++ [.send])
     (stable : phase.Stable) (b : phase.Backs False) (back : phase.Backs True)
@@ -129,13 +139,13 @@ theorem exchangeBits_peer {R C : Type} (phase : Phase R C) (limit : Nat)
     (run : chainMessages phase.turns (Strategy.turns f) (phase.draws c) = xs.map some)
     (parts : split phase.turns xs = (phase.messages r,phase.draws c))
     (fits : ∀ m ∈ phase.messages r, m.length ≤ limit) :
-    phase.exchangeBits limit (sendFrames (phase.peer f) (drawWidths phase.turns)) c = some r := by
+    bitReplies phase.turns (phase.frames limit) (sendFrames (phase.peer f) (drawWidths phase.turns))
+      (phase.draws c) = some (phase.messages r) := by
   have msgs := phase.peer_messages f c b fit run (by rw [parts]; exact phase.length_messages r shaped)
   rw [parts] at msgs
   have ok := (phase.readers_messages back r shaped).imp
     (S := fun g m => g m = some []) (fun _ _ h => by simpa using h [])
-  rw [phase.exchangeBits_exact limit _ c last stable b fit (by rw [msgs]; exact ok)
-    (by rw [msgs]; exact fits),exchange,msgs]
-  exact (phase.replied back r shaped).all
+  rw [phase.bitReplies_encoded limit _ c last stable b fit (by rw [msgs]; exact ok)
+    (by rw [msgs]; exact fits),msgs]
 
 end Constructions.FlockTyped.Phase
