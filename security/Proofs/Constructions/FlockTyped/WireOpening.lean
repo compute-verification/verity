@@ -82,15 +82,24 @@ theorem capWires_eq (masked : Bool) (root : Message) (folds : List Message)
     | true => exact firstMaskedCap_eq x (hf x hx)
   · exact fun x hx => foldCap_eq x (hf x hx)
 
+def capMessages (n : Nat) (masked : Bool) (root : (buffer n).Pos → Bool)
+    (folds : List ((buffer n).Pos → Bool)) : List (CapMessage n) :=
+  (readCap n,root) :: match folds with
+    | [] => []
+    | x :: xs => (readFoldCap n masked,x) :: xs.map fun m => (readFoldCap n false,m)
+
+theorem parseCaps_eq (masked : Bool) (root : (buffer n).Pos → Bool)
+    (folds : List ((buffer n).Pos → Bool)) :
+    parseCaps (capMessages n masked root folds) = capWires n masked root folds := by
+  cases folds <;> simp only [capMessages, parseCaps, List.mapM_cons, List.mapM_nil,
+    List.mapM_map, Function.comp_def, capWires, readCaps, bind_assoc, pure_bind]
+
 def authenticateTables (n : Nat) (masked : Bool) (sch : List Level) (pos : List (List Nat))
     (root : (buffer n).Pos → Bool) (folds : List ((buffer n).Pos → Bool))
     (reply : (buffer n).Pos → Bool) : Bool :=
-  (capWires n masked root folds).any fun caps =>
-    let levels := sch.zip (caps.zip pos)
-    if masked then
-      tableDecision (n := n) true (fun l lv => 2^lv.lanes + if l = 0 then extraLanes else 0) levels reply
-    else
-      tableDecision (n := n) false (fun _ lv => 2^lv.lanes) levels reply
+  let width := if masked then (fun (l : Nat) (lv : Level) => 2^lv.lanes + if l = 0 then extraLanes else 0)
+    else fun _ lv => 2^lv.lanes
+  tableDecision masked width (capMessages n masked root folds) (sch.zip pos) reply
 
 theorem authenticateTables_eq (masked : Bool) (sch : List Level) (pos : List (List Nat))
     (root : Message) (folds : List Message) (reply : Message)
@@ -108,6 +117,7 @@ theorem authenticateTables_eq (masked : Bool) (sch : List Level) (pos : List (Li
           opened sizedNode sizedLeaf 1536 (fun _ lv => 2^lv.lanes) levels o := by
   have same := capWires_eq masked root folds hr hf
   unfold authenticateTables
+  rw [tableDecision_eq _ _ _ sch pos reply ht, parseCaps_eq]
   generalize capWires n masked (delivered n root) (folds.map (delivered n)) = x at same ⊢
   generalize capValues masked root folds = y at same ⊢
   cases same with
