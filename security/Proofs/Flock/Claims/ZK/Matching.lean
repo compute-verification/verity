@@ -39,11 +39,12 @@ theorem Pr_of_matching {Ω T : Type} [Fintype Ω] [Nonempty Ω] (p q : Ω → T)
 /-- Against an adaptive responder, use the matching at the answers
 to the actual transcript. If two images coincide, their runs coincide,
 so the same fixed-answer injection was used for both. -/
-theorem run_matching {Ω M C : Type} [Fintype Ω] [Nonempty Ω] [Inhabited M] {n : ℕ}
+theorem match_runs {Ω M C : Type} [Inhabited M] {n : ℕ}
     (P Q : Strategy Ω M C n) (good : Set Ω)
     (matchAt : ∀ a, ∃ f : Ω → Ω, Set.InjOn f good ∧ ∀ r ∈ good, Q.msg (f r) a = P.msg r a)
-    (V : Responder M C n) (E : (Fin n → M) → Prop) :
-    |Pr (fun r => E (FlockSoundness.ZK.run P V r)) - Pr (fun r => E (FlockSoundness.ZK.run Q V r))| ≤ Pr (fun r => r ∉ good) := by
+    (V : Responder M C n) :
+    ∃ f : Ω → Ω, Set.InjOn f good ∧ ∀ r ∈ good,
+      FlockSoundness.ZK.run Q V (f r) = FlockSoundness.ZK.run P V r := by
   choose f inj eq using matchAt
   let send r := f (V.ans (FlockSoundness.ZK.run P V r)) r
   have same (r) (hr : r ∈ good) : FlockSoundness.ZK.run Q V (send r) = FlockSoundness.ZK.run P V r := by
@@ -51,12 +52,34 @@ theorem run_matching {Ω M C : Type} [Fintype Ω] [Nonempty Ω] [Inhabited M] {n
     unfold send
     rw [eq _ _ hr]
     exact (run_eq_iff ..).mp rfl
-  refine Pr_of_matching _ _ good send ?_ same E
+  refine ⟨send, ?_, same⟩
   intro r hr s hs h
   have e := (same r hr).symm.trans ((congrArg (FlockSoundness.ZK.run Q V) h).trans (same s hs))
   unfold send at h
   rw [e] at h
   exact inj _ hr hs h
+
+theorem run_matching {Ω M C : Type} [Fintype Ω] [Nonempty Ω] [Inhabited M] {n : ℕ}
+    (P Q : Strategy Ω M C n) (good : Set Ω)
+    (matchAt : ∀ a, ∃ f : Ω → Ω, Set.InjOn f good ∧ ∀ r ∈ good, Q.msg (f r) a = P.msg r a)
+    (V : Responder M C n) (E : (Fin n → M) → Prop) :
+    |Pr (fun r => E (FlockSoundness.ZK.run P V r)) - Pr (fun r => E (FlockSoundness.ZK.run Q V r))| ≤ Pr (fun r => r ∉ good) := by
+  obtain ⟨send, inj, same⟩ := match_runs P Q good matchAt V
+  exact Pr_of_matching _ _ good send inj same E
+
+/-- Exact matching for each fixed challenge vector yields a single permutation
+of tapes matching the entire adaptive conversation. -/
+theorem run_perm {Ω M C : Type} [Fintype Ω] [Inhabited M] {n : ℕ}
+    (P Q : Strategy Ω M C n) (V : Responder M C n)
+    (matchAt : ∀ a, ∃ f : Equiv.Perm Ω, ∀ r, Q.msg (f r) a = P.msg r a) :
+    ∃ f : Equiv.Perm Ω, ∀ r, FlockSoundness.ZK.run Q V (f r) = FlockSoundness.ZK.run P V r := by
+  have fixed : ∀ a, ∃ f : Ω → Ω, Set.InjOn f Set.univ ∧ ∀ r ∈ Set.univ, Q.msg (f r) a = P.msg r a := by
+    intro a
+    obtain ⟨f, h⟩ := matchAt a
+    exact ⟨f, f.injective.injOn, fun r _ => h r⟩
+  obtain ⟨f, inj, same⟩ := match_runs P Q Set.univ fixed V
+  exact ⟨Equiv.ofBijective f (Finite.injective_iff_bijective.mp (Set.injOn_univ.mp inj)),
+    fun r => same r (Set.mem_univ _)⟩
 
 namespace Proto
 variable {W : Type}
