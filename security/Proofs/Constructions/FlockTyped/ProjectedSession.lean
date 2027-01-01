@@ -1,6 +1,8 @@
 module
+public import constructions.FlockTyped.EncodingProgram
 
 public import constructions.FlockTyped.Read
+public import Proofs.Constructions.FlockTyped.TreeComplete
 public import Proofs.Constructions.FlockTyped.BitHonest
 public import Proofs.Constructions.FlockTyped.FrontEndpoint
 
@@ -53,25 +55,45 @@ theorem projectedReplies_budget {A : Type} (k n : Nat) (le : k ≤ n)
   rw [projectedReplies_eq C s least k p c fit,projectedReplies_eq C s least n p c fit]
   exact Phase.bitReplies_budget _ _ k n le p _ ms
 
+/-- Recompute a reply from the received challenge prefix. Future draws
+are filled locally by the same parser used for the whole-message prover. -/
+def programResponse (a : Opening D (Blind := Bits blindBits)) (tape : List Bool) (bs : Message) :=
+  let c := completeCoins numberCodec 128 shape bs
+  let m := IOP.prove circuitLagrange circuitSkip pinned circuitPacking omega low shape
+    (encode C s least a) c (schedule (shape).m) (Encoding.codeword omega circuitPacking)
+  IOP.compileM 1536 low TreeProgram.prepare Prod.fst Prod.snd tape c m
+
+theorem programResponse_eq (a : Opening D (Blind := Bits blindBits)) (tape : List Bool)
+    (enough : tapeBits 1536 shape ≤ tape.length) (bs : Message) :
+    programResponse C s least a tape bs =
+      some (session D commit setup (encode C · least) lagrange skip pinned packing omega
+        sizedNode sizedLeaf 1536 low s a tape (completeCoins numberCodec 128 shape bs)) := by
+  rw [programResponse,circuitLagrange_eq,circuitSkip_eq,circuitPacking_eq,Encoding.codeword_eq,
+    ← IOP.compile_prove sizedNode sizedLeaf 1536 low lagrange skip pinned packing omega setup (encode C · least) s a]
+  exact TreeProgram.compile_prove packing omega low lagrange skip pinned
+    (encode C s least a) tape (completeCoins numberCodec 128 shape bs) enough
+    (completeCoins_counts numberCodec 128 shape bs).1 (completeCoins_counts numberCodec 128 shape bs).2
+
 /-- The prover starts with no verifier randomness. The public template is
 used only for message order and widths. Every actual challenge comes from
 the peer. The compiler supplies commitments and answers from IOP tables. -/
 def compiledProver (a : Opening D (Blind := Bits blindBits)) (tape : List Bool) :=
-  let template := sessionRequest shape (zeroCoins shape)
-  let reply := fun (i : Nat) (bs : Message) =>
-    let c := completeCoins numberCodec 128 shape bs
-    let m := IOP.prove lagrange skip pinned packing omega low shape (encode C s least a) c
-    (sessionMessages numberCodec 128 digestCodec 512 shape
-      (IOP.compile sizedNode sizedLeaf 1536 low tape c m))[i]?
-  Endpoint.answerTo verifier reply template 0 []
+  if tapeBits 1536 shape ≤ tape.length then
+    let reply := fun (i : Nat) (bs : Message) => do
+      let out ← programResponse C s least a tape bs
+      (sessionMessages numberCodec 128 digestCodec 512 shape out)[i]?
+    Endpoint.answerTo verifier reply (sessionRequest shape (zeroCoins shape)) 0 []
+  else .done none
 
-/-- Equality of endpoints holds before choosing a verifier or a schedule. -/
-theorem compiledProver_eq (a : Opening D (Blind := Bits blindBits)) (tape : List Bool) :
+/-- Equality of endpoints holds before choosing a verifier or a schedule.
+The tape must supply the salt of every row in both repetitions. -/
+theorem compiledProver_eq (a : Opening D (Blind := Bits blindBits)) (tape : List Bool)
+    (enough : tapeBits 1536 shape ≤ tape.length) :
     compiledProver C s least a tape = honestBits C s least a tape := by
   have widths := sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back
     shape (zeroCoins shape) (zeroCoins_fit shape)
-  simp only [compiledProver,
-    IOP.compile_prove sizedNode sizedLeaf 1536 low lagrange skip pinned packing omega setup (encode C · least) s a]
+  simp only [compiledProver,ite_eq_left enough,programResponse_eq C s least a tape enough,
+    Option.bind_eq_bind,Option.bind_some]
   rw [← Endpoint.answerTo_fragment,sessionRequest_eq shape _ (zeroCoins_fit shape),Endpoint.answerTo_fragment]
   exact Phase.answerTo_request _ (sessionTurns shape 128) _ _ [] [] 0 widths (fun _ => rfl)
 
@@ -88,38 +110,53 @@ theorem projected_public_prefix (limit : Nat) (a : Opening D (Blind := Bits blin
     visible a tape =
       visible (fun _ => false,fun _ _ => false) (List.replicate tape.length false) := by
   dsimp only
-  rw [compiledProver_eq,compiledProver_eq,← bitVerifier_projected C s least limit c fit]
-  exact honest_public_prefix C s least limit _ _ _ _ (by simp) c fit ss guard blind
+  by_cases enough : tapeBits 1536 shape ≤ tape.length
+  · rw [compiledProver_eq _ _ _ _ _ enough,compiledProver_eq _ _ _ _ _ (by simpa using enough),← bitVerifier_projected C s least limit c fit]
+    exact honest_public_prefix C s least limit _ _ _ _ (by simp) c fit ss guard blind
+  · simp only [compiledProver,List.length_replicate,ite_eq_right enough]
 
 /-- Every delivered frame is exactly the encoding of the compiled IOP
 response, including both repetitions and their shared initial commitment.
-A short tape can affect the verdict, but the correspondence still holds. -/
+An undersized salt tape stops before the first bit. -/
 theorem projected_transcript_iff (limit : Nat)
     (a : Opening D (Blind := Bits blindBits)) (tape : List Bool)
     (c : SessionCoins F128 shape) (fit : c.Fit) (ms : List Message) :
     projectedReplies C s least limit (compiledProver C s least a tape) c = some ms ↔
+      tapeBits 1536 shape ≤ tape.length ∧
       ms = sessionMessages numberCodec 128 digestCodec 512 shape (IOP.compile sizedNode sizedLeaf 1536 low tape c
         (IOP.prove lagrange skip pinned packing omega low shape (encode C s least a) c)) ∧
       ∀ m ∈ ms, m.length ≤ limit := by
+  by_cases enough : tapeBits 1536 shape ≤ tape.length
+  case neg =>
+    rw [compiledProver,ite_eq_right enough,projectedReplies_eq C s least _ _ _ fit]
+    simp only [enough,false_and,iff_false]
+    simp only [sessionPhase,twicePhase,Phase.turns,Phase.onto,Phase.frames,Phase.readers,
+      List.singleton_append,List.map_cons]
+    rw [Phase.bitReplies_stopped]
+    · simp
+    · exact (Format.suffix_digestBlock []).trans (by simp [Frame.skipBlock,Frame.read_nil])
+  rw [and_iff_right enough]
   let n := max limit (frameLimit C s least [(tape,c)])
   have big := (frameLimit_le_iff C s least [(tape,c)] a n).mp (le_max_right ..) (tape,c) (by simp)
-  rw [compiledProver_eq,projectedReplies_budget C s least limit n (le_max_left ..) _ _ fit,
+  rw [compiledProver_eq _ _ _ _ _ enough,projectedReplies_budget C s least limit n (le_max_left ..) _ _ fit,
     projectedReplies_eq C s least n _ _ fit,
     bitReplies_honest C s least n a tape c fit big,Option.some.injEq,
     IOP.compile_prove sizedNode sizedLeaf 1536 low lagrange skip pinned packing omega setup (encode C · least) s a]
   exact and_congr_left' eq_comm
 
 /-- Exact transport threshold. Every supported run produces its entire honest transcript iff the budget
-covers the longest frame. This says nothing about the algebraic verdict. -/
+covers the longest frame and every salt tape is long enough. This says nothing about the algebraic verdict. -/
 theorem projected_honest_iff (limit : Nat)
     (draws : List (List Bool × SessionCoins F128 shape)) (fit : ∀ d ∈ draws, d.2.Fit)
     (a : Opening D (Blind := Bits blindBits)) :
     (∀ d ∈ draws, ∃ ms, projectedReplies C s least limit (compiledProver C s least a d.1) d.2 = some ms) ↔
-      frameLimit C s least draws ≤ limit := by
-  rw [frameLimit_le_iff C s least draws a limit]
-  refine forall_congr' fun d => forall_congr' fun mem => ?_
+      (∀ d ∈ draws, tapeBits 1536 shape ≤ d.1.length) ∧ frameLimit C s least draws ≤ limit := by
+  rw [frameLimit_le_iff C s least draws a limit,← forall_and]
+  refine forall_congr' fun d => ?_
+  rw [← forall_and]
+  refine forall_congr' fun mem => ?_
   simp only [projected_transcript_iff C s least limit a d.1 d.2 (fit d mem),
-    IOP.compile_prove sizedNode sizedLeaf 1536 low lagrange skip pinned packing omega setup (encode C · least) s a, exists_eq_left]
+    IOP.compile_prove sizedNode sizedLeaf 1536 low lagrange skip pinned packing omega setup (encode C · least) s a, exists_and_left, exists_eq_left]
 
 theorem projectedVerifier_record {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 shape) :
@@ -211,7 +248,7 @@ theorem projected_complete (large : 22 ≤ least) (small : least ≤ 35)
   intro d mem
   have valid : d.2.Fit := ⟨(drawn_uniform 1536 _ d mem).1,(drawn_uniform 1536 _ d mem).2.1⟩
   dsimp only [verifyBits,id]
-  rw [compiledProver_eq,bitVerifier_projected C s least limit d.2 valid]
+  rw [compiledProver_eq _ _ _ _ _ (drawn_uniform 1536 _ d mem).2.2,bitVerifier_projected C s least limit d.2 valid]
 
 /-- One extractor for all bit peers. Each rerun returns precisely the
 challenges and the raw frames delivered to the projected check. The four

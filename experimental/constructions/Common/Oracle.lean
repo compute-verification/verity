@@ -37,6 +37,59 @@ theorem fuse_rounds (produce : A → X → A × Y) (consume : B → X → Y → 
     rw [prepend xs (produce a x).1 (produce a x).2]
     exact ih _ _
 
+private theorem fold_option (f : B → X → Option B) (xs : List X) (b : B) :
+    xs.foldlM f b = xs.foldl (fun u x => u.bind (f · x)) (some b) := by
+  induction xs generalizing b with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [List.foldlM_cons,List.foldl_cons,Option.bind_some]
+    cases f b x with
+    | some u => exact ih u
+    | none =>
+      change none = xs.foldl _ none
+      clear ih
+      induction xs with
+      | nil => rfl
+      | cons x xs ih => exact ih
+
+/-- A consumer that can take each message at its index can consume the whole
+transcript. Its invariant can depend on the number of completed rounds. -/
+theorem consume_rounds (produce : A → Nat × X → A × Y)
+    (consume : B → Nat × X → Y → Option B) (ready : Nat → B → Prop)
+    (a : A) (b : B) (xs : List X) (n : Nat) (size : xs.length = n)
+    (init : ready 0 b)
+    (step : ∀ i, i < n → ∀ s u, ready i u → ∀ x,
+      ∃ v, consume u (i,x) (produce s (i,x)).2 = some v ∧ ready (i+1) v) :
+    let calls := (List.range n).zip xs
+    let output := calls.foldl (fun (s,ys) x =>
+      let (t,y) := produce s x
+      (t,ys ++ [y])) (a,([] : List Y))
+    ∃ v, (calls.zip output.2).foldlM (fun u (x,y) => consume u x y) b = some v ∧ ready n v := by
+  let run := fun (p : A × Option B) (x : Nat × X) =>
+    let r := produce p.1 x
+    (r.1,p.2.bind fun u => consume u x r.2)
+  have complete (ys : List X) (i : Nat) (len : i + ys.length = n)
+      (s : A) (u : B) (h : ready i u) :
+      ∃ v, (((List.range' i ys.length).zip ys).foldl run (s,some u)).2 = some v ∧ ready n v := by
+    induction ys generalizing i s u with
+    | nil => simp only [List.length_nil,Nat.add_zero] at len; exact ⟨u,rfl,len ▸ h⟩
+    | cons x ys ih =>
+      simp only [List.length_cons] at len
+      obtain ⟨v,eq,next⟩ := step i (by omega) s u h x
+      rw [List.length_cons,List.range'_succ,List.zip_cons_cons,List.foldl_cons]
+      change ∃ z, (List.foldl run ((produce s (i,x)).1, consume u (i,x) (produce s (i,x)).2)
+        ((List.range' (i+1) ys.length).zip ys)).2 = some z ∧ _
+      rw [eq]
+      exact ih _ (by omega) _ _ next
+  have h := complete xs 0 (by omega) a b init
+  rw [size,← List.range_eq_range'] at h
+  have eq := congrArg Prod.snd (fuse_rounds produce
+    (fun (u : Option B) x y => u.bind fun z => consume z x y) a (some b) ((List.range n).zip xs))
+  dsimp only at eq ⊢
+  simp only [fold_option]
+  rw [eq]
+  exact h
+
 namespace Oracle
 
 /-- Preserve order and multiplicity, including when a location is requested twice. -/

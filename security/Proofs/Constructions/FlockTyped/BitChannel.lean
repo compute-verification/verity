@@ -66,6 +66,14 @@ theorem bitReplies_send (ts : List Move) (f : Endpoint Party Bool (Option Messag
     | none => rfl
     | some x => obtain ⟨_|ms,q⟩ := x <;> rfl
 
+/-- A peer that stops before a required nonempty first reply cannot
+produce a transcript at any budget, including zero. -/
+theorem bitReplies_stopped (ts : List Move) (fs : Frames) (a : A) (ds : List Message)
+    (f : Message → Option Message) (required : f [] = none) (limit : Nat) :
+    bitReplies (.send :: ts) (receiveFrame f limit [] :: fs) (.done a) ds = none := by
+  rw [bitReplies_send]
+  cases limit <;> simp [receiveFrame,receiveUntil,required,runAgainst]
+
 theorem bitReplies_draw (n : Nat) (ts : List Move) (fs : Frames)
     (p : Endpoint Party Bool A) (d : Message) (ds : List Message) :
     bitReplies (.draw n :: ts) fs p (d :: ds) =

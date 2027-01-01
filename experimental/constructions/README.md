@@ -249,6 +249,7 @@ Three equalities explain how the implementations fit together.
 | --- | --- |
 | `Merkle.query_eq` and [`IOP.accepts_authenticated`](FlockTyped/Compile.lean) | Replacing direct reads by correctly generated openings and the Merkle verifier preserves every IOP decision. A malformed table size or out-of-range address still fails. |
 | [`IOP.compile_prove`](FlockTyped/Compile.lean) | For every witness, tape and challenge vector on the default schedule, committing to the prover's tables gives exactly `session`, including the caps, rows, salts and ordered paths. |
+| [`TreeProgram.compile_prove`](../../security/Proofs/Constructions/FlockTyped/TreeComplete.lean) | With sufficient salt and the scheduled number of folds, the checked SHA-512 programs finish and give the same response as `IOP.compile`. The challenge values and the number of addresses in each batch may vary. |
 | [`IOP.compile_openHidden`](FlockTyped/MaskedCompile.lean) | After blinding, masked openings reuse the plain table computation and compiler. The equality includes the hand-over, caps, salts and paths, even for malformed challenge lengths. |
 | [`IOP.compilePads_eq`](FlockTyped/MaskedCompile.lean) | One tree over the pad columns supplies the same root and ordered answers as the masked prover, including repeated queries. |
 | [`IOP.compilePads_program`](FlockTyped/MaskedCompile.lean) | Computing both padded rows with one circuit preserves the Merkle root and the entire query function. The program shares its coefficient inputs across evaluation points. |
@@ -358,6 +359,13 @@ that accepts two equal digests. It covers an empty path and a single root. For a
 `check_iff` gives the exact condition for passing when the comparison tests
 equality. [`Word64.equal_eq`](Common/Word64.lean) proves that property for
 digests of any number of words.
+
+[`send_eq`](Common/MerkleProver.lean) proves equality of the entire cap,
+encoded row and ordered sibling path with the list implementation. One
+prepared state works for all later addresses. This requires correct leaf
+and parent computations and a digest representation that decodes exactly.
+[`treeProgram_eq`](../../security/Proofs/Constructions/FlockTyped/TreeProgram.lean)
+instantiates these laws for Flock and covers repeated and reordered queries.
 
 [`checkList_iff`](Common/MerkleCorrect.lean) extends this comparison to
 variable-length inputs. [`decodeExact`](../verity/protocols/Exact.lean)
@@ -630,7 +638,10 @@ widths. It computes replies from its opening, tape and the challenge bits
 received so far. The verifier supplies the actual challenges and reads each
 reply up to the public limit. `projectedVerifier_replay` proves exact replay
 for every bit peer, every limit and every typed challenge record.
-`projected_honest_iff` characterizes the least sufficient limit for delivery.
+`projected_honest_iff` gives two exact conditions for full delivery on
+supported challenges. Each tape must supply the salts for the shared tree
+and both repetitions, and the limit must cover the longest reply. With a
+short tape the compiled prover stops before sending the first bit.
 
 `projected_public_prefix` reproduces the sender sequence and challenge
 bits with a dummy opening and a tape of the same length. This includes
