@@ -1,6 +1,6 @@
 module
 
-public import constructions.FlockTyped.ReplyChecks
+public import constructions.FlockTyped.BitChannel
 public import Proofs.Constructions.FlockTyped.OpeningFormat
 
 @[expose] public section
@@ -40,15 +40,31 @@ end Replies
 namespace Phase
 variable {R C U V X : Type}
 
+/-- Agreement up to the remaining input budget gives equality of endpoints,
+including every interruption and every continuation after a received bit. -/
+theorem receiveUntil_eq (f g : Message → Bool) (n : Nat) (xs : Message)
+    (eq : ∀ m : Message, m.length ≤ xs.length + n → f m = g m) :
+    receiveUntil f n xs = receiveUntil g n xs := by
+  induction n generalizing xs with
+  | zero => rw [receiveUntil, receiveUntil, eq xs (by omega)]
+  | succ n ih =>
+    rw [receiveUntil, receiveUntil, eq xs (by omega)]
+    split
+    · rfl
+    congr 1
+    funext b
+    exact ih _ fun m hm => eq m (by simp only [List.length_append,List.length_cons,List.length_nil] at hm; omega)
+
 structure Checks (p : Phase R C) where
   tests : List Frame.Check
   correct : p.reply.Checks tests
+  frames : ∀ limit, tests.map (receiveChecked limit) = p.frames limit
 
 namespace Checks
 variable {p : Phase R C} {q : Phase U V}
 
 def send {f : Format R} (test : Frame.Check)
-    (ok : ∀ m : Message, (test m.length).run @BoolGate.eval id (Frame.delivered m.length m) 0 =
+    (ok : ∀ n (m : Message), m.length ≤ n → (test n).run @BoolGate.eval id (Frame.delivered n m) 0 =
       (f.codec.decode m).isSome) : Checks (.send f) where
   tests := [test]
   correct := by
@@ -56,13 +72,35 @@ def send {f : Format R} (test : Frame.Check)
     cases ms with
     | nil => rfl
     | cons m ms =>
-      simp only [reply, Replies.next, Frame.consume, ok]
+      simp only [reply, Replies.next, Frame.consume, ok _ m (Nat.le_refl _)]
       cases f.codec.decode m <;> rfl
+  frames := by
+    intro limit
+    simp only [Phase.frames, readers, List.map_cons, List.map_nil]
+    congr 1
+    apply receiveUntil_eq
+    intro m fit
+    rw [Frame.runCheck_eq, ok _ _ (by simpa using fit)]
+    dsimp only [Format.codec]
+    have eq : ∀ r : Option (R × Message), f.read m = r →
+        (f.codec.decode m).isSome = decide ((f.read m).map Prod.snd = some []) := by
+      intro r hr
+      dsimp only [Format.codec]
+      cases r with
+      | none => simp [hr]
+      | some z =>
+        obtain ⟨x,t⟩ := z
+        cases t <;> simp [hr]
+    exact eq _ rfl
 
-def draw {n : Nat} {f : Format C} : Checks (.draw n f) := ⟨[], Replies.Checks.pure ()⟩
+def draw {n : Nat} {f : Format C} : Checks (.draw n f) := ⟨[], Replies.Checks.pure (), fun _ => rfl⟩
 
 def append (x : Checks p) (y : Checks q) : Checks (.append p q) where
   tests := x.tests ++ y.tests
+  frames := by
+    intro limit
+    rw [List.map_append,x.frames,y.frames]
+    simp only [Phase.frames,readers,List.map_append]
   correct := by
     rw [reply, ← List.append_nil y.tests]
     exact x.correct.bind fun _ => y.correct.bind fun _ => .pure _
@@ -71,12 +109,23 @@ def via {r : R → U} {s : U → R} {c : C → V} {d : V → C}
     {hr : ∀ a, s (r a) = a} {hc : ∀ a, d (c a) = a} (x : Checks p) :
     Checks (.via p r s c d hr hc) where
   tests := x.tests
+  frames := x.frames
   correct := by
     rw [reply, ← List.append_nil x.tests]
     exact x.correct.bind fun _ => .pure _
 
 def each {n : Nat} (x : Checks p) : Checks (.each n p) where
   tests := (List.replicate n x.tests).flatten
+  frames := by
+    intro limit
+    have one := x.frames limit
+    unfold Phase.frames at one ⊢
+    rw [readers]
+    induction n with
+    | zero => rfl
+    | succ n ih =>
+      rw [List.replicate_succ,List.replicate_succ,List.flatten_cons,List.flatten_cons,
+        List.map_append,List.map_append,one,ih]
   correct := by
     rw [reply]
     induction n with
@@ -90,6 +139,10 @@ def each {n : Nat} (x : Checks p) : Checks (.each n p) where
 def list {xs : List X} {f : X → Phase R C} (x : ∀ i, Checks (f i)) :
     Checks (.list xs f) where
   tests := xs.flatMap fun i => (x i).tests
+  frames := by
+    intro limit
+    rw [Phase.frames,readers,List.map_flatMap,List.map_flatMap]
+    exact congrArg (fun g => xs.flatMap g) (funext fun i => (x i).frames limit)
   correct := by
     rw [reply]
     induction xs with

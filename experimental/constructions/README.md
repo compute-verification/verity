@@ -629,8 +629,13 @@ leaves at least one reply missing because the session ends with a prover send.
   `bit_complete_iff` preserves the error count when each honest reply fits the
   chosen limit. The prover needs only public challenge widths in advance.
 
-The incremental reader is a Lean reference implementation. It retries the
-parser on each prefix. These theorems cover decisions and extraction.
+For each reply the verifier uses one Boolean circuit at the public limit.
+It runs that circuit on each prefix, including the empty prefix.
+[The framing proof](../../security/Proofs/Constructions/FlockTyped/PhaseChecks.lean)
+identifies the entire receiving endpoint with the reference parser. Thus both
+release challenges at the same point, even when the peer later stalls.
+The endpoint driver and final typed decoding still run in Lean. Rechecking
+every prefix is expensive for large limits.
 Privacy against an adaptive verifier observing individual bits remains open.
 
 ### Messages split across deliveries

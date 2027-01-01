@@ -13,11 +13,11 @@ variable {R : Type} {f : Format R}
 
 def parsed {r : Message → Option Message} (p : (n : Nat) → Program BoolGate (Frame.buffer n) (Frame.cursor n))
     (hp : ∀ n, Frame.Advances (p n) r) (h : Format.Suffix f.read r) : Checks (.send f) :=
-  send (fun n => Frame.complete (p n)) fun m => h.decides (hp _) m (Nat.le_refl _)
+  send (fun n => Frame.complete (p n)) fun n m fit => h.decides (hp n) m fit
 
 def fixed {w : Nat} (h : Format.Suffix f.read (Frame.skipFixed w)) : Checks (.send f) :=
-  send (Frame.checkWidth w) fun m => by
-    rw [Frame.checkWidth_eq _ _ _ (Nat.le_refl _), h.decode]
+  send (Frame.checkWidth w) fun n m fit => by
+    rw [Frame.checkWidth_eq _ n _ fit, h.decode]
     apply Bool.eq_iff_iff.mpr
     unfold Frame.skipFixed
     split <;> simp [List.drop_eq_nil_iff] <;> omega
@@ -114,14 +114,14 @@ def twiceChecks {R C O : Type} {p : Phase R C} {f : Format O} {S : Constraints}
 
 def sessionChecks (S : Constraints) : Phase.Checks (sessionPhase numberCodec 128 digestCodec 512 S) :=
   .via (twiceChecks (.via (.append (frontChecks S) (openingChecks S.m)))
-    (.send (fun n => Frame.complete (Frame.queries 512 n)) fun m => Format.plain_opening_parse m (Nat.le_refl _)))
+    (.send (fun n => Frame.complete (Frame.queries 512 n)) fun _ m fit => Format.plain_opening_parse m fit))
 
 def maskedSessionChecks (S : Constraints) :
     Phase.Checks (maskedSessionPhase numberCodec 128 digestCodec 512 S) :=
   .via (twiceChecks (.via (.append (.fixed suffix_digest)
     (.append (frontChecks S) (.append (hiddenChecks S.m) innerChecks))))
-    (.send (fun n => Frame.complete (Frame.maskedReply 128 512 n)) fun m =>
-      Format.masked_opening_parse m (Nat.le_refl _)))
+    (.send (fun n => Frame.complete (Frame.maskedReply 128 512 n)) fun _ m fit =>
+      Format.masked_opening_parse m fit))
 
 end Deployed
 end Constructions.FlockTyped

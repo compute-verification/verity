@@ -357,6 +357,13 @@ private def checkBitPeer : IO Unit := do
   let t := Phase.append (.draw 1 Format.bit) (.send Format.bits)
   let m := Format.bits.write [true,false,true]
   let peer := fun (xs : Message) => Endpoint.recv verifier fun _ => Endpoint.sendAll verifier xs
+  let read := fun limit => Phase.receiveChecked limit (fun n => Frame.complete (Frame.block n 1))
+  let record := fun limit xs => Phase.bitReplies t.turns [read limit] (peer xs) [[true]]
+  for limit in [m.length - 1, m.length, m.length + 1] do
+    for k in List.range (m.length + 2) do
+      let got := record limit ((m ++ [false]).take k)
+      let expected := if m.length ≤ min limit k then some [m] else none
+      unless got == expected do throw (.userError s!"circuit reader at bit {k}, budget {limit}")
   for k in List.range m.length do
     unless (t.exchangeBits m.length (peer (m.take k)) (true,())).isNone do
       throw (.userError s!"accepted a truncated reply at bit {k}")

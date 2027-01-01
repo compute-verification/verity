@@ -1,6 +1,7 @@
 module
 
 public import constructions.FlockTyped.Channel
+public import constructions.FlockTyped.ReplyChecks
 public import constructions.FlockTyped.Transmission
 
 @[expose] public section
@@ -35,11 +36,20 @@ def readers {R C : Type} : Phase R C → List (Message → Option Message)
 
 /-- Read a single self-delimiting message up to a public bit budget.
 Return immediately at its first complete prefix, even at the bound. -/
-def receiveFrame (read : Message → Option Message) : Nat → Message → Endpoint Party Bool (Option Message)
-  | 0, xs => .done (if read xs = some [] then some xs else none)
+def receiveUntil (complete : Message → Bool) : Nat → Message → Endpoint Party Bool (Option Message)
+  | 0, xs => .done (if complete xs then some xs else none)
   | n+1, xs =>
-    if read xs = some [] then .done (some xs)
-    else .recv prover fun b => receiveFrame read n (xs ++ [b])
+    if complete xs then .done (some xs)
+    else .recv prover fun b => receiveUntil complete n (xs ++ [b])
+
+def receiveFrame (read : Message → Option Message) :=
+  receiveUntil (fun m => decide (read m = some []))
+
+/-- The same circuit is used on every prefix. Only the delivery mask and
+data bits change. Neither the typed value nor a terminal offset is needed. -/
+def receiveChecked (limit : Nat) (check : Frame.Check) : Endpoint Party Bool (Option Message) :=
+  let p := check limit
+  receiveUntil (fun m => Frame.runCheck p (Frame.delivered limit m)) limit []
 
 /-- The verifier releases each challenge only after receiving the preceding
 frames. A failed read never enters the continuation. -/

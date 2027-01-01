@@ -28,13 +28,13 @@ theorem receiveFrame_sendAll {f : Message → Option Message}
   induction bs generalizing xs limit with
   | nil =>
     rw [List.append_nil] at ok ⊢
-    cases limit <;> simp only [receiveFrame, ok, ite_true] <;> rfl
+    cases limit <;> simp only [receiveFrame, receiveUntil, ok, decide_true, ite_true] <;> rfl
   | cons b bs ih =>
     cases limit with
     | zero => simp at fits
     | succ limit =>
       have missing := incomplete stable xs b bs ok
-      rw [receiveFrame, ite_eq_right missing,sendAll]
+      rw [receiveFrame, receiveUntil, ite_eq_right (by simpa only [decide_eq_true_eq] using missing), sendAll]
       change (if verifier ≠ prover ∧ verifier = verifier ∧ prover = prover then
         runAgainst verifier prover (receiveFrame f limit (xs ++ [b])) (sendAll verifier bs >>= fun _ => q)
         else none) = _

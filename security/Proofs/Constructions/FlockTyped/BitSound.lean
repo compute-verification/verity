@@ -27,7 +27,16 @@ theorem session_last (S : Constraints) (bits : Nat) : ∃ pre, sessionTurns S bi
 The second component is absent if the peer fails to finish. -/
 def recordBits {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 shape) :=
-  (c, Phase.bitReplies (sessionTurns shape 128) ((phase).frames limit) p (sessionDraws numberCodec 128 c))
+  (c, Phase.bitReplies (sessionTurns shape 128) ((sessionChecks shape).tests.map (Phase.receiveChecked limit))
+    p (sessionDraws numberCodec 128 c))
+
+theorem recordBits_eq {A : Type} (limit : Nat) :
+    recordBits (A := A) C s least limit = fun p c =>
+      (c, Phase.bitReplies (sessionTurns shape 128) ((phase).frames limit) p
+        (sessionDraws numberCodec 128 c)) := by
+  funext p c
+  unfold recordBits
+  rw [(sessionChecks shape).frames]
 
 def checkBits (t : SessionCoins F128 shape × Option (List Message)) : Bool :=
   t.2.any (verifyMessages setup s (sessionDraws numberCodec 128 t.1).flatten)
@@ -46,6 +55,7 @@ theorem verifyBits_eq {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
         flock D commit setup lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s r c := by
   let ds := sessionDraws numberCodec 128 c
   let ms := Phase.bitReplies (sessionTurns shape 128) ((phase).frames limit) p ds
+  rw [verifyBits, recordBits_eq]
   change ms.any (verifyMessages setup s ds.flatten) =
     (ms.bind (readSession numberCodec 128 digestCodec 512 shape).all).any _
   rw [messages_decision]
@@ -106,9 +116,14 @@ theorem verifyBits_knowledge_sound {A : Type} (limit : Nat)
   have sound := bit_knowledge_sound (A := A) C s least limit large small narrow ports reruns positive
   have checked := (Plain.knowledgeSound_iff setup lagrange skip pinned packing omega sizedNode
     sizedLeaf 1536 low s _ _ _ _ _).mp sound
-  refine knowledgeSound_parse (recordBits (A := A) C s least limit) parse SessionCoins.Fit ?_
+  rw [recordBits_eq]
+  let run := fun (p : Endpoint Party Bool A) (c : SessionCoins F128 S) =>
+    (c, Phase.bitReplies (sessionTurns S 128) ((phase).frames limit) p (sessionDraws numberCodec 128 c))
+  refine knowledgeSound_parse run parse SessionCoins.Fit ?_
     (fun p => on_fitted C s least reruns ((phase).exchangeBits limit p)) checked
   intro p c _ fit
-  exact iff_of_eq (congrArg (· = true) (verifyBits_eq C s least limit p c fit))
+  have h := verifyBits_eq C s least limit p c fit
+  rw [verifyBits, recordBits_eq] at h
+  exact iff_of_eq (congrArg (· = true) h)
 
 end Constructions.FlockTyped.Deployed
