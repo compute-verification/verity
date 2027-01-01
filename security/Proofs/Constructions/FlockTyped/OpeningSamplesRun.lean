@@ -70,13 +70,13 @@ theorem headDraws_setSamples (S : Constraints) (l : Nat) (p : RepetitionCoins E 
   simp [setSamples, headDraws, List.take_set, List.set_eq_of_length_le (List.length_take_le l _)]
 
 theorem closeBefore_length (m l : Nat) : (closeBefore numberBits m l).length = closeInOpening m numberBits l := by
-  simp only [closeBefore, lanesBefore, closeInOpening, List.length_append, List.length_flatMap, List.length_cons,
+  simp only [closeBefore, lanesBefore, closeInOpening_eq, List.length_append, List.length_flatMap, List.length_cons,
     List.length_nil]
 
 omit [OfNat E 0] in
 theorem closeMove_mono (S : Constraints) (w : Nat) : Monotone (closeMove S numberBits w) :=
   monotone_nat_of_le_succ fun l => by
-    simp only [closeMove, closeInOpening, List.range_succ, List.map_append, List.sum_append, List.length_append]
+    simp only [closeMove, closeInOpening_eq, List.range_succ, List.map_append, List.sum_append, List.length_append]
     simp; omega
 
 /-- **The coins before level l's close** and its cap, below the last: two coins that agree on the link points, the

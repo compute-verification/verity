@@ -72,27 +72,6 @@ local notation "dig" => Format.fixed digest digestBits
 
 /-! ## The turns, in the deployed order -/
 
-/-- A level's lanes: the first lane's coins; then, for each further lane, the message after the lane before and that
-lane's coins. The message after the last lane opens the level's close. -/
-def laneTurns (m l bits : Nat) : List Move := .draw (2 * bits) :: rounds (lanesAt m l - 1) (2 * bits)
-
-/-- A level's close below the last, at q queries and the next table's zcols columns: the message that opens it with the
-next table's cap; each of the next table's two out-of-domain points, its value and message, and its batching coin; the
-queries, their consistency coins, the batch's message and its coin. -/
-def closeTurns (q zcols bits : Nat) : List Move :=
-  let z := (zcols + 4) * bits
-  [.send, .draw z, .send, .draw bits, .draw z, .send, .draw bits, .draw (q * bits),
-    .draw ((Nat.log2 (q - 1) + 1) * bits), .send, .draw bits]
-
-/-- The close of level l below the last: its message the last lane's. -/
-def foldTurns (m l bits : Nat) : List Move := closeTurns (levelAt m l).queries (levelAt m (l + 1)).cols bits
-
-/-- The last level's close: the last lane's message with the last word; the queries, their consistency coins and the
-batch's coin. -/
-def lastTurns (m bits : Nat) : List Move :=
-  let q := (levelAt m (levelsAt m - 1)).queries
-  [.send, .draw (q * bits), .draw ((Nat.log2 (q - 1) + 1) * bits), .draw bits]
-
 /-- **The zerocheck**: its outer coins; its rows; z; its rounds; a and b. -/
 def zerocheckPhase {E : Type} (coin : Codec E) (bits : Nat) (S : Constraints) :
     Phase (ZerocheckResponse E S) (ZerocheckCoins E S) :=
@@ -172,7 +151,9 @@ def repetitionMove (S : Constraints) (bits r : Nat) : Nat := 2 + r * (repetition
 after the point, the value, the batch and the first message, each level before with its lanes and close, and level l's
 lanes. -/
 def closeInOpening (m bits l : Nat) : Nat :=
-  4 + ((List.range l).map fun l' => (laneTurns m l' bits ++ foldTurns m l' bits).length).sum + (laneTurns m l bits).length
+  let fold := foldPhase .nothing bits .nothing 0 m
+  let lanes := lanesPhase .nothing bits (lanesAt m l)
+  4 + ((List.range l).flatMap fun j => (fold j).turns).length + lanes.turns.length
 
 /-- **The move of repetition r's level-l close**, which carries level l + 1's cap. -/
 def closeMove (S : Constraints) (bits r l : Nat) : Nat :=

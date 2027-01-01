@@ -34,6 +34,9 @@ theorem drawCount_send (ts : List Move) : drawCount (.send :: ts) = drawCount ts
 theorem drawCount_draw (b : Nat) (ts : List Move) : drawCount (.draw b :: ts) = drawCount ts + 1 := by
   simp [drawCount, List.countP_cons, Move.isDraw]
 
+/-- n rounds of a sumcheck: each the prover's message, then the verifier's coins. -/
+def rounds (n bits : Nat) : List Move := (List.replicate n [Move.send, .draw bits]).flatten
+
 theorem rounds_succ (n bits : Nat) : rounds (n + 1) bits = .send :: .draw bits :: rounds n bits := rfl
 
 theorem sendCount_rounds (n bits : Nat) : sendCount (rounds n bits) = n := by

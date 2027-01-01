@@ -509,9 +509,6 @@ inductive Move where
   | send
   | draw (bits : Nat)
 
-/-- n rounds of a sumcheck: each the prover's message, then the verifier's coins. -/
-def rounds (n bits : Nat) : List Move := (List.replicate n [Move.send, .draw bits]).flatten
-
 /-- The moves' actions on a chain, the prover's turns counted from r and the draws from k. Each turn is delivered
 every earlier message. -/
 def actions : Nat → Nat → List Move → List (∀ n, Local Ask n)

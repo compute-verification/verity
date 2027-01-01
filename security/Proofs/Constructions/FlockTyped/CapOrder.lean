@@ -17,7 +17,7 @@ variable (numberBits : Nat)
 theorem closeMove_eq (S : Constraints) (w : Fin 2) (j : Nat) :
     closeMove S numberBits w j =
       repetitionMove S numberBits w + (frontTurns S numberBits).length + (closeBefore numberBits S.m j).length := by
-  simp [closeMove, closeInOpening, closeBefore, lanesBefore, List.length_flatMap, Nat.add_assoc]
+  simp [closeMove, closeInOpening_eq, closeBefore, lanesBefore, List.length_flatMap, Nat.add_assoc]
   omega
 
 theorem shape_closeSend (m j : Nat) (hj : j < levelsAt m - 1) :
@@ -31,7 +31,7 @@ section cap
 variable {E Digest : Type} [OfNat E 0] (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
 local notation "num" => Format.number coin numberBits
 local notation "closeFormat" => Format.pair (Format.list (Format.said (Format.number coin numberBits)))
-  (Format.list (Format.fixed digest digestBits))
+  (Format.fixedList digest digestBits)
 
 /-- A level's cap, filled: from its close, the message after its first `lanesAt − 1`. -/
 theorem fill_cap (m l : Nat) (hl : l < levelsAt m - 1) (get : Nat → Option Message) :
@@ -63,7 +63,7 @@ variable {E Digest : Type} [OfNat E 0] (coin : Codec E) (numberBits : Nat) (dige
   (constraints : DecidedStatement D commit → Constraints) (s : DecidedStatement D commit) (σ : Strategy)
 local notation "num" => Format.number coin numberBits
 local notation "closeFormat" => Format.pair (Format.list (Format.said (Format.number coin numberBits)))
-  (Format.list (Format.fixed digest digestBits))
+  (Format.fixedList digest digestBits)
 local notation "run" c => chainMessages (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)
 
 /-- **Level j + 1's cap is the message at level j's close**: where the run reads, the close read at its move carries

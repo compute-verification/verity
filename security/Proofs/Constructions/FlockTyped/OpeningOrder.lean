@@ -133,7 +133,7 @@ theorem word_coinsBefore (S : Constraints) (w : Fin 2) (l : Nat) (hl : 1 ≤ l) 
       coinsBefore coin numberBits c' (closeMove S numberBits w (l - 1)) := by
   obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le' hl
   have le : closeMove S numberBits w j ≤ lanesMove S numberBits w (j + 1) := by
-    simp only [closeMove, lanesMove, closeInOpening, lanesBefore, List.length_append, List.length_flatMap,
+    simp only [closeMove, lanesMove, closeInOpening_eq, lanesBefore, List.length_append, List.length_flatMap,
       List.range_succ, List.map_append, List.sum_append, List.length_cons, List.length_nil]
     simp; omega
   rw [Nat.add_sub_cancel, coinsBefore_mono coin numberBits c le, coinsBefore_mono coin numberBits c' le, same]

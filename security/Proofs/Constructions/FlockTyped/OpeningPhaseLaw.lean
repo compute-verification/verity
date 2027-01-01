@@ -12,6 +12,37 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
 
+/-! ## Expanding the opening schedule for counting and order proofs -/
+
+/-- A level's lanes: the first lane's coins; then, for each further lane, the message after the lane before and that
+lane's coins. The message after the last lane opens the level's close. -/
+def laneTurns (m l bits : Nat) : List Move := .draw (2 * bits) :: rounds (lanesAt m l - 1) (2 * bits)
+
+/-- A level's close below the last, at q queries and the next table's zcols columns: the message that opens it with the
+next table's cap; each of the next table's two out-of-domain points, its value and message, and its batching coin; the
+queries, their consistency coins, the batch's message and its coin. -/
+def closeTurns (q zcols bits : Nat) : List Move :=
+  let z := (zcols + 4) * bits
+  [.send, .draw z, .send, .draw bits, .draw z, .send, .draw bits, .draw (q * bits),
+    .draw ((Nat.log2 (q - 1) + 1) * bits), .send, .draw bits]
+
+/-- The close of level l below the last: its message the last lane's. -/
+def foldTurns (m l bits : Nat) : List Move := closeTurns (levelAt m l).queries (levelAt m (l + 1)).cols bits
+
+/-- The last level's close: the last lane's message with the last word; the queries, their consistency coins and the
+batch's coin. -/
+def lastTurns (m bits : Nat) : List Move :=
+  let q := (levelAt m (levelsAt m - 1)).queries
+  [.send, .draw (q * bits), .draw ((Nat.log2 (q - 1) + 1) * bits), .draw bits]
+
+theorem closeInOpening_eq (m bits l : Nat) :
+    closeInOpening m bits l =
+      4 + ((List.range l).map fun j => (laneTurns m j bits ++ foldTurns m j bits).length).sum +
+        (laneTurns m l bits).length := by
+  simp only [closeInOpening, List.length_flatMap, foldPhase, Phase.turns_via, Phase.turns_append,
+    lanesPhase, Phase.turns_draw, Phase.rounds, Phase.turns_each, Phase.turns_send]
+  rfl
+
 /-! ## Lists read by index -/
 
 section lists

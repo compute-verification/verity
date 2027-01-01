@@ -17,7 +17,7 @@ variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec D
 /-- A response read from the messages has the root the first message reads as. -/
 theorem readSession_root (S : Constraints) {x : Message} {rs : List Message} {m : SessionResponse Digest E E S}
     (h : (readSession coin numberBits digest digestBits S).all (x :: rs) = some m) :
-    ((Format.list (Format.fixed digest digestBits)).codec.decode x) = some m.root := by
+    ((Format.fixedList digest digestBits).codec.decode x) = some m.root := by
   unfold Replies.all at h
   split at h
   · rename_i y heq
@@ -47,7 +47,7 @@ theorem response_first (s : DecidedStatement D commit) (σ : Strategy) (c : Sess
     (m : SessionResponse Digest E E (constraints s))
     (h : response coin numberBits digest digestBits D commit constraints s σ c = some m) :
     ∃ x, (chainMessages (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)).take 1 = [some x] ∧
-      (Format.list (Format.fixed digest digestBits)).codec.decode x = some m.root := by
+      (Format.fixedList digest digestBits).codec.decode x = some m.root := by
   unfold response at h
   obtain ⟨ms, hms, hr⟩ := Option.bind_eq_some_iff.mp h
   rw [eq_map_some hms]
