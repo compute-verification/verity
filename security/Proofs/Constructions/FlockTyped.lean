@@ -199,6 +199,7 @@ public import Proofs.Constructions.FlockTyped.Budget
 public import Proofs.Constructions.FlockTyped.ProverBits
 public import Proofs.Constructions.FlockTyped.StreamSecurity
 public import Proofs.Constructions.FlockTyped.DirectRun
+public import Proofs.Constructions.FlockTyped.Delivery
 public import Proofs.Constructions.FlockTyped.BitView
 public import Proofs.Constructions.FlockTyped.Refusal
 public import Proofs.Constructions.FlockTyped.SessionPrivacy

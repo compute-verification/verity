@@ -2,6 +2,7 @@ import Proofs.Constructions.SplitLengths
 import Proofs.Constructions.EndpointInput
 import constructions.FlockTyped.FrameSizes
 import Proofs.Constructions.FlockTyped.ProjectedView
+import Proofs.Constructions.FlockTyped.Traffic
 import Proofs.Constructions.FlockTyped.Example.Draws
 
 /-! Exercise the public endpoint equalities on small inputs without
@@ -123,6 +124,9 @@ private def directionTest : IO Unit := do
       let log := Phase.frameLog k (Network.grouped ts [[true],bs] ds)
       unless (connect verifier prover q p).1 == log do
         throw (.userError "the oversized reply exposed a different prefix")
+      unless ((connect verifier prover q p).1.map Phase.publicBit) ==
+          (traffic k (request ds) [1,3]).map Phase.publicBit do
+        throw (.userError "public lengths predicted different traffic")
       unless (runAgainst verifier prover q p).bind Prod.fst == expected do
         throw (.userError "shared projected request changed the replies")
       count := count + 1
@@ -146,6 +150,9 @@ private def budgetTest : IO Unit := do
       let q := Phase.requestBits ts frames [[true]]
       let some (answer,peer) := runAgainst verifier prover q p
         | throw (.userError "unexpected stall")
+      unless (connect verifier prover q p).1.map Phase.publicBit ==
+          (traffic k (Phase.request ts [[true]]) [n,1]).map Phase.publicBit do
+        throw (.userError "the public prediction exposed a trailing bit")
       if max n 1 ≤ k then
         unless answer == some [xs,[true]] && sameNext peer (.send verifier false (.done ())) do
           throw (.userError "wrong reply or consumed trailing bit")

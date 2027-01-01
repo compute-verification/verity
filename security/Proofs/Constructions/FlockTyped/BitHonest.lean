@@ -61,6 +61,16 @@ theorem exchangeBits_honest (limit : Nat) (a : Opening D (Blind := Bits blindBit
     True (fun _ => reads_number digestCodec 512 deployed_codecs.longDigest deployed_codecs.backDigest) shape
   exact ((phase).replied backs _ shaped).all
 
+/-- A finite list of replies always fits some larger limit. This is used
+only to compare runs. The deployed limit is computed from the statement. -/
+theorem exists_frame_limit (limit : Nat) (a : Opening D (Blind := Bits blindBits))
+    (tape : List Bool) (c : SessionCoins F128 shape) :
+    ∃ n ≥ limit, ∀ m ∈ sessionMessages numberCodec 128 digestCodec 512 shape
+      (honest a tape c), m.length ≤ n := by
+  generalize sessionMessages _ _ _ _ _ _ = ms
+  exact ⟨max limit (ms.toFinset.sup List.length),le_max_left ..,
+    fun m h => le_trans (Finset.le_sup (f := List.length) (List.mem_toFinset.mpr h)) (le_max_right ..)⟩
+
 /-- Every bit in Core's log is accounted for by one challenge or one
 reply, in order. This includes both sets of authentication paths. -/
 theorem honest_bit_log (limit : Nat) (a : Opening D (Blind := Bits blindBits))
@@ -68,16 +78,12 @@ theorem honest_bit_log (limit : Nat) (a : Opening D (Blind := Bits blindBits))
     (Endpoint.connect verifier prover (bitVerifier C s least limit c) (honestBits C s least a tape)).1 =
       Phase.frameLog limit
         (Network.grouped (phase).turns ((phase).messages (honest a tape c)) ((phase).draws c)) := by
-  let ms := sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c)
-  let n := max limit ((ms.map List.length).toFinset.sup id)
-  have fits : ∀ m ∈ ms, m.length ≤ n := by
-    intro m hm
-    exact le_trans (Finset.le_sup (f := id) (List.mem_toFinset.mpr (List.mem_map_of_mem hm))) (le_max_right ..)
+  obtain ⟨n,le,fits⟩ := exists_frame_limit C s least limit a tape c
   rw [bitVerifier,Endpoint.connect_return_log]
   unfold readBits
   dsimp only
   rw [Phase.Checks.endpoint_eq,wireNumber_eq,wireDigest_eq]
-  exact Phase.bitReplies_log (phase).turns (phase).readers n limit (le_max_left ..) _ _ _
+  exact Phase.bitReplies_log (phase).turns (phase).readers n limit le _ _ _
     (bitReplies_honest C s least n a tape c fit fits)
 
 private theorem check_some {α : Type} (f : α → Bool) {v : Bool} {m : Option α} {x : α}
@@ -94,20 +100,6 @@ theorem verifyBits_honest (limit : Nat) (a : Opening D (Blind := Bits blindBits)
     sizedLeaf 1536 low s r c) (verifyBits_eq C s least limit (honestBits C s least a tape) c)
     (exchangeBits_honest C s least limit a tape c fit fits)
 
-/-- A reference calculation of all reply widths with no secret input.
-The dummy opening need not satisfy the statement. -/
-def frameLengths (n : Nat) (c : SessionCoins F128 shape) : List Nat :=
-  (sessionMessages numberCodec 128 digestCodec 512 shape
-    (honest (fun _ => false,fun _ _ => false) (List.replicate n false) c)).map List.length
-
-theorem frameLengths_eq (a : Opening D (Blind := Bits blindBits)) (tape : List Bool)
-    (c : SessionCoins F128 shape) :
-    (sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c)).map List.length =
-      frameLengths C s least tape.length c := by
-  exact session_frame_lengths numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.longDigest
-    lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low D commit setup (encode C · least) s a
-    (fun _ => false,fun _ _ => false) tape (List.replicate tape.length false) (by simp) c
-
 /-- At any public budget, the whole sequence of senders and
 challenge bits is independent of the witness and the contents of the
 tape. This is a scheduling result, with prover payloads erased. -/
@@ -117,12 +109,11 @@ theorem honest_public_log (limit : Nat) (a b : Opening D (Blind := Bits blindBit
     let log := fun x tape =>
       (Endpoint.connect verifier prover (bitVerifier C s least limit c) (honestBits C s least x tape)).1
     (log a t).map Phase.publicBit = (log b u).map Phase.publicBit := by
-  have sizes := frameLengths_eq C s least a t c
-  have sizes' := frameLengths_eq C s least b u c
-  rw [← same] at sizes'
   dsimp only
   rw [honest_bit_log C s least limit a t c fit,honest_bit_log C s least limit b u c fit]
-  exact Phase.public_log_eq limit _ _ _ _ (sizes.trans sizes'.symm)
+  exact Phase.public_log_eq limit _ _ _ _ (session_frame_lengths numberCodec 128 digestCodec 512
+    deployed_codecs.long deployed_codecs.longDigest lagrange skip pinned packing omega sizedNode sizedLeaf
+    1536 low D commit setup (encode C · least) s a b t u same c)
 
 /-- The actual interrupted runtime retains the same sender sequence and
 challenge bits at every cut, provided the guard cannot inspect a hidden
@@ -146,61 +137,5 @@ theorem honest_public_prefix (limit : Nat) (a b : Opening D (Blind := Bits blind
     (Endpoint.connect_senders verifier prover (bitVerifier C s least limit c) (honestBits C s least a t))
     (Endpoint.connect_senders verifier prover (bitVerifier C s least limit c) (honestBits C s least b u))
     (honest_public_log C s least limit a b t u same c fit)
-
-/-- Exact budget for a given support. Enumerating all challenges is an
-expensive reference calculation, independent of the witness space. -/
-def frameLimit (draws : List (List Bool × SessionCoins F128 shape)) : Nat :=
-  (draws.flatMap fun d => frameLengths C s least d.1.length d.2).toFinset.sup id
-
-/-- The same minimum budget works for every opening separately. -/
-theorem frameLimit_le_iff (draws : List (List Bool × SessionCoins F128 shape))
-    (a : Opening D (Blind := Bits blindBits)) (limit : Nat) :
-    frameLimit C s least draws ≤ limit ↔ ∀ d ∈ draws, ∀ m ∈
-      sessionMessages numberCodec 128 digestCodec 512 shape (honest a d.1 d.2), m.length ≤ limit := by
-  rw [frameLimit,Finset.sup_le_iff]
-  simp only [List.mem_toFinset,List.mem_flatMap,id_eq]
-  constructor
-  · intro h d hd m hm
-    exact h _ ⟨d,hd,by rw [← frameLengths_eq C s least a d.1 d.2]; exact List.mem_map_of_mem hm⟩
-  · rintro h n ⟨d,hd,hn⟩
-    rw [← frameLengths_eq C s least a d.1 d.2] at hn
-    obtain ⟨m,hm,rfl⟩ := List.mem_map.mp hn
-    exact h d hd m hm
-
-/-- No additional completeness error when each supported honest frame fits. -/
-theorem bit_complete_iff (limit : Nat) (draws : List (List Bool × SessionCoins F128 shape))
-    (fit : ∀ d ∈ draws, d.2.Fit)
-    (fits : ∀ a, Relation D RowOp.eval commit s.toCircuitStatement a →
-      ∀ d ∈ draws, ∀ m ∈ sessionMessages numberCodec 128 digestCodec 512 shape
-        (honest a d.1 d.2), m.length ≤ limit) (ε : Nat) :
-    Complete (Statement := Unit) (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a)
-      (fun _ a tape => honestBits C s least a tape) id
-      (fun p c _ => verifyBits C s least limit p c)
-      (fun _ accepted => accepted = true) (fun _ _ event => hits draws event ≤ ε) ↔
-    Completeness D RowOp.eval commit setup (encode C · least) lagrange skip pinned packing omega
-      sizedNode sizedLeaf 1536 low s draws ε := by
-  unfold Completeness Complete
-  refine forall_congr' fun x => forall_congr' fun a => imp_congr_right fun h => ?_
-  apply iff_of_eq
-  apply congrArg (fun n : Nat => n ≤ ε)
-  refine hits_congr draws fun d mem => not_congr ?_
-  dsimp only [id]
-  rw [verifyBits_honest C s least limit a d.1 d.2 (fit d mem) (fits a h d mem)]
-
-/-- At the deployed parameters one public threshold suffices. Every larger
-frame budget retains the original 2⁻¹²² completeness bound. -/
-theorem bit_statement_complete (large : 22 ≤ least) (small : least ≤ 35)
-    (space : (maskSlot C s).start + 2 ^ maskLog ≤ 2 ^ 35) :
-    let draws := uniformDraws everyNumber 1536 shape
-    ∀ limit ≥ frameLimit C s least draws,
-      Complete (Statement := Unit) (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a)
-        (fun _ a tape => honestBits C s least a tape) id
-        (fun p c _ => verifyBits C s least limit p c)
-        (fun _ accepted => accepted = true) (fun _ _ event => hits draws event ≤ draws.length / 2 ^ 122) := by
-  intro draws limit h
-  exact (bit_complete_iff C s least limit draws
-    (fun d mem => ⟨(drawn_uniform 1536 _ d mem).1, (drawn_uniform 1536 _ d mem).2.1⟩)
-    (fun a _ => (frameLimit_le_iff C s least draws a limit).mp h) _).mpr
-      (statement_complete C s omega sizedNode sizedLeaf 1536 low least large small space)
 
 end Constructions.FlockTyped.Deployed

@@ -137,27 +137,12 @@ theorem projected_transcript_iff (limit : Nat)
     · simp
     · exact (Format.suffix_digestBlock []).trans (by simp [Frame.skipBlock,Frame.read_nil])
   rw [and_iff_right enough]
-  let n := max limit (frameLimit C s least [(tape,c)])
-  have big := (frameLimit_le_iff C s least [(tape,c)] a n).mp (le_max_right ..) (tape,c) (by simp)
-  rw [compiledProver_eq _ _ _ _ _ enough,projectedReplies_budget C s least limit n (le_max_left ..) _ _ fit,
+  obtain ⟨n,le,big⟩ := exists_frame_limit C s least limit a tape c
+  rw [compiledProver_eq _ _ _ _ _ enough,projectedReplies_budget C s least limit n le _ _ fit,
     projectedReplies_eq C s least n _ _ fit,
     bitReplies_honest C s least n a tape c fit big,Option.some.injEq,
     IOP.compile_prove sizedNode sizedLeaf 1536 low lagrange skip pinned packing omega setup (encode C · least) s a]
   exact and_congr_left' eq_comm
-
-/-- Exact transport threshold. Every supported run produces its entire honest transcript iff the budget
-covers the longest frame and every salt tape is long enough. This says nothing about the algebraic verdict. -/
-theorem projected_honest_iff (limit : Nat)
-    (draws : List (List Bool × SessionCoins F128 shape)) (fit : ∀ d ∈ draws, d.2.Fit)
-    (a : Opening D (Blind := Bits blindBits)) :
-    (∀ d ∈ draws, ∃ ms, projectedReplies C s least limit (compiledProver C s least a d.1) d.2 = some ms) ↔
-      (∀ d ∈ draws, tapeBits 1536 shape ≤ d.1.length) ∧ frameLimit C s least draws ≤ limit := by
-  rw [frameLimit_le_iff C s least draws a limit,← forall_and]
-  refine forall_congr' fun d => ?_
-  rw [← forall_and]
-  refine forall_congr' fun mem => ?_
-  simp only [projected_transcript_iff C s least limit a d.1 d.2 (fit d mem),
-    IOP.compile_prove sizedNode sizedLeaf 1536 low lagrange skip pinned packing omega setup (encode C · least) s a, exists_and_left, exists_eq_left]
 
 theorem projectedVerifier_record {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 shape) :
@@ -231,25 +216,6 @@ theorem projectedVerifier_schedule {A : Type} (limit : Nat) (p : Endpoint Party 
     change (Endpoint.executePrefix net ss guard).2 verifier = .done true at ok
     rw [ok]
     rfl
-
-/-- The threshold is uniform in the witness. Only challenges in the
-honest experiment need to have the prescribed dimensions. -/
-theorem projected_complete (large : 22 ≤ least) (small : least ≤ 35)
-    (space : (maskSlot C s).start + 2 ^ maskLog ≤ 2 ^ 35) :
-    let draws := uniformDraws everyNumber 1536 shape
-    ∀ limit ≥ frameLimit C s least draws,
-      Complete (Statement := Unit) (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a)
-        (fun _ a tape => compiledProver C s least a tape) id
-        (fun p c _ => (Endpoint.runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst)
-        (fun _ accepted => accepted = true) (fun _ _ event => hits draws event ≤ draws.length / 2 ^ 122) := by
-  intro draws limit h x a rel
-  apply le_trans _ (bit_statement_complete C s least large small space limit h x a rel)
-  apply le_of_eq
-  apply hits_congr
-  intro d mem
-  have valid : d.2.Fit := ⟨(drawn_uniform 1536 _ d mem).1,(drawn_uniform 1536 _ d mem).2.1⟩
-  dsimp only [verifyBits,id]
-  rw [compiledProver_eq _ _ _ _ _ (drawn_uniform 1536 _ d mem).2.2,bitVerifier_projected C s least limit d.2 valid]
 
 /-- One extractor for all bit peers. Each rerun returns precisely the
 challenges and the raw frames delivered to the projected check. The four

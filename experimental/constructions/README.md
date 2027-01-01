@@ -660,23 +660,32 @@ widths. It computes replies from its opening, tape and the challenge bits
 received so far. The verifier supplies the actual challenges and reads each
 reply up to the public limit. `projectedVerifier_replay` proves exact replay
 for every bit peer, every limit and every typed challenge record.
-`projected_honest_iff` gives two exact conditions for full delivery on
-supported challenges. Each tape must supply the salts for the shared tree
-and both repetitions, and the limit must cover the longest reply. With a
-short tape the compiled prover stops before sending the first bit.
+
+The [direct IOP](../../security/Proofs/Constructions/FlockTyped/DirectComplete.lean)
+has completeness error at most 2⁻¹²² over the challenges alone.
+[`IOP.replay_compile`](../../security/Proofs/Constructions/FlockTyped/ReplayTables.lean)
+preserves the exact decision for both repetitions, including rejection,
+given correctly sized tables, fold counts and sufficient salts.
 
 [Frame sizes](FlockTyped/FrameSizes.lean) depend only on the public
-schedule and encoding widths. On fitted challenges, every passing bit
-peer sends exactly these lengths, including the count delimiters, rows,
-salts and Merkle paths. [`projected_budget`](../../security/Proofs/Constructions/FlockTyped/Budget.lean)
-proves the maximum is the exact threshold for any run that can pass.
-`projected_complete_at_budget` preserves the deployed completeness bound
-without enumerating witnesses or challenges to configure the verifier.
+schedule and encoding widths. Fix challenges of the specified lengths.
 
-`projected_public_prefix` reproduces the sender sequence and challenge
-bits with a dummy opening and a tape of the same length. This includes
-the exposed prefix of an oversized reply. The delivery guard must treat
-both prover bit values alike. Prover payloads are erased.
+* [Delivery](../../security/Proofs/Constructions/FlockTyped/Delivery.lean).
+  At 22 ≤ m ≤ 35 the honest prover delivers all replies exactly when the
+  tape supplies both repetitions and the limit covers the largest frame.
+  This holds even for an invalid witness. `projected_traffic` predicts
+  every direction and challenge bit through any interruption using the
+  request, the widths and whether the tape suffices. It erases prover
+  payloads and requires a guard that treats either prover bit alike.
+* [Decision](../../security/Proofs/Constructions/FlockTyped/DirectRun.lean).
+  `projected_iff_direct` gives the two resource conditions and the direct
+  IOP verdict as an exact test for success. At the public limit the
+  standalone stream verifier agrees too. The deployed completeness
+  proof counts the same failures for every supported salt tape.
+* [Arbitrary peers](../../security/Proofs/Constructions/FlockTyped/Budget.lean).
+  Every passing reply has the specified size, including delimiters, rows,
+  salts and Merkle paths. `projected_budget` proves the maximum is the
+  exact threshold for any run that can pass.
 
 [`compiled_prefix`](../../security/Proofs/Constructions/FlockTyped/ProjectedView.lean)
 retains **all** delivered bits and the auditor’s residual endpoint. One
@@ -731,11 +740,11 @@ leaves at least one reply missing because the session ends with a prover send.
   for arbitrary replies. `verifyBits_eq` covers arbitrary bit peers.
   `verifyBits_knowledge_sound` keeps all four error terms. The exhaustive
   extractor parses the raw replies itself. Neither theorem needs the peer to respect framing.
-* [Completeness](../../security/Proofs/Constructions/FlockTyped/BitHonest.lean).
-  `bit_complete_iff` preserves the error count when each honest reply fits the
-  chosen limit. `bit_statement_complete` proves a single public threshold
-  suffices for all openings and draws at the deployed parameters. It gives
-  the 2⁻¹²² bound for every larger limit without computing that threshold.
+* [Honest execution](../../security/Proofs/Constructions/FlockTyped/BitHonest.lean).
+  `honest_bit_log` accounts for every bit, including the exposed prefix
+  of an oversized frame. `honest_public_log` proves independence of the
+  witness and tape contents for fixed tape length, even outside the
+  deployed size range.
 
 For each reply the verifier uses one Boolean circuit at the public limit.
 It runs that circuit on each prefix, including the empty prefix.

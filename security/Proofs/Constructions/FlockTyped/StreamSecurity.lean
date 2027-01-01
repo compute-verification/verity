@@ -1,6 +1,6 @@
 module
 public import Proofs.Constructions.FlockTyped.StreamVerifier
-public import Proofs.Constructions.FlockTyped.Budget
+public import Proofs.Constructions.FlockTyped.DirectRun
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed

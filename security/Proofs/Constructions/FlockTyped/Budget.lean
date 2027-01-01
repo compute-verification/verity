@@ -51,21 +51,4 @@ theorem projected_budget {A : Type} (k n : Nat) (le : k ≤ n) (p : Endpoint Par
     rw [projectedVerifier_record,small,← run,← projectedVerifier_record]
     exact h
 
-/-- The verifier can choose its frame limit before any witness, tape or challenge is known. -/
-theorem projected_complete_at_budget (large : 22 ≤ least) (small : least ≤ 35)
-    (space : (maskSlot C s).start + 2 ^ maskLog ≤ 2 ^ 35) :
-    let draws := uniformDraws everyNumber 1536 shape
-    ∀ limit ≥ Frame.budget 128 512 1536 shape,
-      Complete (Statement := Unit) (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a)
-        (fun _ a tape => compiledProver C s least a tape) id
-        (fun p c _ => (Endpoint.runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst)
-        (fun _ accepted => accepted = true) (fun _ _ event => hits draws event ≤ draws.length / 2 ^ 122) := by
-  intro draws limit h x a rel
-  let n := max limit (frameLimit C s least draws)
-  have big := projected_complete C s least large small space n (le_max_right ..) x a rel
-  refine le_trans (hits.mono_mem draws ?_) big
-  intro d mem bad good
-  have fit : d.2.Fit := ⟨(drawn_uniform 1536 _ d mem).1,(drawn_uniform 1536 _ d mem).2.1⟩
-  exact bad ((projected_budget C s least limit n (le_max_left ..) _ d.2 fit).mpr ⟨good,h⟩)
-
 end Constructions.FlockTyped.Deployed

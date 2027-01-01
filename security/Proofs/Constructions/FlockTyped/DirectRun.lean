@@ -2,6 +2,7 @@ module
 public import Proofs.Constructions.FlockTyped.StreamVerifier
 public import Proofs.Constructions.FlockTyped.DirectComplete
 public import Proofs.Constructions.FlockTyped.Budget
+import security.Proofs.Transfer.Finite
 
 public section
 set_option autoImplicit false
@@ -31,9 +32,8 @@ theorem projected_iff_direct (limit : Nat) (a : Opening D (Blind := Bits blindBi
     intro ok
     obtain ⟨ms,run,_⟩ := projected_sizes C s least limit _ c fit ok
     exact long ((projected_transcript_iff C s least limit a tape c fit ms).mp run).1
-  let n := max limit (frameLimit C s least [(tape,c)])
-  have fits := (frameLimit_le_iff C s least [(tape,c)] a n).mp (le_max_right ..) (tape,c) (by simp)
-  rw [projected_budget C s least limit n (le_max_left ..) _ c fit, and_iff_right long,
+  obtain ⟨n,le,fits⟩ := exists_frame_limit C s least limit a tape c
+  rw [projected_budget C s least limit n le _ c fit, and_iff_right long,
     ← bitVerifier_projected C s least n c fit, compiledProver_eq C s least a tape long,
     ← verifyBits,verifyBits_honest C s least n a tape c fit fits,
     ← IOP.replay_compiled (constraints := setup) (tableOf := (encode C · least)),
@@ -49,5 +49,34 @@ theorem stream_iff_direct (a : Opening D (Blind := Bits blindBits))
         (IOP.prove lagrange skip pinned packing omega low shape (encode C s least a) c) c = true := by
   rw [verifyStream_run C s least _ le_rfl _ c fit,projected_iff_direct C s least _ a tape c fit,
     and_iff_right (le_refl _)]
+
+/-- The verifier can choose its frame limit before any witness, tape or challenge is known. -/
+theorem projected_complete_at_budget (large : 22 ≤ least) (small : least ≤ 35)
+    (space : (maskSlot C s).start + 2 ^ maskLog ≤ 2 ^ 35) :
+    let draws := uniformDraws everyNumber 1536 shape
+    ∀ limit ≥ Frame.budget 128 512 1536 shape,
+      Complete (Statement := Unit) (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a)
+        (fun _ a tape => compiledProver C s least a tape) id
+        (fun p c _ => (Endpoint.runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst)
+        (fun _ accepted => accepted = true) (fun _ _ event => hits draws event ≤ draws.length / 2 ^ 122) := by
+  intro draws limit h x a rel
+  let cs := everySession everyNumber shape
+  let ts := seqs [false,true] (tapeBits 1536 shape)
+  let missed := fun c : SessionCoins F128 shape =>
+    ¬ IOP.accepts lagrange skip pinned packing omega low shape
+      (IOP.prove lagrange skip pinned packing omega low shape (encode C s least a) c) c = true
+  have bound : hits cs missed ≤ cs.length / 2^122 := iop_complete C s least large small space x a rel
+  refine le_trans (b := ts.length * hits cs missed) ?_ ?_
+  · apply le_of_eq
+    dsimp only [draws,uniformDraws,Transfer.pairs]
+    rw [hits.rows,← sum_const ts]
+    refine congrArg List.sum (List.map_congr_left fun t ht => hits_congr cs fun c hc => not_congr ?_)
+    have drawn := drawn_uniform (elements := everyNumber) 1536 shape (t,c)
+      (Transfer.pairs_mem.mpr ⟨ht,hc⟩)
+    exact (projected_iff_direct C s least limit a t c ⟨drawn.1,drawn.2.1⟩).trans
+      ((and_iff_right drawn.2.2).trans (and_iff_right h))
+  · dsimp only [draws,uniformDraws]
+    rw [Transfer.pairs_length,Nat.le_div_iff_mul_le (by decide),Nat.mul_assoc]
+    exact Nat.mul_le_mul_left _ ((Nat.le_div_iff_mul_le (by decide)).mp bound)
 
 end Constructions.FlockTyped.Deployed
