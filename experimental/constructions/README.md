@@ -608,6 +608,31 @@ adaptive challenges, timing and partial delivery of one message.
 Run `bash evidence/flock/lincheck.sh --channel` for both schedules.
 The synthetic replies test transport and parsing only.
 
+### Plain Flock over bits
+
+[The verifier](FlockTyped/BitChannel.lean) reads a reply through its first
+complete prefix, up to a public per-reply limit. It then releases the next
+challenge one bit at a time. A refused rendezvous or exhausted budget rejects.
+The verifier stops after its last required reply. Further sends by the peer
+are irrelevant to its decision.
+
+[The reduction](../../security/Proofs/Constructions/FlockTyped/BitChannel.lean)
+turns any bit peer into one whole-message peer, fixed before the challenges.
+It retains the residual peer after each exchange. A refusal during a challenge
+leaves at least one reply missing because the session ends with a prover send.
+
+* [Decision and knowledge](../../security/Proofs/Constructions/FlockTyped/BitSound.lean).
+  `verifyBits_eq` covers arbitrary bit peers on supported challenges.
+  `bit_knowledge_sound` keeps all four error terms and the exhaustive extractor
+  on parsed responses. Neither theorem needs the peer to respect framing.
+* [Completeness](../../security/Proofs/Constructions/FlockTyped/BitHonest.lean).
+  `bit_complete_iff` preserves the error count when each honest reply fits the
+  chosen limit. The prover needs only public challenge widths in advance.
+
+The incremental reader is a Lean reference implementation. It retries the
+parser on each prefix. These theorems cover decisions and extraction.
+Privacy against an adaptive verifier observing individual bits remains open.
+
 ### Messages split across deliveries
 
 [`Network.knowledgeSound`](../../security/Proofs/Constructions/FlockTyped/Network.lean)

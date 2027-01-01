@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.PrefixRead
+public import constructions.FlockTyped.BitChannel
 public import Proofs.Constructions.FlockTyped.Network
 public import Proofs.Constructions.FlockTyped.PhaseLaw
 public import Mathlib.Data.List.Forall2
@@ -13,16 +14,6 @@ namespace Constructions.FlockTyped
 open Verity Endpoint Rounds
 
 namespace Phase
-
-/-- For each send retain the reader's unused suffix. No widths, digest
-sizes or list lengths have to be restated here. -/
-def readers {R C : Type} : Phase R C → List (Message → Option Message)
-  | .send f => [fun xs => (f.read xs).map Prod.snd]
-  | .draw .. => []
-  | .append p q => p.readers ++ q.readers
-  | .each n p => (List.replicate n p.readers).flatten
-  | .list xs p => xs.flatMap fun x => (p x).readers
-  | .via p .. => p.readers
 
 theorem length_readers {R C : Type} (p : Phase R C) :
     p.readers.length = sendCount p.turns := by

@@ -18,8 +18,8 @@ def traceProgram {V : Type} [BooleanValue V] (eval : ∀ {n}, Op n → (Fin n �
     (p : Program Op I O) (x : I.Pos → V) : IO (Nat × Nat × (O.Pos → V)) := do
   let ports := List.ofFn O.order.name
   let some t := p.execute eval ports x | throw (.userError "program execution failed")
-  let some bits := t.advice? | throw (.userError "invalid branch advice")
-  let some ⟨d,_⟩ := p.unroll ports bits | throw (.userError "unrolling failed")
+  let some bits := t.decisionBits? | throw (.userError "invalid branch advice")
+  let some d := p.unroll ports bits | throw (.userError "unrolling failed")
   unless d.size == t.circuit.size && d.calls == t.circuit.calls do
     throw (.userError "inconsistent unrolling")
   if h : O.order.size = t.circuit.outputCount then

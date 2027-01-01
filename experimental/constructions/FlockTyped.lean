@@ -3,7 +3,7 @@ module
 public import constructions.FlockTyped.ReplyChecks
 public import constructions.FlockTyped.Session
 public import constructions.FlockTyped.LincheckChecked
-public import constructions.FlockTyped.Transmission
+public import constructions.FlockTyped.BitChannel
 public import constructions.FlockTyped.ZerocheckResult
 public import constructions.FlockTyped.RingSwitchChecked
 public import constructions.FlockTyped.Compile

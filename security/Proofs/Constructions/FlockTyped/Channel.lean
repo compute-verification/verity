@@ -12,7 +12,7 @@ namespace Constructions.FlockTyped.Phase
 open Verity Rounds Rounds.Execution Common
 variable {A : Type}
 
-private theorem send_replies (ts : List Move) (p : Endpoint Party Message A) (ds : List Message) :
+theorem send_replies (ts : List Move) (p : Endpoint Party Message A) (ds : List Message) :
     replies (.send :: ts) p ds =
       match p with
       | .send l m q => if l = verifier then m :: replies ts q ds else []
@@ -23,7 +23,7 @@ private theorem send_replies (ts : List Move) (p : Endpoint Party Message A) (ds
       simp [replies,request,Endpoint.connect,h,Ne.symm verifier_ne_prover]
   | done | recv => rfl
 
-private theorem draw_replies (n : Nat) (ts : List Move) (p : Endpoint Party Message A)
+theorem draw_replies (n : Nat) (ts : List Move) (p : Endpoint Party Message A)
     (d : Message) (ds : List Message) :
     replies (.draw n :: ts) p (d :: ds) =
       match p with
@@ -35,7 +35,7 @@ private theorem draw_replies (n : Nat) (ts : List Move) (p : Endpoint Party Mess
       simp [replies,request,Endpoint.connect,h,Ne.symm verifier_ne_prover,verifier_ne_prover]
   | done | send => rfl
 
-private theorem no_challenge (n : Nat) (ts : List Move) (p : Endpoint Party Message A) :
+theorem no_challenge (n : Nat) (ts : List Move) (p : Endpoint Party Message A) :
     replies (.draw n :: ts) p [] = [] := by cases p <;> rfl
 
 theorem replies_length (ts : List Move) (p : Endpoint Party Message A) (ds : List Message) :
@@ -182,15 +182,14 @@ private theorem serve_reply (f : Nat → List Message → Option Message)
         simp only [List.cons_append,serve,draw_replies,ite_true,sendCount_draw,weave]
         simpa only [List.append_assoc,List.singleton_append] using ih k (xs ++ [d]) ds (by simpa using hd)
 
-/-- Installing a turn function as a peer gives exactly its original
-parsed conversation, including any refusal. -/
-theorem exchange_peer {R C : Type} (phase : Phase R C) (f : Nat → List Message → Option Message)
-    (c : C) (back : phase.Backs False) (fit : phase.Fits c) :
-    phase.exchange (phase.peer f) c =
+theorem peer_parse {R C X : Type} (phase : Phase R C) (f : Nat → List Message → Option Message)
+    (c : C) (back : phase.Backs False) (fit : phase.Fits c)
+    (reader : Replies X) (takes : Takes reader (sendCount phase.turns)) :
+    reader.all (replies phase.turns (phase.peer f) (phase.draws c)) =
       ((chainMessages phase.turns (Strategy.turns f) (phase.draws c)).mapM id).bind
-        (fun xs => phase.reply.all (split phase.turns xs).1) := by
+        (fun xs => reader.all (split phase.turns xs).1) := by
   symm
-  refine parsed f _ _ _ _ phase.takes (replies_length _ _ _) (phase.length_draws c fit)
+  refine parsed f _ _ _ _ takes (replies_length _ _ _) (phase.length_draws c fit)
     (widths_at (phase.widths back c fit)) ?_
   intro a b e
   have hd : drawCount a ≤ (phase.draws c).length := by
@@ -198,5 +197,37 @@ theorem exchange_peer {R C : Type} (phase : Phase R C) (f : Nat → List Message
   unfold peer
   rw [e]
   simpa only [Nat.zero_add,List.singleton_append] using serve_reply f a b 0 [[]] (phase.draws c) hd
+
+/-- Installing a turn function as a peer gives exactly its original
+parsed conversation, including any refusal. -/
+theorem exchange_peer {R C : Type} (phase : Phase R C) (f : Nat → List Message → Option Message)
+    (c : C) (back : phase.Backs False) (fit : phase.Fits c) :
+    phase.exchange (phase.peer f) c =
+      ((chainMessages phase.turns (Strategy.turns f) (phase.draws c)).mapM id).bind
+        (fun xs => phase.reply.all (split phase.turns xs).1) := by
+  exact peer_parse phase f c back fit phase.reply phase.takes
+
+/-- On a full exchange, even the unparsed response bits agree. -/
+theorem peer_messages {R C : Type} (phase : Phase R C) (f : Nat → List Message → Option Message)
+    (c : C) (back : phase.Backs False) (fit : phase.Fits c)
+    {xs : List Message} (full : chainMessages phase.turns (Strategy.turns f) (phase.draws c) = xs.map some)
+    (count : (split phase.turns xs).1.length = sendCount phase.turns) :
+    replies phase.turns (phase.peer f) (phase.draws c) = (split phase.turns xs).1 := by
+  let read : Replies (List Message) := fun ms =>
+    if ms.length = sendCount phase.turns then some (ms,[]) else none
+  have takes : Takes read (sendCount phase.turns) := by
+    intro ms x rest ok
+    unfold read at ok
+    split at ok
+    · next eq =>
+      cases ok
+      simp [← eq]
+    · contradiction
+  have h := phase.peer_parse f c back fit read takes
+  rw [full,mapM_map_some,Option.bind_some] at h
+  simp only [Replies.all,read,count,ite_true] at h
+  by_cases len : (replies phase.turns (phase.peer f) (phase.draws c)).length = sendCount phase.turns
+  · simpa [len] using h
+  · simp [len] at h
 
 end Constructions.FlockTyped.Phase

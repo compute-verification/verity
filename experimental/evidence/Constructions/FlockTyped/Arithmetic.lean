@@ -17,11 +17,11 @@ def loadArithmetic {E : Type} [Zero E] [Add E] [Mul E] {I O : Shape}
   let some p := Program.deserialize (Op := Gate) (I := I) (O := O) bytes
     | throw "invalid program"
   let ports := List.ofFn O.order.name
-  let some ⟨d,_⟩ := p.unroll ports [] | throw "unrolling failed"
+  let some d := p.unroll ports [] | throw "unrolling failed"
   unless d.calls.map (·.tag) == tags do throw "call order mismatch"
   return (p,bytes.size,d.size,fun x => do
     let some t := p.execute tokenOp ports (Sum.inr ∘ x) | throw "execution failed"
-    unless t.advice? == some [] && d.calls == t.circuit.calls && d.size == t.circuit.size do
+    unless t.decisionBits? == some [] && d.calls == t.circuit.calls && d.size == t.circuit.size do
       throw "trace or calls differ"
     if h : O.order.size = t.circuit.outputCount then
       let ys ← Vector.ofFnM fun i : Fin O.order.size => do

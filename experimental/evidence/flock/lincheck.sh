@@ -12,9 +12,16 @@ base=$(realpath ../verity/circuits/base)
 proofs=(Proofs/Constructions/MerkleExchange Proofs/Constructions/Sha512 Proofs/Constructions/Hm96 Proofs/Constructions/FlockTyped/{TurnsLaw,HonestRun,Reruns,Network,LincheckProgram,FrontProjection,ZeroDelivery,SwitchDelivery,FieldDelivery,OpeningDelivery,Replay})
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+programs=evidence/Constructions/FlockTyped/Programs
+build_program_checks() {
+  mkdir -p "$work/$(dirname "$programs")"
+  lean -j1 -DwarningAsError=true -o "$work/$programs.olean" "$programs.lean"
+}
 if [[ "${1:-}" == --channel ]]; then
-  lake build +constructions.FlockTyped.Channel +constructions.FlockTyped.Frame +verity.circuits.Traversal
-  LEAN_PATH="$PWD/.lake/build/lib/lean" lean -j1 -DwarningAsError=true --run evidence/Constructions/FlockTyped/Channel.lean
+  lake build +constructions.FlockTyped.{BitChannel,OpeningAddress,ReplyChecks,MaskedConversation} +verity.circuits.{Serialization,Traversal}
+  export LEAN_PATH="$work:$PWD/.lake/build/lib/lean"
+  build_program_checks
+  lean -j1 -DwarningAsError=true --run evidence/Constructions/FlockTyped/Channel.lean
   exit 0
 fi
 if [[ "${1:-}" == --inner ]]; then
@@ -32,6 +39,7 @@ if [[ "${1:-}" == --columns ]]; then
   lake build +constructions.FlockTyped.MaskedCompile +constructions.FlockTyped.InnerProgram +verity.circuits.Traversal
   (cd "$base" && lake build +Base.Field | tail -1)
   export LEAN_PATH="$work:$PWD/.lake/build/lib/lean:$base/.lake/build/lib/lean"
+  build_program_checks
   draws=Proofs/Constructions/FlockTyped/Example/Draws
   arithmetic=evidence/Constructions/FlockTyped/Arithmetic
   mkdir -p "$work/$(dirname "$draws")" "$work/$(dirname "$arithmetic")"
@@ -81,6 +89,7 @@ export LEAN_PATH="$work:$PWD/.lake/build/lib/lean:$base/.lake/build/lib/lean:$co
     compile "Proofs/Constructions/FlockTyped/$file" -Dbackward.proofsInPublic=true
   done
 )
+compile "$programs"
 if $masked; then
   ./audit.sh constructions.Common.Oracle constructions.FlockTyped.{IOP,Compile,MaskedCompile,MaskedIOP,BatchProgram,Inner,InnerProgram,Polynomial} \
     Proofs.Constructions.FlockTyped.{MaskedParameters,Example.MaskedRun}

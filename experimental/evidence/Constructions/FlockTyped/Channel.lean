@@ -1,5 +1,5 @@
 import constructions.FlockTyped.OpeningAddress
-import constructions.FlockTyped.Channel
+import constructions.FlockTyped.BitChannel
 import constructions.FlockTyped.ReplyChecks
 import constructions.FlockTyped.MaskedConversation
 import evidence.Constructions.FlockTyped.Programs
@@ -27,6 +27,13 @@ private def checkPhase {R C : Type} (name : String) (phase : Phase R C) (c : C) 
     throw (IO.userError s!"{name} incomplete log")
   let some r := phase.exchange p c | throw (IO.userError s!"{name} failed to parse")
   unless phase.messages r == ms do throw (IO.userError s!"{name} replies changed")
+  let bits := Endpoint.sendFrames p ((phase.draws c).map List.length)
+  let limit := (ms.map List.length).foldl max 0
+  let some decoded := phase.exchangeBits limit bits c
+    | throw (.userError s!"{name} bit peer failed at exact budget")
+  unless phase.messages decoded == ms do throw (.userError s!"{name} bit replies changed")
+  if limit > 0 && (phase.exchangeBits (limit - 1) bits c).isSome then
+    throw (.userError s!"{name} oversized reply")
   for k in List.range ms.length do
     let stopped := phase.peer fun j xs => if j == k then none else reply j xs
     unless (phase.exchange stopped c).isNone do throw (IO.userError s!"{name} missed stop {k}")
@@ -346,7 +353,25 @@ private def checkLists : IO Unit := do
   unless Format.words.write got == encoded && rest == [false,true] &&
       (Format.words.read encoded.dropLast).isNone do throw (.userError "row framing")
 
+private def checkBitPeer : IO Unit := do
+  let t := Phase.append (.draw 1 Format.bit) (.send Format.bits)
+  let m := Format.bits.write [true,false,true]
+  let peer := fun (xs : Message) => Endpoint.recv verifier fun _ => Endpoint.sendAll verifier xs
+  for k in List.range m.length do
+    unless (t.exchangeBits m.length (peer (m.take k)) (true,())).isNone do
+      throw (.userError s!"accepted a truncated reply at bit {k}")
+  let complete := t.exchangeBits m.length (peer (m ++ [false])) (true,())
+  unless complete.map Prod.snd == some [true,false,true] do throw (.userError "trailing send")
+  let wrong : Endpoint Party Bool Unit := .recv verifier fun _ => .send prover true (.done ())
+  let early : Endpoint Party Bool Unit := .send verifier true (.done ())
+  for p in [wrong,early] do
+    unless (t.exchangeBits m.length p (false,())).isNone do throw (.userError "invalid bit peer")
+  let empty := Phase.append (.draw 0 (Format.vector Format.bit 0)) (.send Format.bit)
+  unless (empty.exchangeBits 1 (.send verifier true (.done ())) (Fin.elim0,())).map Prod.snd == some true do
+    throw (.userError "zero-bit challenge blocked delivery")
+
 def main : IO Unit := do
+  checkBitPeer
   checkLists
   checkLoops
   checkQueries
