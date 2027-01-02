@@ -35,7 +35,7 @@ Neither the witness nor the challenge values enter either bound. -/
 theorem projected_honest_iff (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     (limit : Nat) (a : Opening D (Blind := Bits blindBits)) (tape : List Bool)
     (c : SessionCoins F128 shape) (fit : c.Fit) :
-    (∃ ms, projectedReplies C s least limit (compiledProver C s least a tape) c = some ms) ↔
+    (∃ ms, projectedReplies shape limit (compiledProver C s least a tape) c = some ms) ↔
     tapeBits 1536 shape ≤ tape.length ∧ Frame.budget 128 512 1536 shape ≤ limit := by
   simp only [projected_transcript_iff C s least limit a tape c fit,
     IOP.compile_prove sizedNode sizedLeaf 1536 low lagrange skip pinned packing omega setup (encode C · least) s a,
@@ -54,7 +54,7 @@ theorem projected_traffic (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     (c : SessionCoins F128 shape) (fit : c.Fit)
     (ss : List Party) (guard : Delivery Party Bool → Bool)
     (blind : guard ⟨prover,verifier,false⟩ = guard ⟨prover,verifier,true⟩) :
-    let net := Endpoint.peers verifier_ne_prover.symm (compiledProver C s least a tape) (projectedVerifier C s least limit c)
+    let net := Endpoint.peers verifier_ne_prover.symm (compiledProver C s least a tape) (projectedVerifier shape limit c)
     (executePrefix net ss guard).1.map (fun e => hidePayload prover (e.src,e.value)) =
       if tapeBits 1536 shape ≤ tape.length then
         publicPrefix verifier prover ss guard (framedLog verifier prover limit (sessionRequest shape c)
@@ -64,7 +64,7 @@ theorem projected_traffic (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
   have idle : ∀ l, l ≠ verifier → l ≠ prover → ∃ x, net l = .done x :=
     fun l hv hp => Endpoint.peers_idle verifier_ne_prover.symm _ _ l hp hv
   rw [executePrefix_pair idle]
-  change publicPrefix verifier prover ss guard (connect verifier prover (projectedVerifier C s least limit c)
+  change publicPrefix verifier prover ss guard (connect verifier prover (projectedVerifier shape limit c)
     (compiledProver C s least a tape)).1 = _
   split
   · rename_i long
@@ -75,6 +75,6 @@ theorem projected_traffic (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     simp [Messages.session_eq,List.map_map,Function.comp_def,honest_sizes C s least lo hi a tape long c fit]
   · rename_i short
     rw [compiledProver,ite_eq_right short]
-    cases projectedVerifier C s least limit c <;> simp [publicPrefix,permitted,connect]
+    cases projectedVerifier shape limit c <;> simp [publicPrefix,permitted,connect]
 
 end Constructions.FlockTyped.Deployed

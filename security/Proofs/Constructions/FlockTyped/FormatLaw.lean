@@ -1,6 +1,6 @@
 module
 
-public import constructions.FlockTyped.Challenges
+public import constructions.FlockTyped.Replies
 
 /-! The formats read back what they write, in front of anything (`Reads`), and the widths of what they write. -/
 
@@ -143,5 +143,78 @@ theorem length_wide (w : Wide E) : ((num).wide.write w).length = 2 * numberBits 
   rw [List.length_append, length_number coin numberBits long, length_number coin numberBits long]; omega
 
 end widths
+
+/-! ## Readers -/
+
+/-- **A reader that reads exactly k messages**, whatever they say. -/
+def Takes {X : Type} (r : Replies X) (k : Nat) : Prop :=
+  ∀ ms x rest, r ms = some (x, rest) → k ≤ ms.length ∧ rest = ms.drop k
+
+section readers
+variable {X Y : Type}
+
+theorem bind_reads {r : Replies X} {g : X → Replies Y} {ms : List Message} {y : Y} {rest : List Message}
+    (h : (r >>= g) ms = some (y, rest)) : ∃ x ms', r ms = some (x, ms') ∧ g x ms' = some (y, rest) := by
+  cases e : r ms with
+  | none => simp [bind, StateT.bind, e] at h
+  | some p => exact ⟨p.1, p.2, rfl, by simpa [bind, StateT.bind, e] using h⟩
+
+theorem pure_reads {x y : X} {ms rest : List Message} (h : (pure x : Replies X) ms = some (y, rest)) :
+    x = y ∧ ms = rest := by
+  simpa [pure, StateT.pure] using h
+
+theorem next_reads {f : Format X} {ms : List Message} {x : X} {rest : List Message}
+    (h : Replies.next f ms = some (x, rest)) : ∃ m, ms = m :: rest ∧ f.codec.decode m = some x := by
+  cases ms with
+  | nil => simp [Replies.next] at h
+  | cons m ms =>
+    simp only [Replies.next] at h
+    cases e : f.codec.decode m with
+    | none => simp [e] at h
+    | some y => simp [e] at h; exact ⟨m, by rw [h.2], by rw [e, h.1]⟩
+
+theorem takes_pure (x : X) : Takes (pure x : Replies X) 0 := fun _ _ _ h => by
+  obtain ⟨_, rfl⟩ := pure_reads h; simp
+
+theorem takes_bind {r : Replies X} {g : X → Replies Y} {a b : Nat} (hr : Takes r a) (hg : ∀ x, Takes (g x) b) :
+    Takes (r >>= g) (a + b) := fun ms y rest h => by
+  obtain ⟨x, ms', e₁, e₂⟩ := bind_reads h
+  obtain ⟨l₁, rfl⟩ := hr _ _ _ e₁
+  obtain ⟨l₂, rfl⟩ := hg x _ _ _ e₂
+  simp only [List.length_drop, List.drop_drop] at l₂ ⊢
+  exact ⟨by omega, trivial⟩
+
+theorem takes_next (f : Format X) : Takes (Replies.next f) 1 := fun _ _ _ h => by
+  obtain ⟨m, rfl, _⟩ := next_reads h; simp
+
+theorem takes_vectorM {r : Replies X} {k : Nat} (h : Takes r k) : ∀ n, Takes (vectorM r n) (n * k)
+  | 0 => by simpa [vectorM] using takes_pure _
+  | n + 1 => by
+    rw [vectorM, show (n + 1) * k = k + (n * k + 0) by rw [Nat.succ_mul, Nat.add_zero, Nat.add_comm]]
+    exact takes_bind h fun _ => takes_bind (takes_vectorM h n) fun _ => takes_pure _
+
+theorem takes_mapM {A : Type} (g : A → Replies X) (h : ∀ a, ∃ k, Takes (g a) k) :
+    ∀ xs : List A, ∃ k, Takes (xs.mapM g) k
+  | [] => ⟨0, by simpa using takes_pure _⟩
+  | a :: xs => by
+    obtain ⟨k, hk⟩ := h a
+    obtain ⟨k', hk'⟩ := takes_mapM g h xs
+    rw [List.mapM_cons]
+    exact ⟨_, takes_bind hk fun _ => takes_bind hk' fun _ => takes_pure _⟩
+
+/-- **A value read at message p** is its message's, the rest after it. -/
+theorem next_drop {f : Format X} {ms : List Message} {p : Nat} {x : X} {rest : List Message}
+    (h : Replies.next f (ms.drop p) = some (x, rest)) :
+    rest = ms.drop (p + 1) ∧ (ms[p]?).bind f.codec.decode = some x := by
+  obtain ⟨m, e, d⟩ := next_reads h
+  refine ⟨?_, ?_⟩
+  · have := congrArg List.tail e
+    rw [List.tail_drop] at this
+    exact this.symm
+  · have := congrArg (·[0]?) e
+    simp only [List.getElem?_drop, Nat.add_zero, List.getElem?_cons_zero] at this
+    rw [this]; exact d
+
+end readers
 
 end Constructions.FlockTyped

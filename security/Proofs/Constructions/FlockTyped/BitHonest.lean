@@ -163,7 +163,7 @@ theorem projectedReplies_honest (limit : Nat) (a : Opening D (Blind := Bits blin
     (tape : List Bool) (enough : tapeBits 1536 shape ≤ tape.length)
     (c : SessionCoins F128 shape) (fit : c.Fit)
     (fits : ∀ m ∈ sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c), m.length ≤ limit) :
-    projectedReplies C s least limit (compiledProver C s least a tape) c =
+    projectedReplies shape limit (compiledProver C s least a tape) c =
       some (sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c)) := by
   rw [projectedReplies,projectedSession,compiledProver,ite_eq_left enough]
   have read := honest_parse C s least a tape c fit
@@ -188,7 +188,7 @@ reply, in order. This includes both sets of authentication paths. -/
 theorem honest_bit_log (limit : Nat) (a : Opening D (Blind := Bits blindBits))
     (tape : List Bool) (enough : tapeBits 1536 shape ≤ tape.length)
     (c : SessionCoins F128 shape) (fit : c.Fit) :
-    (Endpoint.connect verifier prover (projectedVerifier C s least limit c) (compiledProver C s least a tape)).1 =
+    (Endpoint.connect verifier prover (projectedVerifier shape limit c) (compiledProver C s least a tape)).1 =
       Endpoint.framedLog verifier prover limit (sessionRequest shape c)
         (sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c)) := by
   obtain ⟨n,le,fits⟩ := Frame.exists_limit limit
@@ -204,7 +204,7 @@ theorem honest_public_log (limit : Nat) (a b : Opening D (Blind := Bits blindBit
     (t u : List Bool) (same : t.length = u.length)
     (c : SessionCoins F128 shape) (fit : c.Fit) :
     let log := fun x tape =>
-      (Endpoint.connect verifier prover (projectedVerifier C s least limit c) (compiledProver C s least x tape)).1
+      (Endpoint.connect verifier prover (projectedVerifier shape limit c) (compiledProver C s least x tape)).1
     (log a t).map (Endpoint.hidePayload prover) = (log b u).map (Endpoint.hidePayload prover) := by
   dsimp only
   by_cases long : tapeBits 1536 shape ≤ t.length
@@ -226,13 +226,13 @@ theorem honest_public_prefix (limit : Nat) (a b : Opening D (Blind := Bits blind
     (ss : List Party) (guard : Endpoint.Delivery Party Bool → Bool)
     (blind : guard ⟨prover,verifier,false⟩ = guard ⟨prover,verifier,true⟩) :
     let visible := fun x tape =>
-      let net := Endpoint.peers verifier_ne_prover.symm (compiledProver C s least x tape) (projectedVerifier C s least limit c)
+      let net := Endpoint.peers verifier_ne_prover.symm (compiledProver C s least x tape) (projectedVerifier shape limit c)
       (Endpoint.executePrefix net ss guard).1.map fun e => Endpoint.hidePayload prover (e.src,e.value)
     visible a t = visible b u := by
   have eq := honest_public_log C s least limit a b t u same c fit
   dsimp only at eq ⊢
   generalize compiledProver C s least a t = p, compiledProver C s least b u = q,
-    projectedVerifier C s least limit c = v at eq ⊢
+    projectedVerifier shape limit c = v at eq ⊢
   have idle (r : Endpoint Party Bool (Option Unit)) :
       ∀ l, l ≠ verifier → l ≠ prover → ∃ y, Endpoint.peers verifier_ne_prover.symm r v l = .done y :=
     fun l hv hp => Endpoint.peers_idle verifier_ne_prover.symm _ _ l hp hv

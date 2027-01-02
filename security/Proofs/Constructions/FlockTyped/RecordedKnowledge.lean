@@ -146,9 +146,9 @@ theorem maskedBitStrategy_response {A : Type} (limit : Nat) (p : Endpoint Party 
 
 /-- The actual verifier checks exactly the frames available to extraction. -/
 theorem projectedMaskedVerifier_record {A : Type} (limit : Nat) (p : Endpoint Party Bool A) (c : Draw) :
-    (Endpoint.runAgainst verifier prover (projectedMaskedVerifier setup s limit c) p).any Prod.fst =
+    (Endpoint.runAgainst verifier prover (projectedMaskedVerifier shape limit c) p).any Prod.fst =
     (projectedMaskedReplies (shape) limit p c).any
-      (verifyMaskedMessages setup s (maskedChallengeTape (shape) c)) := by
+      (verifyMaskedMessages shape (maskedChallengeTape (shape) c)) := by
   rw [projectedMaskedVerifier,Endpoint.runAgainst_bind,projectedMaskedReplies]
   cases Endpoint.runAgainst verifier prover (projectedMaskedSession (shape) limit c) p <;> rfl
 
@@ -165,11 +165,11 @@ theorem projectedMasked_knowledge_sound {A : Type} (limit : Nat) (second : Bool)
       KnowledgeSound (Statement := Unit) (Prover := Endpoint Party Bool A)
         (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
         (fun p c _ => (c,projectedMaskedReplies (shape) limit p c))
-        (fun _ t => t.2.any (verifyMaskedMessages setup s (maskedChallengeTape (shape) t.1)) = true)
+        (fun _ t => t.2.any (verifyMaskedMessages shape (maskedChallengeTape (shape) t.1)) = true)
         QueriesSeed (fun p => recordedWithin C s least second d rate (maskedBitStrategy (shape) limit p)) := by
   refine masked_knowledge_of_execution C s least (maskedBitStrategy (shape) limit)
     (fun p c => (c,projectedMaskedReplies (shape) limit p c))
-    (fun t => t.2.any (verifyMaskedMessages setup s (maskedChallengeTape (shape) t.1)) = true)
+    (fun t => t.2.any (verifyMaskedMessages shape (maskedChallengeTape (shape) t.1)) = true)
     (fun t => (t.1, t.2.bind (Replies.all (Format.maskedSession numberCodec 128 digestCodec 512 (shape)).parse)))
     ?_ ?_ second large small
   · intro p c fit

@@ -1,11 +1,7 @@
 module
 
-public import constructions.FlockTyped.LinkProgram
-public import Proofs.Constructions.FlockTyped.SkipProgram
-public import Proofs.Constructions.FlockTyped.FieldSlices
-public import Proofs.Constructions.FlockTyped.WireEquations
-public import Proofs.Constructions.FlockTyped.OpeningLayout
-public import Proofs.Constructions.FlockTyped.SessionChecks
+public import Proofs.Constructions.FlockTyped.RawTape
+public import Proofs.Constructions.FlockTyped.SessionTablesLaw
 public import Proofs.Constructions.FlockTyped.ChallengeTape
 
 @[expose] public section
@@ -77,12 +73,6 @@ theorem guarded_tables (sch : List Level) (S : Constraints) (cap : List (ByteDig
     rw [scheduled_levels sch cap fs c rf cf]
     ac_rfl
 
-/-- Defer both table checks to finishTables, where they share the transcript. -/
-def replayMessages (S : Constraints) (ms : List Message)
-    (m : SessionResponse (ByteDigest 64) F128 F128 S) (c : SessionCoins F128 S) :=
-  Plain.replayWith circuitLagrange circuitSkip pinned circuitPacking omega low S m c (schedule S.m) (Link.claims S c.points)
-    (finishTables false ms (plainIndices S ms) (schedule S.m) c.first.opening c.second.opening) (fun _ _ _ => true)
-
 theorem replayMessages_eq {S : Constraints} {ms : List Message} {m}
     (h : Replies.all (Format.session numberCodec 128 digestCodec 512 S).parse ms = some m) (c : SessionCoins F128 S) :
     replayMessages S ms m c =
@@ -97,18 +87,34 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescriptio
   {commit : Commitment Blind width} (constraints : DecidedStatement D commit → Constraints)
   (s : DecidedStatement D commit)
 
-def verifyMessages (drawn : Message) (ms : List Message) : Bool :=
-  let S := constraints s
-  decideFramed (challengeBits S) (plainFraming S).tests (Draws.session (Format.number wireNumber 128) S)
-    (Format.session wireNumber 128 wireDigest 512 S).parse (replayMessages S ms) drawn ms
+/-- Both repetitions use the arithmetic programs and the same
+path verifier as masked Flock. The readers are shared, so the equality
+also covers interrupted exchanges and malformed draws or replies. -/
+theorem plain_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
+    (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
+    (s : DecidedStatement D commit) :
+    verifyPlain constraints s pathProgram =
+    decideSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
+      sizedNode sizedLeaf 1536 low s := by
+  have same (m c) := Plain.replay_authenticate lagrange skip pinned packing omega sizedNode sizedLeaf
+    1536 low (constraints s) m c (schedule (constraints s).m) pathProgram_agrees
+  simp only [verifyPlain, ← Replies.session_eq, same, Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low constraints s,
+    decideSession]
+
+theorem native_plain_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
+    (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
+    (s : DecidedStatement D commit) :
+    verifyPlain constraints s =
+    decideSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
+      sizedNode sizedLeaf 1536 low s := by
+  simpa only [pathProgram_eq] using plain_decision D commit constraints s
 
 theorem messages_decision :
-    verifyMessages constraints s =
+    verifyMessages (constraints s) =
       decideSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing
         omega sizedNode sizedLeaf 1536 low s := by
   funext drawn ms
   unfold verifyMessages decideSession
-  dsimp only
   rw [wireNumber_eq,wireDigest_eq,Replies.session_eq]
   apply decideFramed_eq (plain_width _) (plainFraming _).correct
   intro m h c

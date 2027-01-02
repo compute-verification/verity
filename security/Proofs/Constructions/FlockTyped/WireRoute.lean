@@ -1,7 +1,6 @@
 module
 
 public import Proofs.Constructions.FlockTyped.TableWiring
-public import Proofs.Constructions.FlockTyped.TurnsLaw
 public import Proofs.Constructions.FlockTyped.SessionChecks
 
 @[expose] public section

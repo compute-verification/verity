@@ -17,7 +17,7 @@ local notation "shape" => constraints C s least
 /-- The public sizes and the frame boundaries follow from the check
 alone. No delivery or honesty hypothesis is needed. -/
 theorem checkBits_frames (c : SessionCoins F128 shape) (fit : c.Fit) (ms : List Message)
-    (ok : checkBits C s least (c,some ms) = true) :
+    (ok : checkBits shape (c,some ms) = true) :
     ms.map List.length = Frame.replyBits 128 512 1536 shape ∧
       Frame.consume (plainFraming shape).tests ms = some [] := by
   rw [checkBits_eq,Option.bind_some,Option.any_eq_true] at ok
@@ -34,11 +34,11 @@ theorem checkBits_frames (c : SessionCoins F128 shape) (fit : c.Fit) (ms : List 
 /-- At any accepting run, the entire sequence of raw reply widths is public. -/
 theorem projected_sizes {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 shape) (fit : c.Fit)
-    (ok : (Endpoint.runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst = true) :
-    ∃ ms, projectedReplies C s least limit p c = some ms ∧
+    (ok : (Endpoint.runAgainst verifier prover (projectedVerifier shape limit c) p).any Prod.fst = true) :
+    ∃ ms, projectedReplies shape limit p c = some ms ∧
       ms.map List.length = Frame.replyBits 128 512 1536 shape := by
   rw [projectedVerifier_record] at ok
-  cases h : projectedReplies C s least limit p c with
+  cases h : projectedReplies shape limit p c with
   | none => rw [h] at ok; contradiction
   | some ms => exact ⟨ms,rfl,(checkBits_frames C s least c fit ms (h ▸ ok)).1⟩
 
@@ -46,8 +46,8 @@ theorem projected_sizes {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
 the public budget. This holds even when the peer stops or sends invalid bits. -/
 theorem projected_budget {A : Type} (k n : Nat) (le : k ≤ n) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 shape) (fit : c.Fit) :
-    (Endpoint.runAgainst verifier prover (projectedVerifier C s least k c) p).any Prod.fst = true ↔
-    (Endpoint.runAgainst verifier prover (projectedVerifier C s least n c) p).any Prod.fst = true ∧
+    (Endpoint.runAgainst verifier prover (projectedVerifier shape k c) p).any Prod.fst = true ↔
+    (Endpoint.runAgainst verifier prover (projectedVerifier shape n c) p).any Prod.fst = true ∧
       Frame.budget 128 512 1536 shape ≤ k := by
   constructor
   · intro h

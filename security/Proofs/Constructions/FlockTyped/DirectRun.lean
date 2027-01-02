@@ -20,7 +20,7 @@ open Endpoint Game
 No relation hypothesis, challenge distribution or hash security is required. -/
 theorem projected_iff_direct (limit : Nat) (a : Opening D (Blind := Bits blindBits))
     (tape : List Bool) (c : SessionCoins F128 shape) (fit : c.Fit) :
-    (runAgainst verifier prover (projectedVerifier C s least limit c)
+    (runAgainst verifier prover (projectedVerifier shape limit c)
       (compiledProver C s least a tape)).any Prod.fst = true ↔
       tapeBits 1536 shape ≤ tape.length ∧ Frame.budget 128 512 1536 shape ≤ limit ∧
       IOP.accepts lagrange skip pinned packing omega low shape
@@ -47,7 +47,7 @@ theorem projected_complete_at_budget (large : 22 ≤ least) (small : least ≤ 3
     ∀ limit ≥ Frame.budget 128 512 1536 shape,
       Complete (Statement := Unit) (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a)
         (fun _ a tape => compiledProver C s least a tape) id
-        (fun p c _ => (Endpoint.runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst)
+        (fun p c _ => (Endpoint.runAgainst verifier prover (projectedVerifier shape limit c) p).any Prod.fst)
         (fun _ accepted => accepted = true) (fun _ _ event => hits draws event ≤ draws.length / 2 ^ 122) := by
   intro draws limit h x a rel
   let cs := everySession everyNumber shape

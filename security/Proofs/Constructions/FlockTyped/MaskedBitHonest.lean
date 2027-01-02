@@ -209,7 +209,7 @@ theorem projectedMasked_log (limit : Nat) (a : Witness) (t : Tape) (c : Draw) (f
     (go : ¬c.stops packing pinned (maskSlot C s) = true) :
     let request := Network.maskedRequest numberCodec 128 (shape) c
     let ms := framesOf (compiledMaskedResponse C s least a t c)
-    (connect verifier prover (projectedMaskedVerifier setup s limit c) (maskedBits C s least a t)).1 =
+    (connect verifier prover (projectedMaskedVerifier shape limit c) (maskedBits C s least a t)).1 =
       framedLog verifier prover limit request ms := by
   intro req ms
   obtain ⟨n,le,fits⟩ := Frame.exists_limit limit ms
@@ -222,15 +222,15 @@ the per-frame size requirement to the message verifier's verdict.
 This includes the public refusal branches. -/
 theorem projectedMaskedVerifier_honest (limit : Nat) (a : Witness) (t : Tape) (c : Draw)
     (fit : c.Fit) :
-    (runAgainst verifier prover (projectedMaskedVerifier setup s limit c)
+    (runAgainst verifier prover (projectedMaskedVerifier shape limit c)
       (maskedBits C s least a t)).any Prod.fst = true ↔
-    verdictRun (maskedSessionTurns (shape) 128) (verifyMaskedMessages setup s)
+    verdictRun (maskedSessionTurns (shape) 128) (verifyMaskedMessages shape)
       (maskedHonestProver numberCodec 128 digestCodec 512 D commit setup (encode C · least)
         (maskSlot C) lagrange skip pinned packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
         1536 innerPoint low s a (window t)) (maskedSessionDraws numberCodec 128 c) = some [true] ∧
       ∀ m ∈ framesOf (compiledMaskedResponse C s least a t c), m.length ≤ limit := by
   rw [projectedMaskedVerifier_record,verifyMaskedMessages_replay setup s c fit,
-    ← Replies.maskedSession_eq,masked_messages_decision]
+    ← Replies.maskedSession_eq,masked_messages_decision setup s]
   have verdict := maskedVerdictAt_iff numberCodec 128 digestCodec 512 D commit setup lagrange skip pinned
     packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s
     (maskedHonestProver numberCodec 128 digestCodec 512 D commit setup (encode C · least)
@@ -297,7 +297,7 @@ theorem projectedMasked_complete (limit : Nat) (large : 25 ≤ least) (small : l
       ∀ m ∈ framesOf (compiledMaskedResponse C s least a t c), m.length ≤ limit) :
     let draws := Transfer.pairs tapes (everyMaskedSession everyNumber (shape))
     Complete (Statement := Unit) (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a)
-      (fun _ a t => maskedBits C s least a t) (projectedMaskedVerifier setup s limit)
+      (fun _ a t => maskedBits C s least a t) (projectedMaskedVerifier shape limit)
       (fun p v _ => Endpoint.runAgainst verifier prover v p)
       (fun _ result => result.any Prod.fst = true)
       (fun _ _ E => hits draws E ≤ draws.length / 2 ^ 122 + 4 * (shape).m * draws.length / 2 ^ 128) := by

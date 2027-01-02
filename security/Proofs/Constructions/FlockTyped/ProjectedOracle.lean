@@ -117,7 +117,7 @@ theorem projected_oracles (keep : Coins → Prop)
     (agree : IOP.Consistent sizedNode sizedLeaf 1536 (projectedBatches C s least limit p keep)) :
     ∃ (initial : IOP.Codeword) (next : Fin 2 → Nat → List Message → IOP.Codeword),
       ∀ (c : Coins), keep c → c.Fit →
-      (Endpoint.runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst = true →
+      (Endpoint.runAgainst verifier prover (projectedVerifier shape limit c) p).any Prod.fst = true →
       oracleReplay C s least limit p initial next c := by
   obtain ⟨table,real⟩ := (IOP.consistent_iff sizedNode sizedLeaf 1536 _).mp agree
   obtain ⟨cap,fixed⟩ := fixed_caps C s least limit p

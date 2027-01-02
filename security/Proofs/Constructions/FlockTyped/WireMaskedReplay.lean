@@ -1,7 +1,6 @@
 module
 
 public import Proofs.Constructions.FlockTyped.WireReplay
-public import constructions.FlockTyped.SwitchVerifier
 
 @[expose] public section
 set_option autoImplicit false
@@ -31,16 +30,6 @@ private theorem guarded_masked (sch : List Level) (S : Constraints) (cap : List 
     ac_rfl
   · simp [h]
 
-def replayMaskedMessages (S : Constraints) (ms : List Message)
-    (m : MaskedSessionResponse (ByteDigest 64) F128 S) (c : MaskedSessionCoins F128 S) :=
-  let finish := finishTables true ms (maskedIndices S ms) (hiddenSchedule S.m)
-    c.first.opening.opening c.second.opening.opening
-  maskedChecks m c finish fun w r k o =>
-    checkMaskedWith lagrange skip pinned circuitPacking omega _root_.Flock.Zk.PAD_C
-      sizedNode sizedLeaf tauProgram 1536 innerPoint low S w.val m.root (link S c.points) r k o
-      (tableParts circuitPacking S (foldedRow lagrange S)) Wide.tabulate pathProgram (fun _ => true)
-      (fun cs a b => Switch.checkClaims circuitPacking S a b cs (tableParts circuitPacking S (foldedRow lagrange S)).form)
-
 variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescription Op}
   {commit : Commitment Blind width} (constraints : DecidedStatement D commit → Constraints)
   (s : DecidedStatement D commit)
@@ -59,37 +48,43 @@ theorem replayMaskedMessages_eq {ms : List Message} {m}
     Fin.isValue, ↓reduceIte, opened_eq sizedNode sizedLeaf 1536 pathProgram_agrees,
     FlockTyped.read, MaskedMessages.over, HiddenResponse.over, guarded_masked]
 
-def verifyMaskedMessages (drawn : Message) (ms : List Message) : Bool :=
-  let S := constraints s
-  decideFramed (maskedChallengeBits S) (maskedFraming S).tests
-    (Draws.maskedSession (Format.number wireNumber 128) S)
-    (Format.maskedSession wireNumber 128 wireDigest 512 S).parse (replayMaskedMessages S ms) drawn ms
+/-- The optimized verifier and the mathematical one give the same answer
+on all challenge bits and reply lists. No prover or validity premise. -/
+theorem masked_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
+    (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
+    (s : DecidedStatement D commit) :
+    verifyMasked constraints s pathProgram tauProgram =
+    decideMaskedSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
+      Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s := by
+  simp only [verifyMasked, tauProgram_eq, ← Replies.maskedSession_eq]
+  exact decideMaskedSession_tables lagrange skip pinned packing packing_facts omega sizedNode sizedLeaf 1536 low
+    D commit constraints Flock.Zk.PAD_C sizedTau innerPoint s pathProgram_agrees numberCodec 128 digestCodec 512
+
+theorem native_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
+    (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
+    (s : DecidedStatement D commit) :
+    verifyMasked constraints s =
+    decideMaskedSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
+      Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s := by
+  simpa only [pathProgram_eq,tauProgram_eq] using masked_decision D commit constraints s
 
 theorem masked_messages_decision :
-    verifyMaskedMessages constraints s =
+    verifyMaskedMessages (constraints s) =
       decideMaskedSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing
         omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s := by
   rw [← masked_decision]
   funext drawn ms
   unfold verifyMaskedMessages verifyMasked
-  dsimp only
   rw [wireNumber_eq,wireDigest_eq]
   apply decideFramed_eq (masked_width _) (maskedFraming _).correct
   intro m h c
   exact replayMaskedMessages_eq constraints s h c
 
-/-- A verifier with a per-reply budget. It reads the challenge bits from
-the public request and rejects incomplete replies. -/
-def projectedMaskedVerifier (limit : Nat) (c : MaskedSessionCoins F128 (constraints s)) :
-    Endpoint Party Bool Bool :=
-  projectedMaskedSession (constraints s) limit c >>= fun ms =>
-    .done (ms.any (verifyMaskedMessages constraints s (maskedChallengeTape (constraints s) c)))
-
 /-- A fitting challenge vector fixes the final check on any collection of
 replies. An interrupted receive and a failed parse both reject. -/
 theorem verifyMaskedMessages_replay (c : MaskedSessionCoins F128 (constraints s)) (fit : c.Fit)
     (ms : Option (List Message)) :
-    ms.any (verifyMaskedMessages constraints s (maskedChallengeTape (constraints s) c)) =
+    ms.any (verifyMaskedMessages (constraints s) (maskedChallengeTape (constraints s) c)) =
       ((ms.bind (Replies.all (Format.maskedSession numberCodec 128 digestCodec 512 (constraints s)).parse)).any fun r =>
         maskedFlock D commit constraints lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C
           sizedNode sizedLeaf sizedTau 1536 innerPoint low s r c) := by

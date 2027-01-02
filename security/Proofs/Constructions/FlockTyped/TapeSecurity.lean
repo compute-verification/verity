@@ -26,7 +26,7 @@ local notation "budget" => Frame.budget 128 512 1536 shape
 /-- Replay agrees with the live endpoint for every tape and peer.
 A malformed tape rejects before the first transfer. -/
 theorem verifyTape_run {A : Type} (limit : Nat) (p : Endpoint Party Bool A) (bs : Message) :
-    let v := tapeVerifier C s least limit
+    let v := tapeVerifier shape limit
     verifyTape prover v (recordTape verifier prover (fun _ : Unit => v) p bs ()) = (runAgainst verifier prover (v bs) p).any Prod.fst := by
   dsimp only [recordTape,verifyTape,tapeVerifier]
   split
@@ -38,9 +38,9 @@ theorem verifyTape_run {A : Type} (limit : Nat) (p : Endpoint Party Bool A) (bs 
 for every record, including malformed
 tapes and interrupted frames, provided the budget test is retained. -/
 theorem verifyTape_iff (limit : Nat) (bs xs : Message) :
-    verifyTape prover (tapeVerifier C s least limit) (bs,xs) = true ↔
+    verifyTape prover (tapeVerifier shape limit) (bs,xs) = true ↔
       bs.length = challengeBits shape ∧
-      ((Frame.replyBits 128 512 1536 shape).splitExact xs).any (verifyMessages setup s bs) = true ∧
+      ((Frame.replyBits 128 512 1536 shape).splitExact xs).any (verifyMessages shape bs) = true ∧
       budget ≤ limit := by
   by_cases len : bs.length = challengeBits shape
   case neg => cases xs <;> simp [verifyTape,tapeVerifier,len,fromInputs]
@@ -48,12 +48,12 @@ theorem verifyTape_iff (limit : Nat) (bs xs : Message) :
   rw [and_iff_right len,verifyTape,tapeVerifier_eq _ _ _ _ c fit,projectedVerifier,
     fromInputs_return,← checkBits_wire C s least c fit]
   have result : ∀ r : Option (Option (List Message)),
-      (r.map fun ms => checkBits C s least (c,ms)).getD false = checkBits C s least (c,r.join) := by
+      (r.map fun ms => checkBits shape (c,ms)).getD false = checkBits shape (c,r.join) := by
     intro r
     cases r <;> rfl
   rw [result]
   refine List.any_splitExact xs (Frame.replyBits 128 512 1536 shape)
-    (fromInputs prover (projectedSession shape limit c) xs).join (fun ms => checkBits C s least (c,some ms)) _ ?_
+    (fromInputs prover (projectedSession shape limit c) xs).join (fun ms => checkBits shape (c,some ms)) _ ?_
   intro ms pass
   obtain ⟨sizes,frames⟩ := checkBits_frames C s least c fit ms pass
   refine ⟨sizes,?_⟩
@@ -66,7 +66,7 @@ to the uncommitted IOP. This requires neither a valid witness nor a
 distribution assumption. Each failed length check rules out acceptance. -/
 theorem tapeVerifier_iff_direct (limit : Nat) (a : Opening D (Blind := Bits blindBits))
     (salts bs : Message) :
-    (runAgainst verifier prover (tapeVerifier C s least limit bs)
+    (runAgainst verifier prover (tapeVerifier shape limit bs)
       (compiledProver C s least a salts)).any Prod.fst = true ↔
       bs.length = challengeBits shape ∧ tapeBits 1536 shape ≤ salts.length ∧
       budget ≤ limit ∧
@@ -85,7 +85,7 @@ theorem tape_complete (large : 22 ≤ least) (small : least ≤ 35)
     let tapes := seqs [false,true] (challengeBits shape)
     Complete (Statement := Unit) (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a)
       (fun _ a (_ : Unit) => compiledProver C s least a tape) id
-      (recordTape verifier prover (fun _ : Unit => tapeVerifier C s least budget)) (fun _ t => verifyTape prover (tapeVerifier C s least budget) t = true)
+      (recordTape verifier prover (fun _ : Unit => tapeVerifier shape budget)) (fun _ t => verifyTape prover (tapeVerifier shape budget) t = true)
       (fun _ _ event => hits tapes (fun b => event ((),b)) ≤ tapes.length / 2 ^ 122) := by
   intro tapes x a rel
   let missed := fun c : SessionCoins F128 shape =>
@@ -129,16 +129,16 @@ theorem tape_knowledge_sound {A : Type}
     (ports : s.ports.length ≤ 2 ^ 10) (reruns : Nat) (positive : 0 < reruns) :
     KnowledgeSound (Statement := Unit)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
-      (recordTape (A := A) verifier prover (fun _ : Unit => tapeVerifier C s least budget))
-      (fun _ t => verifyTape prover (tapeVerifier C s least budget) t = true)
+      (recordTape (A := A) verifier prover (fun _ : Unit => tapeVerifier shape budget))
+      (fun _ t => verifyTape prover (tapeVerifier shape budget) t = true)
       QueriesSeed (fun p _ => tapeBound C s least reruns p) := by
   let S := shape
   have fit (c : SessionCoins F128 S) (hc : c ∈ challenges) : c.Fit :=
     session_fit S c ((verifier_challenges C s least).mem_iff.mp hc)
   let read := fun bs => ((Draws.session (Format.number numberCodec 128) S).all bs).getD (zeroCoins S)
   refine KnowledgeSound.fromInputs verifier_ne_prover (fun c => c ∈ challenges) (challengeTape S)
-    read ?_ (projectedSession S budget) (fun c ms => checkBits C s least (c,some ms))
-    (tapeVerifier C s least budget) (fun c hc => tapeVerifier_eq _ _ _ _ c (fit c hc))
+    read ?_ (projectedSession S budget) (fun c ms => checkBits shape (c,some ms))
+    (tapeVerifier shape budget) (fun c hc => tapeVerifier_eq _ _ _ _ c (fit c hc))
     (fun c _ => session_lastInput S budget c) (projectedBound.onSupport C s least budget reruns)
     (projected_knowledge_sound (A := A) C s least budget large small narrow ports reruns positive)
   intro c hc
@@ -148,7 +148,7 @@ theorem tape_knowledge_sound {A : Type}
 
 section
 variable {Public : Type} (statement : Public → DecidedStatement D commit)
-local notation "receiver" => fun x => tapeVerifier C (statement x) least
+local notation "receiver" => fun x => tapeVerifier (constraints C (statement x) least)
   (Frame.budget 128 512 1536 (constraints C (statement x) least))
 
 /-- Each public input has its own challenge length. The bound holds for
@@ -192,7 +192,7 @@ prediction computed by interacting with that prefix are allowed. -/
 theorem tapeVerifier_fresh (limit n k : Nat) (space : n+k ≤ challengeBits shape)
     (event : Endpoint Party Bool Bool → Prop)
     (guess : Endpoint Party Bool Bool → Message) (width : ∀ p, (guess p).length = k) :
-    let past := fun bs => limitSends false (tapeVerifier C s least limit bs) n
+    let past := fun bs => limitSends false (tapeVerifier shape limit bs) n
     let tapes := seqs [false,true] (challengeBits shape)
     2^k * hits tapes (fun bs => event (past bs) ∧ (bs.drop n).take k = guess (past bs)) =
       hits tapes (fun bs => event (past bs)) := by

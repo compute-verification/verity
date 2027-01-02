@@ -119,7 +119,7 @@ theorem projected_oracles_bound (draws : List Coins) :
     let keys := (draws.flatMap fun c => (rows c).map Prod.fst).dedup
     ∃ (initial : IOP.Codeword) (next : Fin 2 → Nat → List Message → IOP.Codeword),
       hits draws (fun c => c.Fit ∧
-        (Endpoint.runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst = true ∧
+        (Endpoint.runAgainst verifier prover (projectedVerifier shape limit c) p).any Prod.fst = true ∧
         ¬ oracleReplay C s least limit p initial next c) ≤
         conflictBound draws keys (rowsAt C s least limit p) := by
   intro keys

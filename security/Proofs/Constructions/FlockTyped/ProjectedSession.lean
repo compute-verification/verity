@@ -17,8 +17,8 @@ local notation "shape" => constraints C s least
 an oversized reply. Neither the challenges nor the peer need be honest. -/
 theorem projectedReplies_budget {A : Type} (k n : Nat) (le : k ≤ n)
     (p : Endpoint Party Bool A) (c : SessionCoins F128 shape) (ms : List Message) :
-    projectedReplies C s least k p c = some ms ↔
-      projectedReplies C s least n p c = some ms ∧ ∀ m ∈ ms, m.length ≤ k := by
+    projectedReplies shape k p c = some ms ↔
+      projectedReplies shape n p c = some ms ∧ ∀ m ∈ ms, m.length ≤ k := by
   exact (plainFraming shape).budget verifier prover (sessionRequest shape c) k n le p ms
 
 /-- A single public dummy opening reproduces every interrupted sender
@@ -29,7 +29,7 @@ theorem projected_public_prefix (limit : Nat) (a : Opening D (Blind := Bits blin
     (ss : List Party) (guard : Endpoint.Delivery Party Bool → Bool)
     (blind : guard ⟨prover,verifier,false⟩ = guard ⟨prover,verifier,true⟩) :
     let visible := fun x t =>
-      let net := Endpoint.peers verifier_ne_prover.symm (compiledProver C s least x t) (projectedVerifier C s least limit c)
+      let net := Endpoint.peers verifier_ne_prover.symm (compiledProver C s least x t) (projectedVerifier shape limit c)
       (Endpoint.executePrefix net ss guard).1.map fun e => Endpoint.hidePayload prover (e.src,e.value)
     visible a tape =
       visible (fun _ => false,fun _ _ => false) (List.replicate tape.length false) := by
@@ -41,7 +41,7 @@ An undersized salt tape stops before the first bit. -/
 theorem projected_transcript_iff (limit : Nat)
     (a : Opening D (Blind := Bits blindBits)) (tape : List Bool)
     (c : SessionCoins F128 shape) (fit : c.Fit) (ms : List Message) :
-    projectedReplies C s least limit (compiledProver C s least a tape) c = some ms ↔
+    projectedReplies shape limit (compiledProver C s least a tape) c = some ms ↔
       tapeBits 1536 shape ≤ tape.length ∧
       ms = sessionMessages numberCodec 128 digestCodec 512 shape (IOP.compile sizedNode sizedLeaf 1536 low tape c
         (IOP.prove lagrange skip pinned packing omega low shape (encode C s least a) c)) ∧
@@ -69,7 +69,7 @@ theorem projectedVerifier_iop {A : Type} (limit : Nat)
     (same : ∀ m, projectedExchange C s least limit p c = some m →
       IOP.ReadsFrom low initial left m.first c.first m.openings.1 ∧
       IOP.ReadsFrom low initial right m.second c.second m.openings.2) :
-    (Endpoint.runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst =
+    (Endpoint.runAgainst verifier prover (projectedVerifier shape limit c) p).any Prod.fst =
       (projectedExchange C s least limit p c).any fun m =>
         let links := fun i => (link shape c.points i).lift (A := F128)
         let auth := IOP.authenticates omega low lagrange skip pinned packing sizedNode sizedLeaf 1536 m.root links
@@ -99,9 +99,9 @@ positive verifier return under some runtime schedule. Refusal can prevent
 a return, but no choice of permissions can create a new positive return. -/
 theorem projectedVerifier_schedule {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 shape) :
-    checkBits C s least (c,projectedReplies C s least limit p c) = true ↔
+    checkBits shape (c,projectedReplies shape limit p c) = true ↔
       ∃ (ss : List Party) (guard : Endpoint.Delivery Party Bool → Bool),
-        (Endpoint.executePrefix (Endpoint.peers verifier_ne_prover.symm p (projectedVerifier C s least limit c)) ss guard).2 verifier =
+        (Endpoint.executePrefix (Endpoint.peers verifier_ne_prover.symm p (projectedVerifier shape limit c)) ss guard).2 verifier =
           .done true := by
   rw [← projectedVerifier_record]
   exact verifier_schedule _ _
@@ -118,9 +118,9 @@ theorem projectedReplies_terminal (limit : Nat)
       positions low ((schedule (shape).m).getLastD noLevel) c.first.opening.query.queries)
     (right : positions low ((schedule (shape).m).getLastD noLevel) y.queries =
       positions low ((schedule (shape).m).getLastD noLevel) c.second.opening.query.queries) :
-    projectedReplies C s least limit (compiledProver C s least a tape)
+    projectedReplies shape limit (compiledProver C s least a tape)
         {c with first.opening.query := x, second.opening.query := y} =
-      projectedReplies C s least limit (compiledProver C s least a tape) c := by
+      projectedReplies shape limit (compiledProver C s least a tape) c := by
   apply Option.ext
   intro ms
   rw [projected_transcript_iff C s least limit a tape _ fit' ms,

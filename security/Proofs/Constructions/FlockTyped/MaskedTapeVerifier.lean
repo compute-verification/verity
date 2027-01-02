@@ -35,13 +35,13 @@ local notation "widthV" => maskedChallengeBits (shape)
 local notation "request" => projectedMaskedSession (shape) limit (zeroMaskedCoins (shape))
 
 theorem maskedTapeVerifier_eq (c : MaskedSessionCoins F128 (shape)) (fit : c.Fit) :
-    maskedTapeVerifier C s least limit (maskedChallengeTape (shape) c) =
-      projectedMaskedVerifier setup s limit c := by
+    maskedTapeVerifier shape limit (maskedChallengeTape (shape) c) =
+      projectedMaskedVerifier shape limit c := by
   rw [maskedTapeVerifier,ite_eq_left (maskedChallengeTape_length _ _ fit),supply_masked _ _ _ fit]
   rfl
 
 theorem verifyMaskedTape_run {A : Type} (p : Endpoint Party Bool A) (bs : Message) :
-    let v := maskedTapeVerifier C s least limit
+    let v := maskedTapeVerifier shape limit
     verifyTape prover v (recordTape verifier prover (fun _ : Unit => v) p bs ()) = (runAgainst verifier prover (v bs) p).any Prod.fst := by
   dsimp only [recordTape,verifyTape,maskedTapeVerifier]
   split
@@ -52,7 +52,7 @@ theorem verifyMaskedTape_run {A : Type} (p : Endpoint Party Bool A) (bs : Messag
 /-- The tape and delivered bits suffice under arbitrary scheduling.
 A refusal can prevent a return, but no policy can create a new positive verdict. -/
 theorem maskedTapeVerifier_schedule {A : Type} (p : Endpoint Party Bool A) (bs : Message) :
-    let v := maskedTapeVerifier C s least limit
+    let v := maskedTapeVerifier shape limit
     verifyTape prover v (recordTape verifier prover (fun _ : Unit => v) p bs ()) = true ↔
       ∃ (ss : List Party) (guard : Delivery Party Bool → Bool),
         (executePrefix (peers verifier_ne_prover.symm p (v bs)) ss guard).2 verifier = .done true := by
@@ -61,30 +61,30 @@ theorem maskedTapeVerifier_schedule {A : Type} (p : Endpoint Party Bool A) (bs :
   exact verifier_schedule _ _
 
 theorem maskedTapeVerifier_delivers {A : Type} (bs : Message) (p : Endpoint Party Bool A) :
-    let v := maskedTapeVerifier C s least limit bs
+    let v := maskedTapeVerifier shape limit bs
     let seen := incoming prover verifier p v
     seen <+: bs ∧ (∀ rest, runAgainst verifier prover v p = some (true,rest) → seen = bs) := by
   by_cases len : bs.length = widthV
   · rw [maskedTapeVerifier,ite_eq_left len]
-    refine Sends.verdict_delivers verifier_ne_prover p bs ?_ (fun ms => ms.any (verifyMaskedMessages setup s bs)) rfl
+    refine Sends.verdict_delivers verifier_ne_prover p bs ?_ (fun ms => ms.any (verifyMaskedMessages shape bs)) rfl
     rw [len]
     exact projectedMaskedSession_sends (shape) limit (zeroMaskedCoins (shape))
   · cases p <;> simp [maskedTapeVerifier,len,incoming,connect,sentValues,runAgainst]
 
 theorem maskedTapeVerifier_prefix (bs : Message) (len : bs.length = widthV)
     (n : Nat) (few : n < widthV) :
-    limitSends false (maskedTapeVerifier C s least limit bs) n =
+    limitSends false (maskedTapeVerifier shape limit bs) n =
       (supply none (request) (bs.take n) >>= fun _ => .done false) := by
   rw [maskedTapeVerifier,ite_eq_left len]
   exact (projectedMaskedSession_sends (shape) limit (zeroMaskedCoins (shape))).verdict_prefix
-    (fun ms => ms.any (verifyMaskedMessages setup s bs)) rfl bs n few
+    (fun ms => ms.any (verifyMaskedMessages shape bs)) rfl bs n few
 
 /-- Even conditioning on the endpoint through its first n sends, the
 next k bits are uniform. This includes all possible prover replies. -/
 theorem maskedTapeVerifier_fresh (n k : Nat) (space : n+k ≤ widthV)
     (event : Endpoint Party Bool Bool → Prop)
     (guess : Endpoint Party Bool Bool → Message) (width : ∀ p, (guess p).length = k) :
-    let past := fun bs => limitSends false (maskedTapeVerifier C s least limit bs) n
+    let past := fun bs => limitSends false (maskedTapeVerifier shape limit bs) n
     let tapes := seqs [false,true] (widthV)
     2^k * hits tapes (fun bs => event (past bs) ∧ (bs.drop n).take k = guess (past bs)) =
       hits tapes (fun bs => event (past bs)) := by

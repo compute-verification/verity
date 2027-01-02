@@ -452,8 +452,8 @@ private def verifierTest : IO Unit := do
   let S := constraints Example.toy Example.statement 22
   let .done none := (compiledProver Example.toy Example.statement 22 Example.opening []).head
     | throw (.userError "short salt tape admitted")
-  checkTape (challengeBits S) (tapeVerifier Example.toy Example.statement 22 1)
-  checkTape (maskedChallengeBits S) (maskedTapeVerifier Example.toy Example.statement 22 1)
+  checkTape (challengeBits S) (tapeVerifier S 1)
+  checkTape (maskedChallengeBits S) (maskedTapeVerifier S 1)
   IO.println s!"m={S.m}, plain and masked verifiers checked with malformed tapes, refusals and adaptive stops"
 
 public def main : IO Unit := do

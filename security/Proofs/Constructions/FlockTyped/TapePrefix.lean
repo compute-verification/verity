@@ -46,7 +46,7 @@ local notation "setup" => (constraints C · least)
 local notation "shape" => constraints C s least
 
 theorem tapeVerifier_eq (limit : Nat) (c : SessionCoins F128 shape) (fit : c.Fit) :
-    tapeVerifier C s least limit (challengeTape shape c) = projectedVerifier C s least limit c := by
+    tapeVerifier shape limit (challengeTape shape c) = projectedVerifier shape limit c := by
   rw [tapeVerifier,ite_eq_left (challengeTape_length shape c fit),supply_plain shape limit c fit,
     projectedVerifier]
   congr 1
@@ -57,16 +57,16 @@ theorem tapeVerifier_eq (limit : Nat) (c : SessionCoins F128 shape) (fit : c.Fit
 on early termination is independent of the unread suffix. -/
 theorem tapeVerifier_prefix (limit : Nat) (bs : Message) (len : bs.length = challengeBits shape)
     (n : Nat) (few : n < challengeBits shape) :
-    limitSends false (tapeVerifier C s least limit bs) n =
+    limitSends false (tapeVerifier shape limit bs) n =
       (supply none (projectedSession shape limit (zeroCoins shape)) (bs.take n) >>= fun _ => .done false) := by
   rw [tapeVerifier,ite_eq_left len]
   exact (projectedSession_sends shape limit (zeroCoins shape)).verdict_prefix
-    (fun ms => ms.any (verifyMessages setup s bs)) rfl bs n few
+    (fun ms => ms.any (verifyMessages shape bs)) rfl bs n few
 
 theorem tapeVerifier_causal (limit : Nat) (bs cs : Message) (hb : bs.length = challengeBits shape)
     (hc : cs.length = challengeBits shape) (n : Nat) (same : bs.take n = cs.take n) :
-    limitSends false (tapeVerifier C s least limit bs) n =
-      limitSends false (tapeVerifier C s least limit cs) n := by
+    limitSends false (tapeVerifier shape limit bs) n =
+      limitSends false (tapeVerifier shape limit cs) n := by
   by_cases few : n < challengeBits shape
   · rw [tapeVerifier_prefix C s least limit bs hb n few,tapeVerifier_prefix C s least limit cs hc n few,same]
   · rw [List.take_of_length_le (by omega : bs.length ≤ n),List.take_of_length_le (by omega : cs.length ≤ n)] at same
@@ -75,12 +75,12 @@ theorem tapeVerifier_causal (limit : Nat) (bs cs : Message) (hb : bs.length = ch
 /-- The prover sees a prefix of the verifier's random tape. Whenever
 the verifier returns true every bit has crossed the channel in order. -/
 theorem tapeVerifier_delivers {A : Type} (limit : Nat) (bs : Message) (peer : Endpoint Party Bool A) :
-    let v := tapeVerifier C s least limit bs
+    let v := tapeVerifier shape limit bs
     let seen := incoming prover verifier peer v
     seen <+: bs ∧ (∀ rest, runAgainst verifier prover v peer = some (true,rest) → seen = bs) := by
   by_cases len : bs.length = challengeBits shape
   · rw [tapeVerifier,ite_eq_left len]
-    refine Sends.verdict_delivers verifier_ne_prover peer bs ?_ (fun ms => ms.any (verifyMessages setup s bs)) rfl
+    refine Sends.verdict_delivers verifier_ne_prover peer bs ?_ (fun ms => ms.any (verifyMessages shape bs)) rfl
     rw [len]
     exact projectedSession_sends shape limit (zeroCoins shape)
   · cases peer <;> simp [tapeVerifier,len,incoming,connect,sentValues,runAgainst]

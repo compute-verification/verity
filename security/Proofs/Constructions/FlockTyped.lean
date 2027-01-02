@@ -23,9 +23,12 @@ public import Proofs.Constructions.FlockTyped.ViewEquivalence
 
 ## Flock over a bit channel
 
-Start with `Deployed.compiledProver` and `Deployed.tapeVerifier`. The verifier
-uses one random tape and sends bits in projection order. The prover has
-its own salt tape and receives challenges through the channel.
+Both verifier endpoints in `RawTape` take the public constraints
+`S = constraints C s least`, a per-reply bit limit and a challenge tape.
+`Deployed.tapeVerifier` and `Deployed.maskedTapeVerifier` send those bits
+in projection order. The prover receives challenges only over the channel.
+Statement and commitment parameters enter when constructing S and when
+relating acceptance to the original statement.
 
 For composition, fix a circuit description and let each public input
 select a statement. `argument_complete` and `argument_knowledge_sound`

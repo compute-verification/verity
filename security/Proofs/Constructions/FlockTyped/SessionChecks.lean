@@ -122,5 +122,19 @@ def projectedMaskedSession (limit : Nat) (c : MaskedSessionCoins F128 S) :=
   (Network.maskedRequest numberCodec 128 S c).readFrames (fun _ reader => reader)
     ((maskedFraming S).tests.map (Frame.receiveChecked prover limit))
 
+/-- Read the verifier's sends directly from its request. Empty replies
+suffice because the request ignores their contents (session_sends). -/
+def challengeTape (c : SessionCoins F128 S) : Message :=
+  (sessionRequest S c).sentStream (fun _ => [])
+
+def challengeBits : Nat := (challengeTape S (zeroCoins S)).length
+
+/-- The masked challenge tape is read from the same public endpoint
+that requests the prover's replies. -/
+def maskedChallengeTape (c : MaskedSessionCoins F128 S) : Message :=
+  (Network.maskedRequest numberCodec 128 S c).sentStream (fun _ => [])
+
+def maskedChallengeBits : Nat := (maskedChallengeTape S (zeroMaskedCoins S)).length
+
 end Deployed
 end Constructions.FlockTyped

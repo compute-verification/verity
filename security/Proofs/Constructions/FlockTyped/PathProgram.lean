@@ -5,8 +5,6 @@ public import Proofs.Constructions.FlockTyped.MerkleHash
 public import Proofs.Flock.Verifier.Encode
 public import constructions.FlockTyped.Authentication
 public import Proofs.Constructions.FlockTyped.Verifier
-public import Proofs.Constructions.FlockTyped.MaskedDrawsBack
-public import Proofs.Constructions.FlockTyped.SessionTablesLaw
 public import Proofs.Constructions.FlockTyped.ValueWires
 public import Proofs.Constructions.FlockTyped.MaskedParameters
 import all Init.Data.String.Defs
@@ -116,47 +114,5 @@ def tauProgram (t : Word) (salt : List Bool) : ByteDigest 64 :=
     rw [Sha512.digest_word,Hm96.shortLeaf_words x _ hx hs]
     rfl
   · rfl
-
-/-- Both repetitions use the arithmetic programs and the same
-path verifier as masked Flock. The readers are shared, so the equality
-also covers interrupted exchanges and malformed draws or replies. -/
-theorem plain_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
-    (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
-    (s : DecidedStatement D commit) :
-    verifyPlain constraints s pathProgram =
-    decideSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
-      sizedNode sizedLeaf 1536 low s := by
-  have same (m c) := Plain.replay_authenticate lagrange skip pinned packing omega sizedNode sizedLeaf
-    1536 low (constraints s) m c (schedule (constraints s).m) pathProgram_agrees
-  simp only [verifyPlain, ← Replies.session_eq, same, Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low constraints s,
-    decideSession]
-
-/-- The optimized verifier and the mathematical one give the same answer
-on all challenge bits and reply lists. No prover or validity premise. -/
-theorem masked_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
-    (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
-    (s : DecidedStatement D commit) :
-    verifyMasked constraints s pathProgram tauProgram =
-    decideMaskedSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
-      Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s := by
-  simp only [verifyMasked, tauProgram_eq, ← Replies.maskedSession_eq]
-  exact decideMaskedSession_tables lagrange skip pinned packing packing_facts omega sizedNode sizedLeaf 1536 low
-    D commit constraints Flock.Zk.PAD_C sizedTau innerPoint s pathProgram_agrees numberCodec 128 digestCodec 512
-
-theorem native_plain_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
-    (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
-    (s : DecidedStatement D commit) :
-    verifyPlain constraints s =
-    decideSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
-      sizedNode sizedLeaf 1536 low s := by
-  simpa only [pathProgram_eq] using plain_decision D commit constraints s
-
-theorem native_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
-    (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
-    (s : DecidedStatement D commit) :
-    verifyMasked constraints s =
-    decideMaskedSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
-      Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s := by
-  simpa only [pathProgram_eq,tauProgram_eq] using masked_decision D commit constraints s
 
 end Constructions.FlockTyped.Deployed

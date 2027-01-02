@@ -27,12 +27,12 @@ theorem masked_complete (large : 25 ≤ least) (small : least ≤ 35) (blocks : 
       (fun _ a t => maskedHonestProver numberCodec 128 digestCodec 512 D commit setup (encode C · least)
         (maskSlot C) lagrange skip pinned packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
         1536 innerPoint low s a t) id
-      (fun σ c _ => verdictRun (maskedSessionTurns shape 128) (verifyMaskedMessages setup s) σ
+      (fun σ c _ => verdictRun (maskedSessionTurns shape 128) (verifyMaskedMessages shape) σ
         (maskedSessionDraws numberCodec 128 c))
       (fun _ v => v = some [true]) (fun _ _ E => hits draws E ≤ draws.length / 2 ^ 122 +
         4 * (shape).m * draws.length / 2 ^ 128) := by
   dsimp only
-  simp only [masked_messages_decision]
+  simp only [masked_messages_decision setup s]
   have fits := (mask_le C s).trans (Nat.pow_le_pow_right (by decide : 0 < 2)
     (show blockLog C s ≤ 35 by omega))
   have many : 1024 ≤ ((maskSlot C s).words shape).length := by
@@ -57,7 +57,7 @@ def maskedView (t : FitCoins (E := F128) shape × List (Party × Message)) :=
   let request := Network.maskedRequest numberCodec 128 (shape) t.1.1
   let replies := Endpoint.sentValues prover t.2
   (t, (Endpoint.fromInputs prover request replies).map fun _ =>
-    verifyMaskedMessages setup s (maskedChallengeTape (shape) t.1.1) replies)
+    verifyMaskedMessages shape (maskedChallengeTape (shape) t.1.1) replies)
 
 /-- The same simulator serves every related opening. Including the result
 of the executable verifier adds no statistical error. Challenges are drawn

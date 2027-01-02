@@ -64,13 +64,6 @@ theorem everyNumber_full : FullSize everyNumber 128 := ⟨Finset.nodup_toList _,
 
 variable (S : Constraints)
 
-/-- Read the verifier's sends directly from its request. Empty replies
-suffice because the request ignores their contents (session_sends). -/
-def challengeTape (c : SessionCoins F128 S) : Message :=
-  (sessionRequest S c).sentStream (fun _ => [])
-
-def challengeBits : Nat := (challengeTape S (zeroCoins S)).length
-
 /-- No well-formedness assumption is needed for independence of
 the request's outgoing bits from the replies. -/
 theorem session_sends (c : SessionCoins F128 S) (answer : Nat → Message) :
@@ -83,11 +76,6 @@ theorem challengeTape_eq (c : SessionCoins F128 S) (fit : c.Fit) :
   exact Phase.request_sends (sessionTurns S 128) (sessionDraws numberCodec 128 c)
     (by rw [← draws_back numberCodec 128 S c fit,drawsIn_length]) _
 
-/-- The masked challenge tape is read from the same public endpoint
-that requests the prover's replies. -/
-def maskedChallengeTape (c : MaskedSessionCoins F128 S) : Message :=
-  (Network.maskedRequest numberCodec 128 S c).sentStream (fun _ => [])
-
 theorem masked_sends (c : MaskedSessionCoins F128 S) (answer : Nat → Message) :
     (Network.maskedRequest numberCodec 128 S c).sentStream answer = maskedChallengeTape S c :=
   (Network.maskedRequest_nonadaptive numberCodec 128 S c).sentStream_eq answer
@@ -97,8 +85,6 @@ theorem maskedChallengeTape_eq (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
   rw [maskedChallengeTape,← Endpoint.sentStream_fragment,maskedRequest_eq S c fit,Endpoint.sentStream_fragment]
   exact Phase.request_sends (maskedSessionTurns S 128) (maskedSessionDraws numberCodec 128 c)
     (by rw [← masked_draws_back numberCodec 128 S c fit,drawsIn_length]) _
-
-def maskedChallengeBits : Nat := (maskedChallengeTape S (zeroMaskedCoins S)).length
 
 theorem decode_maskedChallengeTape (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
     (Draws.maskedSession (Format.number numberCodec 128) S).all (maskedChallengeTape S c) = some c :=

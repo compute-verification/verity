@@ -114,8 +114,8 @@ theorem delivered_knowledge_sound {A : Type} (limit : Nat)
     KnowledgeSound (Statement := Unit)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
       (fun (p : Endpoint Party Bool A) c _ =>
-        (c,(connect verifier prover (projectedVerifier C s least limit c) p).1))
-      (fun _ t => localResult verifier prover (projectedVerifier C s least limit t.1) t.2 = some true)
+        (c,(connect verifier prover (projectedVerifier shape limit c) p).1))
+      (fun _ t => localResult verifier prover (projectedVerifier shape limit t.1) t.2 = some true)
       QueriesSeed (projectedBound (A := A) C s least limit reruns) := by
   let read := fun t : SessionCoins F128 shape × List (Party × Bool) =>
     (t.1,(localResult verifier prover (projectedSession shape limit t.1) t.2).join)
@@ -128,7 +128,7 @@ theorem delivered_knowledge_sound {A : Type} (limit : Nat)
   · intro p c x
     dsimp only [id]
     rw [localResult_connect,← projectedVerifier_record]
-    cases runAgainst verifier prover (projectedVerifier C s least limit c) p with
+    cases runAgainst verifier prover (projectedVerifier shape limit c) p with
     | none => simp
     | some r => simp
   · exact fun _ uses => uses.comap read
