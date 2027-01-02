@@ -62,57 +62,20 @@ open Claims
 
 /-! ## `E*` reads an inner view only through its decision and its openings -/
 
-theorem rp_eval_bind_fst {R α β : Type} (H : Msg → Msg) (run : R → Transcript) (p : RP R α) (f : α → RP R β) :
-    ((p.bind f).eval H run).1 = ((f (p.eval H run).1).eval H run).1 :=
-  (RP.eval_bind H run p f).1
-
-theorem waitAcc_rel {R Op : Type} (H : Msg → Msg) (run₁ run₂ : R → Transcript) (opens : Seen → List Op) (k : ℕ)
-    (h : ∀ r, (run₁ r).seen.out = (run₂ r).seen.out ∧ opens (run₁ r).seen = opens (run₂ r).seen) :
-    ∀ (rs : List R) (acc₁ acc₂ : List Seen), acc₁.length = acc₂.length → acc₁.flatMap opens = acc₂.flatMap opens →
-      ((waitAcc k rs acc₁).eval H run₁).1.length = ((waitAcc k rs acc₂).eval H run₂).1.length ∧
-        ((waitAcc k rs acc₁).eval H run₁).1.flatMap opens = ((waitAcc k rs acc₂).eval H run₂).1.flatMap opens
-  | [], _, _, hl, hf => ⟨hl, hf⟩
-  | r :: rs, acc₁, acc₂, hl, hf => by
-    obtain ⟨ho, hop⟩ := h r
-    by_cases hk : k ≤ acc₁.length
-    · have hk' : k ≤ acc₂.length := hl ▸ hk
-      simp only [waitAcc, hk, hk', ↓reduceIte, RP.eval]
-      exact ⟨hl, hf⟩
-    · have hk' : ¬ k ≤ acc₂.length := hl ▸ hk
-      simp only [waitAcc, hk, hk', ↓reduceIte, RP.eval]
-      by_cases hv : (run₁ r).seen.out = .acc
-      · have hv' : (run₂ r).seen.out = .acc := ho ▸ hv
-        simp only [hv, hv', ↓reduceIte]
-        exact waitAcc_rel H run₁ run₂ opens k h rs _ _ (by simp [hl]) (by simp [List.flatMap_append, hf, hop])
-      · have hv' : ¬ (run₂ r).seen.out = .acc := ho ▸ hv
-        simp only [hv, hv', ↓reduceIte]
-        exact waitAcc_rel H run₁ run₂ opens k h rs _ _ hl hf
-
-theorem firstWait_rel {R W Op : Type} (H : Msg → Msg) (run₁ run₂ : R → Transcript) (opens : Seen → List Op) (k : ℕ)
-    (assemble : List Op → Option W) (check : W → Bool)
-    (h : ∀ r, (run₁ r).seen.out = (run₂ r).seen.out ∧ opens (run₁ r).seen = opens (run₂ r).seen) :
-    ∀ rss : List (List R), ((firstWait k opens assemble check rss).eval H run₁).1 =
-      ((firstWait k opens assemble check rss).eval H run₂).1
-  | [] => rfl
-  | rs :: rss => by
-    simp only [firstWait, rp_eval_bind_fst]
-    rw [(waitAcc_rel H run₁ run₂ opens k h rs [] [] rfl rfl).2]
-    split
-    · split
-      · rfl
-      · exact firstWait_rel H run₁ run₂ opens k assemble check h rss
-    · exact firstWait_rel H run₁ run₂ opens k assemble check h rss
-
-theorem erep_rel {D W Op : Type} (H : Msg → Msg) (run₁ run₂ : D → Transcript) (m k K : ℕ) (opens : Seen → List Op)
+/-- **`E^rep` at two openings of two runs gives one result** where the runs accept alike and, where they accept, open
+alike. -/
+theorem erep_rel₂ {D W Op : Type} (H : Msg → Msg) (run₁ run₂ : D → Transcript) (m k K : ℕ) (opens₁ opens₂ : Seen → List Op)
     (assemble : List Op → Option W) (check : W → Bool) (d₀ : D) (ρ : Fin m → Fin K → D)
-    (h : ∀ r, (run₁ r).seen.out = (run₂ r).seen.out ∧ opens (run₁ r).seen = opens (run₂ r).seen) :
-    ((erep m k K opens assemble check d₀ ρ).eval H run₁).1 =
-      ((erep m k K opens assemble check d₀ ρ).eval H run₂).1 := by
+    (h : ∀ r, ((run₁ r).seen.out = .acc ↔ (run₂ r).seen.out = .acc) ∧
+      ((run₁ r).seen.out = .acc → opens₁ (run₁ r).seen = opens₂ (run₂ r).seen)) :
+    ((erep m k K opens₁ assemble check d₀ ρ).eval H run₁).1 =
+      ((erep m k K opens₂ assemble check d₀ ρ).eval H run₂).1 := by
   simp only [erep, RP.eval]
-  rw [(h d₀).1]
-  split_ifs
-  · exact firstWait_rel H run₁ run₂ opens k assemble check h _
-  · rfl
+  by_cases hv : (run₁ d₀).seen.out = .acc
+  · rw [ite_eq_left hv, ite_eq_left ((h d₀).1.1 hv)]
+    exact (firstWait_congr H run₁ run₂ opens₁ opens₂ k assemble check h _).1
+  · rw [ite_eq_right hv, ite_eq_right fun h' => hv ((h d₀).1.2 h')]
+    rfl
 
 /-- **`E^rep` served by `E₂` reads what the inner stage sees only through its decision and its openings**: two readings
 `dec`, `dec'` of `E₂`'s output that agree there give one output. -/
@@ -126,9 +89,9 @@ theorem served_eval_congr {Coin W W₂ Op : Type} [Fintype Coin] [Nonempty Coin]
       ((served V E₂ dec' m k K opens assemble check).eval H P x ω r₀ c).1 := by
   simp only [Extractor.eval, served, serve_eq]
   rw [(RP.serve_eval H _ _ _).1, (RP.serve_eval H _ _ _).1]
-  refine erep_rel H _ _ _ _ _ _ _ _ _ _ fun d => ?_
+  refine erep_rel₂ H _ _ _ _ _ opens opens _ _ _ _ fun d => ?_
   simp only [servedRun_seen, outerStage, RP.eval_bind_ret]
-  exact h d.1 _
+  exact ⟨iff_of_eq (congrArg (· = Out.acc) (h d.1 _).1), fun _ => (h d.1 _).2⟩
 
 theorem coinSeq_congr {Coin : Type} [Inhabited Coin] {k : ℕ} {r r' : Fin k → Coin} {i : ℕ}
     (h : ∀ hi : i < k, r ⟨i, hi⟩ = r' ⟨i, hi⟩) : coinSeq r i = coinSeq r' i := by

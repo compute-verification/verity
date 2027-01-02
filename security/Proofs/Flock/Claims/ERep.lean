@@ -73,6 +73,57 @@ theorem RP.eval_bind {R α β : Type} (H : Msg → Msg) (run : R → Transcript)
     refine ⟨(ih _).1, ?_⟩
     rw [(ih _).2]; ring
 
+private theorem waitAcc_congr {R Op : Type} (H : Msg → Msg) (run₁ run₂ : R → Transcript) (opens₁ opens₂ : Seen → List Op) (k : ℕ)
+    (h : ∀ r, ((run₁ r).seen.out = .acc ↔ (run₂ r).seen.out = .acc) ∧
+      ((run₁ r).seen.out = .acc → opens₁ (run₁ r).seen = opens₂ (run₂ r).seen)) :
+    ∀ (rs : List R) (acc₁ acc₂ : List Seen), acc₁.length = acc₂.length → acc₁.flatMap opens₁ = acc₂.flatMap opens₂ →
+      ((waitAcc k rs acc₁).eval H run₁).1.length = ((waitAcc k rs acc₂).eval H run₂).1.length ∧
+        ((waitAcc k rs acc₁).eval H run₁).1.flatMap opens₁ = ((waitAcc k rs acc₂).eval H run₂).1.flatMap opens₂ ∧
+        ((waitAcc k rs acc₁).eval H run₁).2.2 = ((waitAcc k rs acc₂).eval H run₂).2.2
+  | [], _, _, hl, hf => ⟨hl, hf, rfl⟩
+  | r :: rs, acc₁, acc₂, hl, hf => by
+    obtain ⟨ho, hop⟩ := h r
+    by_cases hk : k ≤ acc₁.length
+    · have hk' : k ≤ acc₂.length := hl ▸ hk
+      simp only [waitAcc, hk, hk', ↓reduceIte, RP.eval]
+      exact ⟨hl, hf, trivial⟩
+    · have hk' : ¬ k ≤ acc₂.length := hl ▸ hk
+      simp only [waitAcc, hk, hk', ↓reduceIte, RP.eval]
+      by_cases hv : (run₁ r).seen.out = .acc
+      · have hv' : (run₂ r).seen.out = .acc := ho.1 hv
+        simp only [hv, hv', ↓reduceIte]
+        obtain ⟨l, f, runs⟩ := waitAcc_congr H run₁ run₂ opens₁ opens₂ k h rs
+          (acc₁ ++ [(run₁ r).seen]) (acc₂ ++ [(run₂ r).seen]) (by simp [hl])
+          (by simp [List.flatMap_append, hf, hop hv])
+        exact ⟨l, f, congrArg Nat.succ runs⟩
+      · have hv' : ¬ (run₂ r).seen.out = .acc := fun h' => hv (ho.2 h')
+        simp only [hv, hv', ↓reduceIte]
+        obtain ⟨l, f, runs⟩ := waitAcc_congr H run₁ run₂ opens₁ opens₂ k h rs _ _ hl hf
+        exact ⟨l, f, congrArg Nat.succ runs⟩
+
+/-- Repeated extraction reads only the decision and, on acceptance, the openings.
+Even the stopping time is unchanged. The cost of a single run can still differ. -/
+theorem firstWait_congr {R W Op : Type} (H : Msg → Msg) (run₁ run₂ : R → Transcript) (opens₁ opens₂ : Seen → List Op)
+    (k : ℕ) (assemble : List Op → Option W) (check : W → Bool)
+    (h : ∀ r, ((run₁ r).seen.out = .acc ↔ (run₂ r).seen.out = .acc) ∧
+      ((run₁ r).seen.out = .acc → opens₁ (run₁ r).seen = opens₂ (run₂ r).seen)) :
+    ∀ rss : List (List R), ((firstWait k opens₁ assemble check rss).eval H run₁).1 =
+      ((firstWait k opens₂ assemble check rss).eval H run₂).1 ∧
+      ((firstWait k opens₁ assemble check rss).eval H run₁).2.2 =
+      ((firstWait k opens₂ assemble check rss).eval H run₂).2.2
+  | [] => ⟨rfl, rfl⟩
+  | rs :: rss => by
+    obtain ⟨_, data, runs⟩ := waitAcc_congr H run₁ run₂ opens₁ opens₂ k h rs [] [] rfl rfl
+    obtain ⟨res, count⟩ := firstWait_congr H run₁ run₂ opens₁ opens₂ k assemble check h rss
+    simp only [firstWait]
+    rw [(RP.eval_bind H run₁ _ _).1, (RP.eval_bind H run₂ _ _).1,
+      (RP.eval_bind H run₁ _ _).2, (RP.eval_bind H run₂ _ _).2, data, runs]
+    split
+    · split
+      · exact ⟨rfl, rfl⟩
+      · exact ⟨res, congrArg (_ + ·) count⟩
+    · exact ⟨res, congrArg (_ + ·) count⟩
+
 /-- A wait reruns the prover at most once per coin sample it holds. -/
 theorem waitAcc_runs_le {R : Type} (H : Msg → Msg) (run : R → Transcript) (k : ℕ) :
     ∀ (rs : List R) (acc : List Seen), ((waitAcc k rs acc).eval H run).2.2 ≤ rs.length := by

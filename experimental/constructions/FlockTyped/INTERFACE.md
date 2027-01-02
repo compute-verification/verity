@@ -46,7 +46,7 @@ The main obligations for each execution are different.
 | Goal | Existing result | What must agree |
 |---|---|---|
 | Completeness | `Complete.atStatement` | Supported statement and witness, honest tapes, verifier draws and verdict. Use `Complete.execution`. |
-| Knowledge | [`Claims.Flock.Bits.replay`](../../../security/Proofs/Constructions/FlockTyped/ClaimTransfer.lean) | A single model of each peer reproduces the visible messages and verdict on **every** challenge vector, including resets. Translate the extracted witness with `KnowledgeSound.map`. |
+| Knowledge | [`Claims.Flock.Bits.replay`](../../../security/Proofs/Constructions/FlockTyped/ClaimTransfer.lean) | Fix one model of each peer across resets. Match acceptance on **every** challenge vector and the opened columns on accepted runs. Translate the extracted witness with `KnowledgeSound.map`. |
 | Privacy | `ZKmalR.observations` | One malicious verifier per auditor. Its prior state and message transcript determine the observation, including any partial delivery and stop. Bound the average fork error and the simulator cost. |
 
 A file verifier agreeing on completed inputs does not establish either interactive condition.
@@ -58,7 +58,9 @@ each adaptive peer, including refusals and malformed openings.
 The old [plain](../../../security/Proofs/Flock/Claims/KS/PlainLeafKS.lean) and
 [masked](../../../security/Proofs/Flock/Claims/KS/ZkTauSlot.lean) knowledge proofs
 use [repeated extraction](../../../security/Definitions/Core/Interaction.lean).
-The initial replay gates the work on acceptance. `extractWaits_bad` removes that replay
+[Repeated extraction](../../../security/Proofs/Flock/Claims/ERep.lean)
+uses only these decisions and accepted openings. `firstWait_congr` preserves
+both the witness and the rerun count. The initial replay gates the work on acceptance. `extractWaits_bad` removes that replay
 without changing the joint failure event. `ERepCost.extractWaits` retains the mean
 cost with this gate. `extractWaits_reruns_le` bounds unconditional work by the number
 of waits times the cap. Core's `Extractor` already permits adaptive stopping.
@@ -66,6 +68,8 @@ of waits times the cap. Core's `Extractor` already permits adaptive stopping.
 
 For the old records, [the parameter bounds](../../../security/Proofs/Flock/Claims/NumbersDeploy.lean)
 give λ ≥ 201.98 at one table and λ ≥ 195.98 at up to 64 tables under `PlainIn` or `ZkIn`.
+The plain verifier's [accepting scope](../../../security/Proofs/Flock/Claims/KS/PlainLeafKS.lean)
+is narrower. It has one table.
 [The bits theorem](../../../security/Proofs/Flock/Claims/Bits.lean) bounds the bad
 event by t · 2⁻λ given at most t combined hash calls per run and `StrictBirthday`
 for the associated finder. The live endpoint bounds below remain separate until

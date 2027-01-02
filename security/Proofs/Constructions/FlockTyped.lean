@@ -27,8 +27,8 @@ public import Proofs.Constructions.FlockTyped.ViewEquivalence
 `Proofs.Core.Interaction` connects the earlier security statements to
 `Complete`, `KnowledgeSound` and `Private`. `Claims.Flock.Bits.replay` in
 `ClaimTransfer` transfers an existing bound when a peer and its resets
-reproduce the earlier verifier's messages and verdict. Establishing this
-correspondence for an endpoint is a separate obligation.
+agree with the earlier verifier on acceptance and, on accepting runs,
+the columns opened. Establishing this for an endpoint is a separate obligation.
 
 ## Flock over a bit channel
 
