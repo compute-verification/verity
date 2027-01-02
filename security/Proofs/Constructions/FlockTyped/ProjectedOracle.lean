@@ -3,7 +3,6 @@ module
 public import Proofs.Constructions.FlockTyped.ProjectedSession
 public import Proofs.Constructions.FlockTyped.BitSound
 public import Proofs.Constructions.FlockTyped.OracleReads
-public import Proofs.Constructions.FlockTyped.CapOrder
 public import Proofs.Constructions.FlockTyped.ConversationRoot
 public import Proofs.Constructions.FlockTyped.PhaseDomain
 
@@ -26,9 +25,9 @@ local notation "Reply" => SessionResponse (ByteDigest 64) F128 F128 shape
 /-- Both repetitions share the initial commitment. Each later commitment
 can depend on the challenges already received, including earlier repetitions. -/
 def history {S : Constraints} (c : SessionCoins F128 S) (w : Fin 2) :
-    Nat → Option (Fin 2 × Nat × List Message)
+    Nat → Option (Fin 2 × Nat × Message)
   | 0 => none
-  | i+1 => some (w,i,coinsBefore numberCodec 128 c (closeMove S 128 w i))
+  | i+1 => some (w,i,capHistory S w (i+1) c)
 
 def accepted (c : Coins) (m : Reply) : Prop :=
   c.Fit ∧ projectedExchange shape limit p c = some m ∧
@@ -36,7 +35,7 @@ def accepted (c : Coins) (m : Reply) : Prop :=
 
 /-- Restrict agreement to a specified family of runs. This lets a reduction
 charge the excluded challenges separately. -/
-def projectedBatches (keep : Coins → Prop) : IOP.Batches (Option (Fin 2 × Nat × List Message)) (ByteDigest 64) :=
+def projectedBatches (keep : Coins → Prop) : IOP.Batches (Option (Fin 2 × Nat × Message)) (ByteDigest 64) :=
   fun h lv cap is o => ∃ (c : Coins) (m : Reply) (w : Fin 2) (i : Nat),
     keep c ∧ accepted C s least limit p c m ∧
     ((lv,cap,is),i) ∈ (checkedLevels low (schedule (shape).m) m.root
@@ -72,12 +71,12 @@ private theorem map_cap (fs : List (Fold (ByteDigest 64) F128)) (i : Nat) :
   cases fs[i]? <;> rfl
 
 private theorem fixed_caps :
-    ∃ cap : Option (Fin 2 × Nat × List Message) → List (ByteDigest 64),
+    ∃ cap : Option (Fin 2 × Nat × Message) → List (ByteDigest 64),
       ∀ (c : Coins) (m : Reply), accepted C s least limit p c m →
         ∀ w i, cap (history c w i) = capAt m w i := by
   let r := fun h xs => ∃ (c : Coins) (m : Reply) (w : Fin 2) (i : Nat),
     accepted C s least limit p c m ∧ history c w i = h ∧ capAt m w i = xs
-  suffices ∃ f : Option (Fin 2 × Nat × List Message) → List (ByteDigest 64), ∀ h xs, r h xs → f h = xs by
+  suffices ∃ f : Option (Fin 2 × Nat × Message) → List (ByteDigest 64), ∀ h xs, r h xs → f h = xs by
     obtain ⟨f,hf⟩ := this
     exact ⟨f,fun c m ok w i => hf _ _ ⟨c,m,w,i,ok,rfl,rfl⟩⟩
   apply Oracle.select_unique r
@@ -95,7 +94,9 @@ private theorem fixed_caps :
     simp only [capAt]
     by_cases h : j < levelsAt (shape).m - 1
     · rw [map_cap,map_cap]
-      exact cap_fixed numberCodec 128 digestCodec 512 D commit setup s (bitStrategy shape limit p) v j h c d before.symm m n hm hn
+      have eq := (capHistory_iff shape v (j+1) (Nat.zero_lt_succ j)
+        (by rw [length_schedule]; omega) c d ok.1 good.1).mpr before.symm
+      exact cap_fixed numberCodec 128 digestCodec 512 D commit setup s (bitStrategy shape limit p) v j h c d eq m n hm hn
     · simp [List.getD_eq_getElem?_getD,List.getElem?_eq_none (show (m.rep v).opening.folds.length ≤ j by
         rw [folds_length C s least limit p ok v]; omega),
         List.getElem?_eq_none (show (n.rep v).opening.folds.length ≤ j by
@@ -103,10 +104,10 @@ private theorem fixed_caps :
 
 /-- The actual replies pass the IOP verifier with one shared initial
 table and later tables indexed only by the history before their queries. -/
-def oracleReplay (initial : IOP.Codeword) (next : Fin 2 → Nat → List Message → IOP.Codeword)
+def oracleReplay (initial : IOP.Codeword) (next : Fin 2 → Nat → Message → IOP.Codeword)
     (c : Coins) : Prop :=
   ∃ m : Reply, projectedExchange shape limit p c = some m ∧
-    let tables := fun w i => next w i (coinsBefore numberCodec 128 c (closeMove shape 128 w i))
+    let tables := fun w i => next w i (capHistory shape w (i+1) c)
     IOP.accepts lagrange skip pinned packing omega low shape
       ⟨initial, IOP.interpret (tables 0) m.first, IOP.interpret (tables 1) m.second⟩ c = true
 
@@ -116,14 +117,14 @@ The root table is common to both repetitions and all retained challenges.
 This is an existence theorem for accepting runs, with no time bound. -/
 theorem projected_oracles (keep : Coins → Prop)
     (agree : IOP.Consistent sizedNode sizedLeaf 1536 (projectedBatches C s least limit p keep)) :
-    ∃ (initial : IOP.Codeword) (next : Fin 2 → Nat → List Message → IOP.Codeword),
+    ∃ (initial : IOP.Codeword) (next : Fin 2 → Nat → Message → IOP.Codeword),
       ∀ (c : Coins), keep c → c.Fit →
       (Endpoint.runAgainst verifier prover (projectedVerifier shape limit c) p).any Prod.fst = true →
       oracleReplay C s least limit p initial next c := by
   obtain ⟨table,real⟩ := (IOP.consistent_iff sizedNode sizedLeaf 1536 _).mp agree
   obtain ⟨cap,fixed⟩ := fixed_caps C s least limit p
   let sch := schedule (shape).m
-  let next := fun (w : Fin 2) (i : Nat) (bs : List Message) =>
+  let next := fun (w : Fin 2) (i : Nat) (bs : Message) =>
     table (some (w,i,bs)) (sch.getD (i+1) noLevel) (cap (some (w,i,bs)))
   refine ⟨table none (sch.getD 0 noLevel) (cap none), next, ?_⟩
   intro c hc fit pass
@@ -135,7 +136,7 @@ theorem projected_oracles (keep : Coins → Prop)
     have ok : accepted C s least limit p c m := ⟨fit,run,pass⟩
     have root : cap none = m.root := fixed c m ok 0 0
     have later (w : Fin 2) :
-        (fun i => next w i (coinsBefore numberCodec 128 c (closeMove shape 128 w i))) =
+        (fun i => next w i (capHistory shape w (i+1) c)) =
           IOP.after table (history c w) sch (m.rep w).opening.folds := by
       funext i
       exact congrArg (table (history c w (i+1)) (sch.getD (i+1) noLevel)) (fixed c m ok w (i+1))

@@ -114,7 +114,7 @@ private theorem close_read (f : FoldCoins F128) (h : ReadsFrom prover p n true) 
     rw [List.length_cons,Nat.add_succ]
     exact .send (.recv fun _ => .send ih)
 
-private theorem fold_count (m i : Nat) :
+theorem fold_count (m i : Nat) :
     (foldFrames m i).tests.length = lanesAt m i + 3 := by
   dsimp +instances only [foldFrames,id,inferInstance,Format.Framed.map,Format.Framed.pair,
     Format.Framed.many,Format.Framed.one]
@@ -182,7 +182,7 @@ private theorem opening_read {S : Constraints} {sch : List Level} {c : OpeningCo
     rw [count]
     exact .send (.recv fun _ => .send (.recv fun _ => level_read _ (.send (.send (.recv fun _ => rest)))))
 
-private theorem repetition_read (S : Constraints) (c : RepetitionCoins F128 S) (fit : c.opening.Fit S) :
+theorem plainRepetition_read (S : Constraints) (c : RepetitionCoins F128 S) (fit : c.opening.Fit S) :
     ReadsFrom prover (repetitionRequest numberCodec 128 S c) (plainRepFrames S).tests.length true := by
   have opening := (opening_read (sch := schedule S.m) fit (length_schedule _)
     (fun i hi => by rw [schedule_getD _ _ hi]; rfl)).1
@@ -214,7 +214,7 @@ theorem session_read (S : Constraints) (c : SessionCoins F128 S) (fit : c.Fit) :
     ReadsFrom prover (sessionRequest S c) (plainFraming S).tests.length true := by
   dsimp +instances only [plainFraming,id,inferInstance,Format.Framed.map,Format.Framed.pair,Format.Framed.one]
   rw [List.length_append,List.length_singleton,Nat.add_comm 1,List.length_append,List.length_append]
-  exact twice_read S c.points (repetition_read S _ fit.1) (repetition_read S _ fit.2)
+  exact twice_read S c.points (plainRepetition_read S _ fit.1) (plainRepetition_read S _ fit.2)
 
 theorem maskedSession_read (S : Constraints) (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
     ReadsFrom prover (Network.maskedRequest numberCodec 128 S c) (maskedFraming S).tests.length true := by

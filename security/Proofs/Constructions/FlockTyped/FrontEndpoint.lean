@@ -1,4 +1,5 @@
 module
+public import Proofs.Constructions.FlockTyped.HonestCoins
 
 public import Proofs.Constructions.FlockTyped.OpeningEndpoint
 public import Proofs.Constructions.FlockTyped.RequestLayout
@@ -107,6 +108,20 @@ theorem frontRequest_eq :
       (ch.zerocheck,ch.lincheck,ch.ringSwitch)) := by
   exact front_fields S ch (front_trace numberCodec 128 (by decide) deployed_codecs.long
     deployed_codecs.back S _ _ _ _ _ _)
+
+theorem sendCount_of_read {R C : Type} (phase : Phase R C) (c : C) (fit : phase.Fits c)
+    {q : Endpoint Party Message Bool} {n : Nat} (reads : Endpoint.ReadsFrom prover q n true)
+    (eq : q.fragment = (phase.template c).fragment) : sendCount phase.turns = n := by
+  unfold Phase.template at eq
+  rw [← (Phase.request_total _ _ (phase.length_draws c fit)).inputCount [],
+    ← Endpoint.inputCount_fragment,← eq,Endpoint.inputCount_fragment]
+  exact reads.inputCount _
+
+theorem front_sendCount : sendCount (frontTurns S 128) = (Network.frontLengths S).length := by
+  let c := (zeroCoins (E := F128) S).first
+  have n := front_read S c
+  rw [front_tests,List.length_map] at n
+  exact sendCount_of_read (frontPhase numberCodec 128 S) _ (front_fits ..) n (frontRequest_eq S c)
 
 theorem repetition_endpoint (hc : ch.opening.Fit S) :
     fragment (repetitionRequest numberCodec 128 S ch) = fragment ((rep).template ch) := by

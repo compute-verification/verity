@@ -46,7 +46,7 @@ variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
     (s : DecidedStatement D commit) (least limit : Nat) {A : Type} (p : Endpoint Party Bool A)
 local notation "shape" => constraints C s least
 local notation "Coins" => SessionCoins F128 shape
-local notation "Address" => Option (Fin 2 × Nat × List Message) × Nat
+local notation "Address" => Option (Fin 2 × Nat × Message) × Nat
 
 /-- Tag each authenticated row by its address and the history at which
 its cap is fixed. Both repetitions use the same key for the root. -/
@@ -117,7 +117,7 @@ which those tables fail to explain. A conflict may be inside one batch,
 between the two repetitions, or across distinct challenge continuations. -/
 theorem projected_oracles_bound (draws : List Coins) :
     let keys := (draws.flatMap fun c => (rows c).map Prod.fst).dedup
-    ∃ (initial : IOP.Codeword) (next : Fin 2 → Nat → List Message → IOP.Codeword),
+    ∃ (initial : IOP.Codeword) (next : Fin 2 → Nat → Message → IOP.Codeword),
       hits draws (fun c => c.Fit ∧
         (Endpoint.runAgainst verifier prover (projectedVerifier shape limit c) p).any Prod.fst = true ∧
         ¬ oracleReplay C s least limit p initial next c) ≤

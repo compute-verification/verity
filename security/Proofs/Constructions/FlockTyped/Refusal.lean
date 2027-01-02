@@ -68,33 +68,19 @@ private theorem rep_layout : repTurns = .send :: (front ++ (hidden ++ inside)) :
       (innerPhase .nothing 128 .nothing 0)))).turns from rfl]
   simp only [Phase.turns_append,turns_send,List.singleton_append,frontTurns]
 
-private theorem count_eq {R C : Type} (phase : Phase R C) (c : C) (fit : phase.Fits c)
-    {q : Endpoint Party Message Bool} {n : Nat} (reads : Endpoint.ReadsFrom prover q n true)
-    (eq : q.fragment = (phase.template c).fragment) : sendCount phase.turns = n := by
-  unfold Phase.template at eq
-  rw [← (Phase.request_total _ _ (phase.length_draws c fit)).inputCount [],
-    ← Endpoint.inputCount_fragment,← eq,Endpoint.inputCount_fragment]
-  exact reads.inputCount _
-
 theorem maskedRepetition_sendCount : sendCount (repTurns) = maskedRepetitionCount S := by
   let c := (zeroMaskedCoins (E := F128) S).first
   have fit : c.Fit := (zeroMaskedCoins_fit _).1
-  exact count_eq (maskedRepetitionPhase numberCodec 128 digestCodec 512 S) c
+  exact sendCount_of_read (maskedRepetitionPhase numberCodec 128 digestCodec 512 S) c
     ((maskedRepetitionPhase_fits ..).mpr fit) (maskedRepetition_read S c fit)
     (maskedRepetition_endpoint S c fit)
-
-private theorem front_count : sendCount (front) = (Network.frontLengths S).length := by
-  let c := (zeroCoins (E := F128) S).first
-  have n := front_read S c
-  rw [front_tests,List.length_map] at n
-  exact count_eq (frontPhase numberCodec 128 S) _ (front_fits ..) n (frontRequest_eq S c)
 
 private theorem rank_count : sendCount ((repTurns).take (rankMove S 128)) = beforeRank S := by
   have last : ∃ ts, (lincheckPhase Codec.nothing 128 S).turns = ts ++ [.draw 128] := by
     simp only [lincheckPhase,turns_via,Phase.turns_append,turns_draw,turns_send,← List.append_assoc]
     exact ⟨_,rfl⟩
   obtain ⟨ts,last⟩ := last
-  have count := front_count S
+  have count := front_sendCount S
   have slices : sendCount (ringSwitchPhase Codec.nothing 128 S).turns = S.claims := by
     simp only [ringSwitchPhase,turns_via,Phase.turns_append,sendCount_append,turns_draw,
       Phase.rounds,turns_each,turns_send,List.singleton_append,flatten_rounds,sendCount_rounds,
@@ -127,7 +113,7 @@ private theorem pair_count : sendCount ((repTurns).take (pairMove S 128)) = befo
   rw [rep_layout,offset,start,← List.cons_append,List.take_length_add_append]
   erw [List.append_assoc,List.take_length_add_append (l₁ := [Move.draw ((S.m - 7) * 128),.send,.draw 128,.send])]
   rw [List.append_assoc,List.take_length_add_append]
-  simp only [sendCount_append,sendCount_send,sendCount_draw,front_count,n,show sendCount [] = 0 from rfl,
+  simp only [sendCount_append,sendCount_send,sendCount_draw,front_sendCount,n,show sendCount [] = 0 from rfl,
     List.cons_append,List.take_succ_cons,List.take_zero,beforeBlinding]
   omega
 

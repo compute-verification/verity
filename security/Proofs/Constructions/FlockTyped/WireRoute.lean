@@ -166,6 +166,44 @@ variable {R O : Type}
 def repetitionMessages {δ : Type} (count : Nat) (ms : List δ) (w : Fin 2) :=
   if w = 0 then ms.tail else ms.tail.drop count
 
+/-- Index the same routed commitment frames that the table check reads.
+Number frames from zero, so the index counts the replies already sent. -/
+def capFrame (S : Constraints) (w : Fin 2) (i : Nat) : Nat :=
+  let frames := List.range (plainFraming S).tests.length
+  (plainFolds S (repetitionMessages (repetitionCount S) frames w)).getD i 0
+
+private theorem selectMessages_at {α δ : Type} (count : α → Nat) (pick : α → List δ → δ)
+    (is : List α) (xs : List δ) {i : Nat} {a : α} (h : is[i]? = some a) :
+    (selectMessages count pick is xs)[i]? = some (pick a (xs.drop ((is.take i).map count).sum)) := by
+  induction is generalizing i xs with
+  | nil => simp at h
+  | cons j is ih =>
+    cases i with
+    | zero =>
+      simp only [List.getElem?_cons_zero,Option.some.injEq] at h
+      simp [selectMessages,h]
+    | succ i =>
+      rw [List.getElem?_cons_succ] at h
+      rw [selectMessages,List.getElem?_cons_succ,ih _ h,List.drop_drop,
+        List.take_succ_cons,List.map_cons,List.sum_cons]
+
+theorem capFrame_eq (S : Constraints) (w : Fin 2) (i n : Nat) (hi : i < levelsAt S.m - 1)
+    (hn : n < (plainFraming S).tests.length)
+    (offset : n = 1 + w.val * repetitionCount S + (Network.frontLengths S).length +
+      (2 + ((List.range i).flatMap fun j => (foldFrames S.m j).tests).length + (lanesAt S.m i - 1))) :
+    capFrame S w i = n := by
+  have rep (xs : List Nat) :
+      repetitionMessages (repetitionCount S) xs w = xs.drop (1 + w.val * repetitionCount S) := by
+    fin_cases w <;> simp [repetitionMessages,← List.drop_one,List.drop_drop]
+  have valid : (List.range (levelsAt S.m - 1))[i]? = some i := by simp [hi]
+  unfold capFrame plainFolds
+  simp only [rep,List.getD_eq_getElem?_getD,selectMessages_at _ _ _ _ valid,Option.getD_some,
+    List.take_range,Nat.min_eq_left hi.le,foldMessage,List.drop_drop,List.headD_eq_head?_getD,List.head?_drop]
+  rw [List.length_flatMap] at offset
+  rw [show 1 + w.val * repetitionCount S + (Network.frontLengths S).length + 1 + 1 +
+      ((List.range i).map fun j => (foldFrames S.m j).tests.length).sum + (lanesAt S.m i - 1) = n by omega,
+    List.getElem?_eq_getElem (by rw [List.length_range]; exact hn),List.getElem_range,Option.getD_some]
+
 def deferredMessage {δ : Type} [Inhabited δ] (count : Nat) (ms : List δ) (w : Fin 2) :=
   let xs := (ms.tail.drop count).drop count
   (if w = 0 then xs else xs.tail).headD default

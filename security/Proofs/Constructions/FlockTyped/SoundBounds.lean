@@ -161,18 +161,39 @@ def withinBound [DecidableEq Digest] (S : Constraints) {X : Type} [DecidableEq X
   (seqs (sessions points coins) reruns).length *
     unboundBound node leaf saltBits low S run before (sessions points coins)
 
+/-- Only the partition of the supported runs matters. In particular we can
+index a commitment by the bits actually released to the peer. -/
+theorem classes_length_eq {A X Y : Type} [DecidableEq X] [DecidableEq Y]
+    {f : A → X} {g : A → Y} (runs : List A)
+    (same : ∀ a ∈ runs, ∀ b ∈ runs, f a = f b ↔ g a = g b) :
+    (classes f runs).length = (classes g runs).length := by
+  unfold classes
+  induction runs with
+  | nil => rfl
+  | cons a xs ih =>
+    simp only [List.forall_mem_cons] at same
+    have mem : f a ∈ xs.map f ↔ g a ∈ xs.map g := by
+      simp only [List.mem_map]
+      exact exists_congr fun b => and_congr_right fun hb => (same.2 b hb).1
+    specialize ih fun b hb => (same.2 b hb).2
+    simp only [List.map_cons,List.dedup_cons,mem]
+    split <;> simp only [List.length_cons,ih]
+
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] in
-/-- Changing replies off the challenge support cannot affect any counted
-event. This includes pairs of sessions with a common challenge prefix. -/
-theorem withinBound_onSupport [DecidableEq Digest] (S : Constraints) {X : Type} [DecidableEq X]
-    (before : Fin 2 → Nat → SessionCoins E S → X)
+/-- The bound only observes supported replies, events, and which runs
+share a challenge history at each non-root commitment. -/
+theorem withinBound_onSupport [DecidableEq Digest] (S : Constraints) {X Y : Type}
+    [DecidableEq X] [DecidableEq Y] (before : Fin 2 → Nat → SessionCoins E S → X)
+    (after : Fin 2 → Nat → SessionCoins E S → Y)
     (points : List (LinkPoints E S)) (coins : List (RepetitionCoins E S)) (reruns : Nat)
     (f g : Run (E := E) (Digest := Digest) S) (x : Unit)
     (bad bad' : SessionCoins E S × List (SessionCoins E S) → Prop)
+    (same : ∀ w l, 0 < l → l < (schedule S.m).length →
+      ∀ c ∈ sessions points coins, ∀ d ∈ sessions points coins, before w l c = before w l d ↔ after w l c = after w l d)
     (eq : ∀ c ∈ sessions points coins, f c = g c)
     (events : ∀ r : SessionCoins E S × List (SessionCoins E S), r.1 ∈ sessions points coins → (∀ c ∈ r.2, c ∈ sessions points coins) → (bad r ↔ bad' r)) :
     withinBound node leaf saltBits low S before points coins reruns f x bad →
-    withinBound node leaf saltBits low S before points coins reruns g x bad' := by
+    withinBound node leaf saltBits low S after points coins reruns g x bad' := by
   let runs := sessions points coins
   have counts : hits (seededDraws points coins (seqs runs reruns)) bad =
       hits (seededDraws points coins (seqs runs reruns)) bad' := by
@@ -190,18 +211,21 @@ theorem withinBound_onSupport [DecidableEq Digest] (S : Constraints) {X : Type} 
     obtain ⟨h,k⟩ := (mem_pairs (xs := runs) (ys := runs)).mp hw
     rw [eq _ h,eq _ k]
   have upper : unboundBound node leaf saltBits low S f before runs =
-      unboundBound node leaf saltBits low S g before runs := by
+      unboundBound node leaf saltBits low S g after runs := by
     unfold unboundBound
     apply congrArg List.sum
     apply List.map_congr_left
-    intro p _
+    intro p hp
+    have hl := List.mem_range'.mp (mem_pairs.mp hp).2
+    have agree := same p.1 p.2 (by omega) (by omega)
+    rw [classes_length_eq runs agree]
     apply congrArg Real.sqrt
     apply congrArg (HMul.hMul (_ : ℝ) : ℝ → ℝ)
     apply congrArg (Nat.cast : Nat → ℝ)
     apply hits_congr
     intro w hw
     obtain ⟨h,k⟩ := (mem_pairs (xs := runs) (ys := runs)).mp hw
-    rw [eq _ h,eq _ k]
+    rw [eq _ h,eq _ k,agree _ h _ k]
   dsimp only [withinBound]
   rw [counts,root,upper]
   exact id
