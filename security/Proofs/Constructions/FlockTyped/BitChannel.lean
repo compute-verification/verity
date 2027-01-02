@@ -81,12 +81,8 @@ theorem request_total (ts : List Move) (ds ms : List Message)
       | nil => simp at nm
       | cons m ms => rw [request,fromInputs,ite_eq_left rfl]; exact ih _ ms nd (Nat.succ.inj nm)
 
-/-- Only the positions of the challenges matter. Their values arrive
-from the other endpoint, including in every extractor rerun. -/
-def blankRequest (ts : List Move) := request ts (List.replicate (drawCount ts) [])
-
 theorem supply_blankRequest (ts : List Move) (ds : List Message) :
-    supply false (blankRequest ts) ds = request ts ds := by
+    supply false (blankRequest ts ([] : Message)) ds = request ts ds := by
   induction ts generalizing ds with
   | nil => rfl
   | cons t ts ih =>
@@ -102,10 +98,10 @@ theorem supply_blankRequest (ts : List Move) (ds : List Message) :
         exact congrArg (Endpoint.send prover d) (ih ds)
 
 theorem blankRequest_last (ts : List Move) (last : ts = [] ∨ ∃ pre, ts = pre ++ [.send]) :
-    LastInput prover (blankRequest ts >>= fun x => .done (some x)) := by
+    LastInput prover (blankRequest ts ([] : Message) >>= fun x => .done (some x)) := by
   rcases last with rfl | ⟨pre,rfl⟩
   · trivial
-  suffices ∀ us, let p := blankRequest (us ++ [.send]) >>= fun x => .done (some x)
+  suffices ∀ us, let p := blankRequest (us ++ [.send]) ([] : Message) >>= fun x => .done (some x)
                  LastInput prover p ∧ (fromInputs prover p []).join = none from (this pre).1
   intro us
   induction us with
@@ -143,7 +139,7 @@ theorem requestBits_draw (n : Nat) (ts : List Move) (fs : Frames) (d : Message) 
 /-- Frame the replies with the verifier's own readers. -/
 def bitStrategy {R C : Type} (phase : Phase R C) (limit : Nat) (p : Endpoint Party Bool A) :=
   strategy phase.turns (messagePeer verifier prover (fun _ f => f)
-    (blankRequest phase.turns) (phase.frames limit) p)
+    (blankRequest phase.turns ([] : Message)) (phase.frames limit) p)
 
 /-- One message peer is fixed before any challenge. A failed stream
 exchange gives too few replies for the parser to succeed. -/
@@ -156,9 +152,9 @@ theorem bitStrategy_exchange {R C : Type} (phase : Phase R C) (limit : Nat)
         ((runAgainst verifier prover (requestBits phase.turns (phase.frames limit) (phase.draws c)) p).bind
           Prod.fst).bind phase.reply.all := by
   refine (phase.strategy_exchange (messagePeer verifier prover (fun _ f => f)
-    (blankRequest phase.turns) (phase.frames limit) p) c back fit).trans ?_
+    (blankRequest phase.turns ([] : Message)) (phase.frames limit) p) c back fit).trans ?_
   have h := messagePeer_replay verifier prover (fun _ f => f) verifier_ne_prover
-    (blankRequest phase.turns) (phase.frames limit) p (sendCount phase.turns)
+    (blankRequest phase.turns ([] : Message)) (phase.frames limit) p (sendCount phase.turns)
     (fun xs => request_total _ _ xs (List.length_replicate ..)) (blankRequest_last _ last) (phase.draws c)
   simp only [supply_blankRequest,incoming_request] at h
   unfold exchange requestBits

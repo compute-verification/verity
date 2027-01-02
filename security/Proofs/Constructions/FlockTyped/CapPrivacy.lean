@@ -198,7 +198,7 @@ theorem maskedLog_first (a : Opening desc (Blind := Blind)) (c : FitCoins (E := 
   unfold maskedLog maskedPeer
   dsimp only
   rw [show maskedSessionTurns (setup s) bits = .send :: ts.tail from start,
-    Phase.serve, maskedHonestReply]
+    Phase.blankRequest, Phase.request, Endpoint.answerTo, maskedHonestReply]
   simp only [first_sent, ↓reduceIte]
   rfl
 
@@ -253,18 +253,23 @@ def linkPeer (answer : Message → Option Message) : Endpoint Party Message Unit
     | none => .done ()
     | some d => .send prover d (.recv prover fun _ => .done ())
 
-private theorem link_log (f : ℕ → List Message → Option Message) (w : ℕ) (ts : List Move)
-    (cap pads : Message) (answer : Message → Option Message) (h : f 0 [[]] = some cap)
-    (k : ∀ d, f 1 [[],cap,d] = some pads) :
-    (Endpoint.connect prover verifier (Phase.serve f (.send :: .draw w :: .send :: ts) 0 [[]])
+private theorem link_log (f : ℕ → Message → Option Message) (w : ℕ) (ts : List Move)
+    (cap pads : Message) (answer : Message → Option Message) (h : f 0 [] = some cap)
+    (k : ∀ d, f 1 d = some pads) :
+    (Endpoint.connect prover verifier (Endpoint.answerTo verifier
+      (fun i cs => (f i cs.flatten).map (fun m => [m]))
+      (Phase.blankRequest (.send :: .draw w :: .send :: ts) [([] : Message)]) 0 [])
       (linkPeer answer)).1 =
       (prover,cap) :: (answer cap).elim [] (fun d => [(verifier,d), (prover,pads)]) := by
-  simp only [Phase.serve, h, linkPeer, Endpoint.connect, and_self, List.cons_append, List.nil_append]
+  simp only [Phase.blankRequest,drawCount_send,drawCount_draw,List.replicate_succ,Phase.request,
+    Endpoint.answerTo,List.flatten_nil,h,Option.map_some,Endpoint.sendAll,
+    List.length_cons,List.length_nil,Endpoint.receiveFixed,Bind.bind,Endpoint.bind,linkPeer,Endpoint.connect,and_self]
   cases answer cap with
   | none => rfl
   | some d =>
-    simp only [Endpoint.connect, and_self, k]
-    cases Phase.serve f ts 2 [[],cap,d,pads] <;> rfl
+    simp only [Endpoint.connect,and_self,List.nil_append,k,Option.map_some,Endpoint.sendAll,Endpoint.bind]
+    generalize Endpoint.answerTo _ _ _ _ _ = rest
+    cases rest <;> rfl
 
 local notation "peerOf" => maskedPeer coin bits digest size desc commit setup encode slot lagrange
   skip pinned packing ω padding node leaf tauLeaf saltBits point low s

@@ -104,10 +104,11 @@ def renderTranscript {S : Constraints} (sl : MaskSlot) (c : MaskedSessionCoins E
 
 /-- The prover endpoint has no access to future challenges. -/
 def maskedPeer (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
-    (t : Window E (constraints s) (slot s) saltBits) : Endpoint Party Message Unit :=
+    (t : Window E (constraints s) (slot s) saltBits) : Endpoint Party Message (Option Unit) :=
   let f := maskedHonestReply coin numberBits digest digestBits D commit constraints encode slot lagrange
     skip pinned packing ω padding node leaf tauLeaf saltBits point low s a (window t)
-  Phase.serve f (maskedSessionTurns (constraints s) numberBits) 0 [[]]
+  Endpoint.answerTo verifier (fun i cs => (f i cs.flatten).map (fun m => [m]))
+    (Phase.blankRequest (maskedSessionTurns (constraints s) numberBits) [([] : Message)]) 0 []
 
 /-- Every message delivered by the two endpoints in order. -/
 def maskedLog (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))

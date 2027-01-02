@@ -12,6 +12,11 @@ namespace Constructions.FlockTyped.Phase
 open Verity Rounds Rounds.Execution Common
 variable {A : Type}
 
+/-- Fix a request before any challenge. At a draw the endpoint supplies
+the actual value. The placeholder can also specify the width of a frame. -/
+def blankRequest {V : Type} (ts : List Move) (sample : V) :=
+  request ts (List.replicate (drawCount ts) sample)
+
 theorem send_replies (ts : List Move) (p : Endpoint Party Message A) (ds : List Message) :
     replies (.send :: ts) p ds =
       match p with
@@ -94,7 +99,7 @@ theorem reply_prefix (a b : List Move) (p : Endpoint Party Message A) (ds : List
 def strategy (ts : List Move) (p : Endpoint Party Message A) : Strategy :=
   Strategy.turns fun k xs => (replies ts p (split ts xs.tail).2)[k]?
 
-private theorem parsed {R : Type} (f : Nat → List Message → Option Message)
+theorem parsed {R : Type} (f : Nat → List Message → Option Message)
     (ts : List Move) (ms ds : List Message) (reader : Replies R) (takes : Takes reader (sendCount ts))
     (bound : ms.length ≤ sendCount ts) (hd : ds.length = drawCount ts)
     (sized : ∀ a b bits, ts = a ++ .draw bits :: b → (ds[drawCount a]?).map List.length = some bits)

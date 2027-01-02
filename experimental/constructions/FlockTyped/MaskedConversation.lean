@@ -353,12 +353,11 @@ def MaskedSessionCoins.stopsAt (sl : MaskSlot) (bits : Nat) (c : MaskedSessionCo
 
 end stops
 
-/-- **The masked honest prover**: at its k-th turn, at the coins drawn so far, the rest zero, the k-th message of the
-masked session's answer, where it has not stopped at a move before. -/
+/-- The challenge bits received so far determine the next reply or refusal.
+The same computation handles whole messages and partial transcripts. -/
 def maskedHonestReply (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : MaskedTape E (constraints s)) :
-    Nat → List Message → Option Message := fun k xs =>
-    let c := completeMaskedCoins coin numberBits (constraints s)
-      (split (maskedSessionTurns (constraints s) numberBits) xs.tail).2.flatten
+    Nat → Message → Option Message := fun k received =>
+    let c := completeMaskedCoins coin numberBits (constraints s) received
     if k < sentBefore (maskedSessionTurns (constraints s) numberBits) (c.stopsAt pinned packing (slot s) numberBits) then
       (maskedSessionMessages coin numberBits digest digestBits (constraints s)
         (maskedResponse D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits
@@ -367,8 +366,10 @@ def maskedHonestReply (s : DecidedStatement D commit) (a : Opening D (Blind := B
 
 def maskedHonestProver (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : MaskedTape E (constraints s)) :
     Strategy :=
-  Strategy.turns (maskedHonestReply coin numberBits digest digestBits D commit constraints encode
-    slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s a tape)
+  Strategy.turns fun k xs =>
+    maskedHonestReply coin numberBits digest digestBits D commit constraints encode slot lagrange skip pinned packing
+      ω padding node leaf tauLeaf saltBits point low s a tape k
+      (split (maskedSessionTurns (constraints s) numberBits) xs.tail).2.flatten
 
 /-- **Completeness on the run**: for an opening that satisfies the relation, the masked honest prover's run is accepted
 on all but ε of the draws of its tape and the coins. -/

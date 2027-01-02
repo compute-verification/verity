@@ -141,17 +141,13 @@ def maskedProgramReply (a : Witness) (r : Tape) (k : Nat) (bs : Message) : Optio
   let c ← readMaskedPrefix (shape) bs
   maskedReplyAt C s least c k fun _ => compiledMaskedResponse C s least a r c
 
-local notation "referenceReply" => fun a r k (c : MaskedSessionCoins F128 (shape)) =>
-  ite (k < sentBefore (scheduleM) (MaskedSessionCoins.stopsAt pinned packing (maskSlot C s) 128 c))
-    (maskedSessionMessages numberCodec 128 digestCodec 512 (shape)
-      (Prod.fst (maskedResponse D commit setup (encode C · least) (maskSlot C) lagrange skip pinned packing omega
-        _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s a (window r) c)))[k]?
-    none
-
 theorem maskedProgramReply_eq (a : Witness) (r : Tape) (k : Nat) (bs : Message)
     (short : bs.length ≤ (maskedChallengeTape (shape) (zeroMaskedCoins (shape))).length) :
-    maskedProgramReply C s least a r k bs = (referenceReply) a r k (completeMaskedCoins numberCodec 128 (shape) bs) := by
-  simp only [maskedProgramReply,readMaskedPrefix_eq (shape) bs short,Option.bind_eq_bind,Option.bind_some,
+    maskedProgramReply C s least a r k bs =
+      maskedHonestReply numberCodec 128 digestCodec 512 D commit setup (encode C · least)
+        (maskSlot C) lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
+        1536 innerPoint low s a (window r) k bs := by
+  simp only [maskedHonestReply,maskedProgramReply,readMaskedPrefix_eq (shape) bs short,Option.bind_eq_bind,Option.bind_some,
     maskedReplyAt,← Messages.maskedSession_eq numberCodec 128 digestCodec 512 (shape),
     compiledMaskedResponse_eq,releaseReply_eq]
 

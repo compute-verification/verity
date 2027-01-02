@@ -39,7 +39,10 @@ private def checkSessionFormat (S : Constraints) (bit : Codec Nat) : IO Unit := 
 private def checkPhase {R C : Type} (name : String) (phase : Phase R C) (c : C) : IO Unit := do
   let ms := fixtures phase
   let request := Phase.request phase.turns (phase.draws c)
-  let p := Phase.serve (fun k _ => ms[k]?) phase.turns 0 [[]]
+  let slots := Phase.request phase.turns ((phase.draws c).map fun d => [d])
+  let peer := fun (answers : Nat → Option Message) =>
+    Endpoint.answerTo verifier (fun k _ => (answers k).map (fun m => [m])) slots 0 []
+  let p := peer fun k => ms[k]?
   let wire := Endpoint.connect prover verifier p request
   unless wire.1.length == phase.turns.length && wire.2.isSome do
     throw (IO.userError s!"{name} incomplete log")
@@ -62,7 +65,7 @@ private def checkPhase {R C : Type} (name : String) (phase : Phase R C) (c : C) 
   for k in List.range ms.length do
     for bad in [none, some []] do
       let answers := fun j => if j == k then bad else ms[j]?
-      let p := Phase.serve (fun j _ => answers j) phase.turns 0 [[]]
+      let p := peer answers
       unless (phase.exchange p c).isNone && (read limit answers).isNone do
         throw (IO.userError s!"{name} missed missing or empty reply {k}")
   IO.println s!"{name} {wire.1.length} deliveries, {ms.length} stops and {ms.length} malformed replies"
@@ -451,7 +454,16 @@ def main : IO Unit := do
   checkLengths (Format.list Format.bit)
   checkLengths Format.bits
   let t := Phase.append (.draw 1 Format.bit) (.send Format.bit)
-  let echo := Phase.serve (fun _ xs => xs.getLast?) t.turns 0 [[]]
+  -- A whole message is a single symbol, even when its payload is empty.
+  let slots := Phase.request t.turns [[([] : Message)]]
+  let echo := Endpoint.answerTo verifier (fun _ ds => some ds) slots 0 []
+  for d in [[],[false],[true,false,true]] do
+    let q := Phase.request t.turns [d]
+    unless (Endpoint.connect prover verifier echo q).1 == [(verifier,d),(prover,d)] do
+      throw (.userError "delivery changed the challenge or lost an empty message")
+  let stop := Endpoint.answerTo verifier (fun _ _ => none) slots 0 []
+  unless (Endpoint.connect prover verifier stop (Phase.request t.turns [([] : Message)])).1 == [(verifier,[])] do
+    throw (.userError "a refusal was delivered as an empty reply")
   for b in [true,false] do
     unless (t.exchange echo (b,())).map Prod.snd == some b do throw (IO.userError "echo")
   let early : Endpoint Party Message Unit := .send verifier [true] (.done ())

@@ -13,22 +13,11 @@ open Verity Rounds
 
 /-- The verifier's communication, before parsing the replies. The
 result says whether there was a challenge for every draw. -/
-def request : List Move → List Message → Endpoint Party Message Bool
+def request {V : Type} : List Move → List V → Endpoint Party V Bool
   | [], _ => .done true
   | .send :: ts, ds => .recv prover fun _ => request ts ds
   | .draw _ :: ts, d :: ds => .send prover d (request ts ds)
   | .draw _ :: _, [] => .done false
-
-/-- A turn function sees the public input followed by the transcript so
-far, in the same order as `Strategy.turns`. Returning none ends the peer. -/
-def serve (f : Nat → List Message → Option Message) :
-    List Move → Nat → List Message → Endpoint Party Message Unit
-  | [], _, _ => .done ()
-  | .send :: ts, k, xs =>
-    match f k xs with
-    | none => .done ()
-    | some m => .send verifier m (serve f ts (k+1) (xs ++ [m]))
-  | .draw _ :: ts, k, xs => .recv verifier fun d => serve f ts k (xs ++ [d])
 
 /-- Core stops at the first failed rendezvous. A later challenge cannot
 cross an unanswered request. -/
