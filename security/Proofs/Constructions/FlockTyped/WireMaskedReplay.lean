@@ -59,11 +59,6 @@ theorem replayMaskedMessages_eq {ms : List Message} {m}
     Fin.isValue, ↓reduceIte, opened_eq sizedNode sizedLeaf 1536 pathProgram_agrees,
     FlockTyped.read, MaskedMessages.over, HiddenResponse.over, guarded_masked]
 
-theorem masked_width (S : Constraints) :
-    Draws.Exact (Draws.maskedSession (Format.number numberCodec 128) S) (maskedChallengeBits S) := by
-  rw [maskedChallengeBits_eq,← Draws.maskedSession_eq]
-  exact Phase.challenges_exact _ (masked_session_exact S)
-
 def verifyMaskedMessages (drawn : Message) (ms : List Message) : Bool :=
   let S := constraints s
   decideFramed (maskedChallengeBits S) (maskedFraming S).tests
@@ -105,7 +100,7 @@ theorem verifyMaskedMessages_replay (c : MaskedSessionCoins F128 (constraints s)
   | some xs =>
     unfold decideMaskedSession decideBy
     dsimp only [Option.any,Option.bind_some]
-    rw [readMaskedSessionCoins_back numberCodec 128 deployed_codecs.long deployed_codecs.back _ _ fit]
+    rw [Draws.maskedSession_back numberCodec 128 deployed_codecs.long deployed_codecs.back _ _ fit]
     cases (readMaskedSession numberCodec 128 digestCodec 512 (constraints s)).all xs <;> rfl
 
 end Constructions.FlockTyped.Deployed

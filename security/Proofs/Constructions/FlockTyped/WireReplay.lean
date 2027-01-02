@@ -4,7 +4,6 @@ public import constructions.FlockTyped.LinkProgram
 public import Proofs.Constructions.FlockTyped.SkipProgram
 public import Proofs.Constructions.FlockTyped.FieldSlices
 public import Proofs.Constructions.FlockTyped.WireEquations
-public import Proofs.Constructions.FlockTyped.ChallengeWidth
 public import Proofs.Constructions.FlockTyped.OpeningLayout
 public import Proofs.Constructions.FlockTyped.SessionChecks
 public import Proofs.Constructions.FlockTyped.ChallengeTape
@@ -91,14 +90,9 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescriptio
   {commit : Commitment Blind width} (constraints : DecidedStatement D commit → Constraints)
   (s : DecidedStatement D commit)
 
-theorem plain_width (S : Constraints) :
-    Draws.Exact (readSessionCoins numberCodec 128 S) (challengeBits S) := by
-  rw [challengeBits_eq,← Draws.session_eq numberCodec 128 digestCodec 512 S]
-  exact Phase.challenges_exact _ (session_exact S)
-
 def verifyMessages (drawn : Message) (ms : List Message) : Bool :=
   let S := constraints s
-  decideFramed (challengeBits S) (plainFraming S).tests (readSessionCoins wireNumber 128 S)
+  decideFramed (challengeBits S) (plainFraming S).tests (Draws.session (Format.number wireNumber 128) S)
     (Format.session wireNumber 128 wireDigest 512 S).parse (replayMessages S ms) drawn ms
 
 theorem messages_decision :

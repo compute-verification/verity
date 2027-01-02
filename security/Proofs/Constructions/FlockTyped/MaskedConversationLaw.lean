@@ -28,7 +28,7 @@ theorem maskedVerdictAt_iff (s : DecidedStatement D commit) (σ : Strategy)
       maskedFlock D commit constraints lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
         s r c := by
   exact accepted_iff _ _ _ _ σ c _ (masked_draws_back coin numberBits (constraints s) c fit)
-    (readMaskedSessionCoins_back coin numberBits codecs.long codecs.back (constraints s) c fit)
+    (Draws.maskedSession_back coin numberBits codecs.long codecs.back (constraints s) c fit)
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E]
   [Inhabited Digest] [DecidableEq Digest] in

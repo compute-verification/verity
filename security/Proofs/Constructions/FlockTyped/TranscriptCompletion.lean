@@ -48,17 +48,17 @@ variable {E : Type} (coin : Codec E) (numberBits : Nat)
 def spliceDraws (j : Nat) (c d : FitCoins (E := E) S) (long : ∀ e, (coin.encode e).length = numberBits)
     (back : ∀ e, coin.decode (coin.encode e) = some e) : FitCoins (E := E) S :=
   let ds := (maskedSessionDraws coin numberBits c.1).take j ++ (maskedSessionDraws coin numberBits d.1).drop j
-  ⟨((readMaskedSessionCoins coin numberBits S).all ds.flatten).getD c.1, by
+  ⟨((Draws.maskedSession (Format.number coin numberBits) S).all ds.flatten).getD c.1, by
     obtain ⟨e, fit, eq⟩ := (mixes_maskedSession coin numberBits S).2 c.1 d.1 c.2 d.2 j
     dsimp only [ds]
-    rw [← eq, readMaskedSessionCoins_back coin numberBits long back S e fit]
+    rw [← eq, Draws.maskedSession_back coin numberBits long back S e fit]
     exact fit⟩
 
 theorem spliceDraws_eq (j : Nat) (c d : FitCoins (E := E) S) :
     maskedSessionDraws coin numberBits (spliceDraws coin numberBits j c d long back).1 =
       (maskedSessionDraws coin numberBits c.1).take j ++ (maskedSessionDraws coin numberBits d.1).drop j := by
   obtain ⟨e, fit, eq⟩ := (mixes_maskedSession coin numberBits S).2 c.1 d.1 c.2 d.2 j
-  simp only [spliceDraws, ← eq, readMaskedSessionCoins_back coin numberBits long back S e fit, Option.getD_some]
+  simp only [spliceDraws, ← eq, Draws.maskedSession_back coin numberBits long back S e fit, Option.getD_some]
 
 variable [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [DecidableEq E]
   (pinned : Fin 7 → E) (packing : Packing E) (sl : MaskSlot)
@@ -89,7 +89,7 @@ theorem completeFrom_eq (c d : FitCoins (E := E) S)
   have eq := (take_usedDraws _ _ _ _).mpr same
   apply Subtype.ext
   simp only [completeFrom, spliceDraws, eq, List.take_append_drop,
-    readMaskedSessionCoins_back coin numberBits long back S d.1 d.2, Option.getD_some]
+    Draws.maskedSession_back coin numberBits long back S d.1 d.2, Option.getD_some]
 
 /-- Try public suffixes until a session runs to completion. Always try the
 original draws first, so a failed search costs at most the original stop probability. -/

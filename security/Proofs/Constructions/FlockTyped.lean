@@ -123,7 +123,7 @@ the masked variant, and the separate deployed byte format.
 
 ## The conversation
 * `TurnsLaw`, `DrawsBack`, `ConversationLaw`: the session's phase at the schedule's lengths, its messages and draws read
-  back (`readSession_back`, `readSessionCoins_back`); the run against any prover: accepted exactly where its response
+  back (`readSession_back`, `Draws.session_back`); the run against any prover: accepted exactly where its response
   reads and `flock` accepts it (`verdictAt_iff`), its messages in the order of the draws (`chainMessages_prefix`, `session_order`).
 * `FormatLaw`, `PhaseLists`, `PhaseLaw`, `FrontOrder`: every phase's messages and draws counted and read back
   (`Phase.replied`, `Phase.drawn`), where its formats read back what they write: the front's do (`front_backs`).

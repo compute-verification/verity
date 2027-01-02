@@ -37,9 +37,9 @@ theorem completeCoins_mixed (S : Constraints) (c : SessionCoins E S) (fit : c.Fi
       sessionDraws coin numberBits c'' =
         (sessionDraws coin numberBits c).take j ++ (sessionDraws coin numberBits (zeroCoins S)).drop j ∧
       completeCoins coin numberBits S ((sessionDraws coin numberBits c).take j).flatten = c'' :=
-  ChallengePrefix.complete_mixed (readSessionCoins coin numberBits S).all
+  ChallengePrefix.complete_mixed (Draws.session (Format.number coin numberBits) S).all
     (mixes_session coin numberBits S).2 (sessionDraws_widths coin numberBits long back S)
-    (readSessionCoins_back coin numberBits long back S) fit (zeroCoins_fit S) j
+    (Draws.session_back coin numberBits long back S) fit (zeroCoins_fit S) j
 
 end complete
 

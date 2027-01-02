@@ -58,7 +58,7 @@ theorem checkBits_wire (c : SessionCoins F128 shape) (fit : c.Fit) (ms : Option 
   cases ms with
   | none => rfl
   | some xs =>
-    have h := readSessionCoins_back numberCodec 128 deployed_codecs.long deployed_codecs.back shape c fit
+    have h := Draws.session_back numberCodec 128 deployed_codecs.long deployed_codecs.back shape c fit
     unfold decideSession decideBy
     dsimp only [Option.any,Option.bind_some]
     rw [h]

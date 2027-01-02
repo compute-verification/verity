@@ -139,7 +139,7 @@ theorem tape_knowledge_sound {A : Type}
   let S := shape
   have fit (c : SessionCoins F128 S) (hc : c ∈ challenges) : c.Fit :=
     session_fit S c ((verifier_challenges C s least).mem_iff.mp hc)
-  let read := fun bs => ((readSessionCoins numberCodec 128 S).all bs).getD (zeroCoins S)
+  let read := fun bs => ((Draws.session (Format.number numberCodec 128) S).all bs).getD (zeroCoins S)
   refine KnowledgeSound.fromInputs verifier_ne_prover (fun c => c ∈ challenges) (challengeTape S)
     read ?_ (projectedSession S budget) (fun c ms => checkBits C s least (c,some ms))
     (tapeVerifier C s least budget) (fun c hc => tapeVerifier_eq _ _ _ _ c (fit c hc))
@@ -147,8 +147,7 @@ theorem tape_knowledge_sound {A : Type}
     (projected_knowledge_sound (A := A) C s least budget large small narrow ports reruns positive)
   intro c hc
   dsimp only [read]
-  rw [challengeTape_eq S c (fit c hc),
-    readSessionCoins_back numberCodec 128 deployed_codecs.long deployed_codecs.back S c (fit c hc)]
+  rw [decode_challengeTape S c (fit c hc)]
   rfl
 
 section

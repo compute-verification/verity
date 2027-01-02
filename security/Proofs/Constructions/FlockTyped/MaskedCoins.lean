@@ -28,6 +28,8 @@ theorem zeroMaskedCoins_fit [OfNat E 0] (S : Constraints) : (zeroMaskedCoins (E 
 theorem completeMaskedCoins_fit [OfNat E 0] (S : Constraints) (bs : Message) :
     (completeMaskedCoins coin numberBits S bs).Fit := by
   rw [← maskedSessionPhase_fits coin numberBits .nothing 0]
+  unfold completeMaskedCoins
+  rw [← Draws.maskedSession_eq coin numberBits .nothing 0 S]
   exact Phase.fits_default _ _ ((maskedSessionPhase_fits ..).mpr (zeroMaskedCoins_fit S))
 
 /-- **The coins the masked honest prover completes** from the first j draws of coins of the deployed lengths are coins
@@ -39,8 +41,8 @@ theorem completeMaskedCoins_mixed [OfNat E 0] (long : ∀ e, (coin.encode e).len
       maskedSessionDraws coin numberBits c'' =
         (maskedSessionDraws coin numberBits c).take j ++ (maskedSessionDraws coin numberBits (zeroMaskedCoins S)).drop j ∧
       completeMaskedCoins coin numberBits S ((maskedSessionDraws coin numberBits c).take j).flatten = c'' :=
-  ChallengePrefix.complete_mixed (readMaskedSessionCoins coin numberBits S).all
+  ChallengePrefix.complete_mixed (Draws.maskedSession (Format.number coin numberBits) S).all
     (mixes_maskedSession coin numberBits S).2 (maskedSessionDraws_widths coin numberBits long back S)
-    (readMaskedSessionCoins_back coin numberBits long back S) fit (zeroMaskedCoins_fit S) j
+    (Draws.maskedSession_back coin numberBits long back S) fit (zeroMaskedCoins_fit S) j
 
 end Constructions.FlockTyped

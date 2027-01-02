@@ -42,6 +42,9 @@ def EncodeCorrect : Prop := ∀ s a, Relation D eval commit s.toCircuitStatement
 
 def DecodeCorrect : Prop := ∀ s z, Satisfies (constraints s) z → Relation D eval commit s.toCircuitStatement (decode s z)
 
+/-- The opening challenges in both repetitions have the public lengths. -/
+def SessionCoins.Fit {E : Type} {S : Constraints} (c : SessionCoins E S) : Prop := c.first.opening.Fit S ∧ c.second.opening.Fit S
+
 variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E]
 
 /-! ## The phases. Each is one computation, (what the next phase needs, the response), and one pure check of a

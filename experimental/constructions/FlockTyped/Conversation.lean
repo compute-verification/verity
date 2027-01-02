@@ -8,7 +8,7 @@ public import constructions.FlockTyped.Session
 message one value of the session's response and each draw one group of its coins, written by their formats; the
 verdict is `flock` on the response and the coins read back from them. The response is `SessionResponse`, cut by turn
 (`sessionMessages`, `readSession`); the coins are `SessionCoins`, in the order they are drawn (`sessionDraws`,
-`readSessionCoins`). -/
+`Draws.session`). -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -161,9 +161,6 @@ def sessionDraws {S : Constraints} (c : SessionCoins E S) : List Message :=
 def coinsBefore {S : Constraints} (c : SessionCoins E S) (t : Nat) : List Message :=
   (sessionDraws coin numberBits c).take (drawsIn (sessionTurns S numberBits) t)
 
-/-- Both repetitions' opening coins have the schedule's lengths. -/
-def SessionCoins.Fit {S : Constraints} (c : SessionCoins E S) : Prop := c.first.opening.Fit S ∧ c.second.opening.Fit S
-
 /-! ## The conversation at a statement -/
 
 variable {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
@@ -182,7 +179,7 @@ local notation "flockAt" => flock (lagrange := lagrange) (skip := skip) (pinned 
 /-- **The verdict**: `flock` on the response read from the messages and the coins read from the draws; a message or a
 draw that does not read is refused. -/
 def decideSession (s : DecidedStatement D commit) : Message → List Message → Bool :=
-  decideBy (readSessionCoins coin numberBits (constraints s)) (readSession coin numberBits digest digestBits (constraints s))
+  decideBy (Draws.session (Format.number coin numberBits) (constraints s)) (readSession coin numberBits digest digestBits (constraints s))
     fun r c => flockAt s r c
 
 /-- **Flock's conversation** at a statement. -/
@@ -208,7 +205,7 @@ def verdictAt (s : DecidedStatement D commit) (σ : Strategy) (c : SessionCoins 
 
 /-- The coins a prefix of the draws fixes, the rest zero. -/
 def completeCoins (S : Constraints) (q : Message) : SessionCoins E S :=
-  ((readSessionCoins coin numberBits S).all
+  ((Draws.session (Format.number coin numberBits) S).all
     (q ++ ((sessionDraws coin numberBits (zeroCoins S)).flatten.drop q.length))).getD (zeroCoins S)
 
 /-- Compute the next reply from the received challenge bits, padding the rest with zeros. -/

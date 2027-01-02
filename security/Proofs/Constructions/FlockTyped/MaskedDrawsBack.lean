@@ -5,7 +5,7 @@ public import constructions.FlockTyped.MaskedConversation
 
 /-! **The masked phases' laws**, `Phase`'s at `maskedSessionPhase`: the coins it reads back are those of the deployed
 lengths (`maskedSessionPhase_fits`), the responses those of the masked schedule's shape (`maskedSessionPhase_shaped`);
-so masked Flock's coins read back from what is drawn (`readMaskedSessionCoins_back`), and as many draws as its moves
+so masked Flock's coins read back from what is drawn (`Draws.maskedSession_back`), and as many draws as its moves
 draw (`masked_draws_back`). -/
 
 @[expose] public section
@@ -29,8 +29,8 @@ private theorem repetition_masked (S : Constraints) :
     inner,bind_assoc,pure_bind]
 
 theorem maskedSession_eq (S : Constraints) :
-    readMaskedSessionCoins coin bits S = Draws.maskedSession num S := by
-  simp only [readMaskedSessionCoins,maskedSessionPhase,twicePhase,Phase.coins,repetition_masked,
+    (maskedSessionPhase coin bits dg db S).coins = Draws.maskedSession num S := by
+  simp only [maskedSessionPhase,twicePhase,Phase.coins,repetition_masked,
     Draws.maskedSession,twice,bind_assoc,pure_bind]
 end Draws
 
@@ -264,9 +264,10 @@ theorem maskedSessionPhase_backs (sends : Prop) (dback : sends → ∀ d, Reads 
     length_number coin numberBits long, length_vector coin numberBits long, length_wide coin numberBits long]
 
 /-- **The masked coins read back from their draws.** -/
-theorem readMaskedSessionCoins_back (S : Constraints) (c : MaskedSessionCoins E S) (fit : c.Fit) :
-    (readMaskedSessionCoins coin numberBits S).all (maskedSessionDraws coin numberBits c).flatten = some c :=
-  Reads.all (Phase.drawn _ (maskedSessionPhase_backs coin numberBits .nothing 0 long back False nofun S) _
+theorem Draws.maskedSession_back (S : Constraints) (c : MaskedSessionCoins E S) (fit : c.Fit) :
+    (Draws.maskedSession (Format.number coin numberBits) S).all (maskedSessionDraws coin numberBits c).flatten = some c := by
+  rw [← Draws.maskedSession_eq coin numberBits .nothing 0 S]
+  exact Reads.all (Phase.drawn _ (maskedSessionPhase_backs coin numberBits .nothing 0 long back False nofun S) _
     ((maskedSessionPhase_fits ..).mpr fit))
 
 /-- **Every masked draw has its move's width**, for coins of the deployed lengths. -/

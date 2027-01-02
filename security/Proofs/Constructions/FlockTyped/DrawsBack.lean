@@ -4,7 +4,7 @@ public import Proofs.Constructions.FlockTyped.OpeningPhaseLaw
 
 /-! **The session's laws**, `Phase`'s at `sessionPhase`: the coins it reads back are those of the schedule's lengths
 (`sessionPhase_fits`), the responses those of its shape (`sessionPhase_shaped`); so the response reads back from its
-messages (`readSession_back`) and the coins from their draws (`readSessionCoins_back`), as many as the moves draw
+messages (`readSession_back`) and the coins from their draws (`Draws.session_back`), as many as the moves draw
 (`draws_back`). -/
 
 @[expose] public section
@@ -51,8 +51,8 @@ private theorem repetition_eq (S : Constraints) :
 /-- The direct reader consumes the same bits and leaves the same suffix,
 even when decoding fails. It is independent of every reply format. -/
 theorem session_eq (S : Constraints) :
-    (sessionPhase coin bits dg db S).coins = readSessionCoins coin bits S := by
-  simp only [readSessionCoins,sessionPhase,twicePhase,Phase.coins,repetition_eq,
+    (sessionPhase coin bits dg db S).coins = Draws.session (Format.number coin bits) S := by
+  simp only [sessionPhase,twicePhase,Phase.coins,repetition_eq,
     session,twice,bind_assoc,pure_bind]
 
 end Draws
@@ -256,8 +256,8 @@ theorem readSession_back (longDigest : ∀ d, (digest.encode d).length = digestB
     exact Replied.all (Format.session_reads ⟨long,back,longDigest,backDigest⟩ S r s₁ s₂)
 
 /-- **The coins read back from their draws.** -/
-theorem readSessionCoins_back (S : Constraints) (c : SessionCoins E S) (fit : c.Fit) :
-    (readSessionCoins coin numberBits S).all (sessionDraws coin numberBits c).flatten = some c := by
+theorem Draws.session_back (S : Constraints) (c : SessionCoins E S) (fit : c.Fit) :
+    (Draws.session (Format.number coin numberBits) S).all (sessionDraws coin numberBits c).flatten = some c := by
   rw [← Draws.session_eq coin numberBits .nothing 0 S]
   exact Reads.all (Phase.drawn _ (sessionPhase_backs coin numberBits .nothing 0 long back False nofun S) _
     ((sessionPhase_fits ..).mpr fit))

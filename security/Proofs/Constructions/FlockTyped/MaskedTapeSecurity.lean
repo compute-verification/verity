@@ -139,10 +139,8 @@ theorem maskedTape_knowledge_sound {A : Type} (second : Bool)
     (fun c _ => maskedSession_lastInput (shape) limit c)
     (fun p => recordedWithin.onSupport C s least second d rate (strategy p)) sound
   intro c hc
-  have fit := fit_maskedSession hc
   dsimp only [read,write]
-  rw [← Draws.maskedSession_eq,maskedChallengeTape_eq _ _ fit,
-    readMaskedSessionCoins_back numberCodec 128 deployed_codecs.long deployed_codecs.back _ c fit]
+  rw [decode_maskedChallengeTape _ c (fit_maskedSession hc)]
   rfl
 
 variable {A : Type}

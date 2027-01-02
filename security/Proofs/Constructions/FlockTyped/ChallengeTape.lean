@@ -1,4 +1,5 @@
 module
+public import Proofs.Constructions.FlockTyped.ChallengeWidth
 public import Proofs.Constructions.FlockTyped.FrontEndpoint
 public import Proofs.Constructions.FlockTyped.MaskedCoins
 public import Proofs.Constructions.FlockTyped.SessionCount
@@ -69,20 +70,29 @@ theorem maskedChallengeBits_eq :
   rw [maskedChallengeBits,maskedChallengeTape_eq S _ (zeroMaskedCoins_fit S),List.length_flatten,
     maskedSessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S _ (zeroMaskedCoins_fit S)]
 
-/-- Fill only the missing suffix. The masked reference prover defaults
-to the zero vector on decoding failure. -/
-def readMaskedPrefix (bs : Message) :=
-  let pad := maskedChallengeTape S (zeroMaskedCoins S)
-  let read := (Draws.maskedSession (Format.number numberCodec 128) S).all
-  ChallengePrefix.read (fun xs => some ((read xs).getD (zeroMaskedCoins S))) pad bs
+theorem masked_width (S : Constraints) :
+    Draws.Exact (Draws.maskedSession (Format.number numberCodec 128) S) (maskedChallengeBits S) := by
+  rw [maskedChallengeBits_eq,← Draws.maskedSession_eq numberCodec 128 digestCodec 512 S]
+  exact Phase.challenges_exact _ (masked_session_exact S)
 
-theorem readMaskedPrefix_eq (bs : Message)
-    (short : bs.length ≤ (maskedChallengeTape S (zeroMaskedCoins S)).length) :
+/-- A fixed-width reader always decodes the completed prefix. In particular
+the default in the reference calculation can never affect the result. -/
+private theorem read_padded {α : Type} {r : Draws α} {pad bs : Message}
+    (h : Draws.Exact r pad.length) (short : bs.length ≤ pad.length) (x : α) :
+    ChallengePrefix.read r.all pad bs = some ((r.all (bs ++ pad.drop bs.length)).getD x) := by
+  rw [ChallengePrefix.read,ite_eq_left short]
+  obtain ⟨v,hv⟩ := Option.isSome_iff_exists.mp ((h.all_iff _).mpr (ChallengePrefix.padded_length short))
+  rw [hv,Option.getD_some]
+
+/-- Only the public request supplies bits missing from the challenge prefix. -/
+def readMaskedPrefix (bs : Message) :=
+  ChallengePrefix.read (Draws.maskedSession (Format.number numberCodec 128) S).all
+    (maskedChallengeTape S (zeroMaskedCoins S)) bs
+
+theorem readMaskedPrefix_eq (bs : Message) (short : bs.length ≤ maskedChallengeBits S) :
     readMaskedPrefix S bs = some (completeMaskedCoins numberCodec 128 S bs) := by
-  unfold readMaskedPrefix
-  rw [ChallengePrefix.read,ite_eq_left short,← Draws.maskedSession_eq,
-    maskedChallengeTape_eq S _ (zeroMaskedCoins_fit S)]
-  rfl
+  rw [readMaskedPrefix,completeMaskedCoins,← maskedChallengeTape_eq S _ (zeroMaskedCoins_fit S)]
+  exact read_padded (pad := maskedChallengeTape S (zeroMaskedCoins S)) (masked_width S) short _
 
 theorem readMaskedPrefix_excess (bs : Message)
     (long : (maskedChallengeTape S (zeroMaskedCoins S)).length < bs.length) :
@@ -125,6 +135,11 @@ theorem challengeBits_eq : challengeBits S = (drawWidths (sessionTurns S 128)).s
   rw [challengeBits,challengeTape_eq S _ (zeroCoins_fit S),List.length_flatten,
     sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S _ (zeroCoins_fit S)]
 
+theorem plain_width (S : Constraints) :
+    Draws.Exact (Draws.session (Format.number numberCodec 128) S) (challengeBits S) := by
+  rw [challengeBits_eq,← Draws.session_eq numberCodec 128 digestCodec 512 S]
+  exact Phase.challenges_exact _ (session_exact S)
+
 theorem challengeTape_length (c : SessionCoins F128 S) (fit : c.Fit) :
     (challengeTape S c).length = challengeBits S := by
   rw [challengeBits_eq,challengeTape_eq S c fit,List.length_flatten,
@@ -136,6 +151,11 @@ theorem session_fit (c : SessionCoins F128 S) (hc : c ∈ everySession everyNumb
   obtain ⟨d,k,rfl⟩ := List.mem_map.mp hb
   exact ⟨(fit_repetitionDraws h),(fit_repetitionDraws k)⟩
 
+theorem decode_challengeTape (c : SessionCoins F128 S) (fit : c.Fit) :
+    (Draws.session (Format.number numberCodec 128) S).all (challengeTape S c) = some c := by
+  rw [challengeTape_eq S c fit]
+  exact Draws.session_back numberCodec 128 deployed_codecs.long deployed_codecs.back S c fit
+
 /-- A uniformly random Boolean tape supplies exactly the verifier's
 challenge distribution. There is no rejection sampling. -/
 theorem challengeTape_perm :
@@ -143,49 +163,36 @@ theorem challengeTape_perm :
   have full : FullSize everyNumber 128 := ⟨Finset.nodup_toList _,length_everyNumber⟩
   have count := full.session_count S
   rw [← challengeBits_eq S] at count
-  refine FullSize.encode count (challengeTape S)
-    (readSessionCoins numberCodec 128 S).all (fun c h => challengeTape_length S c (session_fit S c h)) ?_
-  intro c h
-  rw [challengeTape_eq S c (session_fit S c h)]
-  exact readSessionCoins_back numberCodec 128 deployed_codecs.long deployed_codecs.back S c (session_fit S c h)
+  exact FullSize.encode count (challengeTape S) (Draws.session (Format.number numberCodec 128) S).all
+    (fun c h => challengeTape_length S c (session_fit S c h)) (fun c h => decode_challengeTape S c (session_fit S c h))
 
 theorem completeCoins_tape (c : SessionCoins F128 S) (fit : c.Fit) :
     completeCoins numberCodec 128 S (challengeTape S c) = c := by
-  have len := (challengeTape_length S (zeroCoins S) (zeroCoins_fit S)).trans
-    (challengeTape_length S c fit).symm
-  rw [challengeTape_eq S _ (zeroCoins_fit S),challengeTape_eq S c fit] at len
-  rw [challengeTape_eq S c fit]
-  unfold completeCoins
-  rw [List.drop_eq_nil_of_le len.le,List.append_nil,
-    readSessionCoins_back numberCodec 128 deployed_codecs.long deployed_codecs.back S c fit]
+  have len := challengeTape_length S c fit
+  rw [completeCoins,← challengeTape_eq S _ (zeroCoins_fit S),
+    List.drop_eq_nil_of_le len.ge,List.append_nil,decode_challengeTape S c fit]
   rfl
 
 theorem challengeTape_complete (bs : Message) (len : bs.length = challengeBits S) :
     let c := completeCoins numberCodec 128 S bs
     c ∈ everySession everyNumber S ∧ challengeTape S c = bs ∧
-      (readSessionCoins numberCodec 128 S).all bs = some c := by
+      (Draws.session (Format.number numberCodec 128) S).all bs = some c := by
   have mem : bs ∈ seqs [false,true] (challengeBits S) := (mem_seqs _).mpr ⟨len,by simp⟩
   obtain ⟨c,hc,rfl⟩ := List.mem_map.mp ((challengeTape_perm S).mem_iff.mpr mem)
   have fit := session_fit S c hc
   dsimp only
   rw [completeCoins_tape S c fit]
-  refine ⟨hc,rfl,?_⟩
-  rw [challengeTape_eq S c fit]
-  exact readSessionCoins_back numberCodec 128 deployed_codecs.long deployed_codecs.back S c fit
+  exact ⟨hc,rfl,decode_challengeTape S c fit⟩
 
 /-- Use the public request to fill only the unread suffix. Reject
 excess bits. A short input can end even inside a field element. -/
 def readPrefix (bs : Message) : Option (SessionCoins F128 S) :=
-  ChallengePrefix.read (readSessionCoins numberCodec 128 S).all (challengeTape S (zeroCoins S)) bs
+  ChallengePrefix.read (Draws.session (Format.number numberCodec 128) S).all (challengeTape S (zeroCoins S)) bs
 
 theorem readPrefix_eq (bs : Message) (short : bs.length ≤ challengeBits S) :
     readPrefix S bs = some (completeCoins numberCodec 128 S bs) := by
-  have read := (challengeTape_complete S _ (ChallengePrefix.padded_length (pad := challengeTape S (zeroCoins S)) short)).2.2
-  change bs.length ≤ (challengeTape S (zeroCoins S)).length at short
-  rw [readPrefix,ChallengePrefix.read,ite_eq_left short]
-  unfold completeCoins
-  rw [← challengeTape_eq S _ (zeroCoins_fit S),read]
-  rfl
+  rw [readPrefix,completeCoins,← challengeTape_eq S _ (zeroCoins_fit S)]
+  exact read_padded (pad := challengeTape S (zeroCoins S)) (plain_width S) short _
 
 /-- The decoded challenges reproduce every received bit in order. -/
 theorem readPrefix_spec (bs : Message) :
@@ -197,13 +204,6 @@ theorem readPrefix_spec (bs : Message) :
   intro xs len
   obtain ⟨_,eq,read⟩ := challengeTape_complete S xs len
   rw [read,Option.map_some,eq]
-
-theorem decoded_tapes :
-    ((seqs [false,true] (challengeBits S)).map (completeCoins numberCodec 128 S)).Perm
-      (everySession everyNumber S) := by
-  refine ((challengeTape_perm S).symm.map (completeCoins numberCodec 128 S)).trans ?_
-  rw [List.map_map, Function.comp_def, List.map_congr_left (g := id)
-    (fun c h => completeCoins_tape S c (session_fit S c h)),List.map_id]
 
 end Deployed
 end Constructions.FlockTyped

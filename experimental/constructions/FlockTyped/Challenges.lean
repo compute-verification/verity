@@ -90,9 +90,6 @@ def session (S : Constraints) : Draws (SessionCoins E S) :=
 
 end Draws
 
-def readSessionCoins {E : Type} (coin : Codec E) (bits : Nat) (S : Constraints) : Draws (SessionCoins E S) :=
-  Draws.session (Format.number coin bits) S
-
 variable {E : Type} [OfNat E 0]
 
 def zeroOpeningCoins (m : Nat) : OpeningCoins E :=

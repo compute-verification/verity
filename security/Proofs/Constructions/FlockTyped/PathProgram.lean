@@ -139,7 +139,7 @@ theorem masked_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : Ci
     verifyMasked constraints s pathProgram tauProgram =
     decideMaskedSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
       Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s := by
-  simp only [verifyMasked, tauProgram_eq, ← Draws.maskedSession_eq, ← Replies.maskedSession_eq]
+  simp only [verifyMasked, tauProgram_eq, ← Replies.maskedSession_eq]
   exact decideMaskedSession_tables lagrange skip pinned packing packing_facts omega sizedNode sizedLeaf 1536 low
     D commit constraints Flock.Zk.PAD_C sizedTau innerPoint s pathProgram_agrees numberCodec 128 digestCodec 512
 

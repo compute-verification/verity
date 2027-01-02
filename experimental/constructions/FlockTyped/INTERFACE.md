@@ -202,10 +202,12 @@ at the last lincheck challenge, the pair is dependent after its second
 challenge, or the inner β is zero. Rank includes all repetitions so far.
 A stop preserves the preceding transcript.
 
-For a round trip use `sessionMessages`, `sessionDraws`, `readSession` and
-`readSessionCoins` or their masked counterparts. Keep replies separate.
-The challenge reader consumes the concatenated challenge bits in schedule
-order. The [channel regression](../../evidence/Constructions/FlockTyped/Channel.lean)
+Read the concatenated challenge bits with `Draws.session` or
+`Draws.maskedSession`. Both consume the draws in the order sent.
+The prover fills a missing suffix from the public request, even if the
+last field element is incomplete. Excess bits fail. Keep the replies
+separate and use `Format.session` or `Format.maskedSession` to parse them.
+The [channel regression](../../evidence/Constructions/FlockTyped/Channel.lean)
 uses small test codecs to exercise missing and malformed replies.
 
 ## File replay is a separate interface

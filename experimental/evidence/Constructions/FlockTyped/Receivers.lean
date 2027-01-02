@@ -264,7 +264,7 @@ private def challengeBlocks : Endpoint Party Message Bool → Message → Option
 private def checkPrefixes {α : Type} (read : Message → Option α) (tape : α → Message)
     (template : Message) : IO Unit := do
   for n in [0,1,127,128,129,template.length-1,template.length] do
-    let bits := List.replicate n true
+    let bits := if n == 129 then (List.range n).map (fun i => i.testBit 2) else List.replicate n true
     let some c := read bits | throw (.userError "valid challenge prefix refused")
     unless tape c == bits ++ template.drop n do
       throw (.userError "challenge completion changed the prefix or its public suffix")
@@ -298,7 +298,7 @@ private def sessionTest (S : Constraints) : IO Unit := do
   let tape := actual.flatten
   unless tape.length == challengeBits S && tape == challengeTape S c do
     throw (.userError "projected sends differ from the random tape")
-  let read := (readSessionCoins numberCodec 128 S).all
+  let read := (Draws.session (Format.number numberCodec 128) S).all
   let some decoded := read tape | throw (.userError "complete tape rejected")
   unless challengeTape S decoded == tape do throw (.userError "challenge decoder reordered bits")
   if S.m == 8 || S.m == 35 then

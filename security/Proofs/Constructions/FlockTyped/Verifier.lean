@@ -22,7 +22,7 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescriptio
 
 def verifyPlain (check : CheckPath (ByteDigest 64) := nativePath) :=
   let S := constraints s
-  decideBy (readSessionCoins numberCodec 128 S)
+  decideBy (Draws.session (Format.number numberCodec 128) S)
     (Format.session numberCodec 128 digestCodec 512 S).parse fun m c =>
       Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low
         S m c (schedule S.m) check

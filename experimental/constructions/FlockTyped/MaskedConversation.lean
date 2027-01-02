@@ -121,10 +121,6 @@ def readMaskedSession (S : Constraints) : Replies (MaskedSessionResponse Digest 
 def maskedSessionDraws {S : Constraints} (c : MaskedSessionCoins E S) : List Message :=
   (maskedSessionPhase coin numberBits .nothing 0 S).draws c
 
-/-- **The masked coins read back from everything drawn.** -/
-def readMaskedSessionCoins (S : Constraints) : Draws (MaskedSessionCoins E S) :=
-  (maskedSessionPhase coin numberBits .nothing 0 S).coins
-
 /-! ## The conversation at a statement -/
 
 variable {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
@@ -145,7 +141,7 @@ refused. -/
 def decideMaskedSession (s : DecidedStatement D commit)
     (authenticate : CheckPath Digest := opens node leaf saltBits)
     (parts : CheckParts E (constraints s) := plainParts lagrange packing (constraints s)) : Message → List Message → Bool :=
-  decideBy (readMaskedSessionCoins coin numberBits (constraints s))
+  decideBy (Draws.maskedSession (Format.number coin numberBits) (constraints s))
     (readMaskedSession coin numberBits digest digestBits (constraints s)) fun r c =>
       maskedFlock D commit constraints lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
         s r c authenticate parts
@@ -173,7 +169,7 @@ def maskedVerdictAt (s : DecidedStatement D commit) (σ : Strategy) (c : MaskedS
 /-! ## The honest prover -/
 
 def completeMaskedCoins (S : Constraints) (q : Message) : MaskedSessionCoins E S :=
-  ((readMaskedSessionCoins coin numberBits S).all
+  ((Draws.maskedSession (Format.number coin numberBits) S).all
     (q ++ ((maskedSessionDraws coin numberBits (zeroMaskedCoins S)).flatten.drop q.length))).getD (zeroMaskedCoins S)
 
 /-! ## Where the masked prover stops -/

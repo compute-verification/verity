@@ -82,7 +82,7 @@ theorem verdictAt_iff (s : DecidedStatement D commit) (σ : Strategy) (c : Sessi
         (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low)
         (D := D) (commit := commit) (constraints := constraints) s r c := by
   exact accepted_iff _ _ _ _ σ c _ (draws_back coin numberBits (constraints s) c fit)
-    (readSessionCoins_back coin numberBits codecs.long codecs.back (constraints s) c fit)
+    (Draws.session_back coin numberBits codecs.long codecs.back (constraints s) c fit)
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] [DecidableEq Digest] in
 /-- **What a response that reads was read from**: the prover's messages, one a move of theirs; where move T is the
