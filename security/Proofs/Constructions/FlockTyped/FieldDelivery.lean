@@ -1,6 +1,6 @@
 module
 public import Proofs.Constructions.FlockTyped.Network
-public import Proofs.Constructions.FlockTyped.PhaseLaw
+public import constructions.FlockTyped.Conversation
 public import constructions.FlockTyped.FieldMessages
 public import constructions.FlockTyped.FrameSizes
 
@@ -246,6 +246,7 @@ theorem lincheck_trace (S : Constraints) (r : LincheckResponse E S) (ch : Linche
     simp only [rs,List.length_cons,List.length_append,List.length_ofFn,List.length_nil]
     rfl
   · simp [qs,List.map_ofFn,Function.comp_def]
+    apply List.ext_getElem <;> simp
   · have h := (phase_rounds n (f.pair f) bits f r.rounds ch.rounds).1
     change _ = (Phase.rounds n (f.pair f) bits f).messages r.rounds ++ [(Format.vector f 64).write r.row]
     rw [h,List.map_append,List.map_singleton,pack_vector]
@@ -281,6 +282,7 @@ theorem zero_trace (S : Constraints) (r : ZerocheckResponse E S) (ch : Zerocheck
     simp only [rs,List.length_cons,List.length_append,List.length_ofFn,List.length_nil]
     rfl
   · simp [qs,List.map_ofFn,Function.comp_def]
+    apply List.ext_getElem <;> simp
   · have h := (phase_rounds n (f.pair f) bits f r.rounds ch.ρ).1
     change _ = ((Format.vector f 64).write r.rowAB ++ (Format.vector f 64).write r.rowC) ::
       ((Phase.rounds n (f.pair f) bits f).messages r.rounds ++ [c.encode r.a ++ c.encode r.b])

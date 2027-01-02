@@ -110,16 +110,6 @@ end mixes
 namespace Phase
 variable {R C : Type}
 
-theorem onto_eq (p : Phase R C) : ∀ ts, p.onto ts = p.turns ++ ts := by
-  induction p with
-  | send | draw => exact fun _ => rfl
-  | append p q hp hq => intro ts; simp only [turns, onto]; rw [hp, hp (q.onto []), hq, List.append_assoc]; rfl
-  | each | list => exact fun _ => by simp [turns, onto]
-  | via _ _ _ _ _ _ _ h => exact h
-
-theorem turns_append {R' C' : Type} (p : Phase R C) (q : Phase R' C') : (append p q).turns = p.turns ++ q.turns :=
-  p.onto_eq _
-
 attribute [phase] Format.flatten_ofFn_single
 
 @[phase] theorem flatten_rounds (n bits : Nat) :

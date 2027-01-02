@@ -40,6 +40,16 @@ def onto {R C : Type} : Phase R C → List Move → List Move
 
 def turns {R C : Type} (p : Phase R C) : List Move := p.onto []
 
+private theorem onto_eq {R C : Type} (p : Phase R C) : ∀ ts, p.onto ts = p.turns ++ ts := by
+  induction p with
+  | send | draw => exact fun _ => rfl
+  | append p q hp hq => intro ts; simp only [turns, onto]; rw [hp, hp (q.onto []), hq, List.append_assoc]; rfl
+  | each | list => exact fun _ => by simp [turns, onto]
+  | via _ _ _ _ _ _ _ h => exact h
+
+theorem turns_append {R C R' C' : Type} (p : Phase R C) (q : Phase R' C') : (append p q).turns = p.turns ++ q.turns :=
+  p.onto_eq _
+
 /-- The response's messages, one a send. -/
 def messages {R C : Type} : Phase R C → R → List Message
   | .send f, r => [f.write r]

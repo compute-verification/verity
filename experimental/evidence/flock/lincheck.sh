@@ -80,7 +80,8 @@ else
     (cd ../security && lean -j1 -DwarningAsError=true -Dbackward.proofsInPublic=true \
       -o "$work/$proof.olean" "$proof.lean")
   done
-  ./audit.sh --forbid-imports Proofs.Constructions.FlockTyped.Network constructions.Common.Chain
+  ./audit.sh --forbid-imports Proofs.Constructions.FlockTyped.Network \
+    constructions.FlockTyped.{Phase,Conversation,MaskedConversation,Channel} constructions.Common.Chain
   # Recovering entries uses the opening schedule, caps and challenges alone.
   ./audit.sh --forbid-imports constructions.FlockTyped.Extractor \
     constructions.FlockTyped.{Front,Link,Session,Conversation,MaskedConversation,Phase,Request,IOP}
