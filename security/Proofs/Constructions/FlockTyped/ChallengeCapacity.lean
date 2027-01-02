@@ -49,12 +49,11 @@ private theorem fits_close {n m q : ℕ} (cap : 277 ≤ n) (small : m ≤ 35) (l
     false_implies, implies_true, and_true]
   omega
 
-private theorem fits_hidden {n m : ℕ} (cap : 277 ≤ n) (small : m ≤ 35) :
-    fitsBlock n (hiddenOpeningPhase .nothing 128 .nothing 0 m).turns := by
+private theorem fits_openings {n m : ℕ} (cap : 277 ≤ n) (small : m ≤ 35) :
+    fitsBlock n (openingTurns m 128) ∧ fitsBlock n (hiddenOpeningPhase .nothing 128 .nothing 0 m).turns := by
   let ls := List.range' 1 (levelsAt m - 2)
-  have folds : fitsBlock n (ls.flatMap fun l => laneTurns m l 128 ++ foldTurns m l 128) := by
-    generalize ls = is
-    induction is with
+  have folds (ls : List ℕ) : fitsBlock n (ls.flatMap fun l => laneTurns m l 128 ++ foldTurns m l 128) := by
+    induction ls with
     | nil => simp [fitsBlock, drawWidths]
     | cons l is ih =>
       rw [List.flatMap_cons, fits_append, fits_append]
@@ -65,6 +64,13 @@ private theorem fits_hidden {n m : ℕ} (cap : 277 ≤ n) (small : m ≤ 35) :
     simp only [fitsBlock, lastTurns, drawWidths, List.forall_mem_cons, List.not_mem_nil,
       false_implies, implies_true, and_true]
     omega
+  constructor
+  · change fitsBlock n ([.draw ((m - 7) * 128), .send, .draw 128, .send] ++
+      (((List.range (levelsAt m - 1)).flatMap fun l => laneTurns m l 128 ++ foldTurns m l 128) ++
+        (laneTurns m (levelsAt m - 1) 128 ++ lastTurns m 128)))
+    simp only [fits_append, fits_lanes cap, folds, last, and_true]
+    simp [fitsBlock, drawWidths]
+    omega
   have hidden : hiddenQueries m ≤ 277 := by unfold hiddenQueries; split_ifs <;> omega
   change fitsBlock n ([.draw ((m - 7) * 128), .send, .draw 128, .send] ++
     (laneTurns m 0 128 ++ ([.send, .draw (2 * 128), .draw (2 * 128)] ++
@@ -72,6 +78,16 @@ private theorem fits_hidden {n m : ℕ} (cap : 277 ≤ n) (small : m ≤ 35) :
     ((ls.flatMap fun l => laneTurns m l 128 ++ foldTurns m l 128) ++
     (laneTurns m (levelsAt m - 1) 128 ++ lastTurns m 128))))))
   simp only [fits_append, fits_lanes cap, fits_close cap small 1 hidden, folds, last, and_true, true_and]
+  simp [fitsBlock, drawWidths]
+  omega
+
+private theorem fits_front {n : ℕ} (cap : 277 ≤ n) (S : Constraints) (small : S.m ≤ 35) :
+    fitsBlock n (frontPhase .nothing 128 S).turns ↔ S.claims ≤ n := by
+  simp only [frontPhase, zerocheckPhase, lincheckPhase, ringSwitchPhase, Phase.turns_via,
+    Phase.turns_append, Phase.turns_send, Phase.turns_draw, Phase.rounds, Phase.turns_each,
+    List.cons_append, List.nil_append, Phase.flatten_rounds]
+  simp only [fits_draw, fits_send, fits_append,
+    fits_rounds n _ 128 (by omega), fits_rounds n _ (7 * 128) (by omega), true_and]
   simp [fitsBlock, drawWidths]
   omega
 
@@ -85,29 +101,26 @@ private theorem fits_rep {n : ℕ} (cap : 277 ≤ n) (S : Constraints) (small : 
     change ∀ w ∈ [128, 10 * 128, 128, innerQueries * 128], w ≤ n * 128
     simp [innerQueries]
     omega
-  simp only [fits_hidden cap small, inner, and_true]
-  simp only [frontPhase, zerocheckPhase, lincheckPhase, ringSwitchPhase, Phase.turns_via,
-    Phase.turns_append, Phase.turns_send, Phase.turns_draw, Phase.rounds, Phase.turns_each,
-    List.cons_append, List.nil_append, Phase.flatten_rounds]
-  simp only [fits_draw, fits_send, fits_append,
-    fits_rounds n _ 128 (by omega), fits_rounds n _ (7 * 128) (by omega), true_and]
-  simp [fitsBlock, drawWidths]
-  omega
+  simp only [(fits_openings cap small).2, inner, and_true, fits_front cap S small]
 
-theorem fitsBlock_masked {n : ℕ} (cap : 277 ≤ n) (S : Constraints) (small : S.m ≤ 35) :
-    fitsBlock n (maskedSessionTurns S 128) ↔ 2 + 2 * S.regions.length ≤ n := by
-  rw [maskedSessionTurns_eq]
-  simp only [fits_append, fits_rep cap S small]
-  unfold Constraints.m at small
-  simp [fitsBlock, drawWidths, Constraints.claims]
-  omega
+theorem fitsBlock_session {n : ℕ} (cap : 277 ≤ n) (S : Constraints) (small : S.m ≤ 35) (zk : Bool) :
+    fitsBlock n (if zk then maskedSessionTurns S 128 else sessionTurns S 128) ↔
+      2 + 2 * S.regions.length ≤ n := by
+  have plain : fitsBlock n (repetitionTurns S 128) ↔ S.claims ≤ n := by
+    rw [repetitionTurns_eq, fits_append, and_iff_left (fits_openings cap small).1]
+    exact fits_front cap S small
+  cases zk <;>
+    simp only [Bool.false_eq_true, ↓reduceIte, sessionTurns_eq, maskedSessionTurns_eq, fits_append,
+      fits_rep cap S small, plain] <;>
+    unfold Constraints.m at small <;>
+    simp [fitsBlock, drawWidths, Constraints.claims] <;> omega
 
 /-- A repetition of the deployed tree has 512 rounds, including the
 unused first draw. Fitting those rounds already bounds every field count. -/
 theorem fits_deployed (S : Constraints) (small : S.m ≤ 35)
     (room : drawCount (maskedRepetitionTurns S 128) + 1 ≤ 512) :
     fitsBlock 512 (maskedSessionTurns S 128) := by
-  rw [fitsBlock_masked (by decide) S small]
+  rw [show fitsBlock 512 (maskedSessionTurns S 128) ↔ _ from fitsBlock_session (by decide) S small true]
   rw [drawCount_maskedRepetition, drawCount_front, Constraints.claims] at room
   omega
 

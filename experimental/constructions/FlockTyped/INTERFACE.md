@@ -90,7 +90,12 @@ is narrower. It has one table.
 [The bits theorem](../../../security/Proofs/Flock/Claims/Bits.lean) bounds the bad
 event by t · 2⁻λ given at most t combined hash calls per run and `StrictBirthday`
 for the associated finder. The live endpoint bounds below remain separate until
-the writer, distribution of challenges, witness relation and resource accounting agree.
+the writer, witness relation and resource accounting agree.
+[Challenge sampling](../../../security/Proofs/Constructions/FlockTyped/ChallengeUniform.lean)
+proves that the transmitted bits have exactly the uniform distribution in
+both modes given enough blocks and the specified round count. For m ≤ 35,
+each draw fits precisely when N ≤ 65,536. This is a property of the old
+block sampler. The bit endpoints have no such block capacity.
 
 ## Framing
 

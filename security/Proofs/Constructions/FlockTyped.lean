@@ -2,7 +2,7 @@ module
 
 public import Proofs.Constructions.FlockTyped.BoundedPrivacy
 public import Proofs.Constructions.FlockTyped.BytesKnowledgeSound
-public import Proofs.Constructions.FlockTyped.ChallengeCapacity
+public import Proofs.Constructions.FlockTyped.ChallengeUniform
 public import Proofs.Constructions.FlockTyped.ChallengeHistory
 public import Proofs.Constructions.FlockTyped.ClaimTransfer
 public import Proofs.Constructions.FlockTyped.Example.Replay
@@ -32,8 +32,9 @@ the bit endpoints if a writer turns each accepting run into an accepting
 record. `Deployed.record_replay` recovers the record verifier’s entire view
 on every rerun from the extractor's chosen challenges and the received bits.
 The writer sees only issued challenges and bits already delivered. The
-writer, uniformity of the transmitted bits, witness translation and work
-bounds remain separate obligations.
+writer, witness translation and work
+bounds remain separate obligations. `unpackBlocks_uniform` proves equality
+of the challenge distributions under the block count and capacity conditions.
 
 ## Flock over a bit channel
 
