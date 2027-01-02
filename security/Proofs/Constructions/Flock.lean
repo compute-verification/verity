@@ -189,8 +189,7 @@ accepts concrete files; `masked_complete_instance` does, for the completeness of
 * `Statement/`: a witness of the game's statement is one of the executable's. `Complete/`: Flock's honest prover and the
   verifier's accept; with `Masked/Accepts.lean`, the proof the headlines use today.
 * `Masked/`: masked Flock's soundness, completeness and simulator. `Spot/`: SPOT over Flock. `Witness/`: the masked
-  headlines' hypotheses from setup's accept. `Prover/`: the honest prover's programs are the deployed model's (`sessionP_graph`,
-  `sessionPZk_graph`: each deployed session is its graph's evaluation, then printing).
+  headlines' hypotheses from setup's accept.
   `Direct/`: a repetition's accept, on the dataflow programs run side by side: the one proof both completeness
   headlines read. `Shared/Reduce.lean`: a sumcheck's rounds as a fold, which it reads.
 -/

@@ -12,7 +12,6 @@ public import constructions.Flock.Verifier.Decision
 public import constructions.Flock.Verifier.MaskedEqual
 public import constructions.Flock.Verifier.Work
 public import constructions.Flock.Verifier.Surplus
-public import constructions.Flock.Prover.SessionGraph
 
 /-! # Flock and masked Flock
 
@@ -29,8 +28,8 @@ witness the prover holds. Construction: none, and no y; the values are that witn
 the commitment, the replies of each round and two proof frames, which open the commitment at the queries. Handoff:
 not applicable: knowledge soundness fills SPOT's interface to a base argument (`Argued`, by `Instance.argued`), and
 `Reads` of Core's request is still to be proved. Program form: the verifier's decision is one dataflow program for
-both modes (`Verifier/`: `plain_graph`, `masked_graph`), and the prover's session is one too (`Prover/`:
-`plainSession_eval`, `maskedSession_eval`); the graph's other turns are plain Lean functions.
+both modes (`Verifier/`: `plain_graph`, `masked_graph`). The current prover and verifier are in
+[FlockTyped](FlockTyped.lean). This library remains for the earlier verifier and its consumers.
 
 ## (i) What the prover has to solve
 
