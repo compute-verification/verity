@@ -386,8 +386,39 @@ The extractor searches every table. The theorem gives no polynomial time
 bound, and the algebraic term 2⁻²⁰⁰ alone is not the knowledge error.
 Privacy assumes HM96 hiding for the deployed leaf. The verifier may adapt
 its challenges after each bit. All possible tapes give η = 0, but K can be
-exponential and the bound can exceed one. Efficient simulation against
-unrestricted verifiers remains open. Timing and transport metadata are omitted.
+exponential and the bound can exceed one. Efficient simulation for the
+unmodified protocol remains open. Timing and transport metadata are omitted.
+
+### Committed challenges
+
+In this variant the verifier posts one receipt per challenge bit before
+the first reply. It can still stop at any bit, send a malformed opening
+or change direction. The [framing proof](../../../security/Proofs/Constructions/EndpointWire.lean)
+covers the resulting interruptions. Both simulators use public dummy data
+and include the verifier's prior state in the view.
+
+* [With resets](../../../security/Proofs/Constructions/FlockTyped/BoundedPrivacy.lean),
+  the simulator learns challenges by restarting the same verifier state.
+  For L possible stopping lengths, it uses at most 1 + 2kL dummy sessions
+  and fixed-path trials in expectation. The finite cutoff adds at most
+  2⁻ᵏ error. The full error also includes a retry term, leaf hiding and the
+  probability of two valid openings to different bits. Individual calls
+  and replay still need cost bounds. [Two stopping lengths](../../../security/Proofs/Core/Game/BoundedRetry.lean)
+  suffice to force error ≥ 1/(2(N+1)) for this sampler with N attempts.
+* [Without resets](../../../security/Proofs/Constructions/FlockTyped/StraightLinePrivacy.lean),
+  the simulator samples parameters with a private key that predicts every
+  valid opening. It runs the fixed-path simulator once. For each allowed
+  observer the error is at most ε plus the advantage of `setupTest` in
+  distinguishing real from simulated parameters. The reduction uses the
+  real prover with a witness. The simulator is the same for every witness.
+  This requires an efficient dual-mode commitment and budgets for both
+  algorithms. A concrete instantiation remains open.
+
+[Completeness](../../../security/Proofs/Constructions/FlockTyped/MaskedTapeSecurity.lean)
+uses valid openings. The existing knowledge argument uses perfect hiding
+of the receipts under real parameters. Extraction of **challenge bits**
+under simulated parameters is separate from extraction of a **witness**
+from a prover.
 
 ### What the dishonest prover can do
 

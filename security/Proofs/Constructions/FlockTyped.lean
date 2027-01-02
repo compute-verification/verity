@@ -14,6 +14,7 @@ public import Proofs.Constructions.FlockTyped.ProjectedBound
 public import Proofs.Constructions.FlockTyped.ProjectedDelivery
 public import Proofs.Constructions.FlockTyped.RecordedProbability
 public import Proofs.Constructions.FlockTyped.SessionDelivery
+public import Proofs.Constructions.FlockTyped.StraightLinePrivacy
 public import Proofs.Constructions.FlockTyped.TapeSecurity
 public import Proofs.Constructions.FlockTyped.ViewEquivalence
 
@@ -88,6 +89,16 @@ must pay for replay and its comparison must survive replay.
   2⁻ᵏ extra error. The count stays private. This requires restart access
   to the same initial state. The cost of each call, prior sampling and
   replay still matter. The worst-case call bound is exponential.
+  `Race.two_lengths` exhibits loss ≥ 1/(2(kn+1)) for this capped sampler
+  even with perfect fixed-path trials and just two stopping lengths.
+* `dualMode_private` gives a different tradeoff for the same framed prover.
+  Real parameters can support perfect hiding for `checkedMasked_knowledge_sound`.
+  Under simulated parameters a private key recovers every validly opened bit.
+  The simulator uses one fixed-path sample and no resets. For each allowed
+  view test, `setupTest` runs the actual prover with a supported witness.
+  Its distinguishing advantage between the setups adds to the fixed-path
+  error. The two parameter distributions, extraction correctness, hiding,
+  indistinguishability and the two resource budgets require instantiation.
 
 The remaining sections cover the underlying mathematical protocol,
 the masked variant, and the separate deployed byte format.

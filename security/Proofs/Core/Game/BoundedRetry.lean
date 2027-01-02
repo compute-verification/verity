@@ -92,14 +92,9 @@ private theorem miss (P : PMF Ω) (tag : Ω → I) (i : I) (p : PMF (Option X)) 
   exact (ENNReal.sub_eq_of_eq_add
     (ne_top_of_le_ne_top ENNReal.one_ne_top (toOuterMeasure_le_one _ _)) (none_add a).symm).symm
 
-private theorem fixed (P : PMF Ω) (tag : Ω → I) (i : I) (p : PMF (Option X))
-    (pos : P.toOuterMeasure {s | tag s = i} ≠ 0) :
-    let a := attempt P tag i p
-    let q := draw p (P.toOuterMeasure {s | tag s = i})
-    a.bind (Option.elim · q PMF.pure) = q := by
+private theorem next_apply (a : PMF (Option X)) (q : PMF X) (o : X) :
+    a.bind (Option.elim · q PMF.pure) o = a (some o) + a none * q o := by
   classical
-  intro a q
-  ext o
   have split : ∀ y, a y * (Option.elim y q PMF.pure) o =
       (if y = some o then a (some o) else 0) + (if y = none then a none * q o else 0) := by
     intro y
@@ -107,6 +102,15 @@ private theorem fixed (P : PMF Ω) (tag : Ω → I) (i : I) (p : PMF (Option X))
     | none => simp
     | some x => by_cases e : x = o <;> simp [PMF.pure_apply,e,Ne.symm]
   rw [PMF.bind_apply,tsum_congr split,ENNReal.tsum_add,tsum_ite_eq,tsum_ite_eq]
+
+private theorem fixed (P : PMF Ω) (tag : Ω → I) (i : I) (p : PMF (Option X))
+    (pos : P.toOuterMeasure {s | tag s = i} ≠ 0) :
+    let a := attempt P tag i p
+    let q := draw p (P.toOuterMeasure {s | tag s = i})
+    a.bind (Option.elim · q PMF.pure) = q := by
+  intro a q
+  ext o
+  rw [next_apply]
   simp only [a,q,hit,miss,first p (toOuterMeasure_le_one _ _) pos]
   symm
   conv_lhs => rw [tsum_eq_zero_add' ENNReal.summable]
@@ -335,6 +339,65 @@ theorem cutoff_error (L k : Nat) :
   simp only [Nat.cast_mul,Nat.cast_pow,Nat.cast_ofNat]
   refine le_trans ?_ (mul_le_mul_right (le_self_add : _ ≤ _ + (1 : ℝ≥0∞)) _)
   rw [mul_left_comm ((2⁻¹ : ℝ≥0∞)^k),← mul_pow,ENNReal.inv_mul_cancel (by simp) (by simp),one_pow,mul_one]
+
+
+private theorem retry_le (p : PMF (Option X)) (x y : X) (ne : y ≠ x) (k : Nat) :
+    retry p x k y ≤ k * p (some y) := by
+  classical
+  induction k with
+  | zero => simp [retry,PMF.pure_apply,ne]
+  | succ k ih =>
+    rw [retry,next_apply,Nat.cast_succ,add_mul,one_mul,add_comm (↑k * p (some y))]
+    exact add_le_add le_rfl ((mul_le_of_le_one_left' (p.coe_le_one none)).trans ih)
+
+/-- Two stopping lengths suffice to witness the cost of a hard cap.
+Let a reference stop late with probability d. Each fixed-path trial
+independently reproduces the exact reference distribution, keeping the
+sample only if it stops at the chosen length. Returning the early stop
+on exhaustion loses at least d/2 whenever kn·d ≤ 1. This bound concerns this
+particular sampler. -/
+theorem rare_stop (P : PMF Bool) (k n : Nat) (rare : k * n * P true ≤ 1) {ε : ℝ≥0∞} :
+    let trial := fun r => P.map fun b => if b = r then some b else none
+    StatClose ε P (capped P id trial false k n) → P true / 2 ≤ ε := by
+  intro trial h
+  let run := fun r => retry (retry (attempt P id r (trial r)) none n) false k
+  have stop (r : Bool) :
+      run r true ≤ k * (n * ((if r then P true else 0) / 2)) := by
+    refine (retry_le _ false true (by decide) _).trans (mul_le_mul_right ?_ _)
+    refine (retry_le _ none (some true) (by simp) _).trans (mul_le_mul_right ?_ _)
+    rw [hit]
+    cases r <;> simp [weight,trial,PMF.map_apply]
+  have prob : capped P id trial false k n true ≤ P true / 2 := by
+    change (P.bind run) true ≤ _
+    rw [PMF.bind_apply]
+    refine le_trans (ENNReal.tsum_le_tsum fun r => mul_le_mul_right (stop r) (P r)) ?_
+    simp only [tsum_bool,Bool.false_eq_true,ite_false,ite_true,ENNReal.zero_div,mul_zero,zero_add]
+    rw [mul_left_comm (P true),mul_left_comm (P true),
+      ← mul_assoc (k : ℝ≥0∞),← mul_assoc (k * n : ℝ≥0∞)]
+    exact mul_le_of_le_one_left' rare
+  have e := (h {true}).1
+  rw [PMF.toOuterMeasure_apply_singleton,PMF.toOuterMeasure_apply_singleton] at e
+  have fin : P true ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (P.coe_le_one _)
+  apply ENNReal.le_of_add_le_add_left (ENNReal.div_ne_top fin (by simp : (2 : ℝ≥0∞) ≠ 0))
+  rw [ENNReal.add_halves]
+  exact e.trans (add_le_add prob le_rfl)
+
+/-- At any finite budget there is a two-length law whose error is
+at least 1/(2(kn+1)), even with ideal fixed-path trials. -/
+theorem two_lengths (k n : Nat) :
+    ∃ P : PMF Bool, ∀ ε, StatClose ε P
+        (capped P id (fun r => P.map fun b => if b = r then some b else none) false k n) →
+      (k * n + 1 : ℝ≥0∞)⁻¹ / 2 ≤ ε := by
+  let d := (k * n + 1 : ℝ≥0∞)⁻¹
+  have hd : d ≤ 1 := ENNReal.inv_le_one.mpr le_add_self
+  let P := PMF.ofFintype (fun b : Bool => if b then d else 1 - d) (by
+    simp [add_tsub_cancel_of_le hd])
+  have e : P true = d := by simp [P]
+  have rare : (k * n : ℝ≥0∞) * P true ≤ 1 := by
+    rw [e]
+    exact (mul_le_mul_left (le_self_add : _ ≤ (k * n + 1 : ℝ≥0∞)) d).trans (ENNReal.mul_inv_le_one _)
+  refine ⟨P,fun ε h => ?_⟩
+  exact (congrArg (· / 2) e.symm).trans_le (rare_stop P k n rare h)
 
 end Race
 end Verity

@@ -359,6 +359,21 @@ section
 variable {M : Type} (size : Nat) (receipt : T → Nat → M)
   (check : Nat → M → Bool → List Bool → Bool)
 
+/-- Framing and replay recover all interruptions of one live exchange.
+This identity is independent of the prover and the sampler. -/
+theorem checked_view {R : Type} (valid : Nat → Bool → List Bool → Bool)
+    (p : Endpoint Party Bool R) (q : T → Endpoint Party Bool A) (t : T) :
+    let read := checkChallenges.readRequest verifier size
+    let peer := checkedOffers [] valid (groupOffers prover verifier read (q t) verifier read) 0
+    let log := (connect prover verifier p peer).1
+    replayView prover verifier (frameLog prover verifier size valid) q (t,log) =
+      (t,interruptions verifier (peers verifier_ne_prover.symm
+        (checkChallenges verifier size valid p) (q t))) :=
+  replayView_of_log prover verifier
+    (peers_idle verifier_ne_prover.symm (checkChallenges verifier size valid p) (q t))
+    (frameLog prover verifier size valid) q t _ rfl
+    (checkChallenges_log prover verifier verifier_ne_prover.symm size valid p (q t)).symm
+
 /-- The actual verifier view, including its initial state and every
 interruption during receipt checking. -/
 noncomputable def checkedExecution (prior : PMF T) (q : T → Endpoint Party Bool A) (a : Witness) :=
@@ -441,10 +456,7 @@ theorem checked_simulation {M : Type} (size : Nat) (receipt : T → Nat → M)
       (peers_idle verifier_ne_prover.symm p (peer t))
   dsimp only [Function.comp_def,observe]
   rw [eq]
-  exact replayView_of_log prover verifier
-    (peers_idle verifier_ne_prover.symm (checkChallenges verifier size (valid t) p) (q t))
-    (frameLog prover verifier size (valid t)) q t _ rfl
-      (checkChallenges_log prover verifier verifier_ne_prover.symm size (valid t) p (q t)).symm
+  exact checked_view size (valid t) p q t
 
 /-- Expected-time alternative to the bounded probe simulator. Sample
 the verifier state once, then replay the framed transcript directly
@@ -484,10 +496,7 @@ theorem checked_retry_simulation {M : Type} (size : Nat) (receipt : T → Nat �
     apply congrArg (PMF.map · (PMF.uniformOfFintype (Tape)))
     funext r
     let p := maskedBits C s least a r
-    exact replayView_of_log prover verifier
-      (peers_idle verifier_ne_prover.symm (checkChallenges verifier size (valid t) p) (q t))
-      (frameLog prover verifier size (valid t)) q t _ rfl
-      (checkChallenges_log prover verifier verifier_ne_prover.symm size (valid t) p (q t)).symm
+    exact checked_view size (valid t) p q t
   · have h : (∑' t, prior t * challengeConflict C s least dummy (peer t)) ≤ risk := by
       unfold risk openingExperiment
       rw [PMF.toOuterMeasure_bind_apply]

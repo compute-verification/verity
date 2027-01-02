@@ -31,6 +31,24 @@ def groupOffers : Endpoint L Bool Y → L → (Bool → Endpoint L Bool (Option 
     else .done ()
   | _, _, _ => .done ()
 
+/-- When all certified values agree with a prediction, the delivered
+values form a prefix, even for a peer that changes direction mid-frame.
+The prediction need only cover the receiver's public input bound. -/
+theorem checkedOffers_prefix {V : Type} (pad : W) (valid : Nat → V → W → Bool)
+    (ne : a ≠ b) (p : Endpoint L V X) (q : Endpoint L (V × W) Y)
+    {n : Nat} (bits : Fin n → V)
+    (predict : ∀ i : Fin n, ∀ v w, valid i v w = true → v = bits i)
+    (bound : (sentValues b (connect a b p (checkedOffers pad valid q 0)).1).length ≤ n) :
+    sentValues b (connect a b p (checkedOffers pad valid q 0)).1 <+: List.ofFn bits := by
+  apply List.prefix_iff_getElem?.mpr
+  intro i hi
+  have hn := hi.trans_le bound
+  have cert := checkedOffers_valid a b pad valid ne p q 0 i hi
+  rw [Nat.zero_add] at cert
+  have same := predict ⟨i,hn⟩ _ _ cert
+  rw [List.getElem?_eq_getElem (by simpa using hn),List.getElem_ofFn]
+  exact congrArg some same.symm
+
 def followLog : List (L × Bool) → Endpoint L Bool Unit
   | [] => .done ()
   | (l,x)::xs => if l = a then .send b x (followLog xs) else .recv b fun _ => followLog xs
