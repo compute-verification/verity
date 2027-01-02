@@ -153,9 +153,7 @@ theorem outOfDomain [CharP E 2] (rad L : Nat → Nat) (elements : List E) (nodup
     have hpt : (c.rep w).opening.point = (c₁.rep w).opening.point := by rw [rep, rep₁, pt, pt']
     have hbt : (c.rep w).opening.batch = (c₁.rep w).opening.batch := by rw [rep, rep₁, bt, bt']
     have hfo : (c.rep w).opening.folds.take l = (c₁.rep w).opening.folds.take l := by rw [rep, rep₁, fo, fo']
-    have Wf := weight_fixed coin numberBits digest digestBits D commit constraints s σ lagrange skip pinned packing ω
-      low w l c c₁ (fun i => (links i).lift) P F Ffit hz hli hr hpt hbt hfo m m₁ hm hm₁
-    have Cf := carried_fixed coin numberBits digest digestBits D commit constraints s σ lagrange skip pinned packing ω
+    obtain ⟨Cf, Wf, wd⟩ := level_fixed coin numberBits digest digestBits D commit constraints s σ lagrange skip pinned packing ω
       node leaf saltBits low w l hl.le c c₁ links P F Ffit fc fc₁ hz hli hr hpt hbt hfo m m₁ hm hm₁ w₀ words o o₁ bit
       bit₁ rows rows₁
     have Lf := lanes_fixed coin numberBits digest digestBits D commit constraints s σ w l p hl c c₁ P F Ffit _ _ rep
@@ -176,14 +174,6 @@ theorem outOfDomain [CharP E 2] (rad L : Nat → Nat) (elements : List E) (nodup
         ws₁ (l + 1) := by
       simp only [ws₁, Nat.add_sub_cancel]
       rw [coinsBefore_mono coin numberBits c (Nat.le_succ _), coinsBefore_mono coin numberBits c₁ (Nat.le_succ _), cb]
-    have wd : wordAt w₀ (fun l => words l (coinsBefore coin numberBits c
-        (closeMove (constraints s) numberBits w (l - 1)))) l = wordAt w₀ ws₁ l := by
-      unfold wordAt
-      split_ifs with h0
-      · rfl
-      · beta_reduce
-        rw [word_coinsBefore coin numberBits _ w l (Nat.one_le_iff_ne_zero.mpr h0) c c₁
-          (lanes_coinsBefore coin numberBits _ w l hl.le c c₁ P F Ffit fc fc₁ hz hli hr hpt hbt hfo)]
     have two := (foldShaped_at (openingAt_reads coin numberBits digest digestBits D commit constraints s σ w c m hm ▸
       openingAt_shaped ..) (by simpa [lastIndex, length_schedule] using hl)).2
     have r := fun k hk ss fs before point => sampleMsg_response coin numberBits digest digestBits D commit constraints s σ

@@ -3,9 +3,8 @@ module
 public import Proofs.Constructions.FlockTyped.OpeningQueriesRun
 public import Proofs.Constructions.FlockTyped.OpeningSamplesRun
 
-/-! The opening's order at the query block (`query_order`, the `QueryOrder` of `queries_sound`): level l's rounds and
-samples follow the coins before its queries (`level_follows`, `fold_cut`), as the opening's head does (`head_fixed`); the claim after level l's samples reads only those messages, the coins below the queries and the rows
-below l (`carriedAt_congr`, `claimSampled_congr`), which are the words at fixed positions (`rows_words`). -/
+/-! The claim after sampling depends on the state entering this level
+and on the lane and sample messages before the query. -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -18,23 +17,18 @@ variable {E : Type} [Field E] [Extension E] (packing : Packing E)
 
 /-- **The claim after level l's samples reads only** the check's state before level l and level l's lane and sample
     messages and coins. -/
-theorem claimSampled_congr (S : Constraints) (b : Batched E E S) (r r' : OpeningResponse Digest E)
+theorem claimSampled_congr (S : Constraints) (b b' : Batched E E S) (r r' : OpeningResponse Digest E)
     (c c' : OpeningCoins E) (o o' : Openings Digest) (l : Nat) (hl : l < lastIndex S.m)
-    (carried : carriedAt packing low S b r c o l = carriedAt packing low S b r' c' o' l)
+    (carried : carriedAt packing low S b r c o l = carriedAt packing low S b' r' c' o' l)
     (rounds : (foldMessagesAt r l).rounds = (foldMessagesAt r' l).rounds)
     (samples : (foldMessagesAt r l).samples = (foldMessagesAt r' l).samples)
     (crounds : (foldCoinsAt c l).rounds = (foldCoinsAt c' l).rounds)
     (csamples : (foldCoinsAt c l).samples = (foldCoinsAt c' l).samples) :
-    claimSampled packing low S b r c o l = claimSampled packing low S b r' c' o' l := by
+    claimSampled packing low S b r c o l = claimSampled packing low S b' r' c' o' l := by
   simp only [claimSampled, claimLanes, laneMessages, laneCoins, hl, ↓reduceIte, carried, rounds, samples, crounds,
     csamples]
 
 end claim
-
-end Constructions.FlockTyped
-
-namespace Constructions.FlockTyped
-open Verity Verity.Security Rounds Rounds.Execution Common
 
 section order
 variable {F : Type} [Field F] [Extension F] (lagrange : F → Fin 64 → F) (skip : SkipDomain F)
@@ -44,15 +38,10 @@ variable {F : Type} [Field F] [Extension F] (lagrange : F → Fin 64 → F) (ski
   {width : Nat} (D : CircuitDescription Op) (commit : Commitment Blind width)
   (constraints : DecidedStatement D commit → Constraints) (s : DecidedStatement D commit) (σ : Strategy)
 
-omit [Extension F] in
-theorem foldCoinsAt_set_ne {S : Constraints} (l k : ℕ) (rc : RepetitionCoins F S) (q : QueryCoins F) (hk : k ≠ l) :
-    foldCoinsAt (setQuery l rc q).opening k = foldCoinsAt rc.opening k := by
-  simp [setQuery, foldCoinsAt, List.getD_eq_getElem?_getD, List.getElem?_set_ne (Ne.symm hk)]
-
 /-- **QueryOrder at any prover's run of the conversation** (`QueryOrder`), with the words above level 0 functions of
-    the coins drawn before their level's cap is sent. Checks on the parameters: 22 ≤ m ≤ 35. Of the draws: at w = 1 the
+    the coins drawn before their level's cap is sent. Of the draws: at w = 1 the
     first repetition's opening coins, and repetition w's at each query block, have the schedule's lengths. -/
-theorem query_order (h1 : 22 ≤ (constraints s).m) (h2 : (constraints s).m ≤ 35) (elements : List F) (l : ℕ)
+theorem query_order (elements : List F) (l : ℕ)
     (hl : l < lastIndex (constraints s).m) (w : Fin 2) (c₀ : SessionCoins F (constraints s))
     (fit₀ : w = 1 → c₀.first.opening.Fit (constraints s)) (w₀ : ℕ → List Word)
     (words : ℕ → List Message → ℕ → List Word) (p : RepetitionCoins F (constraints s))
@@ -102,8 +91,6 @@ theorem query_order (h1 : 22 ≤ (constraints s).m) (h2 : (constraints s).m ≤ 
     rw [this]; exact hl
   have fc := foldCoinsAt_set l p (toQueryCoins _ _ r) hlen
   have fc₁ := foldCoinsAt_set l p (toQueryCoins _ _ r₁) hlen
-  have below : ∀ k < l, foldCoinsAt (c.rep w).opening k = foldCoinsAt (c₁.rep w).opening k := fun k hk => by
-    rw [rep, rep₁, foldCoinsAt_set_ne l k _ _ (by omega), foldCoinsAt_set_ne l k _ _ (by omega)]
   have take : (c.rep w).opening.folds.take l = (c₁.rep w).opening.folds.take l := by
     rw [rep, rep₁]; simp [setQuery, List.take_set_of_le]
   have hz : (c.rep w).zerocheck = (c₁.rep w).zerocheck := by rw [rep, rep₁]; rfl
@@ -116,49 +103,18 @@ theorem query_order (h1 : 22 ≤ (constraints s).m) (h2 : (constraints s).m ≤ 
   have csamples : (foldCoinsAt (c.rep w).opening l).samples = (foldCoinsAt (c₁.rep w).opening l).samples := by
     rw [rep, rep₁, fc, fc₁]
   have hl' : l < levelsAt (constraints s).m - 1 := by simpa [lastIndex, length_schedule] using hl
-  have bef : ∀ j ≤ l, coinsBefore coin numberBits c (closeMove (constraints s) numberBits w j) =
-      coinsBefore coin numberBits c₁ (closeMove (constraints s) numberBits w j) := fun j hj =>
-    close_coinsBefore coin numberBits (constraints s) w l hl' c c₁ pts first fit fitW fitW₁ hz hlc hrs
-      (by simp only [headDraws, point, batch, take]) crounds
-      ((closeMove_mono numberBits (constraints s) w hj).trans (Nat.le_succ _))
-  obtain ⟨hv, hf, htake⟩ := head_fixed coin numberBits digest digestBits D commit constraints s σ w l hl.le c c₁ pts
-    first fit fitW fitW₁ hz hlc hrs point batch take m m₁ hm hm₁
+  have bef := close_coinsBefore coin numberBits (constraints s) w l hl' c c₁ pts first fit fitW fitW₁ hz hlc hrs
+    (by simp only [headDraws, point, batch, take]) crounds (Nat.le_succ _)
   obtain ⟨F, sh, sh₁⟩ := responses_follow coin numberBits digest digestBits D commit constraints s σ w c c₁ pts first fit
     fitW fitW₁ hz hlc hrs m m₁ hm hm₁
   obtain ⟨sr, ss⟩ := (fold_cut coin numberBits digest digestBits (level_follows coin numberBits digest digestBits F fitW
     fitW₁ point batch sh sh₁ take hl') (foldFits_at fitW hl') (foldFits_at fitW₁ hl') (foldShaped_at sh hl')
     (foldShaped_at sh₁ hl')).2 crounds
-  obtain ⟨fz, flc, frs⟩ := front_fixed coin numberBits digest digestBits D commit constraints s σ w c c₁ pts first fit
-    hz hlc hrs m m₁ hm hm₁
-  have hb := front_congr lagrange skip pinned packing links (m.rep w) (m₁.rep w) (c.rep w) (c₁.rep w) fz flc frs hz hlc
-    hrs
-  have hW := weight_fixed coin numberBits digest digestBits D commit constraints s σ lagrange skip pinned packing ω low
-    w l c c₁ links pts first fit hz hlc hrs point batch take m m₁ hm hm₁
-  have word : ∀ k ≤ l, wordAt w₀ (fun l => words l (coinsBefore coin numberBits c (closeMove (constraints s)
-      numberBits w (l - 1)))) k =
-      wordAt w₀ (fun l => words l (coinsBefore coin numberBits c₁ (closeMove (constraints s) numberBits w (l -
-          1)))) k :=
-    fun k hk => by
-      unfold wordAt
-      split
-      · rfl
-      · dsimp only; rw [bef (k - 1) (by omega)]
-  have rowsEq : ∀ k < l, (o.getD k ⟨[], [], []⟩).rows = (o₁.getD k ⟨[], [], []⟩).rows := fun k hk => by
-    obtain ⟨e, -⟩ := rows_words packing ω low node leaf saltBits (constraints s) _ _ _ _ o h1 h2 fitW.2.1 w₀ _ bit
-        rows k (by omega)
-    obtain ⟨e₁, -⟩ := rows_words packing ω low node leaf saltBits (constraints s) _ _ _ _ o₁ h1 h2 fitW₁.2.1 w₀ _
-        bit₁ rows₁ k
-      (by omega)
-    rw [e, e₁]
-    simp only [levelQuery, show k < lastIndex (constraints s).m by omega, ↓reduceIte, below k hk, word k hk.le]
-  have hcar := carriedAt_congr packing low (constraints s) (front lagrange skip pinned packing (constraints s) links
-      (m₁.rep w) (c₁.rep w)).1 (m.rep w).opening (m₁.rep w).opening (c.rep w).opening (c₁.rep w).opening o o₁ l hv hf
-    htake point batch take rowsEq
-  refine ⟨?_, hW, word l le_rfl, by dsimp only; rw [Nat.add_sub_cancel, bef l le_rfl]⟩
-  show claimSampled packing low (constraints s) (front lagrange skip pinned packing (constraints s) links (m.rep w)
-      (c.rep w)).1 _ _ _ l = _
-  rw [hb]
-  exact claimSampled_congr packing low (constraints s) _ _ _ _ _ _ _ l hl hcar sr
+  obtain ⟨hcar, hW, word⟩ := level_fixed coin numberBits digest digestBits D commit constraints s σ
+    lagrange skip pinned packing ω node leaf saltBits low w l hl.le c c₁ (link (constraints s) c₀.points)
+    pts first fit fitW fitW₁ hz hlc hrs point batch take m m₁ hm hm₁ w₀ words o o₁ bit bit₁ rows rows₁
+  refine ⟨?_, hW, word, by dsimp only; rw [Nat.add_sub_cancel, bef]⟩
+  exact claimSampled_congr packing low (constraints s) _ _ _ _ _ _ _ _ l hl hcar sr
     (List.ext_getElem ((foldShaped_at sh hl').2.trans (foldShaped_at sh₁ hl').2.symm) fun k lt lt' => by
       have := ss k (by rw [(foldShaped_at sh hl').2] at lt; exact lt) ([], 0) (0, (0, 0)) (by rw [csamples]) (by rw [csamples])
       simpa [List.getD_eq_getElem?_getD, lt, lt'] using this) crounds csamples
@@ -194,7 +150,7 @@ theorem queries_sound_conversation (rad : ℕ → ℕ) (coins : List (Repetition
   queries_sound lagrange skip pinned packing ω node leaf saltBits low (constraints s) _ _ rad coins elements nodup h1
     h2 uniform fit outer split L size fun l hl w c₀ fit₀ w₀ words p hp =>
       query_order lagrange skip pinned packing ω node leaf saltBits low coin numberBits digest digestBits D commit
-        constraints s σ h1 h2 elements l hl w c₀ fit₀ w₀ words p fun r hr => fit _ ((split l hl).mem_iff.mpr
+        constraints s σ elements l hl w c₀ fit₀ w₀ words p fun r hr => fit _ ((split l hl).mem_iff.mpr
           (List.mem_map.mpr ⟨(p, r), by unfold Transfer.pairs; simpa [hp] using hr, rfl⟩))
 
 end conversation

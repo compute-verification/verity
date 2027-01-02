@@ -5,11 +5,10 @@ public import Proofs.Constructions.FlockTyped.OpeningLaneTables
 public import Proofs.Constructions.FlockTyped.OpeningCarried
 public import Proofs.Constructions.FlockTyped.OpeningQueries
 
-/-! `LanesSum` at any prover's run of the conversation (`lanesSum`): with level l's lane coins a block beside the rest
-(`Splits`, `setLanes`), the claim before the lanes, the word and the weight are fixed by the rest (`carried_fixed`,
-`weight_fixed`), each lane message by the lane coins before it (`laneMsg_causal`), and the tables near the word are a
-list of at most `L l` (`near_list`, from `ListSize`); so the lane rounds' count (`lanes_count`) bounds it, a table at a
-time. -/
+/-! `level_fixed` identifies the carried state, weight and recovered word from the challenges shared
+by two runs. For the lane rounds, `Splits` and `setLanes` separate the current challenges from
+the rest. Each message depends only on earlier lane challenges (`laneMsg_causal`). Applying
+`lanes_count` to each of the at most `L l` nearby tables gives `lanesSum`. -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -64,11 +63,10 @@ theorem lanesMove_mono (S : Constraints) (w : Fin 2) {j l : Nat} (le : j ≤ l) 
   simp only [lanesMove, lanesBefore, List.range_add, List.flatMap_append, List.length_append]
   omega
 
-/-- **The check's state before level l's lanes is fixed by the coins before them**, for any prover: at two coins that
-    agree as `lanes_coinsBefore` asks, with openings the bit accepts on rows that are the words' (each level's word a
-    function of the coins before its cap), the states are the same. Of the draws: repetition w's opening coins, and at
-    w = 1 the first repetition's, have the schedule's lengths. -/
-theorem carried_fixed (w : Fin 2) (l : Nat) (hl : l ≤ lastIndex (constraints s).m) (c c' : SessionCoins E (constraints s))
+/-- Two accepted openings that agree on the challenge prefix entering
+level l have the same verifier state, weight and word there. The initial
+word is shared. Each later word may depend on the prefix before its cap. -/
+theorem level_fixed (w : Fin 2) (l : Nat) (hl : l ≤ lastIndex (constraints s).m) (c c' : SessionCoins E (constraints s))
     (links : Fin (2 * (constraints s).regions.length) → Claim E E (constraints s))
     (pts : c.points = c'.points) (first : w = 1 → c.first = c'.first) (fit : w = 1 → c.first.opening.Fit (constraints s))
     (fitW : (c.rep w).opening.Fit (constraints s)) (fitW' : (c'.rep w).opening.Fit (constraints s))
@@ -94,39 +92,46 @@ theorem carried_fixed (w : Fin 2) (l : Nat) (hl : l ≤ lastIndex (constraints s
       (entries (levelsOf packing ω low (constraints s) m'.root
         (front lagrange skip pinned packing (constraints s) (fun i => (links i).lift) (m'.rep w) (c'.rep w)).1
           (m'.rep w).opening (c'.rep w).opening o') o')) :
-    carriedAt packing low (constraints s)
-        (front lagrange skip pinned packing (constraints s) (fun i => (links i).lift) (m.rep w) (c.rep w)).1
-        (m.rep w).opening (c.rep w).opening o l =
-      carriedAt packing low (constraints s)
-        (front lagrange skip pinned packing (constraints s) (fun i => (links i).lift) (m'.rep w) (c'.rep w)).1
-        (m'.rep w).opening (c'.rep w).opening o' l := by
+    let batchAt := fun (t : SessionCoins E (constraints s)) (r : SessionResponse Digest E E (constraints s)) =>
+      (front lagrange skip pinned packing (constraints s) (fun i => (links i).lift) (r.rep w) (t.rep w)).1
+    let source := fun t j => words j (coinsBefore coin numberBits t (closeMove (constraints s) numberBits w (j - 1)))
+    carriedAt packing low (constraints s) (batchAt c m) (m.rep w).opening (c.rep w).opening o l =
+      carriedAt packing low (constraints s) (batchAt c' m') (m'.rep w).opening (c'.rep w).opening o' l ∧
+    weightAt ω low (constraints s) (batchAt c m) (c.rep w).opening l =
+      weightAt ω low (constraints s) (batchAt c' m') (c'.rep w).opening l ∧
+    wordAt w₀ (source c) l = wordAt w₀ (source c') l := by
+  intro batchAt source
+  have cb := lanes_coinsBefore coin numberBits _ w l hl c c' pts first fit fitW fitW' hz hlc hr point batch folds
+  have same (j : Nat) (hj : j ≤ l) : wordAt w₀ (source c) j = wordAt w₀ (source c') j := by
+    unfold wordAt
+    split
+    · rfl
+    · rename_i pos
+      unfold source
+      rw [word_coinsBefore coin numberBits _ w j (Nat.one_le_iff_ne_zero.mpr pos) c c' (by
+        rw [coinsBefore_mono coin numberBits c (lanesMove_mono numberBits _ w hj),
+          coinsBefore_mono coin numberBits c' (lanesMove_mono numberBits _ w hj), cb])]
+  refine ⟨?_, weight_fixed coin numberBits digest digestBits D commit constraints s σ lagrange skip pinned packing ω low
+      w l c c' (fun i => (links i).lift) pts first fit hz hlc hr point batch folds m m' hm hm', same l le_rfl⟩
+  unfold batchAt
   obtain ⟨fz, fl, fr⟩ := front_fixed coin numberBits digest digestBits D commit constraints s σ w c c' pts first fit hz hlc
     hr m m' hm hm'
   rw [front_congr lagrange skip pinned packing _ (m.rep w) (m'.rep w) (c.rep w) (c'.rep w) fz fl fr hz hlc hr]
   obtain ⟨hv, hf, hfo⟩ := head_fixed coin numberBits digest digestBits D commit constraints s σ w l hl c c' pts first fit
     fitW fitW' hz hlc hr point batch folds m m' hm hm'
-  have cb := lanes_coinsBefore coin numberBits _ w l hl c c' pts first fit fitW fitW' hz hlc hr point batch folds
-  have cf : ∀ cc : OpeningCoins E, cc.Fit (constraints s) → cc.folds.length = lastIndex (constraints s).m :=
-    fun cc h => h.2.1
   refine carriedAt_congr packing low _ _ _ _ _ _ _ _ l hv hf hfo point batch folds fun j hj => ?_
-  have p₁ := rows_pinned packing ω node leaf saltBits low (constraints s) m.root _ (m.rep w).opening (c.rep w).opening o
-    w₀ _ bit rows (cf _ fitW) j (by omega)
-  have p₂ := rows_pinned packing ω node leaf saltBits low (constraints s) m'.root _ (m'.rep w).opening (c'.rep w).opening
-    o' w₀ _ bit' rows' (cf _ fitW') j (by omega)
+  obtain ⟨p₁, _⟩ := rows_words packing ω node leaf saltBits low (constraints s) m.root _
+    (m.rep w).opening (c.rep w).opening o w₀ _ bit rows j (by omega)
+  obtain ⟨p₂, _⟩ := rows_words packing ω node leaf saltBits low (constraints s) m'.root _
+    (m'.rep w).opening (c'.rep w).opening o' w₀ _ bit' rows' j (by omega)
+  simp only [levelQuery, show j < lastIndex (constraints s).m by omega, ↓reduceIte] at p₁ p₂
   rw [p₁, p₂]
   have fj : foldCoinsAt (c.rep w).opening j = foldCoinsAt (c'.rep w).opening j := by
     have := congrArg (·[j]?) folds
     simp only [List.getElem?_take_of_lt hj] at this
     simp [foldCoinsAt, List.getD_eq_getElem?_getD, this]
-  rw [fj]
-  refine congrArg (fun f => List.map f (positions low (levelOf (constraints s).m j)
-    (foldCoinsAt (c'.rep w).opening j).query.queries)) ?_
-  by_cases h0 : j = 0
-  · simp only [wordAt, h0, ↓reduceIte]
-  · simp only [wordAt, h0, ↓reduceIte]
-    rw [word_coinsBefore coin numberBits _ w j (Nat.one_le_iff_ne_zero.mpr h0) c c' (by
-      rw [coinsBefore_mono coin numberBits c (lanesMove_mono numberBits _ w hj.le),
-        coinsBefore_mono coin numberBits c' (lanesMove_mono numberBits _ w hj.le), cb])]
+  change List.map (wordAt w₀ (source c) j) _ = List.map (wordAt w₀ (source c') j) _
+  rw [fj, same j hj.le]
 
 /-- **The check's lanes are sent**: where its bit holds at coins of the schedule's lengths, each level's lane messages
     number at least its lane coins (`lanes_sent`). -/
@@ -225,20 +230,9 @@ theorem lanesSum [CharP E 2] [IsDomain (Wide E)] (rad L : Nat → Nat) (elements
     have hbt : (c.rep w).opening.batch = (c₁.rep w).opening.batch := by rw [rep, rep₁, bt, bt₁]
     have hfo : (c.rep w).opening.folds.take l = (c₁.rep w).opening.folds.take l := by rw [rep, rep₁, fo, fo₁]
     have fc : (c.rep w).opening.Fit (constraints s) := by rw [rep]; exact fitR r
-    have Wf := weight_fixed coin numberBits digest digestBits D commit constraints s σ lagrange skip pinned packing ω low
-      w l c c₁ (fun i => (links i).lift) P F Ffit hz hli hr hpt hbt hfo m m₁ hm hm₁
-    have Cf := carried_fixed coin numberBits digest digestBits D commit constraints s σ lagrange skip pinned packing ω
+    obtain ⟨Cf, Wf, wd⟩ := level_fixed coin numberBits digest digestBits D commit constraints s σ lagrange skip pinned packing ω
       node leaf saltBits low w l hl c c₁ links P F Ffit fc fc₁ hz hli hr hpt hbt hfo m m₁ hm hm₁ w₀ words o o₁ bit bit₁
       rows rows₁
-    have wd : wordAt w₀ (fun l => words l (coinsBefore coin numberBits c
-        (closeMove (constraints s) numberBits w (l - 1)))) l = wordAt w₀ (fun l => words l (coinsBefore coin numberBits c₁
-          (closeMove (constraints s) numberBits w (l - 1)))) l := by
-      unfold wordAt
-      split_ifs with h0
-      · rfl
-      · beta_reduce
-        rw [word_coinsBefore coin numberBits _ w l (Nat.one_le_iff_ne_zero.mpr h0) c c₁
-          (lanes_coinsBefore coin numberBits _ w l hl c c₁ P F Ffit fc fc₁ hz hli hr hpt hbt hfo)]
     have lc : laneCoins (constraints s) (c.rep w).opening l = List.ofFn r := by
       rw [rep]; exact laneCoins_setLanes _ l p _ (fitR r)
     unfold Entered Doomed at entered

@@ -735,13 +735,21 @@ computed by the verifier across all continuations. This uses the
 prescribed point length, since a missing coordinate would
 read the fallback batch.
 
-[Row order and width](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenRows.lean)
-follow from the masked verifier's own path checks and agreement with
-the extracted words (`RowsOn`). Both modes now use the same proof,
-including repeated queries and the last level. The proof needs no
-honest encoding assumption. Showing that the extracted words agree
-with each authenticated entry is a separate step involving reruns
-and hash collisions.
+[Row order and width](../../../security/Proofs/Constructions/FlockTyped/OpeningCarried.lean)
+follow from the path checks in both modes. Given the checked layout,
+`checked_rows_iff` equates agreement at each authenticated entry with
+reading the words at exactly the requested positions, in order and
+at the prescribed width. This includes repeated positions and the
+last query. No honest encoding or deployment size bound is needed.
+Agreement with the recovered words still requires a separate argument
+about reruns and hash collisions.
+
+[Challenge order](../../../security/Proofs/Constructions/FlockTyped/OpeningLanesSum.lean)
+uses `level_fixed` for the plain verifier. With a fixed recovery rule,
+two passing openings that agree with the recovered words and share
+the required challenge prefix have the same carried state, weight and
+word at that level. The probability bounds use this fact separately
+for the lane rounds, the out-of-domain sample and the row queries.
 
 [Recovering a word](../../../security/Proofs/Constructions/FlockTyped/OpeningRecovery.lean)
 uses the first verified answer at each position in a pool of reruns.

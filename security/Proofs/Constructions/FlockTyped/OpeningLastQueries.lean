@@ -103,10 +103,9 @@ theorem lastQueries_sound (S : Constraints) {Bf : Type} (run : Run (E := F) (Dig
   obtain ⟨c, ag, m, hm, o, bit, rows, -, notLast⟩ := e
   obtain ⟨hA, hW, hword, hu⟩ := fixed r hr c m o ag hm bit rows
   have rep := rep_of_agree w c₀ c _ ag
-  have hfit : (c.rep w).opening.Fit S := by rw [rep]; exact fit _ (mem r hr)
   have hq : (c.rep w).opening.query = toQueryCoins Q K r := by rw [rep]; rfl
   have ro : (c.rep w).opening.rounds = p.opening.rounds := by rw [rep]; rfl
-  obtain ⟨hrows, hlanes⟩ := rows_words packing ω low node leaf saltBits S _ _ _ _ o h1 h2 hfit.2.1 w₀ _ bit rows
+  obtain ⟨hrows, hlanes⟩ := rows_words packing ω node leaf saltBits low S _ _ _ _ o w₀ _ bit rows
     (lastIndex S.m) le_rfl
   simp only [levelQuery, lt_irrefl, ↓reduceIte, hword, hq] at hrows hlanes
   dsimp only [LastDoomed] at notLast
@@ -134,9 +133,9 @@ variable {F : Type} [Field F] [Extension F] (lagrange : F → Fin 64 → F) (ski
   (constraints : DecidedStatement D commit → Constraints) (s : DecidedStatement D commit) (σ : Strategy)
 
 /-- **LastOrder at any prover's run of the conversation** (`LastOrder`), with the words above level 0 functions of
-    the coins drawn before their level's cap is sent. Checks on the parameters: 22 ≤ m ≤ 35. Of the draws: at w = 1 the
+    the coins drawn before their level's cap is sent. Of the draws: at w = 1 the
     first repetition's opening coins, and repetition w's at each last query block, have the schedule's lengths. -/
-theorem last_order (h1 : 22 ≤ (constraints s).m) (h2 : (constraints s).m ≤ 35) (elements : List F) (w : Fin 2)
+theorem last_order (elements : List F) (w : Fin 2)
     (c₀ : SessionCoins F (constraints s)) (fit₀ : w = 1 → c₀.first.opening.Fit (constraints s))
     (w₀ : ℕ → List Word) (words : ℕ → List Message → ℕ → List Word) (p : RepetitionCoins F (constraints s))
     (fitP : ∀ r ∈ draws elements (slotCount (constraints s) (lastIndex (constraints s).m) +
@@ -167,7 +166,6 @@ theorem last_order (h1 : 22 ≤ (constraints s).m) (h2 : (constraints s).m ≤ 3
   let links : Fin (2 * (constraints s).regions.length) → Claim F F (constraints s) :=
     fun i => (link (constraints s) c₀.points i).lift
   let R := lastIndex (constraints s).m
-  have hR : R = levelsAt (constraints s).m - 1 := by simp [R, lastIndex, length_schedule]
   refine ⟨(claimLanes packing low (constraints s) (front lagrange skip pinned packing (constraints s) links
       (m₁.rep w) (c₁.rep w)).1 (m₁.rep w).opening (c₁.rep w).opening o₁ R).1,
     weightAt ω low (constraints s) (front lagrange skip pinned packing (constraints s) links (m₁.rep w) (c₁.rep
@@ -192,40 +190,12 @@ theorem last_order (h1 : 22 ≤ (constraints s).m) (h2 : (constraints s).m ≤ 3
   obtain ⟨F, sh, sh₁⟩ := responses_follow coin numberBits digest digestBits D commit constraints s σ w c c₁ pts first fit
     fitW fitW₁ hz hlc hrs m m₁ hm hm₁
   have hop := opening_follows_eq coin numberBits digest digestBits F fitW fitW₁ point batch sh sh₁ folds rounds
-  have bef : ∀ j < R, coinsBefore coin numberBits c (closeMove (constraints s) numberBits w j) =
-      coinsBefore coin numberBits c₁ (closeMove (constraints s) numberBits w j) := fun j hj =>
-    close_coinsBefore coin numberBits (constraints s) w j (by omega) c c₁ pts first fit fitW fitW₁ hz hlc hrs
-      (by simp only [headDraws, point, batch, folds]) (by simp only [foldCoinsAt, folds]) (Nat.le_succ _)
-  obtain ⟨fz, flc, frs⟩ := front_fixed coin numberBits digest digestBits D commit constraints s σ w c c₁ pts first fit
-    hz hlc hrs m m₁ hm hm₁
-  have hb := front_congr lagrange skip pinned packing links (m.rep w) (m₁.rep w) (c.rep w) (c₁.rep w) fz flc frs hz hlc
-    hrs
-  have hW := weight_fixed coin numberBits digest digestBits D commit constraints s σ lagrange skip pinned packing ω low
-    w R c c₁ links pts first fit hz hlc hrs point batch take m m₁ hm hm₁
-  have word : ∀ k ≤ R, wordAt w₀ (fun l => words l (coinsBefore coin numberBits c (closeMove (constraints s)
-      numberBits w (l - 1)))) k =
-      wordAt w₀ (fun l => words l (coinsBefore coin numberBits c₁ (closeMove (constraints s) numberBits w (l -
-          1)))) k :=
-    fun k hk => by
-      unfold wordAt
-      split
-      · rfl
-      · dsimp only; rw [bef (k - 1) (by omega)]
-  have rowsEq : ∀ k < R, (o.getD k ⟨[], [], []⟩).rows = (o₁.getD k ⟨[], [], []⟩).rows := fun k hk => by
-    obtain ⟨e, -⟩ := rows_words packing ω low node leaf saltBits (constraints s) _ _ _ _ o h1 h2 fitW.2.1 w₀ _ bit
-        rows k (by omega)
-    obtain ⟨e₁, -⟩ := rows_words packing ω low node leaf saltBits (constraints s) _ _ _ _ o₁ h1 h2 fitW₁.2.1 w₀ _
-        bit₁ rows₁ k (by omega)
-    rw [e, e₁]
-    simp only [levelQuery, show k < lastIndex (constraints s).m from hk, ↓reduceIte, foldCoinsAt, folds,
-      word k hk.le]
-  have hcar := carriedAt_congr packing low (constraints s) (front lagrange skip pinned packing (constraints s) links
-      (m₁.rep w) (c₁.rep w)).1 (m.rep w).opening (m₁.rep w).opening (c.rep w).opening (c₁.rep w).opening o o₁ R
-    (by rw [hop]) (by rw [hop]) (by rw [hop]) point batch take rowsEq
-  refine ⟨?_, hW, word R le_rfl, by rw [hop]⟩
+  obtain ⟨hcar, hW, word⟩ := level_fixed coin numberBits digest digestBits D commit constraints s σ
+    lagrange skip pinned packing ω node leaf saltBits low w R le_rfl c c₁ (link (constraints s) c₀.points)
+    pts first fit fitW fitW₁ hz hlc hrs point batch take m m₁ hm hm₁ w₀ words o o₁ bit bit₁ rows rows₁
+  refine ⟨?_, hW, word, by rw [hop]⟩
   show (claimLanes packing low (constraints s) (front lagrange skip pinned packing (constraints s) links (m.rep w)
       (c.rep w)).1 _ _ _ R).1 = _
-  rw [hb]
   simp only [R] at hcar
   simp only [claimLanes, laneMessages, laneCoins, lt_irrefl, ↓reduceIte, R]
   rw [hcar, hop, rounds]
@@ -258,7 +228,7 @@ theorem lastQueries_conversation (rad : ℕ → ℕ) (coins : List (RepetitionCo
   lastQueries_sound lagrange skip pinned packing ω node leaf saltBits low (constraints s) _ _ rad coins elements nodup
     h1 h2 uniform fit outer split fun w c₀ fit₀ w₀ words p hp =>
       last_order lagrange skip pinned packing ω node leaf saltBits low coin numberBits digest digestBits D commit
-        constraints s σ h1 h2 elements w c₀ fit₀ w₀ words p fun r hr => fit _ (split.mem_iff.mpr
+        constraints s σ elements w c₀ fit₀ w₀ words p fun r hr => fit _ (split.mem_iff.mpr
           (List.mem_map.mpr ⟨(p, r), by unfold Transfer.pairs; simpa [hp] using hr, rfl⟩))
 
 end conversation

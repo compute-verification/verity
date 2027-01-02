@@ -353,7 +353,8 @@ Both remain in the package build and proof audit.
 * `Counts/Strata`, `Counts/Fibers`, `OpeningQueryBlock`, `OpeningQueryWeight`, `OpeningQueries`: the queries' count at a
   level, at fixed coins before them (`queries_block`, `hits_far`, `next_claim`, `queries_prefix`, `hits_strata_miss`,
   `hits_fiber`).
-* `OpeningRows`: an accepted opening's rows are its words at the queries' positions (`rows_words`).
+* `OpeningCarried` proves `checked_rows_iff` for both modes. Each authenticated entry agrees with its word
+  exactly when all requested rows agree in order and width, including repeated positions and the last query.
 * `OpeningOrder`: any prover's opening follows the coins (`openingAt_follows`, `responses_follow`), level by level
   (`level_follows`, `fold_cut`); the coins before a level's lanes fix its word and the weight there
   (`lanes_coinsBefore`, `word_coinsBefore`, `weight_fixed`).
@@ -363,7 +364,7 @@ Both remain in the package build and proof audit.
 * `OpeningLanesCount`: a claim off a front's sum put on the halved front's by the lane rounds, counted (`lanes_count`).
 * `OpeningLanesRun`, `OpeningCarried`: any prover's lane messages as functions of the lane coins before them, the
   check's state before a level's lanes fixed by the coins before them, and each fold's round messages, where the bit
-  holds, its level's lanes (`laneMsg_causal`, `laneMsg_response`, `head_fixed`, `rows_pinned`, `carriedAt_congr`,
+  holds, its level's lanes (`laneMsg_causal`, `laneMsg_response`, `head_fixed`, `rows_words`, `carriedAt_congr`,
   `checkOpening_sends`).
 * `OpeningLaneTables` counts nearby tables for any causal replies (`lanes_near_count`).
 * `OpeningLanePrefix` extends reached histories and bounds all their continuations (`lanes_prefix`).

@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.OpeningQueries
-public import Proofs.Constructions.FlockTyped.OpeningRows
+public import Proofs.Constructions.FlockTyped.OpeningQueryWeight
 public import Proofs.Constructions.FlockTyped.Counts.Blocks
 public import Proofs.Constructions.FlockTyped.DeployedOpeningPaths
 public import Proofs.Constructions.FlockTyped.OpeningLanesSum
@@ -170,11 +170,10 @@ theorem queries_sound (S : Constraints) {Bf : Type} (run : Run (E := F) (Digest 
   obtain ⟨-, hW, hword, hwordn⟩ := fixed r hr c m o ag hm bit rows
   have hA := (fixed r hr c m o ag hm bit rows).1
   have rep := rep_of_agree w c₀ c _ ag
-  have hfit : (c.rep w).opening.Fit S := by rw [rep]; exact fit _ (mem r hr)
   have fc := foldCoinsAt_set l p (toQueryCoins Q K r) (hlen r hr)
   set b := (front lagrange skip pinned packing S (fun i => (link S c₀.points i).lift) (m.rep w) (c.rep w)).1
-  have hr' := bit_folds packing ω low node leaf saltBits S _ _ _ _ _ bit
-  obtain ⟨hrows, hlanes⟩ := rows_words packing ω low node leaf saltBits S _ _ _ _ o h1 h2 hfit.2.1 w₀ _ bit rows l
+  obtain ⟨hr', hc', _⟩ := opening_layout packing ω node leaf saltBits low S _ _ _ _ _ bit
+  obtain ⟨hrows, hlanes⟩ := rows_words packing ω node leaf saltBits low S _ _ _ _ o w₀ _ bit rows l
     (Nat.le_of_lt hl)
   simp only [levelQuery, hl, ↓reduceIte, hword] at hrows hlanes
   rw [rep, fc] at hlanes
@@ -190,7 +189,7 @@ theorem queries_sound (S : Constraints) {Bf : Type} (run : Run (E := F) (Digest 
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj', Option.getD_some]
     exact List.getElem_mem hj'
   · simpa [wordAt, hwordn] using hg
-  · have hc := next_claim packing low S b _ _ o hr' hfit.2.1 l hl
+  · have hc := next_claim packing low S b _ _ o hr' hc' l hl
     rw [hA, hrows] at hc
     have e2 := hc.symm.trans heq
     rw [show weightAt ω low S b (c.rep w).opening (l + 1) = (weightAt ω low S b (c.rep w).opening l).close ω low

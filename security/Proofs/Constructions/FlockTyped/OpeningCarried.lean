@@ -1,10 +1,11 @@
 module
 
 public import Proofs.Constructions.FlockTyped.OpeningLayout
+public import Proofs.Constructions.FlockTyped.OpeningSchedule
 public import Proofs.Constructions.FlockTyped.OpeningSound
 
 /-! The check's state before level l reads the openings only through their rows (`carriedAt_congr`), and where the bit
-holds on rows that are the words' those rows are the words' at the queries' positions (`rows_pinned`); so it is a
+holds on rows that are the words' those rows are the words' at the queries' positions (`checked_rows_iff`); so it is a
 function of the words, the messages and the coins before level l's lanes. -/
 
 @[expose] public section
@@ -157,24 +158,74 @@ theorem opened_rows [DecidableEq Digest] (width : Nat → Level → Nat)
   · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hp
     rw [← (at_j j hj).1]; exact (at_j j hj).2
 
-/-- **The rows the bit opens are the words'**: where the check's bit holds on openings whose rows are the words'
-    (`RowsOn`), level j's rows below the last are the word's at its queries' positions. -/
-theorem rows_pinned [DecidableEq Digest] (S : Constraints) (cap : List Digest) (b : Batched E E S)
-    (r : OpeningResponse Digest E) (c : OpeningCoins E) (o : Openings Digest) (w₀ : Nat → List Word)
-    (ws : Nat → Nat → List Word)
-    (bit : (checkOpening ω packing.pack low node leaf saltBits S cap b r c o).2 = true)
-    (rows : RowsOn w₀ ws (entries (levelsOf packing ω low S cap b r c o) o))
-    (cf : c.folds.length = lastIndex S.m) (j : Nat) (hj : j < lastIndex S.m) :
-    (o.getD j ⟨[], [], []⟩).rows =
-      (positions low (levelOf S.m j) (foldCoinsAt c j).query.queries).map (wordAt w₀ ws j) := by
+omit [Add E] [Mul E] [Inv E] [OfNat E 1] [Extension E] in
+/-- For an authenticated opening, agreement entry by entry is equivalent to
+reading the words at the verifier's addresses, in order and with multiplicity.
+The verifier supplies the width, including any extra lanes at level zero. -/
+theorem checked_rows_iff [DecidableEq Digest] (sch : List Level) (cap : List Digest)
+    (folds : List (Fold Digest E)) (c : OpeningCoins E) (o : Openings Digest)
+    (width : Nat → Level → Nat) (w₀ : Nat → List Word) (ws : Nat → Nat → List Word)
+    (rf : folds.length = sch.length - 1) (cf : c.folds.length = sch.length - 1)
+    (ok : opened node leaf saltBits width (checkedLevels low sch cap folds c) o = true) :
+    RowsOn w₀ ws (entries (checkedLevels low sch cap folds c) o) ↔
+      ∀ l < sch.length,
+        let lv := sch.getD l noLevel
+        let q := if l < sch.length - 1 then (foldCoinsAt c l).query else c.query
+        let pos := positions low lv q.queries
+        (o.getD l ⟨[], [], []⟩).rows = pos.map (wordAt w₀ ws l) ∧
+          ∀ p ∈ pos, (wordAt w₀ ws l p).length = width l lv := by
+  constructor
+  · intro rows l hl
+    obtain ⟨cp, h⟩ := checked_level low sch cap folds c l hl rf cf
+    exact opened_rows node leaf saltBits width _ o w₀ ws ok rows l _ cp _ h
+  intro reads e he
+  have lt := (checked_entry low sch cap folds c o he).1
+  obtain ⟨⟨⟨lv, cp, pos⟩, l⟩, mem, rest⟩ := List.mem_flatMap.mp he
+  obtain ⟨⟨p, row, salt, path⟩, hit, rfl⟩ := List.mem_map.mp rest
+  change l < sch.length at lt
+  obtain ⟨_, atLevel⟩ := checked_level low sch cap folds c l lt rf cf
+  have same := Option.some.inj ((List.mem_zipIdx_iff_getElem?.mp mem).symm.trans atLevel)
+  have rows : (o.getD l ⟨[], [], []⟩).rows = pos.map (wordAt w₀ ws l) := by
+    rw [(Prod.mk.inj (Prod.mk.inj same).2).2]
+    exact (reads l lt).1
+  obtain ⟨i, hi, eq⟩ := List.mem_iff_getElem.mp hit
+  simp only [List.getElem_zip, Prod.mk.injEq] at eq
+  suffices row = wordAt w₀ ws l p by
+    dsimp only
+    rw [this, wordAt]
+    split <;> rfl
+  rw [← eq.2.1, ← eq.1]
+  simp only [List.getElem_map, rows]
+
+/-- The opening verifier checks both fold counts before any table can be used. -/
+theorem opening_layout [DecidableEq Digest] (S : Constraints) (cap : List Digest) (b : Batched E E S)
+    (r : OpeningResponse Digest E) (c : OpeningCoins E) (o : Openings Digest)
+    (bit : (checkOpening ω packing.pack low node leaf saltBits S cap b r c o).2 = true) :
+    r.folds.length = lastIndex S.m ∧ c.folds.length = lastIndex S.m ∧
+    opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes)
+      (checkedLevels low (schedule S.m) cap r.folds c) o = true := by
   rw [checkOpening_levels, Bool.and_eq_true, Bool.and_eq_true] at bit
-  obtain ⟨⟨sh, op⟩, -⟩ := bit
-  obtain ⟨rf, -, -, -⟩ := checkFrom_shapes ω low packing.pack _ _ _ _ _ _ _ _ _ _ sh
-  simp only [levelsOf, checkFrom_levels] at op rows
-  obtain ⟨cp, hl⟩ := checked_level low (schedule S.m) cap r.folds c j (by unfold lastIndex at hj; omega) rf cf
-  unfold lastIndex at hj
-  simp only [hj, ↓reduceIte] at hl
-  exact (opened_rows node leaf saltBits (fun _ lv => 2 ^ lv.lanes) _ o w₀ ws op rows j _ cp _ hl).1
+  obtain ⟨⟨sh, paths⟩, -⟩ := bit
+  obtain ⟨rf, cf, -, -⟩ := checkFrom_shapes ω low packing.pack _ _ _ _ _ _ _ _ _ _ sh
+  rw [levelsOf, checkFrom_levels] at paths
+  exact ⟨rf, cf, paths⟩
+
+def levelQuery (S : Constraints) (c : OpeningCoins E) (l : Nat) : QueryCoins E :=
+  if l < lastIndex S.m then (foldCoinsAt c l).query else c.query
+
+theorem rows_words [DecidableEq Digest] (S : Constraints) (cap : List Digest) (b : Batched E E S)
+    (r : OpeningResponse Digest E) (c : OpeningCoins E) (o : Openings Digest)
+    (w₀ : Nat → List Word) (ws : Nat → Nat → List Word)
+    (bit : (checkOpening ω packing.pack low node leaf saltBits S cap b r c o).2 = true)
+    (rows : RowsOn w₀ ws (entries (levelsOf packing ω low S cap b r c o) o)) (l : Nat) (hl : l ≤ lastIndex S.m) :
+    let pos := positions low (levelOf S.m l) (levelQuery S c l).queries
+    (o.getD l ⟨[], [], []⟩).rows = pos.map (wordAt w₀ ws l) ∧
+      ∀ p ∈ pos, (wordAt w₀ ws l p).length = 2 ^ (levelOf S.m l).lanes := by
+  obtain ⟨rf, cf, paths⟩ := opening_layout packing ω node leaf saltBits low S cap b r c o bit
+  rw [levelsOf, checkFrom_levels] at rows
+  have len : 3 ≤ (schedule S.m).length := by rw [length_schedule]; exact levelsAt_ge _
+  unfold lastIndex at hl
+  exact (checked_rows_iff node leaf saltBits low _ _ _ _ _ _ _ _ rf cf paths).mp rows l (by omega)
 
 /-- **An accepted opening's folds send their levels' lane messages**, level 0's among them. -/
 theorem checkOpening_sends [DecidableEq Digest] (S : Constraints) (cap : List Digest) (b : Batched E E S)
