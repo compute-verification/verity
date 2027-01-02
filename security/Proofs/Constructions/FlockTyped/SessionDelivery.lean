@@ -34,7 +34,7 @@ theorem Records.session (c : SessionCoins E S) (fit : c.Fit)
       (readSession coin bits digest width S) (net p) (sessionDraws coin bits c)
       ((readSession coin bits digest width S).all ms) :=
   Records.parsed p v ne reply challenge encode append empty (phase)
-    (sessionPhase_backs coin bits digest width long back False nofun S)
+    (sessionPhase_backs coin bits digest width long back S)
     (sessionPhase_stable ..) c ((sessionPhase_fits ..).mpr fit) ok recover ran
 
 /-- A stopped session. The unfinished fragment may include deliveries
@@ -54,7 +54,7 @@ theorem Records.sessionStopped (c : SessionCoins E S) (fit : c.Fit)
       (fun i ys => readBits (phase).readers i (encode (ys.map Prod.snd)))
       (readSession coin bits digest width S) (net p) (sessionDraws coin bits c) none :=
   Records.unreadable p v ne reply challenge encode append empty (phase)
-    (sessionPhase_backs coin bits digest width long back False nofun S)
+    (sessionPhase_backs coin bits digest width long back S)
     c ((sessionPhase_fits ..).mpr fit) pre post turn fs next later split hm
     ((sessionPhase_stable ..).closed_prefix split ok) recover fragment quiet ran fail
 

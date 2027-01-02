@@ -210,13 +210,6 @@ def SessionCausal [Inhabited Digest] : Prop := ∀ (s : DecidedStatement D commi
         (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit) (constraints := constraints)
         (encode := encode) s a tape c)
 
-/-- The codecs write numbers and digests of their widths and read back what they write. -/
-structure Codecs : Prop where
-  (long : ∀ e, (coin.encode e).length = numberBits)
-  (back : ∀ e, coin.decode (coin.encode e) = some e)
-  (longDigest : ∀ d, (digest.encode d).length = digestBits)
-  (backDigest : ∀ d, digest.decode (digest.encode d) = some d)
-
 /-! ## Knowledge soundness -/
 
 /-- **Knowledge soundness on the run**: `KnowledgeSoundness` at any prover σ of the conversation, its run

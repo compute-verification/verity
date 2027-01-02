@@ -128,12 +128,14 @@ the masked variant, and the separate deployed byte format.
   the prover answers (`maskedFront_correct`, `masked_session_correct`, `masked_session_answers`).
 
 ## The conversation
-* `Turns`, `DrawsBack`, `ConversationLaw` prove round trips and causal order in the message experiment
-  (`Format.session_reads`, `Draws.session_back`, `recordTurns_prefix`, `session_order`).
+* `FormatLaw` and `ReplyFormats` prove that both live formats recover the response before any suffix
+  (`Format.session_reads`, `Format.maskedSession_reads`). They do not import the reference conversation.
+* `Turns`, `DrawsBack` and `ConversationLaw` recover the challenges and prove causal order in the message experiment
+  (`Draws.session_back`, `recordTurns_prefix`, `session_order`).
 * `WireReplay` and `WireMaskedReplay` identify both live decisions with decoding followed by the
   mathematical checks on arbitrary inputs (`plain_decision`, `masked_decision`).
-* `FormatLaw`, `PhaseLists`, `PhaseLaw`, `FrontOrder`: every phase's messages and draws counted and read back
-  (`Phase.replied`, `Phase.drawn`), where its formats read back what they write: the front's do (`front_backs`).
+* `PhaseLists`, `PhaseLaw` and `FrontOrder` count messages and challenges in the reference conversation.
+  `front_backs` needs only the number codec to recover the challenges.
 * `OpeningPhaseLaw`: the opening's phase, at the schedule's lengths (`openingPhase_fits`, `openingPhase_shaped`,
   `openingPhase_backs`).
 * `CausalTurns`, `OpeningLevelsAgree`, `OpeningCausal`, `FrontCausal`, `SessionCausal`: each honest message reads only the
@@ -160,7 +162,7 @@ the masked variant, and the separate deployed byte format.
 * `MaskedDrawsBack`, `MaskedConversationLaw`: the masked session's phase, at the deployed lengths, and the same for masked
   Flock's run against any prover (`masked_draws_back`, `masked_session_order`).
 * `StopRun`: a prover that stops: its messages before the stop are fixed by the draws before each (`sentBefore_agrees`).
-* `MaskedBack`: the masked response read back from its messages (`Format.maskedSession_reads`, `hiddenOpening_shaped`).
+* `MaskedBack` proves the dimensions of the masked opening (`hiddenOpening_shaped`).
 * `MaskedCoins`: the coins the masked honest prover completes from the draws so far (`completeMaskedCoins_mixed`).
 * `MaskedCausal`: the masked session's answer reads only the coins before each message (`maskedSession_agrees`).
 * `MaskedStops`: the masked prover's stop at each move reads only the coins drawn by it, and it stops at some move

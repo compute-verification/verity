@@ -61,7 +61,7 @@ open Format
 theorem hidden_eq (m : Nat) (r : HiddenResponse D E E) :
     (hiddenOpeningPhase coin bits dg db m).messages r = (Format.hidden coin bits dg db m).write r := by
   simp [hiddenOpeningPhase,lanesPhase,closePhase,lastPhase,samplePhase,Phase.messages,Phase.rounds,
-    fold_eq,Phase.flatten_ofFn_single,Format.hidden,Format.levels,Format.lanes,write_pair,write_map,
+    fold_eq,Format.flatten_ofFn_single,Format.hidden,Format.levels,Format.lanes,write_pair,write_map,
     frame,frames,indexed]
 
 private theorem repetition_masked (S : Constraints) (r : MaskedResponse D E S) :
@@ -124,15 +124,6 @@ theorem hiddenFit_cons {S : Constraints} {k : OpeningCoins E} (fit : k.FitAt (hi
   have n := fit.2.1
   rw [hiddenSchedule_length] at n
   exact List.exists_cons_of_length_pos (by omega)
-
-/-- A masked opening's response has the masked schedule's shape at m: level 0's lane messages but the last; a fold a
-level below the last, each with two samples and, above level 0, at least its lanes' messages but one; and the last
-level with at least its lanes' but one. -/
-def HiddenResponse.Shaped {A : Type} (m : Nat) (o : HiddenResponse Digest E A) : Prop :=
-  o.lanes.length = lanesAt m 0 - 1 ∧ o.folds.length = levelsAt m - 1 ∧
-    (∀ l (h : l < o.folds.length), (0 < l → lanesAt m l - 1 ≤ o.folds[l].rounds.length) ∧
-      o.folds[l].samples.length = 2) ∧
-    lanesAt m (levelsAt m - 1) - 1 ≤ o.last.length
 
 variable (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
 local notation "num" => Format.number coin numberBits
@@ -218,42 +209,26 @@ section back
 variable (long : ∀ e, (coin.encode e).length = numberBits) (back : ∀ e, coin.decode (coin.encode e) = some e)
 include long back
 
-/-- **The masked session's formats read back what they write.** -/
-theorem maskedSessionPhase_backs (sends : Prop) (dback : sends → ∀ d, Reads (Draws.next dig) ((dig).write d) d)
-    (S : Constraints) : (maskedSessionPhase coin numberBits digest digestBits S).Backs sends := by
+theorem maskedSessionPhase_backs (S : Constraints) :
+    (maskedSessionPhase coin numberBits digest digestBits S).Backs False := by
   have n := reads_number coin numberBits long back
   have w := reads_wide coin numberBits long back
-  have s := reads_said coin numberBits long back
-  have l : sends → ∀ ds, Reads (Draws.next (Format.list dig)) ((Format.list dig).write ds) ds :=
-    fun h => reads_list _ (dback h)
-  have c := fun (h : sends) rs e ws m ds => reads_pair (reads_list _ s rs) (reads_pair (w e)
-    (reads_pair (reads_list _ w ws) (reads_pair (s m) (l h ds))))
-  have salts : ∀ xs, Reads (Draws.next Format.salts) (Format.salts.write xs) xs := by
-    rw [Format.salts_eq]
-    exact reads_list _ reads_bits
-  have paths : sends → ∀ xs, Reads (Draws.next (Format.paths digest digestBits))
-      ((Format.paths digest digestBits).write xs) xs := by
-    rw [Format.paths_eq]
-    exact fun h => reads_list _ (reads_fixedList (dback h))
-  rw [maskedSessionPhase, Format.maskedReply_eq]
-  refine twicePhase_backs coin numberBits digest digestBits long back dback S _ ?_ _ fun h o =>
-    reads_map _ _ rfl (reads_pair (reads_queries digest digestBits (dback h) _) (reads_pair (n _)
-      (reads_pair (reads_bits _) (reads_pair (reads_list _ (fun p => reads_pair (n p.1) (n p.2)) _)
-        (reads_pair (salts _) (paths h _))))))
-  simp +contextual [phase, Format.fixedList, Format.fields_eq, n, w, s, l, c, dback, reads_next_vector _ n, reads_pair, reads_list _ n, reads_list _ s,
-    length_number coin numberBits long, length_vector coin numberBits long, length_wide coin numberBits long]
+  unfold maskedSessionPhase
+  refine twicePhase_backs coin numberBits digest digestBits long back S _ ?_ _
+  simp [phase,n,w,reads_next_vector _ n,length_number coin numberBits long,
+    length_vector coin numberBits long,length_wide coin numberBits long]
 
 /-- **The masked coins read back from their draws.** -/
 theorem Draws.maskedSession_back (S : Constraints) (c : MaskedSessionCoins E S) (fit : c.Fit) :
     (Draws.maskedSession (Format.number coin numberBits) S).all (maskedSessionDraws coin numberBits c).flatten = some c := by
   rw [← Draws.maskedSession_eq coin numberBits .nothing 0 S]
-  exact Reads.all (Phase.drawn _ (maskedSessionPhase_backs coin numberBits .nothing 0 long back False nofun S) _
+  exact Reads.all (Phase.drawn _ (maskedSessionPhase_backs coin numberBits .nothing 0 long back S) _
     ((maskedSessionPhase_fits ..).mpr fit))
 
 /-- **Every masked draw has its move's width**, for coins of the deployed lengths. -/
 theorem maskedSessionDraws_widths (S : Constraints) (c : MaskedSessionCoins E S) (fit : c.Fit) :
     (maskedSessionDraws coin numberBits c).map List.length = drawWidths (maskedSessionTurns S numberBits) :=
-  Phase.widths _ (maskedSessionPhase_backs coin numberBits .nothing 0 long back False nofun S) _
+  Phase.widths _ (maskedSessionPhase_backs coin numberBits .nothing 0 long back S) _
     ((maskedSessionPhase_fits ..).mpr fit)
 
 end back

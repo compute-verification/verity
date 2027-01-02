@@ -147,7 +147,7 @@ theorem MaskedSessionCoins.stopsAt_fixed (long : ∀ e, (coin.encode e).length =
       (maskedSessionDraws coin numberBits c').take (drawsIn (maskedSessionTurns S numberBits) (t + 1))) :
     c.stopsAt pinned packing sl numberBits t = c'.stopsAt pinned packing sl numberBits t := by
   have h := Phase.sameBy (maskedSessionPhase coin numberBits .nothing 0 S)
-    (maskedSessionPhase_backs coin numberBits .nothing 0 long back False nofun S) ((maskedSessionPhase_fits ..).mpr fit)
+    (maskedSessionPhase_backs coin numberBits .nothing 0 long back S) ((maskedSessionPhase_fits ..).mpr fit)
     ((maskedSessionPhase_fits ..).mpr fit') (t + 1) h
   match t, h with
   | 0, _ | 1, _ => simp [MaskedSessionCoins.stopsAt, show ∀ n, ¬ 2 + n ≤ 1 by omega]

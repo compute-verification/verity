@@ -39,6 +39,12 @@ def frame {X : Type} (f : Format X) : Format X Message where
   write x := [f.write x]
   read := Replies.next f
 
+theorem flatten_ofFn_single {X : Type _} {n : Nat} (f : Fin n → X) :
+    (List.ofFn fun i => [f i]).flatten = List.ofFn f := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp only [List.ofFn_succ, List.flatten_cons, ih, List.singleton_append]
+
 def frames {X : Type} (f : Format X) (n : Nat) : Format (Fin n → X) Message where
   write v := List.ofFn fun i => f.write (v i)
   read := vectorM (Replies.next f) n

@@ -1075,19 +1075,15 @@ challenge fall short of the required width, replay returns `none`. This test
 distinguishes missing bits from a temporary delivery pause. Both results
 assume the indicated order of deliveries and correctly sized challenges.
 
-For variable lengths, [`Records.phase`](../../security/Proofs/Constructions/FlockTyped/PhaseDelivery.lean)
-derives the boundaries from the phase itself. Each send already has a
-reader. Its round-trip law says that parsing a value leaves any subsequent
-bits untouched. Apply these readers in order, retaining the bits each
-consumed. This works for lists whose lengths are encoded in the message
-and for adjacent sends with no intervening challenge. The phase determines
-the reader before the prover or challenges are chosen.
+For variable lengths, [the live reply formats](../../security/Proofs/Constructions/FlockTyped/ReplyFormats.lean)
+recover both repetitions in each mode and leave any unread suffix untouched.
+The number and digest codecs must round-trip at their declared widths.
+The openings must have the dimensions fixed by the public statement.
+The proof uses the same fold and final-level formats for both modes.
 
-This theorem assumes an execution delivering the bits of a well-shaped
-response in turn order with fitting challenges. The response may be false.
-The format hypotheses are `sessionPhase_backs` and `maskedSessionPhase_backs`
-with round-tripping field and digest codecs.
-
+In the reference conversation, [`Records.phase`](../../security/Proofs/Constructions/FlockTyped/PhaseDelivery.lean)
+recovers a well-shaped response from its encoding given round trips at
+every send and draw. This assumes delivery in order with fitting challenges.
 `Records.encoded` also covers a message delivered in larger units.
 The parser sees the concatenation of their encodings. The execution
 still delivers each unit atomically. The encoding must preserve

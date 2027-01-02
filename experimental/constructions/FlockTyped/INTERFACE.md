@@ -64,8 +64,12 @@ follows the live request and receives each complete reply before showing it
 to the auditor. The auditor can choose each challenge from the bits seen so
 far. A partial challenge never triggers another reply.
 
-The whole-message proofs use [`sessionPhase`](Conversation.lean) and
-[`maskedSessionPhase`](MaskedConversation.lean) as references.
+[Both reply parsers](../../../security/Proofs/Constructions/FlockTyped/ReplyFormats.lean)
+recover the original response and leave any trailing messages untouched.
+This requires number and digest codecs that round-trip at the given widths,
+and the two openings must have the public dimensions. The proof composes
+the formats directly. The causality and extraction proofs still use
+[`sessionPhase`](Conversation.lean) and [`maskedSessionPhase`](MaskedConversation.lean).
 For a fixed public statement and starting state, one prover can supply
 a family of replies across the supported streams exactly when equal
 challenge prefixes give equal replies at that position, including absence.

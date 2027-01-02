@@ -172,7 +172,7 @@ theorem phase_rounds {R C : Type} (n : Nat) (f : Format R) (bits : Nat) (g : For
     ph.messages r = List.ofFn (fun i => f.write (r i)) ∧
     ph.draws c = List.ofFn (fun i => g.write (c i)) := by
   simp only [Phase.rounds,Phase.messages,Phase.draws,List.append_nil,List.nil_append]
-  exact ⟨Phase.flatten_ofFn_single _,Phase.flatten_ofFn_single _⟩
+  exact ⟨Format.flatten_ofFn_single _,Format.flatten_ofFn_single _⟩
 
 variable (c : Codec E) (bits : Nat) (pos : 0 < bits)
   (width : ∀ x, (c.encode x).length = bits) (back : ∀ x, c.decode (c.encode x) = some x)

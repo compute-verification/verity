@@ -9,6 +9,13 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
 
+/-- The codecs write numbers and digests of their widths and read back what they write. -/
+structure Codecs {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat) : Prop where
+  (long : ∀ e, (coin.encode e).length = numberBits)
+  (back : ∀ e, coin.decode (coin.encode e) = some e)
+  (longDigest : ∀ d, (digest.encode d).length = digestBits)
+  (backDigest : ∀ d, digest.decode (digest.encode d) = some d)
+
 /-- A reader, of bits or of messages, that reads x from the front of m ++ rest and leaves rest. -/
 def Reads {B X : Type} (r : StateT (List B) Option X) (m : List B) (x : X) : Prop :=
   ∀ rest, r.run (m ++ rest) = some (x, rest)
@@ -217,4 +224,94 @@ theorem next_drop {f : Format X} {ms : List Message} {p : Nat} {x : X} {rest : L
 
 end readers
 
+/-! ## Readers, one after another -/
+
+section reads
+variable {B X Y : Type}
+
+theorem reads_pure (x : X) : Reads (pure x : StateT (List B) Option X) [] x := fun _ => rfl
+
+/-- One reader, then another. -/
+theorem reads_pairM {r : StateT (List B) Option X} {q : StateT (List B) Option Y} {m n : List B} {x : X} {y : Y}
+    (a : Reads r m x) (b : Reads q n y) : Reads (do let x ← r; let y ← q; pure (x, y)) (m ++ n) (x, y) := fun rest => by
+  simp [a _, b _]
+
+theorem reads_via {r : StateT (List B) Option X} {m : List B} {x : X} {f : X → Y} {y : Y} (a : Reads r m x)
+    (e : f x = y) :
+    Reads (do pure (f (← r))) m y := fun rest => by
+  simp [a _, e]
+
+theorem reads_vectorM {r : StateT (List B) Option X} {w : X → List B} {ok : X → Prop}
+    (each : ∀ x, ok x → Reads r (w x) x) : ∀ (n : Nat) (v : Fin n → X), (∀ i, ok (v i)) →
+      Reads (vectorM r n) (List.ofFn fun i => w (v i)).flatten v
+  | 0, v, _ => fun rest => by
+    have : v = Fin.elim0 := funext fun i => i.elim0
+    subst this
+    rfl
+  | n + 1, v, h => fun rest => by
+    have tail := reads_vectorM each n (fun i => v i.succ) (fun i => h i.succ) rest
+    have first := each (v 0) (h 0) ((List.ofFn fun i => w (v i.succ)).flatten ++ rest)
+    simp only [vectorM, StateT.run_bind, List.ofFn_succ, List.flatten_cons, List.append_assoc, first, tail,
+      StateT.run_pure, Option.bind_eq_bind, Option.bind_some, prepend_succ]
+    rfl
+
+/-- A list, value by value: its x-th by `r x`, from what `w x` wrote. -/
+theorem reads_mapM_zip {A : Type} {r : A → StateT (List B) Option X} {w : A → X → List B} {ok : A → X → Prop} :
+    ∀ (as : List A) (xs : List X), (∀ a ∈ as, ∀ x, ok a x → Reads (r a) (w a x) x) → xs.length = as.length →
+      (∀ y ∈ as.zip xs, ok y.1 y.2) → Reads (as.mapM r) ((as.zip xs).flatMap fun y => w y.1 y.2) xs
+  | [], [], _, _, _ => by simpa using reads_pure _
+  | a :: as, x :: xs, each, l, h => fun rest => by
+    simp only [List.zip_cons_cons, List.forall_mem_cons] at each h
+    have first := each.1 x h.1 (((as.zip xs).flatMap fun y => w y.1 y.2) ++ rest)
+    have tail := reads_mapM_zip as xs each.2 (by simpa using l) h.2 rest
+    simp only [List.mapM_cons, List.zip_cons_cons, List.flatMap_cons, StateT.run_bind, List.append_assoc, first, tail,
+      StateT.run_pure, Option.bind_eq_bind, Option.bind_some]
+    rfl
+  | [], _ :: _, _, l, _ | _ :: _, [], _, l, _ => by simp at l
+
+/-- A reader of the messages that reads x from the front of ms ++ rest and leaves rest. -/
+abbrev Replied {X : Type} (r : Replies X) (ms : List Message) (x : X) : Prop := Reads r ms x
+
+theorem replied_next {f : Format X} {x : X} (a : Reads (Draws.next f) (f.write x) x) :
+    Replied (Replies.next f) [f.write x] x := fun rest => by
+  have a' := a []
+  simp only [Draws.next, StateT.run, List.append_nil] at a'
+  simp [Replies.next, StateT.run, Format.codec, a']
+
+theorem Replied.all {r : Replies X} {ms : List Message} {x : X} (a : Replied r ms x) : r.all ms = some x := by
+  have h := a []
+  rw [List.append_nil] at h
+  unfold Replies.all
+  rw [show r ms = some (x, []) from h]
+
+end reads
+
+namespace Format
+section
+variable {X Y B : Type}
+
+theorem pair_reads {f : Format X B} {g : Format Y B} {z : X × Y}
+    (left : Reads f.parse (f.write z.1) z.1) (right : Reads g.parse (g.write z.2) z.2) :
+    Reads (f.pair g).parse ((f.pair g).write z) z := by
+  rw [parse_pair,write_pair]
+  exact reads_pairM left right
+
+theorem map_reads {f : Format X B} {pack : X → Y} {back : Y → X} {y : Y}
+    (eq : pack (back y) = y) (read : Reads f.parse (f.write (back y)) (back y)) :
+    Reads (f.map pack back).parse ((f.map pack back).write y) y := by
+  rw [parse_map,write_map]
+  exact reads_via read eq
+
+theorem frame_reads {f : Format X} {x : X} (h : Reads (Draws.next f) (f.write x) x) :
+    Reads f.frame.parse (f.frame.write x) x := replied_next h
+
+theorem frames_reads {f : Format X} (each : ∀ x, Reads (Draws.next f) (f.write x) x)
+    {n : Nat} {v : Fin n → X} : Reads (f.frames n).parse ((f.frames n).write v) v := by
+  have h := reads_vectorM (w := fun x => [f.write x]) (ok := fun _ => True)
+    (r := Replies.next f) (fun x _ => replied_next (each x)) n v (fun _ => trivial)
+  rw [Format.flatten_ofFn_single] at h
+  exact h
+end
+
+end Format
 end Constructions.FlockTyped

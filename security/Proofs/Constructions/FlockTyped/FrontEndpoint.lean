@@ -99,7 +99,7 @@ private theorem front_fields {r} {log}
   · intro n mem
     simp [frontLengths,List.mem_replicate] at mem
     omega
-  · exact Phase.widths _ (front_backs numberCodec 128 deployed_codecs.long deployed_codecs.back False S)
+  · exact Phase.widths _ (front_backs numberCodec 128 deployed_codecs.long deployed_codecs.back S)
       _ (front_fits ..)
 
 theorem frontRequest_eq :

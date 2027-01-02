@@ -81,7 +81,7 @@ theorem endpoint_knowledge_sound {A : Type}
     large small narrow ports reruns positive (Phase.strategy (sessionTurns S numberBits)) play ?_
   intro p c _ fit
   exact Phase.strategy_exchange (sessionPhase coin numberBits digest digestBits S) p c
-    (sessionPhase_backs coin numberBits digest digestBits long back False nofun S)
+    (sessionPhase_backs coin numberBits digest digestBits long back S)
     ((sessionPhase_fits ..).mpr fit)
 
 end Constructions.FlockTyped.Deployed

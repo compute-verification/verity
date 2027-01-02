@@ -141,9 +141,8 @@ private theorem honest_parse (a : Opening D (Blind := Bits blindBits)) (tape : L
     Replies.all (Format.session numberCodec 128 digestCodec 512 shape).parse
       ((Format.session numberCodec 128 digestCodec 512 shape).write (honest a tape c)) =
       some (honest a tape c) := by
-  have shaped := session_shaped numberCodec 128 digestCodec 512 D commit setup (encode C · least)
+  have pair := session_shaped D commit setup (encode C · least)
     lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s a tape c fit
-  have pair := (sessionPhase_shaped ..).mp shaped
   exact Replied.all (Format.session_reads deployed_codecs shape _ pair.1 pair.2)
 
 /-- The budget must cover each individual honest reply, including the

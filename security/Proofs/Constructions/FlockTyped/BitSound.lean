@@ -34,7 +34,7 @@ theorem bitStrategy_response {A : Type} (limit : Nat) (p : Endpoint Party Bool A
   rw [projectedExchange,projectedReplies,projectedSession,← Endpoint.readFrames_fragment,
     sessionRequest_eq shape c fit,Endpoint.readFrames_fragment,← Replies.session_eq]
   exact (phase).bitStrategy_exchange ((plainFraming shape).tests.map (Frame.receiveChecked prover limit)) p c (.inr (session_last shape 128))
-    (sessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back False nofun shape)
+    (sessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back shape)
     ((sessionPhase_fits ..).mpr fit)
 
 /-- The same four error terms for all representations of a projected exchange. -/

@@ -137,7 +137,7 @@ theorem maskedBitStrategy_response {A : Type} (limit : Nat) (p : Endpoint Party 
     maskedRequest_eq (shape) c fit,Endpoint.readFrames_fragment,← Replies.maskedSession_eq]
   exact ((phase).bitStrategy_exchange ((maskedFraming (shape)).tests.map (Frame.receiveChecked prover limit))
     p c (.inr (twicePhase_last ..))
-    (maskedSessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back False nofun _)
+    (maskedSessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back _)
     ((maskedSessionPhase_fits ..).mpr fit)).symm
 
 /-- The prover can deliver any bits and interrupt at any point. The

@@ -10,18 +10,6 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
 
-/-- Both repetitions decode and leave the suffix untouched. -/
-theorem Format.maskedSession_reads {E D : Type} {coin : Codec E} {bits : Nat} {digest : Codec D} {db : Nat}
-    (codecs : Codecs coin bits digest db) (S : Constraints) (r : MaskedSessionResponse D E S)
-    (s₁ : r.first.covered.opening.Shaped S.m) (s₂ : r.second.covered.opening.Shaped S.m) :
-    let f := Format.maskedSession coin bits digest db S
-    Reads f.parse (f.write r) r := by
-  dsimp only
-  rw [← Replies.maskedSession_eq,← Messages.maskedSession_eq]
-  exact Phase.replied _ (maskedSessionPhase_backs coin bits digest db codecs.long codecs.back True
-    (fun _ => reads_number digest db codecs.longDigest codecs.backDigest) S) _
-    ((maskedSessionPhase_shaped ..).mpr ⟨s₁,s₂⟩)
-
 /-! ## The masked session's answer has the shape -/
 
 section shape

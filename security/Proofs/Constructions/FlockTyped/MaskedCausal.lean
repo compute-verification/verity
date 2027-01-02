@@ -244,7 +244,7 @@ theorem maskedSession_agrees (long : ∀ e, (coin.encode e).length = numberBits)
       (maskedSessionMessages coin numberBits digest digestBits (constraints s) (answer s a tape c).1)
       (maskedSessionMessages coin numberBits digest digestBits (constraints s) (answer s a tape c').1) := by
   refine Phase.agrees (maskedSessionPhase coin numberBits digest digestBits (constraints s))
-    (maskedSessionPhase_backs coin numberBits digest digestBits long back False nofun _)
+    (maskedSessionPhase_backs coin numberBits digest digestBits long back _)
     ((maskedSessionPhase_fits ..).mpr fit) ((maskedSessionPhase_fits ..).mpr fit')
     ((maskedSessionPhase_shaped ..).mpr (maskedResponse_shaped _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ s a tape c fit))
     ((maskedSessionPhase_shaped ..).mpr (maskedResponse_shaped _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ s a tape c' fit')) ?_

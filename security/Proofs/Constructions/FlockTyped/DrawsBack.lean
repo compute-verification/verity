@@ -106,18 +106,18 @@ local notation "num" => Format.number coin bits
 theorem front_eq (S : Constraints) (r : ZerocheckResponse E S × LincheckResponse E S × RingSwitchResponse E S) :
     (frontPhase coin bits S).messages r = (Format.front num S).write r := by
   simp [frontPhase,zerocheckPhase,lincheckPhase,ringSwitchPhase,Phase.rounds,Phase.messages,
-    Phase.flatten_ofFn_single,Format.front,Format.zerocheck,Format.lincheck,Format.ringSwitch,
+    Format.flatten_ofFn_single,Format.front,Format.zerocheck,Format.lincheck,Format.ringSwitch,
     write_pair,write_map,frame,frames,List.append_assoc]
 
 theorem fold_eq (m l : Nat) (r : Fold D E) :
     (foldPhase coin bits dg db m l).messages r = (Format.fold num (.fixedList dg db) m l).write r := by
   simp [foldPhase,lanesPhase,closePhase,samplePhase,Phase.messages,Phase.rounds,
-    Phase.flatten_ofFn_single,Format.fold,Format.lanes,write_pair,write_map,frame,frames,List.append_assoc]
+    Format.flatten_ofFn_single,Format.fold,Format.lanes,write_pair,write_map,frame,frames,List.append_assoc]
 
 private theorem opening_eq (m : Nat) (r : OpeningResponse D E) :
     (openingPhase coin bits dg db m).messages r = (Format.opening coin bits dg db m).write r := by
   simp [openingPhase,lastPhase,lanesPhase,Phase.messages,Phase.rounds,fold_eq,
-    Phase.flatten_ofFn_single,Format.opening,Format.levels,Format.lanes,write_pair,write_map,frame,frames,indexed]
+    Format.flatten_ofFn_single,Format.opening,Format.levels,Format.lanes,write_pair,write_map,frame,frames,indexed]
 
 private theorem repetition_eq (S : Constraints) (r : RepetitionResponse D E E S) :
     (repetitionPhase coin bits dg db S).messages r = (Format.repetition coin bits dg db S).write r := by
@@ -138,26 +138,6 @@ theorem Reads.all {r : Draws X} {m : Message} {x : X} (a : Reads r m x) : r.all 
   rw [List.append_nil] at h
   unfold Draws.all
   rw [show r m = some (x, []) from h]
-
-/-- A level's answers read back. -/
-theorem reads_queried {Digest : Type} (digest : Codec Digest) (digestBits : Nat)
-    (rd : ∀ d, Reads (Draws.next (Format.fixed digest digestBits)) ((Format.fixed digest digestBits).write d) d)
-    (q : Queried Digest) : Reads (Draws.next (Format.queried (.paths digest digestBits)))
-      ((Format.queried (.paths digest digestBits)).write q) q := by
-  unfold Format.queried
-  rw [Format.rows_eq, Format.words_eq, Format.salts_eq, Format.paths_eq]
-  exact reads_map (f := (Format.list (Format.list Format.word)).pair
-      ((Format.list Format.bits).pair (Format.list (.fixedList digest digestBits))))
-    (fun p => (⟨p.1, p.2.1, p.2.2⟩ : Queried Digest)) (fun q => (q.rows, q.salts, q.paths)) rfl
-    (reads_pair (reads_list _ (reads_list _ reads_word) _)
-      (reads_pair (reads_list _ reads_bits _) (reads_list _ (reads_fixedList rd) _)))
-
-theorem reads_queries {Digest : Type} (digest : Codec Digest) (w : Nat)
-    (rd : ∀ d, Reads (Draws.next (Format.fixed digest w)) ((Format.fixed digest w).write d) d)
-    (qs : List (Queried Digest)) : Reads (Draws.next (Format.queries digest w))
-      ((Format.queries digest w).write qs) qs := by
-  rw [Format.queries_eq]
-  exact reads_list _ (reads_queried digest w rd) qs
 
 end reads
 
@@ -218,45 +198,28 @@ section back
 variable (long : ∀ e, (coin.encode e).length = numberBits) (back : ∀ e, coin.decode (coin.encode e) = some e)
 include long back
 
-/-- A session's formats read back what they write, where its repetition's do and what each owes does. -/
-theorem twicePhase_backs {R C O : Type} {sends : Prop} (dback : sends → ∀ d, Reads (Draws.next dig) ((dig).write d) d)
-    (S : Constraints) (p : Phase R C) (b : p.Backs sends) (owed : Format O)
-    (o : sends → ∀ x, Reads (Draws.next owed) (owed.write x) x) :
-    (twicePhase coin numberBits digest digestBits S p owed).Backs sends :=
-  ⟨fun h => reads_fixedList (dback h), fun v => ⟨reads_next_vector _ (reads_next_vector _ (reads_number coin numberBits long back) _) 2 v,
-    (length_writeVector _ _ (length_vector coin numberBits long _) 2 v).trans (Nat.mul_assoc ..).symm⟩, b, b, o, o⟩
+theorem twicePhase_backs {R C O : Type} (S : Constraints) (p : Phase R C)
+    (b : p.Backs False) (owed : Format O) :
+    (twicePhase coin numberBits digest digestBits S p owed).Backs False :=
+  ⟨nofun, fun v => ⟨reads_next_vector _ (reads_next_vector _ (reads_number coin numberBits long back) _) 2 v,
+    (length_writeVector _ _ (length_vector coin numberBits long _) 2 v).trans (Nat.mul_assoc ..).symm⟩, b, b, nofun, nofun⟩
 
-/-- **The session's formats read back what they write.** -/
-theorem sessionPhase_backs (sends : Prop) (dback : sends → ∀ d, Reads (Draws.next dig) ((dig).write d) d) (S : Constraints) :
-    (sessionPhase coin numberBits digest digestBits S).Backs sends :=
-  twicePhase_backs coin numberBits digest digestBits long back dback S (repetitionPhase coin numberBits digest digestBits S)
-    ⟨front_backs coin numberBits long back sends S, openingPhase_backs coin numberBits digest digestBits long back sends dback S.m⟩
-    _ fun h => reads_queries digest digestBits (dback h)
-
-omit long back in
-/-- Both repetitions decode in full, leaving even a second session untouched. -/
-theorem Format.session_reads {E D : Type} {coin : Codec E} {bits : Nat} {digest : Codec D} {db : Nat}
-    (codecs : Codecs coin bits digest db) (S : Constraints) (r : SessionResponse D E E S)
-    (s₁ : r.first.opening.Shaped S.m) (s₂ : r.second.opening.Shaped S.m) :
-    let f := Format.session coin bits digest db S
-    Reads f.parse (f.write r) r := by
-  dsimp only
-  rw [← Replies.session_eq,← Messages.session_eq]
-  exact Phase.replied _ (sessionPhase_backs coin bits digest db codecs.long codecs.back True
-    (fun _ => reads_number digest db codecs.longDigest codecs.backDigest) S) _
-    ((sessionPhase_shaped ..).mpr ⟨s₁,s₂⟩)
+theorem sessionPhase_backs (S : Constraints) :
+    (sessionPhase coin numberBits digest digestBits S).Backs False :=
+  twicePhase_backs coin numberBits digest digestBits long back S (repetitionPhase coin numberBits digest digestBits S)
+    ⟨front_backs coin numberBits long back S, openingPhase_backs coin numberBits digest digestBits long back S.m⟩ _
 
 /-- **The coins read back from their draws.** -/
 theorem Draws.session_back (S : Constraints) (c : SessionCoins E S) (fit : c.Fit) :
     (Draws.session (Format.number coin numberBits) S).all (sessionDraws coin numberBits c).flatten = some c := by
   rw [← Draws.session_eq coin numberBits .nothing 0 S]
-  exact Reads.all (Phase.drawn _ (sessionPhase_backs coin numberBits .nothing 0 long back False nofun S) _
+  exact Reads.all (Phase.drawn _ (sessionPhase_backs coin numberBits .nothing 0 long back S) _
     ((sessionPhase_fits ..).mpr fit))
 
 /-- **Every draw has its move's width**, for coins of the schedule's lengths. -/
 theorem sessionDraws_widths (S : Constraints) (c : SessionCoins E S) (fit : c.Fit) :
     (sessionDraws coin numberBits c).map List.length = drawWidths (sessionTurns S numberBits) :=
-  Phase.widths _ (sessionPhase_backs coin numberBits .nothing 0 long back False nofun S) _
+  Phase.widths _ (sessionPhase_backs coin numberBits .nothing 0 long back S) _
     ((sessionPhase_fits ..).mpr fit)
 
 end back

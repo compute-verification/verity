@@ -96,12 +96,6 @@ theorem recordTurns_prefix (ts : List Move) (σ : Strategy) (d d' : List Message
 namespace Phase
 variable {R C : Type}
 
-theorem flatten_ofFn_single {X : Type _} {n : Nat} (f : Fin n → X) :
-    (List.ofFn fun i => [f i]).flatten = List.ofFn f := by
-  induction n with
-  | zero => rfl
-  | succ n ih => simp only [List.ofFn_succ, List.flatten_cons, ih, List.singleton_append]
-
 theorem onto_eq (p : Phase R C) : ∀ ts, p.onto ts = p.turns ++ ts := by
   induction p with
   | send | draw => exact fun _ => rfl

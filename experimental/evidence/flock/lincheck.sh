@@ -23,7 +23,7 @@ if [[ "${1:-}" == --receivers ]]; then
   # Lake reads the file for its imports. Lean takes the path again after --run.
   lake lean "$testFile" -- -j1 -DwarningAsError=true --run "$testFile"
   # Both the bit receivers and the whole-message verifiers stand on their own.
-  for target in SessionChecks RequestFrames Release BitCompleteness Verifier RawTape; do
+  for target in SessionChecks ReplyFormats RequestFrames Release BitCompleteness Verifier RawTape; do
     lake env bash ../../experimental/audit.sh --forbid-imports "Proofs.Constructions.FlockTyped.$target" \
       constructions.FlockTyped.Phase constructions.FlockTyped.Turns constructions.Common.Chain
   done

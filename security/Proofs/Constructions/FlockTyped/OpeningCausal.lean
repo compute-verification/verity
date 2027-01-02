@@ -241,7 +241,7 @@ theorem opening_agrees (long : ∀ e, (coin.encode e).length = numberBits)
     Agrees (openingTurns S.m numberBits) (openingDraws coin numberBits S.m c) (openingDraws coin numberBits S.m c')
       (openingMessages coin numberBits digest digestBits S.m (opening ω node leaf low saltBits pack unpack S w b c).2)
       (openingMessages coin numberBits digest digestBits S.m (opening ω node leaf low saltBits pack unpack S w b c').2) :=
-  Phase.agrees _ (openingPhase_backs coin numberBits digest digestBits long back False nofun S.m)
+  Phase.agrees _ (openingPhase_backs coin numberBits digest digestBits long back S.m)
     ((openingPhase_fits ..).mpr fit) ((openingPhase_fits ..).mpr fit')
     ((openingPhase_shaped ..).mpr (opening_shaped ω node leaf low saltBits pack unpack S w b c fit))
     ((openingPhase_shaped ..).mpr (opening_shaped ω node leaf low saltBits pack unpack S w b c' fit'))

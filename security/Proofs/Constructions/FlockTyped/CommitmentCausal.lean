@@ -49,7 +49,7 @@ theorem sealed_agrees (long : ∀ e, (coin.encode e).length = numberBits)
   intro msgs
   unfold msgs maskedSessionMessages
   refine Phase.agrees (maskedSessionPhase coin numberBits digest digestBits (constraints s))
-    (maskedSessionPhase_backs coin numberBits digest digestBits long back False nofun _)
+    (maskedSessionPhase_backs coin numberBits digest digestBits long back _)
     ((maskedSessionPhase_fits ..).mpr fit) ((maskedSessionPhase_fits ..).mpr fit')
     ((maskedSessionPhase_shaped ..).mpr (maskedResponse_shaped lagrange skip pinned packing ω padding node leaf
       tauLeaf saltBits point low D commit constraints encode slot s a tape c fit))

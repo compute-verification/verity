@@ -51,12 +51,13 @@ local notation "sessionOf" => session (lagrange := lagrange) (skip := skip) (pin
   (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit)
   (constraints := constraints) (encode := encode)
 
-/-- **The session's openings have the schedule's shape**, at coins of the schedule's lengths. -/
+/-- Both openings have the public dimensions when the challenge lengths fit. -/
 theorem session_shaped (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
     (c : SessionCoins E (constraints s)) (fit : c.Fit) :
-    (sessionPhase coin numberBits digest digestBits (constraints s)).Shaped (sessionOf s a tape c) := by
+    let r := sessionOf s a tape c
+    r.first.opening.Shaped (constraints s).m ∧ r.second.opening.Shaped (constraints s).m := by
   rw [session_eq]
-  exact (sessionPhase_shaped ..).mpr ⟨opening_shaped ω node leaf low saltBits packing.pack packing.bit _ _ _ _ fit.1,
+  exact ⟨opening_shaped ω node leaf low saltBits packing.pack packing.bit _ _ _ _ fit.1,
     opening_shaped ω node leaf low saltBits packing.pack packing.bit _ _ _ _ fit.2⟩
 
 /-- **The session agrees.** -/
@@ -67,12 +68,12 @@ theorem session_agrees (long : ∀ e, (coin.encode e).length = numberBits)
       (sessionMessages coin numberBits digest digestBits (constraints s) (sessionOf s a tape c))
       (sessionMessages coin numberBits digest digestBits (constraints s) (sessionOf s a tape c')) := by
   refine Phase.agrees (sessionPhase coin numberBits digest digestBits (constraints s))
-    (sessionPhase_backs coin numberBits digest digestBits long back False nofun _)
+    (sessionPhase_backs coin numberBits digest digestBits long back _)
     ((sessionPhase_fits ..).mpr fit) ((sessionPhase_fits ..).mpr fit')
-    (session_shaped coin numberBits digest digestBits D commit constraints encode lagrange skip pinned packing ω node leaf
-      saltBits low s a tape c fit)
-    (session_shaped coin numberBits digest digestBits D commit constraints encode lagrange skip pinned packing ω node leaf
-      saltBits low s a tape c' fit') ?_
+    ((sessionPhase_shaped ..).mpr (session_shaped D commit constraints encode lagrange skip pinned packing ω node leaf
+      saltBits low s a tape c fit))
+    ((sessionPhase_shaped ..).mpr (session_shaped D commit constraints encode lagrange skip pinned packing ω node leaf
+      saltBits low s a tape c' fit')) ?_
   obtain ⟨points, first, second⟩ := c
   obtain ⟨points', first', second'⟩ := c'
   simp only [session_eq, sessionPhase, twicePhase, Phase.Follows, true_and, true_implies]
