@@ -1342,23 +1342,43 @@ universe u
 variable {F : Type u} (receiver sender : L)
 local notation "Reader" => Endpoint L B (Option (List B))
 
+/-- A failed frame, including a failed rendezvous in its reader, prevents
+the receiver from proceeding to the rest of the request. -/
+theorem runAgainst_readFrames_recv {G : Type} (read : L → G → Reader) (l : L) (k : List B → Endpoint L (List B) Bool)
+    (f : G) (fs : List G) (q : Endpoint L B A) :
+    (runAgainst receiver sender ((Endpoint.recv l k).readFrames read (f :: fs)) q).bind Prod.fst =
+      match runAgainst receiver sender (read l f) q with
+      | some (some m,r) => ((runAgainst receiver sender ((k m).readFrames read fs) r).bind Prod.fst).map (m :: ·)
+      | _ => none := by
+  rw [readFrames,runAgainst_bind]
+  cases runAgainst receiver sender (read l f) q with
+  | none => rfl
+  | some pair =>
+    obtain ⟨_|m,r⟩ := pair
+    · rfl
+    simp only [Option.bind_some,runAgainst_bind]
+    cases runAgainst receiver sender ((k m).readFrames read fs) r with
+    | none => rfl
+    | some pair => obtain ⟨_,_⟩ := pair; rfl
+
 private theorem readFrames_cons (l : L) (k : List B → Endpoint L (List B) Bool)
     (r : Reader) (rs : List Reader) (p : Endpoint L B A) (ms : List (List B)) :
     (runAgainst receiver sender (readFrames (fun _ f => f) (.recv l k) (r :: rs)) p).bind Prod.fst =
       some ms ↔ ∃ m q rest, runAgainst receiver sender r p = some (some m,q) ∧
         (runAgainst receiver sender (readFrames (fun _ f => f) (k m) rs) q).bind Prod.fst =
           some rest ∧ ms = m :: rest := by
-  rw [readFrames,runAgainst_bind]
+  rw [runAgainst_readFrames_recv]
   cases runAgainst receiver sender r p with
   | none => simp
   | some pair =>
     obtain ⟨_|m,q⟩ := pair
-    · simp [runAgainst]
-    simp only [Option.bind_some,runAgainst_bind]
-    cases h : runAgainst receiver sender (readFrames (fun _ f => f) (k m) rs) q with
-    | none => simp [h]
-    | some pair =>
-      obtain ⟨_|rest,t⟩ := pair <;> simp [runAgainst,h,and_assoc,eq_comm]
+    · simp
+    simp only [Option.map_eq_some_iff,Option.some.injEq,Prod.mk.injEq]
+    constructor
+    · rintro ⟨rest,h,rfl⟩
+      exact ⟨m,q,rest,⟨rfl,rfl⟩,h,rfl⟩
+    · rintro ⟨_,_,rest,⟨rfl,rfl⟩,h,rfl⟩
+      exact ⟨rest,h,rfl⟩
 
 /-- If the initial frame cannot be empty, stopping before its first bit
 precludes a complete transcript at every budget, including zero. -/

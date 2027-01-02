@@ -33,7 +33,7 @@ models=(security/Definitions/Models/{Inference,Training,Enwik8})
 reference=(evidence/Reference/{Round,Schedule,Recursion,Fixed})
 comparisons=(evidence/Proofs/Reference/{Interact,Schedule,Fixed,Challenges,Padding,Conceal,Matrix})
 properties=(security/Properties/{Execution,Computation,Period,Policy,SPOT,Recursion,Schedule,Slots})
-claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Foundations,Index,Dataflow,Projection,Rendezvous,Transmission,Endpoint/Input,Endpoint/Prefix,Endpoint/View,Program,Unroll,Structured,Correspondence,Complexity,LocalComplexity,Finite,Task,Communication,InputComplexity,InputComplexity/Search,InputComplexity/Delivery,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
+claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Foundations,Index,Dataflow,Projection,Rendezvous,Transmission,Endpoint/Input,Endpoint/Framing,Endpoint/Prefix,Endpoint/View,Program,Unroll,Structured,Correspondence,Complexity,LocalComplexity,Finite,Task,Communication,InputComplexity,InputComplexity/Search,InputComplexity/Delivery,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
   security/Proofs/Complexity/{Layer,Trace,Subtract,Prepared,Cone}
   security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Replacement,Padding,Conceal,Privacy,Sampling,Compute,PoUB,Memory,Network})
 transfer=(security/Proofs/Transfer/{Cut,Declared,Finite,Density,LocalTests,External,Imports,Whole,TwoBits}

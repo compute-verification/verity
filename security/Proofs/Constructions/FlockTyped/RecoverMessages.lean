@@ -41,7 +41,7 @@ theorem rebuild_auditor (ts : List Move) (q : Endpoint Party Bool A)
     dsimp only
     cases t with
     | send =>
-      rw [serve,messageAuditor]
+      rw [serve,messageAuditor_send]
       cases h : f k xs with
       | none =>
         have stop := width 0 xs
@@ -68,7 +68,7 @@ theorem rebuild_auditor (ts : List Move) (q : Endpoint Party Bool A)
             obtain ⟨_,r⟩ := v
             exact congrArg ((prover,m) :: ·) (ih r _ _ ns rest)
     | draw n =>
-      rw [serve,messageAuditor]
+      rw [serve,messageAuditor_draw]
       cases h : runAgainst prover verifier (receiveFixed verifier some n) q with
       | none => rfl
       | some v =>

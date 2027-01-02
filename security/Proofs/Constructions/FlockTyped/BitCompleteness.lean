@@ -22,46 +22,18 @@ theorem bitReplies_exact (ts : List Move) (p : Endpoint Party Message A)
     (fits : ∀ m ∈ replies ts p ds, m.length ≤ limit) :
     bitReplies ts (fs.map fun f => receiveFrame f limit [])
       (sendFrames p (ds.map List.length)) ds = some (replies ts p ds) := by
-  induction ts generalizing p ds fs with
-  | nil =>
-    cases p <;> rfl
-  | cons t ts ih =>
-    have tail := last_tail last
-    cases t with
-    | send =>
-      rw [sendCount_send] at full
-      rw [send_replies] at full ok fits ⊢
-      cases p with
-      | done | recv => simp at full
-      | send l m q =>
-        by_cases h : l = verifier
-        · subst l
-          simp only [ite_true,List.length_cons,Nat.succ.injEq,List.forall_mem_cons] at full ok fits ⊢
-          obtain ⟨f,fs,first,more,rfl⟩ := List.forall₂_cons_right_iff.mp ok
-          have read (r : Endpoint Party Bool (Option A)) :
-              runAgainst verifier prover (receiveFrame f limit [])
-                (sendAll verifier m >>= fun _ => r) = some (some m,r) := by
-            refine (receiveUntil_iff verifier_ne_prover _ _ _ _ _).mpr ⟨rfl,fits.1,?_⟩
-            simpa only [decide_eq_true_eq] using first
-          rw [List.map_cons,bitReplies_send,sendFrames,read]
-          simp only [ih q ds fs tail full more fits.2,Option.map_some]
-        · simp [h] at full
-    | draw n =>
-      have pos := draw_before_send last
-      rw [sendCount_draw] at full
-      cases ds with
-      | nil => rw [no_challenge] at full; simp at full; omega
-      | cons d ds =>
-        rw [draw_replies] at full ok fits ⊢
-        cases p with
-        | done | send => simp at full; omega
-        | recv l k =>
-          by_cases h : l = verifier
-          · subst l
-            simp only [ite_true] at full ok fits ⊢
-            rw [List.map_cons,bitReplies_draw,sendFrames,sendAll_receiveFixed verifier_ne_prover]
-            exact ih (k d) ds fs tail full ok fits
-          · simp [h] at full; omega
+  have h := readFrames_sendFrames verifier prover (fun _ r => r) verifier_ne_prover
+    (blankRequest ts) (fs.map fun f => receiveFrame f limit []) p (sendCount ts)
+    (fun xs => request_total _ _ xs (List.length_replicate ..)) (blankRequest_last _ last) ds
+  simp only [supply_blankRequest,incoming_request] at h
+  refine h full (by rw [List.length_map,ok.length_eq,full]) ?_
+  intro reader m mem r
+  rw [List.zip_map_left] at mem
+  obtain ⟨⟨f,msg⟩,inPair,eq⟩ := List.mem_map.mp mem
+  obtain ⟨rfl,rfl⟩ := Prod.mk.inj eq
+  refine (receiveUntil_iff verifier_ne_prover _ _ _ _ _).mpr
+    ⟨rfl,fits _ (List.of_mem_zip inPair).2,?_⟩
+  simpa only [decide_eq_true_eq,id_eq] using (List.forall₂_iff_zip.mp ok).2 inPair
 
 /-- All challenge widths are public and fixed independently of their values. -/
 theorem bitReplies_encoded {R C : Type} (phase : Phase R C) (limit : Nat)

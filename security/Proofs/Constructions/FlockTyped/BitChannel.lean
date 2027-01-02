@@ -1,7 +1,7 @@
 module
 
 public import constructions.FlockTyped.BitChannel
-public import security.Proofs.Rendezvous
+public import security.Proofs.Endpoint.Framing
 public import Proofs.Constructions.FlockTyped.Channel
 
 @[expose] public section
@@ -13,24 +13,69 @@ variable {A : Type}
 
 local notation "Frames" => List (Endpoint Party Bool (Option Message))
 
-/-- One whole-message prover for every challenge stream. Its state is
-the actual residual bit endpoint. No future challenge enters this definition. -/
-def messagePeer : List Move → Frames → Endpoint Party Bool A → Endpoint Party Message Unit
-  | [], _, _ => .done ()
-  | .send :: ts, f :: fs, p =>
-    match runAgainst verifier prover f p with
-    | some (some m,q) => .send verifier m (messagePeer ts fs q)
-    | _ => .done ()
-  | .draw _ :: ts, fs, p => .recv verifier fun d =>
-    match runAgainst verifier prover (sendAll prover d) p with
-    | some (_,q) => messagePeer ts fs q
-    | none => .done ()
-  | _, _, _ => .done ()
+theorem request_total (ts : List Move) (ds ms : List Message)
+    (nd : ds.length = drawCount ts) (nm : ms.length = sendCount ts) :
+    fromInputs prover (request ts ds) ms = some true := by
+  induction ts generalizing ds ms with
+  | nil =>
+    cases ms
+    · rfl
+    · contradiction
+  | cons t ts ih =>
+    cases t with
+    | draw n =>
+      rw [drawCount_draw] at nd
+      cases ds with
+      | nil => simp at nd
+      | cons d ds => rw [request,fromInputs,ite_eq_left rfl]; exact ih ds _ (Nat.succ.inj nd) nm
+    | send =>
+      rw [sendCount_send] at nm
+      cases ms with
+      | nil => simp at nm
+      | cons m ms => rw [request,fromInputs,ite_eq_left rfl]; exact ih _ ms nd (Nat.succ.inj nm)
 
-private theorem replies_done (ts : List Move) (ds : List Message) :
-    replies ts (.done ()) ds = [] := by
-  unfold replies
-  cases request ts ds <;> rfl
+/-- Only the positions of the challenges matter. Their values arrive
+from the other endpoint, including in every extractor rerun. -/
+def blankRequest (ts : List Move) := request ts (List.replicate (drawCount ts) [])
+
+theorem supply_blankRequest (ts : List Move) (ds : List Message) :
+    supply false (blankRequest ts) ds = request ts ds := by
+  induction ts generalizing ds with
+  | nil => rfl
+  | cons t ts ih =>
+    cases t with
+    | send =>
+      simp only [blankRequest,drawCount_send,request,supply]
+      exact congrArg (Endpoint.recv prover) (funext fun _ => ih ds)
+    | draw n =>
+      cases ds with
+      | nil => simp only [blankRequest,drawCount_draw,List.replicate_succ,request,supply]
+      | cons d ds =>
+        simp only [blankRequest,drawCount_draw,List.replicate_succ,request,supply]
+        exact congrArg (Endpoint.send prover d) (ih ds)
+
+theorem blankRequest_last (ts : List Move) (last : ts = [] ∨ ∃ pre, ts = pre ++ [.send]) :
+    LastInput prover (blankRequest ts >>= fun x => .done (some x)) := by
+  rcases last with rfl | ⟨pre,rfl⟩
+  · trivial
+  suffices ∀ us, let p := blankRequest (us ++ [.send]) >>= fun x => .done (some x)
+                 LastInput prover p ∧ (fromInputs prover p []).join = none from (this pre).1
+  intro us
+  induction us with
+  | nil => exact ⟨fun _ _ => trivial,rfl⟩
+  | cons t us ih =>
+    cases t with
+    | send =>
+      simp only [List.cons_append,blankRequest,drawCount_send,request]
+      exact ⟨fun _ _ => ih.1,rfl⟩
+    | draw n =>
+      simp only [List.cons_append,blankRequest,drawCount_draw,List.replicate_succ,request]
+      exact ⟨fun _ => ⟨ih.2,ih.1⟩,ih.2⟩
+
+theorem incoming_request (ts : List Move) (ds : List Message) (q : Endpoint Party Message A) :
+    incoming verifier prover (request ts ds) q = replies ts q ds := by
+  rw [incoming,connect_swap_log]
+  rfl
 
 theorem requestBits_send (ts : List Move) (f : Endpoint Party Bool (Option Message))
     (fs : Frames) (ds : List Message) :
@@ -54,17 +99,10 @@ theorem bitReplies_send (ts : List Move) (f : Endpoint Party Bool (Option Messag
       match runAgainst verifier prover f p with
       | some (some m,q) => (bitReplies ts fs q ds).map (m :: ·)
       | _ => none := by
-  unfold bitReplies
-  rw [requestBits_send, runAgainst_bind]
+  rw [bitReplies,requestBits,request,runAgainst_readFrames_recv]
   cases runAgainst verifier prover f p with
   | none => rfl
-  | some x =>
-    obtain ⟨_|m,q⟩ := x
-    · rfl
-    simp only [Option.bind_some, runAgainst_bind]
-    cases runAgainst verifier prover (requestBits ts fs ds) q with
-    | none => rfl
-    | some x => obtain ⟨_|ms,q⟩ := x <;> rfl
+  | some pair => obtain ⟨_|m,r⟩ := pair <;> rfl
 
 theorem bitReplies_draw (n : Nat) (ts : List Move) (fs : Frames)
     (p : Endpoint Party Bool A) (d : Message) (ds : List Message) :
@@ -73,84 +111,31 @@ theorem bitReplies_draw (n : Nat) (ts : List Move) (fs : Frames)
   unfold bitReplies
   rw [requestBits_draw, runAgainst_bind, Option.bind_assoc]
 
-theorem last_tail {t : Move} {ts : List Move}
-    (last : t :: ts = [] ∨ ∃ pre, t :: ts = pre ++ [.send]) :
-    ts = [] ∨ ∃ pre, ts = pre ++ [.send] := by
-  obtain ⟨pre,h⟩ := last.resolve_left (List.cons_ne_nil _ _)
-  cases pre with
-  | nil => exact .inl (List.cons.inj h).2
-  | cons x xs => exact .inr ⟨xs,(List.cons.inj h).2⟩
-
-theorem draw_before_send {n : Nat} {ts : List Move}
-    (last : Move.draw n :: ts = [] ∨ ∃ pre, Move.draw n :: ts = pre ++ [.send]) :
-    0 < sendCount ts := by
-  obtain ⟨pre,h⟩ := last.resolve_left (List.cons_ne_nil _ _)
-  rw [← sendCount_draw n, h, sendCount_append, sendCount_send]
-  omega
-
-/-- If the last turn is a reply, every failed rendezvous leaves a reply
-missing. This includes a challenge the peer refuses to receive. -/
-theorem bitReplies_spec (ts : List Move) (fs : Frames) (p : Endpoint Party Bool A)
-    (ds : List Message) (last : ts = [] ∨ ∃ pre, ts = pre ++ [.send]) :
-    let ms := replies ts (messagePeer ts fs p) ds
-    bitReplies ts fs p ds = some ms ∨ (bitReplies ts fs p ds = none ∧ ms.length < sendCount ts) := by
-  induction ts generalizing fs p ds with
-  | nil => exact .inl rfl
-  | cons t ts ih =>
-    have tail := last_tail last
-    cases t with
-    | send =>
-      cases fs with
-      | nil =>
-        right
-        exact ⟨rfl, by simp [messagePeer,replies_done,sendCount_send]⟩
-      | cons f fs =>
-        simp only [bitReplies_send, messagePeer, send_replies, sendCount_send]
-        cases runAgainst verifier prover f p with
-        | none => simp
-        | some x =>
-          obtain ⟨_|m,q⟩ := x
-          · simp
-          rcases ih fs q ds tail with eq | ⟨eq,short⟩
-          · simp [eq]
-          · simp [eq,short]
-    | draw n =>
-      have pos := draw_before_send last
-      cases ds with
-      | nil =>
-        right
-        exact ⟨rfl, by rw [no_challenge,sendCount_draw]; exact pos⟩
-      | cons d ds =>
-        simp only [bitReplies_draw, messagePeer, draw_replies, ite_true, sendCount_draw]
-        cases runAgainst verifier prover (sendAll prover d) p with
-        | none => simp [replies_done,pos]
-        | some x => exact ih fs x.2 ds tail
-
-/-- Parsing the actual bit exchange agrees with parsing the replies of
-one message endpoint, even when the bit peer stalls or sends malformed data. -/
-theorem bitReplies_parse {R : Type} (ts : List Move) (fs : Frames) (p : Endpoint Party Bool A)
-    (ds : List Message) (last : ts = [] ∨ ∃ pre, ts = pre ++ [.send])
-    (reader : Replies R) (takes : Takes reader (sendCount ts)) :
-    (bitReplies ts fs p ds).bind reader.all = reader.all (replies ts (messagePeer ts fs p) ds) := by
-  rcases bitReplies_spec ts fs p ds last with eq | ⟨eq,short⟩
-  · rw [eq,Option.bind_some]
-  rw [eq,Option.bind_none]
-  unfold Replies.all
-  split
-  · next h => exact False.elim (Nat.not_le.mpr short (takes _ _ _ h).1)
-  · rfl
-
+/-- One message peer is fixed before any challenge. A failed stream
+exchange gives too few replies for the parser to succeed. -/
 theorem exchangeBits_eq {R C : Type} (phase : Phase R C) (limit : Nat)
     (p : Endpoint Party Bool A) (c : C)
     (last : phase.turns = [] ∨ ∃ pre, phase.turns = pre ++ [.send]) :
     phase.exchangeBits limit p c =
-      phase.exchange (messagePeer phase.turns (phase.frames limit) p) c :=
-  bitReplies_parse _ _ _ _ last _ phase.takes
+      phase.exchange (messagePeer verifier prover (fun _ f => f)
+        (blankRequest phase.turns) (phase.frames limit) p) c := by
+  have h := messagePeer_replay verifier prover (fun _ f => f) verifier_ne_prover
+    (blankRequest phase.turns) (phase.frames limit) p (sendCount phase.turns)
+    (fun xs => request_total _ _ xs (List.length_replicate ..)) (blankRequest_last _ last) (phase.draws c)
+  simp only [supply_blankRequest,incoming_request] at h
+  unfold exchangeBits exchange bitReplies requestBits
+  rcases h with eq | ⟨eq,short⟩
+  · rw [eq,Option.bind_some]
+  rw [eq,Option.bind_none]
+  unfold Replies.all
+  split
+  · next h => exact False.elim (Nat.not_le.mpr short (phase.takes _ _ _ h).1)
+  · rfl
 
-/-- One message prover represents the bit peer across every challenge and rerun.
-Frame the replies with the verifier's own readers. -/
+/-- Frame the replies with the verifier's own readers. -/
 def bitStrategy {R C : Type} (phase : Phase R C) (limit : Nat) (p : Endpoint Party Bool A) :=
-  strategy phase.turns (messagePeer phase.turns (phase.frames limit) p)
+  strategy phase.turns (messagePeer verifier prover (fun _ f => f)
+    (blankRequest phase.turns) (phase.frames limit) p)
 
 theorem bitStrategy_exchange {R C : Type} (phase : Phase R C) (limit : Nat)
     (p : Endpoint Party Bool A) (c : C)

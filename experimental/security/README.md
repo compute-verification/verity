@@ -62,6 +62,11 @@ For a fixed endpoint, distinguish two questions about incoming values.
 * **Can we recover the result?** [`lastInput_iff`](Proofs/Endpoint/Input.lean) gives the exact condition when refusal counts as failure. Every successful two-party exchange must be empty or end in a receive. [`fromInputs_readFrames`](Proofs/Endpoint/Input.lean) reduces replay to checking the individual frames when the request completes on every list of the prescribed length and each reader consumes exactly one valid frame.
 * **Can we recover every interruption?** With the observer fixed by its prior state and other parties idle, [`replies_determine_iff`](Proofs/Endpoint/View.lean) says that the prior state and delivered replies suffice exactly when they also determine how many of the observer’s sends succeeded. [`replayPair_eq`](Proofs/Endpoint/Prefix.lean) recovers the residual endpoint at each cut.
 
+**When does framing preserve a proof?** Fix a two-party request that completes on every list of $n$ replies. Each nonempty successful exchange must end in a receive. The challenges can change on each run, and the request can branch on earlier replies. [Two theorems](Proofs/Endpoint/Framing.lean) separate the obligations.
+
+* For completeness, `readFrames_sendFrames` needs a reader for each reply. Each reader must consume the bits of that reply and leave the continuation untouched. This condition only concerns replies in the run.
+* For soundness, `messagePeer_replay` constructs one message peer from any stream peer before the challenges are supplied. Every successful run records the same replies. A failed run produces fewer than $n$ replies, so any parser requiring all $n$ rejects. The claim concerns completed replies. A privacy proof must also account for partially delivered messages.
+
 ### One period
 
 Fix a [period graph](../verity/protocols/Verity.lean). The last verifier action must agree with the graph output. [Replay](Proofs/PROGRAM.md) checks all prover replies against one $P$ using its own inputs, coins, control signals and received messages. Each party advances its own input sequence when called. A private action by another party cannot advance it. Later messages preserve the [earlier prefix](Proofs/Computation.lean). Reusing a proof in a later period requires agreement on the [wiring and values](../verity/circuits/Growth.lean) it used.
