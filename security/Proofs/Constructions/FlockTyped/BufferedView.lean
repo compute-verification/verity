@@ -1,6 +1,5 @@
 module
-public import security.Proofs.Endpoint.Input
-public import Proofs.Constructions.FlockTyped.RecoverMessages
+public import security.Proofs.Endpoint.Framing
 public import Proofs.Constructions.FlockTyped.Delivery
 public import Proofs.Constructions.FlockTyped.ProjectedView
 
@@ -13,9 +12,7 @@ variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
     {commit : Commitment (Bits blindBits) width} (C : CommitmentCircuit commit)
     (s : DecidedStatement D commit) (least : Nat)
 
-local notation "setup" => (constraints C · least)
 local notation "shape" => constraints C s least
-local notation "phase" => sessionPhase numberCodec 128 digestCodec 512 shape
 
 open Endpoint Game
 open scoped ENNReal
@@ -23,23 +20,6 @@ variable {A : Type}
 local notation "Witness" => Opening D (Blind := Bits blindBits)
 
 local notation "sizes" => Frame.replyBits 128 512 1536 shape
-
-/-- The auditor receives exactly the public number of bits, then
-delivers them to q. If q stops partway through the reply, the remaining
-bits have already arrived. -/
-def buffering (q : Endpoint Party Bool A) :=
-  sendFrames (Phase.messageAuditor (phase).turns q) sizes
-
-/-- All possible incoming histories, including malicious challenges.
-Filling in missing challenges always gives an input of the right shape. -/
-theorem reply_width (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
-    (a : Witness) (t : List Bool) (long : tapeBits 1536 shape ≤ t.length)
-    (k : Nat) (xs : List Message) :
-    (honestReply numberCodec 128 digestCodec 512 D commit setup (encode C · least)
-      lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s a t k xs).map List.length =
-      (sizes)[k]? := by
-  unfold honestReply
-  rw [← List.getElem?_map,honest_sizes C s least lo hi a t long _ (completeCoins_fit ..)]
 
 /-- Live circuit replies on all possible prefixes of the public request.
 No honest challenge distribution is required. -/
@@ -108,27 +88,37 @@ theorem replayBits_view (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
   rw [incoming,connect_swap_log verifier prover,replayBits_eq C s least lo hi]
   rfl
 
-/-- Recover the whole-message transcript from a different bit auditor.
-The original auditor may have declined to read a suffix. -/
+private theorem recover_log (a : Witness) (t : Message) (q : Endpoint Party Bool A) :
+    recoverView prover verifier q (interruptedView C s least a t q) =
+      (connect prover verifier (compiledProver C s least a t) q).1 := by
+  unfold interruptedView
+  generalize compiledProver C s least a t = p
+  exact recover_prefix prover verifier (peers verifier_ne_prover.symm p q)
+    (peers_idle verifier_ne_prover.symm p q)
+
+/-- The same public request drives the buffering peer and the live prover.
+An inadequate salt tape leaves the peer waiting for the first cap.
+No reply has been offered in that case. -/
 theorem buffered_view (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
-    (a : Witness) (t : List Bool) (q : Endpoint Party Bool A) :
-    Phase.rebuild (Phase.messageAuditor (phase).turns q) sizes
-      (sentValues prover (connect prover verifier (compiledProver C s least a t) (buffering C s least q)).1) =
-        messageView C s least a t q := by
-  unfold messageView buffering
+    (a : Witness) (t : Message) (q : Endpoint Party Bool A) :
+    let peer := buffer prover verifier sizes (sessionRequest shape (zeroCoins shape)) q 0
+    let log := recoverView prover verifier peer (interruptedView C s least a t peer)
+    (localResult verifier prover peer log).getD [] = replyView C s least a t q := by
+  intro peer
+  dsimp only
+  rw [recover_log,connect_swap_log prover verifier,localResult_connect,compiledProver,replyView]
+  unfold peer
   split
-  · rename_i long
-    rw [compiledProver_eq C s least a t long]
-    unfold honestBits Phase.peer
-    exact Phase.rebuild_auditor _ q _ 0 [[]] sizes
-      (fun i ys => by rw [Nat.zero_add]; exact reply_width C s least lo hi a t long i ys)
-  · rename_i short
-    rw [compiledProver,ite_eq_right short]
-    have empty (x : Endpoint Party Bool (Option Unit)) :
-        (connect prover verifier (.done (none : Option Unit)) x).1 = [] := by cases x <;> rfl
-    rw [empty]
-    simp only [sessionPhase,twicePhase,Phase.turns,Phase.onto,Phase.messageAuditor_send,Frame.replyBits,
-      Phase.rebuild,sentValues,List.filterMap_nil,List.length_nil,Frame.capBits,
-      Frame.blockBits,Nat.le_zero,Nat.add_eq_zero_iff,Nat.one_ne_zero,and_false,ite_false]
+  · rename_i enough
+    rw [buffer_offered prover verifier verifier_ne_prover.symm _ _ _ _ _ _ _
+      (programReply_width C s least lo hi a t enough)]
+    · rfl
+    intro answers
+    rw [session_sends shape,List.length_nil,Nat.zero_add]
+    exact le_rfl
+  · rw [sessionRequest,Network.request,Network.twice,buffer]
+    simp only [Frame.replyBits,List.getElem?_cons_zero,Frame.capBits,Frame.blockBits,
+      ← Nat.add_assoc,receiveFixed,runAgainst_bind,runAgainst,Option.bind_none,
+      Option.map_none,Option.getD_none]
 
 end Constructions.FlockTyped.Deployed

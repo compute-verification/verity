@@ -49,12 +49,12 @@ challenge needs no transfer. A failed rendezvous or a reply incomplete at the
 limit stops the check. Once the final reply is complete the verifier returns
 without waiting for disconnect.
 
-The [same Core function](../../security/Proofs/Endpoint/Framing.lean)
-runs either party behind a message interface. For a [bit prover](../../../security/Proofs/Constructions/FlockTyped/BitChannel.lean)
-it runs the verifier’s reply readers. For a [bit auditor](../../../security/Proofs/Constructions/FlockTyped/BitView.lean)
-it reads each challenge at its prescribed width. Both use only the public
-order and the peer’s current state. A challenge that stops halfway through
-never reaches the message prover.
+A [bit prover](../../../security/Proofs/Constructions/FlockTyped/BitChannel.lean)
+can be run behind a message interface using the verifier’s reply readers.
+For privacy, [Core’s buffering peer](../../security/Proofs/Endpoint/Framing.lean)
+follows the live request and receives each complete reply before showing it
+to the auditor. The auditor can choose each challenge from the bits seen so
+far. A partial challenge never triggers another reply.
 
 The whole-message proofs use [`sessionPhase`](Conversation.lean) and
 [`maskedSessionPhase`](MaskedConversation.lean) as references. For a complete

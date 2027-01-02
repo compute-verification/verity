@@ -12,9 +12,7 @@ variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
     {commit : Commitment (Bits blindBits) width} (C : CommitmentCircuit commit)
     (s : DecidedStatement D commit) (least : Nat)
 
-local notation "setup" => (constraints C · least)
 local notation "shape" => constraints C s least
-local notation "phase" => sessionPhase numberCodec 128 digestCodec 512 shape
 
 open Endpoint Game
 open scoped ENNReal
@@ -95,54 +93,6 @@ theorem argument_bits_simulated {Public Auditor Ω T : Type}
   intro y x a _
   simp only [PMF.map_comp,Function.comp_def,replayBits_view C (statement x) least (lo x) (hi x)]
 
-private theorem replies_of_messages {Ω T : Type} (supported : Witness → Prop)
-    (real : Witness → PMF Ω) (salt : Ω → List Bool) (tape : Ω → T) (ε : ℝ≥0∞)
-    (q : T → Endpoint Party Bool A) {sim : PMF (T × List (Party × Message))}
-    (close : ∀ a, supported a → StatClose ε ((real a).map fun ω =>
-      (tape ω,messageView C s least a (salt ω) (q (tape ω)))) sim) :
-    ∃ replies : PMF (T × List Message), ∀ a, supported a → StatClose ε ((real a).map fun ω =>
-      (tape ω,replyView C s least a (salt ω) (q (tape ω)))) replies := by
-  let read := fun z : T × List (Party × Message) => (z.1,sentValues prover z.2)
-  refine ⟨sim.map read,fun a ha => ?_⟩
-  have h := (close a ha).map read
-  rw [PMF.map_comp] at h
-  simp only [replyView_eq]
-  exact h
-
-/-- Statistical simulation for all adaptive auditors is invariant under
-framing, including joint observations of all interruptions and residual
-auditor states. The reverse direction changes the auditor. For a fixed
-auditor its unread suffix need not be recoverable. The simulator may
-depend on the public statement and auditor but is common to all
-supported openings. This equivalence does not supply a ZK simulator. -/
-theorem compiled_private_iff (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
-    {Ω T : Type} (supported : Witness → Prop) (real : Witness → PMF Ω)
-    (salt : Ω → List Bool) (tape : Ω → T) (ε : ℝ≥0∞) :
-    (∀ (A : Type) (q : T → Endpoint Party Bool A),
-      ∃ sim : PMF (T × Interruptions Party Bool A),
-        ∀ a, supported a → StatClose ε ((real a).map fun ω =>
-          (tape ω, interruptedView C s least a (salt ω) (q (tape ω)))) sim) ↔
-    (∀ (A : Type) (q : T → Endpoint Party Bool A),
-      ∃ sim : PMF (T × List (Party × Message)), ∀ a, supported a →
-        StatClose ε ((real a).map fun ω =>
-          (tape ω,messageView C s least a (salt ω) (q (tape ω)))) sim) := by
-  constructor
-  · intro all B q
-    let b := fun t => buffering C s least (q t)
-    obtain ⟨sim,close⟩ := (compiled_bits_private_iff C s least lo hi supported real salt tape b ε).mp (all _ b)
-    let read := fun (x : T × List Bool) =>
-      (x.1,Phase.rebuild (Phase.messageAuditor (phase).turns (q x.1)) sizes x.2)
-    refine ⟨sim.map read,fun a ha => ?_⟩
-    have h := (close a ha).map read
-    rw [PMF.map_comp] at h
-    simp only [Function.comp_def,read,b,incoming,connect_swap_log verifier prover,
-      buffered_view C s least lo hi] at h
-    exact h
-  · intro all B q
-    obtain ⟨_,close⟩ := all B q
-    obtain ⟨_,answers⟩ := replies_of_messages C s least supported real salt tape ε q close
-    exact compiled_prefix_private C s least supported real salt q tape answers
-
 /-- Across all adaptive auditors it suffices, and is necessary, to simulate
 their prior state and the complete prover replies. Challenge bits need
 no independent simulation. The reverse implication uses a buffering auditor. -/
@@ -159,11 +109,46 @@ theorem compiled_replies_private_iff (lo : 22 ≤ (shape).m) (hi : (shape).m ≤
           (tape ω,replyView C s least a (salt ω) (q (tape ω)))) sim) := by
   constructor
   · intro all B q
-    obtain ⟨_,close⟩ := (compiled_private_iff C s least lo hi supported real salt tape ε).mp all B q
-    exact replies_of_messages C s least supported real salt tape ε q close
+    let peer := fun t => buffer prover verifier sizes (sessionRequest shape (zeroCoins shape)) (q t) 0
+    obtain ⟨sim,close⟩ := all _ peer
+    let read := fun z : T × Interruptions Party Bool (List Message) =>
+      let log := recoverView prover verifier (peer z.1) z.2
+      (z.1,(localResult verifier prover (peer z.1) log).getD [])
+    refine ⟨sim.map read,fun a ha => ?_⟩
+    simpa only [PMF.map_comp,Function.comp_def,read,peer,buffered_view C s least lo hi]
+      using (close a ha).map read
   · intro all B q
     obtain ⟨_,close⟩ := all B q
     exact compiled_prefix_private C s least supported real salt q tape close
+
+/-- Even jointly revealing the unread suffix of the last offered reply
+adds no simulation requirement across all auditors. The interrupted view
+includes partial challenges, both directions of delivery and the auditor's
+remaining program at each interruption. This can fail for one fixed auditor. -/
+theorem compiled_joint_private_iff (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
+    {Ω T : Type} (supported : Witness → Prop) (real : Witness → PMF Ω)
+    (salt : Ω → List Bool) (tape : Ω → T) (ε : ℝ≥0∞) :
+    (∀ (A : Type) (q : T → Endpoint Party Bool A),
+      ∃ sim : PMF (T × Interruptions Party Bool A),
+        ∀ a, supported a → StatClose ε ((real a).map fun ω =>
+          (tape ω, interruptedView C s least a (salt ω) (q (tape ω)))) sim) ↔
+    (∀ (A : Type) (q : T → Endpoint Party Bool A),
+      ∃ sim : PMF (T × List Message × Interruptions Party Bool A), ∀ a, supported a →
+        StatClose ε ((real a).map fun ω =>
+          (tape ω,replyView C s least a (salt ω) (q (tape ω)),
+            interruptedView C s least a (salt ω) (q (tape ω)))) sim) := by
+  constructor
+  · intro all B q
+    obtain ⟨sim,close⟩ := (compiled_replies_private_iff C s least lo hi supported real salt tape ε).mp all B q
+    let view := fun z : T × List Message =>
+      (z.1,z.2,(replayView prover verifier (replayLog C s least) q z).2)
+    refine ⟨sim.map view,fun a ha => ?_⟩
+    simpa only [PMF.map_comp,Function.comp_def,view,compiled_prefix] using (close a ha).map view
+  · intro all B q
+    obtain ⟨sim,close⟩ := all B q
+    let forget := fun z : T × List Message × Interruptions Party Bool B => (z.1,z.2.2)
+    refine ⟨sim.map forget,fun a ha => ?_⟩
+    simpa only [PMF.map_comp,Function.comp_def,forget] using (close a ha).map forget
 
 /-- Run the circuit once on the entire challenge vector. As in the
 live prover, a missing salt tape prevents even the initial offer. -/

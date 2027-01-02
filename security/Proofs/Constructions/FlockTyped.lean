@@ -205,8 +205,6 @@ public import Proofs.Constructions.FlockTyped.ChallengeTape
 public import Proofs.Constructions.FlockTyped.SeedDistribution
 public import Proofs.Constructions.FlockTyped.TapeSecurity
 public import Proofs.Constructions.FlockTyped.TapePrefix
-public import Proofs.Constructions.FlockTyped.UnreadSuffix
-public import Proofs.Constructions.FlockTyped.BitView
 public import Proofs.Constructions.FlockTyped.Refusal
 public import Proofs.Constructions.FlockTyped.SessionPrivacy
 public import Proofs.Constructions.FlockTyped.AdaptivePrivacy
@@ -477,7 +475,8 @@ must pay for replay and its comparison must survive replay.
   delivered challenge bits. These results assume no honest challenge law.
 * `compiled_replies_private_iff` characterizes statistical simulation across
   all adaptive auditors by simulation of the auditor state and complete replies.
-  `compiled_private_iff` gives the corresponding result for both parties’ messages.
+  `compiled_joint_private_iff` includes those replies and every interruption of
+  the same run in a single view. Both directions preserve the error.
   Constructing a simulator for the unmasked replies remains a separate obligation.
 * For masked Flock, `adaptive_simulation` guesses among K public tapes and
   checks the resulting deliveries with the original verifier. The cost of n

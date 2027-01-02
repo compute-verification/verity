@@ -715,13 +715,15 @@ including a final reply the auditor declined to finish reading. The same
 public request drives recording and replay. Core proves that splitting
 a challenge into bits leaves the replies unchanged (`offered_fragment`)
 and replay recovers precisely the delivered bits (`connect_offered`).
-`replyView_eq` identifies these replies with the message proof's transcript.
 
 The [converse](../../security/Proofs/Constructions/FlockTyped/ViewEquivalence.lean)
-at 22 ≤ m ≤ 35 quantifies over **all** adaptive auditors. Buffer the full
-reply before releasing any of it to the original auditor, which may
-[stop after a single bit](../../security/Proofs/Constructions/FlockTyped/UnreadSuffix.lean).
-A fixed auditor's record need not determine an unread suffix.
+at 22 ≤ m ≤ 35 quantifies over **all** adaptive auditors. Core’s
+[`buffer`](../security/Proofs/Endpoint/Framing.lean) uses the public reply
+widths to finish reading each reply before giving it to the original auditor.
+Thus simulating every interruption for every auditor is equivalent to simulating
+the same view **jointly** with all offered replies, at the same statistical
+error. For a single auditor this can fail. An auditor that reads one bit of
+a two-bit reply cannot reconstruct the second bit (`unread_suffix`).
 
 For a challenge vector fixed by the auditor's initial state, `fixed_log`
 replays every delivery from a single circuit evaluation if the bits the

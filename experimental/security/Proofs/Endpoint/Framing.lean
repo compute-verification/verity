@@ -307,4 +307,94 @@ theorem sentValues_answerTo_prefix {X : Type} (req : Endpoint L (List B) X)
     answerTo b (fun i _ => ms[i]?) req 0 [] from supply_answers b req ms 0 []]
   exact sentValues_supply_prefix ..
 
+/-- Finish reading each reply before passing it to the peer. The peer still
+chooses every challenge. If it stops, retain the last reply, including
+any unread suffix. The request may branch on the replies. -/
+def buffer {X : Type} (widths : List Nat) :
+    Endpoint L (List B) X → Endpoint L B A → Nat → Endpoint L B (List (List B))
+  | .done _, _, _ => .done []
+  | .recv _ k, q, i =>
+    match widths[i]? with
+    | none => .done []
+    | some n => receiveFixed a some n >>= fun
+      | none => .done []
+      | some m =>
+        match runAgainst a b (sendAll b m) q with
+        | none => .done [m]
+        | some (_,r) => buffer widths (k m) r (i+1) >>= fun ms => .done (m :: ms)
+  | .send _ d p, q, i =>
+    match runAgainst a b (receiveFixed b some d.length) q with
+    | some (some ys,r) => sendAll a ys >>= fun _ => buffer widths p r i
+    | _ => .done []
+
+private theorem receiveFixed_sendAll {X Y : Type} (ab : a ≠ b)
+    (xs : List B) (decode : List B → Option X) (p : Endpoint L B Y) :
+    runAgainst b a (receiveFixed a decode xs.length) (sendAll b xs >>= fun _ => p) =
+      some (decode xs,p) := by
+  induction xs generalizing decode with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [List.length_cons,receiveFixed,sendAll]
+    change runAgainst b a (.recv a _) (.send b x (sendAll b xs >>= fun _ => p)) = _
+    rw [runAgainst,ite_eq_left ⟨ab.symm,rfl,rfl⟩,ih]
+
+/-- The buffering peer learns precisely the offered replies. Widths
+need only be correct up to the request's challenge budget. A missing
+reply and an empty reply have distinct outcomes. -/
+theorem buffer_offered {X : Type} (ab : a ≠ b) (widths : List Nat)
+    (f : Nat → List B → Option (List B)) (p : Endpoint L (List B) X) (q : Endpoint L B A)
+    (i : Nat) (xs : List B) {n : Nat}
+    (bound : ∀ ans, xs.length + (p.sentStream ans).length ≤ n)
+    (width : ∀ j ys, ys.length ≤ n → (f j ys).map List.length = widths[j]?) :
+    (runAgainst b a (buffer a b widths p q i) (answerTo b f p i xs)).map Prod.fst =
+      some (offered a b f p q i xs) := by
+  induction p generalizing q i xs with
+  | done => rfl
+  | recv l k ih =>
+    have now := width i xs (by have := bound (fun _ => []); omega)
+    rw [buffer,← now,answerTo,offered]
+    cases f i xs with
+    | none => rfl
+    | some m =>
+      simp only [Option.map_some,runAgainst_bind,receiveFixed_sendAll a b ab,Option.bind_some]
+      cases runAgainst a b (sendAll b m) q with
+      | none => rfl
+      | some pair =>
+        obtain ⟨_,r⟩ := pair
+        have rest := ih m r (i+1) xs (fun ans => bound (fun | 0 => m | j+1 => ans j))
+        obtain ⟨⟨ms,p⟩,run,eq⟩ := Option.map_eq_some_iff.mp rest
+        rw [runAgainst_bind,run]
+        change ms = _ at eq
+        subst ms
+        rfl
+  | send l d p ih =>
+    rw [buffer,answerTo,offered]
+    cases step : runAgainst a b (receiveFixed b some d.length) q with
+    | none => rfl
+    | some pair =>
+      obtain ⟨_|ys,r⟩ := pair
+      · rfl
+      obtain ⟨zs,len,eq⟩ := receiveFixed_result _ q _ step
+      cases Option.some.inj eq
+      dsimp only
+      rw [runAgainst_bind,← len,sendAll_receiveFixed ab.symm]
+      refine ih r i (xs ++ ys) ?_
+      intro ans
+      simpa only [sentStream,List.length_append,len,Nat.add_assoc] using bound ans
+
+/-- The change of peer in `buffer_offered` is essential. A peer reads
+one bit of a two-bit reply and stops. Its entire delivered log, hence
+also every interruption of that run, is independent of the last bit. -/
+theorem unread_suffix :
+    let req : Endpoint Bool (List Bool) Unit := .recv false fun _ => .done ()
+    let q : Endpoint Bool Bool Unit := .recv false fun _ => .done ()
+    let reply := fun (v : Bool) (_ : Nat) (_ : List Bool) => some [false,v]
+    ¬ ∃ decode : List (Bool × Bool) → List (List Bool), ∀ v,
+      decode (connect false true (answerTo true (reply v) req 0 []) q).1 =
+        offered false true (reply v) req q 0 [] := by
+  rintro req q reply ⟨decode,works⟩
+  have left : decode [(false,false)] = [[false,false]] := works false
+  have right : decode [(false,false)] = [[false,true]] := works true
+  cases left.symm.trans right
+
 end Verity.Endpoint

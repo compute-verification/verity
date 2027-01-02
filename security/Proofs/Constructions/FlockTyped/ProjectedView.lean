@@ -2,7 +2,6 @@ module
 public import security.Proofs.Argument
 public import security.Proofs.Endpoint.View
 public import Proofs.Core.Game.StatClose
-public import Proofs.Constructions.FlockTyped.BitView
 public import Proofs.Constructions.FlockTyped.ProjectedSession
 
 @[expose] public section
@@ -14,23 +13,12 @@ variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
     {commit : Commitment (Bits blindBits) width} (C : CommitmentCircuit commit)
     (s : DecidedStatement D commit) (least : Nat)
 
-local notation "setup" => (constraints C · least)
 local notation "shape" => constraints C s least
-local notation "phase" => sessionPhase numberCodec 128 digestCodec 512 shape
 
 open Endpoint Game
 open scoped ENNReal
 variable {A : Type}
 local notation "Witness" => Opening D (Blind := Bits blindBits)
-
-/-- Run the auditor behind a message interface. A short salt tape
-terminates the prover before any transmission. -/
-def messageView (a : Witness) (tape : List Bool) (q : Endpoint Party Bool A) :=
-  if tapeBits 1536 shape ≤ tape.length then
-    let reply := honestReply numberCodec 128 digestCodec 512 D commit setup (encode C · least)
-      lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s a tape
-    (connect prover verifier ((phase).peer reply) (Phase.messageAuditor (phase).turns q)).1
-  else []
 
 /-- The projected request and the live circuit determine the complete
 replies. Even a first bit refused by the auditor belongs to a whole
@@ -39,28 +27,6 @@ def replyView (a : Witness) (tape : Message) (q : Endpoint Party Bool A) :=
   if tapeBits 1536 shape ≤ tape.length then
     offered prover verifier (programReply C s least a tape) (sessionRequest shape (zeroCoins shape)) q 0 []
   else []
-
-/-- The message-level proof sees exactly these replies. Consecutive
-challenge bits may be grouped differently by the two implementations. -/
-theorem replyView_eq (a : Witness) (tape : Message) (q : Endpoint Party Bool A) :
-    replyView C s least a tape q = sentValues prover (messageView C s least a tape q) := by
-  rw [replyView,messageView]
-  split
-  · rename_i enough
-    let reply := fun (i : Nat) (bs : Message) =>
-      (sessionMessages numberCodec 128 digestCodec 512 shape
-        (session D commit setup (encode C · least) lagrange skip pinned packing omega
-          sizedNode sizedLeaf 1536 low s a tape (completeCoins numberCodec 128 shape bs)))[i]?
-    refine Eq.trans (offered_congr prover verifier verifier_ne_prover.symm (g := reply) _ _ _ _ ?_) ?_
-    · intro rs ys _ len
-      apply programReply_eq C s least a tape enough
-      rw [List.nil_append,len]
-      exact (challengeTape_prefix shape (zeroCoins shape) rs).length_le
-    rw [← offered_fragment,sessionRequest_eq shape _ (zeroCoins_fit shape),offered_fragment]
-    exact Phase.offered_request reply (sessionTurns shape 128) _ _ [] [] 0 q
-      (sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back shape
-        (zeroCoins shape) (zeroCoins_fit shape)) (fun _ => rfl)
-  · rfl
 
 /-- The same public request drives the live prover and the simulator.
 Only the source of the replies changes. -/
