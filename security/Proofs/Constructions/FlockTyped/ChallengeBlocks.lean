@@ -38,6 +38,13 @@ theorem usedBlocks_prefix {α : Type} (r : ℕ) {a b : List α} (h : List.IsPref
     List.IsPrefix (usedBlocks r a) (usedBlocks r b) :=
   erase_prefix (erase_prefix h _) _
 
+theorem usedBlocks_mapIdx_prefix {α β : Type} (r : ℕ) (emit : ℕ → α → β)
+    {a b : List α} (h : a <+: b) :
+    (usedBlocks r a).mapIdx emit <+: (usedBlocks r b).mapIdx emit := by
+  obtain ⟨tail, eq⟩ := usedBlocks_prefix r h
+  rw [← eq, List.mapIdx_append]
+  exact List.prefix_append _ _
+
 /-- Exactly the two intervening blocks are omitted. -/
 theorem usedBlocks_eq {α : Type} (link first second : α) (xs ys : List α) :
     usedBlocks xs.length (link :: first :: (xs ++ second :: ys)) = link :: (xs ++ ys) := by
@@ -46,15 +53,9 @@ theorem usedBlocks_eq {α : Type} (link first second : α) (xs ys : List α) :
   rw [List.eraseIdx_append_of_length_le (le_refl _), Nat.sub_self]
   rfl
 
-theorem usedCount_schedule (S : Constraints) {k : ℕ}
-    (count : k = drawCount (maskedSessionTurns S 128) + 2) :
-    let n := usedCount (drawCount (maskedRepetitionTurns S 128))
-    n k = drawCount (maskedSessionTurns S 128) ∧
-      ∀ j < k, n j < drawCount (maskedSessionTurns S 128) := by
-  have pos : 0 < drawCount (maskedRepetitionTurns S 128) := by
-    rw [drawCount_maskedRepetition]
-    omega
-  rw [drawCount_maskedSession] at count ⊢
+theorem usedCount_schedule {r k draws : ℕ} (pos : 0 < r) (twice : draws = 1 + 2 * r)
+    (count : k = draws + 2) :
+    usedCount r k = draws ∧ ∀ j < k, usedCount r j < draws := by
   simp only [usedCount]
   constructor
   · split_ifs <;> omega
@@ -84,16 +85,13 @@ theorem block_reader (x : Msg) (count : refK x = drawCount turns + 2)
       ∀ cs : List FlockDeploy.Coin, cs.length ≤ refK x →
         (read cs).1 = completeMaskedCoins numberCodec 128 shape (unpack cs).flatten := by
   intro unpack cut
-  obtain ⟨last, early⟩ := usedCount_schedule shape count
+  have pos : 0 < rep := by rw [drawCount_maskedRepetition]; omega
+  obtain ⟨last, early⟩ := usedCount_schedule pos (drawCount_maskedSession shape 128) count
   have size (cs : List FlockDeploy.Coin) (_ : cs.length ≤ refK x) :
       (unpack cs).length = usedCount rep cs.length := by
     simp only [unpack, List.length_mapIdx, usedBlocks_length]
   have stable (a b : List FlockDeploy.Coin) (_ : b.length = refK x) (h : List.IsPrefix a b) :
-      List.IsPrefix (unpack a) (unpack b) := by
-    obtain ⟨tail, eq⟩ := usedBlocks_prefix rep h
-    unfold unpack
-    rw [← eq, List.mapIdx_append]
-    exact List.prefix_append _ _
+      List.IsPrefix (unpack a) (unpack b) := usedBlocks_mapIdx_prefix rep emit h
   apply (challenge_reader_iff C s least unpack x (usedCount rep) last early size stable).mpr
   intro cs len i hi
   have lt := hi

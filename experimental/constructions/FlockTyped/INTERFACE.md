@@ -57,14 +57,25 @@ each adaptive peer, including refusals and malformed openings.
 
 The old [plain](../../../security/Proofs/Flock/Claims/KS/PlainLeafKS.lean) and
 [masked](../../../security/Proofs/Flock/Claims/KS/ZkTauSlot.lean) knowledge proofs
-use [repeated extraction](../../../security/Definitions/Core/Interaction.lean).
-[Repeated extraction](../../../security/Proofs/Flock/Claims/ERep.lean)
-uses only these decisions and accepted openings. `firstWait_congr` preserves
+use [repeated extraction](../../../security/Proofs/Flock/Claims/ERep.lean).
+It reads only the decisions and accepted openings. `firstWait_congr` preserves
 both the witness and the rerun count. The initial replay gates the work on acceptance. `extractWaits_bad` removes that replay
 without changing the joint failure event. `ERepCost.extractWaits` retains the mean
 cost with this gate. `extractWaits_reruns_le` bounds unconditional work by the number
 of waits times the cap. Core's `Extractor` already permits adaptive stopping.
 `QueriesSeed` specifies the stricter behavior of querying every entry in order.
+
+[Single-table replay](../../../security/Proofs/Constructions/FlockTyped/RecordReplay.lean)
+starts from the old verifier’s parsed constraints. Its setup needs a pin in a
+non-mask range, which rules out the range-free `stmtOut` used in file tests.
+For either mode, `recordProver` gives a writer the challenge blocks issued
+so far and exactly the bits delivered before the next challenge. It keeps
+both extra zerocheck challenges for the record and omits them from the live
+tape. `record_replay` characterizes acceptance by the typed file verdict
+and the old checks on the public statement, challenges and earlier messages.
+`cols_congr` shows that the final record determines the extracted columns.
+The writer must still turn every accepting exchange into such a record,
+preserve rejection, and account for its hash calls.
 
 For the old records, [the parameter bounds](../../../security/Proofs/Flock/Claims/NumbersDeploy.lean)
 give λ ≥ 201.98 at one table and λ ≥ 195.98 at up to 64 tables under `PlainIn` or `ZkIn`.
@@ -73,7 +84,7 @@ is narrower. It has one table.
 [The bits theorem](../../../security/Proofs/Flock/Claims/Bits.lean) bounds the bad
 event by t · 2⁻λ given at most t combined hash calls per run and `StrictBirthday`
 for the associated finder. The live endpoint bounds below remain separate until
-the replay, relation, parameters and resource accounting agree.
+the writer, distribution of challenges, witness relation and resource accounting agree.
 
 ## Framing
 

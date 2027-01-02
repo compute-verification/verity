@@ -13,6 +13,7 @@ public import Proofs.Constructions.FlockTyped.MaskedVerifyEqual
 public import Proofs.Constructions.FlockTyped.MaskedVerifyReport
 public import Proofs.Constructions.FlockTyped.ProjectedBound
 public import Proofs.Constructions.FlockTyped.ProjectedDelivery
+public import Proofs.Constructions.FlockTyped.RecordReplay
 public import Proofs.Constructions.FlockTyped.RecordedProbability
 public import Proofs.Constructions.FlockTyped.SessionDelivery
 public import Proofs.Constructions.FlockTyped.StraightLinePrivacy
@@ -28,7 +29,11 @@ public import Proofs.Constructions.FlockTyped.ViewEquivalence
 `Complete`, `KnowledgeSound` and `Private`. `Claims.Flock.Bits.replay` in
 `ClaimTransfer` transfers an existing bound when a peer and its resets
 agree with the earlier verifier on acceptance and, on accepting runs,
-the columns opened. Establishing this for an endpoint is a separate obligation.
+the columns opened. `Deployed.record_replay` constructs
+the record prover for one table from a writer of record messages. The writer
+sees only the challenge blocks already issued and the bits delivered to the
+verifier so far. It remains to construct a writer preserving acceptance and
+openings, transport the challenge distribution and account for the work.
 
 ## Flock over a bit channel
 

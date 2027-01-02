@@ -20,7 +20,7 @@ theorem unpack_history (S : Constraints) {x ρ : Msg} {spec : _root_.Flock.Sessi
     (link : spec.points * spec.mPts = 2 * (24 + S.blocksLog)) (ms : List Msg)
     (parsed : ∀ j (hj : j < ms.length),
       parseD (CoinLayer.place (fun _ => blockFields S) x j) ρ ms[j] ≠ none) :
-    unpackBlocks S (ms.map rd) = unpackBlocks S (ms.mapIdx (responseFields S x)) := by
+    unpackBlocks true S (ms.map rd) = unpackBlocks true S (ms.mapIdx (responseFields S x)) := by
   induction ms using List.reverseRecOn with
   | nil => rfl
   | append_singleton ms m ih =>
@@ -63,7 +63,7 @@ theorem prover_history {x : Msg} {spec : _root_.Flock.SessionSpec} {sts : Array 
     let ms := ops.map Prod.snd
     ((G.prover a).next x ((hello, ρ) :: ops) (ν, r)).eval H =
       (if ((allOk (G.chk x ν ρ) 0 ms).eval H).1 then
-        proverRound C s least (unpackBlocks shape) (blockCut shape) frame a r
+        proverRound C s least (unpackBlocks true shape) (blockCut shape) frame a r
           (ms.mapIdx (responseFields shape x)) ms.length
       else [], ((allOk (G.chk x ν ρ) 0 ms).eval H).2) := by
   intro G ms
@@ -74,7 +74,7 @@ theorem prover_history {x : Msg} {spec : _root_.Flock.SessionSpec} {sts : Array 
   unfold Proto.prover
   rw [strat_eval_cons]
   change (if ((allOk (G.chk x ν ρ) 0 ms).eval H).1 then
-    proverRound C s least (unpackBlocks shape) (blockCut shape) frame a r
+    proverRound C s least (unpackBlocks true shape) (blockCut shape) frame a r
       (ops.map fun p => rd p.2) (ops.map fun p => rd p.2).length else []) = _
   split
   · rename_i ok

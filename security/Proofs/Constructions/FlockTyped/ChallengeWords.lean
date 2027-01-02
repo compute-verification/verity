@@ -97,11 +97,11 @@ its field words preserves every typed challenge delivered so far. -/
 theorem unpack_parsed (S : Constraints) {x ρ m : Msg} {spec : _root_.Flock.SessionSpec}
     {sts : Array _root_.Flock.Stmt} (session : sessOf x = some (spec, sts))
     (link : spec.points * spec.mPts = 2 * (24 + S.blocksLog)) {cs ds : List FlockDeploy.Coin}
-    (len : cs.length = ds.length) (same : unpackBlocks S cs = unpackBlocks S ds)
+    (len : cs.length = ds.length) (same : unpackBlocks true S cs = unpackBlocks true S ds)
     {op : GK.CoinOpening Dg CoinLayer.Word CoinLayer.Salt}
     (parsed : parseD (CoinLayer.place (fun _ => blockFields S) x cs.length) ρ m = some op) :
-    unpackBlocks S (cs ++ [rd m]) = unpackBlocks S (ds ++ [wordBlock op.cs]) := by
-  unfold unpackBlocks at same ⊢
+    unpackBlocks true S (cs ++ [rd m]) = unpackBlocks true S (ds ++ [wordBlock op.cs]) := by
+  simp only [unpackBlocks, ↓reduceIte] at same ⊢
   rw [usedBlocks_append, usedBlocks_append, ← len]
   split
   · exact same

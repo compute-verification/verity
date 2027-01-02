@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Core.Interaction.Prefix
 public import Proofs.Flock.Claims.Complete.Honest
 import Mathlib.Algebra.Order.Floor.Extended
 import Mathlib.Algebra.Order.Interval.Basic
@@ -104,28 +105,15 @@ theorem stepWith_acc {Ω : Type} (H : Hash.Msg → Hash.Msg) (P : Claims.Prover 
     (hV : ∀ j < N, ((vnext ((List.range (j + 1)).map seq)).eval H).1 = .msg (resp j))
     (hA : ((vnext ((List.range (N + 1)).map seq)).eval H).1 = .acc) (n : ℕ) (hn : N + 1 ≤ n) (t : Claims.Transcript) :
     (Claims.stepWith H P x ω vnext n [] [] t).out = .acc := by
-  suffices h : ∀ d j, j + d = N → ∀ n, d + 1 ≤ n → ∀ hist t, hist.map Prod.snd = (List.range j).map resp →
-      (Claims.stepWith H P x ω vnext n hist ((List.range j).map seq) t).out = .acc from
-    h N 0 (by omega) n hn [] t rfl
-  intro d
-  induction d with
-  | zero =>
-    intro j hj n hn hist t hh
-    obtain ⟨n, rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
-    have e : (List.range j).map seq ++ [seq j] = (List.range (j + 1)).map seq := by
-      simp [List.range_succ]
-    have hA' := hA
-    rw [← hj, Nat.add_zero] at hA'
-    simp only [Claims.stepWith, hP j (by omega) hist hh, e, hA']
-  | succ d ih =>
-    intro j hj n hn hist t hh
-    obtain ⟨n, rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
-    have e : (List.range j).map seq ++ [seq j] = (List.range (j + 1)).map seq := by
-      simp [List.range_succ]
-    have hh' : (hist ++ [(seq j, resp j)]).map Prod.snd = (List.range (j + 1)).map resp := by
-      simp [List.range_succ, hh]
-    simp only [Claims.stepWith, hP j (by omega) hist hh, e, hV j (by omega)]
-    exact ih (j + 1) (by omega) n (by omega) _ _ hh'
+  have send (j : ℕ) (hj : j ≤ N) :=
+    hP j hj ((List.range j).map fun i => (seq i, resp i)) (by simp [List.map_map, Function.comp_def])
+  obtain ⟨d, eq⟩ : ∃ d, n = N + (d + 1) := ⟨n - (N + 1), by omega⟩
+  obtain ⟨_, run⟩ := Claims.stepWith_prefix H P x ω vnext seq resp N
+    (fun j hj => send j hj.le) hV (d + 1) t
+  have more : (List.range N).map seq ++ [seq N] = (List.range (N + 1)).map seq := by
+    simp [List.range_succ]
+  rw [eq, run]
+  simp only [Claims.stepWith, send N le_rfl, more, hA]
 
 /-- A last message of tag `0` is answered by its coin. -/
 theorem act_coin {x : Hash.Msg} {as : List Hash.Msg} {cs : List Coin} {s : Ins} {spec : SessionSpec}

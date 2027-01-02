@@ -27,7 +27,10 @@ private theorem fold_count (m bits : ℕ) (ls : List ℕ) (pos : ∀ l ∈ ls, 0
     simp only [foldTurns, closeTurns, drawCount_send, drawCount_draw, show drawCount [] = 0 from rfl]
     omega
 
-theorem drawCount_hidden (m bits : ℕ) :
+/-- The masked opening adds two challenge blocks at the first level.
+Every later fold has the same eleven challenges in either mode. -/
+theorem drawCount_openings (m bits : ℕ) :
+    drawCount (openingTurns m bits) = firstLanes m + 5 + 11 * (levelsAt m - 1) ∧
     drawCount (hiddenOpeningPhase .nothing bits .nothing 0 m).turns =
       firstLanes m + 7 + 11 * (levelsAt m - 1) := by
   have levels := levelsAt_ge m
@@ -37,13 +40,19 @@ theorem drawCount_hidden (m bits : ℕ) :
     intro l h
     obtain ⟨i, _, rfl⟩ := List.mem_range'.mp h
     omega
+  have split : List.range (levelsAt m - 1) = 0 :: ls := by
+    rw [List.range_eq_range', show levelsAt m - 1 = levelsAt m - 2 + 1 by omega, List.range']
   change drawCount ([.draw ((m - 7) * bits), .send, .draw bits, .send] ++
+    (((List.range (levelsAt m - 1)).flatMap fun l => laneTurns m l bits ++ foldTurns m l bits) ++
+      (laneTurns m (levelsAt m - 1) bits ++ lastTurns m bits))) = _ ∧
+    drawCount ([.draw ((m - 7) * bits), .send, .draw bits, .send] ++
     (laneTurns m 0 bits ++ ([.send, .draw (2 * bits), .draw (2 * bits)] ++
     (closeTurns (hiddenQueries m) (levelAt m 1).cols bits ++
     ((ls.flatMap fun l => laneTurns m l bits ++ foldTurns m l bits) ++
     (laneTurns m (levelsAt m - 1) bits ++ lastTurns m bits)))))) = _
-  simp only [drawCount_append, drawCount_laneTurns, fold_count m bits ls pos, lanes,
-    show lanesAt m 0 = firstLanes m from rfl, closeTurns, lastTurns,
+  simp only [split, List.flatMap_cons, drawCount_append, drawCount_laneTurns, fold_count m bits ls pos, lanes,
+    show lanesAt m 0 = firstLanes m from rfl, show foldTurns m 0 bits = closeTurns (levelAt m 0).queries (levelAt m 1).cols bits from rfl,
+    closeTurns, lastTurns,
     drawCount_send, drawCount_draw, show drawCount [] = 0 from rfl]
   have len : ls.length = levelsAt m - 2 := List.length_range'
   omega
@@ -55,8 +64,14 @@ theorem drawCount_maskedRepetition (S : Constraints) (bits : ℕ) :
     ((hiddenOpeningPhase .nothing bits .nothing 0 S.m).append
       (innerPhase .nothing bits .nothing 0))).turns) = _
   rw [drawCount_send, Phase.turns_append, Phase.turns_append, drawCount_append, drawCount_append,
-    drawCount_hidden, show drawCount (innerPhase .nothing bits .nothing 0).turns = 4 from rfl]
+    (drawCount_openings S.m bits).2, show drawCount (innerPhase .nothing bits .nothing 0).turns = 4 from rfl]
   simp only [frontTurns, Nat.add_assoc]
+
+theorem drawCount_session (S : Constraints) (bits : ℕ) :
+    drawCount (sessionTurns S bits) = 1 + 2 * drawCount (repetitionTurns S bits) := by
+  rw [sessionTurns_eq]
+  simp only [drawCount_append, drawCount_send, drawCount_draw, show drawCount [] = 0 from rfl]
+  omega
 
 theorem drawCount_maskedSession (S : Constraints) (bits : ℕ) :
     drawCount (maskedSessionTurns S bits) = 1 + 2 * drawCount (maskedRepetitionTurns S bits) := by
@@ -79,6 +94,18 @@ theorem repRounds_eq (S : Constraints) (spec : SessionSpec) (st : Stmt)
   have layout := (hiddenMatches_of st.m low high sch pad ok).1
   rw [drawCount_maskedRepetition, drawCount_front, Constraints.claims, regions, m, k]
   simp only [FlockDeploy.repRounds, points, narrow, ok, ↓reduceIte, layout.2.1, layout.2.2.2.1]
+  omega
+
+theorem plain_repRounds_eq (S : Constraints) (spec : SessionSpec) (st : Stmt)
+    (points : spec.points = 2) (m : S.m = st.m) (k : S.kLog = st.c.kLog)
+    (regions : S.regions.length = st.regions.size)
+    (low : 22 ≤ st.m) (high : st.m ≤ 35)
+    {sch : Schedule} (ok : _root_.Flock.fast100 st.m = some sch) :
+    FlockDeploy.repRounds false spec st = drawCount (repetitionTurns S 128) + 1 := by
+  have layout := matches_of st.m low high sch ok
+  rw [repetitionTurns_eq, drawCount_append, drawCount_front, (drawCount_openings S.m 128).1,
+    Constraints.claims, regions, m, k]
+  simp only [FlockDeploy.repRounds, points, ok, Bool.false_eq_true, ↓reduceIte, layout.2.1, layout.2.2.2.1]
   omega
 
 theorem refK_eq {x : Claims.Msg} {spec : SessionSpec} {st : Stmt}

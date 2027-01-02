@@ -962,6 +962,19 @@ theorem limitSends_return (stop : A) (p : Endpoint L V A) (f : A → B) (n : Nat
     | zero => rfl
     | succ k => exact congrArg (Endpoint.send l x) (ih k)
 
+/-- Replaying just the available tape gives the actual inputs received
+before the next send, even against a peer that stops mid-message. A final
+local computation has no effect on this observation. -/
+theorem incoming_supply_prefix [DecidableEq L] {C : Type} (a b : L)
+    (stop : A) (p : Endpoint L V A) (q : Endpoint L V C) (f : A → B)
+    {xs tape : List V} (pre : xs <+: tape) :
+    incoming a b (supply stop p xs) q =
+      incoming a b (limitSends (f stop) (supply stop p tape >>= fun y => .done (f y)) xs.length) q := by
+  obtain ⟨ys, rfl⟩ := pre
+  rw [limitSends_return, limitSends_supply, List.take_left]
+  unfold incoming
+  rw [connect_return_log]
+
 /-- A reader that only consumes input cannot spend any send budget. -/
 theorem Sends.bind_input {ok : A → Prop} {n : Nat} {p : Endpoint L B V}
     (input : Sends (fun _ => True) p 0) (f : V → Endpoint L B A)
