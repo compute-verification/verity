@@ -157,11 +157,6 @@ abbrev FitCoins (S : Constraints) := {c : MaskedSessionCoins E S // c.Fit}
 
 /-! ## The prover's window on its tape -/
 
-/-- The salt bits the masked session reads: level 0's, then each repetition's of the levels above. -/
-def maskedTapeLength (saltBits m : Nat) : Nat :=
-  let sizes := (schedule m).map fun lv => 2 ^ lv.d * saltBits
-  sizes.headD 0 + 2 * (sizes.sum - sizes.headD 0)
-
 /-- One repetition's pads as the prover reads them: the pads and the mask with their paddings, each pads-code column's
     salt and τ's, of `saltBits` bits each. -/
 structure PadsWindow (E : Type) (k saltBits : Nat) where
@@ -175,7 +170,7 @@ structure PadsWindow (E : Type) (k saltBits : Nat) where
 /-- **The part of the tape the masked prover reads**, a finite type: the salts, the slot's bits, level 0's extra
     lanes and paddings, and both repetitions' pads. -/
 structure Window (E : Type) (S : Constraints) (sl : MaskSlot) (saltBits : Nat) where
-  (salts : Fin (maskedTapeLength saltBits S.m) → Bool)
+  (salts : Fin (tapeBits saltBits S) → Bool)
   (slot : Fin (2 ^ S.blocksLog * 2 ^ sl.log) → Bool)
   (extra : Fin extraLanes → Fin (2 ^ (hiddenLevel0 S.m).cols) → E)
   (pad : Fin (2 ^ (hiddenLevel0 S.m).lanes + extraLanes) → Fin (hiddenLevel0 S.m).tPad → E)

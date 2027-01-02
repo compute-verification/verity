@@ -19,7 +19,7 @@ def stream (i : Nat) : UInt64 :=
 
 /-- Enough prover randomness for both repetitions, including the shared tree. -/
 def tape (levels : List Level) (saltBits : Nat) : List Bool :=
-  let count := 2 * (levels.map fun lv => 2 ^ lv.d * saltBits).sum
+  let count := saltOffset saltBits levels 2
   (List.range count).map fun i => stream i &&& 1 == 1
 
 /-- The i-th coin of the draw `tag`. -/

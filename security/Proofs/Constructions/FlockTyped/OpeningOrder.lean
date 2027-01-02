@@ -410,9 +410,9 @@ theorem openingAt_fill (w : Fin 2) (c : SessionCoins E (constraints s)) :
     ∃ get : Nat → Option Message, openingAt coin numberBits digest digestBits D commit constraints s σ w c =
         (openingPhase coin numberBits digest digestBits (constraints s).m).fill (zeroOpening (constraints s).m) get ∧
       ∀ X Y, openingTurns (constraints s).m numberBits = X ++ .send :: Y → get (sendCount X) =
-        ((chainMessages (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c))[repetitionMove
+        ((recordTurns (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c))[repetitionMove
           (constraints s) numberBits w + (frontTurns (constraints s) numberBits).length + X.length]?).join := by
-  refine ⟨fun k => ((chainMessages (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c))[
+  refine ⟨fun k => ((recordTurns (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c))[
     repetitionMove (constraints s) numberBits w + sendAt (repetitionTurns (constraints s) numberBits)
       (sendCount (frontTurns (constraints s) numberBits) + k)]?).join, ?_, fun X Y shape => ?_⟩
   · rfl

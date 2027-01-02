@@ -7,8 +7,8 @@ public import Proofs.Constructions.FlockTyped.LinkSound
 
 /-! Flock's knowledge soundness on its conversation, for any prover (`conversation_knowledge_sound`): the composition
 `knowledge_sound` at the response any prover sends (`response`), with the words above level 0 functions of the coins
-drawn before their level's cap is sent (`coinsBefore`, `closeMove`). Its acceptance is the conversation's verdict on
-coins of the schedule's lengths (`verdictAt_iff`). At the front's draws paired with opening coins, its front count is
+drawn before their level's cap is sent (`coinsBefore`, `closeMove`).
+At the front's draws paired with opening coins, its front count is
 `front_sound`'s (`conversation_knowledge_sound_front`); at the decoder that searches every table, with the link's
 count `link_sound`'s, it is soundness with an extractor whose running time is not bounded
 (`conversation_sound_exhaustive`). -/

@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.FlockTyped.HonestRun
+public import Proofs.Constructions.FlockTyped.Turns
 public import security.Proofs.Rendezvous
 
 /-! Replay the replies of a fixed endpoint as one prover across all
@@ -15,9 +15,9 @@ variable {L V α : Type}
 
 /-- Read the next reply using just the challenges already delivered.
 Neither the log nor later challenges are arguments of the prover. -/
-def asProver (ts : List Move) (p : Endpoint L V α) (inputs : List Message → List V)
+def asProver (p : Endpoint L V α) (inputs : List Message → List V)
     (read : Nat → List (L × V) → Option Message) : Strategy :=
-  fromChallenges ts fun k ds => read k (repliesTo p (inputs ds))
+  Strategy.turns fun k ds => read k (repliesTo p (inputs ds))
 
 /-- At the end of each prover turn, exactly the earlier challenges have
 arrived, and the completed sends suffice to read this reply even if the
@@ -55,8 +55,8 @@ theorem messages [DecidableEq L] {A : L → Type} {net rest : ∀ l, Endpoint L 
     (frame : Framed l ts ms ds inputs read log)
     (hm : ms.length = sendCount ts) (hd : ds.length = drawCount ts)
     (sized : ∀ a b bits, ts = a ++ .draw bits :: b → (ds[drawCount a]?).map List.length = some bits) :
-    chainMessages ts (asProver ts (net l) inputs read) ds = (weave ts ms ds).map some := by
-  exact chain_weave (fun k challenges => read k (repliesTo (net l) (inputs challenges)))
+    recordTurns ts (asProver (net l) inputs read) ds = (weave ts ms ds).map some := by
+  exact recordTurns_weave (fun k challenges => read k (repliesTo (net l) (inputs challenges)))
     ts ms ds (Nat.le_of_eq hm.symm) (Nat.le_of_eq hd.symm) (answer ran frame) sized
 
 /-- At message granularity each successful rendezvous carries one entire
@@ -216,20 +216,16 @@ already received, the typed conversation has a missing message too.
 A scheduler refusing a ready send does not imply this premise. -/
 theorem stopped [DecidableEq L] {A : L → Type} {net rest : ∀ l, Endpoint L V (A l)}
     {senders : List L} {allow : Delivery L V → Bool} {log : List (Delivery L V)}
-    {l : L} {ts : List Move} {ms ds : List Message}
+    {l : L} {ts : List Move} {ds : List Message}
     {inputs : List Message → List V} {read : Nat → List (L × V) → Option Message}
     (ran : executePrefix net senders allow = (log,rest))
-    (frame : Framed l ts ms ds inputs read log)
-    (hm : ms.length = sendCount ts) (hd : drawCount ts ≤ ds.length)
-    (sized : ∀ a b bits, ts = a ++ .draw bits :: b → (ds[drawCount a]?).map List.length = some bits)
     (seen : receivedBy l log = inputs (ds.take (drawCount ts)))
     (missing : read (sendCount ts) (sentBy l log ++ repliesTo (rest l) []) = none)
     (suffix : List Move) :
     let all := ts ++ .send :: suffix
-    (chainMessages all (asProver all (net l) inputs read) ds).mapM id = none := by
+    (recordTurns all (asProver (net l) inputs read) ds).mapM id = none := by
   intro all
-  refine chain_stop (fun k challenges => read k (repliesTo (net l) (inputs challenges)))
-    ms ds ts suffix (Nat.le_of_eq hm.symm) hd (answer ran frame) sized ?_
+  refine recordTurns_stop (fun k challenges => read k (repliesTo (net l) (inputs challenges))) ds ts suffix ?_
   have h := repliesTo_prefix ran l []
   rw [List.append_nil] at h
   rw [← seen,h,missing]
@@ -254,12 +250,12 @@ theorem Records.replay [DecidableEq L] {R : Type} {A : L → Type} {l : L} {ts :
     {inputs : List Message → List V} {read : Nat → List (L × V) → Option Message}
     {reader : Replies R} {p : Endpoint L V (A l)} {ds : List Message} {result : Option R}
     (run : Records (A := A) l ts inputs read reader p ds result) :
-    ((chainMessages ts (asProver ts p inputs read) ds).mapM id).bind
+    ((recordTurns ts (asProver p inputs read) ds).mapM id).bind
       (fun xs => reader.all (split ts xs).1) = result := by
   obtain ⟨net,rest,senders,allow,log,ms,pre,rfl,ran,fr,hm,sized,finish⟩ := run
   rcases finish with ⟨rfl,hd,eq⟩ | ⟨suffix,rfl,hd,seen,missing,rfl⟩
   · rw [messages ran fr hm hd sized,mapM_map_some,Option.bind_some,split_weave _ _ _ hm hd,eq]
-  · rw [stopped ran fr hm hd sized seen missing suffix,Option.bind_none]
+  · rw [stopped (ds := ds) (ts := pre) ran seen missing suffix,Option.bind_none]
 
 /-- This is the reader used by both plain and masked Flock. The equality
 also covers a malformed reply that the reader rejects. -/

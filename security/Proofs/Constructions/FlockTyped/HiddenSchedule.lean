@@ -6,6 +6,13 @@ public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 
+theorem map_hiddenSchedule (m : Nat) (g : Level → Nat) (hg : ∀ lv q, g { lv with queries := q } = g lv) :
+    (hiddenSchedule m).map g = (schedule m).map g := by
+  unfold hiddenSchedule
+  cases schedule m with
+  | nil => rfl
+  | cons lv lvs => simp [hg]
+
 theorem hiddenSchedule_length (m : Nat) : (hiddenSchedule m).length = levelsAt m := by
   simp [hiddenSchedule, schedule]
 

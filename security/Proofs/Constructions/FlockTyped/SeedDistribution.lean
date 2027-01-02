@@ -1,4 +1,5 @@
 module
+public import constructions.FlockTyped.Statement
 public import Proofs.Constructions.FlockTyped.ChallengePermutation
 public import Proofs.Constructions.FlockTyped.RepetitionDistribution
 public import Proofs.Constructions.FlockTyped.DeployedCoins

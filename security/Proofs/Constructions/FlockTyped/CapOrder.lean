@@ -64,7 +64,7 @@ variable {E Digest : Type} [OfNat E 0] (coin : Codec E) (numberBits : Nat) (dige
 local notation "num" => Format.number coin numberBits
 local notation "closeFormat" => Format.pair (Format.list (Format.said (Format.number coin numberBits)))
   (Format.fixedList digest digestBits)
-local notation "run" c => chainMessages (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)
+local notation "run" c => recordTurns (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)
 
 /-- **Level j + 1's cap is the message at level j's close**: where the run reads, the close read at its move carries
     repetition w's fold j's cap. -/

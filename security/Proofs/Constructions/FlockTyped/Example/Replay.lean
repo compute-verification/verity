@@ -50,8 +50,7 @@ theorem replay_honest :
       verifyPlain setup statement nativePath (challengeTape (shape) c) ms := by
   intro c t m ms fits
   have long : tapeBits 1536 (shape) ≤ t.length := by
-    simp only [t,tape,List.length_map,List.length_range,tapeBits]
-    omega
+    simp only [t,tape,List.length_map,List.length_range,tapeBits,le_refl]
   have delivered : projectedReplies (shape) limit (compiledProver toy statement least opening t) c = some ms := by
     refine (projected_transcript_iff toy statement least limit opening t c (sessionCoins_fit _) ms).mpr
       ⟨long,?_,fits⟩

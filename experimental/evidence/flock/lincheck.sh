@@ -9,7 +9,7 @@ cd "$(dirname "$0")/../.."
 masked=false
 if [[ "${1:-}" == --masked* || "${1:-}" == --pad-paths ]]; then masked=true; fi
 base=$(realpath ../verity/circuits/base)
-proofs=(Proofs/Constructions/MerkleExchange Proofs/Constructions/Sha512 Proofs/Constructions/Hm96 Proofs/Constructions/FlockTyped/{TurnsLaw,HonestRun,Network,LincheckProgram,FrontProjection,ZeroDelivery,SwitchDelivery,FieldDelivery,OpeningDelivery,Replay})
+proofs=(Proofs/Constructions/MerkleExchange Proofs/Constructions/Sha512 Proofs/Constructions/Hm96 Proofs/Constructions/FlockTyped/{Turns,Network,LincheckProgram,FrontProjection,ZeroDelivery,SwitchDelivery,FieldDelivery,OpeningDelivery,Replay})
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 programs=evidence/Constructions/FlockTyped/Programs
@@ -79,6 +79,7 @@ else
     (cd ../security && lean -j1 -DwarningAsError=true -Dbackward.proofsInPublic=true \
       -o "$work/$proof.olean" "$proof.lean")
   done
+  ./audit.sh --forbid-imports Proofs.Constructions.FlockTyped.Network constructions.Common.Chain
   ./audit.sh verity.runtime.Circuit constructions.Common.{Merkle,Commit,Oracle,Consistency,MerkleQueries,MerkleLookup,MerkleCorrect,MerkleExchange,MerkleProgram,Word64,Hm96,Sha512} constructions.FlockTyped.{Values,OpeningPaths,Opening,OpeningProver,Session,OpeningVerifier,OpeningProgram,EncodingProgram} \
     constructions.FlockTyped.{Arithmetic,FieldMessages,LincheckProgram,LincheckCircuitLaw,LincheckRound,Multilinear,Subspace,LinkProgram,LincheckRounds,LincheckResult} \
     constructions.FlockTyped.{LincheckProduct,LincheckSession,LincheckMatrix,LincheckWitness,LincheckFold,LincheckSkip,LincheckChecked} \

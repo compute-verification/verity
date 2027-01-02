@@ -15,7 +15,7 @@ local notation "sch" => hiddenSchedule S.m
 theorem levelZeroSalts_tail (t : Fin (2 * aboveTapeLength saltBits S.m) → Bool)
     (ys : Fin (2 ^ (hiddenLevel0 S.m).d) → SaltBits saltBits) :
     (List.ofFn (levelZeroSalts saltBits S (t, ys))).drop (first) = List.ofFn t := by
-  rw [List.ofFn_congr (maskedTapeLength_eq saltBits S).symm]
+  rw [List.ofFn_congr (tapeBits_eq saltBits S).symm]
   change (List.ofFn (Fin.append (flatEquiv _ _ fun j => bitsEquiv saltBits (ys j)) t)).drop _ = _
   rw [List.ofFn_fin_append, List.drop_left' (by simp)]
 
@@ -24,19 +24,20 @@ theorem repetition_tail {F : Type} (sl : MaskSlot) (r : Window F S sl saltBits)
     let tape := fun x : Window F S sl saltBits =>
       (repetitionTape saltBits (List.ofFn x.salts) j (schedule S.m)).drop (first)
     tape (replaceSalts S sl saltBits r s) = tape r := by
-  have back (x : Fin (maskedTapeLength saltBits S.m) → Bool) :
+  have back (x : Fin (tapeBits saltBits S) → Bool) :
       (List.ofFn x).drop (first) = List.ofFn (((levelZeroSalts saltBits S).symm x).1) := by
     obtain ⟨⟨t,y⟩, rfl⟩ := (levelZeroSalts saltBits S).surjective x
     rw [Equiv.symm_apply_apply]
     exact levelZeroSalts_tail saltBits S t y
-  have trim (x : Fin (maskedTapeLength saltBits S.m) → Bool) (n : ℕ) :
+  have trim (x : Fin (tapeBits saltBits S) → Bool) (n : ℕ) :
       (((List.ofFn x).take (first)) ++ (List.ofFn x).drop ((first) + n)).drop (first) =
         (List.ofFn (((levelZeroSalts saltBits S).symm x).1)).drop n := by
-    have le : (first) ≤ maskedTapeLength saltBits S.m := by
-      rw [← maskedTapeLength_eq]
+    have le : (first) ≤ tapeBits saltBits S := by
+      rw [← tapeBits_eq]
       exact Nat.le_add_right _ _
     rw [List.drop_left' (by simp [Nat.min_eq_left le]), ← List.drop_drop, back]
-  simp only [repetitionTape, schedule_headD, trim, replaceSalts, Equiv.symm_apply_apply]
+  simp only [repetitionTape, saltOffset, Nat.zero_mul, Nat.add_zero, schedule_headD, trim,
+    replaceSalts, Equiv.symm_apply_apply]
 
 variable {F D : Type} [Field F] [Extension F] [Inhabited D]
   (ω : ℕ → F) (node : D → D → D) (leaf : List Word → List Bool → D)

@@ -111,7 +111,7 @@ variable {E Digest : Type} [Field E] [Extension E] [DecidableEq Digest]
   (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E)
   (ω : Nat → E) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat)
   (low : E → Nat)
-local notation "run" c => chainMessages (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)
+local notation "run" c => recordTurns (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)
 
 /-- **Repetition coins with level 0's batching coin β.** -/
 def setBatch (S : Constraints) (rc : RepetitionCoins E S) (β : E) : RepetitionCoins E S :=

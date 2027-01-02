@@ -14,26 +14,21 @@ open Verity Verity.Security Common
 
 /-! ## The draws the honest prover is run on -/
 
-/-- The tape bits both repetitions read: level 0's salts once, every other level's once a repetition. -/
-def tapeBits (saltBits : ℕ) (S : Constraints) : ℕ :=
-  let sizes := (schedule S.m).map fun lv => 2 ^ lv.d * saltBits
-  sizes.sum + (sizes.sum - sizes.headD 0)
+/-- An exact budget for any positive number of repetitions. The last
+block must fit, and then every earlier block also fits. -/
+theorem salted_iff (saltBits : ℕ) {S : Constraints} (w : Witness S) (n : ℕ) :
+    (∀ r < n + 1, (w.repetition saltBits r).Salted saltBits) ↔
+      saltOffset saltBits (schedule S.m) (n + 1) ≤ w.tape.length := by
+  have fits := repetitionTape_fits saltBits (schedule S.m) w.tape
+  constructor
+  · intro all
+    exact (fits n).mp (all n (Nat.lt_succ_self n))
+  · intro long r hr
+    exact (fits r).mpr ((Nat.add_le_add_left (Nat.mul_le_mul_right _ hr) _).trans long)
 
-theorem headD_le_sum : ∀ l : List ℕ, l.headD 0 ≤ l.sum
-  | [] => le_rfl
-  | a :: l => by simp
-
-/-- A tape of `tapeBits` bits holds both repetitions' salts. -/
 theorem salted_of_length (saltBits : ℕ) {S : Constraints} (w : Witness S) (long : tapeBits saltBits S ≤ w.tape.length) :
-    ∀ r < 2, (w.repetition saltBits r).Salted saltBits := by
-  intro r hr
-  have first := headD_le_sum ((schedule S.m).map fun lv => 2 ^ lv.d * saltBits)
-  unfold tapeBits at long
-  unfold Witness.Salted Witness.repetition repetitionTape
-  simp only [List.length_append, List.length_take, List.length_drop] at long ⊢
-  generalize ((schedule S.m).map fun lv => 2 ^ lv.d * saltBits).headD 0 = a at long first ⊢
-  generalize ((schedule S.m).map fun lv => 2 ^ lv.d * saltBits).sum = b at long first ⊢
-  obtain _ | _ | r := r <;> omega
+    ∀ r < 2, (w.repetition saltBits r).Salted saltBits :=
+  (salted_iff saltBits w 1).mpr long
 
 variable {E : Type}
 

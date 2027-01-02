@@ -4,7 +4,7 @@ public import Proofs.Constructions.FlockTyped.OpeningPhaseLaw
 
 /-! **The session's laws**, `Phase`'s at `sessionPhase`: the coins it reads back are those of the schedule's lengths
 (`sessionPhase_fits`), the responses those of its shape (`sessionPhase_shaped`); so the response reads back from its
-messages (`readSession_back`) and the coins from their draws (`Draws.session_back`), as many as the moves draw
+messages (`Format.session_reads`) and the coins from their draws (`Draws.session_back`), as many as the moves draw
 (`draws_back`). -/
 
 @[expose] public section
@@ -245,15 +245,6 @@ theorem Format.session_reads {E D : Type} {coin : Codec E} {bits : Nat} {digest 
   exact Phase.replied _ (sessionPhase_backs coin bits digest db codecs.long codecs.back True
     (fun _ => reads_number digest db codecs.longDigest codecs.backDigest) S) _
     ((sessionPhase_shaped ..).mpr ⟨s₁,s₂⟩)
-
-/-- **The response read back from its messages**, where both openings have the schedule's shape. -/
-theorem readSession_back (longDigest : ∀ d, (digest.encode d).length = digestBits)
-    (backDigest : ∀ d, digest.decode (digest.encode d) = some d) (S : Constraints) (r : SessionResponse Digest E E S)
-    (s₁ : r.first.opening.Shaped S.m) (s₂ : r.second.opening.Shaped S.m) :
-    (readSession coin numberBits digest digestBits S).all (sessionMessages coin numberBits digest digestBits S r) = some r :=
-  by
-    rw [Replies.session_eq,Messages.session_eq]
-    exact Replied.all (Format.session_reads ⟨long,back,longDigest,backDigest⟩ S r s₁ s₂)
 
 /-- **The coins read back from their draws.** -/
 theorem Draws.session_back (S : Constraints) (c : SessionCoins E S) (fit : c.Fit) :

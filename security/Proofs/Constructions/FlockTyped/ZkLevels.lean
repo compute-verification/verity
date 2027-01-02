@@ -120,13 +120,6 @@ theorem blindedFront_eq (r : Fin 2) (w : Table S) (u : MaskAt S sl) (vis : VisAt
     h1 h2]
   simp only [hs, hw]
 
-theorem map_hiddenSchedule (m : ℕ) (g : Level → ℕ) (hg : ∀ lv q, g { lv with queries := q } = g lv) :
-    (hiddenSchedule m).map g = (schedule m).map g := by
-  unfold hiddenSchedule
-  cases schedule m with
-  | nil => rfl
-  | cons lv lvs => simp [hg]
-
 theorem levelsAt_succ (m : ℕ) : levelsAt m = (levelsAt m - 1) + 1 := by unfold levelsAt; split_ifs <;> omega
 
 /-- Level 0's salts: 2^d of them, d level 0's. -/

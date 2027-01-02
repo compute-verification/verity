@@ -56,9 +56,12 @@ that searches every table.
 from a bit tape and replies from complete messages. `Draws.session` and `Format.session` give the
 plain formats. Their masked counterparts are in `MaskedFormats.lean`.
 
-The security proofs also use the reference conversations in `Conversation.lean` and
-`MaskedConversation.lean`. Those modules derive the order and readers from `Phase` and run them
-on Common's chain. They are audited separately. Importing this library needs neither.
+The security proofs still use `Phase` for the whole-message experiment.
+`recordTurns` applies a single prover to the challenge prefixes available
+at each reply. By `causal_iff` this captures exactly the causal families on
+the specified support, including missing replies. Entries after a refusal
+are hypothetical. The live endpoints determine the visible prefix.
+Importing this library requires none of the reference modules.
 
 ## (i) What the prover has to solve
 
@@ -94,18 +97,18 @@ stops (`MaskedSessionCoins.stops`), each test on the coins drawn by then (`stops
   every 2^128 draws. `Deployed.masked_statement_complete_closed` is the masked statement with that bound in it, an
   error of 2^-122 + 4·m·2^-128 of the draws, for a statement whose mask slot has at least 1024 words; the slot's other
   three conditions hold of every statement's. No assumption; the sizes asked are decidable.
-* `verdictAt_iff` and `maskedVerdictAt_iff` characterize a positive verdict for any prover.
-  With `Codecs` and challenges of the prescribed lengths, the verifier must receive every message,
-  parse the response and pass the corresponding check. These conditions also suffice.
-  `response_honest` recovers the plain session. `maskedRunResponse_honest` recovers the masked response
-  except when the challenges stop the prover, in which case it returns none.
-* `conversation_complete`, `Deployed.conversation_statement_complete`; masked, `masked_conversation_complete`,
-  `Deployed.masked_conversation_statement_complete`. COUNT: the completeness of `flock` and of `maskedFlock` above, of
-  the honest prover's run of the conversation on such codecs, over the same draws with the same errors;
-  `Deployed.masked_conversation_statement_complete_closed` is the masked one with the closed error.
-  `Deployed.deployed_codecs` is such codecs, a number as its 128 bits and a digest of 64 bytes as its 512, at which
-  `Deployed.conversation_statement_complete_deployed` is the unmasked statement with no codec left to choose. Its
-  digests are vectors of 64 bytes, not the deployed verifier's byte arrays, and its hashes any functions.
+* `Deployed.plain_decision` and `Deployed.masked_decision` characterize both live decisions
+  on arbitrary challenge tapes and replies. Both streams must decode completely
+  and the resulting response must pass the corresponding mathematical check.
+* `Deployed.tape_complete` and `Deployed.maskedTape_complete` bound failures on
+  the live bit endpoints with uniform verifier challenges. The plain protocol needs a long
+  enough salt tape. Masked Flock samples from the supplied masking windows.
+  Both require a public bound that fits the honest frames. In the masked case
+  `Deployed.projectedMaskedVerifier_honest` gives the exact criterion for each run.
+  There must be no public stop, the compiled response must pass the checks,
+  and every frame must fit. The same two error bounds above apply.
+* `Deployed.deployed_codecs` proves round trips for 128-bit field elements and
+  512-bit digests. The verifier reads back both repetitions in order.
 * `verifyBytes_iff`. ONE execution: on every record text and proof files the check read from the wire's bytes,
   `verifyBytes`, accepts exactly when the deployed verifier `Flock.verify` does, at a well-formed deployed statement
   (`StmtWF`, `RegionsWF`) under hm96 with SHA-512 that retains its rounds and whose ranges fit their slots. Checks on

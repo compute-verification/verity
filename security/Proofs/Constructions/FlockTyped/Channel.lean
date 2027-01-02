@@ -1,7 +1,7 @@
 module
 
 public import constructions.FlockTyped.Channel
-public import Proofs.Constructions.FlockTyped.HonestRun
+public import Proofs.Constructions.FlockTyped.Turns
 public import Proofs.Constructions.FlockTyped.PhaseLaw
 
 /-! Any fixed peer on the message channel is one prover across all
@@ -97,7 +97,7 @@ theorem reply_prefix (a b : List Move) (p : Endpoint Party Message A) (ds : List
 
 /-- One prover for the peer, fixed before the verifier draws. -/
 def strategy (ts : List Move) (p : Endpoint Party Message A) : Strategy :=
-  fromChallenges ts fun k ds => (replies ts p ds)[k]?
+  Strategy.turns fun k ds => (replies ts p ds)[k]?
 
 theorem parsed {R : Type} (f : Nat → List Message → Option Message)
     (ts : List Move) (ms ds : List Message) (reader : Replies R) (takes : Takes reader (sendCount ts))
@@ -105,19 +105,16 @@ theorem parsed {R : Type} (f : Nat → List Message → Option Message)
     (sized : ∀ a b bits, ts = a ++ .draw bits :: b → (ds[drawCount a]?).map List.length = some bits)
     (answer : ∀ a b, ts = a ++ .send :: b → sendCount a ≤ ms.length →
       f (sendCount a) (ds.take (drawCount a)) = ms[sendCount a]?) :
-    ((chainMessages ts (fromChallenges ts f) ds).mapM id).bind (fun xs => reader.all (split ts xs).1) =
+    ((recordTurns ts (Strategy.turns f) ds).mapM id).bind (fun xs => reader.all (split ts xs).1) =
       reader.all ms := by
   by_cases full : ms.length = sendCount ts
-  · have run := chain_weave f ts ms ds (Nat.le_of_eq full.symm) (Nat.le_of_eq hd.symm)
+  · have run := recordTurns_weave f ts ms ds (Nat.le_of_eq full.symm) (Nat.le_of_eq hd.symm)
       (fun a b e => answer a b e (by rw [full,e,sendCount_append]; omega))
       sized
     rw [run,mapM_map_some,Option.bind_some,split_weave _ _ _ full hd]
   · have short : ms.length < sendCount ts := Nat.lt_of_le_of_ne bound full
     obtain ⟨a,b,e,n⟩ := exists_send ts ms.length short
-    have miss := chain_stop f ms ds a b (Nat.le_of_eq n) (by rw [hd,e,drawCount_append]; omega)
-      (fun u v hu => answer u (v ++ .send :: b) (by rw [e,hu]; simp)
-        (by rw [← n,hu,sendCount_append]; omega))
-      (fun u v bits hu => sized u (v ++ .send :: b) bits (by rw [e,hu]; simp))
+    have miss := recordTurns_stop f ds a b
       (by rw [answer a b e (Nat.le_of_eq n),n,List.getElem?_eq_none (Nat.le_refl _)])
     rw [← e] at miss
     rw [miss,Option.bind_none]
@@ -132,7 +129,7 @@ theorem strategy_replies {R : Type} (ts : List Move) (p : Endpoint Party Message
     (ds : List Message) (reader : Replies R) (takes : Takes reader (sendCount ts))
     (hd : ds.length = drawCount ts)
     (sized : ∀ a b bits, ts = a ++ .draw bits :: b → (ds[drawCount a]?).map List.length = some bits) :
-    ((chainMessages ts (strategy ts p) ds).mapM id).bind (fun xs => reader.all (split ts xs).1) =
+    ((recordTurns ts (strategy ts p) ds).mapM id).bind (fun xs => reader.all (split ts xs).1) =
       reader.all (replies ts p ds) := by
   refine parsed (fun k challenges => (replies ts p challenges)[k]?) ts (replies ts p ds) ds reader takes
     (replies_length ts p ds) hd sized ?_
@@ -143,7 +140,7 @@ theorem strategy_replies {R : Type} (ts : List Move) (p : Endpoint Party Message
 codec and challenge shape constrained. -/
 theorem strategy_exchange {R C : Type} (phase : Phase R C) (p : Endpoint Party Message A)
     (c : C) (back : phase.Backs False) (fit : phase.Fits c) :
-    ((chainMessages phase.turns (strategy phase.turns p) (phase.draws c)).mapM id).bind
+    ((recordTurns phase.turns (strategy phase.turns p) (phase.draws c)).mapM id).bind
       (fun xs => phase.reply.all (split phase.turns xs).1) = phase.exchange p c :=
   strategy_replies _ p _ _ phase.takes (phase.length_draws c fit) (widths_at (phase.widths back c fit))
 

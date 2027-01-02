@@ -30,18 +30,9 @@ theorem saltsAt_bits (saltBits : ℕ) (sch : List Level) (tape : List Bool) (l :
   intro t ht'
   simp only [saltsAt_eq, List.mem_map, List.mem_range] at ht'
   obtain ⟨p, hp, rfl⟩ := ht'
-  have hsplit : (sch.map fun lv => 2 ^ lv.d * saltBits).sum =
-      ((sch.take l).map fun lv => 2 ^ lv.d * saltBits).sum + 2 ^ sch[l].d * saltBits +
-        ((sch.drop (l + 1)).map fun lv => 2 ^ lv.d * saltBits).sum := by
-    have hm : l < (sch.map fun lv => 2 ^ lv.d * saltBits).length := by simpa using hl
-    conv_lhs => rw [← List.take_append_drop l (sch.map fun lv => 2 ^ lv.d * saltBits), List.sum_append,
-      List.drop_eq_getElem_cons hm]
-    simp [List.map_take, List.map_drop, add_assoc]
-  have hg : sch.getD l noLevel = sch[l] := by simp [List.getD_eq_getElem?_getD, hl]
-  rw [hg] at hp
-  have : (p + 1) * saltBits ≤ 2 ^ sch[l].d * saltBits := Nat.mul_le_mul_right _ hp
+  have bound := Nat.le_trans (salt_end saltBits sch l p hl hp) ht
   simp only [List.length_take, List.length_drop]
-  rw [Nat.min_eq_left (by rw [add_mul, one_mul] at this; omega)]
+  rw [Nat.min_eq_left (by omega)]
 
 variable (pack : Word → F) (low : F → ℕ)
 

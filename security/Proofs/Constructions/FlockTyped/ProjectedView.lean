@@ -52,10 +52,12 @@ auditor's full state there, even halfway through either party's message. -/
 theorem compiled_prefix {T : Type} (q : T → Endpoint Party Bool A)
     (a : Witness) (salt : Message) (t : T) :
     replayView prover verifier (replayLog C s least) q (t,replyView C s least a salt (q t)) =
-      (t,interruptedView C s least a salt (q t)) :=
-  replayView_of_log prover verifier
-    (peers_idle verifier_ne_prover.symm (compiledProver C s least a salt) (q t))
-    (replayLog C s least) q t _ rfl (compiled_log C s least a salt (q t)).symm
+      (t,interruptedView C s least a salt (q t)) := by
+  have log := compiled_log C s least a salt (q t)
+  unfold interruptedView
+  generalize compiledProver C s least a salt = p at log ⊢
+  exact replayView_of_log prover verifier (peers_idle verifier_ne_prover.symm p (q t))
+    (replayLog C s least) q t _ rfl log.symm
 
 /-- Conditional simulation for a family of statements. The auditor may
 carry prior state in T. Charge replay to the simulator, and require the

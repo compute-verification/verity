@@ -33,7 +33,9 @@ theorem compiled_deliveries_private_iff {Ω T : Type}
     (∃ sim : PMF (T × Nat × List Bool), ∀ a, supported a → StatClose ε ((real a).map fun ω =>
       (tape ω,compactLog prover verifier
         (connect prover verifier (compiledProver C s least a (salt ω)) (q (tape ω))).1)) sim) := by
-  let ps := fun a ω => Endpoint.peers verifier_ne_prover.symm (compiledProver C s least a (salt ω)) (q (tape ω))
+  unfold interruptedView
+  generalize compiledProver C s least = p
+  let ps := fun a ω => Endpoint.peers verifier_ne_prover.symm (p a (salt ω)) (q (tape ω))
   exact compact_private_iff prover verifier supported real ps q tape
     (fun _ _ => rfl) (fun _ _ => Endpoint.peers_idle verifier_ne_prover.symm _ _) ε
 
@@ -199,11 +201,15 @@ theorem fixed_private {T : Type} (prior : PMF T) (q : T → Endpoint Party Bool 
   intro a ha
   apply StatClose.bind_except
   intro t good
+  have log (salt : Message) := fixed_log C s least a salt (q t) (c t) (fit t good)
+  have miss := deviation t good a ha
+  unfold interruptedView
+  generalize compiledProver C s least a = p at log miss ⊢
   refine replayView_close prover verifier (salts t)
-    (fun salt => peers verifier_ne_prover.symm (compiledProver C s least a salt) (q t))
+    (fun salt => peers verifier_ne_prover.symm (p salt) (q t))
     (fun _ => peers_idle verifier_ne_prover.symm _ _) (replayLog C s least) q t (fun _ => rfl)
-    _ (close t good a ha) _ (deviation t good a ha) ?_
+    _ (close t good a ha) _ miss ?_
   intro salt ok
-  exact (fixed_log C s least a salt (q t) (c t) (fit t good) (Classical.byContradiction ok)).symm
+  exact (log salt (Classical.byContradiction ok)).symm
 
 end Constructions.FlockTyped.Deployed

@@ -146,7 +146,7 @@ theorem masked_inner_choices [Zero F] (σ : Strategy) (d : MaskedSessionResponse
         ⟨fit, fc⟩ ⟨fit, fc'⟩ rfl).2.2 rfl
   have shaped : ∀ c, (run c).covered.opening.Shaped S.m := by
     have both := fun c : MaskedSessionCoins F S => (maskedSessionPhase_shaped coin bits digest width S _).mp
-      (phase.fill_shaped d (fun k => ((chainMessages phase.turns σ (phase.draws c))[sendAt phase.turns k]?).join) shape)
+      (phase.fill_shaped d (fun k => ((recordTurns phase.turns σ (phase.draws c))[sendAt phase.turns k]?).join) shape)
     intro c
     dsimp only [run]
     cases second

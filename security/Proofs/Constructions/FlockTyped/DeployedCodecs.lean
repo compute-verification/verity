@@ -1,14 +1,10 @@
 module
 
 public import Proofs.Constructions.FlockTyped.MessageCodecs
+public import Proofs.Constructions.FlockTyped.DeployedPacking
 public import Proofs.Constructions.FlockTyped.DrawsBack
-public import Proofs.Constructions.FlockTyped.ConversationCompleteness
 
-/-! **The deployed codecs**: a number of F128 as its 128 bits under the deployed packing, a digest as the 512 bits of its
-64 bytes. They write their widths and read back what they write (`deployed_codecs`), so completeness of the
-conversation's run at a circuit statement holds with no hypothesis on a codec
-(`conversation_statement_complete_deployed`). -/
-
+/-! Round trips and widths for the deployed field and digest codecs. -/
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped
@@ -50,21 +46,6 @@ theorem number_back : ∀ x, numberCodec.decode (numberCodec.encode x) = some x 
 Both round trips are independent of the choice of hash. -/
 theorem deployed_codecs : Codecs numberCodec 128 digestCodec 512 :=
   ⟨number_length,number_back,bytes_length 64,roundtrip digestCodec (Format.bytes 64) rfl (reads_bytes 64)⟩
-
-variable {D : CircuitDescription RowOp} {blindBits width : ℕ} {commit : Commitment (Bits blindBits) width}
-  (C : CommitmentCircuit commit) (s : DecidedStatement D commit) (ω : ℕ → F128)
-  (node : ByteDigest 64 → ByteDigest 64 → ByteDigest 64) (leaf : List Word → List Bool → ByteDigest 64) (saltBits : ℕ)
-  (low : F128 → ℕ)
-
-/-- **The conversation is complete for circuit statements, at the deployed codecs**, for any hashes to 64 bytes. -/
-theorem conversation_statement_complete_deployed (least : ℕ) (large : 22 ≤ least) (small : least ≤ 35)
-    (fits : (maskSlot C s).start + 2 ^ maskLog ≤ 2 ^ 35) :
-    ConversationCompleteness numberCodec 128 digestCodec 512 D RowOp.eval commit (constraints C · least)
-      (encode C · least) lagrange skip pinned packing ω node leaf saltBits low s
-      (uniformDraws everyNumber saltBits (constraints C s least))
-      ((uniformDraws everyNumber saltBits (constraints C s least)).length / 2 ^ 122) :=
-  conversation_statement_complete numberCodec 128 digestCodec 512 C s ω node leaf saltBits low deployed_codecs least large
-    small fits
 
 end Deployed
 

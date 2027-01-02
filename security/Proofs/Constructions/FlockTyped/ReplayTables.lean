@@ -26,8 +26,7 @@ theorem replay_compile (tape : List Bool) (long : tapeBits salt S ≤ tape.lengt
       (compile node leaf salt low tape c m) c = accepts lagrange skip pinned packing ω low S m c := by
   have salts := salted_of_length salt (S := S) ⟨fun _ _ => false,tape⟩ long
   have root : ((schedule S.m).map fun lv => 2^lv.d * salt).sum ≤ tape.length := by
-    simpa only [Witness.Salted,Witness.repetition,repetitionTape,Nat.zero_mul,Nat.add_zero,
-      List.take_append_drop] using salts 0 (by decide)
+    simpa only [Witness.Salted,Witness.repetition,repetitionTape,List.take_append_drop] using salts 0 (by decide)
   let links := fun i => (link S c.points i).lift (A := E)
   have test (i : Nat) (hi : i < 2) :=
     check_compiled node leaf salt lagrange skip pinned packing ω low S tape

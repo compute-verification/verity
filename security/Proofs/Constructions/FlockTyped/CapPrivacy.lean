@@ -86,7 +86,7 @@ variable (S : Constraints)
 local notation "N" => 2 ^ Level.d (hiddenLevel0 S.m)
 local notation "TailBits" => Fin (2 * aboveTapeLength saltBits S.m) → Bool
 local notation "Salts" => Fin (N) → SaltBits saltBits
-local notation "BitsAt" => Fin (maskedTapeLength saltBits S.m) → Bool
+local notation "BitsAt" => Fin (tapeBits saltBits S) → Bool
 
 /-- Split off the salts before any query positions are known. -/
 def levelZeroSalts : (TailBits) × (Salts) ≃ (BitsAt) :=
@@ -94,7 +94,7 @@ def levelZeroSalts : (TailBits) × (Salts) ≃ (BitsAt) :=
     (Equiv.prodCongr ((Equiv.arrowCongr (Equiv.refl _) (bitsEquiv saltBits)).trans
       (flatEquiv _ _)) (Equiv.refl _)).trans <|
     (Fin.appendEquiv _ _).trans
-      (Equiv.arrowCongr (finCongr (maskedTapeLength_eq saltBits S)) (Equiv.refl _))
+      (Equiv.arrowCongr (finCongr (tapeBits_eq saltBits S)) (Equiv.refl _))
 
 theorem levelZeroSalts_read (t : TailBits) (ys : Salts) (i : Fin (N)) :
     (saltsAt saltBits (hiddenSchedule S.m) (List.ofFn (levelZeroSalts saltBits S (t, ys))) 0).getD i.val [] =
@@ -113,7 +113,7 @@ theorem levelZeroSalts_read (t : TailBits) (ys : Salts) (i : Fin (N)) :
     simp [σ, extendFin, ofFn_bitsEquiv]
   have e : List.ofFn (levelZeroSalts saltBits S (t, ys)) =
       List.ofFn (Fin.append (flatEquiv (N) saltBits fun j => bitsEquiv saltBits (ys j)) t) := by
-    rw [List.ofFn_congr (maskedTapeLength_eq saltBits S).symm]
+    rw [List.ofFn_congr (tapeBits_eq saltBits S).symm]
     rfl
   rw [e, List.ofFn_fin_append, flat, saltsAt_blocks saltBits S σ blocks _ _ i.isLt]
   simp [σ, extendFin]

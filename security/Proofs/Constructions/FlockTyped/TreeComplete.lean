@@ -108,8 +108,7 @@ theorem compile_prove {S : Constraints} (z : Table S) (tape : List Bool)
   let table := memo (2 ^ (S.m - 7)) (packed packing.pack (S := S) ⟨z,[]⟩)
   have salts := salted_of_length 1536 (S := S) ⟨z,tape⟩ long
   have enough : Enough sch tape := by
-    simpa only [Witness.Salted,Witness.repetition,repetitionTape,Nat.zero_mul,Nat.add_zero,
-      List.take_append_drop] using salts 0 (by decide)
+    simpa only [Witness.Salted,Witness.repetition,repetitionTape,List.take_append_drop] using salts 0 (by decide)
   have pos : 0 < sch.length := by
     simp only [sch,schedule,List.length_map,List.length_range,levelsAt]
     split_ifs <;> omega

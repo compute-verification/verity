@@ -4,11 +4,9 @@ public import constructions.FlockTyped.Replies
 public import constructions.FlockTyped.OpeningPhase
 public import constructions.FlockTyped.Session
 
-/-! **Flock's conversation**, one graph of Core's (`converse`) at a statement: the turns in the deployed order, each
-message one value of the session's response and each draw one group of its coins, written by their formats; the
-verdict is `flock` on the response and the coins read back from them. The response is `SessionResponse`, cut by turn
-(`sessionMessages`, `readSession`); the coins are `SessionCoins`, in the order they are drawn (`sessionDraws`,
-`Draws.session`). -/
+/-! The whole-message experiment for extraction. For any prover,
+read the responses determined by the challenge prefix at each commitment.
+The bit verifier decides on the messages its endpoint actually receives. -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -172,49 +170,17 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescriptio
   (ω : Nat → E) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat)
   (low : E → Nat)
 
-local notation "flockAt" => flock (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing)
-  (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit)
-  (constraints := constraints)
-
-/-- **The verdict**: `flock` on the response read from the messages and the coins read from the draws; a message or a
-draw that does not read is refused. -/
-def decideSession (s : DecidedStatement D commit) : Message → List Message → Bool :=
-  decideBy (Draws.session (Format.number coin numberBits) (constraints s)) (readSession coin numberBits digest digestBits (constraints s))
-    fun r c => flockAt s r c
-
 /-- The response any prover σ sends against the coins c, read back from its messages; none where a message is missing
 or does not read. -/
 def response (s : DecidedStatement D commit) (σ : Strategy) (c : SessionCoins E (constraints s)) :
     Option (SessionResponse Digest E E (constraints s)) :=
-  ((chainMessages (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)).mapM id).bind fun ms =>
+  ((recordTurns (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)).mapM id).bind fun ms =>
     (readSession coin numberBits digest digestBits (constraints s)).all (split (sessionTurns (constraints s) numberBits) ms).1
-
-/-- The verdict of σ's run against the coins c. -/
-def verdictAt (s : DecidedStatement D commit) (σ : Strategy) (c : SessionCoins E (constraints s)) : Option Message :=
-  verdictRun (sessionTurns (constraints s) numberBits)
-    (decideSession coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf
-      saltBits low s) σ (sessionDraws coin numberBits c)
-
-/-! ## The honest prover -/
 
 /-- The coins a prefix of the draws fixes, the rest zero. -/
 def completeCoins (S : Constraints) (q : Message) : SessionCoins E S :=
   ((Draws.session (Format.number coin numberBits) S).all
     (q ++ ((sessionDraws coin numberBits (zeroCoins S)).flatten.drop q.length))).getD (zeroCoins S)
-
-/-- Compute the next reply from the received challenge bits, padding the rest with zeros. -/
-def honestReply [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool) :
-    Nat → Message → Option Message := fun k received =>
-    (sessionMessages coin numberBits digest digestBits (constraints s)
-      (session (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := ω) (node := node)
-        (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit) (constraints := constraints)
-        (encode := encode) s a tape (completeCoins coin numberBits (constraints s) received)))[k]?
-
-def honestProver [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool) :
-    Strategy :=
-  fromChallenges (sessionTurns (constraints s) numberBits) fun k ds =>
-    honestReply coin numberBits digest digestBits D commit constraints encode
-      lagrange skip pinned packing ω node leaf saltBits low s a tape k ds.flatten
 
 /-! ## Order of the honest session by phase -/
 
@@ -251,18 +217,7 @@ structure Codecs : Prop where
   (longDigest : ∀ d, (digest.encode d).length = digestBits)
   (backDigest : ∀ d, digest.decode (digest.encode d) = some d)
 
-/-! ## Completeness and knowledge soundness -/
-
-/-- **Completeness on the run**: for an opening that satisfies the relation, the honest prover's run is accepted on all
-but ε of the draws of its tape and the coins. -/
-def ConversationCompleteness [Inhabited Digest] (s : DecidedStatement D commit)
-    (draws : List (List Bool × SessionCoins E (constraints s))) (ε : Nat) : Prop :=
-  Complete (Statement := Unit) (fun _ a => Relation D eval commit s.toCircuitStatement a)
-    (fun _ a t => honestProver coin numberBits digest digestBits D commit constraints encode lagrange skip pinned packing ω
-      node leaf saltBits low s a t) id
-    (fun σ c _ => verdictAt coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node
-      leaf saltBits low s σ c)
-    (fun _ v => v = some [true]) (fun _ _ E => hits draws E ≤ ε)
+/-! ## Knowledge soundness -/
 
 /-- **Knowledge soundness on the run**: `KnowledgeSoundness` at any prover σ of the conversation, its run
 the response σ sends (`response`), the words above level 0 functions of the coins drawn before the move that sends

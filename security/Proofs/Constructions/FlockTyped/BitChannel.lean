@@ -124,7 +124,7 @@ theorem bitStrategy_exchange {R C : Type} (phase : Phase R C) (fs : Frames)
     (p : Endpoint Party Bool A) (c : C)
     (last : phase.turns = [] ∨ ∃ pre, phase.turns = pre ++ [.send])
     (back : phase.Backs False) (fit : phase.Fits c) :
-    ((chainMessages phase.turns (phase.bitStrategy fs p) (phase.draws c)).mapM id).bind
+    ((recordTurns phase.turns (phase.bitStrategy fs p) (phase.draws c)).mapM id).bind
       (fun xs => phase.reply.all (split phase.turns xs).1) =
         ((runAgainst verifier prover ((request phase.turns (phase.draws c)).readFrames (fun _ r => r) fs) p).bind
           Prod.fst).bind phase.reply.all := by

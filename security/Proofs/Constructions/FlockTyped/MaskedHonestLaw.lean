@@ -4,9 +4,8 @@ public import Proofs.Constructions.FlockTyped.ChannelView
 public import Proofs.Constructions.FlockTyped.MaskedStops
 public import Proofs.Constructions.FlockTyped.MaskedConversationLaw
 
-/-! The reference conversation and the whole-message endpoint consume
-the same challenge prefix. Both expose exactly the replies preceding
-the first refusal. The triggering challenge remains visible. -/
+/-! The whole-message view records every reply before the first refusal
+and the challenges up to and including the one triggering that refusal. -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -111,60 +110,6 @@ theorem masked_transcript (s : DecidedStatement D commit) (a : Opening D (Blind 
   rw [Nat.zero_add,List.nil_append]
   exact maskedReply_take coin numberBits digest digestBits D commit constraints encode slot lagrange skip
     pinned packing ω padding node leaf tauLeaf saltBits point low s a tape codecs c fit i
-
-/-- The honest prover stops exactly on the designated challenges. Otherwise the
-parser recovers its response, even when the verifier will reject that response. -/
-theorem maskedRunResponse_honest (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
-    (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s))
-    (codecs : Codecs coin numberBits digest digestBits) (fit : c.Fit) :
-    maskedRunResponse coin numberBits digest digestBits D commit constraints s
-        (maskedHonestProver coin numberBits digest digestBits D commit constraints encode slot lagrange skip pinned
-          packing ω padding node leaf tauLeaf saltBits point low s a tape) c =
-      if c.stops packing pinned (slot s) then none
-      else some (maskedResponse D commit constraints encode slot lagrange skip pinned packing ω padding node leaf
-        tauLeaf saltBits point low s a tape c).1 := by
-  have long := codecs.long
-  have back := codecs.back
-  set ts := maskedSessionTurns (constraints s) numberBits
-  let msgs := fun c : MaskedSessionCoins E (constraints s) => maskedSessionMessages coin numberBits digest digestBits (constraints s)
-    (maskedResponse D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits
-      point low s a tape c).1
-  set ds := maskedSessionDraws coin numberBits c
-  set n := sentBefore ts (c.stopsAt pinned packing (slot s) numberBits)
-  have hm : (msgs c).length = sendCount ts :=
-    length_maskedSessionMessages coin numberBits digest digestBits lagrange skip pinned packing ω padding node leaf
-      tauLeaf saltBits point low D commit constraints encode slot s a tape c fit
-  have widths := maskedSessionDraws_widths coin numberBits long back (constraints s) c fit
-  have hd : ds.length = drawCount ts := by rw [← length_drawWidths, ← widths, List.length_map]
-  have takes : Takes (readMaskedSession coin numberBits digest digestBits (constraints s)) (sendCount ts) :=
-    (maskedSessionPhase coin numberBits digest digestBits (constraints s)).takes
-  let F := maskedHonestReply coin numberBits digest digestBits D commit constraints encode slot lagrange skip
-    pinned packing ω padding node leaf tauLeaf saltBits point low s a tape
-  have run := Phase.parsed (fun k challenges => F k challenges.flatten) ts ((msgs c).take n) ds _ takes
-    ((List.length_take_le' _ _).trans_eq hm) hd (widths_at widths) (by
-      intro u v e _
-      rw [← show drawsBeforeSend ts (sendCount u) = drawCount u by rw [e,drawsBeforeSend_at]]
-      exact maskedReply_take coin numberBits digest digestBits D commit constraints encode slot lagrange skip
-        pinned packing ω padding node leaf tauLeaf saltBits point low s a tape codecs c fit (sendCount u))
-  unfold maskedRunResponse maskedHonestProver
-  rw [run]
-  by_cases st : c.stops packing pinned (slot s) = true
-  · rw [ite_eq_left st]
-    obtain ⟨t, lt, ht⟩ := (stopsAt_iff pinned packing (slot s) numberBits c).mpr st
-    have cut : n < sendCount ts := sentBefore_lt ts _ t lt ht (by
-      rw [show ts = _ from maskedSessionTurns_eq .., show ∀ a b : List Move, a ++ (b ++ [.send, .send]) =
-        (a ++ b ++ [.send]) ++ [.send] by simp]
-      exact List.getLast?_concat)
-    unfold Replies.all
-    split
-    · next h => exact False.elim (Nat.not_le.mpr ((List.length_take_le n (msgs c)).trans_lt cut) (takes _ _ _ h).1)
-    · rfl
-  · rw [ite_eq_right st]
-    have all : n = sendCount ts := sentBefore_full pinned packing (slot s) numberBits c st
-    rw [List.take_of_length_le (by omega)]
-    exact readMaskedSession_back coin numberBits digest digestBits long back codecs.longDigest codecs.backDigest _ _
-      (maskedResponse_shaped _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ s a tape c fit).1
-      (maskedResponse_shaped _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ s a tape c fit).2
 
 end run
 

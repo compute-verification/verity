@@ -1,4 +1,5 @@
 module
+public import constructions.FlockTyped.Statement
 public import constructions.FlockTyped.EncodingProgram
 public import constructions.FlockTyped.Read
 public import Proofs.Constructions.FlockTyped.TreeComplete

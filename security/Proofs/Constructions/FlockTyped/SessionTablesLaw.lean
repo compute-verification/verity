@@ -1,6 +1,6 @@
 module
 
-public import constructions.FlockTyped.MaskedConversation
+public import constructions.FlockTyped.MaskedSession
 public import Proofs.Constructions.FlockTyped.RingSwitchTablesLaw
 
 /-! **The checks from the tables are the checks**, where the folded row given is `foldedRow` and the packing's facts hold:
@@ -81,16 +81,5 @@ theorem maskedFlock_tables (h : CheckPath.Agrees node leaf saltBits check) (m c)
     checkMaskedRepetition_tables lagrange skip pinned packing facts ω node leaf saltBits low (constraints s)
       _ rfl padding tauLeaf point]
   simp only [Wide.tabulate_id]
-
-include facts in
-/-- Even a malformed transcript receives the same decision. -/
-theorem decideMaskedSession_tables (h : CheckPath.Agrees node leaf saltBits check)
-    (coin : Codec F) (bits : Nat) (digest : Codec Digest) (size : Nat) :
-    decideMaskedSession coin bits digest size D commit constraints lagrange skip pinned packing ω padding node leaf
-      tauLeaf saltBits point low s check (tableParts packing (constraints s) (foldedRow lagrange (constraints s))) =
-    decideMaskedSession coin bits digest size D commit constraints lagrange skip pinned packing ω padding node leaf
-      tauLeaf saltBits point low s := by
-  simp only [decideMaskedSession, maskedFlock_tables lagrange skip pinned packing facts ω node leaf saltBits low
-    D commit constraints padding tauLeaf point s h]
 
 end Constructions.FlockTyped

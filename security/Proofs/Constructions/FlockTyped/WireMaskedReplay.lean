@@ -57,18 +57,6 @@ theorem replayMaskedMessages_eq {ms : List Message} {m}
     Fin.isValue, ↓reduceIte, opened_eq sizedNode sizedLeaf 1536 pathProgram_agrees,
     FlockTyped.read, MaskedMessages.over, HiddenResponse.over, guarded_masked]
 
-/-- The optimized verifier and the mathematical one give the same answer
-on all challenge bits and reply lists. No prover or validity premise. -/
-theorem masked_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
-    (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
-    (s : DecidedStatement D commit) :
-    verifyMasked constraints s pathProgram tauProgram =
-    decideMaskedSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
-      Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s := by
-  simp only [verifyMasked, tauProgram_eq, ← Replies.maskedSession_eq]
-  exact decideMaskedSession_tables lagrange skip pinned packing packing_facts omega sizedNode sizedLeaf 1536 low
-    D commit constraints Flock.Zk.PAD_C sizedTau innerPoint s pathProgram_agrees numberCodec 128 digestCodec 512
-
 /-- This equality also covers malformed challenge tapes and replies. -/
 theorem verifyMaskedMessages_eq :
     verifyMaskedMessages (constraints s) = verifyMasked constraints s pathProgram tauProgram := by
@@ -79,11 +67,17 @@ theorem verifyMaskedMessages_eq :
   intro m h c
   exact replayMaskedMessages_eq constraints s h c
 
-theorem masked_messages_decision :
+/-- On every input the live decision agrees with decoding the two
+streams and applying the mathematical verifier to the decoded values. -/
+theorem masked_decision :
     verifyMaskedMessages (constraints s) =
-      decideMaskedSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing
-        omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s :=
-  (verifyMaskedMessages_eq constraints s).trans (masked_decision D commit constraints s)
+      decideBy (Draws.maskedSession (Format.number numberCodec 128) (constraints s))
+        (Format.maskedSession numberCodec 128 digestCodec 512 (constraints s)).parse fun m c =>
+          maskedFlock D commit constraints lagrange skip pinned packing omega Flock.Zk.PAD_C
+            sizedNode sizedLeaf sizedTau 1536 innerPoint low s m c := by
+  rw [verifyMaskedMessages_eq constraints s]
+  simp only [verifyMasked, tauProgram_eq, maskedFlock_tables lagrange skip pinned packing packing_facts
+    omega sizedNode sizedLeaf 1536 low D commit constraints Flock.Zk.PAD_C sizedTau innerPoint s pathProgram_agrees]
 
 /-- The masked verifier already re-reads the challenge tape, so native
 replay agrees for arbitrary challenges as well as arbitrary peers. -/

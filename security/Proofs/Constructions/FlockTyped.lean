@@ -128,9 +128,10 @@ the masked variant, and the separate deployed byte format.
   the prover answers (`maskedFront_correct`, `masked_session_correct`, `masked_session_answers`).
 
 ## The conversation
-* `TurnsLaw`, `DrawsBack`, `ConversationLaw`: the session's phase at the schedule's lengths, its messages and draws read
-  back (`readSession_back`, `Draws.session_back`); the run against any prover: accepted exactly where its response
-  reads and `flock` accepts it (`verdictAt_iff`), its messages in the order of the draws (`chainMessages_prefix`, `session_order`).
+* `Turns`, `DrawsBack`, `ConversationLaw` prove round trips and causal order in the message experiment
+  (`Format.session_reads`, `Draws.session_back`, `recordTurns_prefix`, `session_order`).
+* `WireReplay` and `WireMaskedReplay` identify both live decisions with decoding followed by the
+  mathematical checks on arbitrary inputs (`plain_decision`, `masked_decision`).
 * `FormatLaw`, `PhaseLists`, `PhaseLaw`, `FrontOrder`: every phase's messages and draws counted and read back
   (`Phase.replied`, `Phase.drawn`), where its formats read back what they write: the front's do (`front_backs`).
 * `OpeningPhaseLaw`: the opening's phase, at the schedule's lengths (`openingPhase_fits`, `openingPhase_shaped`,
@@ -153,12 +154,13 @@ the masked variant, and the separate deployed byte format.
   `FrontDelivery` (`Network.frontPlan_framed`) derives these lists from the three circuit programs,
   using `ZeroDelivery`, `LincheckProgram` and `SwitchDelivery`. `Network.frontPlan_bits`
   proves that the bit reader recovers the same replies at the same challenge boundaries.
-* `HonestRun`, `HonestCoins`, `HonestLaw` identify the reference honest prover's replies with the session
-  (`response_honest`).
+* `causal_iff` characterizes the reply families that one prover can supply on the supported challenges.
+  The characterization allows missing replies. The observable prefix comes from the endpoint.
+  `HonestCoins` fills in the unseen challenge suffix.
 * `MaskedDrawsBack`, `MaskedConversationLaw`: the masked session's phase, at the deployed lengths, and the same for masked
-  Flock's run against any prover (`masked_draws_back`, `maskedVerdictAt_iff`, `masked_session_order`).
+  Flock's run against any prover (`masked_draws_back`, `masked_session_order`).
 * `StopRun`: a prover that stops: its messages before the stop are fixed by the draws before each (`sentBefore_agrees`).
-* `MaskedBack`: the masked response read back from its messages (`readMaskedSession_back`, `hiddenOpening_shaped`).
+* `MaskedBack`: the masked response read back from its messages (`Format.maskedSession_reads`, `hiddenOpening_shaped`).
 * `MaskedCoins`: the coins the masked honest prover completes from the draws so far (`completeMaskedCoins_mixed`).
 * `MaskedCausal`: the masked session's answer reads only the coins before each message (`maskedSession_agrees`).
 * `MaskedStops`: the masked prover's stop at each move reads only the coins drawn by it, and it stops at some move
@@ -171,8 +173,7 @@ the masked variant, and the separate deployed byte format.
 * `TranscriptCompletion` keeps the draws through the last delivered reply and tries public suffixes.
   `trySuffixes_stops` characterizes failure for any list. With exhaustive references, `trySuffixes_exact`
   tests whether a live completion exists for this prefix argument.
-* `MaskedHonestLaw`: the masked honest prover's run is the masked session's answer, or refused where the coins stop it
-  (`maskedRunResponse_honest`).
+* `MaskedHonestLaw` gives the prefix visible through the challenge that triggers refusal (`masked_transcript`).
 
 ## The deployed verifiers
 * `DeployedField`, `DeployedPacking`, `DeployedOpeningHashes`: the deployed field, packing and hashes, and the facts the
@@ -399,15 +400,15 @@ Both remain in the package build and proof audit.
   draws where the mask slot's rank test fails counted apart (`masked_completeness`).
 * `CompletenessAt`: both at the deployed field (`completeness_at_pow`, `masked_completeness_at_pow`).
 * `StatementCompleteness`: at a circuit statement (`statement_complete`, `masked_statement_complete`).
-* `ConversationCompleteness`: of the conversation's run (`conversation_complete`, `conversation_statement_complete`).
-* `DeployedCodecs`: at the deployed codecs (`deployed_codecs`, `conversation_statement_complete_deployed`).
-* `MaskedConversationCompleteness`: of the masked conversation's run (`masked_conversation_complete`,
-  `masked_conversation_statement_complete`).
+* `DeployedCodecs` gives field and digest round trips (`deployed_codecs`).
+* `TapeSecurity` transfers plain completeness through the ideal IOP to the live verifier (`tape_complete`).
+* `MaskedBitHonest` proves the exact decision on the compiled response (`projectedMaskedVerifier_honest`).
+  `MaskedTapeSecurity` counts failures on uniform verifier tapes (`maskedTape_complete`).
 * `MaskRanked`: the rank test is the span of the claims' weights over the slot's words (`columnsIndependent_iff`,
   `maskRanked_iff`), and at the deployed field it is `maskRankOk` (`Deployed.maskRanked_iff_maskRankOk`).
 * `RankCount`: the rank test's count at the deployed field (`Deployed.rankFails_count`).
 * `MaskedStatementClosed`: masked Flock's completeness for circuit statements with a closed error
-  (`masked_statement_complete_closed`, `masked_conversation_statement_complete_closed`).
+  (`masked_statement_complete_closed`).
 
 ## Zero knowledge
 * `Zk*`: masked Flock's session and its simulator through the zero-knowledge core's one table (`masked_flock_zk`).

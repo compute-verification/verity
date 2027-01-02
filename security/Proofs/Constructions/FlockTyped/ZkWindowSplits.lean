@@ -102,16 +102,16 @@ theorem salts0Equiv_ofFn (a : Fin (c.opened0 low).length → SaltBits saltBits)
 def aboveEquiv : (Fin 2 → Fin (aboveTapeLength saltBits S.m) → ZMod 2) ≃ (Fin (2 * aboveTapeLength saltBits S.m) → Bool) :=
   (Equiv.arrowCongr (Equiv.refl _) (bitsEquiv _)).trans (flatEquiv _ _)
 
-theorem maskedTapeLength_eq : 2 ^ (hiddenLevel0 S.m).d * saltBits + 2 * aboveTapeLength saltBits S.m =
-    maskedTapeLength saltBits S.m := by
-  simp only [maskedTapeLength, aboveTapeLength]
+theorem tapeBits_eq : 2 ^ (hiddenLevel0 S.m).d * saltBits + 2 * aboveTapeLength saltBits S.m =
+    tapeBits saltBits S := by
+  simp only [tapeBits, saltOffset, aboveTapeLength]
   rw [schedule_headD]
 
 /-- **The window's salts**: level 0's by position, then each repetition's above level 0. -/
 def saltsEquiv : ((Fin (c.opened0 low).length → SaltBits saltBits) × (Fin (c.hidden0 low).length → SaltBits saltBits)) ×
-    (Fin 2 → Fin (aboveTapeLength saltBits S.m) → ZMod 2) ≃ (Fin (maskedTapeLength saltBits S.m) → Bool) :=
+    (Fin 2 → Fin (aboveTapeLength saltBits S.m) → ZMod 2) ≃ (Fin (tapeBits saltBits S) → Bool) :=
   (Equiv.prodCongr (salts0Equiv saltBits low S c) (aboveEquiv saltBits S)).trans ((Fin.appendEquiv _ _).trans
-    (Equiv.arrowCongr (finCongr (maskedTapeLength_eq saltBits S)) (Equiv.refl _)))
+    (Equiv.arrowCongr (finCongr (tapeBits_eq saltBits S)) (Equiv.refl _)))
 
 omit [CharP F 2] [Extension F] [DecidableEq F] in
 theorem saltsEquiv_ofFn (a : Fin (c.opened0 low).length → SaltBits saltBits)
@@ -121,7 +121,7 @@ theorem saltsEquiv_ofFn (a : Fin (c.opened0 low).length → SaltBits saltBits)
       List.ofFn (fun i => decide (hi 0 i = 1)) ++ List.ofFn (fun i => decide (hi 1 i = 1)) := by
   have e : List.ofFn (saltsEquiv saltBits low S c ((a, b), hi)) =
       List.ofFn (Fin.append (salts0Equiv saltBits low S c (a, b)) (aboveEquiv saltBits S hi)) := by
-    rw [List.ofFn_congr (maskedTapeLength_eq saltBits S).symm]
+    rw [List.ofFn_congr (tapeBits_eq saltBits S).symm]
     rfl
   rw [e, List.ofFn_fin_append, salts0Equiv_ofFn, List.append_assoc]
   congr 1

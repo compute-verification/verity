@@ -1,7 +1,7 @@
 module
 
 public import security.Proofs.Transmission
-public import Proofs.Constructions.FlockTyped.HonestRun
+public import Proofs.Constructions.FlockTyped.Turns
 public import Proofs.Constructions.FlockTyped.PhaseDomain
 public import Proofs.Constructions.FlockTyped.OpeningCausal
 

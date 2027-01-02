@@ -3,7 +3,7 @@ module
 public import Proofs.Constructions.FlockTyped.ConversationLaw
 
 /-! The conversation's root is one on every coins, for any prover (`response_rooted`): it is the first message, sent
-before the first draw (`chainMessages_prefix`). -/
+before the first draw (`recordTurns_prefix`). -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -46,7 +46,7 @@ theorem split_send (ts : List Move) (x : Message) (ms : List Message) :
 theorem response_first (s : DecidedStatement D commit) (σ : Strategy) (c : SessionCoins E (constraints s))
     (m : SessionResponse Digest E E (constraints s))
     (h : response coin numberBits digest digestBits D commit constraints s σ c = some m) :
-    ∃ x, (chainMessages (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)).take 1 = [some x] ∧
+    ∃ x, (recordTurns (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)).take 1 = [some x] ∧
       (Format.fixedList digest digestBits).codec.decode x = some m.root := by
   unfold response at h
   obtain ⟨ms, hms, hr⟩ := Option.bind_eq_some_iff.mp h
@@ -64,8 +64,8 @@ theorem response_rooted (s : DecidedStatement D commit) (σ : Strategy) (c c' : 
     (h' : response coin numberBits digest digestBits D commit constraints s σ c' = some m') : m.root = m'.root := by
   obtain ⟨x, hx, dx⟩ := response_first coin numberBits digest digestBits D commit constraints s σ c m h
   obtain ⟨x', hx', dx'⟩ := response_first coin numberBits digest digestBits D commit constraints s σ c' m' h'
-  have same := chainMessages_prefix (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)
-    (sessionDraws coin numberBits c') 0 (by simp [sessionTurns_eq, drawsIn, Move.isDraw])
+  have same := recordTurns_prefix (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)
+    (sessionDraws coin numberBits c') 1 (by simp [sessionTurns_eq, drawsIn, Move.isDraw])
   rw [hx, hx'] at same
   cases same
   exact Option.some.inj (dx.symm.trans dx')

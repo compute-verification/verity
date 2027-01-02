@@ -58,12 +58,15 @@ theorem projected_traffic (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
         publicPrefix verifier prover ss guard (framedLog verifier prover limit (sessionRequest shape c)
           ((Frame.replyBits 128 512 1536 shape).map fun n => List.replicate n false))
       else [] := by
-  intro net
-  have idle : ∀ l, l ≠ verifier → l ≠ prover → ∃ x, net l = .done x :=
-    fun l hv hp => Endpoint.peers_idle verifier_ne_prover.symm _ _ l hp hv
-  rw [executePrefix_pair idle]
-  change publicPrefix verifier prover ss guard (connect verifier prover (projectedVerifier shape limit c)
-    (compiledProver C s least a tape)).1 = _
+  have pair {α β : Type} (p : Endpoint Party Bool α) (q : Endpoint Party Bool β) :
+      (executePrefix (peers verifier_ne_prover.symm p q) ss guard).1.map
+        (fun e => hidePayload prover (e.src,e.value)) =
+        publicPrefix verifier prover ss guard (connect verifier prover q p).1 := by
+    rw [executePrefix_pair (a := verifier) (b := prover)
+      (fun l hv hp => peers_idle verifier_ne_prover.symm p q l hp hv)]
+    rfl
+  dsimp only
+  rw [pair]
   split
   · rename_i long
     apply publicPrefix_eq verifier_ne_prover blind ss

@@ -5,6 +5,7 @@ public import Proofs.Constructions.FlockTyped.SaltedPrivacy
 public import Proofs.Constructions.FlockTyped.DeployedLeaves
 public import Proofs.Constructions.FlockTyped.SaltUse
 public import Proofs.Constructions.FlockTyped.DeployedCodecs
+public import Proofs.Constructions.FlockTyped.CompletenessAt
 public import Proofs.Constructions.FlockTyped.RequestFrames
 public import Proofs.Constructions.FlockTyped.MaskedCoins
 public import Proofs.Constructions.FlockTyped.Refusal

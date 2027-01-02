@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.FlockTyped.HonestRun
+public import Proofs.Constructions.FlockTyped.Turns
 public import Proofs.Constructions.FlockTyped.CausalTurns
 public import Mathlib.Data.List.Basic
 

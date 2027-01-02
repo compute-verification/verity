@@ -2,11 +2,8 @@ module
 
 public import constructions.FlockTyped.Turns
 
-/-! A phase of a conversation as one value: its moves in order, and at each the format of what is written there. From it
-come the turns, the messages of a response and the draws of the coins, and the two readers that read them back. It is a
-description of format and order alone; its turns go to `converse`, on Common's chain. Used by Flock only; a candidate
-for the shared kit once a second construction needs it. -/
-
+/-! Format and order in the whole-message security experiment.
+The live verifiers derive communication from the projected programs. -/
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped

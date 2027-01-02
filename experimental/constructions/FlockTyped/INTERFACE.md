@@ -65,11 +65,25 @@ to the auditor. The auditor can choose each challenge from the bits seen so
 far. A partial challenge never triggers another reply.
 
 The whole-message proofs use [`sessionPhase`](Conversation.lean) and
-[`maskedSessionPhase`](MaskedConversation.lean) as references. Both bit
-receivers replay delivered inputs through Core's `Endpoint.fromInputs`.
+[`maskedSessionPhase`](MaskedConversation.lean) as references.
+For a fixed public statement and starting state, one prover can supply
+a family of replies across the supported streams exactly when equal
+challenge prefixes give equal replies at that position, including absence.
+This [characterization](../../../security/Proofs/Constructions/FlockTyped/Turns.lean)
+is existential. A reply is indexed by its position and prior challenges.
+The endpoint alone determines how much of it is delivered.
+
+Both bit receivers replay delivered inputs through Core's `Endpoint.fromInputs`.
 [`fromInputs_prefix`](../../security/Proofs/Endpoint/Input.lean) shows that
 once a buffer yields a result, no strict prefix or extension can yield one
 for the same endpoint. This holds even when the sender chose arbitrary bits.
+
+Both modes use one salt tape for the main table commitments. If the
+first level needs $a$ bits and the remaining levels need $b$ in total,
+the exact minimum for $r > 0$ repetitions is $a + rb$. The first
+commitment is shared. [`salted_iff`](../../../security/Proofs/Constructions/FlockTyped/Completeness.lean)
+counts the required bits. Their distribution is a separate premise.
+The mask pads and blinds use additional randomness.
 
 ## Plain verifier guarantees
 

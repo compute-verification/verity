@@ -291,12 +291,33 @@ theorem saltsAt_eq (sch : List Level) (tape : List Bool) (l : Nat) : saltsAt sal
     (List.range (2 ^ (sch.getD l noLevel).d)).map fun p => ((tape.drop (start + p * saltBits)).take saltBits) := by
   simp only [saltsAt, pieces_eq, List.drop_drop]
 
-/-- Repetition r's tape: level 0's salts, which the one commitment fixes, then the repetition's own salts of the levels
-    above, after the earlier repetitions'. -/
-def repetitionTape (tape : List Bool) (r : Nat) (sch : List Level) : List Bool :=
+/-- Level zero is shared. Each repetition takes a fresh block for the
+remaining levels. This is the start of block r, also the end of r blocks. -/
+def saltOffset (sch : List Level) (r : Nat) : Nat :=
   let sizes := sch.map fun lv => 2 ^ lv.d * saltBits
   let first := sizes.headD 0
-  tape.take first ++ tape.drop (first + r * (sizes.sum - first))
+  first + r * (sizes.sum - first)
+
+/-- Both modes use one commitment and two repetitions. -/
+def tapeBits (S : Constraints) : Nat := saltOffset saltBits (schedule S.m) 2
+
+/-- Repetition r retains the shared prefix and skips r private blocks. -/
+def repetitionTape (tape : List Bool) (r : Nat) (sch : List Level) : List Bool :=
+  tape.take (saltOffset saltBits sch 0) ++ tape.drop (saltOffset saltBits sch r)
+
+/-- A repetition has exactly the space it needs once its block ends
+within the tape. This includes empty schedules and zero-width salts. -/
+theorem repetitionTape_fits (sch : List Level) (tape : List Bool) (r : Nat) :
+    (sch.map fun lv => 2 ^ lv.d * saltBits).sum ≤ (repetitionTape saltBits tape r sch).length ↔
+      saltOffset saltBits sch (r + 1) ≤ tape.length := by
+  simp only [repetitionTape,saltOffset,List.length_append,List.length_take,List.length_drop,
+    Nat.zero_mul,Nat.add_zero,Nat.succ_mul]
+  generalize sch.map (fun lv => 2 ^ lv.d * saltBits) = sizes
+  have h : sizes.headD 0 ≤ sizes.sum := by cases sizes <;> simp
+  by_cases zero : sizes.sum = sizes.headD 0
+  · simp only [zero,Nat.sub_self,Nat.mul_zero]
+    omega
+  omega
 
 def Witness.repetition {S : Constraints} (w : Witness S) (r : Nat) (sch : List Level := schedule S.m) : Witness S :=
   ⟨w.table, repetitionTape saltBits w.tape r sch⟩
@@ -405,10 +426,10 @@ tape has exactly the same prefix before and after splitting. -/
 theorem firstSalts (S : Constraints) (w : Witness S) (r : Nat) (sch : List Level) :
     saltsAt saltBits sch (w.repetition saltBits r sch).tape 0 = saltsAt saltBits sch w.tape 0 := by
   cases sch with
-  | nil => simp [Witness.repetition,repetitionTape]
+  | nil => simp [Witness.repetition,repetitionTape,saltOffset]
   | cons lv ls =>
     simp only [saltsAt_eq,List.take_zero,List.map_nil,List.sum_nil,Nat.zero_add,List.getD_cons_zero,
-      Witness.repetition,repetitionTape,List.map_cons,List.headD_cons]
+      Witness.repetition,repetitionTape,saltOffset,List.map_cons,List.headD_cons,Nat.zero_mul,Nat.add_zero]
     by_cases h : 2^lv.d * saltBits ≤ w.tape.length
     · apply List.map_congr_left
       intro p hp

@@ -23,16 +23,9 @@ local notation "shape" => constraints C s least
 theorem masked_complete (large : 25 ≤ least) (small : least ≤ 35) (blocks : blockLog C s + 4 ≤ least)
     (tapes : List (MaskedTape F128 shape)) (held : ∀ t ∈ tapes, t.Holds 1536) :
     let draws := maskedUniformDraws everyNumber tapes
-    Complete (Statement := Unit) (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a)
-      (fun _ a t => maskedHonestProver numberCodec 128 digestCodec 512 D commit setup (encode C · least)
-        (maskSlot C) lagrange skip pinned packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
-        1536 innerPoint low s a t) id
-      (fun σ c _ => verdictRun (maskedSessionTurns shape 128) (verifyMaskedMessages shape) σ
-        (maskedSessionDraws numberCodec 128 c))
-      (fun _ v => v = some [true]) (fun _ _ E => hits draws E ≤ draws.length / 2 ^ 122 +
-        4 * (shape).m * draws.length / 2 ^ 128) := by
-  dsimp only
-  simp only [masked_messages_decision setup s]
+    MaskedCompleteness D RowOp.eval commit setup (encode C · least) (maskSlot C) lagrange skip pinned
+      packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s draws
+      (draws.length / 2 ^ 122 + 4 * (shape).m * draws.length / 2 ^ 128) := by
   have fits := (mask_le C s).trans (Nat.pow_le_pow_right (by decide : 0 < 2)
     (show blockLog C s ≤ 35 by omega))
   have many : 1024 ≤ ((maskSlot C s).words shape).length := by
@@ -41,11 +34,8 @@ theorem masked_complete (large : 25 ≤ least) (small : least ≤ 35) (blocks : 
       decide
     rw [words_length, words]
     exact (mask_capacity_iff C s least 4 (by decide)).mpr blocks
-  have h :=
-    masked_conversation_statement_complete_closed numberCodec 128 digestCodec 512 C s omega sizedNode sizedLeaf
-    1536 low deployed_codecs least large small fits many Flock.Zk.PAD_C sizedTau innerPoint tapes held
-  dsimp only [MaskedConversationCompleteness, maskedVerdictAt] at h
-  exact h
+  exact masked_statement_complete_closed C s omega sizedNode sizedLeaf 1536 low least large small fits many
+    Flock.Zk.PAD_C sizedTau innerPoint tapes held
 
 open Game
 open scoped ENNReal

@@ -8,10 +8,9 @@ namespace Constructions.FlockTyped
 open Verity Verity.Security Common
 
 private theorem no_salts (S : Constraints) : tapeBits 0 S = 0 := by
-  have h : ∀ sch : List Level, (sch.map fun lv => 2^lv.d * 0).sum = 0 := by
-    intro sch
-    induction sch <;> simp [*]
-  simp only [tapeBits,h,Nat.zero_sub,Nat.add_zero]
+  unfold tapeBits saltOffset
+  generalize schedule S.m = levels
+  cases levels <;> simp
 
 private theorem only_challenges {E : Type} (es : List E) (S : Constraints) :
     uniformDraws es 0 S = (everySession es S).map ([],·) := by

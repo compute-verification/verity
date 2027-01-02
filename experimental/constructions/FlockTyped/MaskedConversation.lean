@@ -3,12 +3,8 @@ module
 public import constructions.FlockTyped.Conversation
 public import constructions.FlockTyped.MaskedFormats
 
-/-! **Masked Flock's conversation**, the same chain of Common's as Flock's (`converse`): Flock's front, then level 0
-behind its pads (its lanes, the pair's sums and the pair's coins), then Flock's levels from level 1 on, then the inner
-argument; each repetition opens with its pads' root. The verdict is `maskedFlock` on the response and the coins read
-back. A run with a message missing is not accepted (`verdict_true`). The honest prover sends the masked session's
-answer (`maskedResponse`) turn by turn, and stops at the first move whose drawn coin stops it
-(`MaskedSessionCoins.stopsAt`), which reads only the coins drawn by then. -/
+/-! Whole-message responses used by masked extraction and the fixed-challenge view.
+Only challenges already delivered can trigger a refusal. -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -136,29 +132,12 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescriptio
 local notation "maskedFlockAt" => maskedFlock D commit constraints lagrange skip pinned packing ω padding node leaf tauLeaf
   saltBits point low
 
-/-- **The verdict**: `maskedFlock` on the response and the coins read back; a message or a draw that does not read is
-refused. -/
-def decideMaskedSession (s : DecidedStatement D commit)
-    (authenticate : CheckPath Digest := opens node leaf saltBits)
-    (parts : CheckParts E (constraints s) := plainParts lagrange packing (constraints s)) : Message → List Message → Bool :=
-  decideBy (Draws.maskedSession (Format.number coin numberBits) (constraints s))
-    (readMaskedSession coin numberBits digest digestBits (constraints s)) fun r c =>
-      maskedFlock D commit constraints lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
-        s r c authenticate parts
-
 /-- The masked response any prover σ sends against the coins c, read back from its messages. -/
 def maskedRunResponse (s : DecidedStatement D commit) (σ : Strategy) (c : MaskedSessionCoins E (constraints s)) :
     Option (MaskedSessionResponse Digest E (constraints s)) :=
-  ((chainMessages (maskedSessionTurns (constraints s) numberBits) σ (maskedSessionDraws coin numberBits c)).mapM id).bind
+  ((recordTurns (maskedSessionTurns (constraints s) numberBits) σ (maskedSessionDraws coin numberBits c)).mapM id).bind
     fun ms => (readMaskedSession coin numberBits digest digestBits (constraints s)).all
       (split (maskedSessionTurns (constraints s) numberBits) ms).1
-
-/-- The verdict of σ's run against the coins c. -/
-def maskedVerdictAt (s : DecidedStatement D commit) (σ : Strategy) (c : MaskedSessionCoins E (constraints s)) :
-    Option Message :=
-  verdictRun (maskedSessionTurns (constraints s) numberBits)
-    (decideMaskedSession coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω padding
-      node leaf tauLeaf saltBits point low s) σ (maskedSessionDraws coin numberBits c)
 
 /-! ## The honest prover -/
 
@@ -211,22 +190,5 @@ def maskedHonestReply (s : DecidedStatement D commit) (a : Opening D (Blind := B
         (maskedResponse D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits
           point low s a tape c).1)[k]?
     else none
-
-def maskedHonestProver (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : MaskedTape E (constraints s)) :
-    Strategy :=
-  fromChallenges (maskedSessionTurns (constraints s) numberBits) fun k ds =>
-    maskedHonestReply coin numberBits digest digestBits D commit constraints encode slot lagrange skip pinned packing
-      ω padding node leaf tauLeaf saltBits point low s a tape k ds.flatten
-
-/-- **Completeness on the run**: for an opening that satisfies the relation, the masked honest prover's run is accepted
-on all but ε of the draws of its tape and the coins. -/
-def MaskedConversationCompleteness (s : DecidedStatement D commit)
-    (draws : List (MaskedTape E (constraints s) × MaskedSessionCoins E (constraints s))) (ε : Nat) : Prop :=
-  Complete (Statement := Unit) (fun _ a => Relation D eval commit s.toCircuitStatement a)
-    (fun _ a t => maskedHonestProver coin numberBits digest digestBits D commit constraints encode slot lagrange skip pinned
-      packing ω padding node leaf tauLeaf saltBits point low s a t) id
-    (fun σ c _ => maskedVerdictAt coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω
-      padding node leaf tauLeaf saltBits point low s σ c)
-    (fun _ v => v = some [true]) (fun _ _ E => hits draws E ≤ ε)
 
 end Constructions.FlockTyped

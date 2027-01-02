@@ -153,7 +153,7 @@ theorem honest_repetition (z : Table S)
   have hB : ∀ r, (honestAbove lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low S sl c M κ
       r).length = ((schedule S.m).map fun lv => 2 ^ lv.d * saltBits).sum -
         ((schedule S.m).map fun lv => 2 ^ lv.d * saltBits).headD 0 := fun _ => List.length_ofFn
-  simp only [Witness.repetition, repetitionTape, honestTape, schedule_headD, List.append_assoc]
+  simp only [Witness.repetition, repetitionTape, saltOffset, Nat.zero_mul, Nat.add_zero, honestTape, schedule_headD, List.append_assoc]
   rw [List.take_left' hA]
   fin_cases r
   · simp only [Fin.zero_eta, Fin.isValue, zero_mul, add_zero, ↓reduceIte]

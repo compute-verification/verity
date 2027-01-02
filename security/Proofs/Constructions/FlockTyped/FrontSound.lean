@@ -127,7 +127,7 @@ variable {E Digest : Type} [Field E]
   (constraints : DecidedStatement D commit → Constraints) (s : DecidedStatement D commit) (σ : Strategy)
 local notation "num" => Format.number coin numberBits
 local notation "ts" => sessionTurns (constraints s) numberBits
-local notation "run" c => chainMessages (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)
+local notation "run" c => recordTurns (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)
 
 section sent
 variable {R C : Type} (q : Phase R C) (d : R) (w : Fin 2)

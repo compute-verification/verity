@@ -88,20 +88,6 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescriptio
   {commit : Commitment Blind width} (constraints : DecidedStatement D commit → Constraints)
   (s : DecidedStatement D commit)
 
-/-- Both repetitions use the arithmetic programs and the same
-path verifier as masked Flock. The readers are shared, so the equality
-also covers interrupted exchanges and malformed draws or replies. -/
-theorem plain_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
-    (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
-    (s : DecidedStatement D commit) :
-    verifyPlain constraints s pathProgram =
-    decideSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
-      sizedNode sizedLeaf 1536 low s := by
-  have same (m c) := Plain.replay_authenticate lagrange skip pinned packing omega sizedNode sizedLeaf
-    1536 low (constraints s) m c (schedule (constraints s).m) pathProgram_agrees
-  simp only [verifyPlain, ← Replies.session_eq, same, Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low constraints s,
-    decideSession]
-
 /-- Running the framing circuits and both table checks on the delivered bits
 agrees with ordinary message replay, even for malformed tapes or replies. -/
 theorem verifyMessages_eq :
@@ -113,6 +99,19 @@ theorem verifyMessages_eq :
   intro m h c
   rw [replayMessages_eq h, Plain.replay_authenticate lagrange skip pinned packing omega sizedNode sizedLeaf
     1536 low (constraints s) m c (schedule (constraints s).m) pathProgram_agrees]
+
+/-- Both repetitions are tested on exactly the messages that decode,
+including on malformed input and interrupted deliveries. -/
+theorem plain_decision :
+    verifyMessages (constraints s) =
+      decideBy (Draws.session (Format.number numberCodec 128) (constraints s))
+        (Format.session numberCodec 128 digestCodec 512 (constraints s)).parse fun m c =>
+          flock D commit constraints lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s m c := by
+  have same (m c) := Plain.replay_authenticate lagrange skip pinned packing omega sizedNode sizedLeaf
+    1536 low (constraints s) m c (schedule (constraints s).m) pathProgram_agrees
+  rw [verifyMessages_eq constraints s]
+  simp only [verifyPlain, same,
+    Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low constraints s]
 
 section
 variable (S : Constraints)

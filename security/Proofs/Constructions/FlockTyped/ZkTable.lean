@@ -88,7 +88,7 @@ def PadsWindow.equiv {k : ℕ} : PadsWindow E k saltBits ≃ (Fin k → E) × (F
 instance instFintypePadsWindow {k : ℕ} : Fintype (PadsWindow E k saltBits) := Fintype.ofEquiv _ PadsWindow.equiv.symm
 
 /-- The prover's window as a product. -/
-def Window.equiv : Window E S sl saltBits ≃ (Fin (maskedTapeLength saltBits S.m) → Bool) ×
+def Window.equiv : Window E S sl saltBits ≃ (Fin (tapeBits saltBits S) → Bool) ×
     (Fin (2 ^ S.blocksLog * 2 ^ sl.log) → Bool) × (Fin extraLanes → Fin (2 ^ (hiddenLevel0 S.m).cols) → E) ×
     (Fin (2 ^ (hiddenLevel0 S.m).lanes + extraLanes) → Fin (hiddenLevel0 S.m).tPad → E) ×
     (Fin 2 → PadsWindow E (padCount S) saltBits) where
