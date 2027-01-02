@@ -30,7 +30,7 @@
   "Serving"
  ],
  "exempt": {
-  "constructions.Flock": "Imports the deployed verifier. The security/Proofs audit builds constructions.Flock and its sized prover. The native prover checks run in evidence/flock/verifier.sh.",
+  "constructions.Flock": "Imports the deployed verifier. The security/Proofs audit builds constructions.Flock and its sized prover.",
   "evidence": "The security/Proofs package builds and audits the evidence library with the deployed verifiers. The command-line fixtures run separately, including Exchange via check.sh --legacy.",
   "Serving.Run": "Standalone serving entry point. The executables declare independent main functions. evidence/serving/run.sh builds them separately and the audit roots include their libraries.",
   "Serving.OpsRun": "Standalone serving-ops entry point. The executables declare independent main functions. evidence/serving/run.sh builds them separately and the audit roots include their libraries.",

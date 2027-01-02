@@ -83,7 +83,9 @@ Use Bash and Lean 4.34.0 from `experimental/`. Each command treats warnings as e
 
 Lake builds the same sources. From `experimental/`, `lake build +verity +security` checks Core and the standalone security proofs. Use `lake build +security.Proofs.Examples.Transfer.Declared` for the read and matrix complexity proofs alone. Build an individual construction with `lake build PearlPlus`, for example. The [experimental audit](lean-audit.json) imports those libraries together.
 
-Flock and the evidence library also use deployed verifiers. Run `lake build +constructions.Flock +constructions.Flock.Prover.Sized +evidence` from `security/Proofs/`, which [audits these imports](../security/Proofs/lean-audit.json). The executable in `evidence/Examples/Rounds/Main.lean` runs via `bash check.sh --rounds`. The seven native prover checks run via `bash evidence/flock/verifier.sh`.
+Flock and the evidence library also use deployed verifiers. Run `lake build +constructions.Flock +constructions.Flock.Prover.Sized +evidence` from `security/Proofs/`, which [audits these imports](../security/Proofs/lean-audit.json). The executable in `evidence/Examples/Rounds/Main.lean` runs via `bash check.sh --rounds`.
+
+Run `bash constructions/check.sh Flock` to build and audit the earlier verifier and remaining prover modules. For the current endpoints, `bash evidence/flock/lincheck.sh --channel` checks interrupted transfers. Use `--plain` or `--masked` for the corresponding session.
 
 Run `bash constructions/check.sh` separately to build and audit the construction libraries. The [recursion example](constructions/examples/Recursion.lean) checks how the verifier handles malformed messages and replies of different lengths.
 

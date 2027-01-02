@@ -65,7 +65,7 @@ on Common's chain. They are audited separately. Importing this library needs nei
 Fixed before each challenge:
 * Before the first: the statement, a Lean parameter no message carries, which fixes every size (`constraints`).
 * Before the link points: the commitment to the table (`commitment`), computed from the opening and the tape alone.
-* Before each draw: every message before it. `messages_of_coinsBefore`, for any prover of `conversation`: coins that
+* Before each draw: every message before it. `messages_of_coinsBefore`, for any prover in the reference conversation: coins that
   agree before a move give the same messages before it. `session_causal`, on codecs that read back what they write and
   coins of the schedule's lengths: the honest session's messages, turn by turn, are fixed by the coins before them.
 
@@ -134,7 +134,7 @@ stops (`MaskedSessionCoins.stops`), each test on the coins drawn by then (`stops
   not read, a table of 2^25 to 2^35 bits), which holds of one (`covered_witness`).
 * `conversation_sound_exhaustive_run`, `Deployed.conversation_sound_exhaustive_deployed`,
   `Deployed.knowledge_sound_deployed`. COUNT over the link points, both repetitions' coins and the extractor's seeds
-  (`seededDraws`), any prover of `conversation`, at the deployed field and a table of 2^22 to 2^35 bits: the draws on
+  (`seededDraws`), any prover in the reference conversation, at the deployed field and a table of 2^22 to 2^35 bits: the draws on
   which `flock` accepts and the extractor, which searches every table (`searchDecoder`), finds no opening of the
   circuit statement are at most `Errors.bound` at the deployed counts (`Deployed.errors`: the link's, the front's and
   the opening's, `openingBound` at the radius `Deployed.radAt` and the list size `Deployed.listAt`), plus the draws on
@@ -156,7 +156,7 @@ stops (`MaskedSessionCoins.stops`), each test on the coins drawn by then (`stops
   (`Deployed.BytesAccept`). The deployed statement is the circuit statement's constraints written out
   (`Deployed.stmtOut`), whose typed constraints are those constraints again (`constraintsOf_stmtOut`, of any
   constraints). The same two checks on the statement and at least one rerun; no assumption. No circuit file sets up
-  that deployed statement, the provers are those of `conversation`, and no file is proved to be accepted.
+  that deployed statement, the provers are those in the reference conversation, and no file is proved to be accepted.
 * `rounds_sound`, with `lincheck_rounds_sound` and `zerocheck_rounds_sound`. COUNT over the n coins of a sumcheck's
   rounds, any messages that read only the coins before them: a wrong claim is right after the rounds on at most b·n of
   every |E| coin tuples, |E| the number of elements drawn from and b the coins at which one round moves two different
@@ -164,7 +164,7 @@ stops (`MaskedSessionCoins.stops`), each test on the coins drawn by then (`stops
   characteristic 2. No assumption.
 
 Not established: knowledge soundness of `flock` with an efficient extractor. `conversation_knowledge_sound` composes
-`KnowledgeSoundness` on the run of any prover of `conversation` from counts, each proved for any prover: the front's
+`KnowledgeSoundness` on the run of any prover in the reference conversation from counts, each proved for any prover: the front's
 (`front_sound`, from checks on the parameters and distinct elements to draw from; `conversation_knowledge_sound_front`
 is the composition with it discharged), the link points' (`link_sound`), the opening's (`opening_sound_run`: the six
 counts `opening_sound` composes, at any prover's run, from the number of tables near a word, `ListSize`, and the lane
@@ -182,8 +182,8 @@ covers adaptive verifiers with commitments to their challenges. It assumes hidin
 restart access, a public dummy opening and the stated resource and error bounds. See the endpoint
 results in `FlockTyped/INTERFACE.md` for how the bit protocol differs from the deployed byte format.
 
-Open deployment questions include whether every prover on the deployed wire gives a prover of
-`conversation` with the same behavior. Other open items include
+Open deployment questions include whether every prover on the deployed wire gives a prover in
+the reference conversation with the same behavior. Other open items include
 completeness on the wire's bytes at a circuit statement (codecs at the deployed verifier's own digests, and a file the
 deployed verifier accepts); a `CommitmentCircuit` for the deployed commitment (the example's is of a toy); a circuit
 file that sets up `Deployed.stmtOut`'s statement: for the deployed circuit files' own statements the join is
@@ -202,7 +202,7 @@ The deployed check: `Flock.verify`, which `verifyBytes` equals (`verifyBytes_iff
 Parameter point: tables of 2^22 to 2^35 bits; two repetitions; a field of 2^128 elements; leaves with 1536 salt bits
 under SHA-512. `Example/Toy.lean` is a seven-gate statement; `security/Proofs/Constructions/FlockTyped/Example/run.sh`
 runs `session` and `flock` on it at 2^22 bits, and `security/Proofs/Constructions/FlockTyped/Example/converse.sh`
-replays that session's messages turn by turn through `conversation`, which is the honest prover's run of it
+replays that session's messages turn by turn through the reference conversation, which is the honest prover's run of it
 (`Example.replay_honest`). `security/Proofs/Constructions/FlockTyped/Example/masked.sh` runs `maskedSession` and
 `maskedFlock` on it at 2^25 bits, the smallest table masked completeness covers; it takes hours.
 

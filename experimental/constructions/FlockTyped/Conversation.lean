@@ -182,12 +182,6 @@ def decideSession (s : DecidedStatement D commit) : Message → List Message →
   decideBy (Draws.session (Format.number coin numberBits) (constraints s)) (readSession coin numberBits digest digestBits (constraints s))
     fun r c => flockAt s r c
 
-/-- **Flock's conversation** at a statement. -/
-def conversation (s : DecidedStatement D commit) : Protocol (Local Ask) (Fin 1) Unit :=
-  converse (sessionTurns (constraints s) numberBits)
-    (decideSession coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf
-      saltBits low s)
-
 /-- The response any prover σ sends against the coins c, read back from its messages; none where a message is missing
 or does not read. -/
 def response (s : DecidedStatement D commit) (σ : Strategy) (c : SessionCoins E (constraints s)) :

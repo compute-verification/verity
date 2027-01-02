@@ -5,26 +5,35 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bash check.sh --quick
-[ $# -gt 0 ] || set -- $(ls constructions/*.lean | xargs -n1 basename | sed 's/\.lean$//')
-# Flock calls the deployed verifier, so it builds from the package that requires both. Its prover's evaluated checks
-# (`*Check.lean`) are evidence/flock/verifier.sh's, which runs them compiled.
-beside=()
-for name in "$@"; do [ "$name" = Flock ] || beside+=("$name"); done
-[ ${#beside[@]} = 0 ] || lake build "${beside[@]}"
-if [ ${#beside[@]} -lt $# ]; then
-  modules=$(find constructions/Flock constructions/Flock.lean -name '*.lean' ! -name '*Check.lean' | sort | sed 's|/|.|g; s|\.lean$||')
-  (cd ../security/Proofs && lake build $(sed 's/^/+/' <<< "$modules"))
-  LEAN_PATH=$(cd ../security/Proofs && lake env sh -c 'echo "$LEAN_PATH"') ./audit.sh $modules
+shopt -s globstar nullglob
+if (( $# == 0 )); then
+  roots=(constructions/*.lean)
+  roots=("${roots[@]##*/}")
+  set -- "${roots[@]%.lean}"
 fi
-for name in ${beside[@]+"${beside[@]}"}; do
-  grep -qE "^(private )?(theorem|lemma) " "constructions/$name"/*.lean || { echo "$name: no theorem yet"; continue; }
-  LEAN_PATH=.lake/build/lib/lean ./audit.sh "constructions.$name" \
-    $(find "constructions/$name" -name '*.lean' | sort | sed 's|/|.|g; s|\.lean$||')
+
+# Only the earlier Flock verifier needs the deployed modules from the proof package.
+standalone=()
+for name in "$@"; do [[ $name == Flock ]] || standalone+=("$name"); done
+(( ${#standalone[@]} == 0 )) || lake build "${standalone[@]}"
+for name in "$@"; do
+  files=("constructions/$name.lean" "constructions/$name"/**/*.lean)
+  modules=("${files[@]%.lean}")
+  modules=("${modules[@]//\//.}")
+  if [[ $name == Flock ]]; then
+    (cd ../security/Proofs && lake build "${modules[@]/#/+}")
+    path=$(cd ../security/Proofs && lake env printenv LEAN_PATH)
+  else
+    path=.lake/build/lib/lean
+    grep -qE "^(private )?(theorem|lemma) " "${files[@]}" || { echo "$name: no theorem yet"; continue; }
+  fi
+  LEAN_PATH="$path" ./audit.sh "${modules[@]}"
 done
 
 if [[ " $* " == *" FlockTyped "* ]]; then
   LEAN_PATH=.lake/build/lib/lean ./audit.sh --forbid-imports constructions.FlockTyped \
-    constructions.FlockTyped.Phase constructions.FlockTyped.Turns constructions.Common.Chain
+    constructions.FlockTyped.{Phase,Turns,Conversation,MaskedConversation,OpeningPhase,Channel,BitChannel} \
+    constructions.Common.Chain
 fi
 
 if [[ " $* " == *" ForcedReads "* && " $* " == *" PearlPlus "* ]]; then

@@ -1,6 +1,6 @@
 module
 
-public import constructions.Flock.Prover.RingSwitchGraph
+public import constructions.Flock.Prover.RingSwitch
 public import Proofs.Constructions.Flock.Prover.Reduce
 public import Proofs.Flock.Claims.Complete.Zk.Session
 

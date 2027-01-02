@@ -503,7 +503,7 @@
   },
   "Proofs.Constructions.Flock.Prover.Reduce": {
    "why": "The local reduce_rounds tactic aligns the same loop state in the four zerocheck and lincheck proofs. It only rewrites and applies steps_as and bind_congr, with no IO.",
-   "digest": "ce7b9b367007985658abba850cdd504dfcd394714227e0d50c7e2e2a6c6f9731"
+   "digest": "c19a3263b149d7fa825f0a8d71b7a8202c8d16b929bb908c0d1166205cbbb21b"
   },
   "Proofs.Constructions.Flock.Run.TableCoins": {
    "why": "read_coins composes Exact proofs for messages, draws and previously proved subcomputations in the plain and masked runs. It generates applications of the supplied lemmas with no IO.",

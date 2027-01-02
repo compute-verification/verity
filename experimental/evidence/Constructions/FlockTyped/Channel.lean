@@ -36,6 +36,10 @@ private def checkSessionFormat (S : Constraints) (bit : Codec Nat) : IO Unit := 
         throw (.userError s!"accepted malformed frame {i}")
   IO.println s!"{ms.length} reply frames checked in both directions"
 
+private def replay {R C : Type} (phase : Phase R C) (c : C) (xs : Message) : Option R :=
+  let receiver := Phase.requestBits phase.turns (phase.frames xs.length) (phase.draws c)
+  (Endpoint.fromInputs prover receiver xs).join.bind phase.reply.all
+
 private def checkPhase {R C : Type} (name : String) (phase : Phase R C) (c : C) : IO Unit := do
   let ms := fixtures phase
   let request := Phase.request phase.turns (phase.draws c)
@@ -48,9 +52,9 @@ private def checkPhase {R C : Type} (name : String) (phase : Phase R C) (c : C) 
     throw (IO.userError s!"{name} incomplete log")
   let some r := phase.exchange p c | throw (IO.userError s!"{name} failed to parse")
   unless phase.messages r == ms do throw (IO.userError s!"{name} replies changed")
-  let some decodedStream := phase.readStream ms.flatten
+  let some decodedStream := replay phase c ms.flatten
     | throw (.userError s!"{name} failed to recover message boundaries")
-  unless phase.messages decodedStream == ms && (phase.readStream (ms.flatten ++ [true])).isNone do
+  unless phase.messages decodedStream == ms && (replay phase c (ms.flatten ++ [true])).isNone do
     throw (.userError s!"{name} stream consumption")
   let read := fun budget (answers : Nat → Option Message) =>
     let bits := Endpoint.answerTo verifier (fun i _ => answers i) request 0 []
@@ -388,10 +392,10 @@ private def checkBitPeer : IO Unit := do
   let adjacent := Phase.append (.send Format.bits)
     (.append (.send Format.bit) (.append (.draw 0 (Format.vector Format.bit 0)) (.send Format.bit)))
   let stream := m ++ [false,true]
-  unless adjacent.readStream stream == some ([true,false,true],false,(),true) do
+  unless replay adjacent ((), (), (fun i => Fin.elim0 i), ()) stream == some ([true,false,true],false,(),true) do
     throw (.userError "adjacent replies")
   for i in List.range stream.length do
-    unless (adjacent.readStream (stream.take i)).isNone do throw (.userError "truncated stream")
+    unless (replay adjacent ((), (), (fun i => Fin.elim0 i), ()) (stream.take i)).isNone do throw (.userError "truncated stream")
   let peer := fun (xs : Message) => Endpoint.recv verifier fun _ => Endpoint.sendAll verifier xs
   let read := fun limit => Frame.receiveChecked prover limit (fun n => Frame.complete (Frame.block n 1))
   -- The response to a variable-length frame depends on the live value.

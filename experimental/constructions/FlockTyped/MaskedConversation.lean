@@ -146,12 +146,6 @@ def decideMaskedSession (s : DecidedStatement D commit)
       maskedFlock D commit constraints lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
         s r c authenticate parts
 
-/-- **Masked Flock's conversation** at a statement. -/
-def maskedConversation (s : DecidedStatement D commit) : Protocol (Local Ask) (Fin 1) Unit :=
-  converse (maskedSessionTurns (constraints s) numberBits)
-    (decideMaskedSession coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω padding
-      node leaf tauLeaf saltBits point low s)
-
 /-- The masked response any prover σ sends against the coins c, read back from its messages. -/
 def maskedRunResponse (s : DecidedStatement D commit) (σ : Strategy) (c : MaskedSessionCoins E (constraints s)) :
     Option (MaskedSessionResponse Digest E (constraints s)) :=

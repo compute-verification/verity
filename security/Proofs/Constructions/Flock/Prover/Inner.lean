@@ -2,7 +2,7 @@ module
 
 public import Proofs.Constructions.Flock.Prover.Ligerito
 public import Proofs.Flock.Claims.Complete.Zk.Inner
-public import constructions.Flock.Prover.InnerGraph
+public import constructions.Flock.Prover.Inner
 
 /-!
 # The inner proof is the deployed prover model's

@@ -1,6 +1,6 @@
 module
 
-public import constructions.Flock.Prover.ReduceGraph
+public import constructions.Flock.Prover.Reduce
 public import Proofs.Flock.Claims.Complete.Zk.Piop
 
 /-!
