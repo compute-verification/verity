@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.ProjectedSession
+public import Proofs.Constructions.FlockTyped.BitSound
 public import Proofs.Constructions.FlockTyped.OracleReads
 public import Proofs.Constructions.FlockTyped.CapOrder
 public import Proofs.Constructions.FlockTyped.ConversationRoot
@@ -30,7 +31,7 @@ def history {S : Constraints} (c : SessionCoins F128 S) (w : Fin 2) :
   | i+1 => some (w,i,coinsBefore numberCodec 128 c (closeMove S 128 w i))
 
 def accepted (c : Coins) (m : Reply) : Prop :=
-  c.Fit ∧ projectedExchange C s least limit p c = some m ∧
+  c.Fit ∧ projectedExchange shape limit p c = some m ∧
   Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low shape m c = true
 
 /-- Restrict agreement to a specified family of runs. This lets a reduction
@@ -104,7 +105,7 @@ private theorem fixed_caps :
 table and later tables indexed only by the history before their queries. -/
 def oracleReplay (initial : IOP.Codeword) (next : Fin 2 → Nat → List Message → IOP.Codeword)
     (c : Coins) : Prop :=
-  ∃ m : Reply, projectedExchange C s least limit p c = some m ∧
+  ∃ m : Reply, projectedExchange shape limit p c = some m ∧
     let tables := fun w i => next w i (coinsBefore numberCodec 128 c (closeMove shape 128 w i))
     IOP.accepts lagrange skip pinned packing omega low shape
       ⟨initial, IOP.interpret (tables 0) m.first, IOP.interpret (tables 1) m.second⟩ c = true
@@ -127,7 +128,7 @@ theorem projected_oracles (keep : Coins → Prop)
   refine ⟨table none (sch.getD 0 noLevel) (cap none), next, ?_⟩
   intro c hc fit pass
   rw [projectedVerifier_replay] at pass
-  cases run : projectedExchange C s least limit p c with
+  cases run : projectedExchange shape limit p c with
   | none => simp [run] at pass
   | some m =>
     rw [run,Option.any_some] at pass

@@ -9,6 +9,15 @@ open Verity Verity.Security Rounds
 open _root_.Flock (F128)
 local instance : Zero F128 := ⟨F128.zero⟩
 
+/-- The actual verifier checks exactly the frames available to extraction. -/
+theorem projectedMaskedVerifier_record {A : Type} (S : Constraints) (limit : Nat) (p : Endpoint Party Bool A)
+    (c : MaskedSessionCoins F128 S) :
+    (Endpoint.runAgainst verifier prover (projectedMaskedVerifier S limit c) p).any Prod.fst =
+    (projectedMaskedReplies S limit p c).any
+      (verifyMaskedMessages S (maskedChallengeTape S c)) := by
+  rw [projectedMaskedVerifier,Endpoint.runAgainst_bind,projectedMaskedReplies]
+  cases Endpoint.runAgainst verifier prover (projectedMaskedSession S limit c) p <;> rfl
+
 private theorem guarded_masked (sch : List Level) (S : Constraints) (cap : List (ByteDigest 64))
     (basis : BasisSums F128) (fs : List (Fold (ByteDigest 64) F128))
     (last : List (Said F128)) (word : List F128) (c : OpeningCoins F128)

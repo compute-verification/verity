@@ -216,15 +216,38 @@ theorem budget {L A : Type} [DecidableEq L] (framing : Framed f) (receiver sende
     (fun t m u v => by simpa using receiveUntil_budget sender receiver t n k le [] m u v)
     req _ p ms
 
+/-- A full exchange has two independent requirements. The sender has
+to release its reply, and the receiver needs space for each frame.
+It suffices to establish the sender's behavior at adequate capacities. -/
+theorem complete_iff {L A : Type} [DecidableEq L] (framing : Framed f) (receiver sender : L)
+    (req : Endpoint L Message Bool) (k : Nat) (p : Endpoint L Bool A)
+    (go : Prop) (sent got : List Message) :
+    let replies := fun n => (runAgainst receiver sender (req.readFrames (fun _ r => r)
+      (framing.tests.map (Frame.receiveChecked sender n))) p).bind Prod.fst
+    (∀ n, (∀ m ∈ sent, m.length ≤ n) → go → replies n = some sent) →
+    (∀ n, (∀ m ∈ sent, m.length ≤ n) → ¬go → replies n = none) →
+    (replies k = some got ↔ go ∧ got = sent ∧ ∀ m ∈ got, m.length ≤ k) := by
+  intro replies full stop
+  obtain ⟨n,le,fits⟩ := Frame.exists_limit k sent
+  have eq : replies k = some got ↔ replies n = some got ∧ ∀ m ∈ got, m.length ≤ k :=
+    framing.budget receiver sender req k n le p got
+  rw [eq]
+  by_cases h : go
+  · rw [full n fits h,Option.some.injEq,and_iff_right h,eq_comm]
+  · simp [stop n fits h,h]
+
 /-- The same frame checks give an exact account of partial delivery. -/
 theorem delivery {L A : Type} [DecidableEq L] (framing : Framed f) (receiver sender : L)
-    (req : Endpoint L Message Bool) (k n : Nat) (le : k ≤ n)
+    (req : Endpoint L Message Bool) (k : Nat)
     (p : Endpoint L Bool A) (ms : List Message)
-    (ok : (runAgainst receiver sender (req.readFrames (fun _ r => r)
+    (full : ∀ n, (∀ m ∈ ms, m.length ≤ n) →
+      (runAgainst receiver sender (req.readFrames (fun _ r => r)
       (framing.tests.map (Frame.receiveChecked sender n))) p).bind Prod.fst = some ms) :
     (connect receiver sender (req.readFrames (fun _ r => r)
       (framing.tests.map (Frame.receiveChecked sender k))) p).1 =
       framedLog receiver sender k req ms := by
+  obtain ⟨n,le,fits⟩ := Frame.exists_limit k ms
+  have ok := full n fits
   rw [framing.readers_eq sender n] at ok
   rw [framing.readers_eq sender k]
   exact readFrames_log receiver sender req _ n k le p ms ok

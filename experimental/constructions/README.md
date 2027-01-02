@@ -898,17 +898,19 @@ private tape and the prover bits actually delivered. For a fixed statement,
 `Endpoint.verifyTape prover v` replays the same verifier on that record.
 A file assembled after seeing the challenges cannot establish delivery order.
 
-For plain Flock, [`verifyTape_iff`](../../security/Proofs/Constructions/FlockTyped/TapeSecurity.lean)
+For plain Flock, [`verifyTape_iff`](../../security/Proofs/Constructions/FlockTyped/TapePrefix.lean)
 also proves a shortcut. Cut replies once at their public offsets with
 [`List.splitExact`](../../security/Proofs/Constructions/SplitLengths.lean), check the
 challenge length and frame budget, and apply the same
-[`verifyMessages`](../../security/Proofs/Constructions/FlockTyped/WireReplay.lean).
+[`verifyMessages`](../../security/Proofs/Constructions/FlockTyped/RawTape.lean).
 The result agrees even on malformed records.
 [The prefix proof](../../security/Proofs/Constructions/FlockTyped/TapePrefix.lean)
-covers every peer, including a peer that stops partway through a challenge.
+proves uniformity of the next challenge bits for uniform tapes, even after
+interacting with an arbitrary peer. `tapeVerifier_schedule` and
+`maskedTapeVerifier_schedule` equate positive replay with a positive return
+under some delivery schedule for the same peer and tape.
 [The security proofs](../../security/Proofs/Constructions/FlockTyped/TapeSecurity.lean)
-give uniformity of the next challenge bits, completeness and knowledge
-soundness. The extractor makes exactly the listed reruns in order.
+give completeness and knowledge soundness. The extractor makes exactly the listed reruns in order.
 Its local search is unbounded.
 
 [The masked verifier](../../security/Proofs/Constructions/FlockTyped/MaskedTapeVerifier.lean)
@@ -927,8 +929,9 @@ turns any bit peer into one whole-message peer, fixed before the challenges.
 It retains the residual peer after each exchange. A refusal during a challenge
 leaves at least one reply missing because the session ends with a prover send.
 
-* [Decision and knowledge](../../security/Proofs/Constructions/FlockTyped/BitSound.lean).
-  The live verifier uses its own challenges directly. `checkBits_wire`
+* [Knowledge soundness](../../security/Proofs/Constructions/FlockTyped/BitSound.lean).
+  The live verifier uses its own challenges directly.
+  [`checkBits_wire`](../../security/Proofs/Constructions/FlockTyped/WireReplay.lean)
   proves agreement with the standalone reader on supported challenges
   for arbitrary replies. `projected_knowledge_sound` applies Core’s
   [execution theorem](../security/Proofs/Argument.lean) to those replies

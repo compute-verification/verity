@@ -52,7 +52,7 @@ local notation "Address" => Option (Fin 2 × Nat × List Message) × Nat
 its cap is fixed. Both repetitions use the same key for the root. -/
 noncomputable def projectedRows (c : Coins) : List (Address × IOP.Row) := by
   classical
-  exact match projectedExchange C s least limit p c with
+  exact match projectedExchange shape limit p c with
   | none => []
   | some m => if accepted C s least limit p c m then
       (List.finRange 2).flatMap fun w =>

@@ -3,6 +3,7 @@ public import security.Proofs.Argument
 public import security.Proofs.Endpoint.View
 public import Proofs.Core.Game.StatClose
 public import Proofs.Constructions.FlockTyped.ProjectedSession
+public import Proofs.Constructions.FlockTyped.BitSound
 
 @[expose] public section
 set_option autoImplicit false

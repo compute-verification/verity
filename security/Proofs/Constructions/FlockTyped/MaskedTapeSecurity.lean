@@ -4,6 +4,7 @@ public import Proofs.Constructions.EndpointWire
 public import Proofs.Constructions.EndpointCommitment
 public import Proofs.Constructions.FlockTyped.MaskedBitHonest
 public import Proofs.Constructions.FlockTyped.MaskedTapeVerifier
+public import Proofs.Constructions.FlockTyped.RecordedKnowledge
 import security.Proofs.Transfer.Finite
 
 public section
@@ -53,7 +54,7 @@ theorem maskedTape_complete (large : 25 ≤ least) (small : least ≤ 35)
   have fit := fit_maskedSession (Transfer.pairs_mem.mp mem).2
   cases x
   dsimp only [Function.comp_apply,encode,Prod.map,id_eq]
-  rw [verifyMaskedTape_run,maskedTapeVerifier_eq C s least limit c fit]
+  rw [verifyMaskedTape_run,maskedTapeVerifier_eq shape limit c fit]
   exact id
 
 /-- Correctly opened challenges preserve the verifier's verdict for
@@ -133,7 +134,7 @@ theorem maskedTape_knowledge_sound {A : Type} (second : Bool)
     ((Draws.maskedSession (Format.number numberCodec 128) (shape)).all bs).getD (zeroMaskedCoins (shape))
   refine KnowledgeSound.fromInputs verifier_ne_prover (fun c => c ∈ cs) write read ?_
     (projectedMaskedSession (shape) limit) (fun c => verifyMaskedMessages shape (write c))
-    (maskedTapeVerifier shape limit) (fun c hc => maskedTapeVerifier_eq _ _ _ _ c (fit_maskedSession hc))
+    (maskedTapeVerifier shape limit) (fun c hc => maskedTapeVerifier_eq _ _ c (fit_maskedSession hc))
     (fun c _ => maskedSession_lastInput (shape) limit c)
     (fun p => recordedWithin.onSupport C s least second d rate (strategy p)) sound
   intro c hc

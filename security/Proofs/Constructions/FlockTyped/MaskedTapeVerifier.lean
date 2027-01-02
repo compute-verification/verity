@@ -1,8 +1,6 @@
 module
 public import Proofs.Constructions.FlockTyped.MaskedChallengeTape
-public import Proofs.Constructions.FlockTyped.LastReply
 public import Proofs.Constructions.FlockTyped.TapePrefix
-public import Proofs.Constructions.ChallengeBits
 
 @[expose] public section
 set_option autoImplicit false
@@ -25,34 +23,29 @@ theorem projectedMaskedSession_sends (limit : Nat) (c : MaskedSessionCoins F128 
     Sends (fun x => x.isSome) (projectedMaskedSession S limit c) (maskedChallengeTape S c).length :=
   Frame.checked_sends prover limit (maskedFraming S).tests (Network.maskedRequest_nonadaptive numberCodec 128 S c)
 
-variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
-    {commit : Commitment (Bits blindBits) width} (C : CommitmentCircuit commit)
-    (s : DecidedStatement D commit) (least limit : Nat)
+variable (limit : Nat)
+local notation "widthV" => maskedChallengeBits S
+local notation "request" => projectedMaskedSession S limit (zeroMaskedCoins S)
 
-local notation "setup" => (constraints C · least)
-local notation "shape" => constraints C s least
-local notation "widthV" => maskedChallengeBits (shape)
-local notation "request" => projectedMaskedSession (shape) limit (zeroMaskedCoins (shape))
-
-theorem maskedTapeVerifier_eq (c : MaskedSessionCoins F128 (shape)) (fit : c.Fit) :
-    maskedTapeVerifier shape limit (maskedChallengeTape (shape) c) =
-      projectedMaskedVerifier shape limit c := by
+theorem maskedTapeVerifier_eq (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
+    maskedTapeVerifier S limit (maskedChallengeTape S c) =
+      projectedMaskedVerifier S limit c := by
   rw [maskedTapeVerifier,ite_eq_left (maskedChallengeTape_length _ _ fit),supply_masked _ _ _ fit]
   rfl
 
 theorem verifyMaskedTape_run {A : Type} (p : Endpoint Party Bool A) (bs : Message) :
-    let v := maskedTapeVerifier shape limit
+    let v := maskedTapeVerifier S limit
     verifyTape prover v (recordTape verifier prover (fun _ : Unit => v) p bs ()) = (runAgainst verifier prover (v bs) p).any Prod.fst := by
   dsimp only [recordTape,verifyTape,maskedTapeVerifier]
   split
   · exact LastInput.verdict verifier_ne_prover
-      ((maskedSession_lastInput (shape) limit (zeroMaskedCoins (shape))).supply bs) _ p
+      ((maskedSession_lastInput S limit (zeroMaskedCoins S)).supply bs) _ p
   · cases p <;> rfl
 
 /-- The tape and delivered bits suffice under arbitrary scheduling.
 A refusal can prevent a return, but no policy can create a new positive verdict. -/
 theorem maskedTapeVerifier_schedule {A : Type} (p : Endpoint Party Bool A) (bs : Message) :
-    let v := maskedTapeVerifier shape limit
+    let v := maskedTapeVerifier S limit
     verifyTape prover v (recordTape verifier prover (fun _ : Unit => v) p bs ()) = true ↔
       ∃ (ss : List Party) (guard : Delivery Party Bool → Bool),
         (executePrefix (peers verifier_ne_prover.symm p (v bs)) ss guard).2 verifier = .done true := by
@@ -61,30 +54,30 @@ theorem maskedTapeVerifier_schedule {A : Type} (p : Endpoint Party Bool A) (bs :
   exact verifier_schedule _ _
 
 theorem maskedTapeVerifier_delivers {A : Type} (bs : Message) (p : Endpoint Party Bool A) :
-    let v := maskedTapeVerifier shape limit bs
+    let v := maskedTapeVerifier S limit bs
     let seen := incoming prover verifier p v
     seen <+: bs ∧ (∀ rest, runAgainst verifier prover v p = some (true,rest) → seen = bs) := by
   by_cases len : bs.length = widthV
   · rw [maskedTapeVerifier,ite_eq_left len]
-    refine Sends.verdict_delivers verifier_ne_prover p bs ?_ (fun ms => ms.any (verifyMaskedMessages shape bs)) rfl
+    refine Sends.verdict_delivers verifier_ne_prover p bs ?_ (fun ms => ms.any (verifyMaskedMessages S bs)) rfl
     rw [len]
-    exact projectedMaskedSession_sends (shape) limit (zeroMaskedCoins (shape))
+    exact projectedMaskedSession_sends S limit (zeroMaskedCoins S)
   · cases p <;> simp [maskedTapeVerifier,len,incoming,connect,sentValues,runAgainst]
 
 theorem maskedTapeVerifier_prefix (bs : Message) (len : bs.length = widthV)
     (n : Nat) (few : n < widthV) :
-    limitSends false (maskedTapeVerifier shape limit bs) n =
+    limitSends false (maskedTapeVerifier S limit bs) n =
       (supply none (request) (bs.take n) >>= fun _ => .done false) := by
   rw [maskedTapeVerifier,ite_eq_left len]
-  exact (projectedMaskedSession_sends (shape) limit (zeroMaskedCoins (shape))).verdict_prefix
-    (fun ms => ms.any (verifyMaskedMessages shape bs)) rfl bs n few
+  exact (projectedMaskedSession_sends S limit (zeroMaskedCoins S)).verdict_prefix
+    (fun ms => ms.any (verifyMaskedMessages S bs)) rfl bs n few
 
 /-- Even conditioning on the endpoint through its first n sends, the
 next k bits are uniform. This includes all possible prover replies. -/
 theorem maskedTapeVerifier_fresh (n k : Nat) (space : n+k ≤ widthV)
     (event : Endpoint Party Bool Bool → Prop)
     (guess : Endpoint Party Bool Bool → Message) (width : ∀ p, (guess p).length = k) :
-    let past := fun bs => limitSends false (maskedTapeVerifier shape limit bs) n
+    let past := fun bs => limitSends false (maskedTapeVerifier S limit bs) n
     let tapes := seqs [false,true] (widthV)
     2^k * hits tapes (fun bs => event (past bs) ∧ (bs.drop n).take k = guess (past bs)) =
       hits tapes (fun bs => event (past bs)) := by
@@ -93,7 +86,7 @@ theorem maskedTapeVerifier_fresh (n k : Nat) (space : n+k ≤ widthV)
   intro xs ys hx hy same
   by_cases few : n < widthV
   · unfold past
-    rw [maskedTapeVerifier_prefix C s least limit xs hx n few,maskedTapeVerifier_prefix C s least limit ys hy n few,same]
+    rw [maskedTapeVerifier_prefix S limit xs hx n few,maskedTapeVerifier_prefix S limit ys hy n few,same]
   · rw [List.take_of_length_le (by omega : xs.length ≤ n),List.take_of_length_le (by omega : ys.length ≤ n)] at same
     rw [same]
 

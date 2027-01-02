@@ -1,6 +1,7 @@
 module
 public import Proofs.Constructions.FlockTyped.DirectComplete
 public import Proofs.Constructions.FlockTyped.Budget
+public import Proofs.Constructions.FlockTyped.ProjectedSession
 import security.Proofs.Transfer.Finite
 
 public section
@@ -29,12 +30,12 @@ theorem projected_iff_direct (limit : Nat) (a : Opening D (Blind := Bits blindBi
   case neg =>
     rw [iff_false_intro long,false_and,iff_false]
     intro ok
-    obtain ⟨ms,run,_⟩ := projected_sizes C s least limit _ c fit ok
+    obtain ⟨ms,run,_⟩ := projected_sizes shape limit _ c fit ok
     exact long ((projected_transcript_iff C s least limit a tape c fit ms).mp run).1
-  obtain ⟨n,le,fits⟩ := Frame.exists_limit limit (sessionMessages numberCodec 128 digestCodec 512 shape
+  obtain ⟨n,le,fits⟩ := Frame.exists_limit limit ((Format.session numberCodec 128 digestCodec 512 shape).write
     (session D commit setup (encode C · least) lagrange skip pinned packing omega sizedNode sizedLeaf
       1536 low s a tape c))
-  rw [projected_budget C s least limit n le _ c fit, and_iff_right long,
+  rw [projected_budget shape limit n le _ c fit, and_iff_right long,
     projectedVerifier_replay,projectedExchange_honest C s least n a tape long c fit fits,Option.any_some,
     ← IOP.compile_prove (constraints := setup) (tableOf := (encode C · least)),
     IOP.replay_prove sizedNode sizedLeaf 1536 lagrange skip pinned packing omega low shape tape long

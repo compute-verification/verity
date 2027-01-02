@@ -1,9 +1,7 @@
 module
-public import Proofs.Constructions.SplitLengths
 public import security.Proofs.Counting
-public import Proofs.Constructions.ChallengeBits
 public import Proofs.Constructions.FlockTyped.TapePrefix
-public import Proofs.Constructions.FlockTyped.LastReply
+public import Proofs.Constructions.FlockTyped.BitSound
 public import security.Proofs.Endpoint.Argument
 public import Proofs.Constructions.FlockTyped.DirectRun
 public import Proofs.Constructions.FlockTyped.SeedDistribution
@@ -23,44 +21,6 @@ local notation "coins" => runCoins D commit setup s coinList
 local notation "challenges" => sessions points coins
 local notation "budget" => Frame.budget 128 512 1536 shape
 
-/-- Replay agrees with the live endpoint for every tape and peer.
-A malformed tape rejects before the first transfer. -/
-theorem verifyTape_run {A : Type} (limit : Nat) (p : Endpoint Party Bool A) (bs : Message) :
-    let v := tapeVerifier shape limit
-    verifyTape prover v (recordTape verifier prover (fun _ : Unit => v) p bs ()) = (runAgainst verifier prover (v bs) p).any Prod.fst := by
-  dsimp only [recordTape,verifyTape,tapeVerifier]
-  split
-  · exact LastInput.verdict verifier_ne_prover
-      ((session_lastInput shape limit (zeroCoins shape)).supply bs) _ p
-  · cases p <;> rfl
-
-/-- Cutting the replies at public offsets gives the same decision
-for every record, including malformed
-tapes and interrupted frames, provided the budget test is retained. -/
-theorem verifyTape_iff (limit : Nat) (bs xs : Message) :
-    verifyTape prover (tapeVerifier shape limit) (bs,xs) = true ↔
-      bs.length = challengeBits shape ∧
-      ((Frame.replyBits 128 512 1536 shape).splitExact xs).any (verifyMessages shape bs) = true ∧
-      budget ≤ limit := by
-  by_cases len : bs.length = challengeBits shape
-  case neg => cases xs <;> simp [verifyTape,tapeVerifier,len,fromInputs]
-  obtain ⟨c,fit,rfl⟩ := challengeTape_complete shape bs len
-  rw [and_iff_right len,verifyTape,tapeVerifier_eq _ _ _ _ c fit,projectedVerifier,
-    fromInputs_return,← checkBits_wire C s least c fit]
-  have result : ∀ r : Option (Option (List Message)),
-      (r.map fun ms => checkBits shape (c,ms)).getD false = checkBits shape (c,r.join) := by
-    intro r
-    cases r <;> rfl
-  rw [result]
-  refine List.any_splitExact xs (Frame.replyBits 128 512 1536 shape)
-    (fromInputs prover (projectedSession shape limit c) xs).join (fun ms => checkBits shape (c,some ms)) _ ?_
-  intro ms pass
-  obtain ⟨sizes,frames⟩ := checkBits_frames C s least c fit ms pass
-  refine ⟨sizes,?_⟩
-  rw [Option.join_eq_some_iff,projectedSession,Frame.budget_iff 128 512 1536 shape ms sizes]
-  exact Frame.read_consumed verifier_ne_prover (session_delimits shape).1 _
-    (session_read shape c fit ms (Frame.consumed frames).length_eq.symm) frames limit xs
-
 /-- Pointwise agreement from raw verifier randomness all the way back
 to the uncommitted IOP. This requires neither a valid witness nor a
 distribution assumption. Each failed length check rules out acceptance. -/
@@ -74,7 +34,7 @@ theorem tapeVerifier_iff_direct (limit : Nat) (a : Opening D (Blind := Bits blin
         (IOP.prove lagrange skip pinned packing omega low shape (encode C s least a) c) c) = true := by
   by_cases len : bs.length = challengeBits shape
   · obtain ⟨c,fit,rfl⟩ := challengeTape_complete shape bs len
-    rw [tapeVerifier_eq C s least limit c fit,and_iff_right len,readPrefix_tape shape c fit,
+    rw [tapeVerifier_eq shape limit c fit,and_iff_right len,readPrefix_tape shape c fit,
       Option.any_some]
     exact projected_iff_direct C s least limit a salts c fit
   · simp [tapeVerifier,len,runAgainst]
@@ -103,7 +63,7 @@ theorem tape_complete (large : 22 ≤ least) (small : least ≤ 35)
   intro c mem
   have fit := session_fit shape c mem
   dsimp only [id,missed]
-  rw [verifyTape_run,tapeVerifier_eq C s least budget c fit,projected_iff_direct C s least budget a tape c fit,
+  rw [verifyTape_run,tapeVerifier_eq shape budget c fit,projected_iff_direct C s least budget a tape c fit,
     and_iff_right long,and_iff_right le_rfl]
 
 /-- The four terms of withinBound evaluated on the verifier tape
@@ -138,7 +98,7 @@ theorem tape_knowledge_sound {A : Type}
   let read := fun bs => ((Draws.session (Format.number numberCodec 128) S).all bs).getD (zeroCoins S)
   refine KnowledgeSound.fromInputs verifier_ne_prover (fun c => c ∈ challenges) (challengeTape S)
     read ?_ (projectedSession S budget) (fun c ms => checkBits shape (c,some ms))
-    (tapeVerifier shape budget) (fun c hc => tapeVerifier_eq _ _ _ _ c (fit c hc))
+    (tapeVerifier shape budget) (fun c hc => tapeVerifier_eq _ _ c (fit c hc))
     (fun c _ => session_lastInput S budget c) (projectedBound.onSupport C s least budget reruns)
     (projected_knowledge_sound (A := A) C s least budget large small narrow ports reruns positive)
   intro c hc
@@ -185,19 +145,5 @@ theorem argument_knowledge_sound {A : Type}
   exact tape_knowledge_sound C (statement x) least large small (narrow x) (ports x) reruns positive
 
 end
-
-/-- The next block is uniform even given the entire verifier endpoint
-up to this point. This includes counterfactual replies. Any event and
-prediction computed by interacting with that prefix are allowed. -/
-theorem tapeVerifier_fresh (limit n k : Nat) (space : n+k ≤ challengeBits shape)
-    (event : Endpoint Party Bool Bool → Prop)
-    (guess : Endpoint Party Bool Bool → Message) (width : ∀ p, (guess p).length = k) :
-    let past := fun bs => limitSends false (tapeVerifier shape limit bs) n
-    let tapes := seqs [false,true] (challengeBits shape)
-    2^k * hits tapes (fun bs => event (past bs) ∧ (bs.drop n).take k = guess (past bs)) =
-      hits tapes (fun bs => event (past bs)) := by
-  intro past tapes
-  exact hits_predict n k _ space past (fun xs ys hx hy =>
-    tapeVerifier_causal C s least limit xs ys hx hy n) event guess width
 
 end Constructions.FlockTyped.Deployed

@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.RawTape
+public import security.Proofs.Endpoint.Prefix
 public import Proofs.Constructions.FlockTyped.SessionTablesLaw
 public import Proofs.Constructions.FlockTyped.ChallengeTape
 
@@ -38,7 +39,7 @@ theorem checkedLevels_positions {E A D : Type} (low : E → Nat) (sch : List Lev
     (List.range (sch.length - 1)) fs c.folds sch root
 
 namespace Deployed
-open Verity.Security
+open Verity.Security Rounds.Execution Common
 open _root_.Flock (F128)
 local instance : Zero F128 := ⟨F128.zero⟩
 
@@ -120,6 +121,112 @@ theorem messages_decision :
   intro m h c
   rw [replayMessages_eq h, Plain.flock_eq lagrange skip pinned packing omega sizedNode
     sizedLeaf 1536 low constraints s]
+
+section
+variable (S : Constraints)
+
+theorem checkBits_eq (c : SessionCoins F128 S) (ms : Option (List Message)) :
+    checkBits S (c,ms) =
+      (ms.bind (Replies.all (Format.session numberCodec 128 digestCodec 512 S).parse)).any fun m =>
+        Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S m c := by
+  rw [checkBits,wireNumber_eq,wireDigest_eq]
+  dsimp only
+  cases ms with
+  | none => rfl
+  | some xs =>
+    simp only [Option.any_some,Option.bind_some]
+    refine any_parsed _ _ _ fun m h => ?_
+    exact replayMessages_eq h c
+
+/-- The standalone reader receives a separate challenge string. On
+well-shaped challenges its verdict agrees on arbitrary reply bytes. -/
+theorem checkBits_wire (c : SessionCoins F128 S) (fit : c.Fit) (ms : Option (List Message)) :
+    checkBits S (c,ms) =
+      ms.any (verifyMessages S (challengeTape S c)) := by
+  cases ms with
+  | none => rfl
+  | some xs =>
+    simp only [checkBits,Option.any_some,verifyMessages,wireNumber_eq,wireDigest_eq]
+    exact (decideFramed_of_read (plain_width _) (plainFraming _).correct
+      (decode_challengeTape S c fit) xs (replayMessages S xs)).symm
+
+theorem projectedVerifier_record {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
+    (c : SessionCoins F128 S) :
+    (Endpoint.runAgainst verifier prover (projectedVerifier S limit c) p).any Prod.fst =
+      checkBits S (c,projectedReplies S limit p c) := by
+  rw [projectedVerifier,Endpoint.runAgainst_bind,projectedReplies]
+  cases Endpoint.runAgainst verifier prover (projectedSession S limit c) p <;> rfl
+
+/-- Parse the frames delivered by projection, consuming the full list. -/
+def projectedExchange {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
+    (c : SessionCoins F128 S) :=
+  (projectedReplies S limit p c).bind
+    (Replies.all (Format.session numberCodec 128 digestCodec 512 S).parse)
+
+/-- Replay is exact before introducing any tables or cryptographic assumptions. -/
+theorem projectedVerifier_replay {A : Type} (limit : Nat)
+    (p : Endpoint Party Bool A) (c : SessionCoins F128 S) :
+    (Endpoint.runAgainst verifier prover (projectedVerifier S limit c) p).any Prod.fst =
+      (projectedExchange S limit p c).any fun m =>
+        Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S m c := by
+  rw [projectedVerifier_record,checkBits_eq,projectedExchange]
+
+/-- Changing the public budget can only remove a transcript containing
+an oversized reply. Neither the challenges nor the peer need be honest. -/
+theorem projectedReplies_budget {A : Type} (k n : Nat) (le : k ≤ n)
+    (p : Endpoint Party Bool A) (c : SessionCoins F128 S) (ms : List Message) :
+    projectedReplies S k p c = some ms ↔
+      projectedReplies S n p c = some ms ∧ ∀ m ∈ ms, m.length ≤ k := by
+  exact (plainFraming S).budget verifier prover (sessionRequest S c) k n le p ms
+
+/-- Against any bit prover, failed transport and failed parsing reject.
+For a parsed reply the additional tests beyond the IOP are precisely the
+two authentications, provided direct reads agree on the addressed rows.
+This equality alone does not extract tables fixed before the challenges. -/
+theorem projectedVerifier_iop {A : Type} (limit : Nat)
+    (p : Endpoint Party Bool A) (c : SessionCoins F128 S)
+    (initial : IOP.Codeword) (left right : Nat → IOP.Codeword)
+    (same : ∀ m, projectedExchange S limit p c = some m →
+      IOP.ReadsFrom low initial left m.first c.first m.openings.1 ∧
+      IOP.ReadsFrom low initial right m.second c.second m.openings.2) :
+    (Endpoint.runAgainst verifier prover (projectedVerifier S limit c) p).any Prod.fst =
+      (projectedExchange S limit p c).any fun m =>
+        let links := fun i => (link S c.points i).lift (A := F128)
+        let auth := IOP.authenticates omega low lagrange skip pinned packing sizedNode sizedLeaf 1536 m.root links
+        IOP.accepts lagrange skip pinned packing omega low S
+          ⟨initial,IOP.interpret left m.first,IOP.interpret right m.second⟩ c &&
+        auth m.first c.first m.openings.1 && auth m.second c.second m.openings.2 := by
+  rw [projectedVerifier_replay S limit p c]
+  refine any_parsed _ _ _ fun m h => ?_
+  obtain ⟨first,second⟩ := same m h
+  exact IOP.replay_eq_of_reads omega low lagrange skip pinned packing sizedNode sizedLeaf 1536
+    m c initial left right first second
+
+theorem verifier_schedule {A : Type} (p : Endpoint Party Bool A) (v : Endpoint Party Bool Bool) :
+    (Endpoint.runAgainst verifier prover v p).any Prod.fst = true ↔
+      ∃ (ss : List Party) (guard : Endpoint.Delivery Party Bool → Bool),
+        (Endpoint.executePrefix (Endpoint.peers verifier_ne_prover.symm p v) ss guard).2 verifier =
+          .done true := by
+  let net := Endpoint.peers verifier_ne_prover.symm p v
+  have idle : ∀ l, l ≠ verifier → l ≠ prover → ∃ x, net l = .done x :=
+    fun l hv hp => Endpoint.peers_idle verifier_ne_prover.symm _ _ l hp hv
+  rw [← Endpoint.runAgainst_return_iff idle]
+  change _ ↔ (Endpoint.runAgainst verifier prover v p).map Prod.fst = some true
+  cases Endpoint.runAgainst verifier prover v p <;> simp
+
+/-- Acceptance in the extraction experiment is equivalent to reaching a
+positive verifier return under some runtime schedule. Refusal can prevent
+a return, but no choice of permissions can create a new positive return. -/
+theorem projectedVerifier_schedule {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
+    (c : SessionCoins F128 S) :
+    checkBits S (c,projectedReplies S limit p c) = true ↔
+      ∃ (ss : List Party) (guard : Endpoint.Delivery Party Bool → Bool),
+        (Endpoint.executePrefix (Endpoint.peers verifier_ne_prover.symm p (projectedVerifier S limit c)) ss guard).2 verifier =
+          .done true := by
+  rw [← projectedVerifier_record]
+  exact verifier_schedule _ _
+
+end
 
 end Deployed
 end Constructions.FlockTyped

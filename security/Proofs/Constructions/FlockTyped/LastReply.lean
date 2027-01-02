@@ -1,7 +1,7 @@
 module
 
 public import security.Proofs.Endpoint.Input
-public import Proofs.Constructions.FlockTyped.ProjectedSession
+public import Proofs.Constructions.FlockTyped.SessionChecks
 public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed

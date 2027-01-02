@@ -38,11 +38,9 @@ theorem projected_honest_iff (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     (∃ ms, projectedReplies shape limit (compiledProver C s least a tape) c = some ms) ↔
     tapeBits 1536 shape ≤ tape.length ∧ Frame.budget 128 512 1536 shape ≤ limit := by
   simp only [projected_transcript_iff C s least limit a tape c fit,
-    IOP.compile_prove sizedNode sizedLeaf 1536 low lagrange skip pinned packing omega setup (encode C · least) s a,
     exists_and_left,exists_eq_left]
   refine and_congr_right fun long => ?_
   have sizes := honest_sizes C s least lo hi a tape long c fit
-  rw [← Messages.session_eq] at sizes
   exact (Frame.budget_iff 128 512 1536 shape _ sizes limit).symm
 
 /-- All observable directions and challenge bits for every interruption.
@@ -72,7 +70,7 @@ theorem projected_traffic (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     rw [honest_bit_log C s least limit a tape long c fit]
     have fixed : (sessionRequest shape c).Nonadaptive := Network.request_nonadaptive _ _ _ _
     apply fixed.framedLog_map verifier prover limit _ (by simp [hidePayload])
-    simp [Messages.session_eq,List.map_map,Function.comp_def,honest_sizes C s least lo hi a tape long c fit]
+    simp [List.map_map,Function.comp_def,honest_sizes C s least lo hi a tape long c fit]
   · rename_i short
     rw [compiledProver,ite_eq_right short]
     cases projectedVerifier shape limit c <;> simp [publicPrefix,permitted,connect]

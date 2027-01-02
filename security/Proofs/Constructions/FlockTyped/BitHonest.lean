@@ -6,8 +6,8 @@ public import Proofs.Constructions.FlockTyped.ChallengeTape
 public import security.Proofs.Endpoint.Prefix
 public import Proofs.Constructions.FlockTyped.BitCompleteness
 public import Proofs.Constructions.FlockTyped.RequestFrames
-public import Proofs.Constructions.FlockTyped.BitSound
-public import Proofs.Constructions.FlockTyped.HonestLaw
+public import Proofs.Constructions.FlockTyped.WireReplay
+public import Proofs.Constructions.FlockTyped.SessionCausal
 public import Proofs.Constructions.FlockTyped.OpeningLengths
 
 @[expose] public section
@@ -41,7 +41,6 @@ variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
 
 local notation "setup" => (constraints C · least)
 local notation "shape" => constraints C s least
-local notation "phase" => sessionPhase numberCodec 128 digestCodec 512 shape
 local notation "honest" => session (D := D) (commit := commit) (constraints := setup) (encode := (encode C · least))
   (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing)
   (ω := omega) (node := sizedNode) (leaf := sizedLeaf) (saltBits := 1536) (low := low) s
@@ -70,15 +69,6 @@ def programReply (a : Opening D (Blind := Bits blindBits)) (tape : Message)
   let c ← readPrefix shape bs
   let out ← compileResponse C s least a tape c
   ((Format.session numberCodec 128 digestCodec 512 shape).write out)[i]?
-
-theorem programReply_eq (a : Opening D (Blind := Bits blindBits)) (tape : Message)
-    (enough : tapeBits 1536 shape ≤ tape.length) (i : Nat) (bs : Message)
-    (short : bs.length ≤ challengeBits shape) :
-    programReply C s least a tape i bs =
-      honestReply numberCodec 128 digestCodec 512 D commit setup (encode C · least)
-        lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s a tape i bs := by
-  simp only [honestReply,programReply,readPrefix_eq shape bs short,Option.bind_eq_bind,Option.bind_some,
-    compileResponse_eq C s least a tape enough _ (completeCoins_fit numberCodec 128 shape bs),← Messages.session_eq numberCodec 128 digestCodec 512 shape]
 
 /-- The prover starts with no verifier randomness. The public template is
 used only for message order and widths. Every actual challenge comes from
@@ -148,23 +138,21 @@ theorem programReply_request (a : Opening D (Blind := Bits blindBits)) (tape : M
 private theorem honest_parse (a : Opening D (Blind := Bits blindBits)) (tape : List Bool)
     (c : SessionCoins F128 shape) (fit : c.Fit) :
     Replies.all (Format.session numberCodec 128 digestCodec 512 shape).parse
-      (sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c)) =
+      ((Format.session numberCodec 128 digestCodec 512 shape).write (honest a tape c)) =
       some (honest a tape c) := by
-  rw [← Replies.session_eq]
   have shaped := session_shaped numberCodec 128 digestCodec 512 D commit setup (encode C · least)
     lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s a tape c fit
-  have backs := sessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back
-    True (fun _ => reads_number digestCodec 512 deployed_codecs.longDigest deployed_codecs.backDigest) shape
-  exact ((phase).replied backs _ shaped).all
+  have pair := (sessionPhase_shaped ..).mp shaped
+  exact Replied.all (Format.session_reads deployed_codecs shape _ pair.1 pair.2)
 
 /-- The budget must cover each individual honest reply, including the
 two variable-length openings. It need not cover their concatenation. -/
 theorem projectedReplies_honest (limit : Nat) (a : Opening D (Blind := Bits blindBits))
     (tape : List Bool) (enough : tapeBits 1536 shape ≤ tape.length)
     (c : SessionCoins F128 shape) (fit : c.Fit)
-    (fits : ∀ m ∈ sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c), m.length ≤ limit) :
+    (fits : ∀ m ∈ (Format.session numberCodec 128 digestCodec 512 shape).write (honest a tape c), m.length ≤ limit) :
     projectedReplies shape limit (compiledProver C s least a tape) c =
-      some (sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c)) := by
+      some ((Format.session numberCodec 128 digestCodec 512 shape).write (honest a tape c)) := by
   rw [projectedReplies,projectedSession,compiledProver,ite_eq_left enough]
   have read := honest_parse C s least a tape c fit
   refine Frame.bitReplies_honest verifier_ne_prover limit (session_delimits shape).1 _ _ _
@@ -172,13 +160,13 @@ theorem projectedReplies_honest (limit : Nat) (a : Opening D (Blind := Bits blin
     (session_read shape c fit) ((plainFraming shape).correct.consumed read) fits ?_
   intro rs _
   rw [programReply_request C s least a tape enough c fit,compileResponse_eq C s least a tape enough c fit,
-    Option.bind_some,← Messages.session_eq]
+    Option.bind_some]
 
 theorem projectedExchange_honest (limit : Nat) (a : Opening D (Blind := Bits blindBits))
     (tape : List Bool) (enough : tapeBits 1536 shape ≤ tape.length)
     (c : SessionCoins F128 shape) (fit : c.Fit)
-    (fits : ∀ m ∈ sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c), m.length ≤ limit) :
-    projectedExchange C s least limit (compiledProver C s least a tape) c =
+    (fits : ∀ m ∈ (Format.session numberCodec 128 digestCodec 512 shape).write (honest a tape c), m.length ≤ limit) :
+    projectedExchange shape limit (compiledProver C s least a tape) c =
       some (honest a tape c) := by
   rw [projectedExchange,projectedReplies_honest C s least limit a tape enough c fit fits,Option.bind_some]
   exact honest_parse C s least a tape c fit
@@ -190,12 +178,10 @@ theorem honest_bit_log (limit : Nat) (a : Opening D (Blind := Bits blindBits))
     (c : SessionCoins F128 shape) (fit : c.Fit) :
     (Endpoint.connect verifier prover (projectedVerifier shape limit c) (compiledProver C s least a tape)).1 =
       Endpoint.framedLog verifier prover limit (sessionRequest shape c)
-        (sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c)) := by
-  obtain ⟨n,le,fits⟩ := Frame.exists_limit limit
-    (sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c))
+        ((Format.session numberCodec 128 digestCodec 512 shape).write (honest a tape c)) := by
   rw [projectedVerifier,Endpoint.connect_return_log]
-  apply (plainFraming shape).delivery verifier prover (sessionRequest shape c) limit n le
-  exact projectedReplies_honest C s least n a tape enough c fit fits
+  apply (plainFraming shape).delivery verifier prover (sessionRequest shape c) limit
+  exact fun n => projectedReplies_honest C s least n a tape enough c fit
 
 /-- At any public budget, the whole sequence of senders and
 challenge bits is independent of the witness and the contents of the
@@ -211,10 +197,13 @@ theorem honest_public_log (limit : Nat) (a b : Opening D (Blind := Bits blindBit
   · rw [honest_bit_log C s least limit a t long c fit,
       honest_bit_log C s least limit b u (same ▸ long) c fit]
     have fixed : (sessionRequest shape c).Nonadaptive := Network.request_nonadaptive _ _ _ _
-    exact fixed.framedLog_map verifier prover limit (Endpoint.hidePayload prover)
-      (by simp [Endpoint.hidePayload]) (session_frame_lengths numberCodec 128 digestCodec 512
+    have lengths := session_frame_lengths numberCodec 128 digestCodec 512
         deployed_codecs.long deployed_codecs.longDigest lagrange skip pinned packing omega sizedNode sizedLeaf
-        1536 low D commit setup (encode C · least) s a b t u same c)
+        1536 low D commit setup (encode C · least) s a b t u same c
+    dsimp only at lengths
+    rw [Messages.session_eq,Messages.session_eq] at lengths
+    exact fixed.framedLog_map verifier prover limit (Endpoint.hidePayload prover)
+      (by simp [Endpoint.hidePayload]) lengths
   · simp only [compiledProver,← same,ite_eq_right long]
 
 /-- The actual interrupted runtime retains the same sender sequence and

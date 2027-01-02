@@ -27,9 +27,11 @@ if [[ "${1:-}" == --receivers ]]; then
     lake env bash ../../experimental/audit.sh --forbid-imports "Proofs.Constructions.FlockTyped.$target" \
       constructions.FlockTyped.Phase constructions.FlockTyped.Turns constructions.Common.Chain
   done
-  # Neither live verifier may import the prover endpoints or the security reductions.
+  # Verifier replay and honest transmission are independent of extraction.
   lake env bash ../../experimental/audit.sh --forbid-imports Proofs.Constructions.FlockTyped.RawTape \
     Proofs.Constructions.FlockTyped.{BitHonest,BitSound,RecordedKnowledge,TapeSecurity,MaskedTapeSecurity}
+  lake env bash ../../experimental/audit.sh --forbid-imports Proofs.Constructions.FlockTyped.BitHonest \
+    Proofs.Constructions.FlockTyped.{BitSound,RecordedKnowledge,TapeSecurity,MaskedTapeSecurity}
   exit 0
 fi
 if [[ "${1:-}" == --channel ]]; then

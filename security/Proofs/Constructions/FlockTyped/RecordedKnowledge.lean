@@ -124,10 +124,6 @@ theorem masked_knowledge_of_execution {P T : Type} (strategy : P → Strategy)
 
 local notation "phase" => maskedSessionPhase numberCodec 128 digestCodec 512 (shape)
 
-def projectedMaskedReplies {A : Type} (S : Constraints) (limit : Nat) (p : Endpoint Party Bool A)
-    (c : MaskedSessionCoins F128 S) :=
-  (Endpoint.runAgainst verifier prover (projectedMaskedSession S limit c) p).bind Prod.fst
-
 def maskedBitStrategy {A : Type} (S : Constraints) (limit : Nat) (p : Endpoint Party Bool A) :=
   (maskedSessionPhase numberCodec 128 digestCodec 512 S).bitStrategy
     ((maskedFraming S).tests.map (Frame.receiveChecked prover limit)) p
@@ -143,14 +139,6 @@ theorem maskedBitStrategy_response {A : Type} (limit : Nat) (p : Endpoint Party 
     p c (.inr (twicePhase_last ..))
     (maskedSessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back False nofun _)
     ((maskedSessionPhase_fits ..).mpr fit)).symm
-
-/-- The actual verifier checks exactly the frames available to extraction. -/
-theorem projectedMaskedVerifier_record {A : Type} (limit : Nat) (p : Endpoint Party Bool A) (c : Draw) :
-    (Endpoint.runAgainst verifier prover (projectedMaskedVerifier shape limit c) p).any Prod.fst =
-    (projectedMaskedReplies (shape) limit p c).any
-      (verifyMaskedMessages shape (maskedChallengeTape (shape) c)) := by
-  rw [projectedMaskedVerifier,Endpoint.runAgainst_bind,projectedMaskedReplies]
-  cases Endpoint.runAgainst verifier prover (projectedMaskedSession (shape) limit c) p <;> rfl
 
 /-- The prover can deliver any bits and interrupt at any point. The
 extractor receives only the verifier's challenges and completed replies.

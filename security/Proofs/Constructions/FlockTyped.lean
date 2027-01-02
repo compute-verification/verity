@@ -43,6 +43,10 @@ must pay for replay and its comparison must survive replay.
 * `tapeVerifier_causal`, `tapeVerifier_delivers` and `tapeVerifier_fresh`
   describe the interrupted endpoint, the prefix received by the peer
   and the conditional distribution of the next challenge bits.
+  For arbitrary constraints, `tapeVerifier_schedule` and
+  `maskedTapeVerifier_schedule` identify a positive replay with a positive
+  return under some delivery schedule. Both modes use `Format.Framed.complete_iff`
+  to separate refusal by the sender from the receiver’s frame limit.
 * `tapeVerifier_iff_direct` characterizes acceptance for every opening and
   pair of tapes by the direct IOP verdict and three public length checks.
 * `verifyTape_run` proves that replaying the verifier's private record

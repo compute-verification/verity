@@ -122,6 +122,14 @@ def projectedMaskedSession (limit : Nat) (c : MaskedSessionCoins F128 S) :=
   (Network.maskedRequest numberCodec 128 S c).readFrames (fun _ reader => reader)
     ((maskedFraming S).tests.map (Frame.receiveChecked prover limit))
 
+def projectedReplies {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
+    (c : SessionCoins F128 S) :=
+  (Endpoint.runAgainst verifier prover (projectedSession S limit c) p).bind Prod.fst
+
+def projectedMaskedReplies {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
+    (c : MaskedSessionCoins F128 S) :=
+  (Endpoint.runAgainst verifier prover (projectedMaskedSession S limit c) p).bind Prod.fst
+
 /-- Read the verifier's sends directly from its request. Empty replies
 suffice because the request ignores their contents (session_sends). -/
 def challengeTape (c : SessionCoins F128 S) : Message :=

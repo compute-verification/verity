@@ -2,7 +2,7 @@ module
 
 public import Proofs.Constructions.FlockTyped.SessionPrivacy
 public import Proofs.Constructions.FlockTyped.MaskedTapeVerifier
-public import Proofs.Constructions.FlockTyped.RecordedKnowledge
+public import Proofs.Constructions.FlockTyped.WireMaskedReplay
 public import Proofs.Constructions.FlockTyped.BitCompleteness
 public import Proofs.Constructions.FlockTyped.Live
 import security.Proofs.Transfer.Finite
@@ -152,17 +152,10 @@ theorem projectedMaskedReplies_iff (limit : Nat) (a : Witness) (t : Tape) (c : D
     projectedMaskedReplies (shape) limit (maskedBits C s least a t) c = some ms ↔
       ¬c.stops packing pinned (maskSlot C s) = true ∧
       ms = framesOf (compiledMaskedResponse C s least a t c) ∧ ∀ m ∈ ms, m.length ≤ limit := by
-  let all := framesOf (compiledMaskedResponse C s least a t c)
-  obtain ⟨n,le,fits⟩ := Frame.exists_limit limit all
-  have eq := (maskedFraming (shape)).budget verifier prover (Network.maskedRequest numberCodec 128 (shape) c)
-    limit n le (maskedBits C s least a t) ms
-  change projectedMaskedReplies (shape) limit _ c = some ms ↔
-    projectedMaskedReplies (shape) n _ c = some ms ∧ _ at eq
-  rw [eq]
-  by_cases stop : c.stops packing pinned (maskSlot C s) = true
-  · simp [masked_stopped C s least n a t c fit stop fits,stop]
-  · rw [projectedMaskedReplies_honest C s least n a t c fit stop fits,and_iff_right stop,
-      Option.some.injEq,eq_comm]
+  exact (maskedFraming (shape)).complete_iff verifier prover (Network.maskedRequest numberCodec 128 (shape) c)
+    limit (maskedBits C s least a t) _ _ ms
+    (fun n fits go => projectedMaskedReplies_honest C s least n a t c fit go fits)
+    (fun n fits stop => masked_stopped C s least n a t c fit (Classical.byContradiction stop) fits)
 
 /-- For every previous reply history, the live masked prover offers the
 same next message or refuses at the same place when only the terminal
@@ -212,10 +205,9 @@ theorem projectedMasked_log (limit : Nat) (a : Witness) (t : Tape) (c : Draw) (f
     (connect verifier prover (projectedMaskedVerifier shape limit c) (maskedBits C s least a t)).1 =
       framedLog verifier prover limit request ms := by
   intro req ms
-  obtain ⟨n,le,fits⟩ := Frame.exists_limit limit ms
   rw [projectedMaskedVerifier,connect_return_log]
-  exact (maskedFraming (shape)).delivery verifier prover req limit n le _ _
-    (projectedMaskedReplies_honest C s least n a t c fit go fits)
+  exact (maskedFraming (shape)).delivery verifier prover req limit _ ms
+    (fun n => projectedMaskedReplies_honest C s least n a t c fit go)
 
 /-- With the same challenges and masking window, transmission adds just
 the per-frame size requirement to the message verifier's verdict.
