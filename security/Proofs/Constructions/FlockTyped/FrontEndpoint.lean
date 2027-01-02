@@ -1,6 +1,5 @@
 module
 
-public import Proofs.Constructions.SplitLengths
 public import Proofs.Constructions.FlockTyped.OpeningEndpoint
 public import Proofs.Constructions.FlockTyped.RequestLayout
 public import Proofs.Constructions.FlockTyped.DrawsBack
@@ -44,37 +43,28 @@ open Verity Endpoint Rounds Network
 
 open _root_.Flock (F128 phi8 den6Inv)
 
-/-- Incoming values come from the live peer. The projected table can be
-arbitrary. Public widths recover even the original message boundaries. -/
-def frontReceiver (S : Constraints) (z : Table S) (points : LinkPoints F128 S)
-    (ch : RepetitionCoins F128 S) (ve : Evaluations F128 F128 S)
-    (vc : Fin S.claims → Claim F128 F128 S) :=
-  let log := frontPlan S z (fun j => phi8 j.val) den6Inv circuitSkip pinned (Link.claims S points)
-    ch ve vc (Linear.verifierRow S circuitLagrange)
-  receivePlan (log.flatMap (Delivery.expand numberCodec.encode))
-    (fun ys => .done (some (((frontLengths S).map (· * 128)).splitLengths ys)))
+variable (S : Constraints) (ch : RepetitionCoins F128 S) (limit : Nat)
 
-variable (S : Constraints) (z : Table S) (points : LinkPoints F128 S)
-    (ch : RepetitionCoins F128 S) (ve : Evaluations F128 F128 S)
-    (vc : Fin S.claims → Claim F128 F128 S) (limit : Nat) (fit : 128 * 128 ≤ limit)
-
-local notation "front" => frontPhase numberCodec 128 S
-
-include fit in
-theorem front_endpoint :
-    Phase.requestBits (front).turns ((front).frames limit) ((front).draws (ch.zerocheck,ch.lincheck,ch.ringSwitch)) =
-      frontReceiver S z points ch ve vc := by
-  unfold frontReceiver
-  rw [← bind_pure (Phase.requestBits _ _ _)]
-  refine FieldTrace.endpoint numberCodec 128 (by decide) deployed_codecs.long deployed_codecs.back
-    (projected_front_trace S z points ch ve vc) limit ?_ ?_ _ _ ?_
-  · rw [front_frames,front_tests]
-  · intro n hn
-    simp [frontLengths,List.mem_replicate] at hn
-    omega
-  · intro xs h
-    rw [← h,List.splitLengths_flatten]
-    rfl
+/-- Read the actual projected plan with fixed receives. This is equality
+of endpoints, including interruption inside a field. The prover can send
+arbitrary bits. The plan supplies only the order and verifier challenges. -/
+theorem front_endpoint (z : Table S) (points : LinkPoints F128 S)
+    (ve : Evaluations F128 F128 S) (vc : Fin S.claims → Claim F128 F128 S)
+    (fit : 128 * 128 ≤ limit) :
+    let log := frontPlan S z (fun j => phi8 j.val) den6Inv circuitSkip pinned (Link.claims S points)
+      ch ve vc (Linear.verifierRow S circuitLagrange)
+    (frontRequest numberCodec S ch).readFrames (fun _ f => f)
+      ((frontFrames S).tests.map (Frame.receiveChecked prover limit)) =
+    (receiveRuns Linear.prover prover numberCodec.encode (.done true) log false).readFrames
+      (fun _ f => f) ((frontLengths S).map fun n => receiveFixed prover some (n * 128)) := by
+  dsimp only
+  rw [← frontRequest_projected numberCodec S z _ _ _ _ packing,front_tests,List.map_map]
+  apply congrArg ((frontRequest numberCodec S ch).readFrames (fun _ f => f))
+  apply List.map_congr_left
+  intro n hn
+  apply (Frame.receiveChecked_width_iff _ _ _).mpr
+  simp [frontLengths,List.mem_replicate] at hn
+  omega
 
 private theorem rounds_separated (n w : Nat) (pos : 0 < w) (ts : List Move) :
     Separated (rounds n w ++ ts) false ↔ Separated ts false := by

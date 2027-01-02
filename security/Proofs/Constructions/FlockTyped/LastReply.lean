@@ -18,7 +18,7 @@ private theorem vector_empty {T : Type} (f : Format T) (n : Nat) (h : f.read [] 
 private theorem checks_nonempty (S : Constraints) (limit : Nat) :
     ∀ f ∈ (plainFraming S).tests ++ (maskedFraming S).tests,
       Frame.runCheck (f limit) (Frame.delivered limit []) = false := by
-  dsimp +instances only [plainFraming,maskedFraming,maskedRepFrames,hiddenFrames,levelFrames,frontFrames,foldFrames,
+  dsimp +instances only [plainFraming,plainRepFrames,maskedFraming,maskedRepFrames,hiddenFrames,levelFrames,frontFrames,foldFrames,
     id,inferInstance,Format.Framed.map,Format.Framed.pair,Format.Framed.many,Format.Framed.one,Format.Framed.indexed]
   simp only [List.forall_mem_append,List.forall_mem_singleton,List.forall_mem_flatten,List.forall_mem_replicate,
     List.forall_mem_flatMap,field_empty]

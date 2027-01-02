@@ -1,8 +1,8 @@
 module
 
 public import Proofs.Constructions.FlockTyped.TableWiring
-public import Proofs.Constructions.FlockTyped.PhaseLaw
-public import constructions.FlockTyped.FrameSizes
+public import Proofs.Constructions.FlockTyped.TurnsLaw
+public import Proofs.Constructions.FlockTyped.SessionChecks
 
 @[expose] public section
 set_option autoImplicit false
@@ -14,29 +14,81 @@ def selectMessages {α δ : Type} (count : α → Nat) (pick : α → List δ �
   | [], _ => []
   | i :: is, xs => pick i xs :: selectMessages count pick is (xs.drop (count i))
 
-namespace Phase
-variable {α β R C U V : Type} {ms rest : List Message}
+section
+variable {α β R U : Type} {ms rest : List Message} {p : Format R Message}
+  {q : Format U Message} {pack : R → U} {back : U → R} {a b : Nat}
 
-theorem readRight {p : Phase R C} {q : Phase U V} {x : R × U}
-    (h : (p.append q).reply ms = some (x, rest)) :
-    q.reply (ms.drop (sendCount p.turns)) = some (x.2, rest) := by
-  obtain ⟨_, a, b⟩ := reply_append h
-  obtain ⟨-, rfl⟩ := p.takes _ _ _ a
-  exact b
+/-- Reading a pair leaves exactly the suffix consumed by the right parser. -/
+theorem Format.parsed_pair {z : R × U}
+    (h : (p.pair q).parse ms = some (z, rest)) :
+    ∃ t, p.parse ms = some (z.1,t) ∧ q.parse t = some (z.2,rest) := by
+  rw [parse_pair] at h
+  obtain ⟨x, t, e, h⟩ := bind_reads h
+  obtain ⟨y, _, f, h⟩ := bind_reads h
+  obtain ⟨rfl, rfl⟩ := pure_reads h
+  exact ⟨t,e,f⟩
 
-theorem readHead {f : Format R} {q : Phase U V} {x : R × U}
-    (h : ((send f).append q).reply ms = some (x, rest)) :
-    f.codec.decode (ms.headD []) = some x.1 := by
-  obtain ⟨_, a, -⟩ := reply_append h
-  obtain ⟨_, rfl, d⟩ := next_reads a
+theorem Format.parsed_map {y : U} (h : (p.map pack back).parse ms = some (y,rest)) :
+    ∃ x, p.parse ms = some (x,rest) ∧ pack x = y := by
+  rw [parse_map] at h
+  obtain ⟨x, _, e, h⟩ := bind_reads h
+  obtain ⟨rfl, rfl⟩ := pure_reads h
+  exact ⟨x,e,rfl⟩
+
+theorem Takes.pair (left : Takes p.parse a) (right : Takes q.parse b) :
+    Takes (p.pair q).parse (a + b) := by
+  rw [Format.parse_pair]
+  exact takes_bind left fun _ => by
+    rw [← Nat.add_zero b]
+    exact takes_bind right fun _ => takes_pure _
+
+theorem Takes.frame (f : Format R) : Takes f.frame.parse 1 := takes_next f
+
+theorem Takes.frames (f : Format R) (n : Nat) : Takes (f.frames n).parse n := by
+  rw [Format.parse_frames]
+  simpa only [Nat.mul_one] using takes_vectorM (takes_next f) n
+
+/-- A successful parse consumes one reply per framing test, even on
+messages that the encoder never produces. -/
+theorem Replies.Checks.takes {r : Replies R} {tests : List Frame.Check}
+    (h : Checks r tests) : Takes r tests.length := by
+  intro ms x rest ok
+  have pass : Frame.consume tests ms = some rest := by rw [← h,ok]; rfl
+  clear h ok
+  induction tests generalizing ms with
+  | nil =>
+    rw [Frame.consume,Option.some.injEq] at pass
+    simp [pass]
+  | cons t ts ih =>
+    cases ms with
+    | nil => cases pass
+    | cons m ms =>
+      rw [Frame.consume] at pass
+      split at pass
+      · simpa using ih ms pass
+      · contradiction
+
+theorem Takes.right (left : Takes p.parse a) {z : R × U}
+    (h : (p.pair q).parse ms = some (z,rest)) :
+    q.parse (ms.drop a) = some (z.2,rest) := by
+  obtain ⟨_, e, t⟩ := Format.parsed_pair h
+  obtain ⟨-, rfl⟩ := left _ _ _ e
+  exact t
+
+theorem Format.parsed_head {f : Format R} {z : R × U}
+    (h : (f.frame.pair q).parse ms = some (z,rest)) :
+    f.codec.decode (ms.headD []) = some z.1 := by
+  obtain ⟨_, e, -⟩ := parsed_pair h
+  obtain ⟨_, rfl, d⟩ := next_reads e
   exact d
 
-theorem selectMessages_eq (p : α → Phase R C) (pick : α → List Message → Message)
+theorem selectMessages_eq {p : α → Format R Message} {count : α → Nat}
+    (size : ∀ i, Takes (p i).parse (count i)) (pick : α → List Message → Message)
     (decode : Message → Option β) (field : R → β)
-    (one : ∀ i xs r t, (p i).reply xs = some (r, t) → decode (pick i xs) = some (field r))
-    {is : List α} {rs : List R} (h : (list is p).reply ms = some (rs, rest)) :
-    (selectMessages (fun i => sendCount (p i).turns) pick is ms).mapM decode = some (rs.map field) := by
-  rw [reply] at h
+    (one : ∀ i xs r t, (p i).parse xs = some (r, t) → decode (pick i xs) = some (field r))
+    {is : List α} {rs : List R} (h : (Format.indexed is p).parse ms = some (rs, rest)) :
+    (selectMessages count pick is ms).mapM decode = some (rs.map field) := by
+  rw [Format.parse_indexed] at h
   induction is generalizing ms rs with
   | nil =>
     rw [List.mapM_nil] at h
@@ -47,57 +99,17 @@ theorem selectMessages_eq (p : α → Phase R C) (pick : α → List Message →
     obtain ⟨r, t, a, h⟩ := bind_reads h
     obtain ⟨ys, _, b, h⟩ := bind_reads h
     obtain ⟨rfl, rfl⟩ := pure_reads h
-    obtain ⟨-, rfl⟩ := (p i).takes _ _ _ a
+    obtain ⟨-, rfl⟩ := size i _ _ _ a
     simp [selectMessages, List.mapM_cons, one i _ _ _ a, ih b]
-end Phase
+end
 
 namespace Deployed
 
 local notation "num" => Format.number numberCodec 128
 local notation "digests" => Format.fixedList digestCodec 512
-local notation "foldAt" => foldPhase numberCodec 128 digestCodec 512
+local notation "foldAt" => Format.fold num digests
 
-open Phase in
-theorem laneCount (k : Nat) :
-    sendCount (lanesPhase numberCodec 128 k).turns = k - 1 := by
-  simp only [lanesPhase, turns_via, Phase.rounds, turns_append, turns_draw, turns_each, turns_send,
-    List.singleton_append, flatten_rounds, sendCount_draw, sendCount_rounds]
-
-open Phase in
-theorem foldCount (m l : Nat) :
-    sendCount (foldAt m l).turns = (Frame.foldBits 128 512 m l).length := by
-  simp [foldPhase, turns_via, turns_append, sendCount_append, laneCount, Frame.foldBits]
-  rfl
-
-open Phase in
-theorem frontCount (S : Constraints) :
-    sendCount (frontPhase numberCodec 128 S).turns = (Network.frontLengths S).length := by
-  simp only [frontPhase,zerocheckPhase,lincheckPhase,ringSwitchPhase,Phase.rounds,
-    turns_via, turns_append, turns_draw, turns_each, turns_send, sendCount_append,
-    List.singleton_append, flatten_rounds, sendCount_draw, sendCount_send, sendCount_rounds,
-    Network.frontLengths,List.length_append,List.length_cons,List.length_nil,List.length_replicate]
-  simp only [show sendCount [] = 0 from rfl]
-  omega
-
-private theorem countFolds (m : Nat) (ls : List Nat) :
-    sendCount (Phase.list ls (foldAt m)).turns = (ls.flatMap (Frame.foldBits 128 512 m)).length := by
-  rw [Phase.turns_list]
-  induction ls with
-  | nil => rfl
-  | cons i is ih => rw [List.flatMap_cons,List.flatMap_cons,List.length_append,sendCount_append,foldCount,ih]
-
-def repetitionCount (S : Constraints) :=
-  (Network.frontLengths S).length + (Frame.openingBits 128 512 S.m).length
-
-open Phase in
-theorem repetitionCount_eq (S : Constraints) :
-    sendCount (repetitionPhase numberCodec 128 digestCodec 512 S).turns = repetitionCount S := by
-  simp only [repetitionPhase, openingPhase, lastPhase, turns_via, turns_append, sendCount_append,
-    frontCount, countFolds, laneCount, turns_draw, turns_send, sendCount_draw, sendCount_send,
-    repetitionCount,Frame.openingBits,List.length_append,List.length_cons,
-    List.length_nil,List.length_replicate]
-  simp only [show sendCount [] = 0 from rfl]
-  omega
+def repetitionCount (S : Constraints) := (plainRepFrames S).tests.length
 
 def foldMessage {δ : Type} [Inhabited δ] (m l : Nat) (ms : List δ) :=
   (ms.drop (lanesAt m l - 1)).headD default
@@ -105,34 +117,44 @@ def foldMessage {δ : Type} [Inhabited δ] (m l : Nat) (ms : List δ) :=
 def decodeFold (msg : Message) :=
   (((num).said.list.pair digests).codec.decode msg).map Prod.snd
 
+theorem front_takes (S : Constraints) :
+    Takes (Format.front num S).parse (Network.frontLengths S).length := by
+  simpa only [front_tests,List.length_map] using (frontFrames S).correct.takes
+
 theorem foldMessages_eq (m : Nat) {is : List Nat} {ms rest : List Message} {rs}
-    (h : (Phase.list is (foldAt m)).reply ms = some (rs, rest)) :
-    (selectMessages (fun l => (Frame.foldBits 128 512 m l).length) (foldMessage m) is ms).mapM decodeFold =
+    (h : (Format.indexed is (foldAt m)).parse ms = some (rs, rest)) :
+    (selectMessages (fun l => (foldFrames m l).tests.length) (foldMessage m) is ms).mapM decodeFold =
       some (rs.map (·.cap)) := by
-  simp only [← foldCount]
-  refine Phase.selectMessages_eq _ _ _ _ ?_ h
+  refine selectMessages_eq (fun i => (foldFrames m i).correct.takes) _ _ _ ?_ h
   intro i xs r t a
-  have e := Phase.readHead (Phase.readRight (Phase.reply_via a))
-  rw [laneCount] at e
-  exact congrArg (Option.map Prod.snd) e
+  dsimp only [Format.fold,Format.lanes] at a
+  obtain ⟨_,b,rfl⟩ := Format.parsed_map a
+  obtain ⟨_,c,-⟩ := Format.parsed_pair b
+  have e := (Takes.frames _ _).right c
+  obtain ⟨_,eq,d⟩ := next_reads e
+  unfold foldMessage decodeFold
+  rw [eq]
+  exact congrArg (Option.map Prod.snd) d
 
 def plainFolds {δ : Type} [Inhabited δ] (S : Constraints) (ms : List δ) :=
   let xs := ms.drop (Network.frontLengths S).length
-  selectMessages (fun l => (Frame.foldBits 128 512 S.m l).length) (foldMessage S.m) (List.range (levelsAt S.m - 1))
+  selectMessages (fun l => (foldFrames S.m l).tests.length) (foldMessage S.m) (List.range (levelsAt S.m - 1))
     ((xs.drop 1).drop 1)
 
 theorem plainFolds_eq {S : Constraints} {ms rest : List Message} {r}
-    (h : (repetitionPhase numberCodec 128 digestCodec 512 S).reply ms = some (r, rest)) :
+    (h : (Format.repetition numberCodec 128 digestCodec 512 S).parse ms = some (r, rest)) :
     (plainFolds S ms).mapM decodeFold = some (r.opening.folds.map (·.cap)) := by
-  have a := Phase.reply_via (Phase.readRight (Phase.reply_via h))
-  obtain ⟨_, e, -⟩ := Phase.reply_append
-    (Phase.readRight (Phase.readRight (Phase.readRight (Phase.readRight a))))
-  rw [frontCount] at e
+  obtain ⟨⟨_,_⟩,a,rfl⟩ := Format.parsed_map h
+  dsimp only [Format.opening] at a
+  obtain ⟨_,b,rfl⟩ := Format.parsed_map ((front_takes S).right a)
+  have c := (Takes.frame _).right ((Takes.frame _).right b)
+  unfold Format.levels at c
+  obtain ⟨_,e,-⟩ := Format.parsed_pair c
   exact foldMessages_eq S.m e
 
 theorem plainCaps_eq {S : Constraints} {ms rest : List Message} {r} {msg : Message} {root}
     (initial : (digests).codec.decode msg = some root)
-    (h : (repetitionPhase numberCodec 128 digestCodec 512 S).reply ms = some (r, rest)) :
+    (h : (Format.repetition numberCodec 128 digestCodec 512 S).parse ms = some (r, rest)) :
     capValues false msg (plainFolds S ms) = some (root :: r.opening.folds.map (·.cap)) := by
   have e := plainFolds_eq h
   generalize plainFolds S ms = xs at e ⊢
@@ -140,7 +162,7 @@ theorem plainCaps_eq {S : Constraints} {ms rest : List Message} {r} {msg : Messa
   unfold decodeFold
   cases xs <;> simp [capValues, readCaps, initial, List.mapM_cons, Option.map_eq_bind, Option.bind_assoc]
 
-variable {R C O : Type}
+variable {R O : Type}
 
 def repetitionMessages {δ : Type} (count : Nat) (ms : List δ) (w : Fin 2) :=
   if w = 0 then ms.tail else ms.tail.drop count
@@ -149,24 +171,24 @@ def deferredMessage {δ : Type} [Inhabited δ] (count : Nat) (ms : List δ) (w :
   let xs := (ms.tail.drop count).drop count
   (if w = 0 then xs else xs.tail).headD default
 
-theorem twiceMessages {S : Constraints} {p : Phase R C} {f : Format O}
+/-- Each repetition uses the same root and its own deferred opening. -/
+theorem twiceMessages {p : Format R Message} {f : Format O} {count : Nat}
+    (size : Takes p.parse count)
     {ms rest : List Message} {x}
-    (h : (twicePhase numberCodec 128 digestCodec 512 S p f).reply ms = some (x, rest))
+    (h : (Format.twice digests p f).parse ms = some (x, rest))
     (w : Fin 2) :
     (digests).codec.decode (ms.headD []) = some x.1 ∧
-    (∃ t, p.reply (repetitionMessages (sendCount p.turns) ms w) = some ((if w = 0 then x.2.2.1 else x.2.2.2.1), t)) ∧
-    f.codec.decode (deferredMessage (sendCount p.turns) ms w) =
-      some (if w = 0 then x.2.2.2.2.1 else x.2.2.2.2.2) := by
-  refine ⟨Phase.readHead h, ?_⟩
-  obtain ⟨_, a, b⟩ := Phase.reply_append h
+    (∃ t, p.parse (repetitionMessages count ms w) = some ((if w = 0 then x.2.1 else x.2.2.1), t)) ∧
+    f.codec.decode (deferredMessage count ms w) =
+      some (if w = 0 then x.2.2.2.1 else x.2.2.2.2) := by
+  refine ⟨Format.parsed_head h, ?_⟩
+  obtain ⟨_, a, b⟩ := Format.parsed_pair h
   obtain ⟨_, rfl, -⟩ := next_reads a
-  obtain ⟨_, c, b⟩ := Phase.reply_append b
-  obtain ⟨-, rfl⟩ := pure_reads c
-  obtain ⟨_, d, b⟩ := Phase.reply_append b
-  obtain ⟨-, rfl⟩ := p.takes _ _ _ d
-  obtain ⟨_, e, b⟩ := Phase.reply_append b
-  obtain ⟨-, rfl⟩ := p.takes _ _ _ e
-  obtain ⟨_, g, j⟩ := Phase.reply_append b
+  obtain ⟨_, d, b⟩ := Format.parsed_pair b
+  obtain ⟨-, rfl⟩ := size _ _ _ d
+  obtain ⟨_, e, b⟩ := Format.parsed_pair b
+  obtain ⟨-, rfl⟩ := size _ _ _ e
+  obtain ⟨_, g, j⟩ := Format.parsed_pair b
   obtain ⟨_, u, g⟩ := next_reads g
   obtain ⟨_, v, j⟩ := next_reads j
   rw [v] at u
@@ -196,8 +218,8 @@ theorem messageAt_head (ms : List Message) (is : List Nat) :
   cases is <;> rfl
 
 theorem foldSlots (ms : List Message) (m : Nat) (ls is : List Nat) :
-    (selectMessages (fun l => (Frame.foldBits 128 512 m l).length) (foldMessage m) ls is).map (messageAt ms) =
-      selectMessages (fun l => (Frame.foldBits 128 512 m l).length) (foldMessage m) ls (is.map (messageAt ms)) := by
+    (selectMessages (fun l => (foldFrames m l).tests.length) (foldMessage m) ls is).map (messageAt ms) =
+      selectMessages (fun l => (foldFrames m l).tests.length) (foldMessage m) ls (is.map (messageAt ms)) := by
   induction ls generalizing is with
   | nil => rfl
   | cons l ls ih =>
@@ -268,7 +290,7 @@ def plainIndices (S : Constraints) (ms : List Message) (w : Fin 2) :=
   (plainFolds S (repetitionMessages (repetitionCount S) (slots ms) w), deferredMessage (repetitionCount S) (slots ms) w)
 
 theorem checkPlainTables_eq {S : Constraints} {ms : List Message} {r}
-    (h : (readSession numberCodec 128 digestCodec 512 S).all ms = some r)
+    (h : Replies.all (Format.session numberCodec 128 digestCodec 512 S).parse ms = some r)
     (w : Fin 2) (sch : List Level) (challenges : OpeningCoins _root_.Flock.F128) :
     checkMessages false sch challenges ms (plainIndices S ms w) =
       opened sizedNode sizedLeaf 1536 (fun _ lv => 2^lv.lanes)
@@ -278,8 +300,10 @@ theorem checkPlainTables_eq {S : Constraints} {ms : List Message} {r}
   split at h
   · rename_i y e
     cases h
-    obtain ⟨a, ⟨_, b⟩, c⟩ := twiceMessages (Phase.reply_via e) w
-    rw [plainIndices, ← repetitionCount_eq, checkMessages_eq, plainSlots, repetitionSlots, deferredSlot, plainCaps_eq a b]
+    dsimp only [Format.session] at e
+    obtain ⟨_,read,rfl⟩ := Format.parsed_map e
+    obtain ⟨a, ⟨_, b⟩, c⟩ := twiceMessages (count := repetitionCount S) (plainRepFrames S).correct.takes read w
+    rw [plainIndices, checkMessages_eq, plainSlots, repetitionSlots, deferredSlot, plainCaps_eq a b]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [c]
     rfl

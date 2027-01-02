@@ -234,7 +234,8 @@ theorem projectedMaskedVerifier_honest (limit : Nat) (a : Witness) (t : Tape) (c
         (maskSlot C) lagrange skip pinned packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
         1536 innerPoint low s a (window t)) (maskedSessionDraws numberCodec 128 c) = some [true] ∧
       ∀ m ∈ framesOf (compiledMaskedResponse C s least a t c), m.length ≤ limit := by
-  rw [projectedMaskedVerifier_record,verifyMaskedMessages_replay setup s c fit,masked_messages_decision]
+  rw [projectedMaskedVerifier_record,verifyMaskedMessages_replay setup s c fit,
+    ← Replies.maskedSession_eq,masked_messages_decision]
   have verdict := maskedVerdictAt_iff numberCodec 128 digestCodec 512 D commit setup lagrange skip pinned
     packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s
     (maskedHonestProver numberCodec 128 digestCodec 512 D commit setup (encode C · least)

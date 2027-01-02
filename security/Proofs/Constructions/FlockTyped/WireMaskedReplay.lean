@@ -46,7 +46,7 @@ variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescriptio
   (s : DecidedStatement D commit)
 
 theorem replayMaskedMessages_eq {ms : List Message} {m}
-    (h : (readMaskedSession numberCodec 128 digestCodec 512 (constraints s)).all ms = some m)
+    (h : Replies.all (Format.maskedSession numberCodec 128 digestCodec 512 (constraints s)).parse ms = some m)
     (c : MaskedSessionCoins F128 (constraints s)) :
     replayMaskedMessages (constraints s) ms m c =
       maskedFlock D commit constraints lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C
@@ -76,7 +76,6 @@ theorem masked_messages_decision :
   rw [wireNumber_eq,wireDigest_eq]
   apply decideFramed_eq (masked_width _) (maskedFraming _).correct
   intro m h c
-  rw [← Replies.maskedSession_eq] at h
   exact replayMaskedMessages_eq constraints s h c
 
 /-- A verifier with a per-reply budget. It reads the challenge bits from
@@ -91,16 +90,18 @@ replies. An interrupted receive and a failed parse both reject. -/
 theorem verifyMaskedMessages_replay (c : MaskedSessionCoins F128 (constraints s)) (fit : c.Fit)
     (ms : Option (List Message)) :
     ms.any (verifyMaskedMessages constraints s (maskedChallengeTape (constraints s) c)) =
-      ((ms.bind (readMaskedSession numberCodec 128 digestCodec 512 (constraints s)).all).any fun r =>
+      ((ms.bind (Replies.all (Format.maskedSession numberCodec 128 digestCodec 512 (constraints s)).parse)).any fun r =>
         maskedFlock D commit constraints lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C
           sizedNode sizedLeaf sizedTau 1536 innerPoint low s r c) := by
-  rw [masked_messages_decision]
   cases ms with
   | none => rfl
   | some xs =>
-    unfold decideMaskedSession decideBy
-    dsimp only [Option.any,Option.bind_some]
-    rw [decode_maskedChallengeTape _ _ fit]
-    cases (readMaskedSession numberCodec 128 digestCodec 512 (constraints s)).all xs <;> rfl
+    simp only [Option.any_some,Option.bind_some,verifyMaskedMessages,wireNumber_eq,wireDigest_eq]
+    rw [decideFramed_of_read (masked_width _) (maskedFraming _).correct
+      (decode_maskedChallengeTape _ _ fit) xs (replayMaskedMessages _ xs)]
+    refine any_parsed _ _ _ fun r h => ?_
+    rw [replayMaskedMessages_eq constraints s h,tauProgram_eq]
+    exact maskedFlock_tables lagrange skip pinned packing packing_facts omega sizedNode sizedLeaf 1536 low
+      D commit constraints _root_.Flock.Zk.PAD_C sizedTau innerPoint s pathProgram_agrees r c
 
 end Constructions.FlockTyped.Deployed

@@ -46,6 +46,13 @@ open Verity.Security
 open _root_.Flock (F128)
 local instance : Zero F128 := ⟨F128.zero⟩
 
+/-- Agreement on successful parses suffices for equality of decisions. -/
+theorem any_parsed {T : Type} (x : Option T) (f g : T → Bool)
+    (eq : ∀ m, x = some m → f m = g m) : x.any f = x.any g := by
+  cases x with
+  | none => rfl
+  | some m => exact eq m rfl
+
 theorem scheduled_levels (sch : List Level) (cap : List (ByteDigest 64))
     (fs : List (Fold (ByteDigest 64) F128)) (c : OpeningCoins F128)
     (rf : fs.length = sch.length - 1) (cf : c.folds.length = sch.length - 1) :
@@ -77,7 +84,7 @@ def replayMessages (S : Constraints) (ms : List Message)
     (finishTables false ms (plainIndices S ms) (schedule S.m) c.first.opening c.second.opening) (fun _ _ _ => true)
 
 theorem replayMessages_eq {S : Constraints} {ms : List Message} {m}
-    (h : (readSession numberCodec 128 digestCodec 512 S).all ms = some m) (c : SessionCoins F128 S) :
+    (h : Replies.all (Format.session numberCodec 128 digestCodec 512 S).parse ms = some m) (c : SessionCoins F128 S) :
     replayMessages S ms m c =
       Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S m c := by
   rw [replayMessages, circuitLagrange_eq, circuitSkip_eq, circuitPacking_eq, Link.claims_eq mul_zero mul_one add_zero]
@@ -105,7 +112,6 @@ theorem messages_decision :
   rw [wireNumber_eq,wireDigest_eq,Replies.session_eq]
   apply decideFramed_eq (plain_width _) (plainFraming _).correct
   intro m h c
-  rw [← Replies.session_eq] at h
   rw [replayMessages_eq h, Plain.flock_eq lagrange skip pinned packing omega sizedNode
     sizedLeaf 1536 low constraints s]
 

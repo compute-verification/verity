@@ -1,4 +1,5 @@
 module
+public import Proofs.Constructions.SplitLengths
 public import security.Proofs.Counting
 public import Proofs.Constructions.ChallengeBits
 public import Proofs.Constructions.FlockTyped.TapePrefix

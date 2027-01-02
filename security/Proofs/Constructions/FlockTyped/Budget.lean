@@ -21,7 +21,7 @@ theorem checkBits_frames (c : SessionCoins F128 shape) (fit : c.Fit) (ms : List 
     (ok : checkBits C s least (c,some ms) = true) :
     ms.map List.length = Frame.replyBits 128 512 1536 shape ∧
       List.Forall₂ (fun f m => f m = some []) (phase).readers ms := by
-  rw [checkBits_eq,Option.bind_some,Option.any_eq_true] at ok
+  rw [checkBits_eq,← Replies.session_eq,Option.bind_some,Option.any_eq_true] at ok
   obtain ⟨m,read,pass⟩ := ok
   have sizes := sessionPhase_exact numberCodec 128 deployed_codecs.long digestCodec 512 deployed_codecs.longDigest shape
   obtain ⟨lens,frames⟩ := (phase).reply_frames sizes read

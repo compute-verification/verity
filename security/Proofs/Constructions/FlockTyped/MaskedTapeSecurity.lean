@@ -128,7 +128,6 @@ theorem maskedTape_knowledge_sound {A : Type} (second : Bool)
     projectedMasked_knowledge_sound (A := A) C s least limit second large small
   refine ⟨strategy,?_,d,(maskedSessionPhase_shaped ..).mp shaped,rate,rates,?_⟩
   · intro p c fit
-    rw [← Replies.maskedSession_eq]
     exact (maskedBitStrategy_response C s least limit p c fit).symm
   let read := fun bs =>
     ((Draws.maskedSession (Format.number numberCodec 128) (shape)).all bs).getD (zeroMaskedCoins (shape))

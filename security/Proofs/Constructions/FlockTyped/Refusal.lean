@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.MaskedStops
+public import Proofs.Constructions.FlockTyped.FixedPlan
 public import Proofs.Constructions.FlockTyped.WireMaskedRoute
 
 @[expose] public section
@@ -66,10 +67,22 @@ private theorem rep_layout : repTurns = .send :: (front ++ (hidden ++ inside)) :
   simp only [Phase.turns_append,turns_send,List.singleton_append,frontTurns]
 
 private theorem rep_count : sendCount (repTurns) = maskedRepetitionCount S := by
-  exact maskedRepetitionCount_eq S
+  have h := congrArg List.length (masked_session_frames S 0)
+  simp only [Phase.frames,List.length_map,Phase.length_readers] at h
+  obtain ⟨ts,turns,count,-⟩ := masked_session_split S 128
+  change sendCount (maskedSessionTurns S 128) = _ at h
+  rw [turns,sendCount_append,count] at h
+  dsimp +instances only [maskedFraming,id,inferInstance,Format.Framed.map,Format.Framed.pair,
+    Format.Framed.one] at h
+  simp only [List.length_append,List.length_cons,List.length_nil,
+    show sendCount [.send,.send] = 2 from rfl] at h
+  unfold maskedRepetitionCount
+  omega
 
 private theorem front_count : sendCount (front) = (Network.frontLengths S).length := by
-  exact frontCount S
+  have h := congrArg List.length (front_frames S 0)
+  simp only [Phase.frames,List.length_map,Phase.length_readers,front_tests] at h
+  exact h
 
 /-- At the last lincheck challenge the ring switch has sent no slices. -/
 def beforeRank := 1 + ((Network.frontLengths S).length - S.claims)

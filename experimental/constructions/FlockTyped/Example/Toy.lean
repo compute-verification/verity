@@ -63,7 +63,9 @@ theorem toy_computes {n : Nat} (slot : Nat) (x : Bits n) (r : Bits 128) (t : (to
 def toy : CommitmentCircuit toyCommitment where
   circuit _ n := toyCircuit n
   fits _ n := by show n + 128 ≤ n + 129 + 128; omega
-  inputs _ n g h := by simp [CircuitDescription.computed, toyCircuit, h]
+  inputs _ n g h := by
+    change ((toyCircuit n).gate g).isOperation = false
+    simp [toyCircuit, h]
   digest _ n i := ⟨n + 129 + i, by show n + 129 + i.val < n + 129 + 128; omega⟩
   computes slot _ x r t := toy_computes slot x r t
   narrow := by decide

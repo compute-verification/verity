@@ -77,6 +77,10 @@ local instance hiddenFrames (m : Nat) : Format.Framed (Format.hidden numberCodec
   dsimp only [Format.hidden]
   infer_instance
 
+local instance plainRepFrames (S : Constraints) : Format.Framed (Format.repetition numberCodec 128 digestCodec 512 S) := by
+  dsimp only [Format.repetition,Format.opening]
+  infer_instance
+
 local instance maskedRepFrames (S : Constraints) : Format.Framed (Format.maskedRepetition numberCodec 128 digestCodec 512 S) := by
   dsimp only [Format.maskedRepetition,Format.inner]
   infer_instance
@@ -86,7 +90,7 @@ local instance maskedRepFrames (S : Constraints) : Format.Framed (Format.maskedR
   infer_instance
 
 @[implicit_reducible] def plainFraming (S : Constraints) : Format.Framed (Format.session numberCodec 128 digestCodec 512 S) := by
-  dsimp only [Format.session,Format.twice,Format.repetition,Format.opening]
+  dsimp only [Format.session,Format.twice]
   infer_instance
 
 theorem front_tests (S : Constraints) :

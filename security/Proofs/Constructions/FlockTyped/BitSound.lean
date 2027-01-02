@@ -23,13 +23,6 @@ local notation "phase" => sessionPhase numberCodec 128 digestCodec 512 shape
 theorem session_last (S : Constraints) (bits : Nat) : ∃ pre, sessionTurns S bits = pre ++ [.send] :=
   twicePhase_last ..
 
-/-- Agreement on successful parses suffices for equality of decisions. -/
-theorem any_parsed {T : Type} (x : Option T) (f g : T → Bool)
-    (eq : ∀ m, x = some m → f m = g m) : x.any f = x.any g := by
-  cases x with
-  | none => rfl
-  | some m => exact eq m rfl
-
 /-- An interactive verifier already has its challenges. Parse the
 delivered replies once and keep their bits for the shared path checks. -/
 def checkBits (t : SessionCoins F128 shape × Option (List Message)) : Bool :=
@@ -38,9 +31,9 @@ def checkBits (t : SessionCoins F128 shape × Option (List Message)) : Bool :=
 
 theorem checkBits_eq (c : SessionCoins F128 shape) (ms : Option (List Message)) :
     checkBits C s least (c,ms) =
-      (ms.bind (readSession numberCodec 128 digestCodec 512 shape).all).any fun m =>
+      (ms.bind (Replies.all (Format.session numberCodec 128 digestCodec 512 shape).parse)).any fun m =>
         Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low shape m c := by
-  rw [checkBits,wireNumber_eq,wireDigest_eq,← Replies.session_eq]
+  rw [checkBits,wireNumber_eq,wireDigest_eq]
   dsimp only
   cases ms with
   | none => rfl
@@ -89,7 +82,7 @@ theorem projectedVerifier_replay {A : Type} (limit : Nat)
     (Endpoint.runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst =
       (projectedExchange C s least limit p c).any fun m =>
         Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low shape m c := by
-  rw [projectedVerifier_record,checkBits_eq,Replies.session_eq,projectedExchange]
+  rw [projectedVerifier_record,checkBits_eq,projectedExchange]
 
 def bitStrategy {A : Type} (S : Constraints) (limit : Nat) (p : Endpoint Party Bool A) :=
   (sessionPhase numberCodec 128 digestCodec 512 S).bitStrategy limit p
@@ -141,7 +134,7 @@ theorem projected_knowledge_sound {A : Type} (limit : Nat)
     (projectedExchange C s least limit) (fun p c _ => bitStrategy_response C s least limit p c)
   refine KnowledgeSound.execution id parse (fun _ _ _ => rfl) ?_ (fun _ uses => uses.comap parse) sound
   intro p c _
-  rw [checkBits_eq, Replies.session_eq]
+  rw [checkBits_eq]
   rfl
 
 end Constructions.FlockTyped.Deployed
