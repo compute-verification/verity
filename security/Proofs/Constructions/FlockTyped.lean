@@ -4,6 +4,7 @@ public import Proofs.Constructions.FlockTyped.BoundedPrivacy
 public import Proofs.Constructions.FlockTyped.BytesKnowledgeSound
 public import Proofs.Constructions.FlockTyped.ChallengeCapacity
 public import Proofs.Constructions.FlockTyped.ChallengeHistory
+public import Proofs.Constructions.FlockTyped.ClaimTransfer
 public import Proofs.Constructions.FlockTyped.Example.Replay
 public import Proofs.Constructions.FlockTyped.FoldedSides
 public import Proofs.Constructions.FlockTyped.LincheckBits
@@ -20,6 +21,14 @@ public import Proofs.Constructions.FlockTyped.ViewEquivalence
 
 /-!
 # The proofs about Flock and masked Flock
+
+## Transferring an existing argument
+
+`Proofs.Core.Interaction` connects the earlier security statements to
+`Complete`, `KnowledgeSound` and `Private`. `Claims.Flock.Bits.replay` in
+`ClaimTransfer` transfers an existing bound when a peer and its resets
+reproduce the earlier verifier's messages and verdict. Establishing this
+correspondence for an endpoint is a separate obligation.
 
 ## Flock over a bit channel
 
