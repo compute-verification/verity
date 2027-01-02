@@ -1623,15 +1623,18 @@ theorem padded_length {xs pad : List B} (short : xs.length ≤ pad.length) :
   rw [List.length_append,List.length_drop]
   exact Nat.add_sub_of_le short
 
+theorem read_full (decode : List B → Option A) {xs pad : List B}
+    (len : xs.length = pad.length) : read decode pad xs = decode xs := by
+  rw [read,len,ite_eq_left (Nat.le_refl _),List.drop_eq_nil_of_le (Nat.le_refl _),List.append_nil]
+
 theorem read_take (decode : List B → Option A) {xs pad : List B}
     (len : xs.length = pad.length) (n : Nat) :
     read decode pad (xs.take n) = read decode pad (xs.take n ++ pad.drop n) := by
   by_cases h : n ≤ xs.length
-  · have size : (xs.take n ++ pad.drop n).length = pad.length := by
-      rw [List.length_append,List.length_take_of_le h,List.length_drop]
-      exact Nat.add_sub_of_le (by omega : n ≤ pad.length)
-    rw [read,read,size,ite_eq_left (Nat.le_refl _),List.drop_eq_nil_of_le (Nat.le_refl _),List.append_nil,
-      List.length_take_of_le h,ite_eq_left (by omega : n ≤ pad.length)]
+  · have short : n ≤ pad.length := by omega
+    have size := padded_length (xs := xs.take n) (pad := pad) (by rw [List.length_take_of_le h]; exact short)
+    rw [List.length_take_of_le h] at size
+    rw [read_full decode size,read,List.length_take_of_le h,ite_eq_left short]
   · rw [List.drop_eq_nil_of_le (by omega : pad.length ≤ n),List.append_nil]
 
 theorem read_spec (decode : List B → Option A) (encode : A → List B) (pad xs : List B)

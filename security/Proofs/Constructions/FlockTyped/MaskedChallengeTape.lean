@@ -10,13 +10,6 @@ open _root_.Flock (F128)
 
 variable (S : Constraints)
 
-theorem completeMaskedCoins_tape (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
-    completeMaskedCoins numberCodec 128 S (maskedChallengeTape S c) = c := by
-  have len := maskedChallengeTape_length S c fit
-  rw [completeMaskedCoins,← maskedChallengeTape_eq S _ (zeroMaskedCoins_fit S),
-    List.drop_eq_nil_of_le len.ge,List.append_nil,decode_maskedChallengeTape S c fit]
-  rfl
-
 /-- Both field enumerations, for completeness and for extraction, give
 exactly one occurrence of each bit string of the public length. -/
 theorem maskedChallengeTape_perm {xs : List F128} (full : FullSize xs 128) :
@@ -24,16 +17,16 @@ theorem maskedChallengeTape_perm {xs : List F128} (full : FullSize xs 128) :
   FullSize.encode (masked_sample_space S full) (maskedChallengeTape S) fun c h =>
     decode_maskedChallengeTape S c (fit_maskedSession h)
 
+/-- On a full tape the live reader succeeds, so the fallback is irrelevant. -/
 theorem maskedChallengeTape_complete (bs : Message) (len : bs.length = maskedChallengeBits S) :
-    let c := completeMaskedCoins numberCodec 128 S bs
-    c ∈ everyMaskedSession everyNumber S ∧ maskedChallengeTape S c = bs ∧
-      (Draws.maskedSession (Format.number numberCodec 128) S).all bs = some c := by
-  have mem : bs ∈ seqs [false,true] (maskedChallengeBits S) := (mem_seqs _).mpr ⟨len,by simp⟩
-  obtain ⟨c,hc,rfl⟩ := List.mem_map.mp ((maskedChallengeTape_perm S everyNumber_full).mem_iff.mpr mem)
-  have fit := fit_maskedSession hc
+    let c := (readMaskedPrefix S bs).getD (zeroMaskedCoins S)
+    c.Fit ∧ maskedChallengeTape S c = bs := by
+  obtain ⟨c,hc,eq,read⟩ := Draws.read_full (maskedChallengeTape_perm S everyNumber_full)
+    (fun c h => decode_maskedChallengeTape S c (fit_maskedSession h)) len
   dsimp only
-  rw [completeMaskedCoins_tape S c fit]
-  exact ⟨hc,rfl,decode_maskedChallengeTape S c fit⟩
+  rw [readMaskedPrefix,ChallengePrefix.read_full _ (pad := maskedChallengeTape S (zeroMaskedCoins S)) len,
+    read,Option.getD_some]
+  exact ⟨fit_maskedSession hc,eq⟩
 
 /-- Reading a prefix never replaces any received bit, even for an
 arbitrary choice of those bits. Excess input fails. -/

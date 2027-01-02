@@ -43,9 +43,7 @@ theorem verifyTape_iff (limit : Nat) (bs xs : Message) :
       budget ≤ limit := by
   by_cases len : bs.length = challengeBits shape
   case neg => cases xs <;> simp [verifyTape,tapeVerifier,len,fromInputs]
-  have mem : bs ∈ seqs [false,true] (challengeBits shape) := (mem_seqs _).mpr ⟨len,by simp⟩
-  obtain ⟨c,hc,rfl⟩ := List.mem_map.mp ((challengeTape_perm shape).mem_iff.mpr mem)
-  have fit := session_fit shape c hc
+  obtain ⟨c,fit,rfl⟩ := challengeTape_complete shape bs len
   rw [and_iff_right len,verifyTape,tapeVerifier_eq _ _ _ _ c fit,projectedVerifier,
     fromInputs_return,← checkBits_wire C s least c fit]
   have result : ∀ r : Option (Option (List Message)),
@@ -71,16 +69,13 @@ theorem tapeVerifier_iff_direct (limit : Nat) (a : Opening D (Blind := Bits blin
       (compiledProver C s least a salts)).any Prod.fst = true ↔
       bs.length = challengeBits shape ∧ tapeBits 1536 shape ≤ salts.length ∧
       budget ≤ limit ∧
-      let c := completeCoins numberCodec 128 shape bs
-      IOP.accepts lagrange skip pinned packing omega low shape
-        (IOP.prove lagrange skip pinned packing omega low shape (encode C s least a) c) c = true := by
+      (readPrefix shape bs).any (fun c => IOP.accepts lagrange skip pinned packing omega low shape
+        (IOP.prove lagrange skip pinned packing omega low shape (encode C s least a) c) c) = true := by
   by_cases len : bs.length = challengeBits shape
-  · obtain ⟨hc,eq,_⟩ := challengeTape_complete shape bs len
-    have fit := session_fit shape _ hc
-    have live := tapeVerifier_eq C s least limit _ fit
-    rw [eq] at live
-    rw [live,and_iff_right len]
-    exact projected_iff_direct C s least limit a salts _ fit
+  · obtain ⟨c,fit,rfl⟩ := challengeTape_complete shape bs len
+    rw [tapeVerifier_eq C s least limit c fit,and_iff_right len,readPrefix_tape shape c fit,
+      Option.any_some]
+    exact projected_iff_direct C s least limit a salts c fit
   · simp [tapeVerifier,len,runAgainst]
 
 theorem tape_complete (large : 22 ≤ least) (small : least ≤ 35)

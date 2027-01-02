@@ -98,23 +98,22 @@ theorem programReply_padding (a : Opening D (Blind := Bits blindBits)) (tape : M
   intro n
   apply (ChallengePrefix.padding_iff _ _ _).mpr
   intro xs ys hx hy same
-  rw [programReply_eq C s least a tape enough i xs hx.le,
-      programReply_eq C s least a tape enough i ys hy.le]
-  let read := completeCoins numberCodec 128 shape
+  obtain ⟨x,fx,rfl⟩ := challengeTape_complete shape xs hx
+  obtain ⟨y,fy,rfl⟩ := challengeTape_complete shape ys hy
+  simp only [programReply,readPrefix_tape shape x fx,readPrefix_tape shape y fy,Option.bind_eq_bind,
+    Option.bind_some,compileResponse_eq C s least a tape enough x fx,
+    compileResponse_eq C s least a tape enough y fy,← Messages.session_eq numberCodec 128 digestCodec 512 shape]
   have widths := sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back shape
-  have fx := completeCoins_fit numberCodec 128 shape xs
-  have fy := completeCoins_fit numberCodec 128 shape ys
   refine ChallengePrefix.reply_prefix (sessionDraws numberCodec 128) (fun c =>
     (sessionMessages numberCodec 128 digestCodec 512 shape
       (session D commit (constraints C · least) (encode C · least) lagrange skip pinned packing omega
         sizedNode sizedLeaf 1536 low s a tape c))[i]?) (drawsBeforeSend ts i)
     (widths _ fx) (widths _ fy) ?_ ?_
-  · rw [← challengeTape_eq shape _ fx,← challengeTape_eq shape _ fy,
-        (challengeTape_complete shape xs hx).2.1,(challengeTape_complete shape ys hy).2.1]
+  · rw [← challengeTape_eq shape x fx,← challengeTape_eq shape y fy]
     exact same
   · exact session_causal numberCodec 128 digestCodec 512 D commit (constraints C · least) (encode C · least)
       lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s a tape
-      deployed_codecs.long deployed_codecs.back (read xs) (read ys) i fx fy
+      deployed_codecs.long deployed_codecs.back x y i fx fy
 
 /-- For every completion of the incoming challenges, evaluating this
 reply on the public prefix gives the same result as on the complete tape.
@@ -142,7 +141,7 @@ theorem programReply_request (a : Opening D (Blind := Bits blindBits)) (tape : M
   have len := challengeTape_length shape c fit
   dsimp only
   rw [challenges_before shape c fit,programReply_prefix C s least a tape enough _ _ len,
-    programReply,readPrefix_eq shape _ len.le,completeCoins_tape shape c fit]
+    programReply,readPrefix_tape shape c fit]
   rfl
 
 /-- The budget must cover each individual honest reply, including the

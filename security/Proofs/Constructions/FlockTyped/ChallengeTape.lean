@@ -38,6 +38,14 @@ theorem FullSize.encode {A : Type} {xs : List A} {n : Nat}
     exact (mem_seqs _).mpr ⟨space.2.length_of_read (back x hx),by simp⟩
   · simp [length_seqs,space.1.2]
 
+/-- Every full tape decodes to a supported challenge that writes it back. -/
+theorem Draws.read_full {A : Type} {xs : List A} {write : A → Message} {r : Draws A}
+    {n : Nat} (perm : (xs.map write).Perm (seqs [false,true] n))
+    (back : ∀ x ∈ xs, r.all (write x) = some x) {bs : Message} (len : bs.length = n) :
+    ∃ x ∈ xs, write x = bs ∧ r.all bs = some x := by
+  obtain ⟨x,hx,rfl⟩ := List.mem_map.mp (perm.mem_iff.mpr ((mem_seqs _).mpr ⟨len,by simp⟩))
+  exact ⟨x,hx,rfl,back x hx⟩
+
 /-- Every completion of a prefix occurs in the sample space, even if a peer
 supplies the prefix one bit at a time. No distribution on that peer is required. -/
 theorem Draws.read_prefix {A : Type} {xs : List A} {write : A → Message} {r : Draws A}
@@ -47,8 +55,8 @@ theorem Draws.read_prefix {A : Type} {xs : List A} {write : A → Message} {r : 
       if bs.length ≤ pad.length then some (bs ++ pad.drop bs.length) else none := by
   apply ChallengePrefix.read_spec
   intro bits len
-  obtain ⟨x,hx,rfl⟩ := List.mem_map.mp (perm.mem_iff.mpr ((mem_seqs _).mpr ⟨len,by simp⟩))
-  rw [back x hx,Option.map_some]
+  obtain ⟨x,_,rfl,read⟩ := Draws.read_full perm back len
+  rw [read,Option.map_some]
 
 namespace Deployed
 open _root_.Flock (F128)
@@ -134,12 +142,6 @@ theorem readMaskedPrefix_eq (bs : Message) (short : bs.length ≤ maskedChalleng
   rw [readMaskedPrefix,completeMaskedCoins,← maskedChallengeTape_eq S _ (zeroMaskedCoins_fit S)]
   exact read_padded (pad := maskedChallengeTape S (zeroMaskedCoins S)) (masked_width S) short _
 
-theorem readMaskedPrefix_excess (bs : Message)
-    (long : (maskedChallengeTape S (zeroMaskedCoins S)).length < bs.length) :
-    readMaskedPrefix S bs = none := by
-  unfold readMaskedPrefix
-  rw [ChallengePrefix.read,ite_eq_right (Nat.not_le.mpr long)]
-
 /-- The public request determines the challenge budget of reply i.
 The contents of the i preceding replies are irrelevant. -/
 def challengeBitsBefore (i : Nat) : Nat :=
@@ -191,28 +193,22 @@ theorem challengeTape_perm :
     ((everySession everyNumber S).map (challengeTape S)).Perm (seqs [false,true] (challengeBits S)) :=
   FullSize.encode (sample_space S) (challengeTape S) fun c h => decode_challengeTape S c (session_fit S c h)
 
-theorem completeCoins_tape (c : SessionCoins F128 S) (fit : c.Fit) :
-    completeCoins numberCodec 128 S (challengeTape S c) = c := by
-  have len := challengeTape_length S c fit
-  rw [completeCoins,← challengeTape_eq S _ (zeroCoins_fit S),
-    List.drop_eq_nil_of_le len.ge,List.append_nil,decode_challengeTape S c fit]
-  rfl
-
 theorem challengeTape_complete (bs : Message) (len : bs.length = challengeBits S) :
-    let c := completeCoins numberCodec 128 S bs
-    c ∈ everySession everyNumber S ∧ challengeTape S c = bs ∧
-      (Draws.session (Format.number numberCodec 128) S).all bs = some c := by
-  have mem : bs ∈ seqs [false,true] (challengeBits S) := (mem_seqs _).mpr ⟨len,by simp⟩
-  obtain ⟨c,hc,rfl⟩ := List.mem_map.mp ((challengeTape_perm S).mem_iff.mpr mem)
-  have fit := session_fit S c hc
-  dsimp only
-  rw [completeCoins_tape S c fit]
-  exact ⟨hc,rfl,decode_challengeTape S c fit⟩
+    ∃ c : SessionCoins F128 S, c.Fit ∧ challengeTape S c = bs := by
+  obtain ⟨c,hc,eq,_⟩ := Draws.read_full (challengeTape_perm S)
+    (fun c h => decode_challengeTape S c (session_fit S c h)) len
+  exact ⟨c,session_fit S c hc,eq⟩
 
 /-- Use the public request to fill only the unread suffix. Reject
 excess bits. A short input can end even inside a field element. -/
 def readPrefix (bs : Message) : Option (SessionCoins F128 S) :=
   ChallengePrefix.read (Draws.session (Format.number numberCodec 128) S).all (challengeTape S (zeroCoins S)) bs
+
+theorem readPrefix_tape (c : SessionCoins F128 S) (fit : c.Fit) :
+    readPrefix S (challengeTape S c) = some c := by
+  have len := challengeTape_length S c fit
+  rw [readPrefix,ChallengePrefix.read_full _ (pad := challengeTape S (zeroCoins S)) len,
+    decode_challengeTape S c fit]
 
 theorem readPrefix_eq (bs : Message) (short : bs.length ≤ challengeBits S) :
     readPrefix S bs = some (completeCoins numberCodec 128 S bs) := by

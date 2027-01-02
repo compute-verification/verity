@@ -137,14 +137,12 @@ theorem masked_interruptions_simulation {δ η : ℝ≥0∞}
 
 /-- Decode a full-width guess with the same reader as the live prover. -/
 def maskedPath (S : Constraints) (bits : Bits (maskedChallengeBits S)) : FitCoins (E := F128) S :=
-  ⟨(readMaskedPrefix S (List.ofFn bits)).getD (zeroMaskedCoins S), by
-    rw [readMaskedPrefix_eq S _ (List.length_ofFn (f := bits)).le,Option.getD_some]
-    exact fit_maskedSession (maskedChallengeTape_complete S _ (List.length_ofFn (f := bits))).1⟩
+  ⟨(readMaskedPrefix S (List.ofFn bits)).getD (zeroMaskedCoins S),
+    (maskedChallengeTape_complete S _ (List.length_ofFn (f := bits))).1⟩
 
 theorem maskedPath_tape (S : Constraints) (bits : Bits (maskedChallengeBits S)) :
-    maskedChallengeTape S (maskedPath S bits).1 = List.ofFn bits := by
-  simp only [maskedPath,readMaskedPrefix_eq S _ (List.length_ofFn (f := bits)).le,Option.getD_some]
-  exact (maskedChallengeTape_complete S _ (List.length_ofFn (f := bits))).2.1
+    maskedChallengeTape S (maskedPath S bits).1 = List.ofFn bits :=
+  (maskedChallengeTape_complete S _ (List.length_ofFn (f := bits))).2
 
 theorem maskedPath_extends (S : Constraints) (bs : Message) (bound : bs.length ≤ maskedChallengeBits S) :
     bs <+: maskedChallengeTape S (maskedPath S (fun i => bs[i.val]?.getD false)).1 := by
