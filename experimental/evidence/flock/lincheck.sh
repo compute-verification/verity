@@ -22,7 +22,7 @@ if [[ "${1:-}" == --receivers ]]; then
   cd ../security/Proofs
   # Lake reads the file for its imports. Lean takes the path again after --run.
   lake lean "$testFile" -- -j1 -DwarningAsError=true --run "$testFile"
-  # Both the bit receivers and the whole-message verifiers stand on their own.
+  # The bit strategies, readers and whole-message verifiers stand on their own.
   for target in SessionChecks ReplyFormats RequestFrames Release BitCompleteness Verifier RawTape; do
     lake env bash ../../experimental/audit.sh --forbid-imports "Proofs.Constructions.FlockTyped.$target" \
       constructions.FlockTyped.Phase constructions.FlockTyped.Turns constructions.Common.Chain
@@ -35,7 +35,8 @@ if [[ "${1:-}" == --receivers ]]; then
   exit 0
 fi
 if [[ "${1:-}" == --channel ]]; then
-  lake build +constructions.FlockTyped.{Request,Channel,Framing,OpeningAddress,ReplyChecks,MaskedConversation} +verity.circuits.{Serialization,Traversal}
+  lake build +constructions.FlockTyped.{Request,Channel,Framing,OpeningAddress,ReplyChecks,MaskedConversation} \
+    +verity.protocols.proof.Challenges +verity.circuits.{Serialization,Traversal}
   export LEAN_PATH="$work:$PWD/.lake/build/lib/lean"
   build_program_checks
   lean -j1 -DwarningAsError=true --run evidence/Constructions/FlockTyped/Channel.lean

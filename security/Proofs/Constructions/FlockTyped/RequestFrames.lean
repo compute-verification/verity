@@ -1,4 +1,5 @@
 module
+public import security.Proofs.Protocols.Strategy
 public import Proofs.Constructions.FlockTyped.SessionChecks
 public import Proofs.Constructions.FlockTyped.HiddenSchedule
 import Mathlib.Data.List.Forall2
@@ -222,3 +223,27 @@ theorem maskedSession_read (S : Constraints) (c : MaskedSessionCoins F128 S) (fi
   exact twice_read S c.points (maskedRepetition_read S _ fit.1) (maskedRepetition_read S _ fit.2)
 
 end Constructions.FlockTyped.Deployed
+
+namespace Constructions.FlockTyped
+open Verity Endpoint Rounds Rounds.Execution
+variable {A : Type}
+local notation "Readers" => List (Endpoint Party Bool (Option Message))
+
+/-- Run the actual peer on the delivered challenge bits, with the public
+request and its readers. There is no future challenge tape. -/
+@[expose] def Network.bitStrategy (v : Endpoint Party Message Bool) (fs : Readers) (p : Endpoint Party Bool A) :=
+  let q := messagePeer verifier prover (fun _ f => f) v.fragment fs p
+  Strategy.turns fun k ds => ((q.repliesTo (ds.flatten.map fun b => [b]))[k]?).map Prod.snd
+
+namespace Deployed
+
+@[expose] def bitStrategy {A : Type} (S : Constraints) (limit : Nat) (p : Endpoint Party Bool A) :=
+  Network.bitStrategy (sessionRequest S (zeroCoins S))
+    ((plainFraming S).tests.map (Frame.receiveChecked prover limit)) p
+
+@[expose] def maskedBitStrategy {A : Type} (S : Constraints) (limit : Nat) (p : Endpoint Party Bool A) :=
+  Network.bitStrategy (Network.maskedRequest numberCodec 128 S (zeroMaskedCoins S))
+    ((maskedFraming S).tests.map (Frame.receiveChecked prover limit)) p
+
+end Deployed
+end Constructions.FlockTyped

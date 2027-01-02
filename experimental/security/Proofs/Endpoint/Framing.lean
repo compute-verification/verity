@@ -75,6 +75,59 @@ def messagePeer {X : Type} : Endpoint L (List B) X → List F → Endpoint L B A
     | some (_,r) => messagePeer p fs r
     | none => .done ()
 
+/-- The peer uses the request only for its layout. Payloads come from the
+supplied stream, even when replies depend on their earlier values. -/
+theorem SameLayout.messagePeer_fragment {X : Type} {v w : Endpoint L (List B) X}
+    (same : SameLayout v w) (fs : List F) (p : Endpoint L B A) :
+    messagePeer a b read v.fragment fs p = messagePeer a b read w.fragment fs p := by
+  induction same generalizing fs p with
+  | done => rfl
+  | @recv l f g _ ih =>
+    cases fs with
+    | nil => rfl
+    | cons d ds =>
+      simp only [fragment,messagePeer]
+      cases runAgainst a b (read l d) p with
+      | none => rfl
+      | some z => rcases z with ⟨_|m,r⟩ <;> first | rfl | exact congrArg _ (ih m ds r)
+  | @send l xs ys v w width rest ih =>
+    simp only [fragment]
+    induction xs generalizing ys p with
+    | nil => cases ys <;> simp_all
+    | cons x xs step =>
+      cases ys with
+      | nil => simp at width
+      | cons y ys =>
+        simp only [List.foldr_cons,messagePeer]
+        congr 1
+        funext m
+        cases runAgainst a b (sendAll l m) p with
+        | none => rfl
+        | some z => exact step (Nat.succ.inj width) z.2
+
+/-- On a complete outgoing frame, giving the peer one bit at a time
+has the same effect on all later replies as delivering the whole frame.
+This makes no assumption on the peer's willingness to receive it. -/
+theorem repliesTo_messagePeer_send {X : Type} (l : L) (xs : List B)
+    (v : Endpoint L (List B) X) (fs : List F) (p : Endpoint L B A) (ds : List (List B)) :
+    (messagePeer a b read (fragment (.send l xs v)) fs p).repliesTo
+        ((xs.map fun b => [b]) ++ ds) =
+      match runAgainst a b (sendAll l xs) p with
+      | some (_,r) => (messagePeer a b read v.fragment fs r).repliesTo ds
+      | none => [] := by
+  induction xs generalizing p with
+  | nil => rfl
+  | cons x xs ih =>
+    change (messagePeer a b read (.send l [x] (fragment (.send l xs v))) fs p).repliesTo
+      ([x] :: ((xs.map fun b => [b]) ++ ds)) = _
+    rw [messagePeer,repliesTo]
+    cases p with
+    | recv k f =>
+      by_cases ok : a ≠ b ∧ l = b ∧ k = a
+      · simpa only [sendAll,runAgainst,ite_eq_left ok] using ih (f x)
+      · simp [sendAll,runAgainst,ok,repliesTo]
+    | _ => rfl
+
 private theorem total_done {V : Type} [Inhabited V] (n : Nat) (x : Bool)
     (total : ReadsFrom b (.done x : Endpoint L V Bool) n true) : x = true ∧ n = 0 := by
   have h := total (List.replicate n default) (by simp)

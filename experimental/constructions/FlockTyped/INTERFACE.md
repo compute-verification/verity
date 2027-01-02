@@ -116,8 +116,13 @@ challenge needs no transfer. A failed rendezvous or a reply incomplete at the
 limit stops the check. Once the final reply is complete the verifier returns
 without waiting for disconnect.
 
-A [bit prover](../../../security/Proofs/Constructions/FlockTyped/BitChannel.lean)
-can be run behind a message interface using the verifier’s reply readers.
+For knowledge soundness, [both prover strategies](../../../security/Proofs/Constructions/FlockTyped/RequestFrames.lean)
+run Core’s `messagePeer` with the verifier’s public request and reply
+readers. At each position, `repliesTo` takes just the delivered challenge
+bits. [The proof](../../../security/Proofs/Constructions/FlockTyped/BitChannel.lean)
+shows that the same strategy represents the peer on every fitting run,
+including refusals and malformed replies.
+
 For privacy, [Core’s buffering peer](../../security/Proofs/Endpoint/Framing.lean)
 follows the live request and receives each complete reply before showing it
 to the auditor. The auditor can choose each challenge from the bits seen so
