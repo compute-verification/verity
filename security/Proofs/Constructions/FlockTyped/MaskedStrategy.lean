@@ -45,6 +45,18 @@ theorem inner_choices [Zero F]
 
 variable {S : Constraints}
 
+/-- The first cap is fixed before both link points. Later failures
+to send a well-formed reply cannot affect it. -/
+theorem masked_root_fixed (σ : Strategy) (d : MaskedSessionResponse Digest F S) (a b : MaskedSessionCoins F S)
+    (fa : a.Fit) (fb : b.Fit) :
+    let run := (maskedSessionPhase coin bits digest width S).sent d σ
+    (run a).root = (run b).root := by
+  have order := (maskedSessionPhase coin bits digest width S).sent_follows d σ
+    ((maskedSessionPhase_fits coin bits digest width S _).mpr fa)
+    ((maskedSessionPhase_fits coin bits digest width S _).mpr fb)
+  simp only [maskedSessionPhase, twicePhase, Phase.Follows, true_implies, true_and] at order
+  exact order.1
+
 /-- Any prover obeys the order in both repetitions. Comparing second
 repetitions requires fixing the first repetition's challenges. -/
 theorem masked_sent_order (σ : Strategy) (d : MaskedSessionResponse Digest F S)

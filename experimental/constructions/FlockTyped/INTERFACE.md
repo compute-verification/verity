@@ -839,13 +839,13 @@ each queried position was saved and no row yields a collision. Positive
 row width matters because an unsaved position defaults to an empty
 list. All Flock widths are positive, including at the last query.
 
-[The level-zero bound for the live prover](../../../security/Proofs/Constructions/FlockTyped/MaskedPool.lean)
-uses the actual parser. A refusal or failed parse contributes no rows.
-Both repetitions share the same first cap even across different link
-points. Their verified entries go into one pool, so the missing-position
-error is charged once for the whole session. This result assumes
-well-shaped verifier challenges and an arbitrary shaped default response
-for comparing partial runs. The default supplies no entries to extraction.
+[Each parsed entry at level zero](../../../security/Proofs/Constructions/FlockTyped/MaskedPool.lean)
+refers to the same root in both repetitions. A refusal or failed parse
+contributes no rows. [The counting argument](../../../security/Proofs/Constructions/FlockTyped/MaskedAllRows.lean)
+uses one pool for both repetitions and charges each missed position once.
+It needs only a common root across parsed runs and the lengths of both
+openings. [The protocol proof](../../../security/Proofs/Constructions/FlockTyped/MaskedTrials.lean)
+supplies those facts even when the link points differ.
 
 [For later words](../../../security/Proofs/Constructions/FlockTyped/MaskedLaterRows.lean),
 fix one repetition and the challenges through the preceding fold’s lane

@@ -7,7 +7,7 @@ public import Proofs.Constructions.FlockTyped.MaskedCapDraws
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped
-open Verity Verity.Security Rounds Rounds.Execution Common
+open Verity Common
 
 /-- At either repetition and any fold before the last, choose the split
 before seeing the prover. One pool per challenge prefix then suffices
@@ -44,14 +44,13 @@ theorem masked_rows_at_cap {F Digest Peer : Type} [Add F] [Mul F] [OfNat F 0] [O
   intro σ n pos answers reruns pool
   refine rows_at_split node leaf saltBits lv size (l + 1) cs many xs ys join read split back answers n ?_
   intro x hx
-  obtain ⟨cap,stable,key⟩ := fixed σ
   have fit (y) (hy : y ∈ ys) : (join x y).Fit := by
     apply fit_maskedSession (elements := elements)
     exact split.mem_iff.mpr (List.mem_map.mpr ⟨(x, y), mem_pairs.mpr ⟨hx, hy⟩, rfl⟩)
-  exact hits_at_cap node leaf saltBits lv size (l + 1) ys n pos
-    (fun y => entries σ (join x y)) (fun y => cap (join x y))
-    (fun y hy z hz => stable _ _ (fit y hy) (fit z hz)
-      ((same _ _).mp ((back x hx y).trans (back x hx z).symm)))
-    (fun y hy => key _ (fit y hy))
+  obtain ⟨y, hy⟩ := List.exists_mem_of_ne_nil _ (split.suffix_ne_nil many)
+  obtain ⟨cap,key⟩ := fixed σ (join x y) (fit y hy)
+  exact hits_at_cap node leaf saltBits cap lv size (l + 1) ys n pos
+    (fun z => entries σ (join x z)) fun z hz => key _ (fit z hz)
+      ((same _ _).mp ((back x hx y).trans (back x hx z).symm))
 
 end Constructions.FlockTyped

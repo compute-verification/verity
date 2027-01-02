@@ -276,9 +276,10 @@ under the block count and capacity conditions.
 * `Counts.Shares` transfers fractional bounds between finite draw counts with rounding down (`scaled_count`).
 * `Counts.Comparison` fixes one set of reruns per prefix and counts conflicts on independent suffixes (`comparison_at_split`).
 * `OpeningFixedPool` chooses one comparison word for the continuations of each cap (`fixed_rows`).
-* `MaskedPool`: lost positions across both live repetitions (`hits_masked_lost`).
-* `MaskedCap`: the challenges fixing each later cap (`hidden_cap_order`).
-* `MaskedLaterRows` proves each parsed entry agrees with a cap fixed by earlier challenges (`fixedCap_of_replies`).
+* `OpeningRecovery` bounds missing rows at any fixed commitment (`hits_at_cap`).
+* `MaskedPool` locates rows from either repetition at the shared root (`masked_first_entry`).
+* `MaskedLaterRows` states which challenges precede each later commitment (`sameSessionPrefix`).
+* `MaskedCap` proves that these challenges fix the commitment (`hidden_cap_order`, `fixedCap_of_replies`).
 * `OpeningCapDraws`, `MaskedCapDraws`: the actual session draws split at any later cap (`masked_session_at_cap`).
 * `OpeningPrefixRows`, `MaskedPrefixRows`: agreement on the actual draws and the collision finder (`masked_rows_at_cap`, `findRowCollision_iff`).
 * `MaskedRowBound`: all later words in both repetitions (`masked_later_bound`).

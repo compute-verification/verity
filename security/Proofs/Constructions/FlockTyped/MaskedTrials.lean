@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.MaskedCount
+import Proofs.Constructions.FlockTyped.SessionSupport
 import security.Proofs.Transfer.Finite
 
 /-! Average over the extractor's independent reruns. -/
@@ -65,8 +66,16 @@ theorem masked_trials {Digest : Type} [Inhabited Digest] [DecidableEq Digest]
         hits trials (fun t => (findRowCollision node leaf saltBits (lv 0) (size 0) 0
           (root t.2) (answers t.1)).isSome)) := by
   intro S cs run pass lv size answers root rep seeds trials bound
-  have rows := masked_with_root coin bits digest width D commit constraints s σ d shape low
-    node leaf saltBits coinList n pos later error bound
+  have many : coinList ≠ [] := List.length_pos_iff.mp (by rw [coinList_length]; positivity)
+  obtain ⟨first, hf⟩ := List.exists_mem_of_ne_nil _ (masked_session_ne_nil many S)
+  let phase := maskedSessionPhase coin bits digest width S
+  let cap := (phase.sent d σ first).root
+  have fixed (c : MaskedSessionCoins F128 S) (r) (fit : c.Fit) (parsed : run c = some r) :
+      r.root = cap ∧ r.first.covered.opening.Shaped S.m ∧ r.second.covered.opening.Shaped S.m := by
+    rw [← masked_sent_reads coin bits digest width D commit constraints s σ c d r shape parsed]
+    exact ⟨masked_root_fixed coin bits digest width σ d c first fit (fit_maskedSession hf),
+      (maskedSessionPhase_shaped ..).mp (phase.fill_shaped d _ shape)⟩
+  have rows := masked_with_root run cap fixed low node leaf saltBits coinList n pos later error bound
   refine le_trans ?_ (add_le_add_right rows _)
   rw [← Nat.cast_add]
   apply Nat.cast_le.mpr

@@ -7,7 +7,7 @@ import security.Proofs.Transfer.Finite
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped
-open Verity Verity.Security Rounds Rounds.Execution Common
+open Verity Common
 
 private theorem sum_events {I C : Type} (cs : List C) (indices : List I)
     (event : I → C → Prop) (cost : I → ℝ)

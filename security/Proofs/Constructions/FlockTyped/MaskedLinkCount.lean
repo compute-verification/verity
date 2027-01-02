@@ -1,4 +1,5 @@
 module
+public import Proofs.Constructions.FlockTyped.MaskedStrategy
 
 public import Proofs.Constructions.FlockTyped.LinkSound
 public import Proofs.Constructions.FlockTyped.MaskedAllRows

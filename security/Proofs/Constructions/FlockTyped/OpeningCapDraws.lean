@@ -2,7 +2,7 @@ module
 
 public import Proofs.Constructions.FlockTyped.Counts.Products
 public import Proofs.Constructions.FlockTyped.Completeness
-public import Proofs.Constructions.FlockTyped.MaskedCap
+public import Proofs.Constructions.FlockTyped.OpeningSound
 
 /-! Split the actual opening challenges just before the first sample of a fold. -/
 @[expose] public section
@@ -56,6 +56,13 @@ theorem opening_at_cap (valid : l < sch.length - 1) :
 /-- Read the challenges already drawn when the cap is sent. -/
 def openingPrefix [OfNat F 0] (c : OpeningCoins F) :=
   (c.point, c.batch, c.folds.take l, (foldCoinsAt c l).rounds)
+
+/-- The challenges available when sending the cap in fold l.
+Neither sample of this fold has yet been drawn. -/
+def sameCapPrefix [OfNat F 0] (a b : HiddenCoins F) : Prop :=
+  a.opening.point = b.opening.point ∧ a.opening.batch = b.opening.batch ∧ a.pair = b.pair ∧
+  a.opening.folds.take l = b.opening.folds.take l ∧
+  (foldCoinsAt a.opening l).rounds = (foldCoinsAt b.opening l).rounds
 
 /-- The prefix is recoverable from the actual challenges. It cannot
 encode any extra information about the continuation. -/

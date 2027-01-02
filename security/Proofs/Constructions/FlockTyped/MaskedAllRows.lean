@@ -7,7 +7,7 @@ import security.Proofs.Transfer.Finite
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped
-open Verity Verity.Security Rounds Rounds.Execution Common
+open Verity Common
 
 variable {F Digest : Type}
 
@@ -23,22 +23,18 @@ def maskedPools {S : Constraints} (root : List (Entry Digest))
 a single missing-position term and a single collision experiment
 across both repetitions. -/
 theorem masked_with_root [Add F] [Mul F] [OfNat F 0] [OfNat F 1] [DecidableEq Digest]
-    {Op : Nat → Type} {Blind : Type} {w : Nat}
-    (coin : Codec F) (bits : ℕ) (digest : Codec Digest) (width : ℕ)
-    (D : CircuitDescription Op) (commit : Commitment Blind w)
-    (constraints : DecidedStatement D commit → Constraints)
-    (s : DecidedStatement D commit) (σ : Strategy) (d : MaskedSessionResponse Digest F (constraints s))
-    (shape : (maskedSessionPhase coin bits digest width (constraints s)).Shaped d)
+    {S : Constraints} (run : MaskedSessionCoins F S → Option (MaskedSessionResponse Digest F S))
+    (cap : List Digest)
+    (fixed : ∀ (c : MaskedSessionCoins F S) r, c.Fit → run c = some r →
+      r.root = cap ∧ r.first.covered.opening.Shaped S.m ∧ r.second.covered.opening.Shaped S.m)
     (low : F → ℕ) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
     (saltBits : ℕ) (elements : List F) (n : ℕ) (pos : 0 < n)
-    (later : Bool × Fin (levelsAt (constraints s).m - 1) →
-      MaskedSessionCoins F (constraints s) → List (Entry Digest)) (error : ℝ) :
-    let S := constraints s
+    (later : Bool × Fin (levelsAt S.m - 1) →
+      MaskedSessionCoins F S → List (Entry Digest)) (error : ℝ) :
     let cs := everyMaskedSession elements S
     let sch := hiddenSchedule S.m
     let lv := fun l => sch.getD l noLevel
     let size := fun l => 2 ^ (lv l).lanes + if l = 0 then extraLanes else 0
-    let run := maskedRunResponse coin bits digest width D commit constraints s σ
     let answers := fun c => maskedEntries low c (run c)
     let rows := fun second c => laterEntries low second c (run c)
     let seeds := seqs cs n
@@ -53,13 +49,23 @@ theorem masked_with_root [Add F] [Mul F] [OfNat F 0] [OfNat F 1] [DecidableEq Di
       (error + ((2 ^ (lv 0).d : ℕ) : ℝ) / (Real.exp 1 * n)) * trials.length +
         hits trials (fun t => (findRowCollision node leaf saltBits (lv 0) (size 0) 0
           (root t.2) (answers t.1)).isSome) := by
-  intro S cs sch lv size run answers rows seeds trials root
+  intro cs sch lv size answers rows seeds trials root
   let late := fun c => ∃ i : Bool × Fin (levelsAt S.m - 1),
     rowDisagrees node leaf saltBits (lv (i.2.val + 1)) (2 ^ (lv (i.2.val + 1)).lanes)
       (i.2.val + 1) (later i c) (rows i.1 c)
   intro bound
-  have lost := hits_masked_lost coin bits digest width D commit constraints s σ d shape low node leaf
-    saltBits cs (fun _ h => fit_maskedSession h) n pos
+  have key : ∀ c ∈ cs, ∀ e ∈ answers c, e.level = 0 → e.cap = cap ∧ e.pos < 2 ^ (lv 0).d := by
+    intro c hc e mem zero
+    have fit := fit_maskedSession hc
+    unfold answers at mem
+    cases h : run c with
+    | none => rw [h] at mem; exact False.elim (List.not_mem_nil mem)
+    | some r =>
+      rw [h] at mem
+      obtain ⟨eq, shape⟩ := fixed c r fit h
+      have info := masked_first_entry low c r fit shape e mem zero
+      exact ⟨info.1.trans eq, info.2.2⟩
+  have lost := hits_at_cap node leaf saltBits cap (lv 0) (size 0) 0 cs n pos answers key
   let miss := fun t : MaskedSessionCoins F S × List (MaskedSessionCoins F S) =>
     ∃ e ∈ answers t.1, e.level = 0 ∧
       opens node leaf saltBits e.cap (lv 0).cap (lv 0).d (size 0) e.pos e.row e.salt e.path = true ∧
@@ -83,8 +89,7 @@ theorem masked_with_root [Add F] [Mul F] [OfNat F 0] [OfNat F 1] [DecidableEq Di
   cases l with
   | succ l =>
     rw [show sch.length = levelsAt S.m from hiddenSchedule_length S.m] at hl
-    change l + 1 < levelsAt (constraints s).m at hl
-    have h : l < levelsAt (constraints s).m - 1 := by omega
+    have h : l < levelsAt S.m - 1 := by omega
     refine .inl (.inl ⟨(second, ⟨l, h⟩), ?_⟩)
     simpa only [maskedPools, dite_eq_left h, size, Nat.succ_ne_zero, ↓reduceIte, Nat.add_zero] using bad
   | zero =>

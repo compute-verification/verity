@@ -1,4 +1,5 @@
 module
+public import Proofs.Constructions.FlockTyped.MaskedCap
 public import Proofs.Constructions.FlockTyped.RequestLayout
 public import Proofs.Constructions.FlockTyped.MaskedCoins
 

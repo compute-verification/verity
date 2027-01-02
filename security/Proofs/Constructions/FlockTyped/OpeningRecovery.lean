@@ -49,6 +49,24 @@ theorem hits_new_row {X : Type} (draws : List X) (n : ℕ) (pos : 0 < n)
   have no := List.find?_eq_none.mp missing a (List.mem_flatMap.mpr ⟨x, hx, ha⟩)
   simp [eq, valid] at no
 
+/-- Restrict the new-row bound to entries at one level. Only entries
+that were actually received need to agree on the commitment. -/
+theorem hits_at_cap {X : Type} (l : ℕ) (draws : List X) (n : ℕ) (pos : 0 < n)
+    (answers : X → List (Entry Digest))
+    (key : ∀ c ∈ draws, ∀ e ∈ answers c, e.level = l → e.cap = cap ∧ e.pos < 2 ^ lv.d) :
+    let trials := Transfer.pairs draws (seqs draws n)
+    (hits trials (fun x => ∃ e ∈ answers x.1, e.level = l ∧
+      opens node leaf saltBits e.cap lv.cap lv.d width e.pos e.row e.salt e.path = true ∧
+      savedRow node leaf saltBits e.cap lv width (x.2.flatMap answers) e.pos = none) : ℝ) ≤
+      ((2 ^ lv.d : ℕ) : ℝ) / (Real.exp 1 * n) * trials.length := by
+  refine le_trans ?_ (hits_new_row node leaf saltBits cap lv width draws n pos answers)
+  apply Nat.cast_le.mpr
+  refine hits.mono_mem _ ?_
+  rintro x hx ⟨e, mem, level, ok, missing⟩
+  obtain ⟨eq, lt⟩ := key x.1 (mem_pairs.mp hx).1 e mem level
+  rw [eq] at ok missing
+  exact ⟨e, mem, lt, ok, missing⟩
+
 /-- Check the fresh entry and compare it with the first verified
 opening in the pool. No search over unobserved hash inputs. -/
 def rowBreak (pool : List (Entry Digest)) (e : Entry Digest) :
