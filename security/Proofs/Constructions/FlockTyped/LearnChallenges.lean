@@ -58,20 +58,15 @@ private theorem challenges_before_openings (a : Witness) (q : Endpoint Party Boo
       sentValues verifier (connect prover verifier
         (answerTo verifier (fun i _ => (preReplies C s least a c r)[i]?) (request) 0 []) q).1 by rw [this]
   refine sentValues_answerTo_congr prover verifier verifier_ne_prover.symm _ _ _ _ _ _
-    (1 + 2 * sendCount (maskedRepetitionTurns (shape) 128)) ?_ ?_
+    (openingIndex (shape)) ?_ ?_
   · intro ys len ans
     let z := zeroMaskedCoins (E := F128) (shape)
-    have fit : z.Fit := zeroMaskedCoins_fit _
-    refine congrArg List.length (Network.twice_challenges numberCodec 128 (shape) z.points
+    exact congrArg List.length (Network.twice_challenges numberCodec 128 (shape) z.points
       (Network.maskedRepetition_nonadaptive _ _ _ z.first)
-      (Network.maskedRepetition_nonadaptive _ _ _ z.second) ys ?_ ans)
-    rw [maskedRepetition_inputCount _ _ fit.1,maskedRepetition_inputCount _ _ fit.2,len]
-    omega
+      (Network.maskedRepetition_nonadaptive _ _ _ z.second) ys len ans)
   intro j hj bs
   rw [Nat.zero_add] at hj
-  unfold ms preReplies beforeOpenings
-  rw [masked_replies,← Messages.maskedSession_eq,compiledMaskedResponse_eq]
-  simp only [List.getElem?_take, lt_min_iff, hj, and_true]
+  rw [preReplies_log,List.getElem?_take,ite_eq_left hj]
 
 /-- Any test supported on prefixes of one tape is determined before
 the openings. This covers both agreement and exact stopping points. -/

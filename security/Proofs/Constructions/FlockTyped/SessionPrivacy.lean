@@ -7,7 +7,7 @@ public import security.Proofs.Endpoint.View
 public import Proofs.Core.Game.StatClose
 public import Proofs.Constructions.FlockTyped.BitChannel
 public import Proofs.Constructions.FlockTyped.CommittedChallenges
-public import Proofs.Constructions.FlockTyped.Refusal
+public import Proofs.Constructions.FlockTyped.DeployedPrefix
 
 @[expose] public section
 set_option autoImplicit false
@@ -37,7 +37,7 @@ private theorem stopped_log (c : Draw) (stop : c.1.stops packing pinned (maskSlo
     (a : Witness) (r : Tape) :
     sessionLog C s least a c r = Phase.transcript (maskedSessionTurns shape 128)
       (preReplies C s least a c r) (maskedSessionDraws numberCodec 128 c.1) := by
-  unfold preReplies beforeOpenings
+  rw [preReplies_written,beforeOpenings]
   rw [Nat.min_eq_left (stops_before_openings pinned packing (maskSlot C s) 128 c.1 stop)]
   exact masked_transcript numberCodec 128 digestCodec 512 D commit setup (encode C · least)
     (maskSlot C) lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
@@ -113,28 +113,6 @@ local notation "scheduleM" => maskedSessionTurns shape 128
 local notation "request" => Network.maskedRequest numberCodec 128 (shape) (zeroMaskedCoins (shape))
 local notation "framesOf" => Format.write (Format.maskedSession numberCodec 128 digestCodec 512 (shape))
 
-def compiledMaskedResponse (a : Witness) (r : Tape) (c : MaskedSessionCoins F128 (shape)) :=
-  let t := window r
-  let tables := IOP.maskedTables low lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C (shape)
-    (maskSlot C s) (encode C s least a) t c
-  IOP.compileMasked sizedNode sizedLeaf sizedTau 1536 innerPoint low packing t.salts c tables
-
-theorem compiledMaskedResponse_eq (a : Witness) (r : Tape) (c : MaskedSessionCoins F128 (shape)) :
-    compiledMaskedResponse C s least a r c =
-      (maskedResponse D commit setup (encode C · least) (maskSlot C) lagrange skip pinned packing omega
-        _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s a (window r) c).1 :=
-  congrArg Prod.fst (IOP.compile_maskedTables sizedNode sizedLeaf sizedTau
-    1536 innerPoint low lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C setup
-    (encode C · least) (maskSlot C) s a (window r) c)
-
-/-- Real and simulated senders share the refusal test and the writer.
-A refused turn does not evaluate the response. -/
-def maskedReplyAt (c : MaskedSessionCoins F128 (shape)) (k : Nat)
-    (answer : Unit → MaskedSessionResponse (ByteDigest 64) F128 (shape)) : Option Message :=
-  if releaseReply (shape) pinned packing (maskSlot C s) c k then
-    (framesOf (answer ()))[k]?
-  else none
-
 /-- The public request determines which reply is due. Only the received
 challenge prefix and the prover's own randomness supply its contents. -/
 def maskedProgramReply (a : Witness) (r : Tape) (k : Nat) (bs : Message) : Option Message := do
@@ -183,6 +161,11 @@ private theorem maskedReplyAt_eq (a : Witness) (r : Tape) (c : Draw) (k : Nat) :
       (sentValues prover (sessionLog C s least a c r))[k]? := by
   rw [masked_replies C s least a r c.1 c.2,List.getElem?_take]
   simp only [maskedReplyAt,releaseReply_eq]
+
+theorem preReplies_log (a : Witness) (r : Tape) (c : Draw) :
+    preReplies C s least a c r =
+      (sentValues prover (sessionLog C s least a c r)).take (openingIndex (shape)) :=
+  preReplies_take C s least a c r _ (maskedReplyAt_eq C s least a r c)
 
 /-- The actual request fixes the cut. The live prover gives the same
 reply or refusal on every completion of the challenges delivered so far. -/
