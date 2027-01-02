@@ -91,21 +91,15 @@ def projectedMaskedVerifier (limit : Nat) (c : MaskedSessionCoins F128 (constrai
   projectedMaskedSession (constraints s) limit c >>= fun ms =>
     .done (ms.any (verifyMaskedMessages constraints s (maskedChallengeTape (constraints s) c)))
 
-/-- Endpoint equality includes every interrupted delivery. It requires
-only the public challenge lengths, with no condition on the prover. -/
-theorem projectedMaskedVerifier_eq (limit : Nat) (c : MaskedSessionCoins F128 (constraints s)) (fit : c.Fit) :
-    let S := constraints s
-    let p := maskedSessionPhase numberCodec 128 digestCodec 512 S
-    projectedMaskedVerifier constraints s limit c =
-      (Phase.requestBits p.turns (p.frames limit) (p.draws c) >>= fun ms =>
-        .done ((ms.bind (readMaskedSession numberCodec 128 digestCodec 512 S).all).any fun r =>
-          maskedFlock D commit constraints lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C
-            sizedNode sizedLeaf sizedTau 1536 innerPoint low s r c)) := by
-  intro S p
-  rw [projectedMaskedVerifier,← masked_session_endpoint _ _ c fit,
-    maskedChallengeTape_eq _ _ fit,masked_messages_decision]
-  apply congrArg (fun k => Phase.requestBits p.turns (p.frames limit) (p.draws c) >>= k)
-  funext ms
+/-- A fitting challenge vector fixes the final check on any collection of
+replies. An interrupted receive and a failed parse both reject. -/
+theorem verifyMaskedMessages_replay (c : MaskedSessionCoins F128 (constraints s)) (fit : c.Fit)
+    (ms : Option (List Message)) :
+    ms.any (verifyMaskedMessages constraints s (maskedChallengeTape (constraints s) c)) =
+      ((ms.bind (readMaskedSession numberCodec 128 digestCodec 512 (constraints s)).all).any fun r =>
+        maskedFlock D commit constraints lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C
+          sizedNode sizedLeaf sizedTau 1536 innerPoint low s r c) := by
+  rw [maskedChallengeTape_eq _ _ fit,masked_messages_decision]
   cases ms with
   | none => rfl
   | some xs =>

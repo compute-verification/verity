@@ -975,7 +975,7 @@ leaves at least one reply missing because the session ends with a prover send.
   delimiter. Even an empty list of queries takes at least one bit.
 
 The reply format determines the checks.
-[`session_frames` and `masked_session_frames`](../../security/Proofs/Constructions/FlockTyped/SessionChecks.lean)
+[`session_frames` and `masked_session_frames`](../../security/Proofs/Constructions/FlockTyped/FixedPlan.lean)
 prove that the checks implement the reference receivers. Both verifiers
 use the checks derived from their formats. The public sizes determine
 the plain buffer budget. They do not decide where a reply ends.
@@ -983,10 +983,10 @@ the plain buffer budget. They do not decide where a reply ends.
 applies even to adaptive requests and arbitrary peers. A completed exchange
 at a larger budget completes with the same replies at a smaller budget
 exactly when every delivered reply fits.
-[`projectedMaskedVerifier_eq`](../../security/Proofs/Constructions/FlockTyped/WireMaskedReplay.lean)
-proves equality of verifier endpoints for every per-reply budget and fitting
-challenge vector. This includes interruptions and malformed input. It does
-not establish that a particular budget suffices for honest replies.
+[`verifyMaskedMessages_replay`](../../security/Proofs/Constructions/FlockTyped/WireMaskedReplay.lean)
+identifies the final decision with the mathematical check for any fitting
+challenge vector and any replies. Missing and malformed replies reject.
+The same statement applies to every frame budget and to the extractor's record.
 
 For each reply the verifier uses one Boolean circuit at the public limit.
 It runs that circuit on each prefix, including the empty prefix.

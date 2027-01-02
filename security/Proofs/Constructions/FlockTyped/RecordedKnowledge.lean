@@ -132,18 +132,6 @@ theorem projectedMaskedVerifier_record {A : Type} (limit : Nat) (p : Endpoint Pa
   rw [projectedMaskedVerifier,Endpoint.runAgainst_bind,projectedMaskedReplies]
   cases Endpoint.runAgainst verifier prover (projectedMaskedSession (shape) limit c) p <;> rfl
 
-theorem projectedMaskedVerifier_replay {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
-    (c : Draw) (fit : c.Fit) :
-    (Endpoint.runAgainst verifier prover (projectedMaskedVerifier setup s limit c) p).any Prod.fst =
-    (responseAt ((phase).bitStrategy limit p) c).any fun r =>
-      maskedFlock D commit setup lagrange skip pinned packing omega Flock.Zk.PAD_C
-        sizedNode sizedLeaf sizedTau 1536 innerPoint low s r c := by
-  rw [projectedMaskedVerifier_eq setup s limit c fit, Endpoint.runAgainst_bind,
-    ← maskedBitStrategy_response C s least limit p c fit,
-    projectedMaskedReplies, ← masked_session_endpoint _ _ c fit]
-  cases Endpoint.runAgainst verifier prover
-    (Phase.requestBits (phase).turns ((phase).frames limit) ((phase).draws c)) p <;> rfl
-
 /-- The prover can deliver any bits and interrupt at any point. The
 extractor receives only the verifier's challenges and completed replies.
 The limit is fixed across the main execution and all reruns. -/
@@ -167,8 +155,7 @@ theorem projectedMasked_knowledge_sound {A : Type} (limit : Nat) (second : Bool)
   · intro p c fit
     exact congrArg (Prod.mk c) (maskedBitStrategy_response C s least limit p c fit)
   · intro p c fit ok
-    have h := projectedMaskedVerifier_replay C s least limit p c fit
-    rw [projectedMaskedVerifier_record] at h
-    exact h.symm.trans ok
+    rw [← maskedBitStrategy_response C s least limit p c fit,← verifyMaskedMessages_replay setup s c fit]
+    exact ok
 
 end Constructions.FlockTyped.Deployed
