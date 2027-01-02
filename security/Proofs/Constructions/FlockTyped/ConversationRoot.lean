@@ -3,7 +3,7 @@ module
 public import Proofs.Constructions.FlockTyped.ConversationLaw
 
 /-! The conversation's root is one on every coins, for any prover (`response_rooted`): it is the first message, sent
-before the first draw (`order_law`). -/
+before the first draw (`chainMessages_prefix`). -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -64,7 +64,7 @@ theorem response_rooted (s : DecidedStatement D commit) (σ : Strategy) (c c' : 
     (h' : response coin numberBits digest digestBits D commit constraints s σ c' = some m') : m.root = m'.root := by
   obtain ⟨x, hx, dx⟩ := response_first coin numberBits digest digestBits D commit constraints s σ c m h
   obtain ⟨x', hx', dx'⟩ := response_first coin numberBits digest digestBits D commit constraints s σ c' m' h'
-  have same := order_law (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)
+  have same := chainMessages_prefix (sessionTurns (constraints s) numberBits) σ (sessionDraws coin numberBits c)
     (sessionDraws coin numberBits c') 0 (by simp [sessionTurns_eq, drawsIn, Move.isDraw])
   rw [hx, hx'] at same
   cases same

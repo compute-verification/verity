@@ -6,7 +6,7 @@ public import constructions.FlockTyped.PlainSession
 public import Proofs.Constructions.FlockTyped.HonestCoins
 public import Proofs.Constructions.FlockTyped.SessionCausal
 
-/-! **The honest run** (`honest_law`): the honest prover answers each turn with the session's message at the coins
+/-! **The honest run** (`response_honest`): the honest prover answers each turn with the session's message at the coins
 it completes from the draws so far, which is the session's message at the coins drawn (`session_causal`, at the mixed
 coins of `completeCoins_mixed`); so its run is the session's messages and the draws woven (`chain_weave`), and the
 response read back is the session (`readSession_back`, the openings having the schedule's shape: `opening_shaped`). -/
@@ -82,10 +82,12 @@ theorem honest_messages (s : DecidedStatement D commit) (a : Opening D (Blind :=
     (by simp [said, weave]) (by simp [delivered]; rfl)
   exact ⟨run.1, split_weave _ _ _ hm hd⟩
 
-/-- **The honest run** (`HonestLaw`). -/
-theorem honest_law : HonestLaw coin numberBits digest digestBits D commit constraints encode lagrange skip pinned packing
-    ω node leaf saltBits low := by
-  intro s a tape c codecs fit
+/-- Parsing an honest run returns the session computed with the same challenges. -/
+theorem response_honest (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)
+    (c : SessionCoins E (constraints s)) (codecs : Codecs coin numberBits digest digestBits) (fit : c.Fit) :
+    response coin numberBits digest digestBits D commit constraints s
+      (honestProver coin numberBits digest digestBits D commit constraints encode lagrange skip pinned packing ω
+        node leaf saltBits low s a tape) c = some (sessionOf s a tape c) := by
   obtain ⟨run, parts⟩ := honest_messages coin numberBits digest digestBits D commit constraints encode lagrange skip
     pinned packing ω node leaf saltBits low s a tape c codecs fit
   unfold response
@@ -109,7 +111,7 @@ theorem exchange_honest (s : DecidedStatement D commit) (a : Opening D (Blind :=
   exact (phase.exchange_peer reply c
     (sessionPhase_backs coin numberBits digest digestBits codecs.long codecs.back False nofun _)
     ((sessionPhase_fits ..).mpr fit)).trans
-      (honest_law coin numberBits digest digestBits D commit constraints encode lagrange skip pinned
+      (response_honest coin numberBits digest digestBits D commit constraints encode lagrange skip pinned
         packing ω node leaf saltBits low s a tape c codecs fit)
 
 /-- On any supported multiset of tapes and challenges, running the honest

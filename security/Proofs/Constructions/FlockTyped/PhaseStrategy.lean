@@ -24,7 +24,7 @@ theorem sent_follows {c c' : C} (fit : p.Fits c) (fit' : p.Fits c') :
   obtain ⟨shape, _, draws, len⟩ := send_shape p.turns k lt
   have count := (send_after (p.turns.take (sendAt p.turns k)) (p.turns.drop (sendAt p.turns k + 1))).2.2
   rw [← shape, List.length_take_of_le len.le, draws] at count
-  have before := order_law p.turns σ (p.draws c) (p.draws c') (sendAt p.turns k) (by rw [count]; exact same)
+  have before := chainMessages_prefix p.turns σ (p.draws c) (p.draws c') (sendAt p.turns k) (by rw [count]; exact same)
   have atSend := congrArg (fun ms => (ms[sendAt p.turns k]?).join) before
   simpa only [List.getElem?_take_of_lt (Nat.lt_succ_self _)] using atSend
 

@@ -81,12 +81,12 @@ theorem projectedMaskedVerifier_honest (limit : Nat) (a : Witness) (t : Tape) (c
     (Endpoint.runAgainst verifier prover (projectedMaskedVerifier setup s limit c)
       (maskedBits C s least a t)).any Prod.fst = true := by
   rw [masked_messages_decision] at ok
-  have passed := (masked_run_law numberCodec 128 digestCodec 512 D commit setup lagrange skip pinned packing
+  have passed := (maskedVerdictAt_iff numberCodec 128 digestCodec 512 D commit setup lagrange skip pinned packing
     omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s
     (maskedHonestProver numberCodec 128 digestCodec 512 D commit setup (encode C · least)
       (maskSlot C) lagrange skip pinned packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
       1536 innerPoint low s a (window t)) c deployed_codecs fit).mp ok
-  rw [masked_honest_law numberCodec 128 digestCodec 512 D commit setup (encode C · least) (maskSlot C)
+  rw [maskedRunResponse_honest numberCodec 128 digestCodec 512 D commit setup (encode C · least) (maskSlot C)
     lagrange skip pinned packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low
     s a (window t) c deployed_codecs fit] at passed
   split at passed

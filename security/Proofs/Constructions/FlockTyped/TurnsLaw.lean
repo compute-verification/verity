@@ -3,7 +3,7 @@ module
 public import constructions.FlockTyped.Phase
 
 /-! A conversation's run against any prover, on Common's chain: its first t + 1 messages read only the draws among its
-first t + 1 moves (`order_law`); a prover's move carries its message after those before it
+first t + 1 moves (`chainMessages_prefix`); a prover's move carries its message after those before it
 (`split_sendsIn`); and a reader of messages reads a fixed number of them (`Takes`), each value from its message
 (`next_drop`). -/
 
@@ -92,9 +92,10 @@ theorem actions_draw : ∀ (ts : List Move) (r k m : Nat) (pre : List (∀ n, Lo
         obtain ⟨j, bits, lt, eq⟩ := actions_draw ts r (k + 1) m pre a (List.cons_prefix_cons.mp sub).2 n other
         exact ⟨j, bits, by simp only [drawsIn, List.take_succ_cons, List.countP_cons, Move.isDraw] at lt ⊢; simp at lt ⊢; omega, eq⟩
 
-/-- **The order** (`OrderLaw`). -/
-theorem order_law : OrderLaw := by
-  intro ts σ d d' t same
+/-- Equal draws through a move give the same message prefix for any fixed prover. -/
+theorem chainMessages_prefix (ts : List Move) (σ : Strategy) (d d' : List Message) (t : Nat)
+    (same : d.take (drawsIn ts (t + 1)) = d'.take (drawsIn ts (t + 1))) :
+    (chainMessages ts σ d).take (t + 1) = (chainMessages ts σ d').take (t + 1) := by
   unfold chainMessages
   rw [said_take, said_take]
   congr 1

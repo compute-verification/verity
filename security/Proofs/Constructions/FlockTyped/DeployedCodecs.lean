@@ -35,7 +35,7 @@ open _root_.Flock (F128)
 attribute [scoped instance high] instInhabitedByteDigest
 
 /-- **The deployed codecs** write 128 and 512 bits and read back what they write; the laws that take `Codecs`
-(`run_law`, `honest_law`, `masked_run_law`) apply here. The digest is `ByteDigest 64`, the byte strings of size 64, and
+(`verdictAt_iff`, `response_honest`, `maskedVerdictAt_iff`) apply here. The digest is `ByteDigest 64`, the byte strings of size 64, and
 not the deployed verifier's `ByteArray`, and `node` and `leaf` below are arbitrary functions into it: nothing here is
 stated of the deployed hash. `Example/Converse.lean` runs at the deployed hash, its 64 bytes in this type. -/
 theorem deployed_codecs : Codecs numberCodec 128 digestCodec 512 :=

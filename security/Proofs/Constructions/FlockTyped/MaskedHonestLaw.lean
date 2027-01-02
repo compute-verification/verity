@@ -5,7 +5,7 @@ public import Proofs.Constructions.FlockTyped.ChannelView
 public import Proofs.Constructions.FlockTyped.MaskedStops
 public import Proofs.Constructions.FlockTyped.MaskedConversationLaw
 
-/-! **The masked honest run** (`masked_honest_law`): at each turn the masked honest prover sends the masked
+/-! **The masked honest run** (`maskedRunResponse_honest`): at each turn the masked honest prover sends the masked
 session's answer at the coins it completes from the draws so far, where it has not stopped; both are the coins drawn's
 (`maskedSession_agrees`, `stopsAt_fixed`, at the mixed coins of `completeMaskedCoins_mixed`). So where the coins do not
 stop it its run is the answer's messages and the draws woven, read back as the answer (`readMaskedSession_back`); where
@@ -144,10 +144,17 @@ theorem masked_transcript (s : DecidedStatement D commit) (a : Opening D (Blind 
     lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s a tape c codecs fit u v e
 
 omit [DecidableEq Digest] in
-/-- **The masked honest run** (`MaskedHonestLaw`). -/
-theorem masked_honest_law : MaskedHonestLaw coin numberBits digest digestBits D commit constraints encode slot lagrange skip
-    pinned packing ω padding node leaf tauLeaf saltBits point low := by
-  intro s a tape c codecs fit
+/-- The honest prover stops exactly on the designated challenges. Otherwise the
+parser recovers its response, even when the verifier will reject that response. -/
+theorem maskedRunResponse_honest (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
+    (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s))
+    (codecs : Codecs coin numberBits digest digestBits) (fit : c.Fit) :
+    maskedRunResponse coin numberBits digest digestBits D commit constraints s
+        (maskedHonestProver coin numberBits digest digestBits D commit constraints encode slot lagrange skip pinned
+          packing ω padding node leaf tauLeaf saltBits point low s a tape) c =
+      if c.stops packing pinned (slot s) then none
+      else some (maskedResponse D commit constraints encode slot lagrange skip pinned packing ω padding node leaf
+        tauLeaf saltBits point low s a tape c).1 := by
   have long := codecs.long
   have back := codecs.back
   set ts := maskedSessionTurns (constraints s) numberBits
@@ -227,7 +234,7 @@ theorem exchange_masked (s : DecidedStatement D commit) (a : Opening D (Blind :=
   exact (phase.exchange_peer reply c
     (maskedSessionPhase_backs coin numberBits digest digestBits codecs.long codecs.back False nofun _)
     ((maskedSessionPhase_fits ..).mpr fit)).trans
-      (masked_honest_law coin numberBits digest digestBits D commit constraints encode slot lagrange
+      (maskedRunResponse_honest coin numberBits digest digestBits D commit constraints encode slot lagrange
         skip pinned packing ω padding node leaf tauLeaf saltBits point low s a tape c codecs fit)
 
 /-- The masked endpoints preserve exactly the completeness of the
@@ -255,7 +262,7 @@ theorem exchange_masked_complete_iff (eval : ∀ {n}, Op n → Bits n → Bool)
   rw [phase.exchange_peer _ d.2
     (maskedSessionPhase_backs coin numberBits digest digestBits codecs.long codecs.back False nofun _)
     ((maskedSessionPhase_fits ..).mpr (fits d mem))]
-  exact (masked_run_law coin numberBits digest digestBits D commit constraints lagrange skip pinned packing
+  exact (maskedVerdictAt_iff coin numberBits digest digestBits D commit constraints lagrange skip pinned packing
     ω padding node leaf tauLeaf saltBits point low s _ d.2 codecs (fits d mem)).symm
 
 end run

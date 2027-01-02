@@ -549,12 +549,6 @@ def Move.isDraw : Move → Bool
 
 def drawsIn (ts : List Move) (m : Nat) : Nat := (ts.take m).countP Move.isDraw
 
-/-- **The order**, for any moves and any prover σ: two lists of draws that agree on the draws among the first t + 1
-moves give the same first t + 1 messages. A message of the prover's is its reply to every message before it. -/
-def OrderLaw : Prop := ∀ (ts : List Move) (σ : Execution.Strategy) (d d' : List Message) (t : Nat),
-  d.take (drawsIn ts (t + 1)) = d'.take (drawsIn ts (t + 1)) →
-  (chainMessages ts σ d).take (t + 1) = (chainMessages ts σ d').take (t + 1)
-
 /-! ## Reading the messages and the coins, in order -/
 
 /-- Reading values from the messages, one a message. -/

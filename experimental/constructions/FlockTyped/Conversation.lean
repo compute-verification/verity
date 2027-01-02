@@ -241,7 +241,7 @@ def honestProver [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening
   Strategy.turns (honestReply coin numberBits digest digestBits D commit constraints encode
     lagrange skip pinned packing ω node leaf saltBits low s a tape)
 
-/-! ## The honest session's order, phase by phase, from which `HonestLaw` follows -/
+/-! ## Order of the honest session by phase -/
 
 /-- **The first three phases' honest messages are fixed by the coins before them**, on any table and link claims, where
 the coins' codec writes its width and reads back what it writes. -/
@@ -278,14 +278,6 @@ structure Codecs : Prop where
   (longDigest : ∀ d, (digest.encode d).length = digestBits)
   (backDigest : ∀ d, digest.decode (digest.encode d) = some d)
 
-/-- **Any prover's run**: against coins of the schedule's lengths, the run of any prover σ is accepted exactly
-where every message comes, the response reads and `flock` accepts it. -/
-def RunLaw : Prop := ∀ s (σ : Strategy) (c : SessionCoins E (constraints s)), Codecs coin numberBits digest digestBits →
-  c.Fit →
-  (verdictAt coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf saltBits low
-    s σ c = some [true] ↔
-    (response coin numberBits digest digestBits D commit constraints s σ c).any fun r => flockAt s r c)
-
 /-- **The session's order**, for any prover σ and coins of the schedule's lengths: the cap, the first message, is the
 same whatever the coins; and the first 2 + |repetition| messages (the cap, the link points and every move of the first
 repetition) are the same for two coins with the same link points and first repetition. -/
@@ -297,16 +289,6 @@ def SessionOrder : Prop := ∀ (S : Constraints) (σ : Strategy) (c c' : Session
         (2 + (repetitionTurns S numberBits).length) =
       (chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c')).take
         (2 + (repetitionTurns S numberBits).length))
-
-/-- **The honest run**: against coins of the schedule's lengths, the honest prover's response is the session. -/
-def HonestLaw [Inhabited Digest] : Prop := ∀ s a tape (c : SessionCoins E (constraints s)),
-  Codecs coin numberBits digest digestBits → c.Fit →
-  response coin numberBits digest digestBits D commit constraints s
-    (honestProver coin numberBits digest digestBits D commit constraints encode lagrange skip pinned packing ω node leaf
-      saltBits low s a tape) c =
-    some (session (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := ω)
-      (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit)
-      (constraints := constraints) (encode := encode) s a tape c)
 
 /-! ## The headlines on the conversation's run -/
 

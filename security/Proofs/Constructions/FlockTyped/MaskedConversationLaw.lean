@@ -5,7 +5,7 @@ public import Proofs.Constructions.FlockTyped.MaskedDrawsBack
 
 /-! Masked Flock's conversation, the laws of its run against any prover, from Flock's (`accepted_iff`,
 `twicePhase_order`): the run is accepted exactly where its response reads and `maskedFlock` accepts it
-(`masked_run_law`), and the cap and the first repetition are fixed by the coins before them (`masked_session_order`). -/
+(`maskedVerdictAt_iff`), and the cap and the first repetition are fixed by the coins before them (`masked_session_order`). -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -20,10 +20,15 @@ variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec D
   (padding : E) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
   (tauLeaf : Word → List Bool → Digest) (saltBits : Nat) (point : Nat → E) (low : E → Nat)
 
-/-- **Any prover's run** (`MaskedRunLaw`). -/
-theorem masked_run_law : MaskedRunLaw coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω
-    padding node leaf tauLeaf saltBits point low := by
-  intro s σ c codecs fit
+/-- The masked verifier accepts exactly the complete responses passing masked Flock. -/
+theorem maskedVerdictAt_iff (s : DecidedStatement D commit) (σ : Strategy)
+    (c : MaskedSessionCoins E (constraints s))
+    (codecs : Codecs coin numberBits digest digestBits) (fit : c.Fit) :
+    maskedVerdictAt coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω padding
+      node leaf tauLeaf saltBits point low s σ c = some [true] ↔
+    (maskedRunResponse coin numberBits digest digestBits D commit constraints s σ c).any fun r =>
+      maskedFlock D commit constraints lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low
+        s r c := by
   exact accepted_iff _ _ _ _ σ c _ (masked_draws_back coin numberBits (constraints s) c fit)
     (readMaskedSessionCoins_back coin numberBits codecs.long codecs.back (constraints s) c fit)
 

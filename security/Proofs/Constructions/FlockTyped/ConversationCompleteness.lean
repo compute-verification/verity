@@ -5,7 +5,7 @@ public import Proofs.Constructions.FlockTyped.ConversationLaw
 public import Proofs.Constructions.FlockTyped.StatementCompleteness
 
 /-! **Completeness of the conversation's run**: against coins of the schedule's lengths, the honest prover's run is
-accepted exactly where `flock` accepts the honest session (`honest_verdict`, from `run_law` and `honest_law`); so over
+accepted exactly where `flock` accepts the honest session (`honest_verdict`, from `verdictAt_iff` and `response_honest`); so over
 draws of such coins the run is complete within Flock's error (`conversation_complete`), and at a circuit statement,
 through the statement's constraints, on all but 2^-122 of the uniform draws (`conversation_statement_complete`). -/
 
@@ -36,9 +36,9 @@ theorem honest_verdict (codecs : Codecs coin numberBits digest digestBits) (s : 
         (session (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := ω) (node := node)
           (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit) (constraints := constraints)
           (encode := encode) s a tape c) c = true := by
-  rw [run_law coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf saltBits low
+  rw [verdictAt_iff coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf saltBits low
       s _ c codecs fit,
-    honest_law coin numberBits digest digestBits D commit constraints encode lagrange skip pinned packing ω node leaf
+    response_honest coin numberBits digest digestBits D commit constraints encode lagrange skip pinned packing ω node leaf
       saltBits low s a tape c codecs fit]
   simp
 

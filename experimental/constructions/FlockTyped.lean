@@ -113,11 +113,11 @@ stops (`MaskedSessionCoins.stops`), each test on the coins drawn by then (`stops
   every 2^128 draws. `Deployed.masked_statement_complete_closed` is the masked statement with that bound in it, an
   error of 2^-122 + 4·m·2^-128 of the draws, for a statement whose mask slot has at least 1024 words; the slot's other
   three conditions hold of every statement's. No assumption; the sizes asked are decidable.
-* `run_law`, `honest_law`; masked, `masked_run_law`, `masked_honest_law`. ONE execution of `conversation` (masked:
-  `maskedConversation`), on codecs that read back what they write (`Codecs`) and coins of the schedule's lengths: any
-  prover's run is accepted exactly where every message comes, the response reads and `flock` (masked: `maskedFlock`)
-  accepts it; the honest prover's response is `session`'s; the masked honest prover's is its answer (`maskedResponse`)
-  where the coins do not stop it and none where they do. No assumption.
+* `verdictAt_iff` and `maskedVerdictAt_iff` characterize a positive verdict for any prover.
+  With `Codecs` and challenges of the prescribed lengths, the verifier must receive every message,
+  parse the response and pass the corresponding check. These conditions also suffice.
+  `response_honest` recovers the plain session. `maskedRunResponse_honest` recovers the masked response
+  except when the challenges stop the prover, in which case it returns none.
 * `conversation_complete`, `Deployed.conversation_statement_complete`; masked, `masked_conversation_complete`,
   `Deployed.masked_conversation_statement_complete`. COUNT: the completeness of `flock` and of `maskedFlock` above, of
   the honest prover's run of the conversation on such codecs, over the same draws with the same errors;
@@ -193,11 +193,16 @@ decoder that searches every table lists every table within the radius (`searchDe
 `conversation_sound_exhaustive` is the composition at it: its extractor's time is not bounded, so it is not knowledge
 soundness with an efficient extractor, which needs an efficient list decoder for the code. Nor a bound that is small
 without it: the lost draws' share is small only when the reruns outnumber level 0's positions, and the broken and
-unbound draws are bounded by counts of colliding pairs of runs, not by a number. Zero knowledge of `maskedFlock`
-against a verifier that chooses its coins: `Simulation` is for an honest verifier, and of a session the prover stops
-it shows only that it stopped. A hash that hides its leaves and binds. Knowledge soundness of `maskedFlock` is not
-stated. Nor: more for a prover that deviates in `maskedConversation` than `masked_run_law` and `masked_session_order`;
-that a prover on the deployed wire is a prover of `conversation`, whose messages are not the deployed frames;
+unbound draws are bounded by counts of colliding pairs of runs, not by a number.
+
+For the masked bit protocol, `Deployed.maskedTape_knowledge_sound` bounds knowledge error in terms
+of recovery and collision events. The extractor's running time remains open. `Deployed.checked_simulated`
+covers adaptive verifiers with commitments to their challenges. It assumes hiding, a binding bound,
+restart access, a public dummy opening and the stated resource and error bounds. See the endpoint
+results in `FlockTyped/INTERFACE.md` for how the bit protocol differs from the deployed byte format.
+
+Open deployment questions include whether every prover on the deployed wire gives a prover of
+`conversation` with the same behavior. Other open items include
 completeness on the wire's bytes at a circuit statement (codecs at the deployed verifier's own digests, and a file the
 deployed verifier accepts); a `CommitmentCircuit` for the deployed commitment (the example's is of a toy); a circuit
 file that sets up `Deployed.stmtOut`'s statement: for the deployed circuit files' own statements the join is

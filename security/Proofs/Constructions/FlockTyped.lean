@@ -541,7 +541,7 @@ the masked variant, and the separate deployed byte format.
 ## The conversation
 * `TurnsLaw`, `DrawsBack`, `ConversationLaw`: the session's phase at the schedule's lengths, its messages and draws read
   back (`readSession_back`, `readSessionCoins_back`); the run against any prover: accepted exactly where its response
-  reads and `flock` accepts it (`run_law`), its messages in the order of the draws (`order_law`, `session_order`).
+  reads and `flock` accepts it (`verdictAt_iff`), its messages in the order of the draws (`chainMessages_prefix`, `session_order`).
 * `FormatLaw`, `PhaseLists`, `PhaseLaw`, `FrontOrder`: every phase's messages and draws counted and read back
   (`Phase.replied`, `Phase.drawn`), where its formats read back what they write: the front's do (`front_backs`).
 * `OpeningPhaseLaw`: the opening's phase, at the schedule's lengths (`openingPhase_fits`, `openingPhase_shaped`,
@@ -565,10 +565,10 @@ the masked variant, and the separate deployed byte format.
   `FrontDelivery` (`Network.frontPlan_framed`) derives these lists from the three circuit programs,
   using `ZeroDelivery`, `LincheckProgram` and `SwitchDelivery`. `Network.frontPlan_bits`
   proves that the bit reader recovers the same replies at the same challenge boundaries.
-* `HonestRun`, `HonestCoins`, `HonestLaw`: the honest prover's run is the honest session (`honest_law`, `exchange_honest`); a
+* `HonestRun`, `HonestCoins`, `HonestLaw`: the honest prover's run is the honest session (`response_honest`, `exchange_honest`); a
   run replayed from its messages is the run (`replay_run`).
 * `MaskedDrawsBack`, `MaskedConversationLaw`: the masked session's phase, at the deployed lengths, and the same for masked
-  Flock's run against any prover (`masked_draws_back`, `masked_run_law`, `masked_session_order`).
+  Flock's run against any prover (`masked_draws_back`, `maskedVerdictAt_iff`, `masked_session_order`).
 * `StopRun`: a prover that stops: its messages before the stop are fixed by the draws before each (`sentBefore_agrees`).
 * `MaskedBack`: the masked response read back from its messages (`readMaskedSession_back`, `hiddenOpening_shaped`).
 * `MaskedCoins`: the coins the masked honest prover completes from the draws so far (`completeMaskedCoins_mixed`).
@@ -584,7 +584,7 @@ the masked variant, and the separate deployed byte format.
   `trySuffixes_stops` characterizes failure for any list. With exhaustive references, `trySuffixes_exact`
   tests whether a live completion exists for this prefix argument.
 * `MaskedHonestLaw`: the masked honest prover's run is the masked session's answer, or refused where the coins stop it
-  (`masked_honest_law`, `exchange_masked`).
+  (`maskedRunResponse_honest`, `exchange_masked`).
 
 ## The deployed verifiers
 * `DeployedField`, `DeployedPacking`, `DeployedOpeningHashes`: the deployed field, packing and hashes, and the facts the

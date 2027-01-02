@@ -4,8 +4,8 @@ public import Proofs.Constructions.FlockTyped.MaskedHonestLaw
 public import Proofs.Constructions.FlockTyped.StatementCompleteness
 
 /-! **Completeness of the masked conversation's run**: against coins of the deployed lengths, where masked Flock
-accepts the masked session the masked honest prover's run is accepted (`masked_honest_verdict`, from `masked_run_law`
-and `masked_honest_law`); so over draws of such coins the run is complete within masked Flock's error
+accepts the masked session the masked honest prover's run is accepted (`masked_honest_verdict`, from `maskedVerdictAt_iff`
+and `maskedRunResponse_honest`); so over draws of such coins the run is complete within masked Flock's error
 (`masked_conversation_complete`), and at a circuit statement within `masked_statement_complete`'s
 (`Deployed.masked_conversation_statement_complete`). -/
 
@@ -46,9 +46,9 @@ theorem masked_honest_verdict (codecs : Codecs coin numberBits digest digestBits
   dsimp only at sent
   split at sent
   · cases sent
-  rw [masked_run_law coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω padding node leaf
+  rw [maskedVerdictAt_iff coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω padding node leaf
       tauLeaf saltBits point low s _ c codecs fit,
-    masked_honest_law coin numberBits digest digestBits D commit constraints encode slot lagrange skip pinned packing ω
+    maskedRunResponse_honest coin numberBits digest digestBits D commit constraints encode slot lagrange skip pinned packing ω
       padding node leaf tauLeaf saltBits point low s a tape c codecs fit, st]
   simp only [Bool.false_eq_true, ite_false, Option.any_some]
   rw [Option.some.inj sent]

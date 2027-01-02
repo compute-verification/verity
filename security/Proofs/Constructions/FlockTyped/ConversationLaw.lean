@@ -4,8 +4,8 @@ public import Proofs.Constructions.FlockTyped.TurnsLaw
 public import Proofs.Constructions.FlockTyped.DrawsBack
 
 /-! Flock's conversation, the laws of its run against any prover: the run is accepted exactly where its response
-reads and `flock` accepts it (`run_law`), its response read from its prover's messages at their moves
-(`response_reads`), and its messages come in the order of the draws (`session_order`, from `order_law`). -/
+reads and `flock` accepts it (`verdictAt_iff`), its response read from its prover's messages at their moves
+(`response_reads`), and its messages come in the order of the draws (`session_order`, from `chainMessages_prefix`). -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -62,7 +62,7 @@ theorem prefix_order (a b : List Move) (σ : Strategy) (d d' : List Message) (sa
   cases a with
   | nil => simp
   | cons t a =>
-    have := order_law (t :: a ++ b) σ d d' a.length (by
+    have := chainMessages_prefix (t :: a ++ b) σ d d' a.length (by
       rw [show a.length + 1 = (t :: a).length from rfl, drawsIn_prefix]; exact same)
     simpa using this
 
@@ -74,10 +74,15 @@ theorem send_after (X Y : List Move) :
   · simp [sendsIn, List.take_append_of_le_length (Nat.le_refl _)]
   · rw [drawsIn, List.take_length_add_append, List.countP_append]; simp [drawCount, Move.isDraw]
 
-/-- **Any prover's run** (`RunLaw`). -/
-theorem run_law : RunLaw coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf
-    saltBits low := by
-  intro s σ c codecs fit
+/-- For any prover, the verifier accepts exactly the complete responses passing Flock. -/
+theorem verdictAt_iff (s : DecidedStatement D commit) (σ : Strategy) (c : SessionCoins E (constraints s))
+    (codecs : Codecs coin numberBits digest digestBits) (fit : c.Fit) :
+    verdictAt coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω node leaf
+      saltBits low s σ c = some [true] ↔
+    (response coin numberBits digest digestBits D commit constraints s σ c).any fun r =>
+      flock (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing)
+        (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low)
+        (D := D) (commit := commit) (constraints := constraints) s r c := by
   exact accepted_iff _ _ _ _ σ c _ (draws_back coin numberBits (constraints s) c fit)
     (readSessionCoins_back coin numberBits codecs.long codecs.back (constraints s) c fit)
 
@@ -118,7 +123,7 @@ theorem twicePhase_order {R C O : Type} (S : Constraints) (p : Phase R C) (owed 
   intro q
   have turns : q.turns = _ := twicePhase_turns ..
   rw [turns]
-  refine ⟨order_law _ σ _ _ 0 (by simp [drawsIn, Move.isDraw]), ?_⟩
+  refine ⟨chainMessages_prefix _ σ _ _ 0 (by simp [drawsIn, Move.isDraw]), ?_⟩
   rintro rfl rfl
   rw [show 2 + p.turns.length = ([Move.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++ p.turns).length by simp; omega]
   refine prefix_order _ _ σ _ _ ?_
@@ -144,7 +149,7 @@ theorem messages_of_coinsBefore (S : Constraints) (σ : Strategy) (c c' : Sessio
       (chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c')).take t := by
   cases t with
   | zero => simp
-  | succ t => exact order_law _ σ _ _ t same
+  | succ t => exact chainMessages_prefix _ σ _ _ t same
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
 /-- **Any reading of the messages before move t is fixed by the coins before it**, for any prover. -/

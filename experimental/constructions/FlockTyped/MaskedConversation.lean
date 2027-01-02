@@ -372,14 +372,6 @@ def maskedHonestProver (s : DecidedStatement D commit) (a : Opening D (Blind := 
 
 /-! ## The laws (`MaskedConversationLaw.lean`) -/
 
-/-- **Any prover's run**: against coins of the deployed lengths, the run of any prover σ is accepted exactly where
-every message comes, the response reads and `maskedFlock` accepts it. -/
-def MaskedRunLaw : Prop := ∀ s (σ : Strategy) (c : MaskedSessionCoins E (constraints s)),
-  Codecs coin numberBits digest digestBits → c.Fit →
-  (maskedVerdictAt coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω padding node leaf
-    tauLeaf saltBits point low s σ c = some [true] ↔
-    (maskedRunResponse coin numberBits digest digestBits D commit constraints s σ c).any fun r => maskedFlockAt s r c)
-
 /-- **The masked session's order**: the cap is the same whatever the coins; and the first 2 + |repetition| messages are
 the same for two coins with the same link points and first repetition. -/
 def MaskedSessionOrder : Prop := ∀ (S : Constraints) (σ : Strategy) (c c' : MaskedSessionCoins E S), c.Fit → c'.Fit →
@@ -390,19 +382,6 @@ def MaskedSessionOrder : Prop := ∀ (S : Constraints) (σ : Strategy) (c c' : M
         (2 + (maskedRepetitionTurns S numberBits).length) =
       (chainMessages (maskedSessionTurns S numberBits) σ (maskedSessionDraws coin numberBits c')).take
         (2 + (maskedRepetitionTurns S numberBits).length))
-
-/-- **The honest run**: against coins of the deployed lengths, the masked honest prover's response is the masked
-session's answer where the coins do not stop it (`MaskedSessionCoins.stops`), and none where they do. It stops on the
-coins alone: at an opening that does not satisfy the constraints it sends its answer, which the verifier refuses,
-where `maskedSession` is none. -/
-def MaskedHonestLaw : Prop := ∀ s a (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s)),
-  Codecs coin numberBits digest digestBits → c.Fit →
-  maskedRunResponse coin numberBits digest digestBits D commit constraints s
-      (maskedHonestProver coin numberBits digest digestBits D commit constraints encode slot lagrange skip pinned packing ω
-        padding node leaf tauLeaf saltBits point low s a tape) c =
-    if c.stops packing pinned (slot s) then none
-    else some (maskedResponse D commit constraints encode slot lagrange skip pinned packing ω padding node leaf tauLeaf
-      saltBits point low s a tape c).1
 
 /-- **Completeness on the run**: for an opening that satisfies the relation, the masked honest prover's run is accepted
 on all but ε of the draws of its tape and the coins. -/
