@@ -1,114 +1,100 @@
 module
 public import Proofs.Constructions.FlockTyped.FullSize
-public import Proofs.Constructions.FlockTyped.OpeningOrder
+public import Proofs.Constructions.FlockTyped.OpeningPhaseLaw
 
 public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Common Rounds
 
-theorem width_rounds (n bits : Nat) : (drawWidths (rounds n bits)).sum = n*bits := by
-  induction n with
-  | zero => rw [Nat.zero_mul];rfl
-  | succ n ih => rw [rounds_succ,drawWidths,drawWidths,List.sum_cons,ih,Nat.succ_mul,Nat.add_comm]
+variable {F : Type} {xs : List F} {bits : Nat} {f : Format F}
 
-private theorem lane_width (m l bits : Nat) :
-    (drawWidths (laneTurns m l bits)).sum = lanesAt m l * (2*bits) := by
-  rw [laneTurns,drawWidths,List.sum_cons,width_rounds,
-    Nat.sub_mul, Nat.one_mul]
-  exact Nat.add_sub_of_le (by simpa using Nat.mul_le_mul_right (2*bits) (lanesAt_pos m l))
+namespace Draws
 
-private theorem draws_flatMap (is : List Nat) (f : Nat → List Move) :
-    (drawWidths (is.flatMap f)).sum = (is.map fun i => (drawWidths (f i)).sum).sum := by
-  induction is with
-  | nil => rfl
-  | cons => simp only [List.flatMap_cons,drawWidths_append,List.sum_append,List.map_cons,List.sum_cons, *]
+theorem exact_vector (w : Format.Suffix f.read (Frame.skipFixed bits)) (n : Nat) :
+    Exact (next (f.vector n)) (n*bits) := w.vector n
+
+theorem exact_wide (w : Format.Suffix f.read (Frame.skipFixed bits)) :
+    Exact (next f.wide) (2*bits) := by
+  rw [two_mul]
+  exact (w.fixedPair w).map _ _
+
+theorem exact_lanes (w : Format.Suffix f.read (Frame.skipFixed bits)) (m l : Nat) :
+    Exact (lanes f (lanesAt m l)) (lanesAt m l * (2*bits)) := by
+  have eq : lanesAt m l = (lanesAt m l - 1) + 1 := by have := lanesAt_pos m l; omega
+  conv => rhs; rw [eq,Nat.succ_mul,Nat.add_comm]
+  exact (exact_wide w).join ((exact_wide w).vector _) fun x t => x :: List.ofFn t
+
+theorem exact_sample (w : Format.Suffix f.read (Frame.skipFixed bits)) (cols : Nat) :
+    Exact (sample f cols) ((cols+4)*bits+bits) :=
+  (exact_vector w _).join (show Exact (next f) bits from w) fun p b => (List.ofFn p,b)
+
+end Draws
 
 namespace FullSize
-variable {F : Type} {xs : List F} {bits : Nat} (h : FullSize xs bits)
+open Draws
 
-include h
+variable (h : FullSize xs bits) (w : Format.Suffix f.read (Frame.skipFixed bits))
 
-theorem query (lv : Level) : FullSize (everyQuery xs lv)
-    (lv.queries*bits + ((Nat.log2 (lv.queries-1)+1)*bits + bits)) := by
+include h w
+
+theorem query (lv : Level) :
+    ∃ n, FullSize (everyQuery xs lv) n ∧ (Draws.query f lv.queries).Exact n := by
   have both := (h.sequences lv.queries).product ((h.sequences (Nat.log2 (lv.queries-1)+1)).product h)
-  simpa only [everyQuery,Transfer.pairs,List.map_flatMap,List.map_map,Function.comp_def] using
-    both.map (fun t => (⟨t.1,t.2.1,t.2.2⟩ : QueryCoins F)) (by rintro ⟨a,b,c⟩ ⟨d,e,f⟩ eq;cases eq;rfl)
+  have count := both.map (fun t => (⟨t.1,t.2.1,t.2.2⟩ : QueryCoins F))
+    (by rintro ⟨a,b,c⟩ ⟨d,e,g⟩ eq; cases eq; rfl)
+  simp only [Transfer.pairs,List.map_flatMap,List.map_map,Function.comp_def] at count
+  refine ⟨_,count,?_⟩
+  exact (exact_vector w _).bind fun _ => (exact_vector w _).bind fun _ =>
+      (show Exact (next f) bits from w).map _
 
-theorem fold_count (m i q : Nat) :
-    FullSize (everyFold xs { levelAt m i with queries := q } (levelAt m (i+1)))
-      (drawWidths (laneTurns m i bits ++ closeTurns q (levelAt m (i+1)).cols bits)).sum := by
-  let lv := { levelAt m i with queries := q }
-  let n := (levelAt m (i+1)).cols + 4
-  have samples := ((h.sequences n).product h).sequences 2
-  have all := (h.wides_count.sequences lv.lanes).product (samples.product (h.query lv))
-  rw [drawWidths_append,List.sum_append,lane_width]
-  simp only [closeTurns,drawWidths,List.sum_cons,List.sum_nil]
-  convert all.map (fun t => (⟨t.1,t.2.1,t.2.2⟩ : FoldCoins F))
-    (by rintro ⟨a,b,c⟩ ⟨d,e,f⟩ eq;cases eq;rfl) using 1
-  · simp only [everyFold,lv,n,Transfer.pairs,List.map_flatMap,List.map_map,Function.comp_def]
-  · dsimp only [lanesAt,lv,n]
-    omega
+private theorem fold_count (m i : Nat) :
+    ∃ n, FullSize (everyFold xs (levelAt m i) (levelAt m (i+1))) n ∧ (Draws.fold f m i).Exact n := by
+  obtain ⟨_,qs,q⟩ := h.query w (levelAt m i)
+  have samples := ((h.sequences ((levelAt m (i+1)).cols + 4)).product h).sequences 2
+  have all := (h.wides_count.sequences (lanesAt m i)).product (samples.product qs)
+  have count := all.map (fun t => (⟨t.1,t.2.1,t.2.2⟩ : FoldCoins F))
+    (by rintro ⟨a,b,c⟩ ⟨d,e,g⟩ eq; cases eq; rfl)
+  simp only [lanesAt,Transfer.pairs,List.map_flatMap,List.map_map,Function.comp_def] at count
+  refine ⟨_,count,?_⟩
+  exact (exact_lanes w m i).bind fun _ => ((exact_sample w _).vector 2).bind fun _ => q.map _
 
-omit h in
-theorem split_levels (m : Nat) :
-    List.range (levelsAt m - 1) = 0 :: List.range' 1 (levelsAt m - 2) := by
-  have := levelsAt_ge m
-  rw [List.range_eq_range', show levelsAt m - 1 = (levelsAt m - 2) + 1 by omega,
-    List.range'_succ]
-
-/-- The two openings may use different first query counts. All later
-levels have the same challenge distribution. -/
-theorem opening_count_at (S : Constraints) (sch : List Level) (q : Nat)
-    (size : sch.length = levelsAt S.m)
-    (first : sch.getD 0 noLevel = { levelAt S.m 0 with queries := q })
-    (later : ∀ i, i + 1 < levelsAt S.m → sch.getD (i+1) noLevel = levelAt S.m (i+1)) :
-    let m := S.m
-    let R := levelsAt m - 1
-    FullSize (everyOpening xs sch S)
-      ((m-7)*bits + bits + (drawWidths (laneTurns m 0 bits ++ closeTurns q (levelAt m 1).cols bits)).sum +
-        (drawWidths ((List.range' 1 (levelsAt m - 2)).flatMap fun i => laneTurns m i bits ++ foldTurns m i bits)).sum +
-        (drawWidths (laneTurns m R bits ++ lastTurns m bits)).sum) := by
-  let m := S.m
-  let R := levelsAt m - 1
-  have big := levelsAt_ge m
-  have get (i : Nat) (lo : 0 < i) (hi : i < levelsAt m) : sch.getD i noLevel = levelAt m i := by
-    cases i with
-    | zero => omega
-    | succ j => exact later j hi
-  let is := List.range' 1 (levelsAt m - 2)
-  have tail := many (fun i => everyFold xs (sch.getD i noLevel) (sch.getD (i+1) noLevel))
-    (fun i => (drawWidths (laneTurns m i bits ++ foldTurns m i bits)).sum) is (by
+/-- After the initial masked fold the two modes use the same reader
+and the same sample space for all remaining levels. -/
+theorem levels_count (m : Nat) (sch : List Level) (is : List Nat)
+    (get : ∀ i ∈ is, sch.getD i noLevel = levelAt m i ∧ sch.getD (i+1) noLevel = levelAt m (i+1)) :
+    let last := levelsAt m - 1
+    ∃ n, FullSize (Transfer.pairs
+      (vectors (is.map fun i => everyFold xs (sch.getD i noLevel) (sch.getD (i+1) noLevel)))
+      (Transfer.pairs (seqs (wides xs) 4) (everyQuery xs (levelAt m last)))) n ∧
+      (levels f m is).Exact n := by
+  obtain ⟨_,fs,folds⟩ := many (fun i => everyFold xs (sch.getD i noLevel) (sch.getD (i+1) noLevel))
+    (Draws.fold f m) is (by
       intro i hi
-      have := List.mem_range'.mp hi
-      rw [get i (by omega) (by omega),get (i+1) (by omega) (by omega)]
-      exact h.fold_count m i (levelAt m i).queries)
-  have fs := (h.fold_count m 0 q).pair tail List.cons (by simp)
-  have last := (h.wides_count.sequences 4).product (h.query (levelAt m R))
-  have all := (h.sequences (m-7)).product (h.product (fs.product last))
-  have out := all.map (fun t =>
-    (⟨t.1,t.2.1,t.2.2.1,t.2.2.2.1,t.2.2.2.2⟩ : OpeningCoins F))
-    (by rintro ⟨a,b,c,d,e⟩ ⟨f,g,j,k,l⟩ eq; cases eq; rfl)
-  have end_width :
-      (drawWidths (laneTurns m R bits ++ lastTurns m bits)).sum =
-        4 * (2*bits) + ((levelAt m R).queries * bits +
-          ((Nat.log2 ((levelAt m R).queries-1)+1)*bits + bits)) := by
-    simp only [drawWidths_append,List.sum_append,lane_width,R,lanesAt_last,lastTurns,drawWidths,
-      List.sum_cons,List.sum_nil,Nat.add_zero]
-  dsimp only
-  rw [end_width,draws_flatMap,everyOpening,size,split_levels,List.map_cons,first,
-    get 1 (by decide) (by omega),get (levelsAt m - 1) (by omega) (by omega)]
-  simpa only [vectors,is,m,R,Transfer.pairs,List.map_flatMap,List.map_map,Function.comp_def,
-    Nat.add_assoc] using out
+      rw [(get i hi).1,(get i hi).2]
+      exact h.fold_count w m i)
+  obtain ⟨_,qs,q⟩ := h.query w (levelAt m (levelsAt m - 1))
+  have lanes := exact_lanes w m (levelsAt m - 1)
+  rw [lanesAt_last] at lanes
+  refine ⟨_,fs.product ((h.wides_count.sequences 4).product qs),?_⟩
+  simp only [levels,lanesAt_last]
+  exact folds.bind fun _ => lanes.bind fun _ => q.map _
 
 theorem opening_count (S : Constraints) :
-    FullSize (everyOpening xs (schedule S.m) S) (drawWidths (openingTurns S.m bits)).sum := by
-  have count := h.opening_count_at S (schedule S.m) (levelAt S.m 0).queries
-    (length_schedule _) (schedule_getD _ 0 (by have := levelsAt_ge S.m; omega))
-    (fun i lt => schedule_getD _ _ lt)
-  rw [openingTurns_eq,split_levels,List.flatMap_cons]
-  simpa only [foldTurns,drawWidths_append,List.sum_append,drawWidths,List.sum_cons,List.sum_nil,
-    Nat.add_zero,Nat.add_assoc] using count
+    ∃ n, FullSize (everyOpening xs (schedule S.m) S) n ∧ (Draws.opening f S.m).Exact n := by
+  have big := levelsAt_ge S.m
+  obtain ⟨_,lv,read⟩ := h.levels_count w S.m (schedule S.m) (List.range (levelsAt S.m - 1)) (by
+    intro i hi
+    have := List.mem_range.mp hi
+    exact ⟨schedule_getD _ _ (by omega),schedule_getD _ _ (by omega)⟩)
+  have all := (h.sequences (S.m-7)).product (h.product lv)
+  have count := all.map (fun t =>
+    (⟨t.1,t.2.1,t.2.2.1,t.2.2.2.1,t.2.2.2.2⟩ : OpeningCoins F))
+    (by rintro ⟨a,b,c,d,e⟩ ⟨f,g,j,k,l⟩ eq; cases eq; rfl)
+  rw [everyOpening,length_schedule,schedule_getD _ (levelsAt S.m-1) (by omega)]
+  simp only [Transfer.pairs,List.map_flatMap,List.map_map,Function.comp_def] at count
+  refine ⟨_,count,?_⟩
+  exact (exact_vector w _).bind fun _ => (show Exact (next f) bits from w).bind fun _ => read.map _
 
 end FullSize
 end Constructions.FlockTyped

@@ -39,9 +39,8 @@ theorem maskedTape_complete (large : 25 ≤ least) (small : least ≤ 35)
   intro draws x a rel
   let cs := everyMaskedSession everyNumber (shape)
   let encode := Prod.map (id : Tape → Tape) (maskedChallengeTape (shape))
-  have full : FullSize everyNumber 128 := ⟨Finset.nodup_toList _,length_everyNumber⟩
   have perm : ((Transfer.pairs tapes cs).map encode).Perm draws := by
-    have p := (List.Perm.refl tapes).flatMap (fun t _ => (maskedChallengeTape_perm (shape) full).map (Prod.mk t))
+    have p := (List.Perm.refl tapes).flatMap (fun t _ => (maskedChallengeTape_perm (shape) everyNumber_full).map (Prod.mk t))
     simpa only [Transfer.pairs,List.map_flatMap,List.map_map,encode,Prod.map,Function.comp_def,id_eq,cs,draws] using p
   have base := projectedMasked_complete C s least limit large small blocks tapes fits x a rel
   have same (ev : Tape × Message → Prop) : hits draws ev = hits (Transfer.pairs tapes cs) (fun a => ev (encode a)) := by

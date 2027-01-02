@@ -1,14 +1,25 @@
 module
-public import Proofs.Constructions.FlockTyped.ChallengeWidth
 public import Proofs.Constructions.FlockTyped.FrontEndpoint
 public import Proofs.Constructions.FlockTyped.MaskedCoins
-public import Proofs.Constructions.FlockTyped.SessionCount
+public import Proofs.Constructions.FlockTyped.MaskedSessionCount
 public import Proofs.Constructions.FlockTyped.CompletenessAt
 
 @[expose] public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Rounds Common
+
+theorem Draws.Exact.length_of_read {A : Type} {n : Nat} {r : Draws A} {bs : Message} {x : A}
+    (h : r.Exact n) (read : r.all bs = some x) : bs.length = n :=
+  (h.all_iff _).mp (by rw [read]; rfl)
+
+/-- A successful read fixes the width shared by the sample space and the reader. -/
+theorem FullSize.of_read {A : Type} {xs : List A} {r : Draws A} {bs : Message} {x : A}
+    (count : ∃ n, FullSize xs n ∧ r.Exact n) (read : r.all bs = some x) :
+    FullSize xs bs.length ∧ r.Exact bs.length := by
+  obtain ⟨n,h,e⟩ := count
+  rw [e.length_of_read read]
+  exact ⟨h,e⟩
 
 /-- A fixed-length injection with the correct number of inputs uses
 every bit string once. -/
@@ -27,6 +38,8 @@ theorem FullSize.encode {A : Type} {xs : List A} {n : Nat}
 
 namespace Deployed
 open _root_.Flock (F128)
+theorem everyNumber_full : FullSize everyNumber 128 := ⟨Finset.nodup_toList _,length_everyNumber⟩
+
 variable (S : Constraints)
 
 /-- Read the verifier's sends directly from its request. Empty replies
@@ -70,10 +83,20 @@ theorem maskedChallengeBits_eq :
   rw [maskedChallengeBits,maskedChallengeTape_eq S _ (zeroMaskedCoins_fit S),List.length_flatten,
     maskedSessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S _ (zeroMaskedCoins_fit S)]
 
+theorem decode_maskedChallengeTape (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
+    (Draws.maskedSession (Format.number numberCodec 128) S).all (maskedChallengeTape S c) = some c := by
+  rw [maskedChallengeTape_eq S c fit]
+  exact Draws.maskedSession_back numberCodec 128 deployed_codecs.long deployed_codecs.back S c fit
+
+theorem masked_sample_space {xs : List F128} (full : FullSize xs 128) :
+    FullSize (everyMaskedSession xs S) (maskedChallengeBits S) ∧
+      Draws.Exact (Draws.maskedSession (Format.number numberCodec 128) S) (maskedChallengeBits S) :=
+  FullSize.of_read (full.masked_session_count Format.suffix_number S)
+    (decode_maskedChallengeTape S _ (zeroMaskedCoins_fit S))
+
 theorem masked_width (S : Constraints) :
-    Draws.Exact (Draws.maskedSession (Format.number numberCodec 128) S) (maskedChallengeBits S) := by
-  rw [maskedChallengeBits_eq,← Draws.maskedSession_eq numberCodec 128 digestCodec 512 S]
-  exact Phase.challenges_exact _ (masked_session_exact S)
+    Draws.Exact (Draws.maskedSession (Format.number numberCodec 128) S) (maskedChallengeBits S) :=
+  (masked_sample_space S everyNumber_full).2
 
 /-- A fixed-width reader always decodes the completed prefix. In particular
 the default in the reference calculation can never affect the result. -/
@@ -131,19 +154,24 @@ theorem challenges_before (c : SessionCoins F128 S) (fit : c.Fit) (xs : List Mes
   have eq := List.prefix_iff_eq_take.mp (challengeTape_prefix S c xs)
   rwa [challenge_length S c fit,← challengeBitsBefore_eq] at eq
 
-theorem challengeBits_eq : challengeBits S = (drawWidths (sessionTurns S 128)).sum := by
-  rw [challengeBits,challengeTape_eq S _ (zeroCoins_fit S),List.length_flatten,
-    sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S _ (zeroCoins_fit S)]
+theorem decode_challengeTape (c : SessionCoins F128 S) (fit : c.Fit) :
+    (Draws.session (Format.number numberCodec 128) S).all (challengeTape S c) = some c := by
+  rw [challengeTape_eq S c fit]
+  exact Draws.session_back numberCodec 128 deployed_codecs.long deployed_codecs.back S c fit
+
+theorem sample_space :
+    FullSize (everySession everyNumber S) (challengeBits S) ∧
+      Draws.Exact (Draws.session (Format.number numberCodec 128) S) (challengeBits S) :=
+  FullSize.of_read (everyNumber_full.session_count Format.suffix_number S)
+    (decode_challengeTape S _ (zeroCoins_fit S))
 
 theorem plain_width (S : Constraints) :
-    Draws.Exact (Draws.session (Format.number numberCodec 128) S) (challengeBits S) := by
-  rw [challengeBits_eq,← Draws.session_eq numberCodec 128 digestCodec 512 S]
-  exact Phase.challenges_exact _ (session_exact S)
+    Draws.Exact (Draws.session (Format.number numberCodec 128) S) (challengeBits S) :=
+  (sample_space S).2
 
 theorem challengeTape_length (c : SessionCoins F128 S) (fit : c.Fit) :
-    (challengeTape S c).length = challengeBits S := by
-  rw [challengeBits_eq,challengeTape_eq S c fit,List.length_flatten,
-    sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S c fit]
+    (challengeTape S c).length = challengeBits S :=
+  (plain_width S).length_of_read (decode_challengeTape S c fit)
 
 theorem session_fit (c : SessionCoins F128 S) (hc : c ∈ everySession everyNumber S) : c.Fit := by
   obtain ⟨p,_,hp⟩ := List.mem_flatMap.mp hc
@@ -151,19 +179,11 @@ theorem session_fit (c : SessionCoins F128 S) (hc : c ∈ everySession everyNumb
   obtain ⟨d,k,rfl⟩ := List.mem_map.mp hb
   exact ⟨(fit_repetitionDraws h),(fit_repetitionDraws k)⟩
 
-theorem decode_challengeTape (c : SessionCoins F128 S) (fit : c.Fit) :
-    (Draws.session (Format.number numberCodec 128) S).all (challengeTape S c) = some c := by
-  rw [challengeTape_eq S c fit]
-  exact Draws.session_back numberCodec 128 deployed_codecs.long deployed_codecs.back S c fit
-
 /-- A uniformly random Boolean tape supplies exactly the verifier's
 challenge distribution. There is no rejection sampling. -/
 theorem challengeTape_perm :
     ((everySession everyNumber S).map (challengeTape S)).Perm (seqs [false,true] (challengeBits S)) := by
-  have full : FullSize everyNumber 128 := ⟨Finset.nodup_toList _,length_everyNumber⟩
-  have count := full.session_count S
-  rw [← challengeBits_eq S] at count
-  exact FullSize.encode count (challengeTape S) (Draws.session (Format.number numberCodec 128) S).all
+  exact FullSize.encode (sample_space S).1 (challengeTape S) (Draws.session (Format.number numberCodec 128) S).all
     (fun c h => challengeTape_length S c (session_fit S c h)) (fun c h => decode_challengeTape S c (session_fit S c h))
 
 theorem completeCoins_tape (c : SessionCoins F128 S) (fit : c.Fit) :

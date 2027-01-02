@@ -1,5 +1,6 @@
 module
 public import Proofs.Constructions.FlockTyped.OpeningQueryDraws
+public import Proofs.Constructions.FlockTyped.ChallengeWidth
 
 @[expose] public section
 set_option autoImplicit false
@@ -43,15 +44,18 @@ theorem wides_count (h : FullSize xs m) : FullSize (wides xs) (2*m) := by
   rw [two_mul]
   exact (h.product h).map _ (by rintro ⟨a,b⟩ ⟨c,d⟩ e;cases e;rfl)
 
-theorem many {I : Type} (f : I → List A) (width : I → Nat)
-    (is : List I) (each : ∀ i ∈ is, FullSize (f i) (width i)) :
-    FullSize (vectors (is.map f)) (is.map width).sum := by
+/-- Independent draws may have different widths. The parser consumes
+exactly as many bits as the product of their sample spaces requires. -/
+theorem many {I : Type} (f : I → List A) (read : I → Draws A) (is : List I)
+    (each : ∀ i ∈ is, ∃ w, FullSize (f i) w ∧ (read i).Exact w) :
+    ∃ w, FullSize (vectors (is.map f)) w ∧ (is.mapM read).Exact w := by
   induction is with
-  | nil => simp [FullSize,vectors]
+  | nil => exact ⟨0,by simp [FullSize,vectors],by rw [List.mapM_nil]; exact Draws.exact_pure _⟩
   | cons i is ih =>
-    simp only [List.map_cons,List.sum_cons]
-    exact (each i List.mem_cons_self).pair (ih (fun j hj => each j (by simp [hj]))) List.cons
-      (by simp)
+    obtain ⟨_,a,ha⟩ := each i List.mem_cons_self
+    obtain ⟨_,b,hb⟩ := ih (fun j hj => each j (List.mem_cons_of_mem _ hj))
+    rw [List.mapM_cons]
+    exact ⟨_,a.pair b List.cons (by simp),ha.join hb List.cons⟩
 
 end FullSize
 end Constructions.FlockTyped

@@ -1,8 +1,6 @@
 module
 
 public import Proofs.Constructions.FlockTyped.Framing
-public import Proofs.Constructions.FlockTyped.PhaseLaw
-public import constructions.FlockTyped.MaskedConversation
 
 @[expose] public section
 set_option autoImplicit false
@@ -19,23 +17,28 @@ theorem exact_pure (x : α) : Exact (pure x) 0 := by
   intro m
   simp [Frame.skipFixed, pure, StateT.pure]
 
-theorem Exact.join (hr : Exact r i) (hs : Exact s j) (f : α → β → γ) :
-    Exact (do pure (f (← r) (← s))) (i+j) := by
+theorem Exact.bind {k : α → Draws β} (hr : Exact r i) (h : ∀ x, Exact (k x) j) :
+    Exact (r >>= k) (i+j) := by
   intro m
-  rw [← Format.chain_fixed]
-  have h := Format.Suffix.join hr hs f m
-  simp only [bind, StateT.bind, pure, StateT.pure]
-  cases a : r m with
-  | none => simpa [a, bind, Option.bind] using h
-  | some pair =>
-    obtain ⟨x,t⟩ := pair
-    cases b : s t <;> simpa [a, b, bind, Option.bind] using h
+  rw [← Format.chain_fixed,← hr m]
+  change ((r m).bind fun p => k p.1 p.2).map Prod.snd = _
+  cases r m with
+  | none => rfl
+  | some p => exact h p.1 p.2
 
-theorem Exact.map (hr : Exact r i) (f : α → β) : Exact (do pure (f (← r))) i := by
-  intro m
-  rw [← hr m]
-  simp only [bind, StateT.bind, pure, StateT.pure]
-  cases r m <;> rfl
+theorem Exact.map (hr : Exact r i) (f : α → β) : Exact (do pure (f (← r))) i :=
+  hr.bind fun x => exact_pure (f x)
+
+theorem Exact.join (hr : Exact r i) (hs : Exact s j) (f : α → β → γ) :
+    Exact (do pure (f (← r) (← s))) (i+j) :=
+  hr.bind fun x => hs.map (f x)
+
+theorem Exact.vector (hr : Exact r i) (n : Nat) : Exact (vectorM r n) (n*i) := by
+  induction n with
+  | zero => rw [Nat.zero_mul]; exact exact_pure _
+  | succ n ih =>
+    rw [Nat.succ_mul,Nat.add_comm (n*i) i]
+    exact hr.join ih prepend
 
 theorem Exact.all_iff (h : Exact r i) (m : Message) :
     (r.all m).isSome = true ↔ m.length = i := by
@@ -51,46 +54,6 @@ theorem Exact.all_iff (h : Exact r i) (m : Message) :
   split <;> simp [List.drop_eq_nil_iff] <;> omega
 
 end Draws
-
-namespace Phase
-
-def ExactChallenges {R C : Type} : Phase R C → Prop
-  | .send _ => True
-  | .draw w f => Format.Suffix f.read (Frame.skipFixed w)
-  | .append p q => p.ExactChallenges ∧ q.ExactChallenges
-  | .each _ p | .via p .. => p.ExactChallenges
-  | .list _ p => ∀ i, (p i).ExactChallenges
-
-theorem challenges_exact {R C : Type} (p : Phase R C) (h : p.ExactChallenges) :
-    Draws.Exact p.coins (drawWidths p.turns).sum := by
-  induction p with
-  | send => exact Draws.exact_pure ()
-  | draw w f => simpa only [turns_draw, drawWidths, List.sum_cons, List.sum_nil, Nat.add_zero] using
-      (show Draws.Exact (draw w f).coins w from h)
-  | append p q a b =>
-    rw [turns_append, drawWidths_append, List.sum_append]
-    exact (a h.1).join (b h.2) Prod.mk
-  | each n p a =>
-    have one := a h
-    clear h
-    rw [coins, turns_each]
-    induction n with
-    | zero => exact Draws.exact_pure Fin.elim0
-    | succ n ih =>
-      rw [List.replicate_succ, List.flatten_cons, drawWidths_append, List.sum_append]
-      exact one.join ih prepend
-  | list is p a =>
-    have one := fun i => a i (h i)
-    rw [coins, turns_list]
-    clear h
-    induction is with
-    | nil => rw [List.mapM_nil]; exact Draws.exact_pure []
-    | cons i is ih =>
-      rw [List.mapM_cons, List.flatMap_cons, drawWidths_append, List.sum_append]
-      exact (one i).join ih List.cons
-  | via p _ _ f _ _ _ a => exact (a h).map f
-
-end Phase
 
 section
 variable {R C : Type} {draws : Draws C} {replies : Replies R}
@@ -156,51 +119,4 @@ theorem decideFramed_eq (h : draws.Exact bits) (x : replies.Checks tests)
 
 end
 
-namespace Deployed
-open Format (suffix_number Suffix)
-local notation "num" => Format.number numberCodec 128
-
-private theorem challengeVector (n : Nat) :
-    Suffix ((num).vector n).read (Frame.skipFixed (n*128)) :=
-  suffix_number.vector n
-
-private theorem challengeWide :
-    Suffix (num).wide.read (Frame.skipFixed (2*128)) :=
-  (suffix_number.fixedPair suffix_number).map _ _
-
-private theorem challengeFront (S : Constraints) :
-    (frontPhase numberCodec 128 S).ExactChallenges := by
-  simp only [frontPhase, zerocheckPhase, lincheckPhase, ringSwitchPhase, Phase.rounds,
-    Phase.ExactChallenges, challengeVector, suffix_number, and_self]
-
-private theorem challengeFold {D : Type} (d : Codec D) (size m l : Nat) :
-    (foldPhase numberCodec 128 d size m l).ExactChallenges := by
-  simp only [foldPhase, lanesPhase, closePhase, samplePhase, Phase.rounds, Phase.ExactChallenges,
-    challengeVector, suffix_number, challengeWide, and_self]
-
-private theorem challengeTwice {R C O : Type} (S : Constraints) (p : Phase R C) (f : Format O)
-    (h : p.ExactChallenges) :
-    (twicePhase numberCodec 128 digestCodec 512 S p f).ExactChallenges := by
-  have links := (challengeVector (24 + S.blocksLog)).vector 2
-  rw [← Nat.mul_assoc] at links
-  simp only [twicePhase, Phase.ExactChallenges, h, links, and_self]
-
-theorem session_exact (S : Constraints) :
-    (sessionPhase numberCodec 128 digestCodec 512 S).ExactChallenges := by
-  unfold sessionPhase
-  rw [Phase.ExactChallenges]
-  apply challengeTwice
-  simp only [repetitionPhase, openingPhase, lastPhase, lanesPhase, Phase.rounds, Phase.ExactChallenges,
-    challengeFront, challengeFold, challengeVector, suffix_number, challengeWide, forall_const, and_self]
-
-theorem masked_session_exact (S : Constraints) :
-    (maskedSessionPhase numberCodec 128 digestCodec 512 S).ExactChallenges := by
-  unfold maskedSessionPhase
-  rw [Phase.ExactChallenges]
-  apply challengeTwice
-  simp only [maskedRepetitionPhase, hiddenOpeningPhase, innerPhase, lastPhase, lanesPhase, closePhase,
-    samplePhase, Phase.rounds, Phase.ExactChallenges, challengeFront, challengeFold,
-    challengeVector, suffix_number, challengeWide, forall_const, and_self]
-
-end Deployed
 end Constructions.FlockTyped

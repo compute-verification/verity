@@ -1,5 +1,4 @@
 module
-public import Proofs.Constructions.FlockTyped.MaskedSessionCount
 public import Proofs.Constructions.FlockTyped.MaskedAllRows
 public import Proofs.Constructions.FlockTyped.SeedDistribution
 
@@ -12,14 +11,8 @@ open _root_.Flock (F128)
 variable (S : Constraints)
 
 theorem maskedChallengeTape_length (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
-    (maskedChallengeTape S c).length = maskedChallengeBits S := by
-  rw [maskedChallengeBits_eq,maskedChallengeTape_eq S c fit,List.length_flatten,
-    maskedSessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S c fit]
-
-theorem decode_maskedChallengeTape (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
-    (Draws.maskedSession (Format.number numberCodec 128) S).all (maskedChallengeTape S c) = some c := by
-  rw [maskedChallengeTape_eq S c fit]
-  exact Draws.maskedSession_back numberCodec 128 deployed_codecs.long deployed_codecs.back S c fit
+    (maskedChallengeTape S c).length = maskedChallengeBits S :=
+  (masked_width S).length_of_read (decode_maskedChallengeTape S c fit)
 
 theorem completeMaskedCoins_tape (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
     completeMaskedCoins numberCodec 128 S (maskedChallengeTape S c) = c := by
@@ -32,18 +25,15 @@ theorem completeMaskedCoins_tape (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
 exactly one occurrence of each bit string of the public length. -/
 theorem maskedChallengeTape_perm {xs : List F128} (full : FullSize xs 128) :
     ((everyMaskedSession xs S).map (maskedChallengeTape S)).Perm (seqs [false,true] (maskedChallengeBits S)) := by
-  have count := full.masked_session_count S
-  rw [← maskedChallengeBits_eq S] at count
-  exact FullSize.encode count (maskedChallengeTape S) (Draws.maskedSession (Format.number numberCodec 128) S).all
+  exact FullSize.encode (masked_sample_space S full).1 (maskedChallengeTape S) (Draws.maskedSession (Format.number numberCodec 128) S).all
     (fun c h => maskedChallengeTape_length S c (fit_maskedSession h)) (fun c h => decode_maskedChallengeTape S c (fit_maskedSession h))
 
 theorem maskedChallengeTape_complete (bs : Message) (len : bs.length = maskedChallengeBits S) :
     let c := completeMaskedCoins numberCodec 128 S bs
     c ∈ everyMaskedSession everyNumber S ∧ maskedChallengeTape S c = bs ∧
       (Draws.maskedSession (Format.number numberCodec 128) S).all bs = some c := by
-  have full : FullSize everyNumber 128 := ⟨Finset.nodup_toList _,length_everyNumber⟩
   have mem : bs ∈ seqs [false,true] (maskedChallengeBits S) := (mem_seqs _).mpr ⟨len,by simp⟩
-  obtain ⟨c,hc,rfl⟩ := List.mem_map.mp ((maskedChallengeTape_perm S full).mem_iff.mpr mem)
+  obtain ⟨c,hc,rfl⟩ := List.mem_map.mp ((maskedChallengeTape_perm S everyNumber_full).mem_iff.mpr mem)
   have fit := fit_maskedSession hc
   dsimp only
   rw [completeMaskedCoins_tape S c fit]

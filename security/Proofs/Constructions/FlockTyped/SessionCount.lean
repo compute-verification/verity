@@ -5,50 +5,51 @@ public import Proofs.Constructions.FlockTyped.RepetitionDistribution
 public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped.FullSize
-open Verity Common Rounds
+open Verity Common Rounds Draws
 
-variable {F : Type} {xs : List F} {bits : Nat} (h : FullSize xs bits)
+variable {F : Type} {xs : List F} {bits : Nat} {f : Format F}
+  (h : FullSize xs bits) (w : Format.Suffix f.read (Frame.skipFixed bits))
 
-theorem perm {ys : List F} (p : xs.Perm ys) (full : FullSize xs bits) : FullSize ys bits :=
-  ⟨p.nodup_iff.mp full.1,p.length_eq.symm.trans full.2⟩
+include h w
 
-include h
-
-theorem front_count (S : Constraints) :
-    FullSize (frontCoinDraws xs S) (drawWidths (frontTurns S bits)).sum := by
-  have count := (h.draws_count (S.m-13)).product (h.product ((h.draws_count (S.m-6)).product
-    ((h.product h).product ((h.draws_count (S.kLog-6)).product
-      (h.product (((h.draws_count 7).draws_count S.claims).product (h.draws_count S.claims)))))))
-  simp only [frontTurns,phase,drawWidths_append,List.sum_append,width_rounds,drawWidths,
-    List.sum_cons,List.sum_nil,Nat.add_zero]
-  unfold frontCoinDraws
-  convert count using 1
-  all_goals try omega
-
+/-- The front is shared, regardless of the opening distribution. -/
 theorem repetition_of_opening (S : Constraints) (sch : List Level) {n : Nat}
     (o : FullSize (everyOpening xs sch S) n) :
-    FullSize (everyRepetition xs sch S) ((drawWidths (frontTurns S bits)).sum + n) := by
-  refine perm (repetition_front_perm xs S _).symm ?_
-  refine (h.front_count S).pair o (fun t r => frontCoins r t) ?_
-  rintro ⟨a,b,c,⟨d,e⟩,f,g,h,i⟩ o ⟨a',b',c',⟨d',e'⟩,f',g',h',i'⟩ o' eq
-  cases eq
-  exact ⟨rfl,rfl⟩
+    ∃ i j k, FullSize (everyRepetition xs sch S) (i+(j+(k+n))) ∧
+      (Draws.zerocheck f S).Exact i ∧ (Draws.lincheck f S).Exact j ∧ (Draws.ringSwitch f S).Exact k := by
+  have one : Exact (next f) bits := w
+  have r := ((h.draws_count 7).draws_count S.claims).product (h.draws_count S.claims)
+  refine ⟨_,_,_,?_,(exact_vector w (S.m-13)).bind fun _ => one.bind fun _ => (one.vector (S.m-6)).map _,
+    one.bind fun _ => one.bind fun _ => (one.vector (S.kLog-6)).bind fun _ => one.map _,
+    ((exact_vector w 7).vector S.claims).join (exact_vector w S.claims) _⟩
+  have front := (h.draws_count (S.m-13)).product (h.product ((h.draws_count (S.m-6)).product
+    ((h.product h).product ((h.draws_count (S.kLog-6)).product (h.product r)))))
+  have count := front.pair o (fun t x => frontCoins x t) (by
+    rintro ⟨a,b,c,⟨d,e⟩,f,g,h,i⟩ x ⟨a',b',c',⟨d',e'⟩,f',g',h',i'⟩ y eq
+    cases eq
+    exact ⟨rfl,rfl⟩)
+  simp only [Nat.add_assoc] at count ⊢
+  exact ⟨(repetition_front_perm xs S _).nodup_iff.mpr count.1,
+    (repetition_front_perm xs S _).length_eq.trans count.2⟩
 
-theorem repetition_count (S : Constraints) :
-    FullSize (everyRepetition xs (schedule S.m) S) (drawWidths (repetitionTurns S bits)).sum := by
-  rw [repetitionTurns_eq,drawWidths_append,List.sum_append]
-  exact h.repetition_of_opening S _ (h.opening_count S)
+theorem twice {R C : Type} {n : Nat} {rs : List R} {read : Draws R}
+    (S : Constraints) (count : FullSize rs n) (width : read.Exact n)
+    (mk : LinkPoints F S → R → R → C)
+    (inj : Function.Injective (fun p : LinkPoints F S × R × R => mk p.1 p.2.1 p.2.2)) :
+    ∃ k, FullSize ((draws (draws xs (24 + S.blocksLog)) 2).flatMap fun p =>
+      rs.flatMap fun a => rs.map (mk p a)) k ∧ (Draws.twice f S read mk).Exact k := by
+  have both := ((h.draws_count (24+S.blocksLog)).draws_count 2).product (count.product count)
+  have total := both.map _ inj
+  simp only [Transfer.pairs,List.map_flatMap,List.map_map,Function.comp_def] at total
+  refine ⟨_,total,?_⟩
+  exact (exact_vector (w.vector (24+S.blocksLog)) 2).bind fun _ => width.join width _
 
-/-- Exactly one verifier challenge tuple per challenge tape. -/
 theorem session_count (S : Constraints) :
-    FullSize (everySession xs S) (drawWidths (sessionTurns S bits)).sum := by
-  have one := h.repetition_count S
-  have both := ((h.draws_count (24+S.blocksLog)).draws_count 2).product (one.product one)
-  have total := both.map (fun p => (⟨p.1,p.2.1,p.2.2⟩ : SessionCoins F S))
-    (by rintro ⟨a,b,c⟩ ⟨d,e,f⟩ eq;cases eq;rfl)
-  rw [sessionTurns_eq]
-  simpa only [everySession,Transfer.pairs,List.map_flatMap,List.map_map,Function.comp_def,
-    drawWidths_append,List.sum_append,drawWidths,List.sum_nil,List.sum_cons,Nat.add_zero,
-    Nat.mul_assoc,Nat.add_assoc] using total
+    ∃ n, FullSize (everySession xs S) n ∧ (Draws.session f S).Exact n := by
+  obtain ⟨_,os,o⟩ := h.opening_count w S
+  obtain ⟨_,_,_,count,z,l,r⟩ := h.repetition_of_opening w S _ os
+  exact h.twice w S count (read := Draws.repetition f S)
+    (z.bind fun _ => l.bind fun _ => r.bind fun _ => o.map _) SessionCoins.mk
+    (by rintro ⟨a,b,c⟩ ⟨d,e,g⟩ eq; cases eq; rfl)
 
 end Constructions.FlockTyped.FullSize
