@@ -49,7 +49,7 @@ transfer=(security/Proofs/Transfer/{Cut,Declared,Finite,Density,LocalTests,Exter
 claims+=("${transfer[@]}")
 workloads=("${models[@]}" security/Proofs/Models/Training)
 # Core builds on its own. Exchange survives only for its existing callers.
-rounds=(verity/protocols/{Dataflow,Composition,Verity,proof/SPOT,proof/Normalize,proof/Recursion}
+rounds=(verity/protocols/{Dataflow,Composition,Verity,proof/SPOT,proof/Challenges,proof/Normalize,proof/Recursion}
   verity/protocols/accounting/{Attestation,memory/PoUS,memory/PoUB} verity/runtime/Runtime)
 implementation=("${basis[@]}" verity/math/{Blocks,Sums} verity/{Layout,Named,circuits/Index,circuits/Wiring} verity/Projection verity/runtime/{Endpoint,Transmission} verity/circuits/{Query,Growth,Composition,Repeat,Codec}
   verity/protocols/{Encoding,Exact} verity/circuits/{Shape,Definitions,Jump,Structured,Translation,Notation,Combinators,Serialization,Traversal} verity/runtime/Circuit verity/protocols/policy/Inference "${rounds[@]}"

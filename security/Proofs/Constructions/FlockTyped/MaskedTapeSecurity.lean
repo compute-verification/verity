@@ -62,7 +62,7 @@ theorem checkedMasked_verdict {A : Type} (p : Endpoint Party Bool A) (bs : Messa
     (size : Nat) (cert : Nat → Message) (test : Nat → Bool → Message → Bool)
     (valid : ∀ i v, bs[i]? = some v → (cert i).length = size ∧ test i v (cert i) = true) :
     let v := maskedTapeVerifier C s least limit bs
-    (runAgainst verifier prover (Endpoint.ask cert v 0) (serve verifier (readOffer verifier size) test p 0)).any Prod.fst =
+    (runAgainst verifier prover (openChallenges cert v) (checkChallenges verifier size test p)).any Prod.fst =
       (runAgainst verifier prover v p).any Prod.fst := by
   dsimp only
   unfold maskedTapeVerifier
@@ -70,7 +70,7 @@ theorem checkedMasked_verdict {A : Type} (p : Endpoint Party Bool A) (bs : Messa
   · rename_i len
     obtain ⟨h,eq,_⟩ := maskedChallengeTape_complete (shape) bs len
     have fit := fit_maskedSession h
-    apply ask_verdict prover verifier cert verifier_ne_prover.symm size test p _ bs valid
+    apply openChallenges_verdict prover verifier cert verifier_ne_prover.symm size test p _ bs valid
     rw [← eq,supply_masked _ _ _ fit]
     exact maskedSession_lastInput _ _ _ fit
   · rfl
@@ -90,9 +90,9 @@ theorem checkedMasked_complete {M : Type} (size : Nat) (receipt : Message → Na
     let draws := Transfer.pairs tapes (seqs [false,true] (maskedChallengeBits (shape)))
     Complete (Statement := Unit) (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a)
       (fun _ a t => maskedBits C s least a t)
-      (fun bs => (receipt bs,Endpoint.ask (cert bs) (maskedTapeVerifier C s least limit bs) 0))
+      (fun bs => (receipt bs,openChallenges (cert bs) (maskedTapeVerifier C s least limit bs)))
       (fun p v _ => runAgainst verifier prover v.2
-        (serve verifier (readOffer verifier size) (fun i => check i (v.1 i)) p 0))
+        (checkChallenges verifier size (fun i => check i (v.1 i)) p))
       (fun _ result => result.any Prod.fst = true)
       (fun _ _ E => hits draws E ≤ draws.length / 2 ^ 122 + 4 * (shape).m * draws.length / 2 ^ 128) := by
   intro draws x a rel
@@ -154,20 +154,20 @@ variable {A : Type}
 Opening lengths and values need not be valid for this recording law. -/
 def recordCheckedMasked (cert : Message → Nat → Message) (p : Endpoint Party Bool A)
     (bs : Message) (_ : Unit) :=
-  (bs,incoming verifier prover (Endpoint.ask (cert bs) (maskedTapeVerifier C s least limit bs) 0) p)
+  (bs,incoming verifier prover (openChallenges (cert bs) (maskedTapeVerifier C s least limit bs)) p)
 
 theorem verifyCheckedMasked_run (cert : Message → Nat → Message)
     (p : Endpoint Party Bool A) (bs : Message) :
     verifyMaskedTape C s least limit (recordCheckedMasked C s least limit cert p bs ()) =
-      (runAgainst verifier prover (Endpoint.ask (cert bs) (maskedTapeVerifier C s least limit bs) 0) p).any
+      (runAgainst verifier prover (openChallenges (cert bs) (maskedTapeVerifier C s least limit bs)) p).any
         Prod.fst := by
   by_cases len : bs.length = maskedChallengeBits (shape)
   · obtain ⟨h,eq,_⟩ := maskedChallengeTape_complete (shape) bs len
     have fit := fit_maskedSession h
     rw [← eq,recordCheckedMasked,verifyMaskedTape_eq _ _ _ _ _ fit,maskedTapeVerifier_eq _ _ _ _ _ fit]
-    exact (ask_read prover verifier verifier_ne_prover.symm _ (maskedSession_lastInput _ _ _ fit)
+    exact (openChallenges_replay prover verifier verifier_ne_prover.symm _ (maskedSession_lastInput _ _ _ fit)
       (verifyMaskedMessages setup s _) 0 p).symm
-  · cases p <;> simp [verifyMaskedTape,recordCheckedMasked,maskedTapeVerifier,len,Endpoint.ask,
+  · cases p <;> simp [verifyMaskedTape,recordCheckedMasked,maskedTapeVerifier,len,openChallenges,
       incoming,connect,sentValues,runAgainst,fromInputs]
 
 /-- Fix one prover before the tape is drawn. Simulate its opening data
@@ -184,10 +184,10 @@ theorem recordCheckedMasked_eq (opening : Message → Message) (cert : Message �
   let q := projectedMaskedSession (shape) limit (zeroMaskedCoins (shape))
   unfold recordCheckedMasked recordMaskedTape maskedTapeVerifier
   split
-  · rw [ask_return]
+  · rw [openChallenges_return]
     unfold incoming
     rw [connect_return_log,connect_return_log]
-    exact Prod.ext rfl (incoming_ask prover verifier opening verifier_ne_prover.symm
+    exact Prod.ext rfl (incoming_openChallenges prover verifier opening verifier_ne_prover.symm
       (cert bs) q p none bs [] 0 (by simpa using causal))
   · cases p <;> cases unframeMasked C s least limit opening _ <;> rfl
 

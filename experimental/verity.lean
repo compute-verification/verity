@@ -25,6 +25,7 @@ public import verity.protocols.accounting.compute.Ticket
 public import verity.protocols.accounting.memory.PoUB
 public import verity.protocols.accounting.memory.PoUS
 public import verity.protocols.policy.Inference
+public import verity.protocols.proof.Challenges
 public import verity.protocols.proof.Recursion
 public import verity.runtime.Endpoint
 public import verity.runtime.Transmission

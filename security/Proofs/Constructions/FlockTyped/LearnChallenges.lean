@@ -382,13 +382,13 @@ interruption during receipt checking. -/
 noncomputable def checkedExecution (prior : PMF T) (q : T → Endpoint Party Bool A) (a : Witness) :=
   prior.bind fun t => (PMF.uniformOfFintype (Tape)).map fun r =>
     (t,interruptions verifier (peers verifier_ne_prover.symm
-      (serve verifier (readOffer verifier size) (fun i => check i (receipt t i))
-        (maskedBits C s least a r) 0) (q t)))
+      (checkChallenges verifier size (fun i => check i (receipt t i))
+        (maskedBits C s least a r)) (q t)))
 
 /-- Restart the verifier in the same state with two independent public
 dummy runs. Output only the first conflicting opening pair, if any. -/
 noncomputable def openingExperiment (dummy : Witness) (prior : PMF T) (q : T → Endpoint Party Bool A) :=
-  let read := readOffer verifier size
+  let read := checkChallenges.readRequest verifier size
   prior.bind fun t => openingSample C s least [] (receipt t) check dummy
     (groupOffers prover verifier read (q t) verifier read)
 
@@ -396,7 +396,7 @@ noncomputable def openingExperiment (dummy : Witness) (prior : PMF T) (q : T →
 dummy opening. It never receives the real witness. -/
 noncomputable def retrySimulator (dummy : Witness) (prior : PMF T) (q : T → Endpoint Party Bool A)
     (k : Nat) :=
-  let read := readOffer verifier size
+  let read := checkChallenges.readRequest verifier size
   let valid := fun t i => check i (receipt t i)
   let peer := fun t => checkedOffers [] (valid t) (groupOffers prover verifier read (q t) verifier read) 0
   prior.bind fun t => (retryLog C s least dummy (peer t) none k).map fun log =>
@@ -413,7 +413,7 @@ theorem checked_simulation {M : Type} (size : Nat) (receipt : T → Nat → M)
     (large : 25 ≤ least) (small : least ≤ 35) (blocks : blockLog C s + 3 ≤ least)
     (dummy : Witness) (prior : PMF T) (q : T → Endpoint Party Bool A)
     (n : Nat) (a : Witness) (rel : Relation D RowOp.eval commit s.toCircuitStatement a) :
-    let read := readOffer verifier size
+    let read := checkChallenges.readRequest verifier size
     let valid := fun t i => check i (receipt t i)
     let peer := fun t => checkedOffers [] (valid t) (groupOffers prover verifier read (q t) verifier read) 0
     let observe := fun z : T × Interruptions Party Bool (Option Unit) =>
@@ -452,9 +452,9 @@ theorem checked_simulation {M : Type} (size : Nat) (receipt : T → Nat → M)
   dsimp only [Function.comp_def,observe]
   rw [eq]
   exact replayView_of_log prover verifier
-    (peers_idle verifier_ne_prover.symm (serve verifier read (valid t) p 0) (q t))
+    (peers_idle verifier_ne_prover.symm (checkChallenges verifier size (valid t) p) (q t))
     (frameLog prover verifier size (valid t)) q t _ rfl
-      (serve_log prover verifier verifier_ne_prover.symm size (valid t) p (q t)).symm
+      (checkChallenges_log prover verifier verifier_ne_prover.symm size (valid t) p (q t)).symm
 
 /-- Expected-time alternative to the bounded probe simulator. Sample
 the verifier state once, then replay the framed transcript directly
@@ -475,7 +475,7 @@ theorem checked_retry_simulation {M : Type} (size : Nat) (receipt : T → Nat �
       (checkedExecution C s least size receipt check prior q a)
       (retrySimulator C s least size receipt check dummy prior q k) := by
   intro α ε risk
-  let read := readOffer verifier size
+  let read := checkChallenges.readRequest verifier size
   let valid := fun t i => check i (receipt t i)
   let offers := fun t => groupOffers prover verifier read (q t) verifier read
   let peer := fun t => checkedOffers [] (valid t) (offers t) 0
@@ -495,9 +495,9 @@ theorem checked_retry_simulation {M : Type} (size : Nat) (receipt : T → Nat �
     funext r
     let p := maskedBits C s least a r
     exact replayView_of_log prover verifier
-      (peers_idle verifier_ne_prover.symm (serve verifier read (valid t) p 0) (q t))
+      (peers_idle verifier_ne_prover.symm (checkChallenges verifier size (valid t) p) (q t))
       (frameLog prover verifier size (valid t)) q t _ rfl
-      (serve_log prover verifier verifier_ne_prover.symm size (valid t) p (q t)).symm
+      (checkChallenges_log prover verifier verifier_ne_prover.symm size (valid t) p (q t)).symm
   · have h : (∑' t, prior t * challengeConflict C s least dummy (peer t)) ≤ risk := by
       unfold risk openingExperiment
       rw [PMF.toOuterMeasure_bind_apply]

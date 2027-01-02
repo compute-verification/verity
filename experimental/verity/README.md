@@ -209,6 +209,13 @@ cover complete deliveries, interruption inside a message and splitting
 outgoing messages into individual symbols. Readers must recover exactly
 one intended message before continuing.
 
+[Checked challenges](protocols/proof/Challenges.lean) wrap two bit endpoints.
+`openChallenges` requests each reply bit and sends an opening with each challenge.
+`checkChallenges` reads the complete opening before checking it. A truncated opening
+leaves the prover waiting. A failed check stops it. Use `incoming` for the
+bits actually delivered. `fromInputs` replays those bits assuming all local
+sends succeeded, so replay alone cannot detect a refused final send.
+
 The [two-commitment example](../evidence/Examples/Rounds/Dataflow.lean) makes one verifier computation consume both commitments and return two challenges. Each commitment crosses once. Two separate computations requesting the same two remote wires cause four commitment deliveries. Use an explicit local copy to share a received value across calls.
 
 ## How parties compose

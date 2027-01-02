@@ -11,19 +11,6 @@ namespace Verity.Endpoint
 
 variable {L V X Y : Type} [DecidableEq L] (a b : L)
 
-/-- Input values in order, without the local sends or message boundaries. -/
-def incoming (p : Endpoint L V X) (q : Endpoint L V Y) : List V :=
-  sentValues b (connect a b p q).1
-
-/-- Replay an endpoint on a stream of inputs from one peer. Assume each
-local send succeeded. Missing and trailing inputs both fail. -/
-def fromInputs : Endpoint L V X → List V → Option X
-  | .done x, [] => some x
-  | .done _, _ :: _ => none
-  | .send l _ p, xs => if l = b then fromInputs p xs else none
-  | .recv _ _, [] => none
-  | .recv l p, x :: xs => if l = b then fromInputs (p x) xs else none
-
 /-- No successful execution may end with a send. An empty exchange is fine. -/
 def LastInput : Endpoint L V (Option X) → Prop
   | .done _ => True
