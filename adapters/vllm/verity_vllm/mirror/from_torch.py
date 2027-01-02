@@ -1108,15 +1108,3 @@ def serving_program(c, model):
         out = scheduler.program(c, model)(asked, arrived, w, *[challenges] * bool(model.challenge))
         return Array(size(shape(out)), 1, pack(out))
     return build(FAMILY, main, array(size(parts)))
-
-
-def one_token(model):
-    """A program file for one token. It takes the weights, the cache, the token and its position, and gives the hidden
-    state and the cache afterwards."""
-    parts = shape((model.weights, model.cache, 1, 1))
-
-    def main(flat):
-        w, cache, token, position = unpack(parts, flat.wires)
-        x, cache = model.forward(w, token, position, gate("add", position, gate("const", param=1)), cache)
-        return Array(len(x) + len(cache), 1, join([x.wires, cache.wires]))
-    return write(FAMILY, build(FAMILY, main, array(size(parts))))

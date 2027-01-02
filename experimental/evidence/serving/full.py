@@ -2,7 +2,7 @@
 
 Usage: full.py CONFIG.json OUT.bin [POSITIONS], with vLLM built for the CPU. When OUT is a folder, the program goes into it
 as a dataset entry (`verity_program.dataset`), named after the configuration. vLLM builds its own model class with tensors that have a
-shape and no numbers, so this needs no weights and no GPU. The program is the scheduler and the model, as in `survey.py`.
+shape and no numbers, so this needs no weights and no GPU. The program is the scheduler and the model, as in `harness.py`.
 """
 import json, sys, tempfile, time
 from pathlib import Path

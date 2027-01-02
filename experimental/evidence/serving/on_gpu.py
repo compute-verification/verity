@@ -1,6 +1,6 @@
 """Mirror models on a GPU's kernels: serve each tiny on the CPU with the kernels of `gpu.py`, and run its program on bits.
 
-Usage: on_gpu.py OUT.json [--run [--lean]] [ARCHITECTURE ...]. The models, their sizes and the result of each are `survey.py`'s.
+Usage: on_gpu.py OUT.json [--run [--lean]] [ARCHITECTURE ...]. The models, their sizes and the result of each are `harness.py`'s.
 vLLM computes each kernel with the library's reference, and the program holds the kernel's circuit. Each model's result names
 the calls that no kernel rule covers, which keep the arithmetic of `fixed_order.py`. With `--run`, a model that has all its
 kernels is compared with vLLM bit for bit: the hidden state and scores of each token's pass, then the tokens of the whole
@@ -12,13 +12,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT), str(ROOT / "library/circuits")]
 sys.path.append(str(ROOT / "tests/integrations/program"))
 sys.setrecursionlimit(100_000)
-import survey
+import harness
 import numpy as np
 import case
 from verity_vllm.mirror import from_torch, gpu
 
 # The kernels' tiles need wider rows than the survey's: a head's width is a multiple of 16, and so is a product's depth.
-WIDER = [k for k, v in survey.SMALL.items() if v in (8, 16) and isinstance(v, int) and not k.startswith(("max_", "original_", "mamba", "n_pos", "seq_"))
+WIDER = [k for k, v in harness.SMALL.items() if v in (8, 16) and isinstance(v, int) and not k.startswith(("max_", "original_", "mamba", "n_pos", "seq_"))
          and k not in ("sliding_window", "swa_v_head_dim")]
 # What needs no kernel of its own: moves, whole numbers, and sums, products and comparisons of two numbers.
 PLAIN = {"add.Tensor", "add.Scalar", "sub.Tensor", "mul.Tensor", "mul.Scalar", "neg.default", "to.dtype", "_to_copy.default", "eq.Scalar", "gt.Scalar",
@@ -75,9 +75,9 @@ def tokens_alone(arch, ours, passes, tokens):
     family, defs, out = one_token(ours)
     data, run = frontend.write(family, defs), compiled.Compiled(defs)
     hidden, scores = ([x for p in passes for x in p[k]] for k in ("hidden", "scores"))
-    cache, width, room, last = [0] * frontend.size(ours.cache), len(hidden[0]), len(scores[0]), len(survey.PROMPT) - 1
+    cache, width, room, last = [0] * frontend.size(ours.cache), len(hidden[0]), len(scores[0]), len(harness.PROMPT) - 1
     found = {"token's bytes": len(data), "token's gates": [], "wrong by token": []}
-    for n, token in enumerate(survey.PROMPT + tokens[:-1]):
+    for n, token in enumerate(harness.PROMPT + tokens[:-1]):
         x = [int(b) for b in ours.numbers] + cache + [token, n]
         x = bits(x, [32] * len(x))
         made, gates = run(x)
@@ -128,17 +128,17 @@ if __name__ == "__main__":
     from verity_program import frontend, lean, library, lower
     out, *rest = sys.argv[1:]
     RUN, LEAN = "--run" in rest, "--lean" in rest
-    survey.CARD, survey.compute = "sm_120a", compute
+    harness.CARD, harness.compute = "sm_120a", compute
     import vllm, transformers  # noqa: F401 - once, before the forks
     from vllm import LLMEngine  # noqa: F401
     from vllm.model_executor.models import registry
     archs = [a for a in rest if not a.startswith("--")] or list(registry._TEXT_GENERATION_MODELS)
-    sizes, found = dict(survey.SMALL), {}
+    sizes, found = dict(harness.SMALL), {}
     for wider in (True, False):  # some models take only the survey's own sizes
-        survey.SMALL = sizes | ({k: 2 * sizes[k] for k in WIDER} | {"vocab_size": 32, "padded_vocab_size": 32} if wider else {})
-        for arch, r in survey.survey(archs, int(os.environ.get("SURVEY_AT_ONCE", 3)), int(os.environ.get("SURVEY_SECONDS", 300))):
+        harness.SMALL = sizes | ({k: 2 * sizes[k] for k in WIDER} | {"vocab_size": 32, "padded_vocab_size": 32} if wider else {})
+        for arch, r in harness.survey(archs, int(os.environ.get("SURVEY_AT_ONCE", 3)), int(os.environ.get("SURVEY_SECONDS", 300))):
             if wider or r["level"] not in ("not running", "served"):
                 found[arch] = r if wider else r | {"sizes": "the survey's"}
             print(arch, r["seconds"], r["level"], r.get("why", ""), "; ".join(r.get("missing", ())), flush=True)
         archs = [a for a in archs if found[a]["level"] in ("not running", "served")]
-    survey.write(found, out)
+    harness.write(found, out)

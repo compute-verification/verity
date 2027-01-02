@@ -19,7 +19,7 @@ from verity_vllm.integration import VerityVLLM
 from verity_vllm.mirror.accounting import BOTH, MULTIPLIES, READS
 from verity_vllm.mirror.from_torch import FAMILY
 
-SCENARIO = dict(reqs=[(5, 3, 0), (3, 4, 1)], steps=8, budget=4, seqs=2, blocks=8, threshold=0, hidden=16, heads=2, positions=16, layers=3, fixed=True, dtype="bfloat16")
+SCENARIO = dict(reqs=[(5, 3, 0), (3, 4, 1)], steps=8, budget=4, seqs=2, blocks=8, threshold=0, hidden=16, heads=2, positions=16, layers=1, fixed=True, dtype="bfloat16")
 LINEAR = {"plain": None, "reads": READS, "multiplies": MULTIPLIES, "both": BOTH}
 # For the network: a prompt's length, the most tokens, and the bucket the attester released it in.
 RELEASED = [(5, 3, 0), (3, 4, 0), (4, 3, 1), (6, 3, 1), (3, 2, 9)]

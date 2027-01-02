@@ -1,16 +1,22 @@
-"""Which of vLLM's text models can be mirrored: serve each one tiny on the CPU, turn it into a program, and run it in Lean.
+"""Try any of vLLM's text models, and see how far it gets and why it stops. This is where to iterate.
 
-Usage: survey.py OUT.json [ARCHITECTURE ...], with vLLM built for the CPU and `serving-model` built by Lake. The default is
-every text generation model in vLLM's registry. Each gets its own process, a random tiny configuration, and one short
-request, served with the kernels of `fixed_order.py`. A model reaches the last of these levels it can:
+    harness.py MODEL ...               each model, alone and then with overlapping requests
+    harness.py --save OUT.json [MODEL ...]   the same, one request each, kept in a file. The default is vLLM's whole registry
+
+MODEL is a name from vLLM's registry, such as LlamaForCausalLM. Nothing has to be written for one: it gets a small random
+configuration, from `configs/MODEL.json` if that is there, and is served on the CPU with the kernels of `fixed_order.py`. Needs vLLM
+built for the CPU, and `serving-model` built by Lake. A model takes about a minute, and reaches the last of these levels it can:
 
 - served: vLLM runs it
 - traced: `model.export` traces it, and the trace gives what vLLM computed
 - exact: with the scheduler, as one program run by Lean, it gives vLLM's hidden states, scores and tokens bit for bit
+- overlapping: so do three requests that share two places, one with its prompt cut and one in a finished one's place. One request
+  alone cannot show rows in the wrong order, or a state left by an earlier request
 
-Nothing here is specific to a model.
+SURVEY_SECONDS, SURVEY_AT_ONCE, SURVEY_DTYPE and SURVEY_LOGS set a model's time limit (90), how many run at once (3), the number type
+(float32, or bfloat16) and where each model's log goes.
 """
-import contextlib, inspect, json, pathlib, multiprocessing as mp, multiprocessing.connection, os, re, signal, sys, tempfile, time, traceback
+import contextlib, inspect, json, pathlib, multiprocessing as mp, multiprocessing.connection, os, re, signal, subprocess, sys, tempfile, time, traceback
 import record  # sets vLLM's environment
 import numpy as np
 import torch
@@ -151,6 +157,7 @@ def shrink(d, wanted):
 
 
 PUBLISHED = pathlib.Path(__file__).with_name("configs")
+LOGS = os.environ.get("SURVEY_LOGS", tempfile.gettempdir())
 DTYPE = os.environ.get("SURVEY_DTYPE", "float32")  # the type vLLM serves in: float32, or bfloat16
 CARD = None  # the GPU whose kernels to serve with, which `on_gpu.py` sets
 DEFAULTS = "the class's defaults"  # in `wanted`: start from them, though a published configuration is known
@@ -327,7 +334,7 @@ def serve(arch, wanted, note):
 
 def child(arch, wanted, pipe):
     os.setsid()  # so that stopping it stops the Lean run it started
-    log = os.open(f"{os.environ.get('SURVEY_LOGS', tempfile.gettempdir())}/survey-{arch}.log", os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
+    log = os.open(f"{LOGS}/survey-{arch}.log", os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
     os.dup2(log, 1), os.dup2(log, 2)
     torch.set_num_threads(1)
     try:
@@ -383,7 +390,51 @@ def survey(archs, at_once=3, limit=90):
             yield arch, r
 
 
-def main(out, *archs):
+def overlapping(arch, wanted):
+    """Serve three requests through `VerityVLLM`, in this process, and compare everything with Lean."""
+    from vllm import SamplingParams
+    from verity_vllm import integration
+    from verity_vllm.mirror.serve import Request, Room
+    engine = integration.engine
+
+    def grown(arguments):
+        """vLLM's random weights are under 0.001, which would hide a wrong layer."""
+        llm = engine(arguments)
+        llm.apply_model(lambda m: [p.data.mul_(300) for p in m.parameters() if p.is_floating_point()] and None)
+        return llm
+    integration.engine = grown
+    ask = lambda prompt, n, step: Request(prompt, SamplingParams(temperature=0, max_tokens=n, detokenize=False, ignore_eos=True), step)
+    with tempfile.TemporaryDirectory() as d:
+        json.dump(configuration(arch, wanted), open(f"{d}/config.json", "w"))
+        model = integration.VerityVLLM(dict(
+            model=d, skip_tokenizer_init=True, language_model_only=True, load_format="dummy", dtype=DTYPE, max_model_len=POSITIONS, block_size=record.BLOCK,
+            max_num_batched_tokens=5, max_num_seqs=2, enable_prefix_caching=False, num_gpu_blocks_override=17, seed=0, disable_log_stats=True),
+            Room(requests=3, steps=12))
+        run = model.serve([ask([5, 6, 7, 8, 9, 3], 2, 0), ask([9, 4, 11], 3, 1), ask([12, 5], 2, 2)])
+        r, = lean.check(model.program, [run.case])
+    print("==" + json.dumps({"exact": lean.exact(r), "gates": r["gates"], "wrong tokens": r["wrong"], "numbers agree": r["calls agree"]}), flush=True)
+    os._exit(0)
+
+
+def together(arch, alone):
+    """`overlapping`, in a process of its own: vLLM keeps one engine's state for a process."""
+    start, wanted = time.time(), [DEFAULTS] if alone.get("from") == "class defaults" else []
+    while True:
+        p = subprocess.run([sys.executable, "-B", __file__, "--overlapping", arch, *wanted], capture_output=True, text=True, timeout=1500)
+        lacks = re.findall(r"^(?:\[rank0\]: )?AttributeError: '\w+' object has no attribute '(\w+)'", p.stderr, re.M)
+        if not lacks or lacks[-1] in wanted:
+            break
+        wanted.append(lacks[-1])  # vLLM asked for a setting that the class lacks, as in the survey
+    said = [json.loads(l[2:]) for l in p.stdout.splitlines() if l.startswith("==")]
+    errors = re.findall(r"^(?:\[rank0\]: )?([\w.]*(?:Error|Refused).*)", p.stderr, re.M)
+    r = (said[0] if said else {"exact": False, "why": errors[-1][:200] if errors else p.stderr[-200:]}) | {"seconds": round(time.time() - start, 1)}
+    return r
+
+
+def main(*archs):
+    out = archs[1] if archs[:1] == ("--save",) else None
+    archs = archs[2:] if out else archs
+    assert archs or out, __doc__
     import vllm, transformers  # once, before the forks
     from vllm import LLMEngine  # noqa: F401
     from vllm.model_executor.models import registry
@@ -393,7 +444,13 @@ def main(out, *archs):
     for arch, r in survey(archs, at_once, limit):
         found[arch] = r
         print(arch, r["seconds"], r["level"], r.get("why", ""), flush=True)
-    write(found, out)
+    if out:
+        return write(found, out)
+    for arch in (a for a, r in found.items() if r["level"] == "exact"):
+        r = together(arch, found[arch])
+        print(arch, r["seconds"], "overlapping" if r["exact"] else f"not overlapping: {r.get('why') or r}", flush=True)
+    for arch in (a for a, r in found.items() if r["level"] != "exact"):
+        print(f"{arch}'s log is {LOGS}/survey-{arch}.log")
 
 
 def write(found, out):
@@ -402,4 +459,6 @@ def write(found, out):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--overlapping"]:
+        overlapping(sys.argv[2], tuple(sys.argv[3:]))
     main(*sys.argv[1:])
