@@ -45,21 +45,6 @@ private theorem masked_frames (a : Witness) (t : Tape) (c : Draw) (fit : c.Fit) 
   exact ⟨((phase).readers_messages back r shaped).imp (fun _ _ h => by simpa using h []),
     (phase).length_messages r shaped⟩
 
-private theorem masked_challenges_before (S : Constraints) (c : MaskedSessionCoins F128 S)
-    (fit : c.Fit) (rs : List Message) :
-    let req := Network.maskedRequest numberCodec 128 S
-    ((req c).repliesTo rs).flatMap Prod.snd =
-      (maskedChallengeTape S c).take (((req (zeroMaskedCoins S)).repliesTo rs).flatMap Prod.snd).length := by
-  intro req
-  have pre := repliesTo_sentStream (req c) rs
-  unfold req at pre ⊢
-  rw [masked_sends] at pre
-  rw [List.prefix_iff_eq_take.mp pre,maskedRequest_length,← repliesTo_fragment,
-    maskedRequest_eq _ _ fit,repliesTo_fragment]
-  exact congrArg (fun n => (maskedChallengeTape S c).take n)
-    (request_length (maskedSessionTurns S 128) _ rs
-      (maskedSessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back _ _ fit))
-
 private theorem maskedProgramReply_honest (a : Witness) (t : Tape) (c : Draw)
     (fit : c.Fit) (go : ¬c.stops packing pinned (maskSlot C s) = true)
     (len : (framesOf (compiledMaskedResponse C s least a t c)).length =
@@ -73,7 +58,6 @@ private theorem maskedProgramReply_honest (a : Witness) (t : Tape) (c : Draw)
   have release : releaseReply (shape) pinned packing (maskSlot C s) c rs.length = true := by
     rw [← releaseReply_eq,sentBefore_full pinned packing (maskSlot C s) 128 c go,← len]
     exact lt
-  rw [masked_challenges_before _ _ fit]
   refine (maskedProgramReply_request C s least a t ⟨c,fit⟩ rs).trans ?_
   simp only [maskedReplyAt,release,ite_true,ms]
 

@@ -13,6 +13,53 @@ variable {A : Type}
 
 local notation "Frames" => List (Endpoint Party Bool (Option Message))
 
+theorem request_sends (ts : List Move) (ds : List Message)
+    (count : ds.length = drawCount ts) (answer : Nat → Message) :
+    (request ts ds).sentStream answer = ds.flatten := by
+  induction ts generalizing ds answer with
+  | nil =>
+    have h : ds = [] := List.length_eq_zero_iff.mp count
+    subst ds
+    rfl
+  | cons t ts ih =>
+    cases t with
+    | send => rw [request,Endpoint.sentStream,ih ds count]
+    | draw w =>
+      rw [drawCount_draw] at count
+      cases ds with
+      | nil => simp at count
+      | cons d ds =>
+        rw [request,Endpoint.sentStream,ih ds (Nat.succ.inj count),List.flatten_cons]
+
+/-- The challenges available after arbitrary replies, in order. Splitting
+the request into bits loses no information, even if a draw is missing. -/
+theorem request_challenges (ts : List Move) (ds xs : List Message)
+    {p : Endpoint Party Message Bool} (same : p.fragment = (request ts ds).fragment) :
+    (p.repliesTo xs).flatMap Prod.snd = (ds.take (drawsBeforeSend ts xs.length)).flatten := by
+  rw [← Endpoint.repliesTo_fragment,same,Endpoint.repliesTo_fragment]
+  clear same p
+  induction ts generalizing ds xs with
+  | nil => rfl
+  | cons t ts ih =>
+    cases t with
+    | send =>
+      cases xs with
+      | nil => rfl
+      | cons x xs => exact ih ds xs
+    | draw n =>
+      cases ds with
+      | nil => simp [request,Endpoint.repliesTo]
+      | cons d ds =>
+        rw [request,Endpoint.repliesTo,List.flatMap_cons,ih ds xs,drawsBeforeSend,
+          Nat.add_comm 1,List.take_succ_cons,List.flatten_cons]
+
+theorem request_length (ts : List Move) (ds xs : List Message)
+    {p : Endpoint Party Message Bool} (same : p.fragment = (request ts ds).fragment)
+    (widths : ds.map List.length = drawWidths ts) :
+    ((p.repliesTo xs).flatMap Prod.snd).length =
+      ((drawWidths ts).take (drawsBeforeSend ts xs.length)).sum := by
+  rw [request_challenges ts ds xs same,List.length_flatten,List.map_take,widths]
+
 theorem request_total (ts : List Move) (ds ms : List Message)
     (nd : ds.length = drawCount ts) (nm : ms.length = sendCount ts) :
     fromInputs prover (request ts ds) ms = some true := by

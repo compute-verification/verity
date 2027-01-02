@@ -190,41 +190,31 @@ private theorem maskedReplyAt_eq (a : Witness) (r : Tape) (c : Draw) (k : Nat) :
 
 /-- Number of challenge bits available after arbitrary previous replies.
 In particular, no validity condition on the replies is needed. -/
-theorem maskedRequest_length (S : Constraints) (rs : List Message) :
-    let p := Network.maskedRequest numberCodec 128 S (zeroMaskedCoins S)
+theorem maskedRequest_length (S : Constraints) (c : MaskedSessionCoins F128 S)
+    (fit : c.Fit) (rs : List Message) :
     let ts := maskedSessionTurns S 128
-    ((p.repliesTo rs).flatMap Prod.snd).length =
-      ((drawWidths ts).take (drawsBeforeSend ts rs.length)).sum := by
-  intro p ts
-  let z := zeroMaskedCoins (E := F128) S
-  have fit : z.Fit := zeroMaskedCoins_fit S
-  rw [← repliesTo_fragment,maskedRequest_eq S z fit,repliesTo_fragment]
-  exact request_length ts _ rs
-    (maskedSessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S z fit)
+    (((Network.maskedRequest numberCodec 128 S c).repliesTo rs).flatMap Prod.snd).length =
+      ((drawWidths ts).take (drawsBeforeSend ts rs.length)).sum :=
+  Phase.request_length (maskedSessionTurns S 128) (maskedSessionDraws numberCodec 128 c) rs (maskedRequest_eq S c fit)
+    (maskedSessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S c fit)
 
-/-- The actual request fixes the cut. On every completion of the tape
-at that cut the live prover gives the same reply or the same refusal. -/
+/-- The actual request fixes the cut. The live prover gives the same
+reply or refusal on every completion of the challenges delivered so far. -/
 theorem maskedProgramReply_request (a : Witness) (r : Tape) (c : Draw) (rs : List Message) :
-    let n := (((request).repliesTo rs).flatMap Prod.snd).length
-    maskedProgramReply C s least a r rs.length ((maskedChallengeTape (shape) c.1).take n) =
+    let p := Network.maskedRequest numberCodec 128 (shape) c.1
+    maskedProgramReply C s least a r rs.length ((p.repliesTo rs).flatMap Prod.snd) =
       maskedReplyAt C s least c.1 rs.length (fun _ => compiledMaskedResponse C s least a r c.1) := by
-  intro n
-  let ds := maskedSessionDraws numberCodec 128 c.1
-  let j := drawsBeforeSend (scheduleM) rs.length
-  have size : (ds.take j).flatten.length = n := by
-    rw [List.length_flatten,List.map_take,maskedSessionDraws_widths numberCodec 128
-      deployed_codecs.long deployed_codecs.back _ _ c.2]
-    exact (maskedRequest_length (shape) rs).symm
-  have cut : (ds.take j).flatten = ds.flatten.take n := by
-    rw [← size]
-    exact List.prefix_iff_eq_take.mp ⟨(ds.drop j).flatten,by rw [← List.flatten_append,List.take_append_drop]⟩
-  have short : (ds.take j).flatten.length ≤ (maskedChallengeTape (shape) (zeroMaskedCoins (shape))).length := by
-    rw [size]
+  intro p
+  have short : ((p.repliesTo rs).flatMap Prod.snd).length ≤
+      (maskedChallengeTape (shape) (zeroMaskedCoins (shape))).length := by
     have pre := repliesTo_sentStream (request) rs
     rw [masked_sends] at pre
-    exact pre.length_le
-  rw [maskedChallengeTape_eq _ _ c.2,← cut,maskedProgramReply_eq C s least a r _ _ short,
-    maskedReplyAt,← Messages.maskedSession_eq,compiledMaskedResponse_eq]
+    have bound := pre.length_le
+    rw [maskedRequest_length _ _ (zeroMaskedCoins_fit _)] at bound
+    rwa [maskedRequest_length _ _ c.2]
+  rw [maskedProgramReply_eq C s least a r _ _ short,maskedReplyAt,← Messages.maskedSession_eq,
+    compiledMaskedResponse_eq,Phase.request_challenges (scheduleM) (maskedSessionDraws numberCodec 128 c.1)
+      rs (maskedRequest_eq (shape) c.1 c.2)]
   simp only [← releaseReply_eq,← List.getElem?_take]
   exact maskedReply_take numberCodec 128 digestCodec 512 D commit setup (encode C · least)
     (maskSlot C) lagrange skip pinned packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
@@ -237,10 +227,16 @@ theorem masked_bit_log (a : Witness) (r : Tape) (q : Endpoint Party Bool A) (c :
       maskedChallengeTape (shape) c.1) :
     (connect prover verifier (maskedBits C s least a r) q).1 =
       (connect prover verifier (answerTo verifier
-        (fun i _ => (sentValues prover (sessionLog C s least a c r))[i]?) (request) 0 []) q).1 :=
-  connect_answerTo_of_prefix prover verifier verifier_ne_prover.symm (request) q
-    (maskedProgramReply C s least a r) _ _ pre fun rs =>
-      (maskedProgramReply_request C s least a r c rs).trans (maskedReplyAt_eq C s least a r c _)
+        (fun i _ => (sentValues prover (sessionLog C s least a c r))[i]?) (request) 0 []) q).1 := by
+  refine connect_answerTo_of_prefix prover verifier verifier_ne_prover.symm (request) q
+    (maskedProgramReply C s least a r) _ _ pre ?_
+  intro rs
+  have h := repliesTo_sentStream (Network.maskedRequest numberCodec 128 (shape) c.1) rs
+  rw [masked_sends] at h
+  have prefixEq := List.prefix_iff_eq_take.mp h
+  rw [maskedRequest_length _ _ c.2] at prefixEq
+  rw [maskedRequest_length _ _ (zeroMaskedCoins_fit _),← prefixEq]
+  exact (maskedProgramReply_request C s least a r c rs).trans (maskedReplyAt_eq C s least a r c _)
 
 noncomputable def maskedInterruptions (a : Witness) (r : Tape) (q : Endpoint Party Bool A) :=
   interruptions verifier (peers verifier_ne_prover.symm (maskedBits C s least a r) q)

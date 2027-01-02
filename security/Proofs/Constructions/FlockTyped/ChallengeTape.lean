@@ -35,24 +35,6 @@ def challengeTape (c : SessionCoins F128 S) : Message :=
 
 def challengeBits : Nat := (challengeTape S (zeroCoins S)).length
 
-private theorem request_sends (ts : List Move) (ds : List Message)
-    (count : ds.length = drawCount ts) (answer : Nat → Message) :
-    (Phase.request ts ds).sentStream answer = ds.flatten := by
-  induction ts generalizing ds answer with
-  | nil =>
-    have h : ds = [] := List.length_eq_zero_iff.mp count
-    subst ds
-    rfl
-  | cons t ts ih =>
-    cases t with
-    | send => rw [Phase.request,Endpoint.sentStream,ih ds count]
-    | draw w =>
-      rw [drawCount_draw] at count
-      cases ds with
-      | nil => simp at count
-      | cons d ds =>
-        rw [Phase.request,Endpoint.sentStream,ih ds (Nat.succ.inj count),List.flatten_cons]
-
 /-- No well-formedness assumption is needed for independence of
 the request's outgoing bits from the replies. -/
 theorem session_sends (c : SessionCoins F128 S) (answer : Nat → Message) :
@@ -62,7 +44,7 @@ theorem session_sends (c : SessionCoins F128 S) (answer : Nat → Message) :
 theorem challengeTape_eq (c : SessionCoins F128 S) (fit : c.Fit) :
     challengeTape S c = (sessionDraws numberCodec 128 c).flatten := by
   rw [challengeTape,← Endpoint.sentStream_fragment,sessionRequest_eq S c fit,Endpoint.sentStream_fragment]
-  exact request_sends (sessionTurns S 128) (sessionDraws numberCodec 128 c)
+  exact Phase.request_sends (sessionTurns S 128) (sessionDraws numberCodec 128 c)
     (by rw [← draws_back numberCodec 128 S c fit,drawsIn_length]) _
 
 /-- The masked challenge tape is read from the same public endpoint
@@ -77,7 +59,7 @@ theorem masked_sends (c : MaskedSessionCoins F128 S) (answer : Nat → Message) 
 theorem maskedChallengeTape_eq (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
     maskedChallengeTape S c = (maskedSessionDraws numberCodec 128 c).flatten := by
   rw [maskedChallengeTape,← Endpoint.sentStream_fragment,maskedRequest_eq S c fit,Endpoint.sentStream_fragment]
-  exact request_sends (maskedSessionTurns S 128) (maskedSessionDraws numberCodec 128 c)
+  exact Phase.request_sends (maskedSessionTurns S 128) (maskedSessionDraws numberCodec 128 c)
     (by rw [← masked_draws_back numberCodec 128 S c fit,drawsIn_length]) _
 
 def maskedChallengeBits : Nat := (maskedChallengeTape S (zeroMaskedCoins S)).length
@@ -120,32 +102,10 @@ The contents of the i preceding replies are irrelevant. -/
 def challengeBitsBefore (i : Nat) : Nat :=
   (((sessionRequest S (zeroCoins S)).repliesTo (List.replicate i [])).flatMap Prod.snd).length
 
-theorem request_length (ts : List Move) (ds xs : List Message)
-    (widths : ds.map List.length = drawWidths ts) :
-    (((Phase.request ts ds).repliesTo xs).flatMap Prod.snd).length =
-      ((drawWidths ts).take (drawsBeforeSend ts xs.length)).sum := by
-  induction ts generalizing ds xs with
-  | nil => rfl
-  | cons t ts ih =>
-    cases t with
-    | send =>
-      cases xs with
-      | nil => rfl
-      | cons x xs => exact ih ds xs widths
-    | draw n =>
-      cases ds with
-      | nil => contradiction
-      | cons d ds =>
-        rw [List.map_cons,drawWidths,List.cons.injEq] at widths
-        rw [Phase.request,Endpoint.repliesTo,List.flatMap_cons,List.length_append,
-          ih ds xs widths.2,drawWidths,drawsBeforeSend,Nat.add_comm 1,List.take_succ_cons,List.sum_cons]
-        exact congrArg (· + _) widths.1
-
 private theorem challenge_length (c : SessionCoins F128 S) (fit : c.Fit) (xs : List Message) :
     (((sessionRequest S c).repliesTo xs).flatMap Prod.snd).length =
-      ((drawWidths (sessionTurns S 128)).take (drawsBeforeSend (sessionTurns S 128) xs.length)).sum := by
-  rw [← Endpoint.repliesTo_fragment,sessionRequest_eq S c fit,Endpoint.repliesTo_fragment]
-  exact request_length (sessionTurns S 128) (sessionDraws numberCodec 128 c) xs
+      ((drawWidths (sessionTurns S 128)).take (drawsBeforeSend (sessionTurns S 128) xs.length)).sum :=
+  Phase.request_length (sessionTurns S 128) (sessionDraws numberCodec 128 c) xs (sessionRequest_eq S c fit)
     (sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S c fit)
 
 theorem challengeBitsBefore_eq (i : Nat) :
