@@ -17,7 +17,7 @@ variable {L V α : Type}
 Neither the log nor later challenges are arguments of the prover. -/
 def asProver (ts : List Move) (p : Endpoint L V α) (inputs : List Message → List V)
     (read : Nat → List (L × V) → Option Message) : Strategy :=
-  Strategy.turns fun k xs => read k (repliesTo p (inputs (split ts xs.tail).2))
+  fromChallenges ts fun k ds => read k (repliesTo p (inputs ds))
 
 /-- At the end of each prover turn, exactly the earlier challenges have
 arrived, and the completed sends suffice to read this reply even if the
@@ -34,21 +34,15 @@ private theorem answer [DecidableEq L] {A : L → Type} {net rest : ∀ l, Endpo
     {l : L} {ts : List Move} {ms ds : List Message}
     {inputs : List Message → List V} {read : Nat → List (L × V) → Option Message}
     (ran : executePrefix net senders allow = (log,rest))
-    (frame : Framed l ts ms ds inputs read log)
-    (hm : ms.length = sendCount ts) (hd : drawCount ts ≤ ds.length)
-    (suffix : List Move) :
+    (frame : Framed l ts ms ds inputs read log) :
     ∀ a b, ts = a ++ .send :: b →
-      read (sendCount a) (repliesTo (net l) (inputs (split (ts ++ suffix) (weave a ms ds)).2)) =
+      read (sendCount a) (repliesTo (net l) (inputs (ds.take (drawCount a)))) =
         ms[sendCount a]? := by
   intro a b eq
   obtain ⟨t,u,logeq,ins,out⟩ := frame a b eq
   rw [logeq] at ran
   obtain ⟨more,h⟩ := repliesTo_before ran l
-  have splitAt := split_weave_prefix a ((.send :: b) ++ suffix) ms ds
-    (by rw [hm,eq,sendCount_append,sendCount_send]; omega)
-    (by rw [eq,drawCount_append] at hd; omega)
-  rw [← List.append_assoc,← eq] at splitAt
-  simp only [splitAt,← ins,← h,out]
+  rw [← ins,← h,out]
 
 /-- For any completed run, a single prover reproduces every response,
 including across phase boundaries. Only the schedule and framing are
@@ -62,10 +56,8 @@ theorem messages [DecidableEq L] {A : L → Type} {net rest : ∀ l, Endpoint L 
     (hm : ms.length = sendCount ts) (hd : ds.length = drawCount ts)
     (sized : ∀ a b bits, ts = a ++ .draw bits :: b → (ds[drawCount a]?).map List.length = some bits) :
     chainMessages ts (asProver ts (net l) inputs read) ds = (weave ts ms ds).map some := by
-  refine (chain_weave (fun k xs => read k (repliesTo (net l) (inputs (split ts xs.tail).2)))
-    ts ms ds (Nat.le_of_eq hm.symm) (Nat.le_of_eq hd.symm) ?_ sized ts [] [] rfl
-    (by simp [said,weave]) (by simp [Execution.delivered]; rfl)).1
-  simpa only [List.append_nil,List.tail_cons] using answer ran frame hm (Nat.le_of_eq hd.symm) []
+  exact chain_weave (fun k challenges => read k (repliesTo (net l) (inputs challenges)))
+    ts ms ds (Nat.le_of_eq hm.symm) (Nat.le_of_eq hd.symm) (answer ran frame) sized
 
 /-- At message granularity each successful rendezvous carries one entire
 reply or challenge. Only its direction is supplied by the schedule. -/
@@ -236,19 +228,11 @@ theorem stopped [DecidableEq L] {A : L → Type} {net rest : ∀ l, Endpoint L V
     let all := ts ++ .send :: suffix
     (chainMessages all (asProver all (net l) inputs read) ds).mapM id = none := by
   intro all
-  let f := fun (k : Nat) (xs : List Message) =>
-    read k (repliesTo (net l) (inputs (split all xs.tail).2))
-  have refuse : f (sendCount ts) ([] :: weave ts ms ds) = none := by
-    have h := repliesTo_prefix ran l []
-    rw [List.append_nil] at h
-    unfold f all
-    rw [List.tail_cons,split_weave_prefix ts _ ms ds (Nat.le_of_eq hm.symm) hd,← seen,h,missing]
-  have miss := chain_stop f ms ds ts suffix (Nat.le_of_eq hm.symm) hd
-    (answer ran frame hm hd _) sized refuse
-  change (chainMessages (ts ++ .send :: suffix) (Strategy.turns f) ds).mapM id = none
-  cases h : (chainMessages (ts ++ .send :: suffix) (Strategy.turns f) ds).mapM id with
-  | none => rfl
-  | some xs => rw [eq_map_some h] at miss; simp at miss
+  refine chain_stop (fun k challenges => read k (repliesTo (net l) (inputs challenges)))
+    ms ds ts suffix (Nat.le_of_eq hm.symm) hd (answer ran frame) sized ?_
+  have h := repliesTo_prefix ran l []
+  rw [List.append_nil] at h
+  rw [← seen,h,missing]
 
 /-- Evidence for one invocation, including an extractor rerun. The same
 endpoint p must start each invocation. Peers, schedules and permissions may

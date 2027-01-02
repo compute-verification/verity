@@ -523,6 +523,11 @@ def split : List Move → List Message → List Message × List Message
   | .draw _ :: ts, m :: ms => let (rs, ds) := split ts ms; (rs, m :: ds)
   | _, _ => ([], [])
 
+/-- Supply the reply index and the challenges already received. The chain
+also records the public input and prior replies, which are skipped here. -/
+def fromChallenges (ts : List Move) (f : Nat → List Message → Option Message) : Execution.Strategy :=
+  Execution.Strategy.turns fun k xs => f k (split ts xs.tail).2
+
 /-- **A conversation**: the moves, then the verifier's test, `decide` on all the draws, one after another, and the
 prover's messages. -/
 def converse (ts : List Move) (decide : Message → List Message → Bool) : Protocol (Local Ask) (Fin 1) Unit :=

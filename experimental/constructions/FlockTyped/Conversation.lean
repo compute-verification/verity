@@ -226,20 +226,19 @@ def completeCoins (S : Constraints) (q : Message) : SessionCoins E S :=
   ((readSessionCoins coin numberBits S).all
     (q ++ ((sessionDraws coin numberBits (zeroCoins S)).flatten.drop q.length))).getD (zeroCoins S)
 
-/-- **The honest prover**: at its k-th turn, on every message so far, the k-th message of the session at the coins
-drawn so far, the rest zero. -/
+/-- Compute the next reply from the received challenge bits, padding the rest with zeros. -/
 def honestReply [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool) :
-    Nat → List Message → Option Message := fun k xs =>
+    Nat → Message → Option Message := fun k received =>
     (sessionMessages coin numberBits digest digestBits (constraints s)
       (session (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing) (ω := ω) (node := node)
         (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit) (constraints := constraints)
-        (encode := encode) s a tape (completeCoins coin numberBits (constraints s)
-          (split (sessionTurns (constraints s) numberBits) xs.tail).2.flatten)))[k]?
+        (encode := encode) s a tape (completeCoins coin numberBits (constraints s) received)))[k]?
 
 def honestProver [Inhabited Digest] (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool) :
     Strategy :=
-  Strategy.turns (honestReply coin numberBits digest digestBits D commit constraints encode
-    lagrange skip pinned packing ω node leaf saltBits low s a tape)
+  fromChallenges (sessionTurns (constraints s) numberBits) fun k ds =>
+    honestReply coin numberBits digest digestBits D commit constraints encode
+      lagrange skip pinned packing ω node leaf saltBits low s a tape k ds.flatten
 
 /-! ## Order of the honest session by phase -/
 

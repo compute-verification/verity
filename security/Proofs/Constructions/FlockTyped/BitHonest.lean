@@ -70,17 +70,13 @@ def programReply (a : Opening D (Blind := Bits blindBits)) (tape : Message)
   let out ← compileResponse C s least a tape c
   ((Format.session numberCodec 128 digestCodec 512 shape).write out)[i]?
 
-local notation "messagesAt" => fun a t c =>
-  sessionMessages numberCodec 128 digestCodec 512 shape
-    (session D commit setup (encode C · least) lagrange skip pinned packing omega
-      sizedNode sizedLeaf 1536 low s a t c)
-
 theorem programReply_eq (a : Opening D (Blind := Bits blindBits)) (tape : Message)
     (enough : tapeBits 1536 shape ≤ tape.length) (i : Nat) (bs : Message)
     (short : bs.length ≤ challengeBits shape) :
     programReply C s least a tape i bs =
-      ((messagesAt) a tape (completeCoins numberCodec 128 shape bs))[i]? := by
-  simp only [programReply,readPrefix_eq shape bs short,Option.bind_eq_bind,Option.bind_some,
+      honestReply numberCodec 128 digestCodec 512 D commit setup (encode C · least)
+        lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s a tape i bs := by
+  simp only [honestReply,programReply,readPrefix_eq shape bs short,Option.bind_eq_bind,Option.bind_some,
     compileResponse_eq C s least a tape enough _ (completeCoins_fit numberCodec 128 shape bs),← Messages.session_eq numberCodec 128 digestCodec 512 shape]
 
 /-- The prover starts with no verifier randomness. The public template is

@@ -56,30 +56,21 @@ theorem honest_messages (s : DecidedStatement D commit) (a : Opening D (Blind :=
   have widths := sessionDraws_widths coin numberBits long back (constraints s) c fit
   have hd : (sessionDraws coin numberBits c).length = drawCount (sessionTurns (constraints s) numberBits) := by
     rw [← length_drawWidths, ← widths, List.length_map]
-  have run := chain_weave (honestReply coin numberBits digest digestBits D commit constraints encode
-      lagrange skip pinned packing ω node leaf saltBits low s a tape)
+  have run := chain_weave (fun k ds => honestReply coin numberBits digest digestBits D commit constraints encode
+      lagrange skip pinned packing ω node leaf saltBits low s a tape k ds.flatten)
     (sessionTurns (constraints s) numberBits)
     (sessionMessages coin numberBits digest digestBits (constraints s) (sessionOf s a tape c))
     (sessionDraws coin numberBits c) hm.ge hd.ge (fun a' b' e => by
-      have hs := split_weave_prefix a' (.send :: b')
-        (sessionMessages coin numberBits digest digestBits (constraints s) (sessionOf s a tape c))
-        (sessionDraws coin numberBits c)
-        (by rw [hm, e, sendCount_append, sendCount_send]; omega) (by rw [hd, e, drawCount_append, drawCount_send]; omega)
-      rw [← e] at hs
       obtain ⟨c'', f'', e'', cc⟩ := completeCoins_mixed coin numberBits long back (constraints s) c fit (drawCount a')
-      show (sessionMessages coin numberBits digest digestBits (constraints s) (sessionOf s a tape
-        (completeCoins coin numberBits (constraints s) (split (sessionTurns (constraints s) numberBits)
-          (weave a' _ _)).2.flatten)))[sendCount a']? = _
-      rw [hs, cc]
+      rw [honestReply, cc]
       refine session_causal coin numberBits digest digestBits D commit constraints encode lagrange skip pinned packing ω
         node leaf saltBits low s a tape long back c'' c (sendCount a') f'' fit ?_
       have j : drawCount a' ≤ (sessionDraws coin numberBits c).length := by
         rw [hd, e, drawCount_append, drawCount_send]; omega
       rw [e, drawsBeforeSend_at, e'']
       exact List.take_left' (List.length_take_of_le j))
-    (fun a' b' bits e => widths_at widths a' b' bits e) (sessionTurns (constraints s) numberBits) [] [] rfl
-    (by simp [said, weave]) (by simp [delivered]; rfl)
-  exact ⟨run.1, split_weave _ _ _ hm hd⟩
+    (widths_at widths)
+  exact ⟨run, split_weave _ _ _ hm hd⟩
 
 /-- Parsing an honest run returns the session computed with the same challenges. -/
 theorem response_honest (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : List Bool)

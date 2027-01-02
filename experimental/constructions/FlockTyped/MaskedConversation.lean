@@ -366,10 +366,9 @@ def maskedHonestReply (s : DecidedStatement D commit) (a : Opening D (Blind := B
 
 def maskedHonestProver (s : DecidedStatement D commit) (a : Opening D (Blind := Blind)) (tape : MaskedTape E (constraints s)) :
     Strategy :=
-  Strategy.turns fun k xs =>
+  fromChallenges (maskedSessionTurns (constraints s) numberBits) fun k ds =>
     maskedHonestReply coin numberBits digest digestBits D commit constraints encode slot lagrange skip pinned packing
-      ω padding node leaf tauLeaf saltBits point low s a tape k
-      (split (maskedSessionTurns (constraints s) numberBits) xs.tail).2.flatten
+      ω padding node leaf tauLeaf saltBits point low s a tape k ds.flatten
 
 /-- **Completeness on the run**: for an opening that satisfies the relation, the masked honest prover's run is accepted
 on all but ε of the draws of its tape and the coins. -/

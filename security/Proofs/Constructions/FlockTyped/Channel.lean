@@ -97,21 +97,20 @@ theorem reply_prefix (a b : List Move) (p : Endpoint Party Message A) (ds : List
 
 /-- One prover for the peer, fixed before the verifier draws. -/
 def strategy (ts : List Move) (p : Endpoint Party Message A) : Strategy :=
-  Strategy.turns fun k xs => (replies ts p (split ts xs.tail).2)[k]?
+  fromChallenges ts fun k ds => (replies ts p ds)[k]?
 
 theorem parsed {R : Type} (f : Nat → List Message → Option Message)
     (ts : List Move) (ms ds : List Message) (reader : Replies R) (takes : Takes reader (sendCount ts))
     (bound : ms.length ≤ sendCount ts) (hd : ds.length = drawCount ts)
     (sized : ∀ a b bits, ts = a ++ .draw bits :: b → (ds[drawCount a]?).map List.length = some bits)
     (answer : ∀ a b, ts = a ++ .send :: b → sendCount a ≤ ms.length →
-      f (sendCount a) ([] :: weave a ms ds) = ms[sendCount a]?) :
-    ((chainMessages ts (Strategy.turns f) ds).mapM id).bind (fun xs => reader.all (split ts xs).1) =
+      f (sendCount a) (ds.take (drawCount a)) = ms[sendCount a]?) :
+    ((chainMessages ts (fromChallenges ts f) ds).mapM id).bind (fun xs => reader.all (split ts xs).1) =
       reader.all ms := by
   by_cases full : ms.length = sendCount ts
-  · have run := (chain_weave f ts ms ds (Nat.le_of_eq full.symm) (Nat.le_of_eq hd.symm)
+  · have run := chain_weave f ts ms ds (Nat.le_of_eq full.symm) (Nat.le_of_eq hd.symm)
       (fun a b e => answer a b e (by rw [full,e,sendCount_append]; omega))
-      sized ts [] [] rfl (by simp [said,weave]) (by simp [Execution.delivered]; rfl)).1
-    change chainMessages ts (Strategy.turns f) ds = _ at run
+      sized
     rw [run,mapM_map_some,Option.bind_some,split_weave _ _ _ full hd]
   · have short : ms.length < sendCount ts := Nat.lt_of_le_of_ne bound full
     obtain ⟨a,b,e,n⟩ := exists_send ts ms.length short
@@ -121,11 +120,7 @@ theorem parsed {R : Type} (f : Nat → List Message → Option Message)
       (fun u v bits hu => sized u (v ++ .send :: b) bits (by rw [e,hu]; simp))
       (by rw [answer a b e (Nat.le_of_eq n),n,List.getElem?_eq_none (Nat.le_refl _)])
     rw [← e] at miss
-    have failed : (chainMessages ts (Strategy.turns f) ds).mapM id = none := by
-      cases h : (chainMessages ts (Strategy.turns f) ds).mapM id with
-      | none => rfl
-      | some xs => rw [eq_map_some h] at miss; simp at miss
-    rw [failed,Option.bind_none]
+    rw [miss,Option.bind_none]
     unfold Replies.all
     split
     · next h => exact False.elim (Nat.not_le.mpr short (takes _ _ _ h).1)
@@ -139,15 +134,10 @@ theorem strategy_replies {R : Type} (ts : List Move) (p : Endpoint Party Message
     (sized : ∀ a b bits, ts = a ++ .draw bits :: b → (ds[drawCount a]?).map List.length = some bits) :
     ((chainMessages ts (strategy ts p) ds).mapM id).bind (fun xs => reader.all (split ts xs).1) =
       reader.all (replies ts p ds) := by
-  let ms := replies ts p ds
-  let f := fun (k : Nat) (xs : List Message) => (replies ts p (split ts xs.tail).2)[k]?
-  have answer (a b : List Move) (e : ts = a ++ .send :: b) (h : sendCount a ≤ ms.length) :
-      f (sendCount a) ([] :: weave a ms ds) = ms[sendCount a]? := by
-    have le : drawCount a ≤ ds.length := by rw [hd,e,drawCount_append]; omega
-    unfold f
-    rw [List.tail_cons,e,split_weave_prefix _ _ _ _ h le]
-    exact e ▸ reply_prefix a b p ds
-  exact parsed f ts ms ds reader takes (replies_length ts p ds) hd sized answer
+  refine parsed (fun k challenges => (replies ts p challenges)[k]?) ts (replies ts p ds) ds reader takes
+    (replies_length ts p ds) hd sized ?_
+  intro a b e _
+  rw [e, reply_prefix]
 
 /-- One peer works across the entire phase, with only the challenge
 codec and challenge shape constrained. -/

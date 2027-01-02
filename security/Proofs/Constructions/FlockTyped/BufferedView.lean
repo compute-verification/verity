@@ -27,7 +27,7 @@ theorem programReply_width (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     (a : Witness) (t : Message) (long : tapeBits 1536 shape ≤ t.length)
     (i : Nat) (xs : Message) (short : xs.length ≤ challengeBits shape) :
     (programReply C s least a t i xs).map List.length = (sizes)[i]? := by
-  rw [programReply_eq C s least a t long i xs short,← List.getElem?_map,
+  rw [programReply_eq C s least a t long i xs short,honestReply,← List.getElem?_map,
     honest_sizes C s least lo hi a t long _ (completeCoins_fit ..)]
 
 /-- Replay only delivered bits. The public request specifies when to

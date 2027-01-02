@@ -140,13 +140,10 @@ theorem maskedRunResponse_honest (s : DecidedStatement D commit) (a : Opening D 
     (maskedSessionPhase coin numberBits digest digestBits (constraints s)).takes
   let F := maskedHonestReply coin numberBits digest digestBits D commit constraints encode slot lagrange skip
     pinned packing ω padding node leaf tauLeaf saltBits point low s a tape
-  have run := Phase.parsed (fun k xs => F k (split ts xs.tail).2.flatten) ts ((msgs c).take n) ds _ takes
+  have run := Phase.parsed (fun k challenges => F k challenges.flatten) ts ((msgs c).take n) ds _ takes
     ((List.length_take_le' _ _).trans_eq hm) hd (widths_at widths) (by
-      intro u v e le
-      have hs := split_weave_prefix u (.send :: v) ((msgs c).take n) ds le
-        (by rw [hd,e,drawCount_append]; omega)
-      rw [← e] at hs
-      rw [List.tail_cons,hs,← show drawsBeforeSend ts (sendCount u) = drawCount u by rw [e,drawsBeforeSend_at]]
+      intro u v e _
+      rw [← show drawsBeforeSend ts (sendCount u) = drawCount u by rw [e,drawsBeforeSend_at]]
       exact maskedReply_take coin numberBits digest digestBits D commit constraints encode slot lagrange skip
         pinned packing ω padding node leaf tauLeaf saltBits point low s a tape codecs c fit (sendCount u))
   unfold maskedRunResponse maskedHonestProver
