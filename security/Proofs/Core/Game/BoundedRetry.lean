@@ -196,4 +196,145 @@ theorem capped_close (P : PMF Ω) (full : ∀ r, P r ≠ 0)
   simp [nsmul_eq_mul,mul_comm]
 
 end Race
+
+namespace Race
+variable {Y : Type}
+
+/-- Mean number of primitive calls. The count is private to the sampler.
+It may be correlated with its output. -/
+noncomputable def calls (p : PMF (X × Nat)) : ℝ≥0∞ :=
+  ∑' z, p z * z.2
+
+theorem calls_bind (p : PMF X) (f : X → PMF (Y × Nat)) :
+    calls (p.bind f) = ∑' x, p x * calls (f x) := by
+  simp only [calls,PMF.bind_apply,← ENNReal.tsum_mul_right,← ENNReal.tsum_mul_left,mul_assoc]
+  rw [ENNReal.tsum_comm]
+
+private theorem calls_pure (x : X × Nat) : calls (PMF.pure x) = x.2 := by
+  classical
+  simp [calls,PMF.pure_apply,ite_mul]
+
+theorem calls_map (p : PMF X) (f : X → Y × Nat) :
+    calls (p.map f) = ∑' x, p x * (f x).2 := by
+  rw [← PMF.bind_pure_comp,calls_bind]
+  simp only [Function.comp_def,calls_pure]
+
+private theorem calls_add (p : PMF (X × Nat)) (c : Nat) :
+    calls (p.map (fun z => (z.1,c + z.2))) = c + calls p := by
+  rw [calls_map]
+  simp only [Nat.cast_add,mul_add,ENNReal.tsum_add,ENNReal.tsum_mul_right,
+    p.tsum_coe,one_mul,calls]
+
+/-- Instrument the same early return as `retry`, charging the actual
+cost of each attempted sample, including the last one. -/
+noncomputable def countedRetry (p : PMF (Option X × Nat)) (x : X) : Nat → PMF (X × Nat)
+  | 0 => PMF.pure (x,0)
+  | k+1 => p.bind fun z =>
+    match z.1 with
+    | some y => PMF.pure (y,z.2)
+    | none => (countedRetry p x k).map fun t => (t.1,z.2 + t.2)
+
+theorem countedRetry_result (p : PMF (Option X × Nat)) (x : X) (k : Nat) :
+    (countedRetry p x k).map Prod.fst = retry (p.map Prod.fst) x k := by
+  induction k with
+  | zero => rw [countedRetry,PMF.pure_map,retry]
+  | succ k ih =>
+    rw [countedRetry,PMF.map_bind,retry,PMF.bind_map]
+    apply congrArg (PMF.bind p)
+    funext z
+    rcases z with ⟨_|y,c⟩
+    · exact (PMF.map_comp _ _ _).trans ih
+    · exact PMF.pure_map _ _
+
+theorem countedRetry_calls (p : PMF (Option X × Nat)) (x : X) (k : Nat) :
+    calls (countedRetry p x k) =
+      (∑ j ∈ Finset.range k, (p.map Prod.fst none)^j) * calls p := by
+  classical
+  induction k with
+  | zero => simp [countedRetry,calls_pure]
+  | succ k ih =>
+    let q := countedRetry p x k
+    have step (z : Option X × Nat) :
+        calls (match z.1 with
+          | some y => PMF.pure (y,z.2)
+          | none => q.map fun t => (t.1,z.2 + t.2)) =
+        z.2 + if none = z.1 then calls q else 0 := by
+      rcases z with ⟨_|y,c⟩ <;> simp [calls_add,calls_pure]
+    rw [countedRetry,calls_bind]
+    change (∑' z, p z * calls (match z.1 with
+        | some y => PMF.pure (y,z.2)
+        | none => q.map fun t => (t.1,z.2 + t.2))) = _
+    simp only [step,mul_add,ENNReal.tsum_add]
+    have eq : (∑' z, p z * (if none = z.1 then calls q else 0)) =
+        (p.map Prod.fst none) * calls q := by
+      rw [PMF.map_apply,← ENNReal.tsum_mul_right]
+      simp only [mul_ite,ite_mul,mul_zero,zero_mul]
+    rw [eq,Finset.sum_range_succ',pow_zero,add_mul,one_mul,add_comm _ (calls p)]
+    simp only [pow_succ',← Finset.mul_sum,mul_assoc]
+    rw [← ih]
+    rfl
+
+variable [DecidableEq I]
+
+/-- The finite sampler, with one call for the initial reference and
+one per fresh attempt. Both loops stop as soon as they have a result. -/
+noncomputable def counted (P : PMF Ω) (tag : Ω → I) (trial : Ω → PMF (Option X))
+    (fallback : X) (k n : Nat) :=
+  P.bind fun r =>
+    let a := attempt P tag (tag r) (trial r)
+    let row := countedRetry (a.map fun y => (y,1)) none n
+    (countedRetry row fallback k).map fun z => (z.1,1 + z.2)
+
+private theorem unit_result (p : PMF X) :
+    ((p.map fun y => (y,(1 : Nat))).map Prod.fst) = p := by
+  rw [PMF.map_comp]
+  exact PMF.map_id _
+
+theorem counted_result (P : PMF Ω) (tag : Ω → I) (trial : Ω → PMF (Option X))
+    (fallback : X) (k n : Nat) :
+    (counted P tag trial fallback k n).map Prod.fst = capped P tag trial fallback k n := by
+  rw [counted,PMF.map_bind,capped]
+  apply congrArg (PMF.bind P)
+  funext r
+  let a := attempt P tag (tag r) (trial r)
+  let row := countedRetry (a.map fun y => (y,1)) none n
+  rw [PMF.map_comp]
+  change (countedRetry row fallback k).map Prod.fst = _
+  rw [countedRetry_result]
+  unfold row
+  rw [countedRetry_result,unit_result]
+
+/-- The mean call bound holds for every finite cap n, even if that cap
+is exponential. It includes the initial sample and is averaged over it. -/
+theorem counted_calls [Fintype I] (P : PMF Ω) (tag : Ω → I) (trial : Ω → PMF (Option X))
+    (fallback : X) (k n : Nat) :
+    calls (counted P tag trial fallback k n) ≤ 1 + k * (Fintype.card I * (2 : ℝ≥0∞)) := by
+  rw [counted,calls_bind]
+  simp only [calls_add,Nat.cast_one,mul_add,mul_one,ENNReal.tsum_add,P.tsum_coe]
+  apply add_le_add le_rfl
+  refine le_trans (ENNReal.tsum_le_tsum fun r => ?_) (expected_draws P tag trial k)
+  apply mul_le_mul_right
+  let a := attempt P tag (tag r) (trial r)
+  let row := countedRetry (a.map fun y => (y,1)) none n
+  have bound : (∑ j ∈ Finset.range k, (row.map Prod.fst none)^j) ≤ (k : ℝ≥0∞) := by
+    refine le_trans (Finset.sum_le_sum fun j _ => pow_le_one₀ bot_le ((row.map Prod.fst).coe_le_one none)) ?_
+    simp
+  rw [countedRetry_calls]
+  apply mul_le_mul' bound
+  rw [countedRetry_calls,unit_result,calls_map]
+  simp only [Nat.cast_one,mul_one,PMF.tsum_coe,miss]
+  exact ENNReal.sum_le_tsum _
+
+/-- A finite cutoff with at most another 2⁻ᵏ of error. Its binary
+length grows linearly in k and logarithmically in the tag count. -/
+def cutoff (L k : Nat) := k * (L * 2) * 2^k
+
+theorem cutoff_error (L k : Nat) :
+    k * (L * (2 : ℝ≥0∞)) / (↑(cutoff L k) + 1) ≤ (2⁻¹ : ℝ≥0∞) ^ k := by
+  rw [ENNReal.div_le_iff (by simp) (by simp),cutoff]
+  simp only [Nat.cast_mul,Nat.cast_pow,Nat.cast_ofNat]
+  refine le_trans ?_ (mul_le_mul_right (le_self_add : _ ≤ _ + (1 : ℝ≥0∞)) _)
+  rw [mul_left_comm ((2⁻¹ : ℝ≥0∞)^k),← mul_pow,ENNReal.inv_mul_cancel (by simp) (by simp),one_pow,mul_one]
+
+end Race
 end Verity

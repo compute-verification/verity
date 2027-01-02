@@ -83,8 +83,11 @@ must pay for replay and its comparison must survive replay.
   uses one initial dummy session plus at most k × n further attempts before
   replay. `Race.capped_samples` gives the equivalent fixed sample count.
   For L possible stopping lengths the cap adds at most 2kL/(n+1) to the
-  statistical error. This bounds sampler calls. A runtime bound on each
-  call and negligible error for polynomial caps remain separate questions.
+  statistical error. `checked_expected_simulation` takes n = 2kL · 2ᵏ.
+  Early stopping gives at most 1 + 2kL calls in expectation and at most
+  2⁻ᵏ extra error. The count stays private. This requires restart access
+  to the same initial state. The cost of each call, prior sampling and
+  replay still matter. The worst-case call bound is exponential.
 
 The remaining sections cover the underlying mathematical protocol,
 the masked variant, and the separate deployed byte format.

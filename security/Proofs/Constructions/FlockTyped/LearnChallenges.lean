@@ -376,19 +376,21 @@ noncomputable def openingExperiment (dummy : Witness) (prior : PMF T) (q : T →
 
 /-- Sample the prior once. Reconstruct interruptions, including partial
 openings, from a sampler for the checked log at that initial state. -/
-noncomputable def replayChecked (prior : PMF T) (q : T → Endpoint Party Bool A)
-    (sample : Endpoint Party Bool (Option Unit) → PMF (List (Party × Bool))) :=
+noncomputable def replayChecked {Out : Type} (prior : PMF T) (q : T → Endpoint Party Bool A)
+    (sample : Endpoint Party Bool (Option Unit) →
+      (List (Party × Bool) → T × Interruptions Party Bool A) → PMF Out) : PMF Out :=
   let read := checkChallenges.readRequest verifier size
   let valid := fun t i => check i (receipt t i)
   let peer := fun t => checkedOffers [] (valid t) (groupOffers prover verifier read (q t) verifier read) 0
-  prior.bind fun t => (sample (peer t)).map fun log =>
+  prior.bind fun t => sample (peer t) fun log =>
     replayView prover verifier (frameLog prover verifier size (valid t)) q (t,log)
 
 /-- The simulator has the verifier's initial distribution and a public
 dummy opening. It never receives the real witness. -/
 noncomputable def retrySimulator (dummy : Witness) (prior : PMF T) (q : T → Endpoint Party Bool A)
     (k : Nat) :=
-  replayChecked size receipt check prior q fun peer => retryLog C s least dummy peer none k
+  replayChecked size receipt check prior q fun peer view =>
+    (retryLog C s least dummy peer none k).map view
 
 end
 
