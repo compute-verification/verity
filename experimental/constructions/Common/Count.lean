@@ -17,10 +17,8 @@ variable {A B C : Type}
 
 /-! Sums over a list, beside Core's `sum_le`, `sum_add`, `sum_const` and `sum_zero`. -/
 
-theorem sum_mul (l : List A) (c : Nat) (f : A → Nat) : (l.map fun x => c * f x).sum = c * (l.map f).sum := by
-  induction l with
-  | nil => rfl
-  | cons a l ih => simp only [List.map_cons,List.sum_cons,ih,Nat.mul_add]
+theorem sum_mul (l : List A) (c : Nat) (f : A → Nat) : (l.map fun x => c * f x).sum = c * (l.map f).sum :=
+  List.sumBy_mul l c f
 
 theorem sum_filter (l : List A) (p : A → Bool) (f : A → Nat) :
     ((l.filter p).map f).sum = (l.map fun x => if p x then f x else 0).sum := by
@@ -29,16 +27,12 @@ theorem sum_filter (l : List A) (p : A → Bool) (f : A → Nat) :
   | cons a l ih => rw [List.filter_cons]; cases h : p a <;> simp [h,ih]
 
 theorem sum_flatMap (l : List A) (f : A → List B) (g : B → Nat) :
-    ((l.flatMap f).map g).sum = (l.map fun a => ((f a).map g).sum).sum := by
-  induction l with
-  | nil => rfl
-  | cons a l ih => simp [ih]
+    ((l.flatMap f).map g).sum = (l.map fun a => ((f a).map g).sum).sum :=
+  List.sumBy_flatMap l f g
 
 theorem sum_swap (l : List A) (m : List B) (f : A → B → Nat) :
-    (l.map fun x => (m.map fun y => f x y).sum).sum = (m.map fun y => (l.map fun x => f x y).sum).sum := by
-  induction l with
-  | nil => exact (sum_zero m _ fun _ _ => rfl).symm
-  | cons a l ih => simp only [List.map_cons,List.sum_cons,ih,sum_add]
+    (l.map fun x => (m.map fun y => f x y).sum).sum = (m.map fun y => (l.map fun x => f x y).sum).sum :=
+  List.sumBy_comm l m f
 
 /-! Counts, beside Core's `hits.zero`, `all`, `mono_mem`, `cons`, `split`, `union`, `flatMap`, `rows`. -/
 

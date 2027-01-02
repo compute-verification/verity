@@ -3,31 +3,22 @@ module
 public import security.Proofs.Finite
 
 /-! Counts over lists of runs, beside `Proofs/Finite.lean`: sums, pairs of
-    runs counted by either component, and Cauchy–Schwarz. This package
-    builds without Mathlib, so `sum_le`, `sum_add` and `sum_const` are
-    proved here although Mathlib has them. -/
+    runs counted by either component, and Cauchy–Schwarz. The sum lemmas
+    specialize `List.sumBy` to the `map` expressions used in counts. -/
 
 @[expose] public section
 set_option autoImplicit false
 namespace Verity
 variable {A C I R : Type}
 
-theorem sum_le (l : List I) {f g : I → Nat} (le : ∀ i ∈ l, f i ≤ g i) : (l.map f).sum ≤ (l.map g).sum := by
-  induction l with
-  | nil => simp
-  | cons i is ih =>
-    simp only [List.map_cons, List.sum_cons]
-    exact Nat.add_le_add (le i List.mem_cons_self) (ih fun k hk => le k (List.mem_cons_of_mem _ hk))
+theorem sum_le (l : List I) {f g : I → Nat} (le : ∀ i ∈ l, f i ≤ g i) : (l.map f).sum ≤ (l.map g).sum :=
+  List.sumBy_mono l f g le
 
-theorem sum_add (l : List I) (f g : I → Nat) : (l.map fun i => f i + g i).sum = (l.map f).sum + (l.map g).sum := by
-  induction l with
-  | nil => rfl
-  | cons i is ih => simp only [List.map_cons, List.sum_cons, ih]; omega
+theorem sum_add (l : List I) (f g : I → Nat) : (l.map fun i => f i + g i).sum = (l.map f).sum + (l.map g).sum :=
+  List.sumBy_add l f g
 
-theorem sum_const (l : List I) (c : Nat) : (l.map fun _ => c).sum = l.length * c := by
-  induction l with
-  | nil => simp
-  | cons i is ih => simp only [List.map_cons, List.sum_cons, List.length_cons, ih, Nat.succ_mul]; omega
+theorem sum_const (l : List I) (c : Nat) : (l.map fun _ => c).sum = l.length * c :=
+  List.sumBy_const l c
 
 theorem sum_zero (l : List I) (f : I → Nat) (h : ∀ i ∈ l, f i = 0) : (l.map f).sum = 0 := by
   rw [List.map_congr_left h, sum_const]
