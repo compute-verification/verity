@@ -27,9 +27,10 @@ private theorem read_lanes (k : Nat) (rs : List (Wide E)) (p : Endpoint Party Me
     (Draws.lanes num k).run (out (levelRequest coin bits rs p) ++ t) = some (rs,out p ++ t) := by
   have sent (vs : List (Wide E)) :
       out (levelRequest coin bits vs p) = (vs.map (num).wide.write).flatten ++ out p := by
-    unfold levelRequest
-    induction vs <;> simp only [*,List.foldr_nil,List.foldr_cons,sentStream,
-      List.map_nil,List.map_cons,List.flatten_nil,List.flatten_cons,List.nil_append,List.append_assoc]
+    induction vs with
+    | nil => rfl
+    | cons r rs ih =>
+      simp only [levelRequest_cons,sentStream,sentStream,ih,List.map_cons,List.flatten_cons,List.append_assoc]
   rw [sent]
   rw [← Nat.sub_add_cancel pos] at len
   obtain ⟨r,v,rfl⟩ := exists_cons_ofFn len

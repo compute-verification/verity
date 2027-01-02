@@ -17,9 +17,11 @@ local notation "Peer" => Endpoint Party Message Bool
 
 private theorem level_fixed (rs : List (Wide E)) {next : Peer}
     (h : next.Nonadaptive) : (Lanes.levelRequest coin bits rs next).Nonadaptive := by
-  unfold Lanes.levelRequest
-  exact List.foldrRecOn (motive := Nonadaptive) rs _ h fun _ tail _ _ =>
-    ⟨fun _ _ => rfl,fun _ => tail⟩
+  induction rs with
+  | nil => exact h
+  | cons r rs ih =>
+    rw [Lanes.levelRequest_cons]
+    exact ⟨fun _ _ => rfl,fun _ => ih⟩
 
 private theorem close_fixed (f : FoldCoins E) {next : Peer}
     (h : next.Nonadaptive) : (Lanes.closeRequest coin bits f next).Nonadaptive := by
@@ -99,6 +101,7 @@ private theorem level_layout {xs ys : List (Wide E)} (len : xs.length = ys.lengt
     cases ys with
     | nil => simp at len
     | cons y ys =>
+      rw [levelRequest_cons,levelRequest_cons]
       exact .send (by rw [length_wide coin bits long,length_wide coin bits long])
         (.recv fun _ => ih (Nat.succ.inj len))
 

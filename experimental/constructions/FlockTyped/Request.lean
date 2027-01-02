@@ -20,7 +20,15 @@ def sampleRequest (x : List E × E) (next : Peer) : Peer :=
 /-- Each challenge is followed by one frame carrying both coefficients.
 Splitting the table changes their values but leaves the request unchanged. -/
 def levelRequest (rs : List (Wide E)) (next : Peer) : Peer :=
-  rs.foldr (fun r tail => .send prover ((num).wide.write r) (.recv prover fun _ => tail)) next
+  roundsM (M := Endpoint Party Message)
+    (fun r _ => .send prover ((num).wide.write r) (.done ())) (fun _ => id)
+    (fun _ => .recv prover fun _ => .done ()) () rs >>= fun _ => next
+
+theorem levelRequest_cons (r : Wide E) (rs : List (Wide E)) (next : Peer) :
+    levelRequest coin bits (r :: rs) next =
+      .send prover ((num).wide.write r) (.recv prover fun _ => levelRequest coin bits rs next) := by
+  simp only [levelRequest,roundsM,bind_assoc,pure_bind]
+  rfl
 
 /-- Only a nonterminal query adds a consistency polynomial to the batch. -/
 def queryRequest (q : QueryCoins E) (batch : Bool) (next : Peer) : Peer :=

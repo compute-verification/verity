@@ -56,19 +56,26 @@ def Front.split (f : Front E) : Front E :=
 /-- The table of a split front's word. -/
 def Front.table (f : Front E) : Nat → E := fun i => (f.word i).c0
 
-/-- The last lane splits the table only when another level follows.
-The pure prover and the projected endpoints use this same order. -/
+/-- One exchange per lane. The prover carries a table, while the
+verifier needs only the current challenge and the order of transfers. -/
+def Lanes.roundsM {M : Type → Type} [Monad M] {S R : Type}
+    (receive : Wide E → S → M S) (prepare : Bool → S → S) (send : S → M R)
+    (s : S) (challenges : List (Wide E)) : M (S × List R) := do
+  match challenges with
+  | [] => return (s, [])
+  | r :: rs =>
+    let half ← receive r s
+    let g := prepare rs.isEmpty half
+    let m ← send g
+    let (h, ms) ← roundsM receive prepare send g rs
+    return (h, m :: ms)
+
+/-- The last lane splits the table only when another level follows. -/
 def Front.roundsM {M : Type → Type} [Monad M] (split : Bool) (f : Front E)
     (challenges : List (Wide E)) (receive : Wide E → Front E → M (Front E))
-    (send : Front E → M (Said E)) : M (Front E × List (Said E)) := do
-  match challenges with
-  | [] => return (f, [])
-  | r :: rs =>
-    let half ← receive r f
-    let g := (if split && rs.isEmpty then half.tabled.split else half).tabled
-    let m ← send g
-    let (h, ms) ← Front.roundsM split g rs receive send
-    return (h, m :: ms)
+    (send : Front E → M (Said E)) : M (Front E × List (Said E)) :=
+  Lanes.roundsM receive (fun last half =>
+    (if split && last then half.tabled.split else half).tabled) send f challenges
 
 def Front.rounds (split : Bool) (f : Front E) (challenges : List (Wide E))
     (halve : Wide E → Front E → Front E := Front.halve)
@@ -82,7 +89,7 @@ omit [Inv E] in
 theorem Front.rounds_cons (split : Bool) (f : Front E) (r : Wide E) (rs : List (Wide E)) : f.rounds split (r :: rs) =
     let g := if split && rs.isEmpty then (f.halve r).split else f.halve r
     ((g.rounds split rs).1, g.message :: (g.rounds split rs).2) := by
-  simp only [Front.rounds, Front.roundsM, bind, pure, Front.tabled_eq]
+  simp only [Front.rounds, Front.roundsM, Lanes.roundsM, bind, pure, Front.tabled_eq]
   rfl
 
 omit [Inv E] in

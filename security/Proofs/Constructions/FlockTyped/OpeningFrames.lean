@@ -41,8 +41,10 @@ theorem rounds_plan [OfNat E 1] (split : Bool) (f : Front E) (rs : List (Wide E)
   induction rs generalizing f log with
   | nil => rw [List.zip_nil_left,List.flatMap_nil,List.append_nil]; rfl
   | cons r rs ih =>
-    rw [Front.rounds_cons,Front.roundsM]
-    simp only [StateT.run_bind,StateT.run_pure,ih,Front.tabled_eq,List.zip_cons_cons,List.flatMap_cons]
+    unfold Front.roundsM at ih ⊢
+    rw [Front.rounds_cons,roundsM]
+    simp only [StateT.run_bind,StateT.run_pure,ih,List.zip_cons_cons,List.flatMap_cons]
+    simp only [Front.tabled_eq]
     simp -index only [StateT.run,recordReceive,recordSend,receive_plan,send_plan,
       Bind.bind,Pure.pure,List.append_assoc]
     rw [received_eq,reply_eq]
@@ -130,10 +132,9 @@ private theorem request_zip (inside : Bool) (c : Codec E) (bits : Nat)
     | cons m ms =>
       obtain ⟨a,b⟩ := m
       simp only [List.zip_cons_cons,List.flatMap_cons,List.cons_append,List.nil_append,
-        levelRequest,List.foldr_cons]
+        levelRequest_cons]
       simp only [receiveRuns, show Linear.verifier ≠ Linear.prover by decide,ite_false,
         ite_true,Bool.false_eq_true,ih true ms (Nat.succ.inj len)]
-      rfl
 
 /-- The projected receiver is independent of the table, the split and the
 two coefficients in each reply. No assumption on the continuation is needed. -/
@@ -160,8 +161,7 @@ theorem rounds_request (k : Nat) (rs : List (Wide E)) (len : rs.length = k) (pos
     induction xs with
     | nil => rfl
     | cons x xs ih =>
-      unfold levelRequest at *
-      simp only [List.foldr_cons,ih,List.length_cons,List.replicate_succ,List.flatten_cons,List.map_cons]
+      simp only [levelRequest_cons,ih,List.length_cons,List.replicate_succ,List.flatten_cons,List.map_cons]
       rfl
   rw [expand]
   have shift (n : Nat) :
@@ -218,7 +218,8 @@ private theorem rounds_result (split : Bool) (f : Front E) (rs : List (Wide E)) 
   induction rs generalizing f s with
   | nil => rfl
   | cons r rs ih =>
-    rw [Front.roundsM,Front.roundsM]
+    unfold Front.roundsM at ih ⊢
+    rw [roundsM,roundsM]
     apply bind_result
     · exact recv_ok _ _
     intro a t
