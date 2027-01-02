@@ -48,25 +48,6 @@ private theorem masked_frames (a : Witness) (t : Tape) (c : Draw) (fit : c.Fit) 
   exact ⟨((phase).readers_messages back r shaped).imp (fun _ _ h => by simpa using h []),
     (phase).length_messages r shaped⟩
 
-private theorem masked_replies (a : Witness) (t : Tape) (c : Draw) (fit : c.Fit) :
-    sentValues prover (sessionLog C s least a ⟨c,fit⟩ t) =
-      (framesOf (compiledMaskedResponse C s least a t c)).take
-        (sentBefore (maskedSessionTurns (shape) 128) (c.stopsAt pinned packing (maskSlot C s) 128)) := by
-  let ts := maskedSessionTurns (shape) 128
-  let ds := maskedSessionDraws numberCodec 128 c
-  have hd : ds.length = drawCount ts := by
-    rw [← length_drawWidths, ← maskedSessionDraws_widths numberCodec 128 deployed_codecs.long
-      deployed_codecs.back _ c fit,List.length_map]
-  have log := masked_transcript numberCodec 128 digestCodec 512 D commit setup (encode C · least)
-    (maskSlot C) lagrange skip pinned packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
-    1536 innerPoint low s a (window t) c deployed_codecs fit
-  change sessionLog C s least a ⟨c,fit⟩ t = Phase.transcript ts
-    ((maskedSessionMessages numberCodec 128 digestCodec 512 (shape)
-      (maskedResponse D commit setup (encode C · least) (maskSlot C) lagrange skip pinned packing omega
-        Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s a (window t) c).1).take _) ds at log
-  rw [← Messages.maskedSession_eq,compiledMaskedResponse_eq,log,Phase.sent_transcript _ _ _ hd.ge,
-    List.take_take,min_eq_right (sentBefore_le _ _)]
-
 /-- When the public stopping rule permits every reply, the live receiver
 obtains the complete compiled response. Only individual frames must fit. -/
 theorem projectedMaskedReplies_honest (limit : Nat) (a : Witness) (t : Tape) (c : Draw)
@@ -111,15 +92,13 @@ private theorem masked_short (limit : Nat) (a : Witness) (t : Tape) (c : Draw) (
   let ms := framesOf (compiledMaskedResponse C s least a t c)
   have pre : xs <+: (ms.take n).flatten := by
     have delivered : sentValues verifier (connect prover verifier (maskedBits C s least a t) q).1 <+:
-        (maskedSessionDraws numberCodec 128 c).flatten := by
-      rw [← maskedChallengeTape_eq (shape) c fit]
+        maskedChallengeTape (shape) c := by
       unfold q
       rw [← supply_masked (shape) limit c fit]
       exact sentValues_supply_prefix ..
     dsimp only [xs,incoming]
-    rw [connect_swap_log,masked_bit_log C s least a t q ⟨c,fit⟩ delivered,Phase.bitView]
-    rw [masked_replies]
-    erw [← masked_answers (shape) (fun i _ => (ms.take n)[i]?)]
+    rw [connect_swap_log,masked_bit_log C s least a t q ⟨c,fit⟩ delivered,
+      masked_replies]
     exact sentValues_answerTo_prefix ..
   have short : n < ms.length := by
     have le := stops_before_openings pinned packing (maskSlot C s) 128 c stop

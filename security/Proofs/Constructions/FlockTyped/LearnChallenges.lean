@@ -27,15 +27,9 @@ local notation "setup" => (constraints C · least)
 theorem masked_request_cut (ys : List Message)
     (len : ys.length = 1 + 2 * sendCount (maskedRepetitionTurns (shape) 128)) (ans : Nat → Message) :
     ((request).sentStream ans).length = (((request).repliesTo ys).flatMap Prod.snd).length := by
-  let z := zeroMaskedCoins (E := F128) (shape)
-  have fit := zeroMaskedCoins_fit (E := F128) (shape)
-  have widths := maskedSessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back
-    (shape) z fit
   obtain ⟨ts,turns,count,_⟩ := masked_session_split (shape) 128
-  rw [masked_sends,maskedChallengeTape_eq (shape) _ fit,List.length_flatten,widths,
-    ← repliesTo_fragment,maskedRequest_eq (shape) z fit,repliesTo_fragment]
-  erw [request_length _ _ _ widths,len,← count,turns,drawsBeforeSend_at,
-    drawWidths_append]
+  rw [masked_sends,maskedChallengeTape_length _ _ (zeroMaskedCoins_fit _),maskedChallengeBits_eq,
+    maskedRequest_length,len,← count,turns,drawsBeforeSend_at,drawWidths_append]
   simp only [drawWidths,List.append_nil,← length_drawWidths,List.take_length]
 
 /-- The verifier's delivered challenges against this particular prover tape. -/
@@ -53,11 +47,8 @@ private theorem challenges_before_openings (a : Witness) (q : Endpoint Party Boo
   let replay := answerTo verifier (fun i _ => ms[i]?) (request) 0 []
   let forced := supply stop q tape
   have eq : (connect prover verifier (maskedBits C s least a r) forced).1 =
-      (connect prover verifier replay forced).1 := by
-    have pre := sentValues_supply_prefix prover verifier stop (maskedBits C s least a r) q tape
-    unfold replay
-    rw [masked_bit_log C s least a r forced c (by rwa [← maskedChallengeTape_eq _ _ c.2]),masked_answers]
-    rfl
+      (connect prover verifier replay forced).1 :=
+    masked_bit_log C s least a r forced c (sentValues_supply_prefix ..)
   have bound : (sentValues verifier (connect prover verifier replay q).1).length ≤ tape.length := by
     apply sentValues_answerTo_length prover verifier verifier_ne_prover.symm
     intro ans
@@ -79,15 +70,8 @@ private theorem challenges_before_openings (a : Witness) (q : Endpoint Party Boo
     (masked_request_cut C s least)
   intro j hj bs
   rw [Nat.zero_add] at hj
-  have transcript := masked_transcript numberCodec 128 digestCodec 512 D commit setup (encode C · least)
-    (maskSlot C) lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
-    1536 innerPoint low s a (window r) c.1 deployed_codecs c.2
-  have hd : drawCount (maskedSessionTurns (shape) 128) ≤ (maskedSessionDraws numberCodec 128 c.1).length := by
-    rw [← masked_draws_back numberCodec 128 (shape) c.1 c.2,drawsIn_length]
-  dsimp only at transcript
-  unfold ms sessionLog maskedLog maskedPeer preReplies beforeOpenings
-  dsimp only
-  rw [transcript,Phase.sent_transcript _ _ _ hd,List.take_take,min_eq_right (sentBefore_le _ _)]
+  unfold ms preReplies beforeOpenings
+  rw [masked_replies,← Messages.maskedSession_eq,compiledMaskedResponse_eq]
   simp only [List.getElem?_take, lt_min_iff, hj, and_true]
 
 /-- Any test supported on prefixes of one tape is determined before

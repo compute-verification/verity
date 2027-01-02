@@ -736,8 +736,10 @@ The [live masked prover](../../security/Proofs/Constructions/FlockTyped/SessionP
 uses Core's `answerTo` on `Network.maskedRequest`. For each reply it reads the
 challenge prefix, checks for refusal, and compiles the masked IOP tables
 into Merkle commitments and openings. `maskedBits_eq` proves equality with
-the reference endpoint before choosing a verifier. Even a refused session
-can have a nonempty prefix.
+the reference endpoint before choosing a verifier. `maskedProgramReply_request`
+proves that every completion of the received prefix gives the same next
+reply or refusal. Plain and masked Flock use the same [Core replay theorem](../security/Proofs/Transmission.lean)
+to reproduce exactly the bits delivered before an interruption.
 
 [Adaptive privacy](../../security/Proofs/Constructions/FlockTyped/AdaptivePrivacy.lean).
 For each public statement and verifier state, choose K candidate challenge

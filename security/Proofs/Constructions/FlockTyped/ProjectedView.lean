@@ -68,13 +68,6 @@ def replayLog (q : Endpoint Party Bool A) (answers : List Message) :=
   let request := sessionRequest shape (zeroCoins shape)
   (connect prover verifier (answerTo verifier (fun i _ => answers[i]?) request 0 []) q).1
 
-theorem replayLog_eq (q : Endpoint Party Bool A) (log : List (Party × Message)) :
-    replayLog C s least q (sentValues prover log) = Phase.bitView (phase).turns q log := by
-  unfold replayLog
-  dsimp only
-  rw [session_answers]
-  rfl
-
 theorem compiled_log (a : Witness) (tape : List Bool) (q : Endpoint Party Bool A) :
     (connect prover verifier (compiledProver C s least a tape) q).1 =
       replayLog C s least q (replyView C s least a tape q) := by

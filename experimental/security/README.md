@@ -67,6 +67,8 @@ For a fixed endpoint, distinguish two questions about incoming values.
 * For completeness, `readFrames_sendFrames` needs a reader for each reply. Each reader must consume the bits of that reply and leave the continuation untouched. This condition only concerns replies in the run.
 * For soundness, `messagePeer_replay` constructs one message peer from any stream peer before the challenges are supplied. Every successful run records the same replies. A failed run produces fewer than $n$ replies, so any parser requiring all $n$ rejects. The claim concerns completed replies. A privacy proof must also account for partially delivered messages.
 
+**When can a fixed list of replies reproduce a live exchange?** At each reply, take as many bits of the proposed challenge tape as the request has sent after the previous replies. If the live sender on that prefix gives the recorded reply, including refusal, [`connect_answerTo_of_prefix`](Proofs/Transmission.lean) proves equality of the delivery logs for every peer whose delivered challenges agree with the tape. The peer can stop inside either party’s message. Choosing a suitable tape is a separate obligation.
+
 **What does a smaller buffer expose?** [`readFrames_log`](Proofs/Endpoint/Framing.lean) needs only one completed run of a receiver using `receiveUntil`. The request and the replies determine every transfer at each smaller limit, through the prefix of the first oversized reply. For a nonadaptive receiver, the reply lengths suffice when hiding the sender's payloads. [`publicPrefix_iff`](Proofs/Endpoint/Prefix.lean) gives the exact condition for this erasure to preserve interruptions across all two-party logs. The delivery guard must treat all hidden values alike.
 
 ### One period

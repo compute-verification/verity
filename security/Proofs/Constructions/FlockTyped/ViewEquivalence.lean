@@ -182,26 +182,14 @@ theorem fixed_log (a : Witness) (salt : Message) (q : Endpoint Party Bool A)
     (connect prover verifier (compiledProver C s least a salt) q).1 =
       replayLog C s least q (fixedReplies C s least a salt c) := by
   by_cases enough : tapeBits 1536 shape ≤ salt.length
-  · let p := sessionRequest shape (zeroCoins shape)
-    let f := programReply C s least a salt
-    let g := fun (i : Nat) (_ : Message) => (fixedReplies C s least a salt c)[i]?
-    rw [compiledProver,ite_eq_left enough] at consistent ⊢
-    change (connect prover verifier (answerTo verifier f p 0 []) q).1 =
-      (connect prover verifier (answerTo verifier g p 0 []) q).1
-    rw [connect_offered prover verifier f,connect_offered prover verifier g]
-    suffices offered prover verifier f p q 0 [] = offered prover verifier g p q 0 [] by rw [this]
-    apply offered_congr prover verifier verifier_ne_prover.symm
-    intro rs ys pre len
-    have size : ys.length = challengeBitsBefore shape rs.length := by
-      rw [len]
-      have bound : challengeBitsBefore shape rs.length ≤ (challengeTape shape (zeroCoins shape)).length :=
-        (challengeTape_prefix shape (zeroCoins shape) (List.replicate rs.length [])).length_le
-      rw [show p = sessionRequest shape (zeroCoins shape) from rfl,
-        challenges_before shape _ (zeroCoins_fit shape),List.length_take,Nat.min_eq_left bound]
-    have eq : ys = ((sessionRequest shape c).repliesTo rs).flatMap Prod.snd := by
-      rw [challenges_before shape c fit,← size]
-      exact List.prefix_iff_eq_take.mp (pre.trans consistent)
-    simp only [f,g,Nat.zero_add,List.nil_append,eq,programReply_request C s least a salt enough c fit,
+  · rw [compiledProver,ite_eq_left enough] at consistent ⊢
+    refine connect_answerTo_of_prefix prover verifier verifier_ne_prover.symm _ q _
+      (challengeTape shape c) (fixedReplies C s least a salt c) consistent ?_
+    intro rs
+    have bound : challengeBitsBefore shape rs.length ≤ (challengeTape shape (zeroCoins shape)).length :=
+      (challengeTape_prefix shape (zeroCoins shape) (List.replicate rs.length [])).length_le
+    rw [challenges_before shape _ (zeroCoins_fit shape),List.length_take,Nat.min_eq_left bound,
+      ← challenges_before shape c fit,programReply_request C s least a salt enough c fit,
       fixedReplies,ite_eq_left enough]
     cases compileResponse C s least a salt c <;> rfl
   · rw [compiledProver,ite_eq_right enough,fixedReplies,ite_eq_right enough]

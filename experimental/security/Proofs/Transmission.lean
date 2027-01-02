@@ -643,6 +643,27 @@ theorem offered_congr (ne : a ≠ b) (p : Endpoint L (List B) A) (q : Endpoint L
         exact ⟨tail,by simp only [List.append_assoc,eq]⟩
       · simp only [repliesTo,List.flatMap_cons,List.length_append,len,size]
 
+/-- Replay a fixed sequence of answers against an adaptive peer. At each
+request boundary, the prefix of the proposed tape must determine the answer,
+including refusal. Only the bits actually sent by the peer must match the
+tape. The peer can stop in the middle of a transfer in either direction. -/
+theorem connect_answerTo_of_prefix (ne : a ≠ b) (p : Endpoint L (List B) A) (q : Endpoint L B C)
+    (f : Nat → List B → Option (List B)) (tape : List B) (answers : List (List B))
+    (consistent : sentValues b (connect a b (answerTo b f p 0 []) q).1 <+: tape)
+    (reply : ∀ rs, f rs.length (tape.take ((p.repliesTo rs).flatMap Prod.snd).length) =
+      answers[rs.length]?) :
+    (connect a b (answerTo b f p 0 []) q).1 =
+      (connect a b (answerTo b (fun i _ => answers[i]?) p 0 []) q).1 := by
+  let g := fun (i : Nat) (_ : List B) => answers[i]?
+  have same : offered a b f p q 0 [] = offered a b g p q 0 [] := by
+    apply offered_congr a b ne
+    intro rs ys pre len
+    have eq := List.prefix_iff_eq_take.mp (pre.trans consistent)
+    rw [len] at eq
+    simpa only [g,Nat.zero_add,List.nil_append,eq] using reply rs
+  rw [connect_offered a b f, same]
+  exact (connect_offered a b g p q 0 []).symm
+
 private theorem receiveFixed_map (q : Endpoint L B C) (n : Nat)
     (decode : List B → Option A) (f : Option A → Option A) :
     runAgainst a b (receiveFixed b (f ∘ decode) n) q =
