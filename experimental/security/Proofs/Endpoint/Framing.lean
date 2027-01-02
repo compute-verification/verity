@@ -183,4 +183,128 @@ theorem readFrames_sendFrames (ab : a ≠ b) (p : Endpoint L (List B) Bool)
           exact ok (List.mem_cons_of_mem _ mem)
       · simp [incoming,supply,connect,sentValues,e,(Nat.ne_of_gt pos).symm] at full
 
+/-- Replay a successful request with a per-message limit. The receiver
+chooses its continuation on the actual message. An oversized reply
+exposes its first k symbols, then stops the exchange in both directions. -/
+def framedLog (a b : L) (k : Nat) : Endpoint L (List B) Bool → List (List B) → List (L × B)
+  | .done _, _ | .recv .., [] => []
+  | .send _ d p, ms => d.map (Prod.mk a) ++ framedLog a b k p ms
+  | .recv _ next, m :: ms =>
+    (m.take k).map (Prod.mk b) ++
+      if m.length ≤ k then framedLog a b k (next m) ms else []
+
+/-- No honesty, fixed schedule or final input assumption is needed.
+A complete run at the larger budget determines every smaller log,
+including the part of the last frame received before failure. -/
+theorem readFrames_log (req : Endpoint L (List B) Bool) (fs : List (List B → Bool))
+    (n k : Nat) (le : k ≤ n) (p : Endpoint L B A) (ms : List (List B))
+    (ok : (runAgainst a b (req.readFrames (fun _ r => r)
+      (fs.map fun f => receiveUntil b f n [])) p).bind Prod.fst = some ms) :
+    (connect a b (req.readFrames (fun _ r => r) (fs.map fun f => receiveUntil b f k [])) p).1 =
+      framedLog a b k req ms := by
+  induction req generalizing fs p ms with
+  | done x => cases p <;> rfl
+  | send l d req ih =>
+    rw [readFrames,runAgainst_bind,Option.bind_assoc] at ok
+    obtain ⟨⟨_,q⟩,ran,tail⟩ := Option.bind_eq_some_iff.mp ok
+    rw [readFrames,connect_bind_log,ran,sendAll_log d p q ran,framedLog]
+    exact congrArg (_ ++ ·) (ih fs q ms tail)
+  | recv l next ih =>
+    cases fs with
+    | nil => simp [readFrames,runAgainst] at ok
+    | cons f fs =>
+      rw [List.map_cons,runAgainst_readFrames_recv] at ok
+      split at ok
+      · rename_i m q ran
+        obtain ⟨rest,tail,rfl⟩ := Option.map_eq_some_iff.mp ok
+        have got := receiveUntil_log b a f n [] m p q ran
+        simp only [List.map_nil,List.nil_append] at got
+        rw [List.map_cons,readFrames,connect_bind_log,receiveUntil_take b a f n k le,
+          got,← List.map_take,framedLog]
+        apply congrArg (_ ++ ·)
+        by_cases fit : m.length ≤ k
+        · rw [ite_eq_left fit,(receiveUntil_budget b a f n k le [] m p q).mpr ⟨ran,by simpa⟩]
+          simp only [connect_return_log,ih m fs q rest tail]
+        · rw [ite_eq_right fit]
+          cases step : runAgainst a b (receiveUntil b f k []) p with
+          | none => rfl
+          | some pair =>
+            obtain ⟨_|y,r⟩ := pair
+            · cases r <;> rfl
+            obtain ⟨eq,bound⟩ := (receiveUntil_budget b a f n k le [] y p r).mp step
+            rw [ran] at eq
+            cases eq
+            exact (fit (by simpa using bound)).elim
+      · contradiction
+
+omit [DecidableEq L] in
+/-- If the receiver ignores the contents of its inputs, any observation
+that hides the sender's symbols needs only the input lengths. -/
+theorem Nonadaptive.framedLog_map {W : Type} {p : Endpoint L (List B) Bool}
+    (fixed : p.Nonadaptive) (k : Nat) (observe : L × B → W)
+    (blind : ∀ x y, observe (b,x) = observe (b,y))
+    {ms ns : List (List B)} (same : ms.map List.length = ns.map List.length) :
+    (framedLog a b k p ms).map observe = (framedLog a b k p ns).map observe := by
+  have erase (xs ys : List B) (len : xs.length = ys.length) :
+      (xs.map (Prod.mk b)).map observe = (ys.map (Prod.mk b)).map observe := by
+    induction xs generalizing ys with
+    | nil => cases ys <;> first | rfl | contradiction
+    | cons x xs ih =>
+      cases ys with
+      | nil => contradiction
+      | cons y ys =>
+        simp only [List.map_cons,blind x y,ih ys (Nat.succ.inj len)]
+  induction p generalizing ms ns with
+  | done => rfl
+  | send l d p ih =>
+    rw [framedLog,framedLog,List.map_append,List.map_append,ih fixed same]
+  | recv l next ih =>
+    cases ms with
+    | nil => cases ns <;> first | rfl | contradiction
+    | cons m ms =>
+      cases ns with
+      | nil => contradiction
+      | cons n ns =>
+        obtain ⟨len,rest⟩ := List.cons.inj same
+        rw [framedLog,framedLog,List.map_append,List.map_append,
+          erase (m.take k) (n.take k) (by simp [len]),len,fixed.1 m n]
+        split
+        · rw [ih n (fixed.2 n) rest]
+        · rfl
+
+omit [DecidableEq L] in
+private theorem supply_answers {X : Type} (req : Endpoint L (List B) X)
+    (ms : List (List B)) (i : Nat) (bs : List B) :
+    let p := answerTo b (fun j _ => ms[j]?) req i bs
+    supply none p (ms.drop i).flatten = p := by
+  induction req generalizing i bs with
+  | done => rfl
+  | send l d p ih =>
+    dsimp only [answerTo]
+    rw [(sends_receiveFixed b some d.length).supply_input]
+    congr 1
+    funext m
+    cases m with
+    | none => rfl
+    | some m => exact ih i (bs ++ m)
+  | recv l next ih =>
+    dsimp only
+    rw [answerTo]
+    cases h : ms[i]? with
+    | none => rfl
+    | some m =>
+      obtain ⟨hi,eq⟩ := List.getElem?_eq_some_iff.mp h
+      rw [List.drop_eq_getElem_cons hi,eq,List.flatten_cons]
+      simp only [supply_sendAll _ _ _ _ _ rfl]
+      exact congrArg (fun q => sendAll b m >>= fun _ => q) (ih m (i+1) bs)
+
+/-- Replaying a list of answers can deliver only a prefix of their
+concatenation, even if the other party changes challenges or stops. -/
+theorem sentValues_answerTo_prefix {X : Type} (req : Endpoint L (List B) X)
+    (ms : List (List B)) (q : Endpoint L B A) :
+    sentValues a (connect a b (answerTo b (fun i _ => ms[i]?) req 0 []) q).1 <+: ms.flatten := by
+  rw [connect_swap_log,← show supply none (answerTo b (fun i _ => ms[i]?) req 0 []) ms.flatten =
+    answerTo b (fun i _ => ms[i]?) req 0 [] from supply_answers b req ms 0 []]
+  exact sentValues_supply_prefix ..
+
 end Verity.Endpoint

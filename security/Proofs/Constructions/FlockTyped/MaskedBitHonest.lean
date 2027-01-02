@@ -1,7 +1,8 @@
 module
 
 public import Proofs.Constructions.FlockTyped.SessionPrivacy
-public import Proofs.Constructions.FlockTyped.RecordedKnowledge
+public import Proofs.Constructions.FlockTyped.MaskedTapeVerifier
+public import Proofs.Constructions.FlockTyped.InputFrames
 public import Proofs.Constructions.FlockTyped.BitCompleteness
 public import Proofs.Constructions.FlockTyped.Live
 import security.Proofs.Transfer.Finite
@@ -28,16 +29,13 @@ local notation "peer" => maskedPeer numberCodec 128 digestCodec 512 D commit set
   1536 innerPoint low s
 local notation "framesOf" => Format.write (Format.maskedSession numberCodec 128 digestCodec 512 (shape))
 
-/-- When the public stopping rule permits every reply, the live receiver
-obtains the complete compiled response. Only individual frames must fit. -/
-theorem projectedMaskedReplies_honest (limit : Nat) (a : Witness) (t : Tape) (c : Draw)
-    (fit : c.Fit) (go : ¬c.stops packing pinned (maskSlot C s) = true)
-    (fits : ∀ m ∈ framesOf (compiledMaskedResponse C s least a t c), m.length ≤ limit) :
-    projectedMaskedReplies (shape) limit (maskedBits C s least a t) c =
-      some (framesOf (compiledMaskedResponse C s least a t c)) := by
-  rw [← Messages.maskedSession_eq] at fits ⊢
-  let ts := maskedSessionTurns (shape) 128
-  let ds := maskedSessionDraws numberCodec 128 c
+open Endpoint
+
+private theorem masked_frames (a : Witness) (t : Tape) (c : Draw) (fit : c.Fit) :
+    let ms := framesOf (compiledMaskedResponse C s least a t c)
+    List.Forall₂ (fun f m => f m = some []) (phase).readers ms ∧
+      ms.length = sendCount (maskedSessionTurns (shape) 128) := by
+  rw [← Messages.maskedSession_eq]
   let r := compiledMaskedResponse C s least a t c
   have shaped : (phase).Shaped r := by
     rw [maskedSessionPhase_shaped]
@@ -45,61 +43,198 @@ theorem projectedMaskedReplies_honest (limit : Nat) (a : Witness) (t : Tape) (c 
     rw [compiledMaskedResponse_eq]
     exact maskedResponse_shaped lagrange skip pinned packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
       1536 innerPoint low D commit setup (encode C · least) (maskSlot C) s a (window t) c fit
-  have full : Phase.replies ts (peer a t) ds = (phase).messages r := by
-    have widths := maskedSessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back _ c fit
-    have hd : ds.length = drawCount ts := by rw [← length_drawWidths, ← widths, List.length_map]
-    have hm : ((phase).messages r).length = sendCount ts := (phase).length_messages r shaped
-    have all := sentBefore_full pinned packing (maskSlot C s) 128 c go
-    have log := masked_transcript numberCodec 128 digestCodec 512 D commit setup (encode C · least)
-      (maskSlot C) lagrange skip pinned packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
-      1536 innerPoint low s a (window t) c deployed_codecs fit
-    change (Endpoint.connect prover verifier (peer a t) (Phase.request ts ds)).1 =
-      Phase.transcript ts (((phase).messages (maskedResponse D commit setup (encode C · least) (maskSlot C)
-        lagrange skip pinned packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
-        1536 innerPoint low s a (window t) c).1).take _) ds at log
-    rw [← compiledMaskedResponse_eq,all] at log
-    rw [Phase.replies,log,Phase.sent_transcript _ _ _ hd.ge,List.take_of_length_le hm.le,
-      List.take_of_length_le hm.le]
   have back := maskedSessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back
     True (fun _ => reads_number digestCodec 512 deployed_codecs.longDigest deployed_codecs.backDigest) (shape)
-  have ok := ((phase).readers_messages back r shaped).imp
-    (S := fun g m => g m = some []) (fun _ _ h => by simpa using h [])
-  rw [maskedBits_eq, projectedMaskedReplies, ← masked_session_endpoint _ _ c fit]
+  exact ⟨((phase).readers_messages back r shaped).imp (fun _ _ h => by simpa using h []),
+    (phase).length_messages r shaped⟩
+
+private theorem masked_replies (a : Witness) (t : Tape) (c : Draw) (fit : c.Fit) :
+    sentValues prover (sessionLog C s least a ⟨c,fit⟩ t) =
+      (framesOf (compiledMaskedResponse C s least a t c)).take
+        (sentBefore (maskedSessionTurns (shape) 128) (c.stopsAt pinned packing (maskSlot C s) 128)) := by
+  let ts := maskedSessionTurns (shape) 128
+  let ds := maskedSessionDraws numberCodec 128 c
+  have hd : ds.length = drawCount ts := by
+    rw [← length_drawWidths, ← maskedSessionDraws_widths numberCodec 128 deployed_codecs.long
+      deployed_codecs.back _ c fit,List.length_map]
+  have log := masked_transcript numberCodec 128 digestCodec 512 D commit setup (encode C · least)
+    (maskSlot C) lagrange skip pinned packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
+    1536 innerPoint low s a (window t) c deployed_codecs fit
+  change sessionLog C s least a ⟨c,fit⟩ t = Phase.transcript ts
+    ((maskedSessionMessages numberCodec 128 digestCodec 512 (shape)
+      (maskedResponse D commit setup (encode C · least) (maskSlot C) lagrange skip pinned packing omega
+        Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s a (window t) c).1).take _) ds at log
+  rw [← Messages.maskedSession_eq,compiledMaskedResponse_eq,log,Phase.sent_transcript _ _ _ hd.ge,
+    List.take_take,min_eq_right (sentBefore_le _ _)]
+
+/-- When the public stopping rule permits every reply, the live receiver
+obtains the complete compiled response. Only individual frames must fit. -/
+theorem projectedMaskedReplies_honest (limit : Nat) (a : Witness) (t : Tape) (c : Draw)
+    (fit : c.Fit) (go : ¬c.stops packing pinned (maskSlot C s) = true)
+    (fits : ∀ m ∈ framesOf (compiledMaskedResponse C s least a t c), m.length ≤ limit) :
+    projectedMaskedReplies (shape) limit (maskedBits C s least a t) c =
+      some (framesOf (compiledMaskedResponse C s least a t c)) := by
+  obtain ⟨ok,len⟩ := masked_frames C s least a t c fit
+  have full := masked_replies C s least a t c fit
+  rw [sentBefore_full pinned packing (maskSlot C s) 128 c go,List.take_of_length_le len.le] at full
+  change Phase.replies (phase).turns (peer a t) ((phase).draws c) = _ at full
+  rw [maskedBits_eq,projectedMaskedReplies,← masked_session_endpoint _ _ c fit]
   have eq := (phase).bitReplies_encoded limit (peer a t) c (.inr (twicePhase_last ..))
     (maskedSessionPhase_stable ..)
     (maskedSessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back False nofun _)
     ((maskedSessionPhase_fits ..).mpr fit) (full.symm ▸ ok) (full.symm ▸ fits)
   exact eq.trans (congrArg some full)
 
+private theorem last_opening (S : Constraints) (r : MaskedSessionResponse (ByteDigest 64) F128 S) :
+    ∃ xs m, (Format.maskedSession numberCodec 128 digestCodec 512 S).write r = xs ++ [m] ∧
+      m ≠ [] := by
+  let opening := Format.maskedReply numberCodec 128 digestCodec 512
+  let rep := Format.maskedRepetition numberCodec 128 digestCodec 512 S
+  let cap := Format.fixedList digestCodec 512
+  refine ⟨[cap.write r.root] ++ rep.write r.first ++ rep.write r.second ++ [opening.write r.openings.1],
+    opening.write r.openings.2,?_,?_⟩
+  · simp only [Format.maskedSession,Format.twice,Format.map,Format.pair,Format.frame,
+      List.append_assoc,List.cons_append,Function.comp_apply,opening,rep,cap]
+  · simp [opening,Format.maskedReply_eq,Format.maskedOpenings,Format.queries_eq,
+      Format.map,Format.pair,Format.list]
+
+/-- A stop before the final opening leaves strictly fewer incoming bits
+than the full response. The last list has a delimiter even when empty. -/
+private theorem masked_short (limit : Nat) (a : Witness) (t : Tape) (c : Draw) (fit : c.Fit)
+    (stop : c.stops packing pinned (maskSlot C s) = true) :
+    let xs := incoming verifier prover (projectedMaskedSession (shape) limit c) (maskedBits C s least a t)
+    let ys := (framesOf (compiledMaskedResponse C s least a t c)).flatten
+    xs <+: ys ∧ xs.length < ys.length := by
+  intro xs ys
+  let q := projectedMaskedSession (shape) limit c
+  let n := sentBefore (maskedSessionTurns (shape) 128) (c.stopsAt pinned packing (maskSlot C s) 128)
+  let ms := framesOf (compiledMaskedResponse C s least a t c)
+  have pre : xs <+: (ms.take n).flatten := by
+    have delivered : sentValues verifier (connect prover verifier (maskedBits C s least a t) q).1 <+:
+        (maskedSessionDraws numberCodec 128 c).flatten := by
+      rw [← maskedChallengeTape_eq (shape) c fit]
+      unfold q
+      rw [← supply_masked (shape) limit c fit]
+      exact sentValues_supply_prefix ..
+    dsimp only [xs,incoming]
+    rw [connect_swap_log,masked_bit_log C s least a t q ⟨c,fit⟩ delivered,Phase.bitView]
+    rw [masked_replies]
+    erw [← masked_answers (shape) (fun i _ => (ms.take n)[i]?)]
+    exact sentValues_answerTo_prefix ..
+  have short : n < ms.length := by
+    have le := stops_before_openings pinned packing (maskSlot C s) 128 c stop
+    obtain ⟨us,turns,len,_⟩ := masked_session_split (shape) 128
+    rw [show ms.length = _ from (masked_frames C s least a t c fit).2,turns,sendCount_append,len]
+    exact lt_of_le_of_lt le (Nat.lt_add_of_pos_right (by decide))
+  obtain ⟨rest,m,eq,nonempty⟩ := last_opening (shape) (compiledMaskedResponse C s least a t c)
+  change ms = rest ++ [m] at eq
+  have few : n ≤ rest.length := by simpa [eq] using short
+  rw [eq,List.take_append_of_le_length few] at pre
+  have bound : xs <+: rest.flatten := pre.trans ⟨(rest.drop n).flatten,by
+    rw [← List.flatten_append,List.take_append_drop]⟩
+  change xs <+: ms.flatten ∧ xs.length < ms.flatten.length
+  rw [eq,List.flatten_append,List.flatten_singleton]
+  exact ⟨bound.trans ⟨m,rfl⟩,by
+    rw [List.length_append]
+    exact lt_of_le_of_lt bound.length_le (Nat.lt_add_of_pos_right (List.length_pos_of_ne_nil nonempty))⟩
+
+private theorem masked_stopped (limit : Nat) (a : Witness) (t : Tape) (c : Draw) (fit : c.Fit)
+    (stop : c.stops packing pinned (maskSlot C s) = true)
+    (fits : ∀ m ∈ framesOf (compiledMaskedResponse C s least a t c), m.length ≤ limit) :
+    projectedMaskedReplies (shape) limit (maskedBits C s least a t) c = none := by
+  let req := projectedMaskedSession (shape) limit c
+  let ms := framesOf (compiledMaskedResponse C s least a t c)
+  let p := maskedBits C s least a t
+  have full : fromInputs prover req ms.flatten = some (some ms) := by
+    unfold req
+    rw [← masked_session_endpoint _ _ c fit]
+    exact (Phase.input_frames (phase).turns (phase).readers ((phase).draws c) limit ms.flatten ms
+      (maskedSessionPhase_stable ..).closed (phase).length_readers
+      ((phase).length_draws c ((maskedSessionPhase_fits ..).mpr fit))).mpr
+        ⟨rfl,(masked_frames C s least a t c fit).1,fits⟩
+  obtain ⟨pre,short⟩ := masked_short C s least limit a t c fit stop
+  rw [projectedMaskedReplies,← (maskedSession_lastInput (shape) limit c).result verifier_ne_prover]
+  cases h : fromInputs prover req (incoming verifier prover req p) with
+  | none => rfl
+  | some _ =>
+    have same := fromInputs_prefix prover req pre h full
+    exact (Nat.ne_of_lt short (congrArg List.length same)).elim
+
+/-- A full transcript reaches the deployed masked verifier exactly when
+the public refusal test permits it and every frame fits. No relation
+hypothesis or distribution over the challenges is required. -/
+theorem projectedMaskedReplies_iff (limit : Nat) (a : Witness) (t : Tape) (c : Draw) (fit : c.Fit)
+    (ms : List Message) :
+    projectedMaskedReplies (shape) limit (maskedBits C s least a t) c = some ms ↔
+      ¬c.stops packing pinned (maskSlot C s) = true ∧
+      ms = framesOf (compiledMaskedResponse C s least a t c) ∧ ∀ m ∈ ms, m.length ≤ limit := by
+  let all := framesOf (compiledMaskedResponse C s least a t c)
+  obtain ⟨n,le,fits⟩ := Frame.exists_limit limit all
+  have eq := (maskedFraming (shape)).budget verifier prover (Network.maskedRequest numberCodec 128 (shape) c)
+    limit n le (maskedBits C s least a t) ms
+  change projectedMaskedReplies (shape) limit _ c = some ms ↔
+    projectedMaskedReplies (shape) n _ c = some ms ∧ _ at eq
+  rw [eq]
+  by_cases stop : c.stops packing pinned (maskSlot C s) = true
+  · simp [masked_stopped C s least n a t c fit stop fits,stop]
+  · rw [projectedMaskedReplies_honest C s least n a t c fit stop fits,and_iff_right stop,
+      Option.some.injEq,eq_comm]
+
+/-- On a non-refusing challenge path the exact log is determined by
+the projected request and the compiled answers, even if some answer
+does not fit. The verifier may stop before deciding the proof. -/
+theorem projectedMasked_log (limit : Nat) (a : Witness) (t : Tape) (c : Draw) (fit : c.Fit)
+    (go : ¬c.stops packing pinned (maskSlot C s) = true) :
+    let request := Network.maskedRequest numberCodec 128 (shape) c
+    let ms := framesOf (compiledMaskedResponse C s least a t c)
+    (connect verifier prover (projectedMaskedVerifier setup s limit c) (maskedBits C s least a t)).1 =
+      framedLog verifier prover limit request ms := by
+  intro req ms
+  obtain ⟨n,le,fits⟩ := Frame.exists_limit limit ms
+  rw [projectedMaskedVerifier,connect_return_log]
+  exact (maskedFraming (shape)).delivery verifier prover req limit n le _ _
+    (projectedMaskedReplies_honest C s least n a t c fit go fits)
+
+/-- With the same challenges and masking window, transmission adds just
+the per-frame size requirement to the message verifier's verdict.
+This includes the public refusal branches. -/
 theorem projectedMaskedVerifier_honest (limit : Nat) (a : Witness) (t : Tape) (c : Draw)
-    (fit : c.Fit)
-    (fits : ∀ m ∈ framesOf (compiledMaskedResponse C s least a t c), m.length ≤ limit)
-    (ok : verdictRun (maskedSessionTurns (shape) 128) (verifyMaskedMessages setup s)
+    (fit : c.Fit) :
+    (runAgainst verifier prover (projectedMaskedVerifier setup s limit c)
+      (maskedBits C s least a t)).any Prod.fst = true ↔
+    verdictRun (maskedSessionTurns (shape) 128) (verifyMaskedMessages setup s)
       (maskedHonestProver numberCodec 128 digestCodec 512 D commit setup (encode C · least)
         (maskSlot C) lagrange skip pinned packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
-        1536 innerPoint low s a (window t)) (maskedSessionDraws numberCodec 128 c) = some [true]) :
-    (Endpoint.runAgainst verifier prover (projectedMaskedVerifier setup s limit c)
-      (maskedBits C s least a t)).any Prod.fst = true := by
-  rw [masked_messages_decision] at ok
-  have passed := (maskedVerdictAt_iff numberCodec 128 digestCodec 512 D commit setup lagrange skip pinned packing
-    omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s
+        1536 innerPoint low s a (window t)) (maskedSessionDraws numberCodec 128 c) = some [true] ∧
+      ∀ m ∈ framesOf (compiledMaskedResponse C s least a t c), m.length ≤ limit := by
+  rw [projectedMaskedVerifier_replay C s least _ _ c fit,← maskedBitStrategy_response C s least _ _ c fit,
+    masked_messages_decision]
+  have verdict := maskedVerdictAt_iff numberCodec 128 digestCodec 512 D commit setup lagrange skip pinned
+    packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s
     (maskedHonestProver numberCodec 128 digestCodec 512 D commit setup (encode C · least)
       (maskSlot C) lagrange skip pinned packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
-      1536 innerPoint low s a (window t)) c deployed_codecs fit).mp ok
+      1536 innerPoint low s a (window t)) c deployed_codecs fit
+  refine Iff.trans ?_ (and_congr_left' verdict.symm)
   rw [maskedRunResponse_honest numberCodec 128 digestCodec 512 D commit setup (encode C · least) (maskSlot C)
-    lagrange skip pinned packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low
-    s a (window t) c deployed_codecs fit] at passed
-  split at passed
-  · exact False.elim (Bool.false_ne_true passed)
-  next go =>
+      lagrange skip pinned packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low
+      s a (window t) c deployed_codecs fit]
+  cases run : projectedMaskedReplies (shape) limit (maskedBits C s least a t) c with
+  | none =>
+    refine ⟨fun h => (Bool.false_ne_true h).elim,?_⟩
+    rintro ⟨ok,fits⟩
+    split at ok
+    · exact (Bool.false_ne_true ok).elim
+    · rename_i go
+      rw [projectedMaskedReplies_honest C s least _ _ _ c fit go fits] at run
+      contradiction
+  | some ms =>
+    obtain ⟨go,rfl,fits⟩ := (projectedMaskedReplies_iff C s least limit a t c fit ms).mp run
     have shaped := maskedResponse_shaped lagrange skip pinned packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
       1536 innerPoint low D commit setup (encode C · least) (maskSlot C) s a (window t) c fit
-    rw [projectedMaskedVerifier_replay C s least _ _ c fit, ← maskedBitStrategy_response C s least _ _ c fit,
-      projectedMaskedReplies_honest C s least _ _ _ c fit go fits, Option.bind_some,
-      ← Messages.maskedSession_eq,compiledMaskedResponse_eq,
-      readMaskedSession_back numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back
-        deployed_codecs.longDigest deployed_codecs.backDigest _ _ shaped.1 shaped.2]
-    exact passed
+    rw [ite_eq_right go,and_iff_left fits,Option.bind_some,← Messages.maskedSession_eq,
+      compiledMaskedResponse_eq,readMaskedSession_back numberCodec 128 digestCodec 512 deployed_codecs.long
+        deployed_codecs.back deployed_codecs.longDigest deployed_codecs.backDigest _ _ shaped.1 shaped.2]
+    exact Iff.rfl
 
 private theorem bound_frames {α β ρ γ : Type} [Fintype β] [Fintype ρ]
     (table : α → β) (ys : List γ) (frames : α → ρ → γ → List Message)
@@ -154,7 +289,7 @@ theorem projectedMasked_complete (limit : Nat) (large : 25 ≤ least) (small : l
   refine Nat.le_trans (hits.mono_mem draws ?_) base
   rintro ⟨t,c⟩ mem failed ok
   obtain ⟨ht,hc⟩ := Transfer.pairs_mem.mp mem
-  exact failed (projectedMaskedVerifier_honest C s least limit a t c (fit_maskedSession hc)
-    (fits a rel t ht c hc) ok)
+  exact failed ((projectedMaskedVerifier_honest C s least limit a t c (fit_maskedSession hc)).mpr
+    ⟨ok,fits a rel t ht c hc⟩)
 
 end Constructions.FlockTyped.Deployed

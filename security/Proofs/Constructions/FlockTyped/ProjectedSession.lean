@@ -106,7 +106,7 @@ theorem projected_public_prefix (limit : Nat) (a : Opening D (Blind := Bits blin
     (blind : guard ⟨prover,verifier,false⟩ = guard ⟨prover,verifier,true⟩) :
     let visible := fun x t =>
       let net := Endpoint.peers verifier_ne_prover.symm (compiledProver C s least x t) (projectedVerifier C s least limit c)
-      (Endpoint.executePrefix net ss guard).1.map fun e => Phase.publicBit (e.src,e.value)
+      (Endpoint.executePrefix net ss guard).1.map fun e => Endpoint.hidePayload prover (e.src,e.value)
     visible a tape =
       visible (fun _ => false,fun _ _ => false) (List.replicate tape.length false) := by
   dsimp only
@@ -131,10 +131,9 @@ theorem projected_transcript_iff (limit : Nat)
     rw [compiledProver,ite_eq_right enough,projectedReplies,projectedSession_stopped]
     simp [enough]
   rw [and_iff_right enough]
-  obtain ⟨n,le,big⟩ := exists_frame_limit C s least limit a tape c
+  obtain ⟨n,le,big⟩ := Frame.exists_limit limit ((messagesAt) a tape c)
   rw [compiledProver_eq _ _ _ _ _ enough,projectedReplies_budget C s least limit n le _ _,
-    projectedReplies_eq C s least n _ _ fit,
-    bitReplies_honest C s least n a tape c fit big,Option.some.injEq,
+    projectedReplies_honest C s least n a tape c fit big,Option.some.injEq,
     IOP.compile_prove sizedNode sizedLeaf 1536 low lagrange skip pinned packing omega setup (encode C · least) s a]
   simp only [sessionMessages]
   exact and_congr_left' eq_comm

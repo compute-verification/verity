@@ -1,6 +1,6 @@
 module
 
-public import security.Proofs.Transmission
+public import security.Proofs.Endpoint.Framing
 public import Proofs.Constructions.FlockTyped.PrefixRead
 public import Proofs.Constructions.FlockTyped.OpeningFormat
 
@@ -8,6 +8,14 @@ public import Proofs.Constructions.FlockTyped.OpeningFormat
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Circuit Rounds
+
+/-- Compare a finite exchange to one with enough room for every reply.
+This bound depends on the replies and is only used inside proofs. -/
+theorem Frame.exists_limit (k : Nat) (ms : List Message) :
+    ∃ n ≥ k, ∀ m ∈ ms, m.length ≤ n := by
+  let xs := k :: ms.map List.length
+  exact ⟨xs.max (by simp [xs]),List.le_max_of_mem (List.mem_cons_self ..),fun m h =>
+    List.le_max_of_mem (List.mem_cons_of_mem _ (List.mem_map_of_mem h))⟩
 
 namespace Replies
 variable {X Y : Type} {a b : List Frame.Check}
@@ -177,6 +185,19 @@ scoped instance indexed {xs : List I} {F : I → Format X Message} [x : ∀ i, F
 
 open Endpoint
 
+/-- Buffer size changes the stopping point only. On each prefix the
+circuit gives the same answer as the circuit sized for that prefix. -/
+private theorem readers_eq {L : Type} (framing : Framed f) (sender : L) (k : Nat) :
+    framing.tests.map (Frame.receiveChecked sender k) =
+      (framing.tests.map fun t m => Frame.runCheck (t m.length) (Frame.delivered m.length m)).map
+        (fun test => receiveUntil sender test k []) := by
+  rw [List.map_map]
+  apply List.map_congr_left
+  intro t ht
+  apply receiveUntil_eq
+  intro m fit
+  exact framing.agree t ht k m.length m (by simpa using fit) (Nat.le_refl _)
+
 /-- Buffer capacity can filter out oversized frames only. The request
 may depend on previous replies and the peer may choose arbitrary bits. -/
 theorem budget {L A : Type} [DecidableEq L] (framing : Framed f) (receiver sender : L)
@@ -187,23 +208,26 @@ theorem budget {L A : Type} [DecidableEq L] (framing : Framed f) (receiver sende
     (runAgainst receiver sender (receive k) p).bind Prod.fst = some ms ↔
       (runAgainst receiver sender (receive n) p).bind Prod.fst = some ms ∧
         ∀ m ∈ ms, m.length ≤ k := by
-  let fs := framing.tests
-  let read := fun limit (f : {f // f ∈ fs}) => Frame.receiveChecked sender limit f.val
-  have one : ∀ f m (u v : Endpoint L Bool A),
-      runAgainst receiver sender (read k f) u = some (some m,v) ↔
-      runAgainst receiver sender (read n f) u = some (some m,v) ∧ m.length ≤ k := by
-    intro f m u v
-    let test := fun x => Frame.runCheck (f.val n) (Frame.delivered n x)
-    have eq : read k f = receiveUntil sender test k [] := by
-      apply receiveUntil_eq
-      intro x h
-      have fit : x.length ≤ k := by simpa using h
-      exact framing.agree f.val f.property k n x fit (Nat.le_trans fit le)
-    rw [eq]
-    simpa only [List.length_nil,Nat.zero_add] using!
-      receiveUntil_budget sender receiver test n k le [] m u v
-  simpa only [read,fs,List.attach_map_val] using!
-    readFrames_filter receiver sender (read k) (read n) (fun m => m.length ≤ k) one req fs.attach p ms
+  intro receive
+  unfold receive
+  rw [framing.readers_eq sender k,framing.readers_eq sender n]
+  exact readFrames_filter receiver sender (fun t => receiveUntil sender t k [])
+    (fun t => receiveUntil sender t n []) (fun m => m.length ≤ k)
+    (fun t m u v => by simpa using receiveUntil_budget sender receiver t n k le [] m u v)
+    req _ p ms
+
+/-- The same frame checks give an exact account of partial delivery. -/
+theorem delivery {L A : Type} [DecidableEq L] (framing : Framed f) (receiver sender : L)
+    (req : Endpoint L Message Bool) (k n : Nat) (le : k ≤ n)
+    (p : Endpoint L Bool A) (ms : List Message)
+    (ok : (runAgainst receiver sender (req.readFrames (fun _ r => r)
+      (framing.tests.map (Frame.receiveChecked sender n))) p).bind Prod.fst = some ms) :
+    (connect receiver sender (req.readFrames (fun _ r => r)
+      (framing.tests.map (Frame.receiveChecked sender k))) p).1 =
+      framedLog receiver sender k req ms := by
+  rw [framing.readers_eq sender n] at ok
+  rw [framing.readers_eq sender k]
+  exact readFrames_log receiver sender req _ n k le p ms ok
 
 end Framed
 end Format

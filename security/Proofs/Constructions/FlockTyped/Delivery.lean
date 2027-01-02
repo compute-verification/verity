@@ -1,7 +1,6 @@
 module
 public import Proofs.Constructions.FlockTyped.ProjectedSession
 public import Proofs.Constructions.FlockTyped.HonestFrames
-public import Proofs.Constructions.FlockTyped.Traffic
 
 public section
 set_option autoImplicit false
@@ -51,26 +50,27 @@ theorem projected_traffic (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     (ss : List Party) (guard : Delivery Party Bool → Bool)
     (blind : guard ⟨prover,verifier,false⟩ = guard ⟨prover,verifier,true⟩) :
     let net := Endpoint.peers verifier_ne_prover.symm (compiledProver C s least a tape) (projectedVerifier C s least limit c)
-    (executePrefix net ss guard).1.map (fun e => Phase.publicBit (e.src,e.value)) =
+    (executePrefix net ss guard).1.map (fun e => hidePayload prover (e.src,e.value)) =
       if tapeBits 1536 shape ≤ tape.length then
-        Phase.publicPrefix ss guard (traffic limit (sessionRequest shape c) (Frame.replyBits 128 512 1536 shape))
+        publicPrefix verifier prover ss guard (framedLog verifier prover limit (sessionRequest shape c)
+          ((Frame.replyBits 128 512 1536 shape).map fun n => List.replicate n false))
       else [] := by
   intro net
   have idle : ∀ l, l ≠ verifier → l ≠ prover → ∃ x, net l = .done x :=
     fun l hv hp => Endpoint.peers_idle verifier_ne_prover.symm _ _ l hp hv
   rw [executePrefix_pair idle]
-  change Phase.publicPrefix ss guard (connect verifier prover (projectedVerifier C s least limit c)
+  change publicPrefix verifier prover ss guard (connect verifier prover (projectedVerifier C s least limit c)
     (compiledProver C s least a tape)).1 = _
   split
   · rename_i long
     rw [compiledProver_eq C s least a tape long]
-    apply (Phase.publicPrefix_iff guard).mpr blind ss _ _
-      (connect_senders verifier prover _ _) (traffic_senders _ _ _)
-    rw [honest_bit_log C s least limit a tape c fit,← traffic_fragment,sessionRequest_eq shape c fit,
-      traffic_fragment,← honest_sizes C s least lo hi a tape long c fit]
-    exact Phase.traffic_request limit _ _ _
+    apply publicPrefix_eq verifier_ne_prover blind ss
+    rw [honest_bit_log C s least limit a tape c fit]
+    have fixed : (sessionRequest shape c).Nonadaptive := Network.request_nonadaptive _ _ _ _
+    apply fixed.framedLog_map verifier prover limit _ (by simp [hidePayload])
+    simp [List.map_map,Function.comp_def,honest_sizes C s least lo hi a tape long c fit]
   · rename_i short
     rw [compiledProver,ite_eq_right short]
-    cases projectedVerifier C s least limit c <;> simp [Phase.publicPrefix,permitted,connect]
+    cases projectedVerifier C s least limit c <;> simp [publicPrefix,permitted,connect]
 
 end Constructions.FlockTyped.Deployed

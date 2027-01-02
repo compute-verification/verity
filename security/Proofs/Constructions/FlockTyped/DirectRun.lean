@@ -32,7 +32,9 @@ theorem projected_iff_direct (limit : Nat) (a : Opening D (Blind := Bits blindBi
     intro ok
     obtain ⟨ms,run,_⟩ := projected_sizes C s least limit _ c fit ok
     exact long ((projected_transcript_iff C s least limit a tape c fit ms).mp run).1
-  obtain ⟨n,le,fits⟩ := exists_frame_limit C s least limit a tape c
+  obtain ⟨n,le,fits⟩ := Frame.exists_limit limit (sessionMessages numberCodec 128 digestCodec 512 shape
+    (session D commit setup (encode C · least) lagrange skip pinned packing omega sizedNode sizedLeaf
+      1536 low s a tape c))
   rw [projected_budget C s least limit n le _ c fit, and_iff_right long,
     compiledProver_eq C s least a tape long,
     projectedVerifier_replay,projectedExchange_honest C s least n a tape c fit fits,Option.any_some,

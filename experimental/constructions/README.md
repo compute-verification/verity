@@ -977,11 +977,17 @@ leaves at least one reply missing because the session ends with a prover send.
   one term per later level. The endpoint supplies `IsRowCollisionRate` for
   these later levels. The bound assumes at most $2^{10}$ regions and positive
   comparison counts. It supplies no SHA-512 budget or extractor time bound.
-* [Honest execution](../../security/Proofs/Constructions/FlockTyped/BitHonest.lean).
-  `honest_bit_log` accounts for every bit, including the exposed prefix
-  of an oversized frame. `honest_public_log` proves independence of the
-  witness and tape contents for fixed tape length, even outside the
-  deployed size range.
+* [Plain execution](../../security/Proofs/Constructions/FlockTyped/BitHonest.lean).
+  `honest_bit_log` derives every transfer from the projected request and
+  the actual replies, including a partial oversized frame. After erasing
+  prover payloads, `honest_public_log` proves independence of the witness
+  and tape contents for fixed tape length, even outside the deployed size range.
+* [Masked execution](../../security/Proofs/Constructions/FlockTyped/MaskedBitHonest.lean).
+  For each well-formed challenge vector, `projectedMaskedReplies_iff`
+  proves that the receiver obtains the complete compiled response exactly
+  when the public stopping rule permits it and every frame fits.
+  A refusal omits the final opening, whose encoding always includes a
+  delimiter. Even an empty list of queries takes at least one bit.
 
 The reply format determines the checks.
 [`session_frames` and `masked_session_frames`](../../security/Proofs/Constructions/FlockTyped/SessionChecks.lean)

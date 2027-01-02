@@ -338,9 +338,9 @@ theorem connect_swap_log (a b : L) (p : Endpoint L V A) (q : Endpoint L V B)
 variable {a b : L}
 
 /-- If the sender returned, every element was transferred in order. -/
-theorem sendAll_log (xs : List V) (p q : Endpoint L V A)
-    (ok : runAgainst a b (sendAll b xs) p = some ((),q)) :
-    (connect a b (sendAll b xs) p).1 = xs.map (Prod.mk a) := by
+theorem sendAll_log {dst : L} (xs : List V) (p q : Endpoint L V A)
+    (ok : runAgainst a b (sendAll dst xs) p = some ((),q)) :
+    (connect a b (sendAll dst xs) p).1 = xs.map (Prod.mk a) := by
   induction xs generalizing p with
   | nil => cases p <;> rfl
   | cons x xs ih =>

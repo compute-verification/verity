@@ -93,24 +93,6 @@ theorem requestBits_draw (n : Nat) (ts : List Move) (fs : Frames) (d : Message) 
   rw [requestBits,request,readFrames]
   rfl
 
-theorem bitReplies_send (ts : List Move) (f : Endpoint Party Bool (Option Message))
-    (fs : Frames) (p : Endpoint Party Bool A) (ds : List Message) :
-    bitReplies (.send :: ts) (f :: fs) p ds =
-      match runAgainst verifier prover f p with
-      | some (some m,q) => (bitReplies ts fs q ds).map (m :: ·)
-      | _ => none := by
-  rw [bitReplies,requestBits,request,runAgainst_readFrames_recv]
-  cases runAgainst verifier prover f p with
-  | none => rfl
-  | some pair => obtain ⟨_|m,r⟩ := pair <;> rfl
-
-theorem bitReplies_draw (n : Nat) (ts : List Move) (fs : Frames)
-    (p : Endpoint Party Bool A) (d : Message) (ds : List Message) :
-    bitReplies (.draw n :: ts) fs p (d :: ds) =
-      (runAgainst verifier prover (sendAll prover d) p).bind fun x => bitReplies ts fs x.2 ds := by
-  unfold bitReplies
-  rw [requestBits_draw, runAgainst_bind, Option.bind_assoc]
-
 /-- One message peer is fixed before any challenge. A failed stream
 exchange gives too few replies for the parser to succeed. -/
 theorem exchangeBits_eq {R C : Type} (phase : Phase R C) (limit : Nat)

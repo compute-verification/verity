@@ -243,4 +243,59 @@ theorem connect_senders (a b : L) {X Y : Type} (p : Endpoint L V X) (q : Endpoin
       exact ⟨Or.inl trivial,ih _ _⟩
     · simp
 
+/-- Keep the sender of each transfer but erase one party's payloads. -/
+def hidePayload (sender : L) (x : L × V) : L × Option V :=
+  (x.1, if x.1 = sender then none else some x.2)
+
+/-- Apply the actual delivery rule before hiding the second party's values. -/
+def publicPrefix (a b : L) (ss : List L) (guard : Delivery L V → Bool) (log : List (L × V)) :=
+  (permitted ss guard (log.map (between a b))).map fun e => hidePayload b (e.src,e.value)
+
+private theorem publicPrefix_cons (a b s : L) (ss : List L) (guard : Delivery L V → Bool)
+    (x : L × V) (xs : List (L × V)) :
+    publicPrefix a b (s :: ss) guard (x :: xs) =
+      if decide (s = x.1) && guard (between a b x) then
+        hidePayload b x :: publicPrefix a b ss guard xs else [] := by
+  simp only [publicPrefix,permitted,List.map_cons,List.zip_cons_cons,List.takeWhile_cons]
+  rw [show (between a b x).src = x.1 from rfl]
+  split <;> rfl
+
+/-- Hiding payloads before interruption loses no information about the
+visible prefix exactly when the guard is constant on those payloads.
+One attempted transfer witnesses necessity. -/
+theorem publicPrefix_iff (a b : L) (ne : a ≠ b) (guard : Delivery L V → Bool) :
+    (∀ ss (xs ys : List (L × V)), xs.map (hidePayload b) = ys.map (hidePayload b) →
+      publicPrefix a b ss guard xs = publicPrefix a b ss guard ys) ↔
+    ∀ x y, guard ⟨b,a,x⟩ = guard ⟨b,a,y⟩ := by
+  constructor
+  · intro h x y
+    have one := h [b] [(b,x)] [(b,y)] (by simp [hidePayload])
+    simp only [publicPrefix_cons,between,Ne.symm ne,ite_false,decide_true,Bool.true_and] at one
+    cases hx : guard ⟨b,a,x⟩ <;> cases hy : guard ⟨b,a,y⟩ <;> simp [hx,hy] at one ⊢
+  · intro blind ss
+    induction ss with
+    | nil => intros; rfl
+    | cons s ss ih =>
+      rintro (_|⟨⟨u,x⟩,xs⟩) (_|⟨⟨v,y⟩,ys⟩) eq
+      · rfl
+      · contradiction
+      · contradiction
+      obtain ⟨first,rest⟩ := List.cons.inj eq
+      have same : u = v := congrArg Prod.fst first
+      subst v
+      rw [publicPrefix_cons,publicPrefix_cons,first,ih xs ys rest]
+      by_cases h : u = b
+      · subst u
+        simp only [between,Ne.symm ne,ite_false,blind x y]
+      · simp [hidePayload,h] at first
+        rw [first]
+
+theorem publicPrefix_eq {a b : L} (ne : a ≠ b) {guard : Delivery L Bool → Bool}
+    (blind : guard ⟨b,a,false⟩ = guard ⟨b,a,true⟩)
+    (ss : List L) {xs ys : List (L × Bool)}
+    (same : xs.map (hidePayload b) = ys.map (hidePayload b)) :
+    publicPrefix a b ss guard xs = publicPrefix a b ss guard ys :=
+  (publicPrefix_iff a b ne guard).mpr
+    (by intro x y; cases x <;> cases y <;> simp [blind]) ss xs ys same
+
 end Verity.Endpoint

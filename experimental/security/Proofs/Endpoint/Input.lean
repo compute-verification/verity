@@ -245,6 +245,33 @@ end Verity.Endpoint
 namespace Verity.Endpoint
 variable {L V A : Type} [DecidableEq L] {a b : L}
 
+/-- Successful input streams of a deterministic endpoint are prefix-free.
+Even an endpoint that ends with a send must have exhausted its inputs. -/
+theorem fromInputs_prefix (b : L) (p : Endpoint L V A) {xs ys : List V} {x y : A}
+    (pre : xs <+: ys) (left : fromInputs b p xs = some x) (right : fromInputs b p ys = some y) :
+    xs = ys := by
+  induction p generalizing xs ys with
+  | done => cases xs <;> cases ys <;> first | rfl | contradiction
+  | send l v p ih =>
+    rw [fromInputs] at left right
+    split at left <;> rename_i h
+    · rw [ite_eq_left h] at right
+      exact ih pre left right
+    · contradiction
+  | recv l next ih =>
+    cases xs with
+    | nil => contradiction
+    | cons u xs =>
+      cases ys with
+      | nil => contradiction
+      | cons v ys =>
+        obtain ⟨rfl,tail⟩ := List.cons_prefix_cons.mp pre
+        rw [fromInputs] at left right
+        split at left <;> rename_i h
+        · rw [ite_eq_left h] at right
+          exact congrArg (_ :: ·) (ih _ tail left right)
+        · contradiction
+
 /-- Replaying a local send consumes no input. -/
 theorem fromInputs_sendAll (b : L) (xs ys : List V) (q : Endpoint L V A) :
     fromInputs b (sendAll b xs >>= fun _ => q) ys = fromInputs b q ys := by
