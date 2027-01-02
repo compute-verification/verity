@@ -8,9 +8,7 @@ public import constructions.Flock.Spot
 public import constructions.Flock.Binding
 public import constructions.Flock.Challenge
 public import constructions.Flock.Reading
-public import constructions.Flock.Verifier.Decision
 public import constructions.Flock.Verifier.MaskedEqual
-public import constructions.Flock.Verifier.Work
 public import constructions.Flock.Verifier.Surplus
 
 /-! # Flock and masked Flock
@@ -23,13 +21,10 @@ They read the deployed verifier, so unlike the other nine they build with the pr
 `security/Proofs/Constructions/Flock/`; the docstring of `security/Proofs/Constructions/Flock.lean` is the map: each
 headline, its path, its hypotheses and what it does not show.
 
-In Core's design. Computation: none: this is a base argument about a declared circuit (`Table.statement`), whose
-witness the prover holds. Construction: none, and no y; the values are that witness and its commitment. Response:
-the commitment, the replies of each round and two proof frames, which open the commitment at the queries. Handoff:
-not applicable: knowledge soundness fills SPOT's interface to a base argument (`Argued`, by `Instance.argued`), and
-`Reads` of Core's request is still to be proved. Program form: the verifier's decision is one dataflow program for
-both modes (`Verifier/`: `plain_graph`, `masked_graph`). The current prover and verifier are in
-[FlockTyped](FlockTyped.lean). This library remains for the earlier verifier and its consumers.
+The maintained implementations are in [FlockTyped](FlockTyped.lean). These files
+still connect the deployed byte verifiers to SPOT and to the older security
+experiments. The shared check in `Verifier/Equal.lean` exposes the two
+repetitions and the comparison of the caps to proofs about those files.
 
 ## (i) What the prover has to solve
 
@@ -57,13 +52,10 @@ The proofs are of Core's play of the graph (`playAtWith`). PROBABILITY is over t
 * `shvzk_of_masked_fitted_play`: ONE execution's view of masked Flock is within `2 · nPreZk t · δ` of a simulator's
   that is given the coins, an arbitrary table of bits and no witness. Primitive idealized: hm96 leaves hide
   (`Hm96Hiding`, error δ).
-* `accepted_steps`. ONE execution of the dataflow program, either mode: an accepted decision runs a number of steps
-  that the setup, the schedule and the record's sizes fix.
 
 Not established: a number for every prover, since the error's terms are of the table game that prover induces
 (`Numbers.lean` has numbers at m = 25 with SHA-512 idealized against the named finders, each at most κ, as
-`sound_of_setting_play_25`); zero knowledge against a verifier that departs from the protocol; that the deployed
-command runs these steps.
+`sound_of_setting_play_25`); zero knowledge against a verifier that departs from the protocol, or a cost bound for the deployed command.
 
 ## (iii) How Verity uses it
 
@@ -72,7 +64,8 @@ Flock is the base argument of SPOT. `spot_flock_registered` (COUNT, any prover):
 `fixed`, `read₁`, `read₂`, `reads`. For masked Flock `Masked.Child.argued` fills the interface; nothing reads it yet.
 
 The deployed check: the decision calls `Flock.verify`, or `Flock.Zk.verify` when masked, with the deployed refusals
-(`Plain.verify_eq`), and `plain_decide` and `masked_decide` say the dataflow program is that decision.
+(`Plain.verify_eq`). The theorems `plain_decide` and `masked_decide` identify the shared session
+checks with that decision on arbitrary messages, including malformed files.
 
 Parameter point: m = 25 (`rate_registered_25`): `31/32 + knowledge25 κ b + β / runs`, with `β` not bounded.
 

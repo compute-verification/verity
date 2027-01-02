@@ -259,12 +259,12 @@ theorem rep_sizes {spec : SessionSpec} {st : Setup} {sch : _root_.Flock.Schedule
 
 /-- **No surplus.** In an accepted masked decision both proof files are read
     without a list of an unusual length. -/
-theorem accepted_usual (s : Setting) (messages : List Rounds.Message) (accepted : decide masked s messages = .ok ()) :
+theorem accepted_usual (s : Setting) (messages : List Rounds.Message) (accepted : decisionWith Masked.ops s messages = .ok ()) :
     ∃ m files spec t sch, wholeBytes messages = .ok m ∧ readFrames s m = .ok files ∧
       Plain.setupWith masked.zk masked.tags s.profile s.sample = .ok (spec,t) ∧
       masked.schedule (Setup.ofCircuit t) = .ok sch ∧
       ∀ r, r < 2 → Usual (maskedLayout (shapeOf masked (Setup.ofCircuit t) sch.1 (t.regions.size*spec.points))) ⟨files[r]!,0⟩ := by
-  rw [decide_eq_check] at accepted
+  rw [← masked_decide] at accepted
   simp only [decisionCheck,sessionCheck,bind_eq_ok] at accepted
   obtain ⟨m,whole,files,framed,text,_,_,_,⟨spec,t⟩,setup,_,⟨_,_,_,_,sess,read,_,_,sch,schedule,_,_,_,_,_,_,_,first,_,second,_⟩,_⟩ :=
     accepted

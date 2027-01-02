@@ -25,11 +25,10 @@ Masked Flock is the same argument with its algebraic messages masked and the mas
   `graphWith ops s`. One execution is `playAtWith ops s first σ ω` (`Play.lean`), Core's `Rounds.Execution.play` of it
   against the prover `σ`, accepted when it returns the verdict one. The verifier's first message `first` is a parameter
   and its live coins `ω` are uniform: no check opens them against `first`.
-* Theorems: `Plain.verify_eq` (it is `verifyWith`, by definition); `plain_decide`, `plain_graph` (`Verifier.lean`),
-  `Verifier.masked_decide` and `Verifier.masked_graph` (`constructions/Flock/Verifier/MaskedEqual.lean`): the decision
-  and Core's graph are those of one dataflow program; `Verifier.plain_one`, `Verifier.masked_one`: so is the deployed
-  check on one table; `playAtWith_accepts`: Core's play is accepted exactly when the run on numbered turns is. No
-  theorem says that the deployed command runs these steps.
+* `plain_decide` and `Verifier.masked_decide` expose the two repetitions in
+  the deployed decision. The equalities cover every input and refusal.
+  `Verifier.plain_one` and `Verifier.masked_one` specialize the deployed checks to one table.
+  `playAtWith_accepts` relates Core's play to the numbered turns.
 
 ## 2. The headlines
 (a) statement, (b) path, (c) hypotheses by kind, (d) error, (e) not shown. "The profile checks" are `FlockTags` and one
@@ -158,15 +157,13 @@ accepts concrete files; `masked_complete_instance` does, for the completeness of
 (e) A bound on `β`; the same for masked Flock (`Masked.Child.argued` fills the interface and nothing reads it);
     completeness and zero knowledge of the composition.
 
-### The verifier's cost: `accepted_steps` (`experimental/constructions/Flock/Verifier/Work.lean`)
-(a) ONE execution of the verifier's dataflow program, for either mode. A step is one operation of the program
-    (`workOf`; a conditional counts its longer arm). An accepted decision runs exactly the steps `sizeOf` gives from the
-    setup, the schedule and the record's sizes, and any decision, refused or not, at most the program's own count
-    (`any_steps`), which is that number wherever setup and the schedule are computed (`decision_work`).
-(b) The lists read have their usual lengths, those the layout and the setting fix: in an accepted masked decision, both
-    proof files' (`accepted_usual`); in a plain proof file, by its layout alone (`plain_usual`); in a record that decodes
-    and lists the setting's proof files, its lists but for its rounds and their coins (`record_usual`).
-(e) What a step costs: a digest is one step, whatever it hashes.
+### Sizes of decoded lists (`experimental/constructions/Flock/Verifier/Surplus.lean`)
+
+The layout fixes the list lengths in both proof files of an accepted masked
+decision (`accepted_usual`) and in a plain proof file (`plain_usual`).
+For a decoded record listing the setting's proof files, `record_usual` covers
+the lists other than rounds and their challenges. These results give no bound
+on the verifier's running time.
 
 ## 3. Still assumed, in one place
 * Checks on the files: the setting's accept and the profile checks (all); `Served` (completeness); `ServedZk` (masked

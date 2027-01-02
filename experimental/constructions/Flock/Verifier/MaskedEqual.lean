@@ -84,13 +84,9 @@ theorem masked_one (spec : SessionSpec) (st : Setup) (record : String) (proofs :
   simp [masked_rep]
   repeat' first | same_step | (split <;> rfl)
 
-/-- Masked Flock's decision is the evaluation of the same graph. -/
+/-- The masked decision agrees with the deployed verifier on all inputs. -/
 theorem masked_decide (s : Setting) (messages : List Rounds.Message) :
-    decide masked s messages = decisionWith Masked.ops s messages :=
-  (decide_eq_check masked s messages).trans
-    (check_eq_deployed masked Masked.ops _root_.Flock.Zk.verify rfl masked_one s messages)
-
-theorem masked_graph (s : Setting) : graphWith Masked.ops s (decide masked) = graphWith Masked.ops s := by
-  rw [show decide masked = decisionWith Masked.ops from funext fun s => funext (masked_decide s)]
+    decisionCheck masked s messages = decisionWith Masked.ops s messages :=
+  check_eq_deployed masked Masked.ops _root_.Flock.Zk.verify rfl masked_one s messages
 
 end Verity.Flock.Argument.Verifier

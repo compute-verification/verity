@@ -1,7 +1,7 @@
 module
 
 public import constructions.Flock.Prover.Reduce
-public import constructions.Flock.Verifier.RingSwitchGraph
+public import constructions.Flock.Verifier.RingSwitch
 
 /-! The honest prover's ring switch, with the rank check before it, as one
     program for plain and masked Flock. A claim's vector is computed on the

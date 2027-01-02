@@ -43,16 +43,10 @@ theorem plain_one (comm : Comm) (assoc : Assoc) (spec : SessionSpec) (st : Setup
   cases fast100 st.m <;> simp [plain_rep comm assoc spec st _ 0,throw_bind]
   repeat' first | same_step | (split <;> rfl)
 
-/-- Flock's decision is the evaluation of the decision's graph. -/
+/-- The plain decision agrees with the deployed verifier on all inputs. -/
 theorem plain_decide (comm : Comm) (assoc : Assoc) (s : Setting) (messages : List Rounds.Message) :
-    decide plain s messages = decisionWith Plain.ops s messages :=
-  (decide_eq_check plain s messages).trans
-    (check_eq_deployed plain Plain.ops _root_.Flock.verify
-      (by funext p sample text proofs; exact Plain.verify_eq p sample text proofs) (plain_one comm assoc) s messages)
-
-/-- The graph Core runs with the decision's dataflow in place of the
-    black box is the graph every theorem about Flock is stated for. -/
-theorem plain_graph (comm : Comm) (assoc : Assoc) (s : Setting) : graphWith Plain.ops s (decide plain) = graphWith Plain.ops s := by
-  rw [show decide plain = decisionWith Plain.ops from funext fun s => funext (plain_decide comm assoc s)]
+    decisionCheck plain s messages = decisionWith Plain.ops s messages :=
+  check_eq_deployed plain Plain.ops _root_.Flock.verify
+    (by funext p sample text proofs; exact Plain.verify_eq p sample text proofs) (plain_one comm assoc) s messages
 
 end Verity.Flock.Argument.Verifier

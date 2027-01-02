@@ -59,13 +59,9 @@
    "why": "Proof tactics only. same_steps compares the recorded verifier steps. Lean checks the proof terms.",
    "digest": "56f1a6b2feecefb25c087aae877ad7a8a83790018097f82b2f557838ce2ea4e1"
   },
-  "constructions.Flock.Verifier.Recorded": {
-   "why": "Proof tactics only. records reduces the verifier recording equations. Lean checks the proof terms.",
-   "digest": "38558ffccd21f5c2654f4394c5f9665dbcc492b8ad0cab75e8d82bedadc6f586"
-  },
   "constructions.Flock.Verifier.Surplus": {
    "why": "Proof tactics only. shown simplifies the surplus proof. Lean checks the proof terms.",
-   "digest": "f545e467965418b44d7c71d3644ba19c180171fb34020078e5323f2076b195ec"
+   "digest": "b0bcf5a87cc4e33fcfd1ba77abe86ae8c1fa82059735f1caa54e45a6bb617685"
   },
   "constructions.examples.Accounting": {
    "why": "#eval prints the matrix products and the two encoded read responses. #guard checks the example runs and transcripts.",

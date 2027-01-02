@@ -13,6 +13,15 @@ open Verity.Local
 
 variable (ms : MerkleScheme)
 
+private theorem siblings_of (siblings : Array ByteArray) (w j n : Nat) (size : siblings.size = n*w) (h : j < n) :
+    sibsOf siblings w j = (List.range' 0 w).map fun i => siblings[j*w+i]! := by
+  have fits : j*w+w ≤ siblings.size := by
+    rw [size,← Nat.succ_mul]
+    exact Nat.mul_le_mul_right w h
+  refine List.ext_getElem (by simp [sibsOf]; omega) fun i _ below => ?_
+  have : j*w+i < siblings.size := by simp at below; omega
+  simp [sibsOf,this]
+
 section Layers
 theorem above_get (n : Nat) (layer : Array ByteArray) {i : Nat} (h : i < n) :
     (above ms n layer)[i]! = ms.node layer[2 * i]! layer[2 * i + 1]! := tabulated _ h
@@ -183,7 +192,7 @@ theorem check_accepts (sized : Sized ms) {c d lanes n : Nat} (fits : c ≤ d) (r
     simp only [Nat.zero_add,Nat.shiftRight_zero,layerAt] at climbTop
     have list : sibsOf o.siblings (d - c) j =
         (List.range' 0 (d - c)).map fun i => (layerAt ms d (leafLayer ms (2 ^ d) rows salts) i)[(positions[j]! >>> i) ^^^ 1]! := by
-      rw [Verifier.siblings_of _ _ _ _ ss hj]
+      rw [siblings_of _ _ _ _ ss hj]
       refine List.map_congr_left fun i h => ?_
       have h : i < d - c := by simpa using h
       rw [path i h]

@@ -160,14 +160,14 @@ theorem reserves_cond {n : Nat} {b : X} {yes no : Protocol (Send I p v) X (Fin n
     Reserves (fold input (.cond b yes no rest) x) active k out (e₁ ++ e₂ ++ e₃) :=
   Reserves.bind (reserves_choose (x b) hy hn) then_
 
-theorem reserves_unroll {S A B : Type} {n : Nat} {body : Fin n → Protocol (Send I p v) (S ⊕ A) (S ⊕ B)}
+theorem reserves_scanIndexed {S A B : Type} {n : Nat} {body : Fin n → Protocol (Send I p v) (S ⊕ A) (S ⊕ B)}
     {x : Dataflow.Batch S n A → Wire} (E : Fin n → List (View I v))
     (each : ∀ (i : Fin n) (c : S → Wire) (k : Nat),
       ∃ out, Reserves (fold input (body i) (Sum.elim c fun a => x (.inr (i, a)))) active k out (E i))
     (k : Nat) :
-    ∃ out, Reserves (fold input (.unroll body) x) active k out ((List.finRange n).flatMap E) := by
-  unfold fold Dataflow.Program.foldActions
-  rw [Dataflow.Program.runWith_unroll]
+    ∃ out, Reserves (fold input (.scanIndexed body) x) active k out ((List.finRange n).flatMap E) := by
+  unfold fold
+  rw [Dataflow.Program.foldActions_scanIndexed]
   exact reserves_iterate (fun i => fold input (body i)) x E each k
 
 theorem reserves_rewire {g : Protocol (Send I p v) X Y} {f : X → Z} {x : Z → Wire} {out : Y → Wire} {e : List (View I v)}
@@ -197,7 +197,7 @@ theorem reserves_enabled {s capacity : Nat} {J : Type} (use : Option (Fin capaci
         (active xs && x (use none) xs == [true]) && x (use (some i)) xs == [true]) := by
   let wires : Fin s ⊕ (Fin capacity × (Unit ⊕ J)) → X :=
     Sum.elim initial fun (i, j) => Sum.elim (fun _ => use (some i)) (items i) j
-  obtain ⟨o, h⟩ := reserves_unroll (I := I) (p := p) (v := v) input
+  obtain ⟨o, h⟩ := reserves_scanIndexed (I := I) (p := p) (v := v) input
     (active := fun xs => active xs && x (use none) xs == [true])
     (body := fun i : Fin capacity =>
       Dataflow.Program.cond (.inr (.inl ())) ((body i).rewire (Sum.map id Sum.inr))

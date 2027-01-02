@@ -5,10 +5,8 @@ public import constructions.Flock.Verifier.SumchecksEqual
 public import constructions.Flock.Verifier.OpeningEqual
 public import constructions.Flock.Verifier.OneEncoding
 
-/-! What the verifier's decision is made of: the kinds of its wires, and the
-    places where plain and masked Flock differ, as one record of arguments.
-    Everything else in the decision is one text for both. -/
-
+/-! The two deployed decoders differ in their proof layouts, checks
+on masks, and the setup of the opening. Both use the same session. -/
 @[expose] public section
 set_option autoImplicit false
 namespace Verity.Flock.Argument.Verifier
@@ -81,92 +79,6 @@ instance (v : Variant) : Inhabited v.Value := v.inhabited
 /-- Repetition r's hiding of level 0, with t_pad coefficients a lane. -/
 def Variant.hide (v : Variant) (tPad r : Nat) (p : v.Proof) : Option _root_.Flock.Zk.Level0 :=
   v.blinding.map fun msgs => ⟨tPad,r,msgs p⟩
-
-inductive Kind where
-  | messages | files | bytes | text | unit | session | stream | claims | proof | transcript
-  | reduced | switched | opened
-  -- the sumchecks' wires
-  | element | elements | message | value | constraints | zerocheckPoint | lincheckPoint
-  -- a drawn result, and the transcript after it
-  | drawnElement | drawnElements | drawnMessage
-  -- the Merkle openings' wires
-  | index | indices | bit | rows
-  -- the ring switch's wires
-  | claim | switches
-  -- the opening's wires: its state and transcript, and what its rounds draw
-  | live | lanes | queries | sum | levels | openings | drawnLanes | drawnQueries
-  -- the final check's wires
-  | words | folded | sample | rowClaim
-  -- the inner proof's wires
-  | inner | forms | form | lane
-  -- the proof file's wires: a part of it, and the reader after it
-  | part (a : Item)
-  -- the record's wires
-  | json | jsons | retained | round | rounds | streams | digest | digests
-  deriving DecidableEq, Repr
-
-/-- The type of the values on a wire of each kind. A drawn result
-    travels with the transcript it left. -/
-@[reducible] def Kind.type (v : Variant) : Kind → Type
-  | .messages => List Rounds.Message
-  | .files => Array ByteArray
-  | .bytes => ByteArray
-  | .text => String
-  | .unit => Unit
-  | .session => RunRecord
-  | .stream => StreamRec
-  | .claims => Array Claim
-  | .proof => v.Proof
-  | .transcript => Transcript
-  | .reduced => Reduced v.Value
-  | .switched => (F128 × Array Switched) × Transcript
-  | .opened => _root_.Flock.Zk.L0Rec × Transcript
-  | .element => F128
-  | .elements => Array F128
-  | .message => F128 × F128
-  | .value => v.Value
-  | .constraints => Array (String × v.Value)
-  | .zerocheckPoint => ZerocheckPoint
-  | .lincheckPoint => LincheckPoint
-  | .drawnElement => F128 × Transcript
-  | .drawnElements => Array F128 × Transcript
-  | .drawnMessage => (F128 × F128) × Transcript
-  | .index => Nat
-  | .indices => Array Nat
-  | .bit => Bool
-  | .rows => Array (Array F128)
-  | .claim => Claim
-  | .switches => Array (Array F128 × Array F128)
-  | .live => LState × Transcript
-  | .lanes => Lanes
-  | .queries => Queries
-  | .sum => F256
-  | .levels => Array (Array F256)
-  | .openings => LevelProof
-  | .drawnLanes => (Lanes × LState) × Transcript
-  | .drawnQueries => (Queries × LState) × Transcript
-  | .words => Array F256
-  | .folded => Array F256 × F256
-  | .sample => OodCtx
-  | .rowClaim => ConsCtx
-  | .inner => _root_.Flock.Zk.InnerProof
-  | .forms => Array (String × _root_.Flock.Zk.Lin)
-  | .form => _root_.Flock.Zk.Lin
-  | .part a => a.type × Reader
-  | .json => Json
-  | .jsons => Array Json
-  | .retained => Option ByteArray
-  | .round => Round
-  | .rounds => Array Round
-  | .streams => Array StreamRec
-  | .digest => String × String
-  | .digests => Array (String × String)
-  | .lane => _root_.Flock.Zk.Lin2
-
-/-- What a conditional reads on its test wire. -/
-def truth (v : Variant) : Verity.Local.Val (Kind.type v) → Option Bool
-  | ⟨.bit,b⟩ => some b
-  | _ => none
 
 @[reducible] def plain : Variant where
   zk := false

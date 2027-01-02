@@ -2,7 +2,6 @@ module
 
 public import constructions.Flock.Prover.Reduce
 public import Proofs.Flock.Claims.Complete.Zk.Inner
-public import constructions.Flock.Verifier.MerkleCheck
 
 /-! Codeword rows, Merkle layers and ordered openings used by the deployed prover proofs. -/
 

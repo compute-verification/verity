@@ -223,11 +223,10 @@ The following table locates the computation and the resource claim in each libra
 | `Flock` | none: a base argument about a declared circuit | none | a commitment, each round's reply, two proof frames | not applicable: fills SPOT's interface to a base argument (`Instance.argued`) |
 | `FlockTyped` | none: a base argument about a declared circuit | none; `session_correct` and `masked_session_correct`, the check accepts the honest session | the table's commitment, each phase's replies, the openings | missing: an efficient extractor. `KnowledgeSoundness` of `flock`, which SPOT's interface to a base argument reads, is proved with an extractor that searches every table (`Deployed.knowledge_sound_deployed`); an efficient list decoder is still to be proved |
 
-Flock and masked Flock are the base arguments; their proofs are in `security/Proofs/Constructions/Flock/`
-and their verifier as one dataflow for both is `constructions/Flock/Verifier/`.
-`FlockTyped` is the same two arguments written again as ordinary functions on Core's circuit statement, with its
-proofs in `security/Proofs/Constructions/FlockTyped/`; it stands beside `Flock` until SPOT reads it, and then
-takes its name.
+`FlockTyped` contains the maintained plain and masked implementations.
+The earlier SPOT and file proofs still use `Flock`. Its shared session check
+agrees with the deployed decision on every input, including refusals.
+See `security/Proofs/Constructions/Flock.lean` for the precise claims.
 
 ### Flock before and after commitments
 

@@ -81,7 +81,6 @@ DEPLOYED = {
 # The near copies that stay, by name, and why. A row that matches no family fails, and so does a family with no row.
 PINNED = "the statements are read by name, each with its own premises, and one is proved from the other"
 GRAPHS = "two graphs, a kind and a wire each of its own: one lemma already evaluates a step of both"
-LISTS = "two lists of names, a type each"
 SIDES = "the plain and the masked half of a deployed pair, whose lemmas are stated apart: "
 OPEN = "one lemma can give both: open"
 NEAR = {
@@ -97,8 +96,6 @@ NEAR = {
     "FlockArgument.knowledge_sound_of_setting_numbered FlockArgument.knowledge_sound_of_setting_play "
     "FlockArgument.sound_of_setting_numbered": PINNED,
     "Verity.Constructions.PoUB.Library.relayed_credited_point Verity.Constructions.PoUB.Library.relayed_point": PINNED,
-    "Verity.Flock.Argument.Prover.Kind.type Verity.Flock.Argument.Verifier.Kind.type": LISTS,
-    "Verity.Flock.Argument.Prover.Kind Verity.Flock.Argument.Verifier.Kind": LISTS,
     "Verity.Constructions.Network.Entry Verity.Flock.Argument.Registered": "two structures of unrelated fields",
     "Toy.stackDecoderOn Toy.youngHonest": "two devices, each its own steps",
     "Toy.forgetter Toy.keeper": "two devices, each its own steps",
@@ -107,7 +104,6 @@ NEAR = {
     "Verity.Flock.Argument.Verifier.masked_rep Verity.Flock.Argument.Verifier.plain_rep": SIDES + "the repetitions",
     "Verity.Flock.Argument.Verifier.queryLevel0_eq Verity.Flock.Argument.Verifier.queryLevel_eq":
         SIDES + "the queries of a level",
-    "Verity.Flock.Argument.Verifier.pointsFlow_eval Verity.Flock.Argument.Verifier.streamsFlow_eval": GRAPHS,
 }
 # A near copy has this many lines at least, and this share of its runs of five tokens in common.
 LINES, ALIKE, RUN = 8, 0.8, 5
