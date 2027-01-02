@@ -47,8 +47,7 @@ In Core's design. Computation: none: a base argument about a declared circuit, w
 Construction: none of its own and no useful output; its correctness laws are `session_correct` and
 `masked_session_correct`, the check accepts the honest session. Response: the table's commitment, each phase's
 replies, the opening's with each next level's cap and samples, and after the last coin the opened rows with their
-salts and paths. The knowledge proof (`conversation_knowledge_sound`) uses an extractor
-that searches every table.
+salts and paths. The plain extractor list-decodes the first word recovered from reruns.
 
 ## Execution and the reference conversation
 
@@ -135,10 +134,10 @@ stops (`MaskedSessionCoins.stops`), each test on the coins drawn by then (`stops
   (`Deployed.codesSeparate`), and the encoded table of an opening satisfies the constraints, proved of the statement
   map (`encode_correct`). A check on the statement: `Covered` (regions of whole words, an aligned mask slot they do
   not read, a table of 2^25 to 2^35 bits), which holds of one (`covered_witness`).
-* `conversation_sound_exhaustive_run`, `Deployed.conversation_sound_exhaustive_deployed`,
+* `Deployed.conversation_knowledge_sound_deployed`,
   `Deployed.knowledge_sound_deployed`. COUNT over the link points, both repetitions' coins and the extractor's seeds
   (`seededDraws`), any prover in the reference conversation, at the deployed field and a table of 2^22 to 2^35 bits: the draws on
-  which `flock` accepts and the extractor, which searches every table (`searchDecoder`), finds no opening of the
+  which `flock` accepts and the extractor using `Deployed.decodeTables` finds no opening of the
   circuit statement are at most `Errors.bound` at the deployed counts (`Deployed.errors`: the link's, the front's and
   the opening's, `openingBound` at the radius `Deployed.radAt` and the list size `Deployed.listAt`), plus the draws on
   which the run is broken, unbound or lost (`Broken`, `Unbound`, `Lost`). A check on the statement: its block has at
@@ -172,12 +171,11 @@ Not established: knowledge soundness of `flock` with an efficient extractor. `co
 is the composition with it discharged), the link points' (`link_sound`), the opening's (`opening_sound_run`: the six
 counts `opening_sound` composes, at any prover's run, from the number of tables near a word, `ListSize`, and the lane
 coins' fold, `LanesFold`, both proved at the deployed code, `Deployed.listSize` and `Deployed.lanesFold_deployed`),
-the extractor's reruns (`extraction`), the tree's binding as broken pairs (`merkle_binding`, `broken_pairs`). A
-decoder that searches every table lists every table within the radius (`searchDecoder`, `searchDecoder_complete`), and
-`conversation_sound_exhaustive` is the composition at it: its extractor's time is not bounded, so it is not knowledge
-soundness with an efficient extractor, which needs an efficient list decoder for the code. Nor a bound that is small
-without it: the lost draws' share is small only when the reruns outnumber level 0's positions, and the broken and
-unbound draws are bounded by counts of colliding pairs of runs, not by a number.
+the extractor's reruns (`extraction`), the tree's binding as broken pairs (`merkle_binding`, `broken_pairs`).
+`Deployed.mem_decodeTables` proves exact membership at the deployed radius, including malformed rows.
+`Deployed.decodeRows_complexity` bounds the field operations of the Guruswami–Sudan step.
+The cost of constructing the word, checking candidates and extracting the opening remains open.
+The loss from missed positions requires enough reruns. Two further terms count collisions between runs.
 
 For the masked bit protocol, `Deployed.maskedTape_knowledge_sound` bounds knowledge error in terms
 of recovery and collision events. The extractor's running time remains open. `Deployed.checked_simulated`
@@ -195,9 +193,7 @@ verifier's time.
 
 ## (iii) How Verity uses it
 
-Nothing of Verity's reads this library yet: SPOT's base argument is `constructions/Flock`. The first missing piece is
-an efficient list decoder (`ListComplete` at a decoder with a bound on its lists and on its cost); with it `flock` has
-an efficient extractor that returns an `Opening` of the circuit statement.
+SPOT's base argument is still `constructions/Flock`.
 
 The deployed check: `Flock.verify`, which `verifyBytes` equals (`verifyBytes_iff`); masked, `Flock.Zk.verify`, which
 `maskedVerifyBytes` equals (`maskedVerifyBytes_iff`).

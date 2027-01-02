@@ -56,8 +56,8 @@ must pay for replay and its comparison must survive replay.
   the order in which the prover learned the challenges.
 * `tape_complete` bounds rejection by 2⁻¹²² for every sufficient salt tape.
   `tape_knowledge_sound` gives an extractor against an arbitrary
-  fixed peer. `QueriesSeed.count` bounds its interaction exactly. The offline
-  search is unbounded. Its error includes three counted terms in addition to 2⁻²⁰⁰.
+  fixed peer. `QueriesSeed.count` bounds its interaction exactly. Full offline
+  cost remains open. Its error includes three counted terms in addition to 2⁻²⁰⁰.
   `verifier_tapes` identifies the independent uniform samples for reruns.
 * For a fixed adaptive auditor, `compiled_bits_private_iff` reduces joint
   statistical simulation of all interruptions to its prior state and the
@@ -369,21 +369,22 @@ Both remain in the package build and proof audit.
   plurality words counted (`unbound_count`, `unbound_share`).
 * `UnboundRun`: with `cap_fixed`, the unbound count at any prover's run of the conversation
   (`conversation_unbound_share`), and the knowledge soundness in shares with it (`conversation_knowledge_sound_bounded`).
-* `ConversationRoot`, `ConversationSound`: the conversation's root is one on every coins, and its knowledge soundness
-  (`response_rooted`, `conversation_knowledge_sound`), its front counted (`conversation_knowledge_sound_front`), and
-  at the decoder that searches every table, with no bound on the extractor's time (`conversation_sound_exhaustive`;
-  its `size` is the list size on tables, not `ListSize` on level words).
-* `ConversationListSize`: distinct tables pack apart, the list size on tables from `ListSize` at level 0, and the
-  exhaustive soundness at `ListSize` (`packed_ne`, `size_of_listSize`, `conversation_sound_exhaustive_listSize`).
+* `ConversationRoot` and `ConversationSound` fix the root before the challenges
+  (`response_rooted`) and compose the counts for any list decoder satisfying
+  `ListComplete` and the list bound (`conversation_knowledge_sound_front`).
+* `ConversationListSize` transfers the level-zero bound to distinct tables
+  (`packed_ne`, `size_of_listSize`).
+* `DeployedDecoder` proves exact membership in the plain decoder's list,
+  even for malformed rows (`mem_decodeTables`), and the polynomial field
+  operation bound for its Guruswami–Sudan step (`decodeRows_complexity`).
 * `OpeningCoinBlocks`: the opening's coins as one product of blocks, each block splitting the repetitions' coins, and
   every coins of it of the schedule's lengths (`splits_blocksProduct`, `splits_slot`, `splits_batch`, `splits_lanes`,
   `splits_samples`, `splits_query`, `fit_repetitionProduct`).
-* `OpeningSoundRun`: the opening's count at any prover's run with its bound explicit, the queries' two counts
-  `queries_sound_conversation`'s and `lastQueries_conversation`'s, and the exhaustive soundness at it
-  (`openingBound`, `splits_lastQuery`, `opening_sound_run`, `conversation_sound_exhaustive_run`).
-* `DeployedOpeningSound`: both at the deployed parameters and a circuit statement, the checks on the parameters
-  discharged, the radius and lists the model's (`levels_good`, `m_range`, `within_radAt`,
-  `Deployed.opening_sound_deployed`, `Deployed.conversation_sound_exhaustive_deployed`).
+* `OpeningSoundRun` derives the opening error on the actual draws
+  (`openingBound`, `opening_sound_run`). `DeployedOpeningSound` checks the
+  parameters (`opening_sound_deployed`). `DeployedKnowledgeSound` combines
+  this with list decoding and the front and link errors
+  (`conversation_knowledge_sound_deployed`, `knowledge_sound_deployed`).
 * `PadError` bounds the inner equations by 2^-114 per repetition (`sessionPadCost_le`).
 * `MaskedSuffixError` bounds the levels after level zero by 2^-98 (`masked_suffix_error`).
 * `MaskedQueryError` uses the padded radius at level zero (`masked_handover_error`).

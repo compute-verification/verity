@@ -60,7 +60,7 @@ theorem replay_knowledge_sound {P : Type} (strategy : P → Strategy)
 /-- On the whole-message channel no scheduling hypothesis on the prover
 is necessary. A peer can be any Core endpoint fixed before the challenges.
 The verifier's field codec must transmit and recover each challenge.
-The exhaustive extractor has no running time bound. -/
+The total cost of extraction remains unbounded. -/
 theorem endpoint_knowledge_sound {A : Type}
     (long : ∀ x, (coin.encode x).length = numberBits)
     (back : ∀ x, coin.decode (coin.encode x) = some x) :

@@ -382,8 +382,8 @@ attainable at t. Two independent dummy sessions from t disagree on a bit
 both delivered with probability ρ(t). Take the expectation over the prior.
 The prefix error is α.
 
-The extractor searches every table. The theorem gives no polynomial time
-bound, and the algebraic term 2⁻²⁰⁰ alone is not the knowledge error.
+The algebraic term 2⁻²⁰⁰ is only one part of the knowledge error.
+The total cost of extraction remains open.
 Privacy assumes HM96 hiding for the deployed leaf. The verifier may adapt
 its challenges after each bit. All possible tapes give η = 0, but K can be
 exponential and the bound can exceed one. Efficient simulation for the
@@ -464,10 +464,15 @@ The [Core proofs](../../security/Proofs/Argument.lean) separate two claims.
   decoder can ignore every reply and choose a witness from the statement
   whenever one exists.
 
-The [plain](Extractor.lean) and
-[masked](../../../security/Proofs/Constructions/FlockTyped/MaskedRecovery.lean)
-recovery proofs use concrete decoders that search tables recovered from
-reruns. Their local work remains unbounded.
+The [plain decoder](../../../security/Proofs/Constructions/FlockTyped/DeployedDecoder.lean)
+lists exactly the tables within the deployed radius. It reads padded columns,
+runs Guruswami–Sudan, unpacks each candidate and rechecks the original rows.
+Rechecking matters because padding can hide missing or excess lanes.
+`decodeRows_complexity` bounds field operations of the decoding step by
+`flockPoly` in the column bits. This excludes filling the word, rechecking,
+deduplication and final witness checks.
+The [masked extractor](../../../security/Proofs/Constructions/FlockTyped/MaskedRecovery.lean)
+still uses the mathematical list of nearby padded rows.
 
 ### Reducing a masked repetition
 

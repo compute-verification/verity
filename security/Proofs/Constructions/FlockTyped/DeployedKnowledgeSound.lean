@@ -1,11 +1,12 @@
 module
 
+public import Proofs.Constructions.FlockTyped.DeployedDecoder
 public import Proofs.Constructions.FlockTyped.DeployedErrors
 public import Proofs.Constructions.FlockTyped.UnboundRun
 
 /-! Flock's knowledge soundness in shares at the deployed parameters, for any prover, at circuit statements
 (`knowledge_sound_deployed`): `conversation_knowledge_sound_bounded` at the deployed draws, its counts the deployed
-soundness's (`conversation_sound_exhaustive_deployed`), their bound small (`errors_small`). -/
+soundness's (`conversation_knowledge_sound_deployed`), their bound small (`errors_small`). -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -21,13 +22,34 @@ variable {D : CircuitDescription RowOp} {blindBits width : ℕ} {commit : Commit
   (digest : Codec Digest) (digestBits : Nat) (node : Digest → Digest → Digest)
   (leaf : List Word → List Bool → Digest) (saltBits : Nat)
 
+/-- Recover the candidates by list decoding. The extractor reruns the prover
+on its seed. Only the arithmetic in `decodeRows` has a polynomial cost bound here. -/
+theorem conversation_knowledge_sound_deployed (s : DecidedStatement D commit) (least : Nat) (large : 22 ≤ least)
+    (small : least ≤ 35) (narrow : blockLog C s ≤ 35)
+    (seeds : List (List (SessionCoins F128 (circuitOf C s least)))) :
+    ConversationKnowledgeSoundness coin numberBits digest digestBits D RowOp.eval commit (circuitOf C · least)
+      lagrange skip pinned packing omega node leaf saltBits low s
+      (draws (draws coinList (24 + (circuitOf C s least).blocksLog)) 2)
+      (runCoins D commit (circuitOf C · least) s coinList) seeds QueriesSeed (errors (circuitOf C s least))
+      (listAt (circuitOf C s least) 0) := by
+  obtain ⟨h1, h2⟩ := m_range C s least large small narrow
+  exact conversation_knowledge_sound_front coin numberBits digest digestBits D RowOp.eval commit
+    (circuitOf C · least) (decode C · least) lagrange skip pinned packing omega node leaf saltBits low s
+    (fun a => decodeTables (circuitOf C a least)) (radAt (circuitOf C s least) 0) _ _ coinList
+    (openingProduct coinList _ (zeroOpeningCoins (circuitOf C s least).m)) seeds QueriesSeed _
+    (decode_correct C least) (by omega) fixed pinned_independent skipPoints skipW skipO skipV
+    skipPolynomials packing_facts (decodeTables_complete _ h1 h2) (decodeTables_length _ h1 h2)
+    (fun _ _ => ⟨_,rfl⟩) coinList_nodup (fit_openingProduct coinList _) (by simp [errors])
+    (link_sound coinList coinList_nodup _)
+    (fun σ => opening_sound_deployed C coin numberBits digest digestBits node leaf saltBits σ s least
+      large small narrow)
+
 /-- **Flock's knowledge soundness in shares at the deployed parameters, for any prover**, at circuit statements: on
     the deployed draws, with seeds every `reruns` sessions' coins, the accepted draws on which the extractor finds no
     opening number at most the sum of four terms. The count bound's share: 2^-200 of the draws. Broken: `reruns` times
     the colliding pairs of sessions at level 0. Lost: a share 2^d₀/(e·reruns) of the draws, so the reruns must exceed
     level 0's domain 2^d₀ for it to be small. Unbound: the seeds' number times `unboundBound`, the roots of the pairs
-    of sessions on one prefix colliding above level 0 under one cap. The extractor's running time is not bounded: it
-    searches every table. Hypotheses by kind. Of the parameters: `large`, `small` (`least`). Of the statement:
+    of sessions on one prefix colliding above level 0 under one cap. The full cost of recovery and checking remains unbounded. Hypotheses by kind. Of the parameters: `large`, `small` (`least`). Of the statement:
     `narrow`, `ports` (at most 2^10 ports). Of the draws: `some`, at least one rerun. -/
 theorem knowledge_sound_deployed (s : DecidedStatement D commit) (least : Nat) (large : 22 ≤ least)
     (small : least ≤ 35) (narrow : blockLog C s ≤ 35) (ports : s.ports.length ≤ 2 ^ 10) (reruns : Nat)
@@ -58,7 +80,7 @@ theorem knowledge_sound_deployed (s : DecidedStatement D commit) (least : Nat) (
   exact conversation_knowledge_sound_bounded coin numberBits digest digestBits D RowOp.eval commit (circuitOf C · least)
     lagrange skip pinned packing omega node leaf saltBits low s _ _ reruns _ QueriesSeed _
     (fit_repetitionProduct _ _ _) some (by omega)
-    (conversation_sound_exhaustive_deployed C coin numberBits digest digestBits node leaf saltBits s least large small
+    (conversation_knowledge_sound_deployed C coin numberBits digest digestBits node leaf saltBits s least large small
       narrow _) numbers
 
 end Constructions.FlockTyped.Deployed

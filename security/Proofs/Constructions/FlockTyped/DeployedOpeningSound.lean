@@ -9,12 +9,12 @@ public import Proofs.Constructions.FlockTyped.DeployedSkip
 public import Proofs.Constructions.FlockTyped.DeployedLevels
 public import Proofs.Constructions.FlockTyped.DeployedListSize
 
-/-! The opening's count and the exhaustive soundness at the deployed parameters, at a circuit statement: the field F128,
+/-! The opening's count at the deployed parameters, at a circuit statement: the field F128,
 its packing, its ω, its low bits and every number of F128 once as the draws (`coinList`). The checks on the parameters
 are discharged here: the packing's facts (`packing_facts`), m from 22 to 35 (`m_range`), the draws distinct
 (`coinList_nodup`), each level's model level good (`levels_good`) so that the lane coins fold at the deployed radius
 (`radAt`, `within_radAt`, `lanesFold_deployed`), and K a domain (`wideDomain`); the lists are the model's (`listAt`)
-(`opening_sound_deployed`, `conversation_sound_exhaustive_deployed`). -/
+(`opening_sound_deployed`). -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -85,28 +85,5 @@ noncomputable def errors (S : Constraints) : Errors where
   lincheck := 0
   ringSwitch := 0
   opening := openingBound S (2 ^ 128) (radAt S) (listAt S) (lanesBound S)
-
-/-- **Flock's soundness on its conversation at the deployed parameters, for any prover, with an extractor whose
-    running time is not bounded**, at circuit statements: `conversation_sound_exhaustive_run` at F128, its packing, ω,
-    low bits and the draws `coinList`, the statement's decoder `decode`. It is NOT knowledge soundness with an
-    efficient extractor: the witness is extracted by a search over every table, whose time is not bounded. Hypotheses
-    by kind. Of the parameters: `large`, `small`; the fixed coordinates' and the skip domain's checks are discharged
-    (`pinned_independent`, `skipPolynomials`). Of the statement: `narrow`. The error is the deployed counts
-    (`errors`). The list size is `Deployed.listSize`'s. -/
-theorem conversation_sound_exhaustive_deployed (s : DecidedStatement D commit) (least : Nat) (large : 22 ≤ least)
-    (small : least ≤ 35) (narrow : blockLog C s ≤ 35)
-    (seeds : List (List (SessionCoins F128 (circuitOf C s least)))) :
-    ConversationKnowledgeSoundness coin numberBits digest digestBits D RowOp.eval commit (circuitOf C · least)
-      lagrange skip pinned packing omega node leaf saltBits low s
-      (draws (draws coinList (24 + (circuitOf C s least).blocksLog)) 2)
-      (runCoins D commit (circuitOf C · least) s coinList) seeds QueriesSeed (errors (circuitOf C s least))
-      (listAt (circuitOf C s least) 0) := by
-  obtain ⟨h1, h2⟩ := m_range C s least large small narrow
-  exact conversation_sound_exhaustive_run coin numberBits digest digestBits D RowOp.eval commit (circuitOf C · least)
-    (decode C · least) lagrange skip pinned packing omega node leaf saltBits low s _ _ _ coinList seeds _
-    (decode_correct C least) h1 h2 fixed pinned_independent skipPoints skipW skipO skipV
-    skipPolynomials packing_facts (listSize _ h1 h2) (lanesFold_deployed _ h1 h2 _ (fun _ => le_rfl))
-    coinList_nodup (fun l => coinList_uniformAt _ l h2) (by simp [errors]) le_rfl
-    (by rw [coinList_length]; exact le_rfl)
 
 end Constructions.FlockTyped.Deployed
