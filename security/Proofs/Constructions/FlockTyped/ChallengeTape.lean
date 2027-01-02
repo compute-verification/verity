@@ -1,4 +1,5 @@
 module
+public import Proofs.Constructions.FlockTyped.RequestLayout
 public import Proofs.Constructions.FlockTyped.FrontEndpoint
 public import Proofs.Constructions.FlockTyped.Request
 public import Proofs.Constructions.FlockTyped.MaskedCoins
@@ -147,24 +148,23 @@ The contents of the i preceding replies are irrelevant. -/
 def challengeBitsBefore (i : Nat) : Nat :=
   (((sessionRequest S (zeroCoins S)).repliesTo (List.replicate i [])).flatMap Prod.snd).length
 
-private theorem challenge_length (c : SessionCoins F128 S) (fit : c.Fit) (xs : List Message) :
-    (((sessionRequest S c).repliesTo xs).flatMap Prod.snd).length =
-      ((drawWidths (sessionTurns S 128)).take (drawsBeforeSend (sessionTurns S 128) xs.length)).sum :=
-  Phase.request_length (sessionTurns S 128) (sessionDraws numberCodec 128 c) xs (sessionRequest_eq S c fit)
-    (sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S c fit)
-
 theorem challengeBitsBefore_eq (i : Nat) :
     challengeBitsBefore S i =
       ((drawWidths (sessionTurns S 128)).take (drawsBeforeSend (sessionTurns S 128) i)).sum := by
-  rw [challengeBitsBefore,challenge_length S _ (zeroCoins_fit S),List.length_replicate]
+  unfold challengeBitsBefore
+  have fit := zeroCoins_fit (E := F128) S
+  rw [Phase.request_length (sessionTurns S 128) _ _ (sessionRequest_eq S _ fit)
+    (sessionDraws_widths numberCodec 128 number_length number_back S _ fit),List.length_replicate]
 
 /-- Exactly the available challenge bits after any given replies,
 including when those replies are malformed. -/
 theorem challenges_before (c : SessionCoins F128 S) (fit : c.Fit) (xs : List Message) :
     ((sessionRequest S c).repliesTo xs).flatMap Prod.snd =
       (challengeTape S c).take (challengeBitsBefore S xs.length) := by
-  have eq := List.prefix_iff_eq_take.mp (challengeTape_prefix S c xs)
-  rwa [challenge_length S c fit,← challengeBitsBefore_eq] at eq
+  have same := Network.request_layout numberCodec 128 number_length S fit (zeroCoins_fit S)
+  exact (List.prefix_iff_eq_take.mp (challengeTape_prefix S c xs)).trans
+    (congrArg (fun n => (challengeTape S c).take n)
+      (same.repliesTo_length (Network.request_nonadaptive _ _ _ _) (List.length_replicate ..).symm))
 
 theorem decode_challengeTape (c : SessionCoins F128 S) (fit : c.Fit) :
     (Draws.session (Format.number numberCodec 128) S).all (challengeTape S c) = some c :=

@@ -8,24 +8,6 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped.Phase
 open Verity Endpoint Rounds
 
-private theorem answerTo_widths (ts : List Move) (ds es : List Message)
-    (same : ds.map List.length = es.map List.length)
-    (reply : Nat → Message → Option Message) (i : Nat) (bs : Message) :
-    answerTo verifier reply (request ts ds) i bs =
-      answerTo verifier reply (request ts es) i bs := by
-  induction ts generalizing ds es i bs with
-  | nil => rfl
-  | cons t ts ih =>
-    cases t with
-    | send =>
-      rw [request,request,answerTo,answerTo]
-      cases reply i bs <;> simp only [ih ds es same]
-    | draw =>
-      cases ds <;> cases es <;> simp at same
-      · rfl
-      · rename_i d ds e es
-        simp only [request,answerTo,same.1,ih ds es same.2]
-
 /-- Live delivery and replay use the same first complete prefix. -/
 private theorem frame_complete {R C : Type} {phase : Phase R C} {ms : List Message}
     (stable : phase.Stable) (ok : List.Forall₂ (fun f m => f m = some []) phase.readers ms)
@@ -56,19 +38,18 @@ theorem fromInputs_frames {R C : Type} {phase : Phase R C} {c : C} {ms : List Me
 /-- The public template fixes widths. The live reply is tested only
 on prefixes of the verifier's actual request. -/
 theorem bitReplies_honest {R C : Type} (phase : Phase R C) (limit : Nat)
-    (p q : Endpoint Party Message Bool) (c z : C)
+    (p q : Endpoint Party Message Bool) (c : C)
     (reply : Nat → Message → Option Message) (ms : List Message)
     (actual : p.fragment = (phase.template c).fragment)
-    (publicReq : q.fragment = (phase.template z).fragment)
-    (stable : phase.Stable) (back : phase.Backs False) (fit : phase.Fits c) (zero : phase.Fits z)
+    (layout : SameLayout q p)
+    (stable : phase.Stable) (fit : phase.Fits c)
     (ok : List.Forall₂ (fun f m => f m = some []) phase.readers ms)
     (fits : ∀ m ∈ ms, m.length ≤ limit)
     (answers : ∀ rs : List Message, rs.length < ms.length →
       reply rs.length ((p.repliesTo rs).flatMap Prod.snd) = ms[rs.length]?) :
     (runAgainst verifier prover (requestBits phase.turns (phase.frames limit) (phase.draws c))
       (answerTo verifier reply q 0 [])).bind Prod.fst = some ms := by
-  rw [← answerTo_fragment,publicReq,answerTo_fragment,template,
-    answerTo_widths _ _ _ ((phase.widths back z zero).trans (phase.widths back c fit).symm)]
+  rw [layout.answerTo_eq,← answerTo_fragment _ _ p,actual,answerTo_fragment]
   have count := ok.length_eq.symm.trans phase.length_readers
   refine readFrames_answerTo verifier prover (fun _ r => r) verifier_ne_prover
     (phase.template c) (phase.frames limit) ms reply

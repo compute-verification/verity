@@ -29,7 +29,9 @@ theorem masked_request_cut (ys : List Message)
     ((request).sentStream ans).length = (((request).repliesTo ys).flatMap Prod.snd).length := by
   obtain ⟨ts,turns,count,_⟩ := masked_session_split (shape) 128
   rw [masked_sends,maskedChallengeTape_length _ _ (zeroMaskedCoins_fit _),maskedChallengeBits_eq,
-    maskedRequest_length _ _ (zeroMaskedCoins_fit _),len,← count,turns,drawsBeforeSend_at,drawWidths_append]
+    Phase.request_length (maskedSessionTurns (shape) 128) _ _ (maskedRequest_eq (shape) _ (zeroMaskedCoins_fit _))
+      (maskedSessionDraws_widths numberCodec 128 number_length number_back (shape) _ (zeroMaskedCoins_fit _)),
+    len,← count,turns,drawsBeforeSend_at,drawWidths_append]
   simp only [drawWidths,List.append_nil,← length_drawWidths,List.take_length]
 
 /-- The verifier's delivered challenges against this particular prover tape. -/

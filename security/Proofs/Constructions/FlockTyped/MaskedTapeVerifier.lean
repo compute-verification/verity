@@ -17,13 +17,9 @@ order and frame readers come from the zero challenges. -/
 theorem supply_masked (limit : Nat) (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
     supply none (projectedMaskedSession S limit (zeroMaskedCoins S)) (maskedChallengeTape S c) =
       projectedMaskedSession S limit c := by
-  have widths := maskedSessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S
-  rw [projectedMaskedSession,projectedMaskedSession,maskedChallengeTape_eq S c fit,
-    supply_readFrames _ _ _ (Frame.checked_input prover limit _),maskedRequest_eq S _ (zeroMaskedCoins_fit S),
-    ← readFrames_fragment _ (Network.maskedRequest _ _ _ _),maskedRequest_eq S _ fit]
-  congr 1
-  exact Phase.supply_request (maskedSessionTurns S 128) _ _
-      ((widths _ (zeroMaskedCoins_fit S)).trans (widths _ fit).symm)
+  exact (Network.maskedRequest_layout numberCodec 128 number_length S
+    (zeroMaskedCoins_fit S) fit).supply_readFrames (Network.maskedRequest_nonadaptive _ _ _ _)
+      (read := fun _ reader => reader) (Frame.checked_input prover limit (maskedFraming S).tests)
 
 theorem projectedMaskedSession_sends (limit : Nat) (c : MaskedSessionCoins F128 S) :
     Sends (fun x => x.isSome) (projectedMaskedSession S limit c) (maskedChallengeTape S c).length :=

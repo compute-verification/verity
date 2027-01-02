@@ -2,6 +2,7 @@ module
 
 public import Proofs.Constructions.SplitLengths
 public import Proofs.Constructions.FlockTyped.OpeningEndpoint
+public import Proofs.Constructions.FlockTyped.RequestLayout
 public import Proofs.Constructions.FlockTyped.DrawsBack
 public import Proofs.Constructions.FlockTyped.FixedPlan
 public import Proofs.Constructions.FlockTyped.DeployedFrontPlan
@@ -10,70 +11,6 @@ public import Proofs.Constructions.FlockTyped.DeployedFrontPlan
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Network
 open Verity Endpoint Rounds
-
-section
-variable {E : Type} (coin : Codec E) (bits : Nat)
-local notation "Peer" => Endpoint Party Message Bool
-
-private theorem level_fixed (rs : List (Wide E)) {next : Peer}
-    (h : next.Nonadaptive) : (Lanes.levelRequest coin bits rs next).Nonadaptive := by
-  unfold Lanes.levelRequest
-  exact List.foldrRecOn (motive := Nonadaptive) rs _ h fun _ tail _ _ =>
-    ⟨fun _ _ => rfl,fun _ => tail⟩
-
-private theorem close_fixed (f : FoldCoins E) {next : Peer}
-    (h : next.Nonadaptive) : (Lanes.closeRequest coin bits f next).Nonadaptive := by
-  unfold Lanes.closeRequest
-  refine List.foldrRecOn (motive := Nonadaptive) _ _ ?_ ?_
-  · exact ⟨fun _ _ => rfl,fun _ => h⟩
-  · exact fun _ rest _ _ => ⟨fun _ _ => rfl,fun _ => rest⟩
-
-private theorem levels_fixed (c : OpeningCoins E) (fs : List (FoldCoins E)) :
-    (Lanes.levelsRequest coin bits c fs).Nonadaptive := by
-  unfold Lanes.levelsRequest
-  refine List.foldrRecOn (motive := Nonadaptive) _ _ (level_fixed coin bits _ ?_) ?_
-  · exact True.intro
-  exact fun _ tail f _ => level_fixed coin bits _ (close_fixed coin bits f tail)
-
-private theorem twice_fixed (S : Constraints) (pts : LinkPoints E S) {a b : Peer}
-    (ha : a.Nonadaptive) (hb : b.Nonadaptive) : (twice coin bits S pts a b).Nonadaptive := by
-  refine ⟨fun _ _ => rfl,fun _ => ?_⟩
-  exact ha.bind fun _ => hb.bind fun _ =>
-    ⟨fun _ _ => rfl,fun _ => ⟨fun _ _ => rfl,fun _ => True.intro⟩⟩
-
-variable [Zero E] (S : Constraints)
-
-private theorem front_fixed (ch : RepetitionCoins E S) : (frontRequest coin S ch).Nonadaptive := by
-  unfold frontRequest
-  exact nonadaptive_receiveRuns _ _ _ (by trivial) _ _
-
-/-- The request fixes every transfer before the replies are known.
-The receiver can still reject a malformed frame and stop early. -/
-theorem request_nonadaptive (c : SessionCoins E S) :
-    (request coin bits S c).Nonadaptive := by
-  have rep (ch : RepetitionCoins E S) : (repetitionRequest coin bits S ch).Nonadaptive := by
-    apply (front_fixed coin S ch).bind
-    exact fun _ => ⟨fun _ _ => rfl,fun _ => ⟨fun _ _ => rfl,fun _ => levels_fixed coin bits _ _⟩⟩
-  exact twice_fixed coin bits S _ (rep c.first) (rep c.second)
-
-/-- The masked request is also independent of all replies, even
-when a challenge list has the wrong length. -/
-theorem maskedRequest_nonadaptive (c : MaskedSessionCoins E S) :
-    (maskedRequest coin bits S c).Nonadaptive := by
-  have rep (ch : MaskedCoins E S) : (maskedRepetitionRequest coin bits S ch).Nonadaptive := by
-    refine ⟨fun _ _ => rfl,fun _ => ?_⟩
-    apply (front_fixed coin S ch.plain).bind
-    intro _
-    apply Nonadaptive.bind
-    · unfold Lanes.hiddenRequest
-      refine ⟨fun _ _ => rfl,fun _ => ⟨fun _ _ => rfl,fun _ => level_fixed coin bits _ ?_⟩⟩
-      exact ⟨fun _ _ => rfl,fun _ => close_fixed coin bits _ (levels_fixed coin bits _ _)⟩
-    intro _
-    unfold innerRequest
-    exact List.foldrRecOn (motive := Nonadaptive) _ _ (by trivial) fun _ tail _ _ =>
-      ⟨fun _ _ => rfl,fun _ => tail⟩
-  exact twice_fixed coin bits S _ (rep c.first) (rep c.second)
-end
 
 /-- Specializing a field log to the verifier discards every response,
 even if its values disagree with the honest execution. -/

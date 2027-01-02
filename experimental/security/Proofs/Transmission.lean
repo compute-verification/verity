@@ -1083,6 +1083,101 @@ theorem Nonadaptive.bind {p : Endpoint L V A} (h : Nonadaptive p)
     refine ⟨fun x y => ?_,fun x => ih x (h.2 x)⟩
     exact congrArg (· >>= f) (h.1 x y)
 
+/-- On every common input history the endpoints agree on the next peer,
+direction, outgoing width and eventual return value. The payloads and
+the choice of what to do after different inputs can vary. -/
+inductive SameLayout : Endpoint L (List B) A → Endpoint L (List B) A → Prop
+  | done {x} : SameLayout (.done x) (.done x)
+  | send {l xs ys p q} (width : xs.length = ys.length) (rest : SameLayout p q) :
+      SameLayout (.send l xs p) (.send l ys q)
+  | recv {l f g} (rest : ∀ x, SameLayout (f x) (g x)) :
+      SameLayout (.recv l f) (.recv l g)
+
+namespace SameLayout
+variable {p q : Endpoint L (List B) A}
+
+theorem bind (h : SameLayout p q) {f g : A → Endpoint L (List B) V}
+    (tail : ∀ a, SameLayout (f a) (g a)) : SameLayout (p >>= f) (q >>= g) := by
+  induction h with
+  | done => exact tail _
+  | send width _ ih => exact .send width ih
+  | recv _ ih => exact .recv ih
+
+/-- Field deliveries can change value without changing the grouped request.
+Only their sources and a common encoding width matter. -/
+theorem of_sources {I : Type} [DecidableEq I] (sender : I) (peer : L) {encode : V → List B}
+    {n : Nat} (width : ∀ v, (encode v).length = n) (tail : SameLayout p q)
+    {xs ys : List (Delivery I V)} (sources : xs.map Delivery.src = ys.map Delivery.src) (inside : Bool) :
+    SameLayout (receiveRuns sender peer encode p xs inside) (receiveRuns sender peer encode q ys inside) := by
+  induction xs generalizing ys inside with
+  | nil => cases ys with
+    | nil => exact tail
+    | cons => simp at sources
+  | cons x xs ih =>
+    cases ys with
+    | nil => simp at sources
+    | cons y ys =>
+      simp only [List.map_cons,List.cons.injEq] at sources
+      rw [receiveRuns,receiveRuns,sources.1]
+      split
+      · cases inside
+        · exact .recv fun _ => ih sources.2 _
+        · exact ih sources.2 _
+      · exact .send ((width _).trans (width _).symm) (ih sources.2 _)
+
+/-- A responder uses only the receive positions and outgoing widths of
+the request. All challenge values come from its actual peer. -/
+theorem answerTo_eq (h : SameLayout p q) (l : L) (reply : Nat → List B → Option (List B))
+    (i : Nat) (bs : List B) :
+    answerTo l reply p i bs = answerTo l reply q i bs := by
+  induction h generalizing i bs with
+  | done => rfl
+  | send width _ ih => simp only [answerTo,width,ih]
+  | recv _ ih =>
+    rw [answerTo,answerTo]
+    cases reply i bs <;> simp only [ih]
+
+/-- The second request ignores replies, so even histories with different
+payloads give the same number of available outgoing bits. -/
+theorem repliesTo_length (h : SameLayout p q) (fixed : q.Nonadaptive)
+    {xs ys : List (List B)} (len : xs.length = ys.length) :
+    ((p.repliesTo xs).flatMap Prod.snd).length = ((q.repliesTo ys).flatMap Prod.snd).length := by
+  induction h generalizing xs ys with
+  | done => rfl
+  | send width _ ih =>
+    rw [repliesTo,repliesTo,List.flatMap_cons,List.flatMap_cons,List.length_append,List.length_append]
+    rw [width,ih fixed len]
+  | @recv l f g _ ih =>
+    cases xs <;> cases ys <;> simp at len
+    · rfl
+    · rename_i x xs y ys
+      rw [repliesTo,repliesTo,fixed.1 y x]
+      exact ih x (fixed.2 x) len
+
+/-- Supply one fixed request's sends to another with the same layout.
+The equality keeps every receive continuation, even off an honest run. -/
+theorem supply_fragment (h : SameLayout p q) (fixed : q.Nonadaptive) (stop : A) :
+    supply stop p.fragment ((q.sentStream (fun _ => [])).map fun b => [b]) = q.fragment := by
+  induction h with
+  | done => rfl
+  | send width _ ih =>
+    rw [fragment_send,fragment_send,sentStream,List.map_append,
+      supply_sendAll _ _ _ _ _ (by simpa using width),ih fixed]
+  | @recv l f g _ ih =>
+    rw [fragment,sentStream,supply,fragment]
+    exact congrArg (Endpoint.recv l) (funext fun x => by
+      rw [fixed.1 [] x]
+      exact ih x (fixed.2 x))
+
+theorem supply_readFrames {F : Type} {p q : Endpoint L (List B) Bool}
+    (h : SameLayout p q) (fixed : q.Nonadaptive)
+    {read : L → F → Endpoint L B (Option (List B))} {fs : List F}
+    (input : ∀ l, ∀ f ∈ fs, Sends (fun _ => True) (read l f) 0) :
+    supply none (p.readFrames read fs) (q.sentStream (fun _ => [])) = q.readFrames read fs := by
+  rw [Endpoint.supply_readFrames _ _ _ input,h.supply_fragment fixed,readFrames_fragment]
+
+end SameLayout
+
 theorem nonadaptive_receiveRuns {I : Type} [DecidableEq I]
     (sender : I) (peer : L) (encode : V → B) {next : Endpoint L B A}
     (rest : next.Nonadaptive) (log : List (Delivery I V)) (inside : Bool) :

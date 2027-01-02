@@ -8,24 +8,6 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Endpoint Rounds Rounds.Execution Common
 
-/-- Changing the bits in each draw leaves all receive positions fixed.
-The comparison is on the requests, before choosing any frame readers. -/
-theorem Phase.supply_request (ts : List Move) (xs ys : List Message)
-    (widths : xs.map List.length = ys.map List.length) :
-    supply false (request ts xs).fragment (ys.flatten.map fun b => [b]) =
-      (request ts ys).fragment := by
-  induction ts generalizing xs ys with
-  | nil => rfl
-  | cons t ts ih =>
-    cases t with
-    | send => exact congrArg (Endpoint.recv prover) (funext fun _ => ih xs ys widths)
-    | draw w =>
-      cases xs <;> cases ys <;> simp at widths
-      · rfl
-      · rename_i x xs y ys
-        rw [request,request,fragment_send,fragment_send,List.flatten_cons,List.map_append,
-          supply_sendAll _ _ _ _ _ (by simpa using widths.1),ih _ _ widths.2]
-
 theorem Frame.checked_input {L : Type} (peer : L) (limit : Nat) (checks : List Frame.Check) :
     ∀ _ : L, ∀ r ∈ checks.map (Frame.receiveChecked peer limit),
       Sends (fun _ => True) r 0 := by
@@ -47,13 +29,9 @@ variable (S : Constraints)
 
 theorem supply_plain (limit : Nat) (c : SessionCoins F128 S) (fit : c.Fit) :
     supply none (projectedSession S limit (zeroCoins S)) (challengeTape S c) = projectedSession S limit c := by
-  have widths := sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S
-  rw [projectedSession,projectedSession,challengeTape_eq S c fit,
-    supply_readFrames _ _ _ (Frame.checked_input prover limit _),sessionRequest_eq S _ (zeroCoins_fit S),
-    ← readFrames_fragment _ (sessionRequest S _),sessionRequest_eq S _ fit]
-  congr 1
-  exact Phase.supply_request (sessionTurns S 128) _ _
-      ((widths _ (zeroCoins_fit S)).trans (widths _ fit).symm)
+  exact (Network.request_layout numberCodec 128 number_length S (zeroCoins_fit S) fit).supply_readFrames
+    (Network.request_nonadaptive _ _ _ _) (read := fun _ reader => reader)
+    (Frame.checked_input prover limit (plainFraming S).tests)
 
 /-- Against any peer, at most this many sends. A complete response
 requires every challenge bit to have been delivered. -/

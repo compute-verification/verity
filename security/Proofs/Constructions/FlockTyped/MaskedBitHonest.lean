@@ -72,11 +72,9 @@ theorem projectedMaskedReplies_honest (limit : Nat) (a : Witness) (t : Tape) (c 
   let z := zeroMaskedCoins (E := F128) (shape)
   let req := Network.maskedRequest numberCodec 128 (shape)
   rw [maskedBits,projectedMaskedReplies,← masked_session_endpoint _ _ c fit]
-  refine (phase).bitReplies_honest limit (req c) (req z) c z _ _
-    (maskedRequest_eq (shape) c fit) (maskedRequest_eq (shape) z (zeroMaskedCoins_fit _))
-    (maskedSessionPhase_stable ..)
-    (maskedSessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back False nofun _)
-    ((maskedSessionPhase_fits ..).mpr fit) ((maskedSessionPhase_fits ..).mpr (zeroMaskedCoins_fit _))
+  refine (phase).bitReplies_honest limit (req c) (req z) c _ _ (maskedRequest_eq (shape) c fit)
+    (Network.maskedRequest_layout numberCodec 128 number_length (shape) (zeroMaskedCoins_fit _) fit)
+    (maskedSessionPhase_stable ..) ((maskedSessionPhase_fits ..).mpr fit)
     ok fits ?_
   exact maskedProgramReply_honest C s least a t c fit go len
 

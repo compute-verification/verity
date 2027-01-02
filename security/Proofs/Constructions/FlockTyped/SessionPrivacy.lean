@@ -184,15 +184,14 @@ private theorem maskedReplyAt_eq (a : Witness) (r : Tape) (c : Draw) (k : Nat) :
   rw [masked_replies C s least a r c.1 c.2,List.getElem?_take]
   simp only [maskedReplyAt,releaseReply_eq]
 
-/-- Number of challenge bits available after arbitrary previous replies.
-In particular, no validity condition on the replies is needed. -/
+/-- The public request and any supported masked request release exactly
+the same number of challenge bits after arbitrary replies. -/
 theorem maskedRequest_length (S : Constraints) (c : MaskedSessionCoins F128 S)
     (fit : c.Fit) (rs : List Message) :
-    let ts := maskedSessionTurns S 128
     (((Network.maskedRequest numberCodec 128 S c).repliesTo rs).flatMap Prod.snd).length =
-      ((drawWidths ts).take (drawsBeforeSend ts rs.length)).sum :=
-  Phase.request_length (maskedSessionTurns S 128) (maskedSessionDraws numberCodec 128 c) rs (maskedRequest_eq S c fit)
-    (maskedSessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S c fit)
+      (((Network.maskedRequest numberCodec 128 S (zeroMaskedCoins S)).repliesTo rs).flatMap Prod.snd).length :=
+  (Network.maskedRequest_layout numberCodec 128 number_length S fit (zeroMaskedCoins_fit S)).repliesTo_length
+    (Network.maskedRequest_nonadaptive _ _ _ _) rfl
 
 /-- The actual request fixes the cut. The live prover gives the same
 reply or refusal on every completion of the challenges delivered so far. -/
@@ -205,9 +204,8 @@ theorem maskedProgramReply_request (a : Witness) (r : Tape) (c : Draw) (rs : Lis
       (maskedChallengeTape (shape) (zeroMaskedCoins (shape))).length := by
     have pre := repliesTo_sentStream (request) rs
     rw [masked_sends] at pre
-    have bound := pre.length_le
-    rw [maskedRequest_length _ _ (zeroMaskedCoins_fit _)] at bound
-    rwa [maskedRequest_length _ _ c.2]
+    rw [maskedRequest_length _ _ c.2]
+    exact pre.length_le
   rw [maskedProgramReply_eq C s least a r _ _ short,maskedReplyAt,← Messages.maskedSession_eq,
     compiledMaskedResponse_eq,Phase.request_challenges (scheduleM) (maskedSessionDraws numberCodec 128 c.1)
       rs (maskedRequest_eq (shape) c.1 c.2)]
@@ -231,7 +229,7 @@ theorem masked_bit_log (a : Witness) (r : Tape) (q : Endpoint Party Bool A) (c :
   rw [masked_sends] at h
   have prefixEq := List.prefix_iff_eq_take.mp h
   rw [maskedRequest_length _ _ c.2] at prefixEq
-  rw [maskedRequest_length _ _ (zeroMaskedCoins_fit _),← prefixEq]
+  rw [← prefixEq]
   exact (maskedProgramReply_request C s least a r c rs).trans (maskedReplyAt_eq C s least a r c _)
 
 noncomputable def maskedInterruptions (a : Witness) (r : Tape) (q : Endpoint Party Bool A) :=

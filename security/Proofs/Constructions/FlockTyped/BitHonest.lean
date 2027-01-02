@@ -158,11 +158,9 @@ theorem projectedReplies_honest (limit : Nat) (a : Opening D (Blind := Bits blin
     lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s a tape c fit
   have backs := sessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back
     True (fun _ => reads_number digestCodec 512 deployed_codecs.longDigest deployed_codecs.backDigest) shape
-  refine (phase).bitReplies_honest limit _ _ c (zeroCoins shape) _ _
-    (sessionRequest_eq shape c fit) (sessionRequest_eq shape _ (zeroCoins_fit shape))
-    (sessionPhase_stable ..)
-    (sessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back False nofun _)
-    ((sessionPhase_fits ..).mpr fit) ((sessionPhase_fits ..).mpr (zeroCoins_fit shape))
+  refine (phase).bitReplies_honest limit _ _ c _ _ (sessionRequest_eq shape c fit)
+    (Network.request_layout numberCodec 128 number_length shape (zeroCoins_fit shape) fit)
+    (sessionPhase_stable ..) ((sessionPhase_fits ..).mpr fit)
     (((phase).readers_messages backs _ shaped).imp fun _ _ h => by simpa using h []) fits ?_
   intro rs _
   rw [programReply_request C s least a tape enough c fit,compileResponse_eq C s least a tape enough c fit,
