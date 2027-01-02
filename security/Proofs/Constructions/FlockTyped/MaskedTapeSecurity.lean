@@ -33,8 +33,8 @@ theorem maskedTape_complete (large : 25 ≤ least) (small : least ≤ 35)
       ∀ m ∈ (frames).write (compiledMaskedResponse C s least a t c), m.length ≤ limit) :
     let draws := Transfer.pairs tapes (seqs [false,true] (maskedChallengeBits (shape)))
     Complete (Statement := Unit) (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a)
-      (fun _ a t => maskedBits C s least a t) id (recordTape (maskedTapeVerifier C s least limit))
-      (fun _ t => verifyTape (maskedTapeVerifier C s least limit) t = true)
+      (fun _ a t => maskedBits C s least a t) id (recordTape verifier prover (fun _ : Unit => maskedTapeVerifier C s least limit))
+      (fun _ t => verifyTape prover (maskedTapeVerifier C s least limit) t = true)
       (fun _ _ E => hits draws E ≤ draws.length / 2 ^ 122 + 4 * (shape).m * draws.length / 2 ^ 128) := by
   intro draws x a rel
   let cs := everyMaskedSession everyNumber (shape)
@@ -119,7 +119,7 @@ theorem maskedTape_knowledge_sound {A : Type} (second : Bool)
       (∀ i, IsRowCollisionRate sizedNode sizedLeaf 1536 cs (entries i) i.1 i.2.val (rate i)) ∧
       KnowledgeSound (Statement := Unit) (Prover := Endpoint Party Bool A)
         (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
-        (recordTape (maskedTapeVerifier C s least limit)) (fun _ t => verifyTape (maskedTapeVerifier C s least limit) t = true)
+        (recordTape verifier prover (fun _ : Unit => maskedTapeVerifier C s least limit)) (fun _ t => verifyTape prover (maskedTapeVerifier C s least limit) t = true)
         QueriesSeed (fun p x bad => recordedWithin C s least second d rate (represent p) x
           (fun r => bad (Prod.map write (List.map write) r))) := by
   intro cs run entries write
@@ -147,11 +147,11 @@ variable {A : Type}
 /-- Actual inputs to the framed verifier, including every partial reply.
 Opening lengths and values need not be valid for this recording law. -/
 def recordCheckedMasked (cert : Nat → Message) :=
-  recordTape (A := A) (fun b => openChallenges cert (maskedTapeVerifier C s least limit b))
+  recordTape (A := A) verifier prover (fun (_ : Unit) b => openChallenges cert (maskedTapeVerifier C s least limit b))
 
 theorem verifyCheckedMasked_run (cert : Nat → Message)
     (p : Endpoint Party Bool A) (bs : Message) :
-    verifyTape (maskedTapeVerifier C s least limit) (recordCheckedMasked C s least limit cert p bs ()) =
+    verifyTape prover (maskedTapeVerifier C s least limit) (recordCheckedMasked C s least limit cert p bs ()) =
       (runAgainst verifier prover (openChallenges cert (maskedTapeVerifier C s least limit bs)) p).any
         Prod.fst := by
   unfold recordCheckedMasked verifyTape recordTape maskedTapeVerifier
@@ -172,7 +172,7 @@ theorem recordCheckedMasked_eq (opening : Message → Message) (cert : Nat → M
     (p : Endpoint Party Bool A) (bs : Message) (x : Unit)
     (causal : ∀ i, i < bs.length → cert i = opening (bs.take (i+1))) :
     recordCheckedMasked C s least limit cert p bs x =
-      recordTape (maskedTapeVerifier C s least limit) (unframeMasked C s least limit opening p) bs x := by
+      recordTape verifier prover (fun _ : Unit => maskedTapeVerifier C s least limit) (unframeMasked C s least limit opening p) bs x := by
   let q := projectedMaskedSession (shape) limit (zeroMaskedCoins (shape))
   dsimp only [recordCheckedMasked,recordTape,maskedTapeVerifier]
   split
@@ -206,14 +206,14 @@ theorem checkedMasked_knowledge_sound [Fintype R] [Nonempty R]
     {within : Endpoint Party Bool Unit → Unit → (Message × List Message → Prop) → Prop}
     (sound : KnowledgeSound (Statement := Unit)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
-      (recordTape (maskedTapeVerifier C s least limit)) (fun _ t => verifyTape (maskedTapeVerifier C s least limit) t = true)
+      (recordTape verifier prover (fun _ : Unit => maskedTapeVerifier C s least limit)) (fun _ t => verifyTape prover (maskedTapeVerifier C s least limit) t = true)
       QueriesSeed within) :
     ∃ shift : Slot → Bool → Equiv.Perm R,
       (∀ i b r, issue i b (shift i b r) = issue i false r) ∧
       KnowledgeSound (Statement := Unit) (Prover := (Slot → M) → Endpoint Party Bool A)
         (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
         (recordCommittedMasked C s least limit issue write)
-        (fun _ t => verifyTape (maskedTapeVerifier C s least limit) t = true)
+        (fun _ t => verifyTape prover (maskedTapeVerifier C s least limit) t = true)
         QueriesSeed (fun p x bad => ∀ r : Slot → R,
           let draw := fun bs => (bs,rerandomize shift bs r)
           within (unframeMasked C s least limit (online write shift r) (p fun i => issue i false (r i))) x

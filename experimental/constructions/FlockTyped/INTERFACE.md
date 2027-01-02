@@ -21,8 +21,10 @@ use the public limit `Frame.budget 128 512 1536 S`. For masked replay,
 use the same public per-reply limit as the live verifier.
 The verifier takes a private random bit string of the public length. It
 releases one bit at each challenge send. Save that string and the sequence
-of prover bits actually received. For either verifier `v`, `recordTape v`
-produces this pair and `verifyTape v` replays it. Replay gives the same
+of prover bits actually received. For a family of verifiers `v` indexed by the public
+statement `x`, [Core](../../verity/runtime/Transmission.lean) records this pair
+with `Endpoint.recordTape verifier prover v p tape x` and replays it with
+`Endpoint.verifyTape prover (v x)`. For both modes, replay gives the same
 verdict, counting an unfinished interaction as a failure. Replay needs
 no extra message boundaries or completion flag.
 

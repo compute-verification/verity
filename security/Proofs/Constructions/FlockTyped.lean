@@ -29,7 +29,7 @@ its own salt tape and receives challenges through the channel.
 
 For composition, fix a circuit description and let each public input
 select a statement. `argument_complete` and `argument_knowledge_sound`
-provide Core's two guarantees on the same `recordArgument`. The
+provide Core's two guarantees on the same `Endpoint.recordTape`. The
 extractor has a fixed query schedule and unrestricted local computation.
 `argument_bits_simulated` uses the same record with an arbitrary auditor.
 Given its prior state and the bits it received, replay recovers every

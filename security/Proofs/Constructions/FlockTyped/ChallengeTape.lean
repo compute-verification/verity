@@ -111,6 +111,10 @@ theorem masked_width (S : Constraints) :
     Draws.Exact (Draws.maskedSession (Format.number numberCodec 128) S) (maskedChallengeBits S) :=
   (masked_sample_space S everyNumber_full).2
 
+theorem maskedChallengeTape_length (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
+    (maskedChallengeTape S c).length = maskedChallengeBits S :=
+  (masked_width S).length_of_read (decode_maskedChallengeTape S c fit)
+
 /-- A fixed-width reader always decodes the completed prefix. In particular
 the default in the reference calculation can never affect the result. -/
 private theorem read_padded {α : Type} {r : Draws α} {pad bs : Message}
@@ -136,13 +140,6 @@ theorem readMaskedPrefix_excess (bs : Message)
   unfold readMaskedPrefix
   rw [ChallengePrefix.read,ite_eq_right (Nat.not_le.mpr long)]
 
-/-- No assumptions on how many replies are available or how they were
-chosen. A stalled request can only shorten the challenge tape. -/
-theorem challengeTape_prefix (c : SessionCoins F128 S) (xs : List Message) :
-    ((sessionRequest S c).repliesTo xs).flatMap Prod.snd <+: challengeTape S c := by
-  have h := Endpoint.repliesTo_sentStream (sessionRequest S c) xs
-  rwa [session_sends S c] at h
-
 /-- The public request determines the challenge budget of reply i.
 The contents of the i preceding replies are irrelevant. -/
 def challengeBitsBefore (i : Nat) : Nat :=
@@ -161,10 +158,8 @@ including when those replies are malformed. -/
 theorem challenges_before (c : SessionCoins F128 S) (fit : c.Fit) (xs : List Message) :
     ((sessionRequest S c).repliesTo xs).flatMap Prod.snd =
       (challengeTape S c).take (challengeBitsBefore S xs.length) := by
-  have same := Network.request_layout numberCodec 128 number_length S fit (zeroCoins_fit S)
-  exact (List.prefix_iff_eq_take.mp (challengeTape_prefix S c xs)).trans
-    (congrArg (fun n => (challengeTape S c).take n)
-      (same.repliesTo_length (Network.request_nonadaptive _ _ _ _) (List.length_replicate ..).symm))
+  exact (Network.request_layout numberCodec 128 number_length S (zeroCoins_fit S) fit).repliesTo_take
+    (Network.request_nonadaptive _ _ _ _) (xs := List.replicate xs.length []) (List.length_replicate ..)
 
 theorem decode_challengeTape (c : SessionCoins F128 S) (fit : c.Fit) :
     (Draws.session (Format.number numberCodec 128) S).all (challengeTape S c) = some c :=

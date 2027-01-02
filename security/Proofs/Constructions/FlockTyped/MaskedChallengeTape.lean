@@ -10,10 +10,6 @@ open _root_.Flock (F128)
 
 variable (S : Constraints)
 
-theorem maskedChallengeTape_length (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
-    (maskedChallengeTape S c).length = maskedChallengeBits S :=
-  (masked_width S).length_of_read (decode_maskedChallengeTape S c fit)
-
 theorem completeMaskedCoins_tape (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
     completeMaskedCoins numberCodec 128 S (maskedChallengeTape S c) = c := by
   have len := maskedChallengeTape_length S c fit

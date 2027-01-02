@@ -1201,6 +1201,32 @@ theorem Nonadaptive.sentStream_eq {p : Endpoint L (List B) A} (h : p.Nonadaptive
     rw [sentStream,sentStream,h.1 (answer 0) []]
     exact ih [] (h.2 []) _
 
+/-- A partial exchange exposes an initial segment of a fixed request.
+Its length can be read off any public request with the same transfers,
+using dummy replies in place of the real ones. -/
+theorem SameLayout.repliesTo_take {p q : Endpoint L (List B) A} (h : SameLayout p q)
+    (fixed : q.Nonadaptive) {xs ys : List (List B)} (len : xs.length = ys.length) :
+    ((q.repliesTo ys).flatMap Prod.snd) =
+      (q.sentStream (fun _ => [])).take ((p.repliesTo xs).flatMap Prod.snd).length := by
+  have pre := repliesTo_sentStream q ys
+  rw [fixed.sentStream_eq] at pre
+  rw [h.repliesTo_length fixed len]
+  exact List.prefix_iff_eq_take.mp pre
+
+/-- A fixed request can be used to replay the responder to its public
+template. Only the bits actually delivered by the peer need agree. -/
+theorem SameLayout.connect_answerTo [DecidableEq L] {C : Type} {p q : Endpoint L (List B) A}
+    (h : SameLayout p q) (fixed : q.Nonadaptive) {a b : L} (ne : a ≠ b)
+    (peer : Endpoint L B C) (f : Nat → List B → Option (List B)) (answers : List (List B))
+    (consistent : sentValues b (connect a b (answerTo b f p 0 []) peer).1 <+: q.sentStream (fun _ => []))
+    (reply : ∀ rs, f rs.length ((q.repliesTo rs).flatMap Prod.snd) = answers[rs.length]?) :
+    (connect a b (answerTo b f p 0 []) peer).1 =
+      (connect a b (answerTo b (fun i _ => answers[i]?) p 0 []) peer).1 := by
+  refine connect_answerTo_of_prefix a b ne p peer f _ answers consistent ?_
+  intro rs
+  rw [← h.repliesTo_take fixed (xs := rs) (ys := rs) rfl]
+  exact reply rs
+
 /-- A public request and the widths of the available answers suffice
 to replay the supplied outgoing stream. The reply function may depend
 on the actual challenges. The observer may stop halfway through a send. -/

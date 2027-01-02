@@ -29,14 +29,4 @@ def maskedTapeVerifier (limit : Nat) (bs : Message) : Endpoint Party Bool Bool :
       .done (ms.any (verifyMaskedMessages setup s bs))
   else .done false
 
-/-- Private verifier record for either mode. Keep the random tape, including
-its unused suffix, and just the bits received before the peer stopped. -/
-def recordTape {A : Type} (v : Message → Endpoint Party Bool Bool)
-    (p : Endpoint Party Bool A) (bs : Message) (_ : Unit) : Message × Message :=
-  (bs,incoming verifier prover (v bs) p)
-
-/-- Replay the same verifier. Missing and trailing input both reject. -/
-def verifyTape (v : Message → Endpoint Party Bool Bool) (t : Message × Message) : Bool :=
-  (fromInputs prover (v t.1) t.2).getD false
-
 end Constructions.FlockTyped.Deployed

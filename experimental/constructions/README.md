@@ -893,8 +893,9 @@ received one give identical inputs. Flock ends with a nonempty reply.
 
 [The plain and masked verifiers](../../security/Proofs/Constructions/FlockTyped/RawTape.lean)
 check the tape length before the first transfer and supply one bit at each send.
-For either verifier `v`, `recordTape v` saves the private tape and the prover
-bits actually delivered. `verifyTape v` replays that same endpoint on the record.
+[Core’s `Endpoint.recordTape`](../verity/runtime/Transmission.lean) saves the
+private tape and the prover bits actually delivered. For a fixed statement,
+`Endpoint.verifyTape prover v` replays the same verifier on that record.
 A file assembled after seeing the challenges cannot establish delivery order.
 
 For plain Flock, [`verifyTape_iff`](../../security/Proofs/Constructions/FlockTyped/TapeSecurity.lean)

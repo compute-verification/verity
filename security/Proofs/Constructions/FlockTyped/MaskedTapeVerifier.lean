@@ -42,7 +42,7 @@ theorem maskedTapeVerifier_eq (c : MaskedSessionCoins F128 (shape)) (fit : c.Fit
 
 theorem verifyMaskedTape_run {A : Type} (p : Endpoint Party Bool A) (bs : Message) :
     let v := maskedTapeVerifier C s least limit
-    verifyTape v (recordTape v p bs ()) = (runAgainst verifier prover (v bs) p).any Prod.fst := by
+    verifyTape prover v (recordTape verifier prover (fun _ : Unit => v) p bs ()) = (runAgainst verifier prover (v bs) p).any Prod.fst := by
   dsimp only [recordTape,verifyTape,maskedTapeVerifier]
   split
   · exact LastInput.verdict verifier_ne_prover
@@ -53,7 +53,7 @@ theorem verifyMaskedTape_run {A : Type} (p : Endpoint Party Bool A) (bs : Messag
 A refusal can prevent a return, but no policy can create a new positive verdict. -/
 theorem maskedTapeVerifier_schedule {A : Type} (p : Endpoint Party Bool A) (bs : Message) :
     let v := maskedTapeVerifier C s least limit
-    verifyTape v (recordTape v p bs ()) = true ↔
+    verifyTape prover v (recordTape verifier prover (fun _ : Unit => v) p bs ()) = true ↔
       ∃ (ss : List Party) (guard : Delivery Party Bool → Bool),
         (executePrefix (peers verifier_ne_prover.symm p (v bs)) ss guard).2 verifier = .done true := by
   dsimp only

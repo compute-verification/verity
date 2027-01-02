@@ -26,7 +26,7 @@ local notation "budget" => Frame.budget 128 512 1536 shape
 A malformed tape rejects before the first transfer. -/
 theorem verifyTape_run {A : Type} (limit : Nat) (p : Endpoint Party Bool A) (bs : Message) :
     let v := tapeVerifier C s least limit
-    verifyTape v (recordTape v p bs ()) = (runAgainst verifier prover (v bs) p).any Prod.fst := by
+    verifyTape prover v (recordTape verifier prover (fun _ : Unit => v) p bs ()) = (runAgainst verifier prover (v bs) p).any Prod.fst := by
   dsimp only [recordTape,verifyTape,tapeVerifier]
   split
   · exact LastInput.verdict verifier_ne_prover
@@ -37,7 +37,7 @@ theorem verifyTape_run {A : Type} (limit : Nat) (p : Endpoint Party Bool A) (bs 
 for every record, including malformed
 tapes and interrupted frames, provided the budget test is retained. -/
 theorem verifyTape_iff (limit : Nat) (bs xs : Message) :
-    verifyTape (tapeVerifier C s least limit) (bs,xs) = true ↔
+    verifyTape prover (tapeVerifier C s least limit) (bs,xs) = true ↔
       bs.length = challengeBits shape ∧
       ((Frame.replyBits 128 512 1536 shape).splitExact xs).any (verifyMessages setup s bs) = true ∧
       budget ≤ limit := by
@@ -89,7 +89,7 @@ theorem tape_complete (large : 22 ≤ least) (small : least ≤ 35)
     let tapes := seqs [false,true] (challengeBits shape)
     Complete (Statement := Unit) (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a)
       (fun _ a (_ : Unit) => compiledProver C s least a tape) id
-      (recordTape (tapeVerifier C s least budget)) (fun _ t => verifyTape (tapeVerifier C s least budget) t = true)
+      (recordTape verifier prover (fun _ : Unit => tapeVerifier C s least budget)) (fun _ t => verifyTape prover (tapeVerifier C s least budget) t = true)
       (fun _ _ event => hits tapes (fun b => event ((),b)) ≤ tapes.length / 2 ^ 122) := by
   intro tapes x a rel
   let missed := fun c : SessionCoins F128 shape =>
@@ -133,8 +133,8 @@ theorem tape_knowledge_sound {A : Type}
     (ports : s.ports.length ≤ 2 ^ 10) (reruns : Nat) (positive : 0 < reruns) :
     KnowledgeSound (Statement := Unit)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
-      (recordTape (A := A) (tapeVerifier C s least budget))
-      (fun _ t => verifyTape (tapeVerifier C s least budget) t = true)
+      (recordTape (A := A) verifier prover (fun _ : Unit => tapeVerifier C s least budget))
+      (fun _ t => verifyTape prover (tapeVerifier C s least budget) t = true)
       QueriesSeed (fun p _ => tapeBound C s least reruns p) := by
   let S := shape
   have fit (c : SessionCoins F128 S) (hc : c ∈ challenges) : c.Fit :=
@@ -155,11 +155,6 @@ variable {Public : Type} (statement : Public → DecidedStatement D commit)
 local notation "receiver" => fun x => tapeVerifier C (statement x) least
   (Frame.budget 128 512 1536 (constraints C (statement x) least))
 
-/-- Public inputs select statements. The verifier's record retains its
-private challenge tape. Only delivered bits cross the interface. -/
-def recordArgument {A : Type} (p : Endpoint Party Bool A) (bs : Message) (x : Public) :=
-  recordTape ((receiver) x) p bs ()
-
 /-- Each public input has its own challenge length. The bound holds for
 every choice of sufficiently long prover randomness, fixed before the draws. -/
 theorem argument_complete {T : Type}
@@ -170,7 +165,7 @@ theorem argument_complete {T : Type}
     Complete
       (fun x a => Relation D RowOp.eval commit (statement x).toCircuitStatement a)
       (fun x a t => compiledProver C (statement x) least a (salt x t)) id
-      (recordArgument C least statement) (fun x t => verifyTape ((receiver) x) t = true)
+      (recordTape verifier prover (receiver)) (fun x t => verifyTape prover ((receiver) x) t = true)
       (fun x _ event => ∀ t,
         let tapes := seqs [false,true] (challengeBits (constraints C (statement x) least))
         hits tapes (fun b => event (t,b)) ≤ tapes.length / 2 ^ 122) := by
@@ -187,7 +182,7 @@ theorem argument_knowledge_sound {A : Type}
     (reruns : Nat) (positive : 0 < reruns) :
     KnowledgeSound
       (fun x a => Relation D RowOp.eval commit (statement x).toCircuitStatement a) id
-      (recordArgument (A := A) C least statement) (fun x t => verifyTape ((receiver) x) t = true)
+      (recordTape (A := A) verifier prover (receiver)) (fun x t => verifyTape prover ((receiver) x) t = true)
       QueriesSeed (fun p x => tapeBound C (statement x) least reruns p) := by
   apply (KnowledgeSound.queriesSeed_family _ _ _ _ _).mpr
   intro x

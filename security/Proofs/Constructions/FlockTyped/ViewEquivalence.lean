@@ -168,14 +168,12 @@ theorem fixed_log (a : Witness) (salt : Message) (q : Endpoint Party Bool A)
       replayLog C s least q (fixedReplies C s least a salt c) := by
   by_cases enough : tapeBits 1536 shape ≤ salt.length
   · rw [compiledProver,ite_eq_left enough] at consistent ⊢
-    refine connect_answerTo_of_prefix prover verifier verifier_ne_prover.symm _ q _
-      (challengeTape shape c) (fixedReplies C s least a salt c) consistent ?_
+    refine (Network.request_layout numberCodec 128 number_length shape (zeroCoins_fit shape) fit).connect_answerTo
+      (Network.request_nonadaptive _ _ _ _) verifier_ne_prover.symm q _ (fixedReplies C s least a salt c)
+      consistent ?_
     intro rs
-    have bound : challengeBitsBefore shape rs.length ≤ (challengeTape shape (zeroCoins shape)).length :=
-      (challengeTape_prefix shape (zeroCoins shape) (List.replicate rs.length [])).length_le
-    rw [challenges_before shape _ (zeroCoins_fit shape),List.length_take,Nat.min_eq_left bound,
-      ← challenges_before shape c fit,programReply_request C s least a salt enough c fit,
-      fixedReplies,ite_eq_left enough]
+    refine (programReply_request C s least a salt enough c fit rs).trans ?_
+    rw [fixedReplies,ite_eq_left enough]
     cases compileResponse C s least a salt c <;> rfl
   · rw [compiledProver,ite_eq_right enough,fixedReplies,ite_eq_right enough]
     cases q <;> rfl

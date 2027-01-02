@@ -107,6 +107,17 @@ def fromInputs : Endpoint L V X → List V → Option X
   | .recv _ _, [] => none
   | .recv l p, x :: xs => if l = b then fromInputs (p x) xs else none
 
+/-- Keep the local tape, including its unused suffix, and exactly the values
+received before interruption. Only the local party knows this record. -/
+def recordTape {S T A : Type} (localAt : S → T → Endpoint L V X)
+    (peer : Endpoint L V A) (tape : T) (x : S) : T × List V :=
+  (tape,incoming a b (localAt x tape) peer)
+
+/-- Replay on the original private tape. Missing and trailing inputs reject.
+Agreement with live execution also requires accounting for interrupted sends. -/
+def verifyTape {T : Type} (localAt : T → Endpoint L V Bool) (record : T × List V) : Bool :=
+  (fromInputs b (localAt record.1) record.2).getD false
+
 end
 
 /-- Forget boundaries between outgoing messages. Incoming message
