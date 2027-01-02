@@ -50,12 +50,14 @@ theorem masked_complete (large : 25 ≤ least) (small : least ≤ 35) (blocks : 
 open Game
 open scoped ENNReal
 
-/-- The verifier knows its challenges, sees each delivery and may run the
-decision procedure on the completed exchange. Silence leaves no verdict. -/
+/-- The fixed-challenge experiment reveals the full labelled log. Replay
+the delivered replies through the public request to tell whether a verdict
+is available. This assumes the log came from that request. -/
 def maskedView (t : FitCoins (E := F128) shape × List (Party × Message)) :=
-  let ts := maskedSessionTurns shape 128
-  let sides := split ts (t.2.map Prod.snd)
-  (t, if t.2.length = ts.length then some (verifyMaskedMessages setup s sides.2.flatten sides.1) else none)
+  let request := Network.maskedRequest numberCodec 128 (shape) t.1.1
+  let replies := Endpoint.sentValues prover t.2
+  (t, (Endpoint.fromInputs prover request replies).map fun _ =>
+    verifyMaskedMessages setup s (maskedChallengeTape (shape) t.1.1) replies)
 
 /-- The same simulator serves every related opening. Including the result
 of the executable verifier adds no statistical error. Challenges are drawn

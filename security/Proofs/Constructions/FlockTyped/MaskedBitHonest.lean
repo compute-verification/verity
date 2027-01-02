@@ -169,6 +169,44 @@ theorem projectedMaskedReplies_iff (limit : Nat) (a : Witness) (t : Tape) (c : D
   · rw [projectedMaskedReplies_honest C s least n a t c fit stop fits,and_iff_right stop,
       Option.some.injEq,eq_comm]
 
+/-- For every previous reply history, the live masked prover offers the
+same next message or refuses at the same place when only the terminal
+challenges change and their ordered addresses agree. The challenge tapes
+and verifier verdicts need not agree. -/
+theorem projectedMaskedReplies_terminal (limit : Nat) (a : Witness) (t : Tape) (c : Draw)
+    (x y : QueryCoins F128) (u v : List F128) :
+    let sch := hiddenSchedule (shape).m
+    let reads := fun q cs => (IOP.requestAt low sch (sch.length-1) q, columnsAt (k := padCount (shape)) low cs)
+    let d := {c with
+      first.plain.opening.query := x, second.plain.opening.query := y,
+      first.inner.columns := u, second.inner.columns := v}
+    let reply := fun e (rs : List Message) => maskedProgramReply C s least a t rs.length
+      (((Network.maskedRequest numberCodec 128 (shape) e).repliesTo rs).flatMap Prod.snd)
+    let replies := projectedMaskedReplies (shape) limit (maskedBits C s least a t)
+    c.Fit → d.Fit →
+    reads x u = reads c.first.plain.opening.query c.first.inner.columns →
+    reads y v = reads c.second.plain.opening.query c.second.inner.columns →
+    reply d = reply c ∧ replies d = replies c := by
+  intro sch reads d reply replies fit fit' left right
+  obtain ⟨stop,full,_⟩ := IOP.maskedSession_terminal sizedNode sizedLeaf sizedTau 1536 innerPoint low
+    lagrange skip pinned packing omega Flock.Zk.PAD_C setup (encode C · least) (maskSlot C)
+    s a (window t) c x y u v left right
+  have same : compiledMaskedResponse C s least a t d = compiledMaskedResponse C s least a t c := by
+    rw [compiledMaskedResponse_eq, compiledMaskedResponse_eq]
+    exact congrArg Prod.fst full
+  constructor
+  · funext rs
+    have release : releaseReply (shape) pinned packing (maskSlot C s) d rs.length =
+        releaseReply (shape) pinned packing (maskSlot C s) c rs.length := by rfl
+    exact (maskedProgramReply_request C s least a t ⟨d,fit'⟩ rs).trans
+      (Eq.trans (by simp only [maskedReplyAt,release,same])
+        (maskedProgramReply_request C s least a t ⟨c,fit⟩ rs).symm)
+  · apply Option.ext
+    intro ms
+    unfold replies
+    rw [projectedMaskedReplies_iff C s least limit a t d fit', projectedMaskedReplies_iff C s least limit a t c fit,
+      same,stop]
+
 /-- On a non-refusing challenge path the exact log is determined by
 the projected request and the compiled answers, even if some answer
 does not fit. The verifier may stop before deciding the proof. -/

@@ -43,7 +43,12 @@ bounds are hypotheses.
 Each `P(…)` is one prover reply, each `V(…)` one verifier challenge. Read left to
 right, including consecutive messages by the same party. Each message is a
 separate list of bits. Parentheses group fields by concatenation. The whole-message channel
-preserves boundaries. Neither channel specifies a socket header, byte alignment or padding.
+preserves boundaries. On the bit channel the verifier can issue one challenge
+as several field sends. [Core’s `fragment`](../../verity/runtime/Transmission.lean)
+retains the ordered challenge bits and the boundary of every prover reply.
+[Both front ends](../../../security/Proofs/Constructions/FlockTyped/FrontEndpoint.lean)
+agree with the reference at this level on fitting challenges. Neither channel
+specifies a socket header, byte alignment or padding.
 
 Both modes use their whole-message formats on the wire. Send the bits of
 each reply consecutively. The verifier consumes the shortest prefix that parses
@@ -148,7 +153,10 @@ query in either repetition preserves the honest reply if the ordered row
 addresses agree. [Plain Flock](Compile.lean) proves this for any tree
 implementation. [Masked Flock](MaskedIOP.lean) also lets the pad challenges
 vary if their ordered column addresses agree, including when the prover
-refuses. The challenges still cross the wire and can affect the verdict.
+refuses. [The live prover](../../../security/Proofs/Constructions/FlockTyped/MaskedBitHonest.lean)
+then offers the same next reply or refuses at the same position for each
+prior reply history, provided both challenge vectors fit the format.
+The challenges still cross the wire and can affect the verdict.
 
 | Level | Close, immediately after the lanes |
 |---|---|

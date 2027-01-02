@@ -109,6 +109,13 @@ def maskedRound (S : Constraints) (z : Table S) (bl : Blinds E) (rep : Nat)
   let hand := handOver claim (FlockTyped.read m).opening.handOver c.pair
   ⟨p,m,inner p repeated (rows ++ hand) c.inner,innerFails p (rows ++ hand) c.inner⟩
 
+theorem maskedRound_terminal (S : Constraints) (z : Table S) (bl : Blinds E) (rep : Nat)
+    (links : Fin (2 * S.regions.length) → Claim E E S) (drawn : Pads E (padCount S))
+    (c : MaskedCoins E S) (q : QueryCoins E) (u : List E) :
+    let run := maskedRound low lagrange skip pinned packing ω S z bl rep links drawn
+    run {c with plain.opening.query := q, inner.columns := u} = run c := by
+  rfl
+
 def compileRound {S : Constraints} (tape : List Bool) (tree : Committed D) (c : MaskedCoins E S)
     (r : MaskedRound E S) : MaskedOpenings D E × MaskedResponse D E S :=
   let m := r.covered
@@ -152,16 +159,17 @@ def proveMasked (S : Constraints) (sl : MaskSlot) (z : Table S) (t : MaskedTape 
     let tables := maskedTables low lagrange skip pinned packing ω padding S sl z t c
     if tables.failed then none else some tables
 
-/-- The last row and pad queries have no effect on the tables or on either
-reason for refusing, even for arbitrary challenge lengths. -/
-theorem proveMasked_terminal {S : Constraints} (slot : MaskSlot) (z : Table S) (t : MaskedTape E S)
+/-- The terminal queries affect neither refusal test nor any table, even
+when the prover stops after emitting a prefix of the response. -/
+theorem maskedTables_terminal {S : Constraints} (sl : MaskSlot) (z : Table S) (t : MaskedTape E S)
     (c : MaskedSessionCoins E S) (x y : QueryCoins E) (u v : List E) :
-    proveMasked low lagrange skip pinned packing ω padding S slot z t
-      {c with
-        first.plain.opening.query := x, second.plain.opening.query := y,
-        first.inner.columns := u, second.inner.columns := v} =
-      proveMasked low lagrange skip pinned packing ω padding S slot z t c := by
-  rfl
+    let d := {c with
+      first.plain.opening.query := x, second.plain.opening.query := y,
+      first.inner.columns := u, second.inner.columns := v}
+    let tables := maskedTables low lagrange skip pinned packing ω padding S sl z t
+    d.stops packing pinned sl = c.stops packing pinned sl ∧ tables d = tables c := by
+  refine ⟨rfl,?_⟩
+  simp only [maskedTables,maskedRound_terminal]
 
 def compileMasked {S : Constraints} (tape : List Bool) (c : MaskedSessionCoins E S) (t : MaskedTables E S) :
     MaskedSessionResponse D E S :=
@@ -239,29 +247,39 @@ theorem maskedSession_eq :
   exact (compile_proveMasked node leaf tauLeaf saltBits point low lagrange skip pinned packing ω padding
     constraints tableOf slot s a t c).symm
 
-/-- Only the final addresses matter to the honest reply, including a refusal.
-The two challenges can still be distinguished on the wire. -/
+/-- The ordered addresses determine the whole response, including the
+parts computed before a refusal. The challenges can still differ on the wire. -/
 theorem maskedSession_terminal (s : DecidedStatement C commit)
     (a : Opening C (Blind := Blind)) (t : MaskedTape E (constraints s))
     (c : MaskedSessionCoins E (constraints s)) (x y : QueryCoins E) (u v : List E) :
     let sch := hiddenSchedule (constraints s).m
     let reads := fun q cs => (requestAt low sch (sch.length-1) q,columnsAt (k := padCount (constraints s)) low cs)
-    let run := maskedSession C commit constraints tableOf slot lagrange skip pinned packing ω padding
+    let run := maskedResponse C commit constraints tableOf slot lagrange skip pinned packing ω padding
       node leaf tauLeaf saltBits point low s a t
+    let session := maskedSession C commit constraints tableOf slot lagrange skip pinned packing ω padding
+      node leaf tauLeaf saltBits point low s a t
+    let d := {c with
+      first.plain.opening.query := x, second.plain.opening.query := y,
+      first.inner.columns := u, second.inner.columns := v}
     reads x u = reads c.first.plain.opening.query c.first.inner.columns →
     reads y v = reads c.second.plain.opening.query c.second.inner.columns →
-    run {c with
-      first.plain.opening.query := x, second.plain.opening.query := y,
-      first.inner.columns := u, second.inner.columns := v} = run c := by
-  dsimp only
-  intro l r
+    d.stops packing pinned (slot s) = c.stops packing pinned (slot s) ∧ run d = run c ∧ session d = session c := by
+  intro sch reads run session d l r
   obtain ⟨left,pads₁⟩ := Prod.mk.inj l
   obtain ⟨right,pads₂⟩ := Prod.mk.inj r
-  rewrite [← compile_proveMasked, ← compile_proveMasked,
-    proveMasked_terminal low lagrange skip pinned packing ω padding _ _ t c x y u v]
-  refine Option.map_congr fun m _ => ?_
-  refine compileMasked_congr _ _ _ _ _ _ _ _ m _ c ?_ ?_ pads₁ pads₂
-  · simp only [requests,rounds,left]
-  · simp only [requests,rounds,right]
+  dsimp only [sch] at left right
+  obtain ⟨stop,tables⟩ := maskedTables_terminal low lagrange skip pinned packing ω padding
+    (slot s) (tableOf s a) t c x y u v
+  have full : run d = run c := by
+    dsimp only [run,d]
+    rewrite [← compile_maskedTables, ← compile_maskedTables, tables]
+    refine Prod.ext ?_ rfl
+    refine compileMasked_congr node leaf tauLeaf saltBits point low packing t.salts _ _ c ?_ ?_ pads₁ pads₂
+    · simp only [requests,rounds,left]
+    · simp only [requests,rounds,right]
+  refine ⟨stop,full,?_⟩
+  unfold session maskedSession
+  unfold run at full
+  rw [full,stop]
 
 end Constructions.FlockTyped.IOP

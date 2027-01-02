@@ -1,3 +1,4 @@
+import constructions.FlockTyped.Request
 import constructions.FlockTyped.OpeningAddress
 import constructions.FlockTyped.BitChannel
 import constructions.FlockTyped.ReplyChecks
@@ -40,39 +41,50 @@ private def replay {R C : Type} (phase : Phase R C) (c : C) (xs : Message) : Opt
   let receiver := Phase.requestBits phase.turns (phase.frames xs.length) (phase.draws c)
   (Endpoint.fromInputs prover receiver xs).join.bind phase.reply.all
 
-private def checkPhase {R C : Type} (name : String) (phase : Phase R C) (c : C) : IO Unit := do
+-- Drive the live request and parser. The reference supplies fixtures,
+-- the scripted peer and an independent prediction of the delivery log.
+private def checkRequest {R C : Type} (name : String) (phase : Phase R C) (c : C)
+    (request : Endpoint Party Message Bool) (format : Format R Message) : IO Unit := do
   let ms := fixtures phase
-  let request := Phase.request phase.turns (phase.draws c)
-  let slots := Phase.request phase.turns ((phase.draws c).map fun d => [d])
+  let parse := Replies.all format.parse
+  let receive := fun budget => request.readFrames (fun _ r => r) (phase.frames budget)
+  let recover := fun (xs : Message) => (Endpoint.fromInputs prover (receive xs.length) xs).join.bind parse
+  -- A verifier can send fields separately or together. Compare challenge
+  -- bits in order while retaining every individual prover reply.
+  let live := request.fragment
+  let draws := phase.draws c
+  let reference := (Phase.request phase.turns draws).fragment
+  let slots := Phase.request phase.turns (draws.map fun d => d.map fun b => [b])
   let peer := fun (answers : Nat → Option Message) =>
     Endpoint.answerTo verifier (fun k _ => (answers k).map (fun m => [m])) slots 0 []
   let p := peer fun k => ms[k]?
-  let wire := Endpoint.connect prover verifier p request
-  unless wire.1.length == phase.turns.length && wire.2.isSome do
+  let wire := Endpoint.connect prover verifier p live
+  unless wire.1 == (Endpoint.connect prover verifier p reference).1 && wire.2.isSome do
     throw (IO.userError s!"{name} incomplete log")
-  let some r := phase.exchange p c | throw (IO.userError s!"{name} failed to parse")
-  unless phase.messages r == ms do throw (IO.userError s!"{name} replies changed")
-  let some decodedStream := replay phase c ms.flatten
+  let some r := parse (Endpoint.sentValues prover wire.1) | throw (IO.userError s!"{name} failed to parse")
+  unless format.write r == ms do throw (IO.userError s!"{name} replies changed")
+  let some decodedStream := recover ms.flatten
     | throw (.userError s!"{name} failed to recover message boundaries")
-  unless phase.messages decodedStream == ms && (replay phase c (ms.flatten ++ [true])).isNone do
+  unless format.write decodedStream == ms && (recover (ms.flatten ++ [true])).isNone do
     throw (.userError s!"{name} stream consumption")
   let read := fun budget (answers : Nat → Option Message) =>
     let bits := Endpoint.answerTo verifier (fun i _ => answers i) request 0 []
-    let q := request.readFrames (fun _ r => r) (phase.frames budget)
-    ((Endpoint.runAgainst verifier prover q bits).bind Prod.fst).bind phase.reply.all
+    ((Endpoint.runAgainst verifier prover (receive budget) bits).bind Prod.fst).bind parse
   let limit := (ms.map List.length).foldl max 0
   let some decoded := read limit (fun i => ms[i]?)
     | throw (.userError s!"{name} bit peer failed at exact budget")
-  unless phase.messages decoded == ms do throw (.userError s!"{name} bit replies changed")
+  unless format.write decoded == ms do throw (.userError s!"{name} bit replies changed")
   if limit > 0 && (read (limit - 1) (fun i => ms[i]?)).isSome then
     throw (.userError s!"{name} oversized reply")
   for k in List.range ms.length do
     for bad in [none, some []] do
       let answers := fun j => if j == k then bad else ms[j]?
       let p := peer answers
-      unless (phase.exchange p c).isNone && (read limit answers).isNone do
+      let sent := (Endpoint.connect prover verifier p live).1
+      unless sent == (Endpoint.connect prover verifier p reference).1 &&
+          (parse (Endpoint.sentValues prover sent)).isNone && (read limit answers).isNone do
         throw (IO.userError s!"{name} missed missing or empty reply {k}")
-  IO.println s!"{name} {wire.1.length} deliveries, {ms.length} stops and {ms.length} malformed replies"
+  IO.println s!"{name} {wire.1.length} challenge bits and reply frames, {ms.length} stops and {ms.length} malformed replies"
 
 
 private def runFrame {I O : Circuit.Shape} (p : Circuit.Program Circuit.BoolGate I O)
@@ -478,5 +490,7 @@ def main : IO Unit := do
   let S : Constraints := ⟨14,11,by decide,fun _ => [],fun _ => [],0,[]⟩
   let bit : Codec Nat := ⟨fun n => [n != 0], fun m => m.head?.map Bool.toNat⟩
   checkSessionFormat S bit
-  checkPhase "plain" (sessionPhase bit 1 bit 1 S) (zeroCoins S)
-  checkPhase "masked" (maskedSessionPhase bit 1 bit 1 S) (zeroMaskedCoins S)
+  checkRequest "plain" (sessionPhase bit 1 bit 1 S) (zeroCoins S)
+    (Network.request bit 1 S (zeroCoins S)) (Format.session bit 1 bit 1 S)
+  checkRequest "masked" (maskedSessionPhase bit 1 bit 1 S) (zeroMaskedCoins S)
+    (Network.maskedRequest bit 1 S (zeroMaskedCoins S)) (Format.maskedSession bit 1 bit 1 S)
