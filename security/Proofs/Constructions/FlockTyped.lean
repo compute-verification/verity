@@ -31,10 +31,10 @@ public import Proofs.Constructions.FlockTyped.ViewEquivalence
 the bit endpoints if a writer turns each accepting run into an accepting
 record. `Deployed.record_replay` recovers the record verifier’s entire view
 on every rerun from the extractor's chosen challenges and the received bits.
-The writer sees only issued challenges and bits already delivered. The
-writer, witness translation and work
-bounds remain separate obligations. `unpackBlocks_uniform` proves equality
-of the challenge distributions under the block count and capacity conditions.
+The writer sees only issued challenges and bits already delivered. The writer,
+witness translation and work bounds remain separate obligations.
+`unpackBlocks_uniform` proves equality of the challenge distributions
+under the block count and capacity conditions.
 
 ## Flock over a bit channel
 
@@ -249,7 +249,9 @@ Both remain in the package build and proof audit.
   `knowledge_sound_bounded`).
 * `FrontCover`, `FrontCount`: the front's cover and its events counted over its coins (`front_cover`, `front_count`).
 * `FrontFamily` reads the same messages from challenge prefixes in both modes (`FrontMoves.ofReplies_response`).
-* `FrontList` applies the ordinary front count to a fixed list of candidate tables (`front_list_bound`).
+* `FrontList` proves `Plain.verifyFront_sound` for the verifier arithmetic.
+  Both modes use `front_list_bound` for a fixed list of candidates, counting
+  a challenge draw once if any continuation could make a false candidate pass.
 * `FrontSound`: the skeleton's `FrontSound` at any prover's run of the conversation, its front messages functions of
   the coins before them (`front_sound`).
 * `LinkSound`, `OpeningFoldSplit`, `OpeningSound`, `OpeningLastLevel`: the link's and the opening's counts

@@ -87,19 +87,24 @@ def FrontMoves.Causal {S : Constraints} (f : FrontMoves F S) : Prop :=
   (∀ o z ρ ab lr last (p p' : Fin S.claims → Fin 7 → F) (k : Fin S.claims),
     (∀ j : Fin S.claims, j.val < k.val → p j = p' j) → f.slices o z ρ ab lr last p k = f.slices o z ρ ab lr last p' k)
 
-variable {Digest : Type}
+/-- Replies before any opening is requested. -/
+def FrontMoves.response {S : Constraints} (f : FrontMoves F S) (t : FrontDraw F S) :
+    ZerocheckResponse F S × LincheckResponse F S × RingSwitchResponse F S :=
+  let (outer, z, ρ, ab, rounds, last, points, _) := t
+  let (rowAB, rowC) := f.rows outer
+  let (a, b) := f.ab outer z ρ
+  (⟨rowAB, rowC, f.rounds outer z ρ, a, b⟩,
+   ⟨f.lrounds outer z ρ ab rounds, f.row outer z ρ ab rounds⟩,
+   ⟨f.slices outer z ρ ab rounds last points⟩)
 
-/-- The front's messages at a draw, and an opening's. -/
-def FrontMoves.response {S : Constraints} (f : FrontMoves F S) (op : OpeningResponse Digest F) (t : FrontDraw F S) :
-    RepetitionResponse Digest F F S :=
-  ⟨⟨(f.rows t.1).1, (f.rows t.1).2, f.rounds t.1 t.2.1 t.2.2.1, (f.ab t.1 t.2.1 t.2.2.1).1, (f.ab t.1 t.2.1 t.2.2.1).2⟩,
-    ⟨f.lrounds t.1 t.2.1 t.2.2.1 t.2.2.2.1 t.2.2.2.2.1, f.row t.1 t.2.1 t.2.2.1 t.2.2.2.1 t.2.2.2.2.1⟩,
-    ⟨f.slices t.1 t.2.1 t.2.2.1 t.2.2.2.1 t.2.2.2.2.1 t.2.2.2.2.2.1 t.2.2.2.2.2.2.1⟩, op⟩
+def frontChallenges {S : Constraints} (t : FrontDraw F S) :
+    ZerocheckCoins F S × LincheckCoins F S × RingSwitchCoins F S :=
+  let (outer, z, ρ, (α, β), rounds, last, points, batch) := t
+  (⟨outer, z, ρ⟩, ⟨α, β, last, rounds⟩, ⟨points, batch⟩)
 
-/-- The coins of a draw, and an opening's. -/
 def frontCoins {S : Constraints} (oc : OpeningCoins F) (t : FrontDraw F S) : RepetitionCoins F S :=
-  ⟨⟨t.1, t.2.1, t.2.2.1⟩, ⟨t.2.2.2.1.1, t.2.2.2.1.2, t.2.2.2.2.2.1, t.2.2.2.2.1⟩,
-    ⟨t.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2⟩, oc⟩
+  let (z, l, r) := frontChallenges t
+  ⟨z, l, r, oc⟩
 
 /-- **The front's count**: the sum of each event's count, times the coins it does not read. -/
 def frontBound (S : Constraints) (q : ℕ) : ℕ :=
@@ -398,10 +403,9 @@ theorem count_ringBatch :
     one of the front's events happens at the table z number at most `frontBound`. -/
 theorem front_count (hm : 13 ≤ S.m) (none : ∀ i, pinned i ≠ 1) (indep : PinnedIndependent pinned)
     (d : Fin 64 → F) (W O V : Fin 64 → Polynomial F) (P : SkipPolynomials lagrange skip d W O V)
-    (facts : PackingFacts packing) (causal : f.Causal) {Digest : Type} (op : OpeningResponse Digest F)
-    (oc : OpeningCoins F) :
+    (facts : PackingFacts packing) (causal : f.Causal) :
     hits (frontCoinDraws elements S) (fun t =>
-      FrontEvent lagrange skip pinned packing S z links (f.response op t) (frontCoins oc t)) ≤ frontBound S q := by
+      FrontEvent lagrange skip pinned packing S z links (f.response t) (frontChallenges t)) ≤ frontBound S q := by
   let E1 := fun t : FrontDraw F S => (∃ o i, (apply S.A (z o) i && apply S.B (z o) i) ≠ z o i) ∧
     ((∃ i, outerPoint pinned t.1 i = 1) ∨
       ∀ k : Fin 64, (sum (2 ^ (S.m - 6)) fun j => eqAt (outerPoint pinned t.1) j *

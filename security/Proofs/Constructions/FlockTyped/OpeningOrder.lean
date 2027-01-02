@@ -477,14 +477,13 @@ theorem front_fixed (w : Fin 2) (c c' : SessionCoins E (constraints s)) (pts : c
     (hm' : response coin numberBits digest digestBits D commit constraints s σ c' = some m') :
     (m.rep w).zerocheck = (m'.rep w).zerocheck ∧ (m.rep w).lincheck = (m'.rep w).lincheck ∧
       (m.rep w).ringSwitch = (m'.rep w).ringSwitch := by
-  let op : OpeningResponse Digest E := ⟨0, (⟨0, 0⟩, ⟨0, 0⟩), [], [], []⟩
   have t' : frontDrawOf (c'.rep w) = frontDrawOf (c.rep w) := by simp only [frontDrawOf, hz, hl, hr]
-  obtain ⟨a₁, a₂, a₃⟩ := front_response coin numberBits digest digestBits D commit constraints s σ w c fit
-    (frontDrawOf (c.rep w)) (c.rep w).opening c rfl (fun _ => rfl) (frontCoins_of _).symm m hm op
-  obtain ⟨b₁, b₂, b₃⟩ := front_response coin numberBits digest digestBits D commit constraints s σ w c fit
+  have a := front_response coin numberBits digest digestBits D commit constraints s σ w c fit
+    (frontDrawOf (c.rep w)) (c.rep w).opening c rfl (fun _ => rfl) (frontCoins_of _).symm m hm
+  have b := front_response coin numberBits digest digestBits D commit constraints s σ w c fit
     (frontDrawOf (c.rep w)) (c'.rep w).opening c' pts.symm (fun h => (first h).symm)
-    (by rw [← t', frontCoins_of]) m' hm' op
-  exact ⟨a₁.trans b₁.symm, a₂.trans b₂.symm, a₃.trans b₃.symm⟩
+    (by rw [← t', frontCoins_of]) m' hm'
+  simpa only [Prod.mk.injEq] using a.trans b.symm
 
 /-- **The weight before level l's lanes is fixed by the coins before them**, for any prover: at two coins that agree
     on the link points, the repetitions' before, and on repetition w's front coins, its opening's point and batch and

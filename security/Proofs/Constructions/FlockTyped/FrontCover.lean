@@ -135,42 +135,39 @@ theorem lincheck_ends (lagrange : F → Fin 64 → F) (S : Constraints) (z : Tab
   · refine .inr ⟨last_claim_false c.rounds circuit witness msg.row _ ?_ equation, out⟩
     rwa [lincheckTruth_fold]
 
-variable {Digest : Type}
-
-/-- **The front's events** at a table z and the link claims: the products fail and a zerocheck event; the pin fails
-    and its extension at ρ is 1; a lincheck claim in is false and a lincheck event; or a claim into the ring switch is
-    false and a ring switch event; the link claims enter the ring switch lifted, as the front takes them. -/
+/-- A false claim survives zerocheck, the pin test, lincheck or ring switch. -/
 def FrontEvent (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F) (packing : Packing F)
     (S : Constraints) (z : Table S) (links : Fin (2 * S.regions.length) → Claim F F S)
-    (m : RepetitionResponse Digest F F S) (c : RepetitionCoins F S) : Prop :=
-  let ev := (checkZerocheck skip pinned S m.zerocheck c.zerocheck).1
-  let cs := gather (checkLincheck lagrange S ev m.lincheck c.lincheck).1 (ev.cClaim lagrange) fun i => (links i).lift
+    (m : ZerocheckResponse F S × LincheckResponse F S × RingSwitchResponse F S)
+    (c : ZerocheckCoins F S × LincheckCoins F S × RingSwitchCoins F S) : Prop :=
+  let (zr, lr, sr) := m
+  let (zc, lc, sc) := c
+  let ev := (checkZerocheck skip pinned S zr zc).1
+  let cs := gather (checkLincheck lagrange S ev lr lc).1 (ev.cClaim lagrange) fun i => (links i).lift
   ((∃ o i, (apply S.A (z o) i && apply S.B (z o) i) ≠ z o i) ∧
-      ZerocheckEnds lagrange skip pinned S z m.zerocheck c.zerocheck) ∨
-  ((∃ o, z o S.pin = false) ∧ lincheckWitness S c.zerocheck.ρ z S.pin = 1) ∨
-  (LincheckWrong lagrange S z ev ∧ LincheckEnds lagrange S z ev m.lincheck c.lincheck) ∨
-  ((∃ k, ¬ (cs k).Holds z) ∧ RingSwitchEvent packing S z cs m.ringSwitch c.ringSwitch)
+      ZerocheckEnds lagrange skip pinned S z zr zc) ∨
+  ((∃ o, z o S.pin = false) ∧ lincheckWitness S zc.ρ z S.pin = 1) ∨
+  (LincheckWrong lagrange S z ev ∧ LincheckEnds lagrange S z ev lr lc) ∨
+  ((∃ k, ¬ (cs k).Holds z) ∧ RingSwitchEvent packing S z cs sr sc)
 
-/-- **The front's cover**: into a table z a claim at the links is false, and the front's checks hold with its batched
-    claim out true of z; then one of `FrontEvent` happened. -/
-theorem front_cover [DecidableEq Digest] (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F)
+/-- If a false input survives all three checks with a true batched claim,
+one of the local errors occurred. No opening response or digest is needed. -/
+theorem front_cover (lagrange : F → Fin 64 → F) (skip : SkipDomain F) (pinned : Fin 7 → F)
     (packing : Packing F) (facts : PackingFacts packing) (S : Constraints) (z : Table S)
-    (links : Fin (2 * S.regions.length) → Claim F F S) (m : RepetitionResponse Digest F F S) (c : RepetitionCoins F S)
-    (false : FalseIn S z links) (holds : FrontHolds lagrange skip pinned packing S z links m c) :
-    FrontEvent lagrange skip pinned packing S z links m c := by
-  unfold FrontEvent
+    (links : Fin (2 * S.regions.length) → Claim F F S)
+    (zr : ZerocheckResponse F S) (lr : LincheckResponse F S) (sr : RingSwitchResponse F S)
+    (c : RepetitionCoins F S) (false : FalseIn S z links)
+    (holds : let f := checkFront lagrange skip pinned packing S (fun i => (links i).lift) zr lr sr c
+             Hold f.2.1 ∧ f.2.2.Holds ∧ f.1.Holds packing.pack z) :
+    FrontEvent lagrange skip pinned packing S z links (zr, lr, sr) (c.zerocheck, c.lincheck, c.ringSwitch) := by
+  dsimp -zeta only [FrontEvent]
   intro ev cs
-  have hf : front lagrange skip pinned packing S (fun i => (links i).lift) m c = ((checkRingSwitch packing S cs m.ringSwitch c.ringSwitch).1,
-      (checkLincheck lagrange S ev m.lincheck c.lincheck).2 ++ (checkRingSwitch packing S cs m.ringSwitch c.ringSwitch).2,
-      (checkZerocheck skip pinned S m.zerocheck c.zerocheck).2) := rfl
-  unfold FrontHolds at holds
-  rw [hf] at holds
   obtain ⟨eqs, prod, out⟩ := holds
-  have eqL : Hold (checkLincheck lagrange S ev m.lincheck c.lincheck).2 := fun e he => eqs e (List.mem_append_left _ he)
-  have eqR : Hold (checkRingSwitch packing S cs m.ringSwitch c.ringSwitch).2 :=
+  have eqL : Hold (checkLincheck lagrange S ev lr c.lincheck).2 := fun e he => eqs e (List.mem_append_left _ he)
+  have eqR : Hold (checkRingSwitch packing S cs sr c.ringSwitch).2 :=
     fun e he => eqs e (List.mem_append_right _ he)
   by_cases hcs : ∀ k, (cs k).Holds z
-  · have hab : (checkLincheck lagrange S ev m.lincheck c.lincheck).1.Holds z := hcs ⟨0, by unfold Constraints.claims; omega⟩
+  · have hab : (checkLincheck lagrange S ev lr c.lincheck).1.Holds z := hcs ⟨0, by unfold Constraints.claims; omega⟩
     have hc : (ev.cClaim lagrange).Holds z := hcs ⟨1, by unfold Constraints.claims; omega⟩
     have hl : ∀ i, (links i).Holds z := fun i => by
       have h := hcs ⟨i.val + 2, by unfold Constraints.claims; omega⟩
@@ -178,7 +175,7 @@ theorem front_cover [DecidableEq Digest] (lagrange : F → Fin 64 → F) (skip :
       have zero : (Sent.zero F : F) = 0 := rfl
       simpa only [Claim.Holds, Claim.lift, zero, zero_add] using h
     by_cases lw : LincheckWrong lagrange S z ev
-    · exact .inr (.inr (.inl ⟨lw, lincheck_ends lagrange S z ev m.lincheck c.lincheck lw eqL hab⟩))
+    · exact .inr (.inr (.inl ⟨lw, lincheck_ends lagrange S z ev lr c.lincheck lw eqL hab⟩))
     simp only [LincheckWrong, not_or, not_not] at lw
     obtain ⟨ha, hb, hpin⟩ := lw
     by_cases prods : ∀ o i, (apply S.A (z o) i && apply S.B (z o) i) = z o i
@@ -187,9 +184,9 @@ theorem front_cover [DecidableEq Digest] (lagrange : F → Fin 64 → F) (skip :
       simp only [not_exists, Bool.not_eq_false] at pins
       exact false ⟨prods, pins, hl⟩
     · simp only [not_forall] at prods
-      exact .inl ⟨prods, zerocheck_ends lagrange skip pinned S z prods m.zerocheck c.zerocheck prod
+      exact .inl ⟨prods, zerocheck_ends lagrange skip pinned S z prods zr c.zerocheck prod
         ⟨ha.symm, hb.symm, hc⟩⟩
   · simp only [not_forall] at hcs
-    exact .inr (.inr (.inr ⟨hcs, ringSwitch_cover packing facts S z cs m.ringSwitch c.ringSwitch hcs eqR out⟩))
+    exact .inr (.inr (.inr ⟨hcs, ringSwitch_cover packing facts S z cs sr c.ringSwitch hcs eqR out⟩))
 
 end Constructions.FlockTyped

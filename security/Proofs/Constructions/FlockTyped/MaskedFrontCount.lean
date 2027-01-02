@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.FrontList
+public import Proofs.Constructions.FlockTyped.FrontFamily
 public import Proofs.Constructions.FlockTyped.MaskedFrontDraws
 public import Proofs.Constructions.FlockTyped.MaskedCausal
 public import Proofs.Constructions.FlockTyped.MaskedAllRows
@@ -91,14 +92,16 @@ theorem masked_front_count (elements : List F) (nodup : elements.Nodup)
     exact front_map_follows coin bits (fun s x => x + h s.index) (u t).covered (u v).covered
       (c := frontChallenges t) (c' := frontChallenges v) follows.2.1
   refine (hits.mono _ ?_).trans ((front_list_bound lagrange skip pinned packing elements nodup hm
-    none indep d W O V P facts (link S (f base).points) (tables (sent base).root) oc coin bits
-    reply causal).trans (Nat.mul_le_mul_right _ (small _)))
+    none indep d W O V P facts (link S (f base).points) (tables (sent base).root)
+    (FrontMoves.ofReplies reply) (FrontMoves.ofReplies_causal reply coin bits causal)).trans (Nat.mul_le_mul_right _ (small _)))
   rintro t ⟨m, parsed, err⟩
   rw [← read _ _ parsed] at err
   have root : (sent t).root = (sent base).root := (order t base).1
   change SessionFrontError _ _ _ _ _ _ _ _ (sent t) at err
   unfold SessionFrontError at err
   rw [pts t base, other t base, root, draws t] at err
+  refine ⟨oc, ?_⟩
+  rw [← FrontMoves.ofReplies_response reply coin bits causal t]
   exact err
 
 end Constructions.FlockTyped
