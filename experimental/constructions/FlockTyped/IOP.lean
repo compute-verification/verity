@@ -45,9 +45,6 @@ def step {M : Type → Type} [Monad M] (receive : Wide E → Front E → M (Fron
   let batch ← send {g with weight}
   return ((g.join weight c.query.batch).tabled,⟨ms,table,ys,batch⟩)
 
-def rounds (sch : List Level) (c : OpeningCoins E) :=
-  (List.range (sch.length - 1)).zip c.folds
-
 /-- The common suffix starts at the initial front in Flock and at
 the split blinded word in masked Flock. -/
 def openFromM {M : Type → Type} [Monad M] (receive : Wide E → Front E → M (Front E))
@@ -103,16 +100,6 @@ theorem prove_terminal {S : Constraints} (sch : List Level) (encodeTable : Level
       {c with first.opening.query := x, second.opening.query := y} sch encodeTable =
       prove lagrange skip pinned packing ω low S z c sch encodeTable := by
   rfl
-
-def requestAt (sch : List Level) (l : Nat) (q : QueryCoins E) :=
-  let lv := sch.getD l noLevel
-  (lv,positions low lv q.queries)
-
-/-- The final query uses the last level. Every earlier query uses the
-table fixed *before* the corresponding fold. -/
-def requests (sch : List Level) (c : OpeningCoins E) : List (Level × List Nat) :=
-  ((rounds sch c).map fun (l,fc) => requestAt low sch l fc.query) ++
-    [requestAt low sch (sch.length-1) c.query]
 
 /-- The ideal read interface. Only addressed rows reach the algebraic check.
 The two empty lists are unused fields of its shared input layout. -/

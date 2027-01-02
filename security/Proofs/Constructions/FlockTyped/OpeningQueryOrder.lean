@@ -60,10 +60,8 @@ theorem query_order (elements : List F) (l : ℕ)
             (m.rep w) (c.rep w)).1
         (m.rep w).opening (c.rep w).opening o).2 = true ∧
       RowsOn w₀ (fun l => words l (coinsBefore coin numberBits c (closeMove (constraints s) numberBits w (l - 1))))
-        (entries (levelsOf packing ω low (constraints s) m.root
-          (front lagrange skip pinned packing (constraints s) (fun i => (link (constraints s) c₀.points i).lift)
-              (m.rep w) (c.rep w)).1
-          (m.rep w).opening (c.rep w).opening o) o)
+        (entries (checkedLevels low (schedule (constraints s).m) m.root
+          ((m.rep w).opening.folds.map (·.cap)) (c.rep w).opening) o)
   swap
   · exact ⟨0, ⟨0, fun _ => 0, fun _ => 0⟩, fun _ => [], fun _ => [], fun r hr c m o ag hm bit rows =>
       absurd ⟨r, hr, c, m, o, ag, hm, bit, rows⟩ ex⟩

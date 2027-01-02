@@ -202,9 +202,8 @@ def OpeningCount [DecidableEq Digest] (S : Constraints) {X : Type} (run : Run (E
       ∃ o, (checkOpening ω packing.pack low node leaf saltBits S m.root
           (front lagrange skip pinned packing S (fun i => (link S c₀.points i).lift) (m.rep w) (c.rep w)).1
           (m.rep w).opening (c.rep w).opening o).2 = true ∧
-        RowsOn w₀ (fun l => words l (before w l c)) (entries (levelsOf packing ω low S m.root
-          (front lagrange skip pinned packing S (fun i => (link S c₀.points i).lift) (m.rep w) (c.rep w)).1
-          (m.rep w).opening (c.rep w).opening o) o) ∧
+        RowsOn w₀ (fun l => words l (before w l c)) (entries (checkedLevels low (schedule S.m) m.root
+          ((m.rep w).opening.folds.map (·.cap)) (c.rep w).opening) o) ∧
         bad m.root (list w₀) w₀ (fun l => words l (before w l c))
           (front lagrange skip pinned packing S (fun i => (link S c₀.points i).lift) (m.rep w) (c.rep w)).1
           (m.rep w).opening (c.rep w).opening o) ≤ bound
@@ -337,9 +336,8 @@ theorem opening_sound [DecidableEq Digest] (S : Constraints) {X : Type} (run : R
       ∃ o, (checkOpening ω packing.pack low node leaf saltBits S m.root
           (front lagrange skip pinned packing S (fun i => (link S c₀.points i).lift) (m.rep w) (c.rep w)).1
           (m.rep w).opening (c.rep w).opening o).2 = true ∧
-        RowsOn w₀ (fun l => words l (before w l c)) (entries (levelsOf packing ω low S m.root
-          (front lagrange skip pinned packing S (fun i => (link S c₀.points i).lift) (m.rep w) (c.rep w)).1
-          (m.rep w).opening (c.rep w).opening o) o) ∧
+        RowsOn w₀ (fun l => words l (before w l c)) (entries (checkedLevels low (schedule S.m) m.root
+          ((m.rep w).opening.folds.map (·.cap)) (c.rep w).opening) o) ∧
         bad m.root (decodeList w₀) w₀ (fun l => words l (before w l c))
           (front lagrange skip pinned packing S (fun i => (link S c₀.points i).lift) (m.rep w) (c.rep w)).1
           (m.rep w).opening (c.rep w).opening o

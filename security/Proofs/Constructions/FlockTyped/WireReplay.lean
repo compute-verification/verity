@@ -22,13 +22,6 @@ theorem any_parsed {T : Type} (x : Option T) (f g : T → Bool)
   | none => rfl
   | some m => exact eq m rfl
 
-theorem scheduled_levels (sch : List Level) (cap : List (ByteDigest 64))
-    (fs : List (Fold (ByteDigest 64) F128)) (c : OpeningCoins F128)
-    (rf : fs.length = sch.length - 1) (cf : c.folds.length = sch.length - 1) :
-    sch.zip ((cap :: fs.map (·.cap)).zip ((requests (levelChallenges sch c)).map Prod.snd)) =
-      checkedLevels low sch cap (fs.map (·.cap)) c := by
-  rw [requests_positions sch cap fs c rf cf, checkedLevels_positions]
-
 theorem guarded_tables (sch : List Level) (S : Constraints) (cap : List (ByteDigest 64))
     (basis : BasisSums F128) (fs : List (Fold (ByteDigest 64) F128))
     (last : List (Said F128)) (word : List F128) (c : OpeningCoins F128)
@@ -43,7 +36,7 @@ theorem guarded_tables (sch : List Level) (S : Constraints) (cap : List (ByteDig
   | false => rfl
   | true =>
     obtain ⟨rf,cf,_⟩ := checkFrom_shapes omega low packing.pack sch S cap basis fs last word c o start h
-    rw [scheduled_levels sch cap fs c rf cf]
+    rw [scheduled_levels sch cap _ c cf (by simp [rf,cf])]
     ac_rfl
 
 theorem replayMessages_eq {S : Constraints} {ms : List Message} {m}
@@ -163,11 +156,11 @@ theorem projectedVerifier_iop {A : Type} (limit : Nat)
       IOP.ReadsFrom low initial right m.second c.second m.openings.2) :
     (Endpoint.runAgainst verifier prover (projectedVerifier S limit c) p).any Prod.fst =
       (projectedExchange S limit p c).any fun m =>
-        let links := fun i => (link S c.points i).lift (A := F128)
-        let auth := IOP.authenticates omega low lagrange skip pinned packing sizedNode sizedLeaf 1536 m.root links
+        let auth := IOP.authenticates low sizedNode sizedLeaf 1536 (schedule S.m) m.root
         IOP.accepts lagrange skip pinned packing omega low S
           ⟨initial,IOP.interpret left m.first,IOP.interpret right m.second⟩ c &&
-        auth m.first c.first m.openings.1 && auth m.second c.second m.openings.2 := by
+        auth (m.first.opening.folds.map (·.cap)) c.first.opening m.openings.1 &&
+        auth (m.second.opening.folds.map (·.cap)) c.second.opening m.openings.2 := by
   rw [projectedVerifier_replay S limit p c]
   refine any_parsed _ _ _ fun m h => ?_
   obtain ⟨first,second⟩ := same m h

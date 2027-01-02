@@ -67,10 +67,10 @@ theorem check_compiled (rootTape tape : List Bool)
     rw [layout]
     simp only [interpret,fs,replace_headers]
   rw [check_eq_of_reads ω low lagrange skip pinned packing node leaf salt _ _ _ _ _ _ _ same,restored]
-  have auth : authenticates ω low lagrange skip pinned packing node leaf salt root.cap links out'.2 c out'.1 = true := by
-    unfold authenticates levelsOf
-    dsimp only
-    rw [checkFrom_levels,folds,checked_requests low sch _ _ _ (by omega)
+  have auth : authenticates low node leaf salt sch root.cap
+      (out'.2.opening.folds.map (·.cap)) c.opening out'.1 = true := by
+    unfold authenticates
+    rw [folds,checked_requests low sch _ _ _ (by omega)
       (by simp [fs,headers];omega) fit,os]
     have caps : root.cap :: fs.map (·.cap) = gs.map Merkle.Tree.cap := by
       simp [gs,fs,trees,headers,Function.comp_def]

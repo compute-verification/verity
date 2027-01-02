@@ -21,28 +21,15 @@ variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E
 
 /-! ## An opening's levels -/
 
-/-- The verifier uses the initial cap and the caps of the folds it actually
-visits. Keep the truncating zip even for malformed messages and challenges. -/
-def checkedLevels (low : E → Nat) (sch : List Level) (cap : List Digest)
-    (caps : List (List Digest)) (c : OpeningCoins E) : List (Level × List Digest × List Nat) :=
-  let steps := (List.range (sch.length - 1)).zip (caps.zip c.folds)
-  let queries := steps.map fun z => positions low (sch.getD z.1 noLevel) z.2.2.query.queries
-  let last := positions low (sch.getD (sch.length - 1) noLevel) c.query.queries
-  sch.zip ((cap :: steps.map (·.2.1)).zip (queries ++ [last]))
-
-/-- Each level of an opening with its cap and its queries' positions, level 0 first, as the check reads them. -/
-def levelsOf (S : Constraints) (cap : List Digest) (b : Batched E E S) (r : OpeningResponse Digest E)
-    (c : OpeningCoins E) (o : Openings Digest) : List (Level × List Digest × List Nat) :=
-  (checkFrom ω packing.pack low (schedule S.m) S cap b.sums r.folds r.last r.word c o
-    (begin b.total r.value r.first c.point c.batch)).2.2
-
 theorem checkOpening_levels [DecidableEq Digest] (S : Constraints) (cap : List Digest) (b : Batched E E S)
     (r : OpeningResponse Digest E) (c : OpeningCoins E) (o : Openings Digest) :
     (checkOpening ω packing.pack low node leaf saltBits S cap b r c o).2 =
       ((checkFrom ω packing.pack low (schedule S.m) S cap b.sums r.folds r.last r.word c o
         (begin b.total r.value r.first c.point c.batch)).2.1 &&
-        opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) (levelsOf packing ω low S cap b r c o) o &&
-        (r.folds.zipIdx.take 1).all fun (f, l) => f.Sends (schedule S.m) l) := rfl
+        opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes)
+          (checkedLevels low (schedule S.m) cap (r.folds.map (·.cap)) c) o &&
+        (r.folds.zipIdx.take 1).all fun (f, l) => f.Sends (schedule S.m) l) := by
+  simp only [checkOpening, checkOpeningOn, checkOpeningWith, checkFrom_levels]
 
 /-! ## The entries an opening opens -/
 

@@ -80,6 +80,9 @@ else
       -o "$work/$proof.olean" "$proof.lean")
   done
   ./audit.sh --forbid-imports Proofs.Constructions.FlockTyped.Network constructions.Common.Chain
+  # Recovering entries uses the opening schedule, caps and challenges alone.
+  ./audit.sh --forbid-imports constructions.FlockTyped.Extractor \
+    constructions.FlockTyped.{Front,Link,Session,Conversation,MaskedConversation,Phase,Request,IOP}
   ./audit.sh verity.runtime.Circuit constructions.Common.{Merkle,Commit,Oracle,Consistency,MerkleQueries,MerkleLookup,MerkleCorrect,MerkleExchange,MerkleProgram,Word64,Hm96,Sha512} constructions.FlockTyped.{Values,OpeningPaths,Opening,OpeningProver,Session,OpeningVerifier,OpeningProgram,EncodingProgram} \
     constructions.FlockTyped.{Arithmetic,FieldMessages,LincheckProgram,LincheckCircuitLaw,LincheckRound,Multilinear,Subspace,LinkProgram,LincheckRounds,LincheckResult} \
     constructions.FlockTyped.{LincheckProduct,LincheckSession,LincheckMatrix,LincheckWitness,LincheckFold,LincheckSkip,LincheckChecked} \

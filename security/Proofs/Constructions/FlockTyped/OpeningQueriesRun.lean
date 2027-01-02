@@ -63,9 +63,8 @@ def QueriesEvent (S : Constraints) {Bf : Type} (run : Run (E := F) (Digest := Di
     ∃ o, (checkOpening ω packing.pack low node leaf saltBits S m.root
         (front lagrange skip pinned packing S (fun i => (link S c₀.points i).lift) (m.rep w) (c.rep w)).1
         (m.rep w).opening (c.rep w).opening o).2 = true ∧
-      RowsOn w₀ (fun l => words l (before w l c)) (entries (levelsOf packing ω low S m.root
-        (front lagrange skip pinned packing S (fun i => (link S c₀.points i).lift) (m.rep w) (c.rep w)).1
-        (m.rep w).opening (c.rep w).opening o) o) ∧
+      RowsOn w₀ (fun l => words l (before w l c)) (entries (checkedLevels low (schedule S.m) m.root
+        ((m.rep w).opening.folds.map (·.cap)) (c.rep w).opening) o) ∧
       Sampled packing ω low S rad w₀ (fun l => words l (before w l c))
         (front lagrange skip pinned packing S (fun i => (link S c₀.points i).lift) (m.rep w) (c.rep w)).1
         (m.rep w).opening (c.rep w).opening o l ∧
@@ -85,9 +84,8 @@ def QueryOrder (S : Constraints) {Bf : Type} (run : Run (E := F) (Digest := Dige
       (checkOpening ω packing.pack low node leaf saltBits S m.root
         (front lagrange skip pinned packing S (fun i => (link S c₀.points i).lift) (m.rep w) (c.rep w)).1
         (m.rep w).opening (c.rep w).opening o).2 = true →
-      RowsOn w₀ (fun l => words l (before w l c)) (entries (levelsOf packing ω low S m.root
-        (front lagrange skip pinned packing S (fun i => (link S c₀.points i).lift) (m.rep w) (c.rep w)).1
-        (m.rep w).opening (c.rep w).opening o) o) →
+      RowsOn w₀ (fun l => words l (before w l c)) (entries (checkedLevels low (schedule S.m) m.root
+        ((m.rep w).opening.folds.map (·.cap)) (c.rep w).opening) o) →
       claimSampled packing low S (front lagrange skip pinned packing S (fun i => (link S c₀.points i).lift) (m.rep w)
           (c.rep w)).1 (m.rep w).opening (c.rep w).opening o l = A ∧
         weightAt ω low S (front lagrange skip pinned packing S (fun i => (link S c₀.points i).lift) (m.rep w)

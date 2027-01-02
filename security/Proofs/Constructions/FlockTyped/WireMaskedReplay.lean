@@ -35,7 +35,7 @@ private theorem guarded_masked (sch : List Level) (S : Constraints) (cap : List 
   by_cases h : ok = true
   · obtain ⟨rf,cf,_⟩ := checkFrom_shapes omega low packing.pack sch S cap basis folds last word c cut start h
     have same : fs.map (·.cap) = folds.map (·.cap) := by cases fs <;> rfl
-    rw [same, scheduled_levels sch cap folds c rf cf]
+    rw [same, scheduled_levels sch cap _ c cf (by simp [rf,cf])]
     ac_rfl
   · simp [h]
 

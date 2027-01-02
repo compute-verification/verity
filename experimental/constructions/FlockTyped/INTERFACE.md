@@ -763,17 +763,21 @@ leaf or node collision. Outside these events, `rowsOn_recovered` proves
 agreement for every entry. Applying the bound across levels requires
 fixing each cap before drawing its corresponding continuations.
 
-[The shared layout](../../../security/Proofs/Constructions/FlockTyped/OpeningLayout.lean)
-uses only the public schedule, the initial cap, later caps and challenges.
-Level zero uses the initial cap. Each later level uses the preceding
-fold's cap. `checkFrom_levels` covers malformed lists, including the
-verifier's truncation at the shortest list. With the prescribed number
-of folds and challenges, `IOP.checked_requests` identifies the exact
-sequence of ideal queries. Both extractors use
-[`checkedLevels`](Extractor.lean) to locate entries before checking
-their paths. This operation reads no arithmetic messages from
-zerocheck, lincheck or ring switch. The algebra is still required to
-decide whether the whole session passes.
+[The opening](Opening.lean) determines which rows to read. The ideal
+IOP, the Merkle compiler and both extractors use `IOP.requests`.
+For each repetition, `checkedLevels` pairs level zero with the shared
+initial cap and every later level with the preceding fold’s cap.
+The terminal query still runs when the folds end early.
+`checkFrom_levels` proves this description for arbitrary inputs and
+arbitrary implementations of the arithmetic. It makes no claim that
+a malformed opening passes.
+
+[The layout proof](../../../security/Proofs/Constructions/FlockTyped/OpeningLayout.lean)
+shows that with the prescribed lengths, the verifier authenticates
+exactly the requested sequence of rows. [The address circuit](../../../security/Proofs/Constructions/FlockTyped/LevelChallenges.lean)
+selects those same rows in both modes. [Authentication](Read.lean)
+needs only the schedule, caps, challenges and openings. The algebra
+is still required to decide whether the session passes.
 
 [The masked verifier](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenRows.lean)
 therefore reads exactly the recovered rows, in query order, whenever

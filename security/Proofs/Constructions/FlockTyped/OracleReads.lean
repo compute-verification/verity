@@ -136,8 +136,6 @@ private theorem check_reads (key : Nat → H) (cap : List D) (links : Fin (2*S.r
   simp only [Plain.check_eq,checkRepetition_eq,checkOpening_levels,Bool.and_eq_true] at pass
   obtain ⟨⟨⟨⟨shape,paths⟩,_⟩,_⟩,_⟩ := pass
   obtain ⟨hf,hc,ho,_⟩ := checkFrom_shapes ω low packing.pack _ _ _ _ _ _ _ _ _ _ shape
-  unfold levelsOf at paths
-  rw [checkFrom_levels] at paths
   exact readsFrom_of_paths low node leaf saltBits possible table real key cap r c os hf hc ho cover paths
 
 include real in

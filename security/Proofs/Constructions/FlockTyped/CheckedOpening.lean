@@ -64,8 +64,7 @@ theorem checked_opening (S : Constraints) (cap : List D) (b : Batched E E S)
   obtain ⟨⟨shape,paths⟩,first⟩ := pass
   obtain ⟨hf,hc,ho,hl⟩ := checkFrom_shapes ω low packing.pack _ _ _ _ _ _ _ _ _ _ shape
   have pos : 0 < (schedule S.m).length := by rw [length_schedule]; have := levelsAt_ge S.m; omega
-  unfold levelsOf at paths
-  rw [checkFrom_levels,IOP.checked_requests low _ _ _ _ pos hf hc] at paths
+  rw [IOP.checked_requests low _ _ _ _ pos hf hc] at paths
   obtain ⟨order,dim⟩ := sizes low S c fit
   have len := congrArg List.length order
   rw [List.length_map] at len

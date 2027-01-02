@@ -217,7 +217,6 @@ theorem opening_layout [DecidableEq Digest] (S : Constraints) (cap : List Digest
   rw [checkOpening_levels, Bool.and_eq_true, Bool.and_eq_true] at bit
   obtain ⟨⟨sh, paths⟩, -⟩ := bit
   obtain ⟨rf, cf, -, -⟩ := checkFrom_shapes ω low packing.pack _ _ _ _ _ _ _ _ _ _ sh
-  rw [levelsOf, checkFrom_levels] at paths
   exact ⟨rf, cf, paths⟩
 
 def levelQuery (S : Constraints) (c : OpeningCoins E) (l : Nat) : QueryCoins E :=
@@ -227,12 +226,11 @@ theorem rows_words [DecidableEq Digest] (S : Constraints) (cap : List Digest) (b
     (r : OpeningResponse Digest E) (c : OpeningCoins E) (o : Openings Digest)
     (w₀ : Nat → List Word) (ws : Nat → Nat → List Word)
     (bit : (checkOpening ω packing.pack low node leaf saltBits S cap b r c o).2 = true)
-    (rows : RowsOn w₀ ws (entries (levelsOf packing ω low S cap b r c o) o)) (l : Nat) (hl : l ≤ lastIndex S.m) :
+    (rows : RowsOn w₀ ws (entries (checkedLevels low (schedule S.m) cap (r.folds.map (·.cap)) c) o)) (l : Nat) (hl : l ≤ lastIndex S.m) :
     let pos := positions low (levelOf S.m l) (levelQuery S c l).queries
     (o.getD l ⟨[], [], []⟩).rows = pos.map (wordAt w₀ ws l) ∧
       ∀ p ∈ pos, (wordAt w₀ ws l p).length = 2 ^ (levelOf S.m l).lanes := by
   obtain ⟨rf, cf, paths⟩ := opening_layout packing ω node leaf saltBits low S cap b r c o bit
-  rw [levelsOf, checkFrom_levels] at rows
   have len : 3 ≤ (schedule S.m).length := by rw [length_schedule]; exact levelsAt_ge _
   unfold lastIndex at hl
   exact (checked_rows_iff node leaf saltBits low _ _ _ _ _ _ _ _ rf cf paths).mp rows l (by omega)

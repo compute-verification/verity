@@ -91,7 +91,7 @@ def OpenBad [DecidableEq Digest] (S : Constraints) (cap : List Digest) (list : L
     Prop :=
   let b := (front lagrange skip pinned packing S (fun i => (links i).lift) m c).1
   let chk := checkOpening ω packing.pack low node leaf saltBits S cap b m.opening c.opening
-  ∃ o, (chk o).2 = true ∧ Hold (chk o).1 ∧ RowsOn w₀ words (entries (levelsOf packing ω low S cap b m.opening c.opening o) o) ∧
+  ∃ o, (chk o).2 = true ∧ Hold (chk o).1 ∧ RowsOn w₀ words (entries (checkedLevels low (schedule S.m) cap (m.opening.folds.map (·.cap)) c.opening) o) ∧
     ∀ z ∈ list, ¬ b.Holds packing.pack z
 
 /-- **OpeningSound**, per repetition, a count of the proximity argument, still to be proved. For a list decoder
@@ -202,8 +202,7 @@ theorem rep_cover [DecidableEq Digest] (S : Constraints) (cap : List Digest) (li
     (w₀ : Nat → List Word) (words : Nat → Nat → List Word)
     (links : Fin (2 * S.regions.length) → Claim E E S) (m : RepetitionResponse Digest E E S) (c : RepetitionCoins E S)
     (o : Openings Digest) (acc : RepAccepts lagrange skip pinned packing ω node leaf saltBits low S cap links m c o)
-    (rows : RowsOn w₀ words (entries (levelsOf packing ω low S cap (front lagrange skip pinned packing S (fun i => (links i).lift) m c).1
-      m.opening c.opening o) o))
+    (rows : RowsOn w₀ words (entries (checkedLevels low (schedule S.m) cap (m.opening.folds.map (·.cap)) c.opening) o))
     (none : ∀ z ∈ list, ¬ Satisfies S z) :
     Bad lagrange skip pinned packing ω node leaf saltBits low S cap list w₀ words links m c ∨ LinkAny S list links := by
   obtain ⟨eqs, prod, oeqs, bit⟩ := acc
@@ -252,7 +251,7 @@ theorem rows_on [DecidableEq Digest] (S : Constraints) (ts : List (RunTranscript
 theorem opening_opens [DecidableEq Digest] (S : Constraints) (cap : List Digest) (b : Batched E E S)
     (r : OpeningResponse Digest E) (c : OpeningCoins E) (o : Openings Digest)
     (bit : (checkOpening ω packing.pack low node leaf saltBits S cap b r c o).2 = true) :
-    ∀ e ∈ entries (levelsOf packing ω low S cap b r c o) o, e.opens node leaf saltBits = true := by
+    ∀ e ∈ entries (checkedLevels low (schedule S.m) cap (r.folds.map (·.cap)) c) o, e.opens node leaf saltBits = true := by
   rw [checkOpening_levels, Bool.and_eq_true, Bool.and_eq_true] at bit
   exact entries_open node leaf saltBits (fun _ lv => 2 ^ lv.lanes) _ o bit.1.2
 
@@ -285,7 +284,7 @@ theorem session_cover [DecidableEq E] [DecidableEq Digest] (s : DecidedStatement
   · exact .inr (.inr (.inr (.inl la)))
   refine .inr (.inr (.inr (.inr fun w => ?_)))
   refine (rep_cover lagrange skip pinned packing ω node leaf saltBits low _ _ list w₀ (words w) links _ _ _ (acc w)
-    (rows_on node leaf saltBits low _ ts words t w _ (fun e he => by rw [levelsOf, checkFrom_levels] at he; exact he)
+    (rows_on node leaf saltBits low _ ts words t w _ (fun _ he => he)
       (opening_opens packing ω node leaf saltBits low _ _ _ _ _ _ (acc w).2.2.2) nb nu nl) none).resolve_right la
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] in

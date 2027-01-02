@@ -81,6 +81,31 @@ def positions (low : E → Nat) (lv : Level) (coins : List E) : List Nat :=
   let slots := lv.strata.flatMap fun c => (List.range (2 ^ c)).map fun s => (c, s)
   (slots.zip coins).map fun ((c, s), coin) => (s <<< (lv.d - c)) ||| low coin % 2 ^ (lv.d - c)
 
+namespace IOP
+
+def rounds (sch : List Level) (c : OpeningCoins E) :=
+  (List.range (sch.length - 1)).zip c.folds
+
+def requestAt (low : E → Nat) (sch : List Level) (l : Nat) (q : QueryCoins E) :=
+  let lv := sch.getD l noLevel
+  (lv,positions low lv q.queries)
+
+/-- The final query uses the last level. Every earlier query uses the
+table fixed *before* the corresponding fold. -/
+def requests (low : E → Nat) (sch : List Level) (c : OpeningCoins E) : List (Level × List Nat) :=
+  ((rounds sch c).map fun (l,fc) => requestAt low sch l fc.query) ++
+    [requestAt low sch (sch.length-1) c.query]
+
+end IOP
+
+/-- Each available fold supplies the cap for the next table. If the
+folds end early the checker still processes the terminal query. Pair
+those positions with the available levels, even on a rejected run. -/
+def checkedLevels (low : E → Nat) (sch : List Level) (cap : List Digest)
+    (caps : List (List Digest)) (c : OpeningCoins E) : List (Level × List Digest × List Nat) :=
+  let qs := IOP.requests low sch { c with folds := c.folds.take caps.length }
+  sch.zip ((cap :: caps).zip (qs.map Prod.snd))
+
 /-- eq over a list of coordinates, the lowest bit first. -/
 def eqList {F : Type} [Add F] [Mul F] [OfNat F 0] [OfNat F 1] (point : List F) (u : Nat) : F :=
   eqAt (n := point.length) (fun j => point.get j) u
@@ -295,6 +320,55 @@ def checkFrom (sch : List Level) (S : Constraints) (cap : List Digest) (basis : 
     word.length == 2 ^ (ext + 1) && folds.all (·.samples.length == 2) &&
     (folds.zipIdx.drop 1).all fun (f, l) => f.Sends sch l
   (finish ext weight word s.claim.1, shapes, sch.zip (caps.zip (pos ++ [p])))
+
+private theorem foldl_tails_eq {σ α β γ : Type} (f : σ × List β × List γ → α → σ × List β × List γ) (g : α → β) (h : α → γ)
+    (step : ∀ acc a, (f acc a).2.1 = acc.2.1 ++ [g a] ∧ (f acc a).2.2 = acc.2.2 ++ [h a]) :
+    ∀ (l : List α) (init : σ × List β × List γ),
+      (l.foldl f init).2.1 = init.2.1 ++ l.map g ∧ (l.foldl f init).2.2 = init.2.2 ++ l.map h
+  | [], _ => by simp
+  | a :: l, init => by
+    rw [List.foldl_cons, (foldl_tails_eq f g h step l _).1, (foldl_tails_eq f g h step l _).2, (step init a).1,
+      (step init a).2]
+    simp
+
+private theorem visited {I F C L D P : Type} (cap : F → D) (pos : I × C → P)
+    (last : P) (is : List I) (fs : List F) (cs : List C) (sch : List L) (root : D) :
+    let steps := is.zip (fs.zip cs)
+    sch.zip ((root :: steps.map (fun x => cap x.2.1)).zip ((steps.map fun x => pos (x.1,x.2.2)) ++ [last])) =
+      sch.zip ((root :: fs.map cap).zip (((is.zip (cs.take fs.length)).map pos) ++ [last])) := by
+  induction is generalizing fs cs sch root with
+  | nil => cases sch <;> simp
+  | cons i is ih =>
+    cases sch with
+    | nil => simp
+    | cons l sch =>
+      cases fs with
+      | nil => simp
+      | cons f fs =>
+        cases cs with
+        | nil => simp
+        | cons c cs =>
+          simpa using congrArg (List.cons (l, root, pos (i,c))) (ih fs cs sch (cap f))
+
+/-- Authentication depends only on the caps and challenges. This holds
+for every implementation of the arithmetic, even on malformed inputs. -/
+theorem checkFrom_levels (sch : List Level) (S : Constraints) (cap : List Digest) (basis : BasisSums E)
+    (folds : List (Fold Digest A)) (last : List (Said A)) (word : List A) (c : OpeningCoins E) (o : Openings Digest)
+    (start : Carried E A)
+    (advance : Wide A × Said A → List (Said A) → List (Wide E) → Wide A × Said A)
+    (finish : Nat → (Nat → Wide E) → List A → Wide A → List (Equation A)) :
+    (checkFrom ω pack low sch S cap basis folds last word c o start advance finish).2.2 =
+      checkedLevels low sch cap (folds.map (·.cap)) c := by
+  unfold checkFrom
+  dsimp only
+  rw [(foldl_tails_eq _ (fun x => x.2.1.cap) (fun x => positions low (sch.getD x.1 noLevel) x.2.2.query.queries)
+    (fun acc a => ⟨rfl, rfl⟩) _ _).1, (foldl_tails_eq _ (fun x => x.2.1.cap)
+      (fun x => positions low (sch.getD x.1 noLevel) x.2.2.query.queries) (fun acc a => ⟨rfl, rfl⟩) _ _).2]
+  simp only [checkedLevels, IOP.requests, IOP.rounds, IOP.requestAt, List.length_map, List.map_append,
+    List.map_cons, List.map_nil, List.map_map, Function.comp_def]
+  exact visited (fun f : Fold Digest A => f.cap)
+    (fun x : Nat × FoldCoins E => positions low (sch.getD x.1 noLevel) x.2.query.queries)
+    _ _ folds c.folds sch cap
 
 abbrev CheckTables (Digest : Type) := List (Level × List Digest × List Nat) → Bool
 

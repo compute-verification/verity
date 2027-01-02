@@ -138,14 +138,11 @@ variable [DecidableEq D] [DecidableEq E]
   (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E)
   (packing : Packing E) (node : D → D → D) (leaf : Row → List Bool → D) (saltBits : Nat)
 
-/-- The part of the decision that direct table access does not test. -/
-def authenticates (cap : List D) (links : Fin (2 * S.regions.length) → Claim E E S)
-    (m : RepetitionResponse D E E S) (c : RepetitionCoins E S) (o : Openings D) : Bool :=
-  let front := checkFront lagrange skip pinned packing S links m.zerocheck m.lincheck m.ringSwitch c
-    (foldedRow lagrange S) (basisTable packing S)
-  let r := m.opening
-  opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes)
-    (levelsOf packing ω low S cap front.1 r c.opening o) o
+/-- After replacing direct reads by paths, authentication uses only the
+public schedule, the initial cap, the next caps and the opening challenges. -/
+def authenticates (sch : List Level) (cap : List D) (caps : List (List D))
+    (c : OpeningCoins E) (o : Openings D) : Bool :=
+  opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes) (checkedLevels low sch cap caps c) o
 
 /-- Exact factorization, including rejection. Agreement of the addressed
 rows suffices. No assumption about the prover's other messages is needed. -/
@@ -156,7 +153,7 @@ theorem check_eq_of_reads (cap : List D) (links : Fin (2 * S.regions.length) →
     Plain.check lagrange skip pinned packing ω node leaf saltBits low S cap links m c o =
       (check lagrange skip pinned packing ω low (fun _ lv => Oracle.query lv.d)
         (schedule S.m) S initial links (interpret tables m) c &&
-       authenticates ω low lagrange skip pinned packing node leaf saltBits cap links m c o) := by
+       authenticates low node leaf saltBits (schedule S.m) cap (m.opening.folds.map (·.cap)) c.opening o) := by
   simp only [Plain.check_eq]
   let front := checkFront lagrange skip pinned packing S links m.zerocheck m.lincheck m.ringSwitch c
     (foldedRow lagrange S) (basisTable packing S)
@@ -169,7 +166,7 @@ theorem check_eq_of_reads (cap : List D) (links : Fin (2 * S.regions.length) →
   unfold ReadsFrom at same
   dsimp only [front,r] at eqs sizes
   simp only [checkRepetition,plainParts,checkOpeningOn,checkOpeningWith,check,interpret,same,Option.any_some,
-    eqs,sizes,sends,authenticates,levelsOf]
+    eqs,sizes,sends,authenticates,checkFrom_levels]
   ac_rfl
 
 /-- Both repetitions read one initial table. The subsequent tables can
@@ -178,12 +175,12 @@ theorem replay_eq_of_reads (m : SessionResponse D E E S) (c : SessionCoins E S)
     (initial : Codeword) (left right : Nat → Codeword)
     (first : ReadsFrom low initial left m.first c.first m.openings.1)
     (second : ReadsFrom low initial right m.second c.second m.openings.2) :
-    let links := fun i => (link S c.points i).lift (A := E)
-    let auth := authenticates ω low lagrange skip pinned packing node leaf saltBits m.root links
+    let auth := authenticates low node leaf saltBits (schedule S.m) m.root
     Plain.replay lagrange skip pinned packing ω node leaf saltBits low S m c =
       (accepts lagrange skip pinned packing ω low S
         ⟨initial,interpret left m.first,interpret right m.second⟩ c &&
-       auth m.first c.first m.openings.1 && auth m.second c.second m.openings.2) := by
+       auth (m.first.opening.folds.map (·.cap)) c.first.opening m.openings.1 &&
+       auth (m.second.opening.folds.map (·.cap)) c.second.opening m.openings.2) := by
   simp only [Plain.replay_checks,accepts,
     check_eq_of_reads ω low lagrange skip pinned packing node leaf saltBits _ _ _ _ _ initial left first,
     check_eq_of_reads ω low lagrange skip pinned packing node leaf saltBits _ _ _ _ _ initial right second]

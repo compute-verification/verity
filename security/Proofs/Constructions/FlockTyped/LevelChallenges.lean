@@ -29,18 +29,17 @@ theorem requests_iop (sch : List Level) (c : OpeningCoins F128)
   rintro ⟨lv,i⟩ _
   simp only [Function.comp_apply,query_at c _ i cf]
 
-theorem requests_positions {D : Type} (sch : List Level) (cap : List D)
-    (folds : List (Fold D F128)) (c : OpeningCoins F128)
-    (rf : folds.length = sch.length - 1) (cf : c.folds.length = sch.length - 1) :
-    (requests (levelChallenges sch c)).map Prod.snd =
-      (checkedLevels low sch cap (folds.map (·.cap)) c).map (·.2.2) := by
-  by_cases pos : 0 < sch.length
-  · rw [IOP.checked_requests low sch cap folds c pos rf cf,← requests_iop sch c pos cf]
-    apply List.ext_getElem
-    · simp [requests,levelChallenges,rf]; omega
-    · intros; simp
-  · obtain rfl : sch = [] := List.eq_nil_of_length_eq_zero (by omega)
-    rfl
+/-- The circuit's addresses select exactly the rows used by authentication
+in both modes. Only the challenges and the number of caps matter here. -/
+theorem scheduled_levels {D : Type} (sch : List Level) (cap : List D)
+    (caps : List (List D)) (c : OpeningCoins F128)
+    (cf : c.folds.length = sch.length - 1) (enough : c.folds.length ≤ caps.length) :
+    sch.zip ((cap :: caps).zip ((requests (levelChallenges sch c)).map Prod.snd)) =
+      checkedLevels low sch cap caps c := by
+  rw [checkedLevels_eq low sch cap caps c enough]
+  cases sch with
+  | nil => rfl
+  | cons lv sch => rw [requests_iop _ c (by simp) cf]
 
 end Deployed
 end Constructions.FlockTyped

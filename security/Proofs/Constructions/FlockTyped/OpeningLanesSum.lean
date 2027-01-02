@@ -85,13 +85,11 @@ theorem level_fixed (w : Fin 2) (l : Nat) (hl : l ≤ lastIndex (constraints s).
       (front lagrange skip pinned packing (constraints s) (fun i => (links i).lift) (m'.rep w) (c'.rep w)).1
         (m'.rep w).opening (c'.rep w).opening o').2 = true)
     (rows : RowsOn w₀ (fun l => words l (coinsBefore coin numberBits c (closeMove (constraints s) numberBits w (l - 1))))
-      (entries (levelsOf packing ω low (constraints s) m.root
-        (front lagrange skip pinned packing (constraints s) (fun i => (links i).lift) (m.rep w) (c.rep w)).1
-          (m.rep w).opening (c.rep w).opening o) o))
+      (entries (checkedLevels low (schedule (constraints s).m) m.root
+        ((m.rep w).opening.folds.map (·.cap)) (c.rep w).opening) o))
     (rows' : RowsOn w₀ (fun l => words l (coinsBefore coin numberBits c' (closeMove (constraints s) numberBits w (l - 1))))
-      (entries (levelsOf packing ω low (constraints s) m'.root
-        (front lagrange skip pinned packing (constraints s) (fun i => (links i).lift) (m'.rep w) (c'.rep w)).1
-          (m'.rep w).opening (c'.rep w).opening o') o')) :
+      (entries (checkedLevels low (schedule (constraints s).m) m'.root
+        ((m'.rep w).opening.folds.map (·.cap)) (c'.rep w).opening) o')) :
     let batchAt := fun (t : SessionCoins E (constraints s)) (r : SessionResponse Digest E E (constraints s)) =>
       (front lagrange skip pinned packing (constraints s) (fun i => (links i).lift) (r.rep w) (t.rep w)).1
     let source := fun t j => words j (coinsBefore coin numberBits t (closeMove (constraints s) numberBits w (j - 1)))
