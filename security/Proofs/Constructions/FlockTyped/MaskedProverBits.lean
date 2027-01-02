@@ -30,30 +30,30 @@ def checkMaskedProverBits (limit : Nat) (c : Draw) (xs : Message) : Bool :=
 /-- A rerun can refuse any bit. Even then, the incoming stream recovers
 exactly the same optional list of replies as the live session. -/
 theorem readMaskedProverBits_eq {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
-    (c : Draw) (fit : c.Fit) :
+    (c : Draw) :
     (fromInputs prover (projectedMaskedSession (shape) limit c)
       (incoming verifier prover (projectedMaskedVerifier setup s limit c) p)).join =
         projectedMaskedReplies (shape) limit p c :=
-  LastInput.read verifier_ne_prover (maskedSession_lastInput (shape) limit c fit)
+  LastInput.read verifier_ne_prover (maskedSession_lastInput (shape) limit c)
     (fun ms => ms.any (verifyMaskedMessages setup s (maskedChallengeTape (shape) c))) p
 
 theorem checkMaskedProverBits_eq {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
-    (c : Draw) (fit : c.Fit) :
+    (c : Draw) :
     checkMaskedProverBits C s least limit c
       (incoming verifier prover (projectedMaskedVerifier setup s limit c) p) =
         (runAgainst verifier prover (projectedMaskedVerifier setup s limit c) p).any Prod.fst := by
-  rw [checkMaskedProverBits,readMaskedProverBits_eq _ _ _ _ _ c fit,projectedMaskedVerifier_record]
+  rw [checkMaskedProverBits,readMaskedProverBits_eq _ _ _ _ _ c,projectedMaskedVerifier_record]
 
 /-- No delivery policy can produce a positive verdict that replay misses.
 Conversely, there is a schedule realizing every positive verdict. -/
 theorem projectedMaskedVerifier_schedule {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
-    (c : Draw) (fit : c.Fit) :
+    (c : Draw) :
     checkMaskedProverBits C s least limit c
       (incoming verifier prover (projectedMaskedVerifier setup s limit c) p) = true ↔
       ∃ (ss : List Party) (guard : Delivery Party Bool → Bool),
         (executePrefix (peers verifier_ne_prover.symm p (projectedMaskedVerifier setup s limit c))
           ss guard).2 verifier = .done true := by
-  rw [checkMaskedProverBits_eq _ _ _ _ _ c fit]
+  rw [checkMaskedProverBits_eq _ _ _ _ _ c]
   exact verifier_schedule _ _
 
 theorem recordedWithin.onSupport (second : Bool) (d : MaskedSessionResponse (ByteDigest 64) F128 (shape))
@@ -92,10 +92,10 @@ theorem maskedProverBits_knowledge_sound {A : Type} (limit : Nat) (second : Bool
   refine ⟨d,shaped,rate,rates,?_⟩
   let read := fun t : (Draw) × Message =>
     (t.1,(fromInputs prover (projectedMaskedSession (shape) limit t.1) t.2).join)
-  refine KnowledgeSound.readOn (fun c => c ∈ cs) read ?_ ?_ sound
-  · intro p c x hc
-    exact congrArg (c,·) (readMaskedProverBits_eq C s least limit p c (fit_maskedSession hc))
-  · intro p
-    exact recordedWithin.onSupport C s least second d rate ((phase).bitStrategy limit p)
+  refine KnowledgeSound.execution id read ?_ ?_ (fun _ uses => uses.comap read) sound
+  · exact fun p c _ => congrArg (c,·) (readMaskedProverBits_eq C s least limit p c)
+  · intro p c _
+    dsimp only [id,checkMaskedProverBits]
+    rw [readMaskedProverBits_eq]
 
 end Constructions.FlockTyped.Deployed

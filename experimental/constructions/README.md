@@ -1024,10 +1024,13 @@ Blocking a ready send externally requires separate treatment.
 
 Both modes use Core’s [`QueriesSeed`](../security/Definitions/Argument.lean).
 The extractor queries each challenge in the supplied list once, in order,
-including duplicates. `KnowledgeSound.readOn` recovers transcripts from
-received bits. `KnowledgeSound.encodeChallenges` transports the guarantee
-to challenge tapes. Only the decoder translates the tapes and replies.
-The replay and decoding laws need hold only on supported draws.
+including duplicates. Given the verifier’s challenges, the received bits
+determine its optional replies even if delivery stops early. Both requests
+end with an opening and [every frame reader rejects empty input](../../security/Proofs/Constructions/FlockTyped/LastReply.lean).
+This replay works for every typed challenge, including lists of the wrong
+length. The extractor needs no frame boundaries or completion flag.
+`KnowledgeSound.encodeChallenges` transports the guarantee to challenge
+tapes, where decoding need only work on supported draws.
 The query count gives no bound on local work. See
 [the precise limitation](FlockTyped/INTERFACE.md#extractor-queries)
 and `KnowledgeSound.queriesSeed_iff_sound`.

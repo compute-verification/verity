@@ -51,6 +51,6 @@ theorem verifyStream_run {A : Type} (limit : Nat) (enough : Frame.budget 128 512
     verifyStream C s least c (proverBits C s least limit p c) =
       (runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst := by
   apply Bool.eq_iff_iff.mpr
-  rw [← checkProverBits_eq C s least limit p c fit,verifyStream_iff _ _ _ _ _ fit,and_iff_left enough]
+  rw [← checkProverBits_eq C s least limit p c,verifyStream_iff _ _ _ _ _ fit,and_iff_left enough]
 
 end Constructions.FlockTyped.Deployed

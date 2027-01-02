@@ -2,77 +2,75 @@ module
 
 public import security.Proofs.Endpoint.Input
 public import Proofs.Constructions.FlockTyped.ProjectedSession
-
 public section
 set_option autoImplicit false
-namespace Constructions.FlockTyped.Phase
-open Verity Endpoint Rounds
-
-/-- A nonempty final reply makes all preceding sends recoverable.
-In particular refusing any challenge cannot look like a complete run. -/
-theorem request_last (ts : List Move) (fs : List (Endpoint Party Bool (Option Message)))
-    (ds : List Message) (nf : fs.length = sendCount ts) (nd : ds.length = drawCount ts)
-    (f : Message → Option Message) (nonempty : f [] ≠ some []) (limit : Nat) :
-    LastInput prover (requestBits (ts ++ [.send]) (fs ++ [receiveFrame f limit []]) ds) := by
-  have split := requestBits_append ts [.send] fs [receiveFrame f limit []] ds [] nf nd
-  rw [List.append_nil] at split
-  rw [split,appendFrames]
-  apply (LastInput.bind _ _ _ ?_).1
-  intro x
-  cases x with
-  | none => exact ⟨trivial,rfl⟩
-  | some ms =>
-    simp only [requestBits_send,bind_assoc]
-    constructor
-    · apply LastInput.after_input prover (sends_receiveUntil prover _ _ _)
-      intro x
-      cases x <;> exact trivial
-    · cases limit <;> simp only [receiveFrame,receiveUntil,decide_eq_true_eq,nonempty,↓reduceIte] <;> rfl
-
-end Constructions.FlockTyped.Phase
-
 namespace Constructions.FlockTyped.Deployed
 open Verity Endpoint Rounds
 open _root_.Flock (F128)
+private theorem field_empty {T : Type} (f : Format T) [h : Format.Framing f] (limit : Nat) :
+    Frame.runCheck (h.test limit) (Frame.delivered limit []) = (f.codec.decode []).isSome := by
+  rw [Frame.runCheck_eq,h.correct limit [] (by simp)]
 
-/-- Only the final frame must require input. Earlier frames and challenge
-blocks may be empty. The result also covers a budget of zero. -/
-private theorem final_frame {R C : Type} (p : Phase R C) (limit : Nat) (c : C) (fit : p.Fits c)
-    (last : ∃ ts, p.turns = ts ++ [.send]) (f : Message → Option Message)
-    (readers : ∃ fs, p.readers = fs ++ [f]) (nonempty : f [] ≠ some []) :
-    LastInput prover (Phase.requestBits p.turns (p.frames limit) (p.draws c)) := by
-  obtain ⟨ts,ht⟩ := last
-  obtain ⟨fs,hf⟩ := readers
-  have sizes := p.length_readers
-  have counts := p.length_draws c fit
-  rw [hf,ht] at sizes
-  rw [ht] at counts
-  rw [ht,Phase.frames,hf,List.map_append,List.map_cons,List.map_nil]
-  apply Phase.request_last _ _ _ _ _ _ nonempty
-  · simpa [sendCount_append,sendCount_send,show sendCount [] = 0 from rfl] using sizes
-  · simpa [drawCount_append,drawCount_send,show drawCount [] = 0 from rfl] using counts
+private theorem vector_empty {T : Type} (f : Format T) (n : Nat) (h : f.read [] = none) :
+    (f.vector (n+1)).read [] = none := by
+  simp only [Format.vector,Format.readVector,h,Option.bind_none]
 
-/-- Even an empty list of queries carries a length delimiter. -/
-theorem session_lastInput (S : Constraints) (limit : Nat) (c : SessionCoins F128 S) (fit : c.Fit) :
+private theorem checks_nonempty (S : Constraints) (limit : Nat) :
+    ∀ f ∈ (plainFraming S).tests ++ (maskedFraming S).tests,
+      Frame.runCheck (f limit) (Frame.delivered limit []) = false := by
+  dsimp +instances only [plainFraming,maskedFraming,maskedRepFrames,hiddenFrames,levelFrames,frontFrames,foldFrames,
+    id,inferInstance,Format.Framed.map,Format.Framed.pair,Format.Framed.many,Format.Framed.one,Format.Framed.indexed]
+  simp only [List.forall_mem_append,List.forall_mem_singleton,List.forall_mem_flatten,List.forall_mem_replicate,
+    List.forall_mem_flatMap,field_empty]
+  simp only [Format.fixedList,Format.fields_eq,Format.queries_eq,Format.maskedReply_eq]
+  simp [Format.codec,Format.number,Format.fixed_read,Format.pair,Format.list,Frame.read_nil,
+    Format.said,Format.wide,Format.map,Format.maskedOpenings,vector_empty]
+
+/-- The two repetitions can be arbitrary. A successful exchange must
+still deliver the last opening, even for ill-sized challenge lists. -/
+private theorem twice_lastInput (S : Constraints) (limit : Nat) (points : LinkPoints F128 S)
+    (first second : Endpoint Party Message Bool) (checks : List Frame.Check)
+    (required : ∀ f ∈ checks, Frame.runCheck (f limit) (Frame.delivered limit []) = false) :
+    LastInput prover ((Network.twice numberCodec 128 S points first second).readFrames
+      (fun _ reader => reader) (checks.map (Frame.receiveChecked prover limit))) := by
+  let links := Format.vector (Format.vector (Format.number numberCodec 128) (24 + S.blocksLog)) 2
+  let before : Endpoint Party Message Unit := .recv prover fun _ => .send prover (links.write points) <|
+    first >>= fun _ => second >>= fun _ => .recv prover fun _ => .done ()
+  let last : Unit → Endpoint Party Message Bool := fun _ => .recv prover fun _ => .done true
+  have eq : Network.twice numberCodec 128 S points first second = (before >>= last) := by
+    apply congrArg (Endpoint.recv prover)
+    funext m
+    apply congrArg (Endpoint.send prover (links.write points))
+    change _ = ((first >>= fun _ => second >>= fun _ =>
+      (.recv prover fun _ => .done () : Endpoint Party Message Unit)) >>= last)
+    simp only [bind_assoc]
+    rfl
+  rw [eq]
+  refine (LastInput.readFrames_bind prover _ before last _ ?_).1
+  intro _ gs sub
+  cases gs with
+  | nil => exact ⟨trivial,rfl⟩
+  | cons r rs =>
+    obtain ⟨f,mem,rfl⟩ := List.mem_map.mp (sub.subset (List.mem_cons_self ..))
+    have empty := required f mem
+    constructor
+    · simp only [last,readFrames,Frame.receiveChecked]
+      apply LastInput.after_input prover (sends_receiveUntil prover _ _ _)
+      intro x
+      cases x <;> exact trivial
+    · cases limit <;> simp only [last,readFrames,Frame.receiveChecked,receiveUntil,empty,
+        Bool.false_eq_true,↓reduceIte] <;> rfl
+
+theorem session_lastInput (S : Constraints) (limit : Nat) (c : SessionCoins F128 S) :
     LastInput prover (projectedSession S limit c) := by
-  rw [← session_endpoint S limit c fit]
-  let f := fun xs => ((Format.queries digestCodec 512).read xs).map Prod.snd
-  refine final_frame (sessionPhase numberCodec 128 digestCodec 512 S) limit c
-    ((sessionPhase_fits ..).mpr fit) (twicePhase_last ..) f ?_ ?_
-  · simp only [sessionPhase,twicePhase,Phase.readers,List.nil_append,← List.append_assoc]
-    exact ⟨_,rfl⟩
-  · simp [f,Format.queries_eq,Format.list,Frame.read_nil]
+  unfold projectedSession sessionRequest Network.request
+  apply twice_lastInput
+  exact fun f h => checks_nonempty S limit f (List.mem_append_left _ h)
 
-/-- The masked opening starts with the same length delimiter. -/
-theorem maskedSession_lastInput (S : Constraints) (limit : Nat) (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
+theorem maskedSession_lastInput (S : Constraints) (limit : Nat) (c : MaskedSessionCoins F128 S) :
     LastInput prover (projectedMaskedSession S limit c) := by
-  rw [← masked_session_endpoint S limit c fit]
-  let f := fun xs => ((Format.maskedReply numberCodec 128 digestCodec 512).read xs).map Prod.snd
-  refine final_frame (maskedSessionPhase numberCodec 128 digestCodec 512 S) limit c
-    ((maskedSessionPhase_fits ..).mpr fit) (twicePhase_last ..) f ?_ ?_
-  · simp only [maskedSessionPhase,twicePhase,Phase.readers,List.nil_append,← List.append_assoc]
-    exact ⟨_,rfl⟩
-  · simp [f,Format.maskedReply_eq,Format.maskedOpenings,Format.map,Format.pair,
-      Format.queries_eq,Format.list,Frame.read_nil]
+  unfold projectedMaskedSession Network.maskedRequest
+  apply twice_lastInput
+  exact fun f h => checks_nonempty S limit f (List.mem_append_right _ h)
 
 end Constructions.FlockTyped.Deployed

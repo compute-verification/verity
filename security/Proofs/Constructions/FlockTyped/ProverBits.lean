@@ -23,17 +23,17 @@ def readProverBits (limit : Nat) (c : SessionCoins F128 shape) (xs : Message) :=
   (fromInputs prover (projectedSession shape limit c) xs).join
 
 theorem readProverBits_eq {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
-    (c : SessionCoins F128 shape) (fit : c.Fit) :
+    (c : SessionCoins F128 shape) :
     readProverBits C s least limit c (proverBits C s least limit p c) =
       projectedReplies C s least limit p c := by
-  exact LastInput.read verifier_ne_prover (session_lastInput shape limit c fit)
+  exact LastInput.read verifier_ne_prover (session_lastInput shape limit c)
     (fun ms => checkBits C s least (c,ms)) p
 
 theorem checkProverBits_eq {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
-    (c : SessionCoins F128 shape) (fit : c.Fit) :
+    (c : SessionCoins F128 shape) :
     checkBits C s least (c,readProverBits C s least limit c (proverBits C s least limit p c)) =
       (runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst := by
-  rw [readProverBits_eq _ _ _ _ _ _ fit,projectedVerifier_record]
+  rw [readProverBits_eq _ _ _ _ _ _,projectedVerifier_record]
 
 /-- On every rerun, only the public challenges and prover bits are supplied
 to the extractor. It needs neither the reply boundaries nor a completion flag.
@@ -47,18 +47,13 @@ theorem proverBits_knowledge_sound {A : Type} (limit : Nat)
       (fun p c _ => (c,proverBits C s least limit p c))
       (fun _ t => checkBits C s least (t.1,readProverBits C s least limit t.1 t.2) = true)
       QueriesSeed (projectedBound (A := A) C s least limit reruns) := by
-  let S := shape
-  let points := draws (draws coinList (24 + S.blocksLog)) 2
-  let coins := runCoins D commit setup s coinList
-  let read := fun t : SessionCoins F128 S × Message =>
+  let read := fun t : SessionCoins F128 shape × Message =>
     (t.1,readProverBits C s least limit t.1 t.2)
-  refine KnowledgeSound.readOn (fun c => c ∈ sessions points coins) read ?_ ?_
+  refine KnowledgeSound.execution id read ?_ ?_ (fun _ uses => uses.comap read)
     (projected_knowledge_sound (A := A) C s least limit large small narrow ports reruns positive)
-  · intro p c _ hc
-    have fit : ∀ r ∈ coins, r.opening.Fit S := fit_repetitionProduct _ _ _
-    exact congrArg (c,·) (readProverBits_eq C s least limit p c
-      ⟨fit _ (sessions_rep hc 0),fit _ (sessions_rep hc 1)⟩)
-  · intro p x bad bad' events
-    exact projectedBound.onSupport C s least limit reruns p x bad bad' events
+  · exact fun p c _ => congrArg (c,·) (readProverBits_eq C s least limit p c)
+  · intro p c _
+    dsimp only [id]
+    rw [readProverBits_eq]
 
 end Constructions.FlockTyped.Deployed

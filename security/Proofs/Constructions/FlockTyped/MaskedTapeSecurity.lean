@@ -72,7 +72,7 @@ theorem checkedMasked_verdict {A : Type} (p : Endpoint Party Bool A) (bs : Messa
     have fit := fit_maskedSession h
     apply openChallenges_verdict prover verifier cert verifier_ne_prover.symm size test p _ bs valid
     rw [← eq,supply_masked _ _ _ fit]
-    exact maskedSession_lastInput _ _ _ fit
+    exact maskedSession_lastInput _ _ _
   · rfl
 
 /-- The same uniform challenges and prover windows suffice after framing.
@@ -165,7 +165,7 @@ theorem verifyCheckedMasked_run (cert : Message → Nat → Message)
   · obtain ⟨h,eq,_⟩ := maskedChallengeTape_complete (shape) bs len
     have fit := fit_maskedSession h
     rw [← eq,recordCheckedMasked,verifyMaskedTape_eq _ _ _ _ _ fit,maskedTapeVerifier_eq _ _ _ _ _ fit]
-    exact (openChallenges_replay prover verifier verifier_ne_prover.symm _ (maskedSession_lastInput _ _ _ fit)
+    exact (openChallenges_replay prover verifier verifier_ne_prover.symm _ (maskedSession_lastInput _ _ _)
       (verifyMaskedMessages setup s _) 0 p).symm
   · cases p <;> simp [verifyMaskedTape,recordCheckedMasked,maskedTapeVerifier,len,openChallenges,
       incoming,connect,sentValues,runAgainst,fromInputs]

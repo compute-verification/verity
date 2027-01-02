@@ -190,6 +190,56 @@ theorem fromInputs_return (b : L) (p : Endpoint L V X) (f : X → Y) (xs : List 
       · simpa [fromInputs,e] using ih v vs
       · simp [fromInputs,e]
 
+private theorem fromInputs_map_none {p : Endpoint L V (Option X)}
+    (empty : (fromInputs b p []).join = none) (f : X → Y) :
+    (fromInputs b (p >>= fun x => .done (x.map f)) []).join = none := by
+  rw [fromInputs_return]
+  cases h : fromInputs b p [] with
+  | none => rfl
+  | some r =>
+    rw [h] at empty
+    cases r <;> first | rfl | contradiction
+
+/-- Postprocessing a result cannot turn a refused send into success. -/
+theorem LastInput.map {p : Endpoint L V (Option X)} (h : LastInput b p) (f : X → Y) :
+    LastInput b (p >>= fun x => .done (x.map f)) := by
+  induction p with
+  | done => trivial
+  | recv l k ih => exact fun e x => ih x (h e x)
+  | send l v p ih =>
+    intro e
+    obtain ⟨empty,last⟩ := h e
+    exact ⟨fromInputs_map_none empty f,ih last⟩
+
+/-- A mandatory final input remains mandatory through framing. Earlier
+requests may branch on the messages and earlier readers may be empty.
+The continuation only has to work on suffixes of the supplied readers. -/
+theorem LastInput.readFrames_bind {F : Type} (b : L)
+    (read : L → F → Endpoint L V (Option (List V)))
+    (p : Endpoint L (List V) X) (k : X → Endpoint L (List V) Bool)
+    (fs : List F)
+    (last : ∀ x gs, gs <:+ fs → LastInput b ((k x).readFrames read gs) ∧
+      (fromInputs b ((k x).readFrames read gs) []).join = none) :
+    LastInput b ((p >>= k).readFrames read fs) ∧
+      (fromInputs b ((p >>= k).readFrames read fs) []).join = none := by
+  induction p generalizing fs with
+  | done x => exact last x fs (List.suffix_refl _)
+  | send l m q ih =>
+    simp only [show (Endpoint.send l m q >>= k) = .send l m (q >>= k) from rfl, readFrames]
+    exact LastInput.bind b _ _ fun _ => ih fs last
+  | recv l h ih =>
+    cases fs with
+    | nil => exact ⟨trivial,rfl⟩
+    | cons f fs =>
+      simp only [show (Endpoint.recv l h >>= k) = .recv l (fun m => h m >>= k) from rfl, readFrames]
+      apply LastInput.bind
+      intro r
+      cases r with
+      | none => exact ⟨trivial,rfl⟩
+      | some m =>
+        obtain ⟨safe,empty⟩ := ih m fs (fun x gs sub => last x gs (sub.trans (List.suffix_cons _ _)))
+        exact ⟨safe.map (m :: ·),fromInputs_map_none empty (m :: ·)⟩
+
 end Verity.Endpoint
 
 namespace Verity.Endpoint

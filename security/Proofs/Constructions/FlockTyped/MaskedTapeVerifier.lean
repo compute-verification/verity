@@ -77,7 +77,7 @@ theorem verifyMaskedTape_run {A : Type} (p : Endpoint Party Bool A) (bs : Messag
   · obtain ⟨h,eq,_⟩ := maskedChallengeTape_complete (shape) bs len
     have fit := fit_maskedSession h
     rw [← eq,recordMaskedTape,verifyMaskedTape_eq _ _ _ _ _ fit,maskedTapeVerifier_eq _ _ _ _ _ fit]
-    exact checkMaskedProverBits_eq C s least limit p _ fit
+    exact checkMaskedProverBits_eq C s least limit p _
   · cases p <;> simp [recordMaskedTape,verifyMaskedTape,maskedTapeVerifier,len,incoming,connect,
       sentValues,runAgainst,fromInputs]
 
