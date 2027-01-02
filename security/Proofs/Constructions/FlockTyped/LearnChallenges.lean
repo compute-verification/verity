@@ -374,15 +374,21 @@ noncomputable def openingExperiment (dummy : Witness) (prior : PMF T) (q : T →
   prior.bind fun t => openingSample C s least [] (receipt t) check dummy
     (groupOffers prover verifier read (q t) verifier read)
 
+/-- Sample the prior once. Reconstruct interruptions, including partial
+openings, from a sampler for the checked log at that initial state. -/
+noncomputable def replayChecked (prior : PMF T) (q : T → Endpoint Party Bool A)
+    (sample : Endpoint Party Bool (Option Unit) → PMF (List (Party × Bool))) :=
+  let read := checkChallenges.readRequest verifier size
+  let valid := fun t i => check i (receipt t i)
+  let peer := fun t => checkedOffers [] (valid t) (groupOffers prover verifier read (q t) verifier read) 0
+  prior.bind fun t => (sample (peer t)).map fun log =>
+    replayView prover verifier (frameLog prover verifier size (valid t)) q (t,log)
+
 /-- The simulator has the verifier's initial distribution and a public
 dummy opening. It never receives the real witness. -/
 noncomputable def retrySimulator (dummy : Witness) (prior : PMF T) (q : T → Endpoint Party Bool A)
     (k : Nat) :=
-  let read := checkChallenges.readRequest verifier size
-  let valid := fun t i => check i (receipt t i)
-  let peer := fun t => checkedOffers [] (valid t) (groupOffers prover verifier read (q t) verifier read) 0
-  prior.bind fun t => (retryLog C s least dummy (peer t) none k).map fun log =>
-    replayView prover verifier (frameLog prover verifier size (valid t)) q (t,log)
+  replayChecked size receipt check prior q fun peer => retryLog C s least dummy peer none k
 
 end
 
@@ -463,7 +469,7 @@ theorem checked_retry_simulation {M : Type} (size : Nat) (receipt : T → Nat �
   let peer := fun t => checkedOffers [] (valid t) (offers t) 0
   let observe := fun t log =>
     replayView prover verifier (frameLog prover verifier size (valid t)) q (t,log)
-  unfold checkedExecution retrySimulator
+  unfold checkedExecution retrySimulator replayChecked
   let err := fun t => (2⁻¹ : ℝ≥0∞)^k + ↑(maskedChallengeBits (shape) + 1) * (ε + ε + α + τ) +
     challengeConflict C s least dummy (peer t) / τ
   refine StatClose.mono (StatClose.bind_mean prior err ?_) ?_

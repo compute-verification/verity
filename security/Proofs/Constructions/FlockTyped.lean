@@ -1,11 +1,11 @@
 module
 
+public import Proofs.Constructions.FlockTyped.BoundedPrivacy
 public import Proofs.Constructions.FlockTyped.BytesKnowledgeSound
 public import Proofs.Constructions.FlockTyped.ChallengeCapacity
 public import Proofs.Constructions.FlockTyped.ChallengeHistory
 public import Proofs.Constructions.FlockTyped.Example.Replay
 public import Proofs.Constructions.FlockTyped.FoldedSides
-public import Proofs.Constructions.FlockTyped.LearnChallenges
 public import Proofs.Constructions.FlockTyped.LincheckBits
 public import Proofs.Constructions.FlockTyped.MaskedTapeSecurity
 public import Proofs.Constructions.FlockTyped.MaskedVerifyEqual
@@ -77,6 +77,14 @@ must pay for replay and its comparison must survive replay.
   `probeMiss_le` bounds prediction error by min(1/(n+1), b^n) + nρ at each state,
   where b is the chance of missing the maximum challenge length. The simulator
   needs restart access. It receives no challenge tape.
+* With committed challenges, `checked_retry_simulation` charges incompatible
+  challenges to two valid openings of one receipt. The verifier may stop
+  mid-opening. `checked_capped_simulation` samples the same prior once and
+  uses one initial dummy session plus at most k × n further attempts before
+  replay. `Race.capped_samples` gives the equivalent fixed sample count.
+  For L possible stopping lengths the cap adds at most 2kL/(n+1) to the
+  statistical error. This bounds sampler calls. A runtime bound on each
+  call and negligible error for polynomial caps remain separate questions.
 
 The remaining sections cover the underlying mathematical protocol,
 the masked variant, and the separate deployed byte format.
