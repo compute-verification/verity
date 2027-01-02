@@ -322,71 +322,58 @@ theorem fromInputs_receiveUntil (ab : a ≠ b) (test : List V → Bool) (limit :
         ∀ i, i ≤ m.length → (test (m.take i) = true ↔ i = m.length) := by
   rw [(sends_receiveUntil b test limit []).fromInputs_iff ab,receiveUntil_iff ab,sendAll_eq]
 
-/-- If a request always completes on one message per reader, replay of
-its bit stream succeeds exactly on concatenations of valid frames.
-Sends may depend on all preceding messages. -/
+/-- Replay a single successful request on its flattened input. The request
+may stop or branch differently on other messages. Only the readers used
+on this path must recognize their own frames and enforce the given bound. -/
 theorem fromInputs_readFrames {F : Type} (b : L) (p : Endpoint L (List V) Bool)
-    (read : F → Endpoint L V (Option (List V))) (valid : F → List V → Prop)
+    (read : L → F → Endpoint L V (Option (List V))) (valid : List V → Prop)
     (fs : List F) (xs : List V) (ms : List (List V))
-    (reads : ∀ f ∈ fs, ∀ u m, fromInputs b (read f) u = some (some m) ↔ u = m ∧ valid f m)
-    (total : ∀ ys, ys.length = fs.length → fromInputs b p ys = some true) :
-    fromInputs b (p.readFrames (fun _ r => r) (fs.map read)) xs = some (some ms) ↔
-      xs = ms.flatten ∧ fs.length = ms.length ∧ ∀ {f m}, (f,m) ∈ fs.zip ms → valid f m := by
+    (ok : fromInputs b p ms = some true) (enough : ms.length ≤ fs.length)
+    (reads : ∀ {f m}, (f,m) ∈ fs.zip ms → ∀ u,
+      fromInputs b (read b f) u = some (some m) ↔ u = m ∧ valid m) :
+    fromInputs b (p.readFrames read fs) xs = some (some ms) ↔
+      xs = ms.flatten ∧ ∀ m ∈ ms, valid m := by
   induction p generalizing fs xs ms with
-  | done ok =>
-    have h := total (fs.map fun _ => []) (by simp)
-    cases fs with
-    | nil =>
-      cases h
-      cases xs <;> cases ms <;> simp [readFrames,fromInputs]
+  | done v =>
+    cases ms with
+    | nil => cases ok; cases xs <;> simp [readFrames,fromInputs]
     | cons => contradiction
-  | send l m q ih =>
-    have h := total (fs.map fun _ => []) (by simp)
-    have e : l = b := by
-      rw [fromInputs] at h
-      split at h
-      · assumption
-      · contradiction
-    subst l
-    rw [readFrames,fromInputs_sendAll]
-    exact ih _ _ _ reads fun ys hy => by simpa [fromInputs] using total ys hy
+  | send l d q ih =>
+    rw [fromInputs] at ok
+    split at ok
+    · subst l
+      rw [readFrames,fromInputs_sendAll]
+      exact ih fs xs ms ok enough reads
+    · contradiction
   | recv l k ih =>
-    cases fs with
-    | nil => exact absurd (total [] rfl) (by simp [fromInputs])
-    | cons f fs =>
-      have rest (m : List V) (ys : List (List V)) (hy : ys.length = fs.length) :
-          fromInputs b (k m) ys = some true := by
-        have h := total (m :: ys) (by simp [hy])
-        rw [fromInputs] at h
-        split at h
-        · exact h
+    cases ms with
+    | nil => contradiction
+    | cons m ms =>
+      cases fs with
+      | nil => simp at enough
+      | cons f fs =>
+        rw [fromInputs] at ok
+        split at ok
+        · subst l
+          have next := fun ys => ih m fs ys ms ok (Nat.le_of_succ_le_succ enough)
+            (fun {_ _} h => reads (List.mem_cons_of_mem _ h))
+          have first := reads (f := f) (m := m) List.mem_cons_self
+          rw [readFrames,fromInputs_bind,List.flatten_cons,List.forall_mem_cons]
+          constructor
+          · rintro ⟨_|x,u,v,rfl,one,more⟩
+            · cases v <;> cases more
+            rw [fromInputs_return,Option.map_eq_some_iff] at more
+            obtain ⟨_|ys,run,eq⟩ := more
+            · contradiction
+            cases eq
+            obtain ⟨rfl,pass⟩ := (first u).mp one
+            obtain ⟨rfl,all⟩ := (next v).mp run
+            exact ⟨rfl,pass,all⟩
+          · rintro ⟨rfl,pass,all⟩
+            refine ⟨some m,m,ms.flatten,rfl,(first m).mpr ⟨rfl,pass⟩,?_⟩
+            rw [fromInputs_return,(next ms.flatten).mpr ⟨rfl,all⟩]
+            rfl
         · contradiction
-      have next := fun m => ih m fs (reads := fun r hr => reads r (List.mem_cons_of_mem f hr))
-        (total := rest m)
-      rw [List.map_cons,readFrames,fromInputs_bind]
-      constructor
-      · rintro ⟨_|m,u,v,rfl,one,more⟩
-        · cases v <;> cases more
-        obtain ⟨rfl,ok⟩ := (reads f (by simp) u m).mp one
-        rw [fromInputs_return,Option.map_eq_some_iff] at more
-        obtain ⟨_|ns,run,eq⟩ := more
-        · contradiction
-        cases eq
-        obtain ⟨rfl,size,all⟩ := (next u v ns).mp run
-        refine ⟨rfl,congrArg Nat.succ size,?_⟩
-        intro g y mem
-        rcases List.mem_cons.mp mem with eq | mem
-        · cases eq; exact ok
-        · exact all mem
-      · rintro ⟨rfl,len,all⟩
-        cases ms with
-        | nil => contradiction
-        | cons m ms =>
-          refine ⟨some m,m,ms.flatten,rfl,(reads f (by simp) m m).mpr ⟨rfl,all (by simp)⟩,?_⟩
-          have run := (next m ms.flatten ms).mpr ⟨rfl,Nat.succ.inj len,
-            fun {_ _} h => all (List.mem_cons_of_mem _ h)⟩
-          rw [fromInputs_return,run]
-          rfl
 
 end Verity.Endpoint
 

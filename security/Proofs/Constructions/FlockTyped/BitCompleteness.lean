@@ -26,6 +26,33 @@ private theorem answerTo_widths (ts : List Move) (ds es : List Message)
       · rename_i d ds e es
         simp only [request,answerTo,same.1,ih ds es same.2]
 
+/-- Live delivery and replay use the same first complete prefix. -/
+private theorem frame_complete {R C : Type} {phase : Phase R C} {ms : List Message}
+    (stable : phase.Stable) (ok : List.Forall₂ (fun f m => f m = some []) phase.readers ms)
+    {limit : Nat} {reader : Endpoint Party Bool (Option Message)} {m : Message}
+    (mem : (reader,m) ∈ (phase.frames limit).zip ms) :
+    ∃ test, reader = receiveUntil prover test limit [] ∧
+      ∀ i, i ≤ m.length → (test (m.take i) = true ↔ i = m.length) := by
+  rw [frames,List.zip_map_left] at mem
+  obtain ⟨⟨f,msg⟩,pair,eq⟩ := List.mem_map.mp mem
+  obtain ⟨rfl,rfl⟩ := Prod.mk.inj eq
+  refine ⟨fun m => decide (f m = some []),rfl,?_⟩
+  simp only [decide_eq_true_eq]
+  exact first_complete (stable.closed _ (List.of_mem_zip pair).1) ((List.forall₂_iff_zip.mp ok).2 pair)
+
+/-- Once the frames are known, replay only needs the bits and the budget. -/
+theorem fromInputs_frames {R C : Type} {phase : Phase R C} {c : C} {ms : List Message}
+    (stable : phase.Stable) (fit : phase.Fits c)
+    (ok : List.Forall₂ (fun f m => f m = some []) phase.readers ms) (limit : Nat) (xs : Message) :
+    fromInputs prover (requestBits phase.turns (phase.frames limit) (phase.draws c)) xs =
+      some (some ms) ↔ xs = ms.flatten ∧ ∀ m ∈ ms, m.length ≤ limit := by
+  refine fromInputs_readFrames prover (phase.template c) (fun _ r => r) (fun m => m.length ≤ limit)
+    (phase.frames limit) xs ms (request_total _ _ ms (phase.length_draws c fit)
+      (ok.length_eq.symm.trans phase.length_readers)) (by rw [frames,List.length_map,ok.length_eq]) ?_
+  intro reader m mem u
+  obtain ⟨test,rfl,first⟩ := frame_complete stable ok mem
+  rw [fromInputs_receiveUntil verifier_ne_prover,and_iff_left first]
+
 /-- The public template fixes widths. The live reply is tested only
 on prefixes of the verifier's actual request. -/
 theorem bitReplies_honest {R C : Type} (phase : Phase R C) (limit : Nat)
@@ -48,12 +75,8 @@ theorem bitReplies_honest {R C : Type} (phase : Phase R C) (limit : Nat)
     (request_total _ _ ms (phase.length_draws c fit) count)
     (by rw [frames,List.length_map,ok.length_eq]) ?_ ?_
   · intro reader m mem r
-    rw [frames,List.zip_map_left] at mem
-    obtain ⟨⟨f,msg⟩,inPair,eq⟩ := List.mem_map.mp mem
-    obtain ⟨rfl,rfl⟩ := Prod.mk.inj eq
-    refine (receiveUntil_iff verifier_ne_prover _ _ _ _ _).mpr ⟨rfl,fits _ (List.of_mem_zip inPair).2,?_⟩
-    simp only [decide_eq_true_eq,id_eq]
-    exact first_complete (stable.closed _ (List.of_mem_zip inPair).1) ((List.forall₂_iff_zip.mp ok).2 inPair)
+    obtain ⟨test,rfl,first⟩ := frame_complete stable ok mem
+    exact (receiveUntil_iff verifier_ne_prover _ _ _ _ _).mpr ⟨rfl,fits _ (List.of_mem_zip mem).2,first⟩
   · intro rs _ lt
     rw [← repliesTo_fragment,← actual,repliesTo_fragment]
     exact answers rs lt

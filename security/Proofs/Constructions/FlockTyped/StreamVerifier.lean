@@ -1,5 +1,5 @@
 module
-public import Proofs.Constructions.FlockTyped.InputFrames
+public import Proofs.Constructions.FlockTyped.BitCompleteness
 public import Proofs.Constructions.FlockTyped.Budget
 public import Proofs.Constructions.FlockTyped.ProverBits
 @[expose] public section
@@ -13,7 +13,6 @@ variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
 
 open Endpoint Game
 local notation "shape" => constraints C s least
-local notation "phase" => sessionPhase numberCodec 128 digestCodec 512 shape
 
 /-- Replay exactly the prover bits delivered in a session. Cut once at
 public offsets. The verifier checks every field, including
@@ -33,10 +32,9 @@ theorem verifyStream_iff (limit : Nat) (c : SessionCoins F128 shape) (fit : c.Fi
   intro ms pass
   obtain ⟨sizes,frames⟩ := checkBits_frames C s least c fit ms pass
   refine ⟨sizes,?_⟩
-  rw [readProverBits,Option.join_eq_some_iff,← session_endpoint shape limit c fit,Phase.frames,
-    Phase.input_frames _ _ _ _ _ _ (sessionPhase_stable ..).closed (phase).length_readers
-      ((phase).length_draws c ((sessionPhase_fits ..).mpr fit)),
-    and_iff_right frames,Frame.budget_iff 128 512 1536 shape ms sizes]
+  rw [readProverBits,Option.join_eq_some_iff,← session_endpoint shape limit c fit,
+    Frame.budget_iff 128 512 1536 shape ms sizes]
+  exact Phase.fromInputs_frames (sessionPhase_stable ..) ((sessionPhase_fits ..).mpr fit) frames limit xs
 
 /-- For any interactive peer the standalone verifier returns the online
 verdict, including on refusals and partial deliveries. -/

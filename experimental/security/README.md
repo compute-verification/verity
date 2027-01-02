@@ -59,7 +59,7 @@ Fix the party's code and include its available inputs and coins. Restrict the ex
 
 For a fixed endpoint, distinguish two questions about incoming values.
 
-* **Can we recover the result?** [`lastInput_iff`](Proofs/Endpoint/Input.lean) gives the exact condition when refusal counts as failure. Every successful two-party exchange must be empty or end in a receive. [`fromInputs_readFrames`](Proofs/Endpoint/Input.lean) reduces replay to checking the individual frames when the request completes on every list of the prescribed length and each reader consumes exactly one valid frame.
+* **Can we recover the result?** [`lastInput_iff`](Proofs/Endpoint/Input.lean) gives the exact condition when refusal counts as failure. Every successful two-party exchange must be empty or end in a receive. [`fromInputs_readFrames`](Proofs/Endpoint/Input.lean) reduces replay of a successful request to checking the frames it actually uses. The request may branch or stop on other messages.
 * **Can we recover every interruption?** With the observer fixed by its prior state and other parties idle, [`replies_determine_iff`](Proofs/Endpoint/View.lean) says that the prior state and delivered replies suffice exactly when they also determine how many of the observer’s sends succeeded. [`replayPair_eq`](Proofs/Endpoint/Prefix.lean) recovers the residual endpoint at each cut.
 
 **When does framing preserve a proof?** The [framing theorems](Proofs/Endpoint/Framing.lean)

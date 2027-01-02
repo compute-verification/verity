@@ -2,7 +2,6 @@ module
 
 public import Proofs.Constructions.FlockTyped.SessionPrivacy
 public import Proofs.Constructions.FlockTyped.MaskedTapeVerifier
-public import Proofs.Constructions.FlockTyped.InputFrames
 public import Proofs.Constructions.FlockTyped.BitCompleteness
 public import Proofs.Constructions.FlockTyped.Live
 import security.Proofs.Transfer.Finite
@@ -141,10 +140,8 @@ private theorem masked_stopped (limit : Nat) (a : Witness) (t : Tape) (c : Draw)
   have full : fromInputs prover req ms.flatten = some (some ms) := by
     unfold req
     rw [← masked_session_endpoint _ _ c fit]
-    exact (Phase.input_frames (phase).turns (phase).readers ((phase).draws c) limit ms.flatten ms
-      (maskedSessionPhase_stable ..).closed (phase).length_readers
-      ((phase).length_draws c ((maskedSessionPhase_fits ..).mpr fit))).mpr
-        ⟨rfl,(masked_frames C s least a t c fit).1,fits⟩
+    exact (Phase.fromInputs_frames (maskedSessionPhase_stable ..) ((maskedSessionPhase_fits ..).mpr fit)
+      (masked_frames C s least a t c fit).1 limit ms.flatten).mpr ⟨rfl,fits⟩
   obtain ⟨pre,short⟩ := masked_short C s least limit a t c fit stop
   rw [projectedMaskedReplies,← (maskedSession_lastInput (shape) limit c).result verifier_ne_prover]
   cases h : fromInputs prover req (incoming verifier prover req p) with
