@@ -57,7 +57,7 @@ theorem checked_opening (S : Constraints) (cap : List D) (b : Batched E E S)
     (r : OpeningResponse D E) (c : OpeningCoins E) (o : Openings D) (fit : c.Fit S)
     (pass : (checkOpening ω packing.pack low node leaf salt S cap b r c o).2 = true) :
     cap.length = 2^(levelAt S.m 0).cap ∧
-    (openingMessages coin bits digest db S.m r).map List.length = openingBits bits db S.m ∧
+    ((Format.opening coin bits digest db S.m).write r).map List.length = openingBits bits db S.m ∧
     ((Format.queries digest db).write o).length = answersBits db salt (schedule S.m) := by
   rw [checkOpening_levels packing] at pass
   simp only [Bool.and_eq_true] at pass

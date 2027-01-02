@@ -13,22 +13,23 @@ variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
 
 local notation "setup" => (constraints C · least)
 local notation "shape" => constraints C s least
-local notation "phase" => sessionPhase numberCodec 128 digestCodec 512 shape
 
 /-- The public sizes and the frame boundaries follow from the check
 alone. No delivery or honesty hypothesis is needed. -/
 theorem checkBits_frames (c : SessionCoins F128 shape) (fit : c.Fit) (ms : List Message)
     (ok : checkBits C s least (c,some ms) = true) :
     ms.map List.length = Frame.replyBits 128 512 1536 shape ∧
-      List.Forall₂ (fun f m => f m = some []) (phase).readers ms := by
-  rw [checkBits_eq,← Replies.session_eq,Option.bind_some,Option.any_eq_true] at ok
+      Frame.consume (plainFraming shape).tests ms = some [] := by
+  rw [checkBits_eq,Option.bind_some,Option.any_eq_true] at ok
   obtain ⟨m,read,pass⟩ := ok
-  have sizes := sessionPhase_exact numberCodec 128 deployed_codecs.long digestCodec 512 deployed_codecs.longDigest shape
-  obtain ⟨lens,frames⟩ := (phase).reply_frames sizes read
-  refine ⟨lens.trans ?_,frames⟩
-  exact Frame.checked_replay low numberCodec 128 deployed_codecs.long digestCodec 512
-    deployed_codecs.longDigest packing omega sizedNode sizedLeaf 1536 lagrange skip pinned
-    (by decide) deployed_codecs.back shape m c fit pass
+  constructor
+  · have widths := Format.session_widths numberCodec 128 number_length digestCodec 512
+      (bytes_length 64) shape
+    rw [widths.all read]
+    exact Frame.checked_replay low numberCodec 128 number_length digestCodec 512
+      (bytes_length 64) packing omega sizedNode sizedLeaf 1536 lagrange skip pinned
+      shape m c fit pass
+  · exact (plainFraming shape).correct.consumed read
 
 /-- At any accepting run, the entire sequence of raw reply widths is public. -/
 theorem projected_sizes {A : Type} (limit : Nat) (p : Endpoint Party Bool A)

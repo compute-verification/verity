@@ -12,10 +12,9 @@ variable {E D : Type} [Field E] [CharP E 2] [Extension E] [DecidableEq D] [Inhab
     (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E)
     (packing : Packing E) (ω : Nat → E) (node : D → D → D) (leaf : List Word → List Bool → D)
     (salt : Nat) (low : E → Nat)
-    (pos : 0 < bits) (back : ∀ x, coin.decode (coin.encode x) = some x)
     (inv : ∀ x, packing.pack (packing.bit x) = x)
 
-include width dw pos back inv
+include width dw inv
 
 /-- The opening algorithm reads the basis but never the claimed total.
 Correcting that total makes the opening law applicable to every input. -/
@@ -25,7 +24,7 @@ private theorem honest_repetition (S : Constraints) (lo : 22 ≤ S.m) (hi : S.m 
     (c : RepetitionCoins E S) (fit : c.opening.Fit S) :
     let out := repetition lagrange skip pinned packing ω node leaf salt low S w links c
     (commitment ω node leaf salt packing.pack packing.bit S w).length = 2^(levelAt S.m 0).cap ∧
-    ((repetitionPhase coin bits digest db S).messages out.2).map List.length =
+    ((Format.repetition coin bits digest db S).write out.2).map List.length =
       (Network.frontLengths S).map (· * bits) ++ openingBits bits db S.m ∧
     ((Format.queries digest db).write out.1).length = answersBits db salt (schedule S.m) := by
   intro out
@@ -35,7 +34,7 @@ private theorem honest_repetition (S : Constraints) (lo : 22 ≤ S.m) (hi : S.m 
   obtain ⟨t,h⟩ := trueTotal
   have checked := opening_holds ω node leaf salt low packing.pack packing.bit S w {b with total := t}
     c.opening lo hi fit enough inv h
-  exact checked_repetition low coin bits width digest db dw packing ω node leaf salt pos back S
+  exact checked_repetition low coin bits width digest db dw packing ω node leaf salt S
     (commitment ω node leaf salt packing.pack packing.bit S w) {b with total := t}
     out.2 c out.1 fit checked.2
 
@@ -50,18 +49,24 @@ theorem honest_session (s : DecidedStatement A commit) (a : Opening A (Blind := 
     (lo : 22 ≤ (constraints s).m) (hi : (constraints s).m ≤ 35)
     (t : List Bool) (long : tapeBits salt (constraints s) ≤ t.length)
     (c : SessionCoins E (constraints s)) (fit : c.Fit) :
-    (sessionMessages coin bits digest db (constraints s)
+    ((Format.session coin bits digest db (constraints s)).write
       (session A commit constraints encode lagrange skip pinned packing ω node leaf salt low s a t c)).map
         List.length = replyBits bits db salt (constraints s) := by
   let w : Witness (constraints s) := ⟨encode s a,t⟩
   have one (r : Nat) (hr : r < 2) :=
-    honest_repetition coin bits width digest db dw lagrange skip pinned packing ω node leaf salt low pos back inv
+    honest_repetition coin bits width digest db dw lagrange skip pinned packing ω node leaf salt low inv
       (constraints s) lo hi (w.repetition salt r) (salted_of_length salt w long r hr)
       (link (constraints s) c.points)
   obtain ⟨cap,l,x⟩ := one 0 (by decide) c.first fit.1
   obtain ⟨_,r,y⟩ := one 1 (by decide) c.second fit.2
   rw [commitment,prepareOpening_repetition] at cap
-  rw [session_eq]
-  exact session_bits coin bits digest db dw salt _ _ cap l x r y
+  simp only [session_eq]
+  refine session_bits coin bits digest db dw salt _ _ ?_ ?_ ?_ ?_ ?_
+  all_goals dsimp only
+  · exact cap
+  · exact l
+  · exact x
+  · exact r
+  · exact y
 
 end Constructions.FlockTyped.Frame

@@ -57,9 +57,10 @@ theorem verifyTape_iff (limit : Nat) (bs xs : Message) :
   intro ms pass
   obtain ⟨sizes,frames⟩ := checkBits_frames C s least c fit ms pass
   refine ⟨sizes,?_⟩
-  rw [Option.join_eq_some_iff,← session_endpoint shape limit c fit,
-    Frame.budget_iff 128 512 1536 shape ms sizes]
-  exact Phase.fromInputs_frames (sessionPhase_stable ..) ((sessionPhase_fits ..).mpr fit) frames limit xs
+  rw [Option.join_eq_some_iff,projectedSession,Frame.budget_iff 128 512 1536 shape ms sizes,
+    ← readFrames_fragment,sessionRequest_eq shape c fit,readFrames_fragment]
+  exact Frame.read_consumed verifier_ne_prover (session_delimits shape).1 _
+    (plain_total shape c fit frames) frames limit xs
 
 /-- Pointwise agreement from raw verifier randomness all the way back
 to the uncommitted IOP. This requires neither a valid witness nor a

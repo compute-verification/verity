@@ -30,7 +30,7 @@ open Endpoint
 
 private theorem masked_frames (a : Witness) (t : Tape) (c : Draw) (fit : c.Fit) :
     let ms := framesOf (compiledMaskedResponse C s least a t c)
-    List.Forall₂ (fun f m => f m = some []) (phase).readers ms ∧
+    Frame.consume (maskedFraming (shape)).tests ms = some [] ∧
       ms.length = sendCount (maskedSessionTurns (shape) 128) := by
   rw [← Messages.maskedSession_eq]
   let r := compiledMaskedResponse C s least a t c
@@ -42,8 +42,10 @@ private theorem masked_frames (a : Witness) (t : Tape) (c : Draw) (fit : c.Fit) 
       1536 innerPoint low D commit setup (encode C · least) (maskSlot C) s a (window t) c fit
   have back := maskedSessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back
     True (fun _ => reads_number digestCodec 512 deployed_codecs.longDigest deployed_codecs.backDigest) (shape)
-  exact ⟨((phase).readers_messages back r shaped).imp (fun _ _ h => by simpa using h []),
-    (phase).length_messages r shaped⟩
+  refine ⟨?_,(phase).length_messages r shaped⟩
+  apply (maskedFraming (shape)).correct.consumed (x := r)
+  rw [← Replies.maskedSession_eq]
+  exact ((phase).replied back r shaped).all
 
 private theorem maskedProgramReply_honest (a : Witness) (t : Tape) (c : Draw)
     (fit : c.Fit) (go : ¬c.stops packing pinned (maskSlot C s) = true)
@@ -71,11 +73,12 @@ theorem projectedMaskedReplies_honest (limit : Nat) (a : Witness) (t : Tape) (c 
   obtain ⟨ok,len⟩ := masked_frames C s least a t c fit
   let z := zeroMaskedCoins (E := F128) (shape)
   let req := Network.maskedRequest numberCodec 128 (shape)
-  rw [maskedBits,projectedMaskedReplies,← masked_session_endpoint _ _ c fit]
-  refine (phase).bitReplies_honest limit (req c) (req z) c _ _ (maskedRequest_eq (shape) c fit)
+  rw [maskedBits,projectedMaskedReplies,projectedMaskedSession]
+  refine Frame.bitReplies_honest verifier_ne_prover limit (session_delimits (shape)).2
+    (req c) (req z) _ _ (maskedRequest_eq (shape) c fit)
     (Network.maskedRequest_layout numberCodec 128 number_length (shape) (zeroMaskedCoins_fit _) fit)
-    (maskedSessionPhase_stable ..) ((maskedSessionPhase_fits ..).mpr fit)
-    ok fits ?_
+    (Phase.request_total _ _ _
+      ((phase).length_draws c ((maskedSessionPhase_fits ..).mpr fit)) len) ok fits ?_
   exact maskedProgramReply_honest C s least a t c fit go len
 
 private theorem last_opening (S : Constraints) (r : MaskedSessionResponse (ByteDigest 64) F128 S) :
@@ -138,9 +141,11 @@ private theorem masked_stopped (limit : Nat) (a : Witness) (t : Tape) (c : Draw)
   let p := maskedBits C s least a t
   have full : fromInputs prover req ms.flatten = some (some ms) := by
     unfold req
-    rw [← masked_session_endpoint _ _ c fit]
-    exact (Phase.fromInputs_frames (maskedSessionPhase_stable ..) ((maskedSessionPhase_fits ..).mpr fit)
-      (masked_frames C s least a t c fit).1 limit ms.flatten).mpr ⟨rfl,fits⟩
+    rw [projectedMaskedSession,← readFrames_fragment,maskedRequest_eq (shape) c fit,readFrames_fragment]
+    obtain ⟨ok,len⟩ := masked_frames C s least a t c fit
+    exact (Frame.read_consumed verifier_ne_prover (session_delimits (shape)).2 _
+      (Phase.request_total _ _ _ ((phase).length_draws c ((maskedSessionPhase_fits ..).mpr fit)) len)
+      ok limit ms.flatten).mpr ⟨rfl,fits⟩
   obtain ⟨pre,short⟩ := masked_short C s least limit a t c fit stop
   rw [projectedMaskedReplies,← (maskedSession_lastInput (shape) limit c).result verifier_ne_prover]
   cases h : fromInputs prover req (incoming verifier prover req p) with

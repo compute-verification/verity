@@ -27,8 +27,14 @@ theorem programReply_width (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     (a : Witness) (t : Message) (long : tapeBits 1536 shape ≤ t.length)
     (i : Nat) (xs : Message) (short : xs.length ≤ challengeBits shape) :
     (programReply C s least a t i xs).map List.length = (sizes)[i]? := by
-  rw [programReply_eq C s least a t long i xs short,honestReply,← List.getElem?_map,
-    honest_sizes C s least lo hi a t long _ (completeCoins_fit ..)]
+  have len : (xs ++ (challengeTape shape (zeroCoins shape)).drop xs.length).length =
+      challengeBits shape := by
+    rw [List.length_append,List.length_drop,← challengeBits]
+    omega
+  obtain ⟨c,fit,e⟩ := challengeTape_complete shape _ len
+  rw [programReply,readPrefix,ChallengePrefix.read,← challengeBits,ite_eq_left short,← e,decode_challengeTape shape c fit,
+    Option.bind_eq_bind,Option.bind_some,compileResponse_eq C s least a t long c fit,
+    Option.bind_eq_bind,Option.bind_some,← List.getElem?_map,honest_sizes C s least lo hi a t long c fit]
 
 /-- Replay only delivered bits. The public request specifies when to
 receive challenges. Its dummy replies contribute widths but no values. -/

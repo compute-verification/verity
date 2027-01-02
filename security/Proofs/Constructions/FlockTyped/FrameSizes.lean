@@ -91,23 +91,19 @@ theorem answersBits_eq (caps : List (List D)) (rs : List (Level × List Nat)) (o
 
 variable {E : Type} (coin : Codec E) (bits : Nat) (width : ∀ x, (coin.encode x).length = bits)
 
-private theorem copies {X : Type} (n : Nat) (x : X) :
-    (List.replicate n [x]).flatten = List.replicate n x := by
-  induction n <;> simp_all [List.replicate_succ]
-
 include dw width
 omit [DecidableEq D] in
 theorem foldBits_eq (m l : Nat) (f : Fold D E)
     (rs : f.rounds.length = lanesAt m l) (cap : f.cap.length = 2^(levelAt m (l+1)).cap) :
-    ((foldPhase coin bits digest db m l).messages f).map List.length = foldBits bits db m l := by
+    ((Format.fold (Format.number coin bits) (Format.fixedList digest db) m l).write f).map List.length = foldBits bits db m l := by
   have tail : f.rounds.length - (lanesAt m l - 1) = 1 := by have := lanesAt_pos m l; omega
-  simp only [foldPhase,lanesPhase,Phase.rounds,closePhase,samplePhase,Phase.messages,
-    List.map_append,List.map_flatten,List.map_ofFn,Function.comp_def,List.map_cons,List.map_nil,
-    Format.fixedList,Format.fields_eq,Format.pair,List.length_append,
+  simp only [Format.fold,Format.lanes,Format.write_map,Format.write_pair,Format.frame,Format.frames,
+    List.map_append,List.map_ofFn,Function.comp_def,List.map_cons,List.map_nil,
+    Format.fixedList,Format.fields_eq,List.length_append,
     length_list _ _ (length_said coin bits width),length_list _ db (show ∀ x,
       ((Format.fixed digest db).write x).length = db from dw),
     length_said coin bits width,length_number coin bits width,List.length_drop,tail,cap,
-    List.ofFn_const,List.nil_append,List.append_nil,copies,foldBits,tailBits,blockBits]
+    List.ofFn_const,List.append_assoc,foldBits,tailBits,blockBits]
   rfl
 
 omit [DecidableEq D] in
@@ -116,10 +112,11 @@ theorem openingBits_eq (m : Nat) (o : OpeningResponse D E)
     (ws : o.word.length = 2^(lastCols m + 1))
     (rs : ∀ i (hi : i < o.folds.length), o.folds[i].rounds.length = lanesAt m i)
     (cap : ∀ i (hi : i < o.folds.length), o.folds[i].cap.length = 2^(levelAt m (i+1)).cap) :
-    (openingMessages coin bits digest db m o).map List.length = openingBits bits db m := by
-  have hh : ((Phase.list (List.range (levelsAt m - 1)) (foldPhase coin bits digest db m)).messages
-      o.folds).map List.length = (List.range (levelsAt m - 1)).flatMap (foldBits bits db m) := by
-    rw [Phase.messages,List.map_flatMap,List.flatMap_def,List.flatMap_def]
+    ((Format.opening coin bits digest db m).write o).map List.length = openingBits bits db m := by
+  have hh : ((Format.indexed (List.range (levelsAt m - 1))
+      (Format.fold (Format.number coin bits) (Format.fixedList digest db) m)).write o.folds).map List.length = (List.range (levelsAt m - 1)).flatMap (foldBits bits db m) := by
+    simp only [Format.indexed]
+    rw [List.map_flatMap,List.flatMap_def,List.flatMap_def]
     apply congrArg List.flatten
     apply List.ext_getElem
     · simp [len]
@@ -127,13 +124,12 @@ theorem openingBits_eq (m : Nat) (o : OpeningResponse D E)
       simp only [List.length_map,List.length_range] at hj
       simp only [List.getElem_map,List.getElem_zip,List.getElem_range]
       exact foldBits_eq digest db dw coin bits width m i _ (rs i (by omega)) (cap i (by omega))
-  simp only [Phase.messages] at hh
-  simp only [openingMessages,openingPhase,lastPhase,lanesPhase,Phase.rounds,Phase.messages,
-    List.map_append,List.map_flatten,List.map_ofFn,Function.comp_def,List.map_cons,List.map_nil,
-    Format.fields_eq,Format.pair,List.length_append,hh,
+  simp only [Format.opening,Format.levels,Format.lanes,Format.write_map,Format.write_pair,Format.frame,Format.frames,
+    List.map_append,List.map_ofFn,Function.comp_def,List.map_cons,List.map_nil,
+    Format.fields_eq,List.length_append,hh,
     length_list _ _ (length_said coin bits width),length_list _ _ (length_number coin bits width),
     length_said coin bits width,length_number coin bits width,List.length_drop,ls,ws,List.ofFn_const,
-    List.nil_append,List.append_nil,copies,openingBits,tailBits,blockBits,List.append_assoc]
+    openingBits,tailBits,blockBits,List.append_assoc]
   rfl
 
 end Frame

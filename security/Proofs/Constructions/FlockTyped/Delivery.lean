@@ -18,13 +18,17 @@ open Endpoint Game
 theorem honest_sizes (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     (a : Opening D (Blind := Bits blindBits)) (tape : List Bool) (long : tapeBits 1536 shape ≤ tape.length)
     (c : SessionCoins F128 shape) (fit : c.Fit) :
-    (sessionMessages numberCodec 128 digestCodec 512 shape
+    ((Format.session numberCodec 128 digestCodec 512 shape).write
       (session D commit setup (encode C · least) lagrange skip pinned packing omega
-        sizedNode sizedLeaf 1536 low s a tape c)).map List.length = Frame.replyBits 128 512 1536 shape :=
-  Frame.honest_session numberCodec 128 deployed_codecs.long digestCodec 512
-    deployed_codecs.longDigest lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low
-    (by decide) deployed_codecs.back packing_facts.pack_bit D commit setup (encode C · least) s a lo hi
+        sizedNode sizedLeaf 1536 low s a tape c)).map List.length = Frame.replyBits 128 512 1536 shape := by
+  have h := Frame.honest_session numberCodec 128 number_length digestCodec 512
+    (bytes_length 64) lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low
+    packing_facts.pack_bit D commit setup (encode C · least) s a lo hi
     tape long c fit
+  refine Eq.trans ?_ h
+  apply congrArg (List.map List.length)
+  apply congrArg (Format.session numberCodec 128 digestCodec 512 shape).write
+  rfl
 
 /-- Exact delivery threshold, whether or not the verifier accepts.
 Neither the witness nor the challenge values enter either bound. -/
@@ -38,6 +42,7 @@ theorem projected_honest_iff (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     exists_and_left,exists_eq_left]
   refine and_congr_right fun long => ?_
   have sizes := honest_sizes C s least lo hi a tape long c fit
+  rw [← Messages.session_eq] at sizes
   exact (Frame.budget_iff 128 512 1536 shape _ sizes limit).symm
 
 /-- All observable directions and challenge bits for every interruption.
@@ -67,7 +72,7 @@ theorem projected_traffic (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     rw [honest_bit_log C s least limit a tape long c fit]
     have fixed : (sessionRequest shape c).Nonadaptive := Network.request_nonadaptive _ _ _ _
     apply fixed.framedLog_map verifier prover limit _ (by simp [hidePayload])
-    simp [List.map_map,Function.comp_def,honest_sizes C s least lo hi a tape long c fit]
+    simp [Messages.session_eq,List.map_map,Function.comp_def,honest_sizes C s least lo hi a tape long c fit]
   · rename_i short
     rw [compiledProver,ite_eq_right short]
     cases projectedVerifier C s least limit c <;> simp [publicPrefix,permitted,connect]

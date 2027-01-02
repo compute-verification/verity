@@ -144,6 +144,28 @@ theorem programReply_request (a : Opening D (Blind := Bits blindBits)) (tape : M
     programReply,readPrefix_tape shape c fit]
   rfl
 
+theorem plain_total (S : Constraints) (c : SessionCoins F128 S) (fit : c.Fit)
+    {ms : List Message} (ok : Frame.consume (plainFraming S).tests ms = some []) :
+    Endpoint.fromInputs prover ((sessionPhase numberCodec 128 digestCodec 512 S).template c) ms =
+      some true := by
+  have h := (sessionPhase_fits numberCodec 128 digestCodec 512 S c).mpr fit
+  refine Phase.request_total _ _ _ (Phase.length_draws _ _ h) ?_
+  have len := congrArg List.length (session_frames S 0)
+  rw [Phase.frames,List.length_map,List.length_map,Phase.length_readers] at len
+  exact (Frame.consumed ok).length_eq.symm.trans len.symm
+
+private theorem honest_parse (a : Opening D (Blind := Bits blindBits)) (tape : List Bool)
+    (c : SessionCoins F128 shape) (fit : c.Fit) :
+    Replies.all (Format.session numberCodec 128 digestCodec 512 shape).parse
+      (sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c)) =
+      some (honest a tape c) := by
+  rw [← Replies.session_eq]
+  have shaped := session_shaped numberCodec 128 digestCodec 512 D commit setup (encode C · least)
+    lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s a tape c fit
+  have backs := sessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back
+    True (fun _ => reads_number digestCodec 512 deployed_codecs.longDigest deployed_codecs.backDigest) shape
+  exact ((phase).replied backs _ shaped).all
+
 /-- The budget must cover each individual honest reply, including the
 two variable-length openings. It need not cover their concatenation. -/
 theorem projectedReplies_honest (limit : Nat) (a : Opening D (Blind := Bits blindBits))
@@ -152,15 +174,13 @@ theorem projectedReplies_honest (limit : Nat) (a : Opening D (Blind := Bits blin
     (fits : ∀ m ∈ sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c), m.length ≤ limit) :
     projectedReplies C s least limit (compiledProver C s least a tape) c =
       some (sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c)) := by
-  rw [projectedReplies,← session_endpoint _ _ c fit,compiledProver,ite_eq_left enough]
-  have shaped := session_shaped numberCodec 128 digestCodec 512 D commit setup (encode C · least)
-    lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s a tape c fit
-  have backs := sessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back
-    True (fun _ => reads_number digestCodec 512 deployed_codecs.longDigest deployed_codecs.backDigest) shape
-  refine (phase).bitReplies_honest limit _ _ c _ _ (sessionRequest_eq shape c fit)
+  rw [projectedReplies,projectedSession,compiledProver,ite_eq_left enough]
+  have read := honest_parse C s least a tape c fit
+  refine Frame.bitReplies_honest verifier_ne_prover limit (session_delimits shape).1 _ _ _ _
+    (sessionRequest_eq shape c fit)
     (Network.request_layout numberCodec 128 number_length shape (zeroCoins_fit shape) fit)
-    (sessionPhase_stable ..) ((sessionPhase_fits ..).mpr fit)
-    (((phase).readers_messages backs _ shaped).imp fun _ _ h => by simpa using h []) fits ?_
+    ?_ ((plainFraming shape).correct.consumed read) fits ?_
+  · exact plain_total (shape) c fit ((plainFraming shape).correct.consumed read)
   intro rs _
   rw [programReply_request C s least a tape enough c fit,compileResponse_eq C s least a tape enough c fit,
     Option.bind_some,← Messages.session_eq]
@@ -171,13 +191,8 @@ theorem projectedExchange_honest (limit : Nat) (a : Opening D (Blind := Bits bli
     (fits : ∀ m ∈ sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c), m.length ≤ limit) :
     projectedExchange C s least limit (compiledProver C s least a tape) c =
       some (honest a tape c) := by
-  rw [projectedExchange,← Replies.session_eq,
-    projectedReplies_honest C s least limit a tape enough c fit fits,Option.bind_some]
-  have shaped := session_shaped numberCodec 128 digestCodec 512 D commit setup (encode C · least)
-    lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s a tape c fit
-  have backs := sessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back
-    True (fun _ => reads_number digestCodec 512 deployed_codecs.longDigest deployed_codecs.backDigest) shape
-  exact ((phase).replied backs _ shaped).all
+  rw [projectedExchange,projectedReplies_honest C s least limit a tape enough c fit fits,Option.bind_some]
+  exact honest_parse C s least a tape c fit
 
 /-- Every bit in Core's log is accounted for by one challenge or one
 reply, in order. This includes both sets of authentication paths. -/
