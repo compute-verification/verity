@@ -38,7 +38,7 @@ theorem hashed_agrees (a : Witness) (r : Tape) (h : Index → deployedLeaf.B →
     let ms := fun k => preWithHashes C s least a k r (fun i => h i (preDigests C s least a k r i))
     Agrees (maskedSessionTurns shape 128) (ds c) (ds c') (ms c) (ms c') := by
   intro ds ms
-  unfold ms preWithHashes preDigests
+  simp only [ms,preWithHashes,preDigests,releasedFrames_written,compiledMaskedResponse_eq]
   have changeRoots := fun k : Draw => row_roots (shape) (slot) (encode C s least a) r h (scalarWords packing
     (maskedResponse D commit setup (encode C · least) (maskSlot C) lagrange skip pinned packing omega
       _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s a (window r) k.1).1)
@@ -51,7 +51,7 @@ theorem hashed_agrees (a : Witness) (r : Tape) (h : Index → deployedLeaf.B →
       c.1 c'.1 c.2 c'.2 (sessionRoots (shape) (fun i => h i (sessionDigests (shape) (slot)
         (encode C s least a) r (fun _ _ => false) i))).1 (fun j t => h (.inr (.inr j)) (tauDigest t))
   · intro k same
-    simp only [beforeOpenings, lt_min_iff]
+    simp only [lt_min_iff]
     exact and_congr_left' (sentBefore_agrees _ (fun t e =>
       MaskedSessionCoins.stopsAt_fixed numberCodec 128 pinned packing (slot) deployed_codecs.long
         deployed_codecs.back c.1 c'.1 c.2 c'.2 t e) k same)

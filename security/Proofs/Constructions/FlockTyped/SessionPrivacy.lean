@@ -37,7 +37,7 @@ private theorem stopped_log (c : Draw) (stop : c.1.stops packing pinned (maskSlo
     (a : Witness) (r : Tape) :
     sessionLog C s least a c r = Phase.transcript (maskedSessionTurns shape 128)
       (preReplies C s least a c r) (maskedSessionDraws numberCodec 128 c.1) := by
-  rw [preReplies_written,beforeOpenings]
+  rw [preReplies,releasedFrames_written,compiledMaskedResponse_eq]
   rw [Nat.min_eq_left (stops_before_openings pinned packing (maskSlot C s) 128 c.1 stop)]
   exact masked_transcript numberCodec 128 digestCodec 512 D commit setup (encode C · least)
     (maskSlot C) lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
@@ -117,7 +117,7 @@ local notation "framesOf" => Format.write (Format.maskedSession numberCodec 128 
 challenge prefix and the prover's own randomness supply its contents. -/
 def maskedProgramReply (a : Witness) (r : Tape) (k : Nat) (bs : Message) : Option Message := do
   let c ← readMaskedPrefix (shape) bs
-  maskedReplyAt C s least c k fun _ => compiledMaskedResponse C s least a r c
+  maskedReplyAt (maskSlot C s) c k fun _ => compiledMaskedResponse C s least a r c
 
 theorem maskedProgramReply_eq (a : Witness) (r : Tape) (k : Nat) (bs : Message)
     (short : bs.length ≤ (maskedChallengeTape (shape) (zeroMaskedCoins (shape))).length) :
@@ -157,7 +157,7 @@ theorem masked_replies (a : Witness) (t : Tape) (c : MaskedSessionCoins F128 (sh
     1536 innerPoint low s a (window t) c deployed_codecs fit
 
 private theorem maskedReplyAt_eq (a : Witness) (r : Tape) (c : Draw) (k : Nat) :
-    maskedReplyAt C s least c.1 k (fun _ => compiledMaskedResponse C s least a r c.1) =
+    maskedReplyAt (maskSlot C s) c.1 k (fun _ => compiledMaskedResponse C s least a r c.1) =
       (sentValues prover (sessionLog C s least a c r))[k]? := by
   rw [masked_replies C s least a r c.1 c.2,List.getElem?_take]
   simp only [maskedReplyAt,releaseReply_eq]
@@ -165,14 +165,14 @@ private theorem maskedReplyAt_eq (a : Witness) (r : Tape) (c : Draw) (k : Nat) :
 theorem preReplies_log (a : Witness) (r : Tape) (c : Draw) :
     preReplies C s least a c r =
       (sentValues prover (sessionLog C s least a c r)).take (openingIndex (shape)) :=
-  preReplies_take C s least a c r _ (maskedReplyAt_eq C s least a r c)
+  releasedFrames_take (maskSlot C s) c.1 (compiledMaskedResponse C s least a r c.1) _ (maskedReplyAt_eq C s least a r c)
 
 /-- The actual request fixes the cut. The live prover gives the same
 reply or refusal on every completion of the challenges delivered so far. -/
 theorem maskedProgramReply_request (a : Witness) (r : Tape) (c : Draw) (rs : List Message) :
     let p := Network.maskedRequest numberCodec 128 (shape) c.1
     maskedProgramReply C s least a r rs.length ((p.repliesTo rs).flatMap Prod.snd) =
-      maskedReplyAt C s least c.1 rs.length (fun _ => compiledMaskedResponse C s least a r c.1) := by
+      maskedReplyAt (maskSlot C s) c.1 rs.length (fun _ => compiledMaskedResponse C s least a r c.1) := by
   intro p
   have short : ((p.repliesTo rs).flatMap Prod.snd).length ≤
       (maskedChallengeTape (shape) (zeroMaskedCoins (shape))).length := by
@@ -215,7 +215,7 @@ noncomputable def maskedExecution (prior : PMF T) (q : T → Endpoint Party Bool
 /-- On a public refusal the dummy prover supplies the released prefix.
 On a complete run the simulator computes the openings from public data. -/
 def simulatedReply (dummy : Witness) (c : Draw) (u : Randomness) (k : Nat) : Option Message :=
-  maskedReplyAt C s least c.1 k fun _ =>
+  maskedReplyAt (maskSlot C s) c.1 k fun _ =>
     if c.1.stops packing pinned (maskSlot C s) then compiledMaskedResponse C s least dummy u.dummy c.1
     else simResponse lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
       1536 innerPoint low D commit setup (maskSlot C) s (simWindow 1536 u) c.1

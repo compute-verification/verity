@@ -63,6 +63,62 @@ private theorem fixed_close {Ω T K : Type} [Fintype Ω] [Nonempty Ω]
   once_close _ _ (h (once (f c)) (once (g c)) silent (fun _ _ => rfl) (fun _ _ => rfl)
     (fixedInput u) (fixedInput v) rfl rfl)
 
+/-- Real and simulated senders share the refusal test and the writer.
+A refused turn does not evaluate the response. -/
+def maskedReplyAt {S : Constraints} (sl : MaskSlot) (c : MaskedSessionCoins F128 S) (k : Nat)
+    (respond : Unit → MaskedSessionResponse (ByteDigest 64) F128 S) : Option Message :=
+  if releaseReply S pinned packing sl c k then
+    ((Format.maskedSession numberCodec 128 digestCodec 512 S).write (respond ()))[k]?
+  else none
+
+/-- The initial commitment and all inputs to the two public requests,
+before either deferred opening. -/
+def openingIndex (S : Constraints) : Nat :=
+  let z := zeroMaskedCoins (E := F128) S
+  let repetition := Network.maskedRepetitionRequest numberCodec 128 S
+  1 + (repetition z.first).inputCount [] + (repetition z.second).inputCount []
+
+section
+variable {S : Constraints} (sl : MaskSlot) (c : MaskedSessionCoins F128 S)
+  (response : MaskedSessionResponse (ByteDigest 64) F128 S)
+
+/-- Use the live writer and refusal check, whether the commitments
+were computed from the tables or supplied by the simulator. -/
+def releasedFrames :=
+  (List.range (openingIndex S)).filterMap fun i => maskedReplyAt sl c i (fun _ => response)
+
+theorem releasedFrames_take (ms : List Message)
+    (atIndex : ∀ i, maskedReplyAt sl c i (fun _ => response) = ms[i]?) :
+    releasedFrames sl c response = ms.take (openingIndex S) := by
+  unfold releasedFrames
+  simp only [atIndex]
+  induction openingIndex S with
+  | zero => rfl
+  | succ n ih =>
+    rw [List.range_succ,List.filterMap_append,ih,List.take_add_one,List.filterMap_cons]
+    cases ms[n]? <;> rfl
+
+/-- The existing transcript proofs apply to any response, including a
+replacement of commitments with no known opening. -/
+theorem releasedFrames_written :
+    releasedFrames sl c response =
+      (maskedSessionMessages numberCodec 128 digestCodec 512 S response).take
+        (min (sentBefore (maskedSessionTurns S 128) (c.stopsAt pinned packing sl 128))
+          (1 + 2 * sendCount (maskedRepetitionTurns S 128))) := by
+  let z := zeroMaskedCoins (E := F128) S
+  have fit : z.Fit := zeroMaskedCoins_fit _
+  have count : openingIndex S = 1 + 2 * sendCount (maskedRepetitionTurns S 128) := by
+    unfold openingIndex
+    dsimp only
+    rw [maskedRepetition_inputCount _ _ fit.1,maskedRepetition_inputCount _ _ fit.2]
+    omega
+  rw [Nat.min_comm,← count,← List.take_take]
+  apply releasedFrames_take
+  intro i
+  simp only [List.getElem?_take,releaseReply_eq,maskedReplyAt,Messages.maskedSession_eq]
+
+end
+
 variable [Inhabited (ByteDigest 64)] {D : CircuitDescription RowOp} {blindBits width : ℕ}
   {commit : Commitment (Bits blindBits) width} (C : CommitmentCircuit commit)
   (s : DecidedStatement D commit) (least : Nat)
@@ -74,15 +130,6 @@ local notation "Draw" => FitCoins (E := F128) (shape)
 local notation "Witness" => Opening D (Blind := Bits blindBits)
 local notation "Tape" => Window F128 (shape) (slot) 1536
 local notation "Index" => SaltIndex (shape)
-local notation "answer" => maskedResponse D commit setup (encode C · least) (maskSlot C)
-  lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s
-
-/-- A refusal cuts off further replies. Even on success we exclude both final openings. -/
-def beforeOpenings (k : Draw) : ℕ :=
-  min (sentBefore (maskedSessionTurns (shape) 128) (k.1.stopsAt pinned packing (slot) 128))
-    (1 + 2 * sendCount (maskedRepetitionTurns (shape) 128))
-
-local notation "framesOf" => Format.write (Format.maskedSession numberCodec 128 digestCodec 512 (shape))
 
 def compiledMaskedResponse (a : Witness) (r : Tape) (c : MaskedSessionCoins F128 (shape)) :=
   let t := window r
@@ -98,67 +145,22 @@ theorem compiledMaskedResponse_eq (a : Witness) (r : Tape) (c : MaskedSessionCoi
     1536 innerPoint low lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C setup
     (encode C · least) (maskSlot C) s a (window r) c)
 
-/-- Real and simulated senders share the refusal test and the writer.
-A refused turn does not evaluate the response. -/
-def maskedReplyAt (c : MaskedSessionCoins F128 (shape)) (k : Nat)
-    (respond : Unit → MaskedSessionResponse (ByteDigest 64) F128 (shape)) : Option Message :=
-  if releaseReply (shape) pinned packing (maskSlot C s) c k then
-    (framesOf (respond ()))[k]?
-  else none
-
-/-- The initial commitment and all inputs to the two public requests,
-before either deferred opening. -/
-def openingIndex (S : Constraints) : Nat :=
-  let z := zeroMaskedCoins (E := F128) S
-  let repetition := Network.maskedRepetitionRequest numberCodec 128 S
-  1 + (repetition z.first).inputCount [] + (repetition z.second).inputCount []
-
-/-- Collect exactly the frames the live prover releases before the openings. -/
 def preReplies (a : Witness) (k : Draw) (r : Tape) :=
-  (List.range (openingIndex (shape))).filterMap fun i =>
-    maskedReplyAt C s least k.1 i (fun _ => compiledMaskedResponse C s least a r k.1)
+  releasedFrames (slot) k.1 (compiledMaskedResponse C s least a r k.1)
 
-theorem preReplies_take (a : Witness) (k : Draw) (r : Tape) (ms : List Message)
-    (atIndex : ∀ i, maskedReplyAt C s least k.1 i
-      (fun _ => compiledMaskedResponse C s least a r k.1) = ms[i]?) :
-    preReplies C s least a k r = ms.take (openingIndex (shape)) := by
-  unfold preReplies
-  simp only [atIndex]
-  induction openingIndex (shape) with
-  | zero => rfl
-  | succ n ih =>
-    rw [List.range_succ,List.filterMap_append,ih,List.take_add_one,List.filterMap_cons]
-    cases ms[n]? <;> rfl
+def preDigests (a : Witness) (k : Draw) (r : Tape) :=
+  sessionDigests (shape) (slot) (encode C s least a) r
+    (scalarWords packing (compiledMaskedResponse C s least a r k.1))
 
-theorem preReplies_written (a : Witness) (k : Draw) (r : Tape) :
-    preReplies C s least a k r =
-      (maskedSessionMessages numberCodec 128 digestCodec 512 (shape) (answer a (window r) k.1).1).take
-        (beforeOpenings C s least k) := by
-  let z := zeroMaskedCoins (E := F128) (shape)
-  have fit : z.Fit := zeroMaskedCoins_fit _
-  have count : openingIndex (shape) = 1 + 2 * sendCount (maskedRepetitionTurns (shape) 128) := by
-    unfold openingIndex
-    dsimp only
-    rw [maskedRepetition_inputCount _ _ fit.1,maskedRepetition_inputCount _ _ fit.2]
-    omega
-  rw [beforeOpenings,Nat.min_comm,← count,← List.take_take]
-  apply preReplies_take
-  intro i
-  simp only [List.getElem?_take,releaseReply_eq,maskedReplyAt,compiledMaskedResponse_eq,Messages.maskedSession_eq]
-
-noncomputable def preDigests (a : Witness) (k : Draw) (r : Tape) :=
-  sessionDigests (shape) (slot) (encode C s least a) r (scalarWords packing (answer a (window r) k.1).1)
-
-noncomputable def preWithHashes (a : Witness) (k : Draw) (r : Tape) (h : Index → ByteDigest 64) :=
-  (maskedSessionMessages numberCodec 128 digestCodec 512 (shape)
-    ((answer a (window r) k.1).1.withCommitments (sessionRoots (shape) h))).take (beforeOpenings C s least k)
+def preWithHashes (a : Witness) (k : Draw) (r : Tape) (h : Index → ByteDigest 64) :=
+  releasedFrames (slot) k.1
+    ((compiledMaskedResponse C s least a r k.1).withCommitments (sessionRoots (shape) h))
 
 theorem preReplies_eq (a : Witness) (k : Draw) (r : Tape) (y : Index → SaltBits 1536) :
     preReplies C s least a k (replaceSalts (shape) (slot) 1536 r y) =
       preWithHashes C s least a k r (fun i => deployedLeaf.H
         (preDigests C s least a k r i + deployedLeaf.My (y i), deployedLeaf.cs (y i))) := by
-  rw [preReplies_written]
-  unfold preWithHashes preDigests
+  simp only [preReplies,preWithHashes,preDigests,releasedFrames_written,compiledMaskedResponse_eq]
   rw [← sessionRoots_eq]
   exact replies_salts 1536 omega sizedNode sizedLeaf low lagrange skip pinned packing sizedTau innerPoint
     D commit setup (encode C · least) (maskSlot C) _root_.Flock.Zk.PAD_C s a k.1
@@ -171,7 +173,7 @@ local notation "Pads" => Index → deployedLeaf.B × deployedLeaf.C
 
 /-- With independent hash masks. Causality must be checked for the chosen
 framing even when some masks have no known salt preimage. -/
-noncomputable def preMasked (a : Witness) :=
+def preMasked (a : Witness) :=
   saltedMessages sizedLeaf 1536 (shape) (slot) deployedLeaf
     (fun u => preDigests C s least a (readChallenges u))
     (fun u r h => frame u (preWithHashes C s least a (readChallenges u) r h))
@@ -211,6 +213,7 @@ theorem preReplies_close {δ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLea
     exact preMasked_real C s least readChallenges frame b r y u
   · intro u t t' view hashes eq
     apply congrArg (frame u)
+    simp only [preWithHashes,releasedFrames_written,compiledMaskedResponse_eq]
     exact replies_of_cut lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf
       sizedTau 1536 innerPoint low D commit setup (encode C · least) (maskSlot C) s cov deployedLeaf
       (readChallenges u).1 (readChallenges u).2 numberCodec 128 digestCodec 512 a b reg reg' t t' (sessionRoots (shape) hashes)

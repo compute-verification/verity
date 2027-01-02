@@ -59,7 +59,7 @@ private theorem log_before_openings (a : Witness) (r : Tape) (k : Draw) (j : ℕ
   unfold frameThrough preLog sessionLog
   refine (congrArg (fun l => frame (List.take (cut j) l) j) eq).trans ?_
   rw [Phase.transcript_take_replies _ _ _ _ _ (early j hj), List.take_take]
-  rw [preReplies_written,beforeOpenings]
+  rw [preReplies,releasedFrames_written,compiledMaskedResponse_eq]
   simp only [Nat.min_comm]
 
 private theorem render_round (reads : ReadsThrough C s least read unpack cut x)
