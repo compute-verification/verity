@@ -1,3 +1,4 @@
+import verity.protocols.proof.Challenges
 import constructions.FlockTyped.Request
 import constructions.FlockTyped.OpeningAddress
 import constructions.FlockTyped.Channel
@@ -464,7 +465,35 @@ private def checkBitPeer : IO Unit := do
   unless (got.bind empty.reply.all).map Prod.snd == some true do
     throw (.userError "zero-bit challenge blocked delivery")
 
+open Endpoint in
+-- A public receipt and a one-bit opening exercise framing only.
+private def committedTest : IO Unit := do
+  let decode : List Bool → Option (Nat → Bool)
+    | [true,x] => some fun _ => x
+    | _ => none
+  let p : Endpoint Party Bool Unit := .recv verifier fun x => .send verifier x (.done ())
+  let read := receiveFixed verifier decode 2
+  let checked := checkCommittedChallenges verifier read 1
+    (fun i m b w => i == 0 && m == b && w == [false]) (fun _ => p)
+  for b in [false,true] do
+    let v : Endpoint Party Bool Bool := .send prover b (.recv prover fun y => .done (y == b))
+    for first in [false,true] do
+      for receipt in [false,true] do
+        for bad in [false,true] do
+          let header := [first,receipt]
+          let framed := commitChallenges prover header (fun _ => [bad]) v
+          let ok := first && receipt == b && !bad
+          unless (runAgainst verifier prover framed checked).any Prod.fst == ok &&
+              incoming verifier prover framed checked == (if ok then [b] else []) do
+            throw (.userError "invalid release after a receipt or an opening")
+          for n in [:6] do
+            let partialFrame := (header ++ [true,b,bad,false]).take n
+            unless incoming verifier prover (sendAll prover partialFrame) checked == [] do
+              throw (.userError "reply before the first complete request")
+  IO.println "16 receipt and opening cases, 96 incomplete prefixes checked"
+
 def main : IO Unit := do
+  committedTest
   checkBitPeer
   checkLists
   checkLoops

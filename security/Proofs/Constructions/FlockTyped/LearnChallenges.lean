@@ -382,6 +382,48 @@ noncomputable def checkedExecution (prior : PMF T) (q : T → Endpoint Party Boo
       (checkChallenges verifier size (fun i => check i (receipt t i))
         (maskedBits C s least a r)) (q t)))
 
+end
+
+section
+variable {M : Type} (first : Endpoint Party Bool (Option (Nat → M))) (size : Nat)
+    (check : Nat → M → Bool → List Bool → Bool) (prior : PMF T) (q : T → Endpoint Party Bool A)
+
+/-- Run the public commitment exchange before releasing any prover bit.
+For a fixed-width header take `first = receiveFixed verifier decode width`.
+A failed decode stops immediately. -/
+noncomputable def postedExecution (a : Witness) :=
+  prior.bind fun t => (PMF.uniformOfFintype (Tape)).map fun r =>
+    (t, interruptions verifier (peers verifier_ne_prover.symm
+      (checkCommittedChallenges verifier first size check (fun _ => maskedBits C s least a r)) (q t)))
+
+/-- A public prefix followed by checked challenges. Once the prefix
+succeeds the peer's residual endpoint determines the rest of the exchange.
+On rejection or a stop the prefix alone determines every observation. -/
+theorem posted_view {R : Type} (t : T) (p : Option (Nat → M) → Endpoint Party Bool R) :
+    let after := (runAgainst prover verifier first (q t)).getD (none,q t)
+    let valid := fun i b w => (after.1.map (fun f => f i)).any fun m => check i m b w
+    let observe := replayView prover verifier (prependLog prover verifier first) q
+    observe (t,interruptions verifier (peers verifier_ne_prover.symm
+      (checkChallenges verifier size valid (p after.1)) after.2)) =
+      (t,interruptions verifier (peers verifier_ne_prover.symm
+        (checkCommittedChallenges verifier first size check (fun f => p (some f))) (q t))) := by
+  intro after valid observe
+  let cont := fun f : Nat → M => checkChallenges verifier size (fun i => check i (f i)) (p (some f))
+  refine replayView_of_log prover verifier
+    (peers_idle verifier_ne_prover.symm (first >>= fun result => result.elim (.done ()) cont) (q t))
+    (prependLog prover verifier first) q t _ rfl ?_
+  apply prependLog_eq prover verifier first (q t) cont
+  intro f rest h
+  simp only [after,h,Option.getD_some,valid,Option.map_some,Option.any_some]
+  exact recover_prefix prover verifier (peers verifier_ne_prover.symm (cont f) rest)
+    (peers_idle verifier_ne_prover.symm (cont f) rest)
+
+end
+
+section
+variable {M : Type} (size : Nat) (receipt : T → Nat → M)
+    (check : Nat → M → Bool → List Bool → Bool)
+
 /-- Restart the verifier in the same state with two independent public
 dummy runs. Output only the first conflicting opening pair, if any. -/
 noncomputable def openingExperiment (dummy : Witness) (prior : PMF T) (q : T → Endpoint Party Bool A) :=

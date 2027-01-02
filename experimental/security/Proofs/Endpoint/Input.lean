@@ -205,11 +205,9 @@ theorem LastInput.verdict {p : Endpoint L V (Option X)} (last : LastInput b p)
 
 /-- Replacing outgoing values preserves the final input condition, even
 when the supplied stream runs out. Exhaustion must report failure. -/
-theorem LastInput.supply {p : Endpoint L V (Option X)} (last : LastInput b p) (xs : List V) :
-    LastInput b (Endpoint.supply none p xs) := by
-  suffices LastInput b (Endpoint.supply none p xs) ∧
-      ((fromInputs b p []).join = none → (fromInputs b (Endpoint.supply none p xs) []).join = none)
-    from this.1
+theorem LastInput.supply_spec {p : Endpoint L V (Option X)} (last : LastInput b p) (xs : List V) :
+    LastInput b (Endpoint.supply none p xs) ∧
+      ((fromInputs b p []).join = none → (fromInputs b (Endpoint.supply none p xs) []).join = none) := by
   induction p generalizing xs with
   | done => exact ⟨trivial,id⟩
   | recv l k ih => exact ⟨fun e v => (ih v (last e v) xs).1,fun _ => rfl⟩
@@ -223,6 +221,10 @@ theorem LastInput.supply {p : Endpoint L V (Option X)} (last : LastInput b p) (x
         obtain ⟨ok,still⟩ := ih tail xs
         exact ⟨fun _ => ⟨still empty,ok⟩,by simpa [Endpoint.supply,fromInputs] using still⟩
       · exact ⟨fun h => (e h).elim,by simp [Endpoint.supply,fromInputs,e]⟩
+
+theorem LastInput.supply {p : Endpoint L V (Option X)} (last : LastInput b p) (xs : List V) :
+    LastInput b (Endpoint.supply none p xs) := by
+  exact (last.supply_spec xs).1
 
 private theorem fromInputs_map_none {p : Endpoint L V (Option X)}
     (empty : (fromInputs b p []).join = none) (f : X → Y) :

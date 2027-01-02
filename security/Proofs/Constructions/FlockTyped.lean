@@ -94,8 +94,9 @@ must pay for replay and its comparison must survive replay.
   where b is the chance of missing the maximum challenge length. The simulator
   needs restart access. It receives no challenge tape.
 * With committed challenges, `checked_retry_simulation` charges incompatible
-  challenges to two valid openings of one receipt. The verifier may stop
-  mid-opening. `checked_capped_simulation` samples the same prior once and
+  challenges to two valid openings of one receipt. `posted_view` includes an interrupted
+  commitment frame in both simulations. `posted_expected_simulation`
+  transfers the bound through that frame. `checked_capped_simulation` samples the same prior once and
   uses one initial dummy session plus at most k × n further attempts before
   replay. `Race.capped_samples` gives the equivalent fixed sample count.
   For L possible stopping lengths the cap adds at most 2kL/(n+1) to the

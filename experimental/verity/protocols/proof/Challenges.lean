@@ -51,4 +51,20 @@ def checkChallenges [DecidableEq L] (verifier : L) (width : Nat)
   .recv verifier fun v =>
     (read v).bind (checkChallenges.handleRequest verifier read check prover slot)
 
+/-- Send the commitment frame once. Disclose each opening with its
+challenge, at the send already specified by the verifier. -/
+def commitChallenges (prover : L) (header : List Bool) (opening : Nat → List Bool)
+    (verifier : Endpoint L Bool Y) : Endpoint L Bool Y :=
+  sendAll prover header >>= fun _ => openChallenges opening verifier
+
+/-- Receive the challenge commitments before releasing any reply. The
+public decoder can reject. Once it succeeds, each opening is checked
+against the corresponding receipt, in order, before its bit is delivered. -/
+def checkCommittedChallenges {M : Type} [DecidableEq L] (verifier : L)
+    (first : Endpoint L Bool (Option (Nat → M))) (width : Nat)
+    (check : Nat → M → Bool → List Bool → Bool)
+    (prover : (Nat → M) → Endpoint L Bool X) : Endpoint L Bool Unit :=
+  first >>= fun result => result.elim (.done ()) fun receipts =>
+    checkChallenges verifier width (fun i => check i (receipts i)) (prover receipts)
+
 end Verity.Endpoint

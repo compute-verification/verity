@@ -240,6 +240,33 @@ theorem recover_prefix (net : ∀ l, Endpoint L V (A l))
   simp only [recoverView,interruptions,executePrefix_pair idle]
   exact recover_probe a b _ _
 
+/-- Prepend a public exchange to a simulated view. A failed delivery or
+a local rejection reveals just the prefix, including any partial frame.
+Replay starts at the observer's original state. -/
+def prependLog (first : Endpoint L V (Option X)) (q : Endpoint L V Y)
+    (view : Interruptions L V Y) : List (L × V) :=
+  (connect a b first q).1 ++
+    match runAgainst a b first q with
+    | some (some _, r) => recoverView a b r view
+    | _ => []
+
+/-- Only a successful prefix needs a continuation theorem. No condition
+on a simulated suffix is needed when the initial exchange stops. -/
+theorem prependLog_eq (first : Endpoint L V (Option X)) (q : Endpoint L V Y)
+    (k : X → Endpoint L V Unit) (view : Interruptions L V Y)
+    (ok : ∀ x r, runAgainst a b first q = some (some x,r) →
+      recoverView a b r view = (connect a b (k x) r).1) :
+    prependLog a b first q view =
+      (connect a b (first >>= fun x => x.elim (.done ()) k) q).1 := by
+  rw [connect_bind_log]
+  unfold prependLog
+  cases e : runAgainst a b first q with
+  | none => rfl
+  | some z =>
+    rcases z with ⟨_ | x,r⟩
+    · cases r <;> rfl
+    · exact congrArg (_ ++ ·) (ok x r e)
+
 /-- For a fixed observer, the delivered replies determine every interrupted
 view exactly when they determine how many of its sends succeeded.
 The prior state can itself vary across runs. -/

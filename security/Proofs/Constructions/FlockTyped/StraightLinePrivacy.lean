@@ -107,25 +107,28 @@ variable {Pub : Type}
   (honest : PMF Pub) (keys : PMF K) (publish : K → Pub)
   (verify : Nat → (Pub × M) → Bool → Message → Bool)
   (decode : K → Nat → M → Bool)
-  (state : Pub → PMF T) (posted : Pub × T → Nat → M)
-  (auditor : Pub × T → Endpoint Party Bool A)
+  (first : Pub → Endpoint Party Bool (Option (Nat → M)))
+  (state : Pub → PMF T) (auditor : Pub × T → Endpoint Party Bool A)
 
-local notation "receiptAt" => (fun (t : Pub × T) i => (Prod.fst t,posted t i))
 local notation "View" => (Pub × T) × Interruptions Party Bool A
 
-/-- The setup distinguisher gets just a public parameter. It samples
-the auditor's state, runs the real prover with the supplied witness,
-and tests the complete view. Its budget must include all three steps. -/
+/-- The setup distinguisher runs the complete exchange with the public
+parameter, including the auditor's choice of commitment bits. -/
 noncomputable def setupTest (a : Witness) (test : View → PMF Bool) (pk : Pub) :=
-  (checkedExecution C s least size receiptAt verify
+  (postedExecution C s least (first pk) size (fun i m => verify i (pk,m))
     ((state pk).map (Prod.mk pk)) auditor a).bind test
 
-/-- The private key never reaches the auditor. Its state and posted
-receipts are chosen after learning the public parameter. -/
+/-- Run the same receipt reader as the honest prover. Only its continuation
+uses the private key. A rejected header never starts a simulated session. -/
 noncomputable def dualModeSimulator (dummy : Witness) :=
-  straightLineSimulator C s least size receiptAt verify dummy
-    (keys.bind fun k => (state (publish k)).map fun t => ((publish k,t),k))
-    (fun k i r => decode k i r.2) auditor
+  keys.bind fun k =>
+    let pk := publish k
+    ((state pk).map (Prod.mk pk)).bind fun t =>
+      (PMF.uniformOfFintype (Randomness)).map fun u =>
+        (t,interruptions verifier (peers verifier_ne_prover.symm
+          (checkCommittedChallenges verifier (first pk) size (fun i m => verify i (pk,m)) fun f =>
+            simulatedBits C s least dummy (maskedPath (shape) fun i => decode k i (f i)) u)
+          (auditor t)))
 
 /-- Real parameters may give perfect hiding while simulated ones allow
 extraction. The setup comparison is only for the specified randomized
@@ -137,29 +140,49 @@ theorem dualMode_simulation {δ γ : ℝ≥0∞}
     (correct : ∀ k i m b w, verify i (publish k,m) b w = true → b = decode k i m)
     (a : Witness) (rel : Relation D RowOp.eval commit s.toCircuitStatement a)
     (test : View → PMF Bool)
-    (setup : let distinguish := setupTest C s least size verify state posted auditor a test
+    (setup : let distinguish := setupTest C s least size verify first state auditor a test
              StatClose γ (honest.bind distinguish) ((keys.map publish).bind distinguish)) :
-    let run := fun pk => checkedExecution C s least size receiptAt verify
+    let run := fun pk => postedExecution C s least (first pk) size (fun i m => verify i (pk,m))
       ((state pk).map (Prod.mk pk)) auditor a
     StatClose (γ + max (prefixError C s least δ) (logError δ))
       ((honest.bind run).bind test)
-      ((dualModeSimulator C s least size keys publish verify decode state posted auditor dummy).bind test) := by
+      ((dualModeSimulator C s least size keys publish verify decode first state auditor dummy).bind test) := by
   intro run
   change StatClose γ (honest.bind fun pk => (run pk).bind test)
     ((keys.map publish).bind fun pk => (run pk).bind test) at setup
   rw [← PMF.bind_bind,← PMF.bind_bind] at setup
   refine setup.trans (StatClose.bind ?_ test)
-  unfold run dualModeSimulator straightLineSimulator
-  rw [PMF.bind_map,PMF.bind_bind]
+  unfold run dualModeSimulator
+  rw [PMF.bind_map]
   apply StatClose.bind_right
   intro k
-  dsimp only [Function.comp_def,checkedExecution]
-  rw [PMF.bind_map,PMF.bind_map]
+  dsimp only [Function.comp_def,postedExecution]
   apply StatClose.bind_right
   intro t
-  exact checked_prediction C s least size receiptAt verify hide large small blocks
-    dummy auditor (publish k,t) (fun i => decode k i (posted (publish k,t) i))
-    (fun i b w => correct k i _ b w) a rel
+  let pk := publish k
+  let valid := fun i m => verify i (pk,m)
+  let after := fun x => (runAgainst prover verifier (first pk) (auditor x)).getD (none,auditor x)
+  let receipt := fun x i => (after x).1.map fun f => f i
+  let check := fun i (m : Option M) b w => m.any fun z => valid i z b w
+  let bits := fun r : Option (Nat → M) => fun i : Fin (maskedChallengeBits (shape)) =>
+    r.elim false fun f => decode k i (f i)
+  have predict (i : Fin (maskedChallengeBits (shape))) (b w) :
+      check i (receipt t i) b w = true → b = bits (after t).1 i := by
+    unfold receipt bits
+    cases (after t).1 with
+    | none => simp [check]
+    | some f => exact correct k i (f i) b w
+  let observe := replayView prover verifier (prependLog prover verifier (first pk)) auditor
+  have h := (checked_prediction C s least size receipt check hide large small blocks
+    dummy (fun x => (after x).2) t (bits (after t).1) predict a rel).map observe
+  have real (r : Tape) := posted_view (first pk) size valid auditor t (fun _ => maskedBits C s least a r)
+  have simulated (u : Randomness) := posted_view (first pk) size valid auditor t
+    (fun r => simulatedBits C s least dummy (maskedPath (shape) (bits r)) u)
+  rw [PMF.map_comp,PMF.map_comp] at h
+  dsimp only [Function.comp_def,observe,check,receipt,after] at h
+  dsimp only at real simulated
+  simp only [real,simulated] at h
+  exact h
 
 /-- One simulator per verifier, fixed before the witness and test.
 The setup comparison is a primitive assumption. Its use here requires
@@ -169,27 +192,27 @@ theorem dualMode_private {Auditor : Type} {δ γ : ℝ≥0∞}
     (large : 25 ≤ least) (small : least ≤ 35) (blocks : blockLog C s + 3 ≤ least)
     (dummy : Witness)
     (correct : ∀ k i m b w, verify i (publish k,m) b w = true → b = decode k i m)
-    (states : Auditor → Pub → PMF T) (receipts : Auditor → Pub × T → Nat → M)
+    (states : Auditor → Pub → PMF T)
     (peers : Auditor → Pub × T → Endpoint Party Bool A)
     (efficient : PMF View → Prop) (allowed : (View → PMF Bool) → Prop)
-    (cost : ∀ v, efficient (dualModeSimulator C s least size keys publish verify decode
-      (states v) (receipts v) (peers v) dummy))
+    (cost : ∀ v, efficient (dualModeSimulator C s least size keys publish verify decode first
+      (states v) (peers v) dummy))
     (feasible : (Pub → PMF Bool) → Prop)
     (reduction : ∀ v a, Relation D RowOp.eval commit s.toCircuitStatement a →
-      ∀ test, allowed test → feasible (setupTest C s least size verify
-        (states v) (receipts v) (peers v) a test))
+      ∀ test, allowed test → feasible (setupTest C s least size verify first
+        (states v) (peers v) a test))
     (indist : ∀ distinguish, feasible distinguish →
       StatClose γ (honest.bind distinguish) ((keys.map publish).bind distinguish)) :
-    Private (fun v a => honest.bind fun pk => checkedExecution C s least size
-      (fun t i => (t.1,receipts v t i)) verify ((states v pk).map (Prod.mk pk)) (peers v) a)
+    Private (fun v a => honest.bind fun pk => postedExecution C s least (first pk) size
+      (fun i m => verify i (pk,m)) ((states v pk).map (Prod.mk pk)) (peers v) a)
       (Relation D RowOp.eval commit s.toCircuitStatement) efficient
       (fun p r => ∀ test, allowed test →
         StatClose (γ + max (prefixError C s least δ) (logError δ)) (p.bind test) (r.bind test)) := by
   intro v
   refine ⟨_,cost v,?_⟩
   intro a rel test h
-  exact dualMode_simulation C s least size honest keys publish verify decode
-    (states v) (receipts v) (peers v) hide large small blocks dummy correct a rel test
+  exact dualMode_simulation C s least size honest keys publish verify decode first
+    (states v) (peers v) hide large small blocks dummy correct a rel test
     (indist _ (reduction v a rel test h))
 
 end

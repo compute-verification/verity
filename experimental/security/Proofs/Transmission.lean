@@ -386,6 +386,43 @@ theorem connect_frame (ne : a ≠ b) (xs : List V) (p : Endpoint L V A)
   have sent := sendAll_receiveFixed ne xs decode q
   rw [connect_bind_log,sent,sendAll_log _ _ _ sent]
 
+/-- The peer after an outgoing frame, with its private return value
+discarded. A refusal leaves no peer available for further delivery. -/
+def afterSend (a b : L) (xs : List V) (p : Endpoint L V A) : Endpoint L V Unit :=
+  match runAgainst a b (sendAll b xs) p with
+  | some (_,r) => r >>= fun _ => .done ()
+  | none => .done ()
+
+/-- Only the continuation can contribute incoming data. No cooperation
+from the peer is assumed, including during delivery of the frame. -/
+theorem incoming_afterSend (ne : a ≠ b) (xs : List V) (v : Endpoint L V B) (p : Endpoint L V A) :
+    incoming a b (sendAll b xs >>= fun _ => v) p = incoming a b v (afterSend a b xs p) := by
+  induction xs generalizing p with
+  | nil =>
+    change incoming a b v p = incoming a b v (p >>= fun _ => .done ())
+    unfold incoming
+    rw [connect_swap_log a b, connect_swap_log a b, connect_return_log]
+  | cons x xs ih =>
+    cases p with
+    | recv l k =>
+      by_cases h : l = a
+      · subst l
+        change incoming a b (.send b x (sendAll b xs >>= fun _ => v)) (.recv a k) = _
+        simpa [incoming,connect,ne,sentValues,afterSend,
+          sendAll,runAgainst] using ih (k x)
+      · unfold afterSend
+        rw [sendAll]
+        cases v <;> simp [incoming,Endpoint.bind,connect,runAgainst,h,Bind.bind]
+    | _ => cases v <;> rfl
+
+/-- A correctly encoded fixed frame disappears from the joint result. -/
+theorem runAgainst_frame (ne : a ≠ b) (xs : List V) (v : Endpoint L V A)
+    (decode : List V → Option C) (k : Option C → Endpoint L V B) :
+    runAgainst a b (sendAll b xs >>= fun _ => v) (receiveFixed a decode xs.length >>= k) =
+      runAgainst a b v (k (decode xs)) := by
+  rw [runAgainst_bind,sendAll_receiveFixed ne]
+  rfl
+
 /-- A returned frame was decoded from exactly the requested number of
 values, including when the decoder rejected it. -/
 theorem receiveFixed_log (n : Nat) (q : Endpoint L V A)

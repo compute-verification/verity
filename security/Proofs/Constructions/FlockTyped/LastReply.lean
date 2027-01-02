@@ -31,8 +31,10 @@ still deliver the last opening, even for ill-sized challenge lists. -/
 private theorem twice_lastInput (S : Constraints) (limit : Nat) (points : LinkPoints F128 S)
     (first second : Endpoint Party Message Bool) (checks : List Frame.Check)
     (required : ∀ f ∈ checks, Frame.runCheck (f limit) (Frame.delivered limit []) = false) :
-    LastInput prover ((Network.twice numberCodec 128 S points first second).readFrames
-      (fun _ reader => reader) (checks.map (Frame.receiveChecked prover limit))) := by
+    let r := ((Network.twice numberCodec 128 S points first second).readFrames
+      (fun _ reader => reader) (checks.map (Frame.receiveChecked prover limit)))
+    LastInput prover r ∧ (fromInputs prover r []).join = none := by
+  dsimp only
   let links := Format.vector (Format.vector (Format.number numberCodec 128) (24 + S.blocksLog)) 2
   let before : Endpoint Party Message Unit := .recv prover fun _ => .send prover (links.write points) <|
     first >>= fun _ => second >>= fun _ => .recv prover fun _ => .done ()
@@ -46,7 +48,7 @@ private theorem twice_lastInput (S : Constraints) (limit : Nat) (points : LinkPo
     simp only [bind_assoc]
     rfl
   rw [eq]
-  refine (LastInput.readFrames_bind prover _ before last _ ?_).1
+  refine LastInput.readFrames_bind prover _ before last _ ?_
   intro _ gs sub
   cases gs with
   | nil => exact ⟨trivial,rfl⟩
@@ -64,13 +66,18 @@ private theorem twice_lastInput (S : Constraints) (limit : Nat) (points : LinkPo
 theorem session_lastInput (S : Constraints) (limit : Nat) (c : SessionCoins F128 S) :
     LastInput prover (projectedSession S limit c) := by
   unfold projectedSession sessionRequest Network.request
-  apply twice_lastInput
+  refine (twice_lastInput S limit _ _ _ _ ?_).1
   exact fun f h => checks_nonempty S limit f (List.mem_append_left _ h)
 
-theorem maskedSession_lastInput (S : Constraints) (limit : Nat) (c : MaskedSessionCoins F128 S) :
-    LastInput prover (projectedMaskedSession S limit c) := by
+theorem maskedSession_required (S : Constraints) (limit : Nat) (c : MaskedSessionCoins F128 S) :
+    LastInput prover (projectedMaskedSession S limit c) ∧
+      (fromInputs prover (projectedMaskedSession S limit c) []).join = none := by
   unfold projectedMaskedSession Network.maskedRequest
   apply twice_lastInput
   exact fun f h => checks_nonempty S limit f (List.mem_append_right _ h)
+
+theorem maskedSession_lastInput (S : Constraints) (limit : Nat) (c : MaskedSessionCoins F128 S) :
+    LastInput prover (projectedMaskedSession S limit c) :=
+  (maskedSession_required S limit c).1
 
 end Constructions.FlockTyped.Deployed

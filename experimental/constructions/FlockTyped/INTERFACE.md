@@ -450,11 +450,17 @@ unmodified protocol remains open. Timing and transport metadata are omitted.
 
 ### Committed challenges
 
-In this variant the verifier posts one receipt per challenge bit before
-the first reply. It can still stop at any bit, send a malformed opening
-or change direction. The [framing proof](../../../security/Proofs/Constructions/EndpointWire.lean)
-covers the resulting interruptions. Both simulators use public dummy data
-and include the verifier's prior state in the view.
+[Core](../../verity/protocols/proof/Challenges.lean) sends one frame of
+commitments before the first request. `commitChallenges` opens each bit
+at the verifier's original send. `checkCommittedChallenges` reads the
+frame, checks each opening and releases the bit to the prover. A failed
+decode stops the exchange. An unexpected direction or bad opening stops
+it too.
+
+Both privacy proofs include prior state and interruptions during the
+initial frame. [The same identity](../../../security/Proofs/Constructions/FlockTyped/LearnChallenges.lean)
+accounts for the delivered prefix. Only a successful decode needs a
+simulation of the continuation, starting from the residual verifier.
 
 * [With resets](../../../security/Proofs/Constructions/FlockTyped/BoundedPrivacy.lean),
   the simulator learns challenges by restarting the same verifier state.
@@ -474,8 +480,12 @@ and include the verifier's prior state in the view.
   algorithms. A concrete instantiation remains open.
 
 [Completeness](../../../security/Proofs/Constructions/FlockTyped/MaskedTapeSecurity.lean)
-uses valid openings. The existing knowledge argument uses perfect hiding
-of the receipts under real parameters. Extraction of **challenge bits**
+requires a fixed header width, correct decoding and valid openings.
+Knowledge soundness allows any encoding of the receipts and any bit
+endpoint, including one that stops partway through the header. The
+reduction uses perfect hiding under real parameters and replays the
+same encoded receipts from the beginning on every rerun. Its sampler
+and extractor have no proved running time. Extraction of **challenge bits**
 under simulated parameters is separate from extraction of a **witness**
 from a prover.
 

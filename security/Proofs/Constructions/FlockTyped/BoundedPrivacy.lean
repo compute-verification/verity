@@ -126,4 +126,70 @@ theorem checked_expected_simulation {M : Type} (size : Nat) (receipt : T → Nat
   exact (checked_capped_simulation C s least size receipt check hide large small blocks
     dummy prior q k (Race.cutoff L k) pos fin a rel).mono (add_le_add le_rfl (Race.cutoff_error L k))
 
+section
+variable {M : Type} (first : Endpoint Party Bool (Option (Nat → M))) (size : Nat)
+    (check : Nat → M → Bool → List Bool → Bool) (prior : PMF T) (q : T → Endpoint Party Bool A)
+
+/-- All interruptions, including the residual verifier, are a public
+function of its prior and one view of the checked continuation. No
+cryptographic assumption or correctness of the prefix is used. -/
+theorem postedExecution_eq (a : Witness) :
+    let after := fun t => (runAgainst prover verifier first (q t)).getD (none,q t)
+    let receipt := fun t i => (after t).1.map (fun f => f i)
+    let valid := fun i (x : Option M) b w => x.any fun m => check i m b w
+    let peer := fun t => (after t).2
+    let observe := replayView prover verifier (prependLog prover verifier first) q
+    postedExecution C s least first size check prior q a =
+      (checkedExecution C s least size receipt valid prior peer a).map observe := by
+  intro after receipt valid peer observe
+  unfold postedExecution checkedExecution
+  rw [PMF.map_bind]
+  apply congrArg (PMF.bind prior)
+  funext t
+  rw [PMF.map_comp]
+  apply congrArg (PMF.map · (PMF.uniformOfFintype (Tape)))
+  funext r
+  exact (posted_view first size check q t (fun _ => maskedBits C s least a r)).symm
+
+/-- Include the commitment exchange in the simulated view, even if the
+peer stops mid-frame. The prefix can be run locally from the sampled
+verifier state. Its residual endpoint drives all trials at that state.
+The bound counts sampler calls. Prefix execution and replay cost extra. -/
+theorem posted_expected_simulation
+    {δ τ : ℝ≥0∞} (hide : Claims.Hm96Hiding deployedLeaf.My deployedLeaf.cs δ)
+    (large : 25 ≤ least) (small : least ≤ 35) (blocks : blockLog C s + 3 ≤ least)
+    (dummy : Witness) (k : Nat) (pos : τ ≠ 0) (fin : τ ≠ ⊤) :
+    let after := fun t => (runAgainst prover verifier first (q t)).getD (none,q t)
+    let receipt := fun t i => (after t).1.map (fun f => f i)
+    let valid := fun i (x : Option M) b w => x.any fun m => check i m b w
+    let peer := fun t => (after t).2
+    let observe := replayView prover verifier (prependLog prover verifier first) q
+    let L := maskedChallengeBits (shape) + 1
+    let sim := (cappedSimulator C s least size receipt valid dummy prior peer k
+      (Race.cutoff L k)).map (Prod.map observe id)
+    let α := prefixError C s least δ
+    let ε := max α (logError δ)
+    let risk := (openingExperiment C s least size receipt valid dummy prior peer).toOuterMeasure
+      (Verity.Commitment.equivocation valid)
+    Race.calls sim ≤ 1 + k * (L * (2 : ℝ≥0∞)) ∧
+      ∀ a, Relation D RowOp.eval commit s.toCircuitStatement a →
+        StatClose ((2⁻¹ : ℝ≥0∞)^k + L * (ε + ε + α + τ) + risk / τ + (2⁻¹ : ℝ≥0∞)^k)
+          (postedExecution C s least first size check prior q a) (sim.map Prod.fst) := by
+  intro after receipt valid peer observe L sim α ε risk
+  obtain ⟨cost,close⟩ := checked_expected_simulation C s least size receipt valid hide large small blocks
+    dummy prior peer k pos fin
+  constructor
+  · unfold sim
+    rw [Race.calls_map]
+    exact cost
+  intro a rel
+  rw [postedExecution_eq]
+  have transfer := (close a rel).map observe
+  rw [PMF.map_comp] at transfer
+  unfold sim
+  rw [PMF.map_comp]
+  exact transfer
+
+end
+
 end Constructions.FlockTyped.Deployed
