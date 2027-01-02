@@ -187,6 +187,21 @@ theorem maskedProgramReply_request (a : Witness) (r : Tape) (c : Draw) (rs : Lis
     (maskSlot C) lagrange skip pinned packing omega Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
     1536 innerPoint low s a (window r) deployed_codecs c.1 c.2 rs.length
 
+/-- Fixing any completion of the challenges delivered so far gives the
+same log, including refusals and interruptions in either direction. -/
+theorem masked_fixed_log (a : Witness) (r : Tape) (q : Endpoint Party Bool A) (c : Draw)
+    (pre : sentValues verifier (connect prover verifier (maskedBits C s least a r) q).1 <+:
+      maskedChallengeTape (shape) c.1) :
+    (connect prover verifier (maskedBits C s least a r) q).1 =
+      (connect prover verifier (answerTo verifier
+        (fun i _ => maskedReplyAt (maskSlot C s) c.1 i
+          (fun _ => compiledMaskedResponse C s least a r c.1)) (request) 0 []) q).1 := by
+  exact (Network.maskedRequest_layout numberCodec 128 number_length (shape)
+    (zeroMaskedCoins_fit _) c.2).connect_answerTo (Network.maskedRequest_nonadaptive _ _ _ _)
+      verifier_ne_prover.symm q (maskedProgramReply C s least a r)
+        (fun i _ => maskedReplyAt (maskSlot C s) c.1 i (fun _ => compiledMaskedResponse C s least a r c.1))
+        pre (maskedProgramReply_request C s least a r c)
+
 /-- The full replies suffice to replay the actual bit log, even if
 the auditor stops inside a challenge or inside an answer. -/
 theorem masked_bit_log (a : Witness) (r : Tape) (q : Endpoint Party Bool A) (c : Draw)
@@ -195,11 +210,7 @@ theorem masked_bit_log (a : Witness) (r : Tape) (q : Endpoint Party Bool A) (c :
     (connect prover verifier (maskedBits C s least a r) q).1 =
       (connect prover verifier (answerTo verifier
         (fun i _ => (sentValues prover (sessionLog C s least a c r))[i]?) (request) 0 []) q).1 := by
-  refine (Network.maskedRequest_layout numberCodec 128 number_length (shape)
-    (zeroMaskedCoins_fit _) c.2).connect_answerTo (Network.maskedRequest_nonadaptive _ _ _ _)
-      verifier_ne_prover.symm q (maskedProgramReply C s least a r) _ pre ?_
-  intro rs
-  exact (maskedProgramReply_request C s least a r c rs).trans (maskedReplyAt_eq C s least a r c _)
+  simpa only [maskedReplyAt_eq] using masked_fixed_log C s least a r q c pre
 
 noncomputable def maskedInterruptions (a : Witness) (r : Tape) (q : Endpoint Party Bool A) :=
   interruptions verifier (peers verifier_ne_prover.symm (maskedBits C s least a r) q)

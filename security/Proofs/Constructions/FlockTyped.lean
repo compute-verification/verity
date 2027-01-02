@@ -297,6 +297,9 @@ Both remain in the package build and proof audit.
 * `KnowledgeSound.fromInputs` gives both extractors only the private tape and the prover bits delivered on each rerun.
 * `MaskedSessionCount` and `MaskedChallengeTape` prove that uniform bit strings give exactly the prescribed
   challenges across the main run and reruns (`masked_verifier_tapes`).
+* `masked_before_openings` bounds the bits delivered to any peer when its
+  challenge prefix has a well-formed completion that triggers a public stop.
+  Neither deferred opening can have begun.
 * `MaskedTapeVerifier` supplies one bit per send and replays the same endpoint (`verifyMaskedTape_run`).
 * `MaskedTapeSecurity` transfers both guarantees to bit strings (`maskedTape_complete`, `maskedTape_knowledge_sound`).
 * `RecordedTrials` bounds extraction failure on parsed responses (`recorded_trials`).

@@ -169,8 +169,8 @@ theorem fixed_log (a : Witness) (salt : Message) (q : Endpoint Party Bool A)
   by_cases enough : tapeBits 1536 shape ≤ salt.length
   · rw [compiledProver,ite_eq_left enough] at consistent ⊢
     refine (Network.request_layout numberCodec 128 number_length shape (zeroCoins_fit shape) fit).connect_answerTo
-      (Network.request_nonadaptive _ _ _ _) verifier_ne_prover.symm q _ (fixedReplies C s least a salt c)
-      consistent ?_
+      (Network.request_nonadaptive _ _ _ _) verifier_ne_prover.symm q _
+      (fun i _ => (fixedReplies C s least a salt c)[i]?) consistent ?_
     intro rs
     refine (programReply_request C s least a salt enough c fit rs).trans ?_
     rw [fixedReplies,ite_eq_left enough]

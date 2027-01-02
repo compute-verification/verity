@@ -80,10 +80,11 @@ private theorem release_after (earlier : List (MaskedCoins E S)) (c : MaskedCoin
 
 /-- Both final openings are available exactly when neither repetition stopped. -/
 theorem releaseReply_opening (c : MaskedSessionCoins E S) (k : Nat)
-    (done : openingIndex S ≤ k) (inBounds : k < openingIndex S + 2) :
-    releaseReply S pinned packing sl c k = !c.stops packing pinned sl := by
+    (done : openingIndex S ≤ k) :
+    releaseReply S pinned packing sl c k =
+      (decide (k < openingIndex S + 2) && !c.stops packing pinned sl) := by
   unfold openingIndex at done
-  rw [releaseReply,decide_eq_true inBounds,Bool.true_and,release_after _ _ _ _ _ _ _ _ (by omega),
+  rw [releaseReply,release_after _ _ _ _ _ _ _ _ (by omega),
     release_after _ _ _ _ _ _ _ _ (by omega),stops_staged,Bool.not_or]
 
 end Constructions.FlockTyped.Deployed

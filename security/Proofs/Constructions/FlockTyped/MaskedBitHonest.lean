@@ -80,6 +80,35 @@ private theorem last_opening (S : Constraints) (r : MaskedSessionResponse (ByteD
   · simp [opening,Format.maskedReply_eq,Format.maskedOpenings,Format.queries_eq,
       Format.map,Format.pair,Format.list]
 
+private theorem before_openings {S : Constraints} {sl : MaskSlot} {c : MaskedSessionCoins F128 S}
+    (stop : c.stops packing pinned sl = true)
+    (r : MaskedSessionResponse (ByteDigest 64) F128 S) (i : Nat) (m : Message)
+    (reply : maskedReplyAt sl c i (fun _ => r) = some m) :
+    (((Format.maskedSession numberCodec 128 digestCodec 512 S).write r).take (openingIndex S))[i]? =
+      some m := by
+  unfold maskedReplyAt at reply
+  split at reply
+  · rename_i released
+    have before : i < openingIndex S := by
+      by_contra h
+      rw [releaseReply_opening _ _ _ _ _ _ (Nat.le_of_not_gt h),stop] at released
+      simp at released
+    simpa only [List.getElem?_take,ite_eq_left before] using reply
+  · contradiction
+
+/-- No bit of either deferred opening can reach an arbitrary peer when
+the challenges it actually delivered have a stopping completion. The peer
+need not deliver that completion or finish reading any particular reply. -/
+theorem masked_before_openings {A : Type} (a : Witness) (t : Tape) (c : Draw) (fit : c.Fit)
+    (stop : c.stops packing pinned (maskSlot C s) = true) (q : Endpoint Party Bool A)
+    (delivered : sentValues verifier (connect prover verifier (maskedBits C s least a t) q).1 <+:
+      maskedChallengeTape (shape) c) :
+    sentValues prover (connect prover verifier (maskedBits C s least a t) q).1 <+:
+      ((framesOf (compiledMaskedResponse C s least a t c)).take (openingIndex (shape))).flatten := by
+  rw [masked_fixed_log C s least a t q ⟨c,fit⟩ delivered]
+  apply sentValues_answerTo_prefix
+  exact fun i _ m => before_openings stop (compiledMaskedResponse C s least a t c) i m
+
 /-- A stop before the final opening leaves strictly fewer incoming bits
 than the full response. The last list has a delimiter even when empty. -/
 private theorem masked_short (limit : Nat) (a : Witness) (t : Tape) (c : Draw) (fit : c.Fit)
@@ -89,7 +118,7 @@ private theorem masked_short (limit : Nat) (a : Witness) (t : Tape) (c : Draw) (
     xs <+: ys ∧ xs.length < ys.length := by
   intro xs ys
   let q := projectedMaskedSession (shape) limit c
-  let n := sentBefore (maskedSessionTurns (shape) 128) (c.stopsAt pinned packing (maskSlot C s) 128)
+  let n := openingIndex (shape)
   let ms := framesOf (compiledMaskedResponse C s least a t c)
   have pre : xs <+: (ms.take n).flatten := by
     have delivered : sentValues verifier (connect prover verifier (maskedBits C s least a t) q).1 <+:
@@ -98,18 +127,11 @@ private theorem masked_short (limit : Nat) (a : Witness) (t : Tape) (c : Draw) (
       rw [← supply_masked (shape) limit c fit]
       exact sentValues_supply_prefix ..
     dsimp only [xs,incoming]
-    rw [connect_swap_log,masked_bit_log C s least a t q ⟨c,fit⟩ delivered,
-      masked_replies]
-    exact sentValues_answerTo_prefix ..
+    rw [connect_swap_log]
+    exact masked_before_openings C s least a t c fit stop q delivered
   have short : n < ms.length := by
-    have count : (maskedFraming (shape)).tests.length = ms.length :=
-      (Frame.consumed (masked_frames C s least a t c fit)).length_eq
-    rw [← count,maskedFrameCount]
-    have off := releaseReply_opening (shape) pinned packing (maskSlot C s) c
-      (openingIndex (shape)) (Nat.le_refl _) (Nat.lt_add_of_pos_right (by decide))
-    rw [stop,Bool.not_true] at off
-    have h : ¬openingIndex (shape) < n := by rw [releaseReply_eq,off]; decide
-    omega
+    rw [← (Frame.consumed (masked_frames C s least a t c fit)).length_eq,maskedFrameCount]
+    exact Nat.lt_add_of_pos_right (by decide)
   obtain ⟨rest,m,eq,nonempty⟩ := last_opening (shape) (compiledMaskedResponse C s least a t c)
   change ms = rest ++ [m] at eq
   have few : n ≤ rest.length := by simpa [eq] using short

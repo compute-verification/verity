@@ -377,8 +377,9 @@ theorem Nonadaptive.framedLog_map {W : Type} {p : Endpoint L (List B) Bool}
 
 omit [DecidableEq L] in
 private theorem supply_answers {X : Type} (req : Endpoint L (List B) X)
-    (ms : List (List B)) (i : Nat) (bs : List B) :
-    let p := answerTo b (fun j _ => ms[j]?) req i bs
+    {reply : Nat → List B → Option (List B)} (ms : List (List B))
+    (agrees : ∀ j xs m, reply j xs = some m → ms[j]? = some m) (i : Nat) (bs : List B) :
+    let p := answerTo b reply req i bs
     supply none p (ms.drop i).flatten = p := by
   induction req generalizing i bs with
   | done => rfl
@@ -393,21 +394,23 @@ private theorem supply_answers {X : Type} (req : Endpoint L (List B) X)
   | recv l next ih =>
     dsimp only
     rw [answerTo]
-    cases h : ms[i]? with
+    cases h : reply i bs with
     | none => rfl
     | some m =>
-      obtain ⟨hi,eq⟩ := List.getElem?_eq_some_iff.mp h
+      obtain ⟨hi,eq⟩ := List.getElem?_eq_some_iff.mp (agrees _ _ _ h)
       rw [List.drop_eq_getElem_cons hi,eq,List.flatten_cons]
       simp only [supply_sendAll _ _ _ _ _ rfl]
       exact congrArg (fun q => sendAll b m >>= fun _ => q) (ih m (i+1) bs)
 
-/-- Replaying a list of answers can deliver only a prefix of their
-concatenation, even if the other party changes challenges or stops. -/
+/-- A sender may refuse at any point, even based on what it received.
+If every answer it does send agrees with the corresponding message,
+its delivered bits form a prefix, including a possibly partial last answer. -/
 theorem sentValues_answerTo_prefix {X : Type} (req : Endpoint L (List B) X)
-    (ms : List (List B)) (q : Endpoint L B A) :
-    sentValues a (connect a b (answerTo b (fun i _ => ms[i]?) req 0 []) q).1 <+: ms.flatten := by
-  rw [connect_swap_log,← show supply none (answerTo b (fun i _ => ms[i]?) req 0 []) ms.flatten =
-    answerTo b (fun i _ => ms[i]?) req 0 [] from supply_answers b req ms 0 []]
+    (ms : List (List B)) (q : Endpoint L B A) {reply : Nat → List B → Option (List B)}
+    (agrees : ∀ i bs m, reply i bs = some m → ms[i]? = some m) :
+    sentValues a (connect a b (answerTo b reply req 0 []) q).1 <+: ms.flatten := by
+  rw [connect_swap_log,← show supply none (answerTo b reply req 0 []) ms.flatten =
+    answerTo b reply req 0 [] from supply_answers b req ms agrees 0 []]
   exact sentValues_supply_prefix ..
 
 /-- Finish reading each reply before passing it to the peer. The peer still

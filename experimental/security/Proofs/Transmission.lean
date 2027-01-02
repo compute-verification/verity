@@ -654,24 +654,23 @@ theorem offered_congr (ne : a ≠ b) (p : Endpoint L (List B) A) (q : Endpoint L
         exact ⟨tail,by simp only [List.append_assoc,eq]⟩
       · simp only [repliesTo,List.flatMap_cons,List.length_append,len,size]
 
-/-- Replay a fixed sequence of answers against an adaptive peer. At each
-request boundary, the prefix of the proposed tape must determine the answer,
-including refusal. Only the bits actually sent by the peer must match the
-tape. The peer can stop in the middle of a transfer in either direction. -/
+/-- Two responders give the same log against an arbitrary peer if they
+agree on answers and refusals at request boundaries along a common tape.
+Only the challenge bits actually delivered to the first responder must
+match that tape. The peer can interrupt either direction. -/
 theorem connect_answerTo_of_prefix (ne : a ≠ b) (p : Endpoint L (List B) A) (q : Endpoint L B C)
-    (f : Nat → List B → Option (List B)) (tape : List B) (answers : List (List B))
+    (f g : Nat → List B → Option (List B)) (tape : List B)
     (consistent : sentValues b (connect a b (answerTo b f p 0 []) q).1 <+: tape)
-    (reply : ∀ rs, f rs.length (tape.take ((p.repliesTo rs).flatMap Prod.snd).length) =
-      answers[rs.length]?) :
+    (reply : ∀ rs, let xs := tape.take ((p.repliesTo rs).flatMap Prod.snd).length
+      f rs.length xs = g rs.length xs) :
     (connect a b (answerTo b f p 0 []) q).1 =
-      (connect a b (answerTo b (fun i _ => answers[i]?) p 0 []) q).1 := by
-  let g := fun (i : Nat) (_ : List B) => answers[i]?
+      (connect a b (answerTo b g p 0 []) q).1 := by
   have same : offered a b f p q 0 [] = offered a b g p q 0 [] := by
     apply offered_congr a b ne
     intro rs ys pre len
     have eq := List.prefix_iff_eq_take.mp (pre.trans consistent)
     rw [len] at eq
-    simpa only [g,Nat.zero_add,List.nil_append,eq] using reply rs
+    simpa only [Nat.zero_add,List.nil_append,eq] using reply rs
   rw [connect_offered a b f, same]
   exact (connect_offered a b g p q 0 []).symm
 
@@ -1257,12 +1256,13 @@ theorem SameLayout.repliesTo_take {p q : Endpoint L (List B) A} (h : SameLayout 
 template. Only the bits actually delivered by the peer need agree. -/
 theorem SameLayout.connect_answerTo [DecidableEq L] {C : Type} {p q : Endpoint L (List B) A}
     (h : SameLayout p q) (fixed : q.Nonadaptive) {a b : L} (ne : a ≠ b)
-    (peer : Endpoint L B C) (f : Nat → List B → Option (List B)) (answers : List (List B))
+    (peer : Endpoint L B C) (f g : Nat → List B → Option (List B))
     (consistent : sentValues b (connect a b (answerTo b f p 0 []) peer).1 <+: q.sentStream (fun _ => []))
-    (reply : ∀ rs, f rs.length ((q.repliesTo rs).flatMap Prod.snd) = answers[rs.length]?) :
+    (reply : ∀ rs, let xs := (q.repliesTo rs).flatMap Prod.snd
+      f rs.length xs = g rs.length xs) :
     (connect a b (answerTo b f p 0 []) peer).1 =
-      (connect a b (answerTo b (fun i _ => answers[i]?) p 0 []) peer).1 := by
-  refine connect_answerTo_of_prefix a b ne p peer f _ answers consistent ?_
+      (connect a b (answerTo b g p 0 []) peer).1 := by
+  refine connect_answerTo_of_prefix a b ne p peer f g _ consistent ?_
   intro rs
   rw [← h.repliesTo_take fixed (xs := rs) (ys := rs) rfl]
   exact reply rs
