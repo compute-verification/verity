@@ -119,7 +119,9 @@ theorem delivered_knowledge_sound {A : Type} (limit : Nat)
       (fun (p : Endpoint Party Bool A) c _ =>
         (c,(connect verifier prover (projectedVerifier shape limit c) p).1))
       (fun _ t => localResult verifier prover (projectedVerifier shape limit t.1) t.2 = some true)
-      QueriesSeed (projectedBound (A := A) C s least limit reruns) := by
+      (UsesDecoder fun _ => recoverFrames C s least ∘
+        List.map (fun t => (t.1,(localResult verifier prover (projectedSession shape limit t.1) t.2).join)))
+      (projectedBound (A := A) C s least limit reruns) := by
   let read := fun t : SessionCoins F128 shape × List (Party × Bool) =>
     (t.1,(localResult verifier prover (projectedSession shape limit t.1) t.2).join)
   refine KnowledgeSound.execution id read ?_ ?_ ?_

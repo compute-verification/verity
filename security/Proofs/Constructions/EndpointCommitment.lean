@@ -98,25 +98,15 @@ seed generator needs to know the coupling. -/
 theorem KnowledgeSound.sharedRandomness
     {rel : X → W → Prop} {accepts : X → T → Prop}
     {run : P → C → X → T} {wire : Q → C × R → X → T}
-    {within : P → X → (C × List C → Prop) → Prop}
+    {within : P → X → (C × List C → Prop) → Prop} {decode : X → List T → Option W}
     (shift : C → Equiv.Perm R) (play : Q → R → P)
     (same : ∀ p r c x, wire p (c,shift c r) x = run (play p r) c x)
-    (sound : KnowledgeSound rel id run accepts QueriesSeed within) :
-    KnowledgeSound rel id wire accepts QueriesSeed (fun p x bad => ∀ r,
+    (sound : KnowledgeSound rel id run accepts (UsesDecoder decode) within) :
+    KnowledgeSound rel id wire accepts (UsesDecoder decode) (fun p x bad => ∀ r,
       let write := fun c => (c,shift c r)
       within (play p r) x (fun z => bad (Prod.map write (List.map write) z))) := by
-  obtain ⟨E,queries,h⟩ := sound
-  let answer (x : X) (cs : List C) := (queries x cs).choose
-  refine ⟨fun x seed => Extractor.rerunAll seed (answer x (seed.map Prod.fst)),
-    fun _ _ => ⟨_,rfl⟩,?_⟩
+  rw [usesDecoder_iff] at sound ⊢
   intro p x r
-  specialize h (play p r) x
-  unfold Sound at h
-  apply Eq.mp _ h
-  congr 1
-  funext z
-  simp only [Prod.map,id_eq,Extractor.extract_rerunAll,List.map_map,Function.comp_def,same]
-  rw [show z.2.map (fun c => c) = z.2 from List.map_id _]
-  rw [(queries x z.2).choose_spec,Extractor.extract_rerunAll]
+  simpa only [Prod.map, id_eq, List.map_map, Function.comp_def, same] using sound (play p r) x
 
 end Verity.Security

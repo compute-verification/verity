@@ -56,6 +56,12 @@ theorem projectedBound.onSupport {A : Type} (limit reruns : Nat) (p : Endpoint P
     (draws (draws coinList (24 + S.blocksLog)) 2) (runCoins D commit setup s coinList)
     reruns (projectedExchange shape limit p) _ x bad bad' (fun _ _ => rfl) events
 
+/-- Keep failed reruns as missing replies, in their original positions. -/
+noncomputable def recoverFrames :=
+  recoverOpening C sizedNode sizedLeaf 1536 s least ∘
+    List.map (fun t : SessionCoins F128 shape × Option (List Message) =>
+      (t.1,t.2.bind (Replies.all (Format.session numberCodec 128 digestCodec 512 shape).parse)))
+
 /-- One extractor for all bit peers. Each rerun returns precisely the
 challenges and the raw frames delivered to the projected check. The four
 error terms are evaluated on these same runs. -/
@@ -66,7 +72,7 @@ theorem projected_knowledge_sound {A : Type} (limit : Nat)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
       (fun p c _ => (c,projectedReplies shape limit p c))
       (fun _ t => checkBits shape t = true)
-      QueriesSeed (projectedBound (A := A) C s least limit reruns) := by
+      (UsesDecoder fun _ => recoverFrames C s least) (projectedBound (A := A) C s least limit reruns) := by
   let parse := fun t : SessionCoins F128 shape × Option (List Message) =>
     (t.1,t.2.bind (Replies.all (Format.session numberCodec 128 digestCodec 512 shape).parse))
   have sound := replay_knowledge_sound C numberCodec 128 digestCodec 512 sizedNode sizedLeaf 1536 s least

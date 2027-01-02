@@ -91,13 +91,30 @@ def filled [DecidableEq Digest] (S : Constraints) (ts : List (RunTranscript (E :
 local notation "fillOf" => fill node leaf saltBits low
 local notation "filledOf" => filled node leaf saltBits low
 
+/-- Both modes pool the reruns into a word, list-decode the word, and
+return the first satisfying candidate as an opening. -/
+def recover {S : Constraints} {T W : Type} (pool : List T → Nat → List Word)
+    (candidates : (Nat → List Word) → List (Table S)) (decode : Table S → W) (logs : List T) :
+    Option W :=
+  ((candidates (pool logs)).find? fun z => decide (Satisfies S z)).map decode
+
+theorem recover_correct {S : Constraints} {T W : Type} (pool : List T → Nat → List Word)
+    (candidates : (Nat → List Word) → List (Table S)) (decode : Table S → W)
+    (logs : List T) {valid : W → Prop} (correct : ∀ z, Satisfies S z → valid (decode z))
+    {z : Table S} (mem : z ∈ candidates (pool logs)) (sat : Satisfies S z) :
+    ∃ w, recover pool candidates decode logs = some w ∧ valid w := by
+  unfold recover
+  cases e : (candidates (pool logs)).find? (fun t => decide (Satisfies S t)) with
+  | none => exact absurd (decide_eq_true sat) (List.find?_eq_none.mp e z mem)
+  | some t => exact ⟨decode t, rfl, correct t (by simpa using List.find?_some e)⟩
+
 /-- **The extractor**: rerun the prover on the seed's coins, fill level 0's word, list-decode it (`decodeList`, the
     tables whose level-0 codewords are within the radius), and decode the first listed table that satisfies the
     constraints. -/
 def extractor [DecidableEq Digest] {W : Type} (S : Constraints) (decodeList : (Nat → List Word) → List (Table S))
     (decode : Table S → W) (seed : List (SessionCoins E S)) :
     Extractor (SessionCoins E S) (RunTranscript (E := E) (Digest := Digest) S) W :=
-  Extractor.rerunAll seed fun ts => ((decodeList (filledOf S ts)).find? fun z => decide (Satisfies S z)).map decode
+  Extractor.rerunAll seed (recover (filledOf S) decodeList decode)
 
 /-- Row q of level 0's codeword of table z, as the honest commitment's. -/
 def codeword (S : Constraints) (z : Table S) (q : Nat) : List Word :=

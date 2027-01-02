@@ -44,6 +44,13 @@ This restricts access to the prover and leaves the decoder's work unbounded. -/
 def QueriesSeed {X C T W : Type} (E : X → List C → Extractor C T W) : Prop :=
   ∀ x seed, ∃ answer, E x seed = Extractor.rerunAll seed answer
 
+/-- Fix both the reruns and the local algorithm. The decoder receives
+the public statement and the replies in order, including failed runs.
+Its running time is a separate obligation. -/
+def UsesDecoder {X C T W : Type} (decode : X → List T → Option W)
+    (E : X → List C → Extractor C T W) : Prop :=
+  ∀ x seed, E x seed = Extractor.rerunAll seed (decode x)
+
 universe u
 variable {Statement Witness Verifier Coins Tape Seed Transcript : Type}
 -- A prover may live in any universe: an arbitrary handler of a graph's

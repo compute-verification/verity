@@ -74,6 +74,12 @@ theorem recordedWithin.onSupport (second : Bool) (d : MaskedSessionResponse (Byt
 local notation "Response" => MaskedSessionResponse (ByteDigest 64) F128 (shape)
 local notation "responseAt" => maskedRunResponse numberCodec 128 digestCodec 512 D commit setup s
 
+/-- Both repetitions contribute rows. Only the pad used for list decoding
+is selected by the public choice of repetition. -/
+noncomputable def recoverMaskedOpening (second : Bool) :=
+  recover (maskedWord (S := shape) sizedNode sizedLeaf 1536)
+    (maskedTables (shape) Flock.Zk.PAD_C (if second then 1 else 0)) (decode C s least)
+
 /-- One message prover must work across all supported challenges. Parsing
 must recover the same response on failed runs too, since a rerun may fail.
 Only the forward implication is required for the verdict. -/
@@ -92,7 +98,8 @@ theorem masked_knowledge_of_execution {P T : Type} (strategy : P → Strategy)
       (∀ i, IsRowCollisionRate sizedNode sizedLeaf 1536 cs (entries i) i.1 i.2.val (rate i)) ∧
       KnowledgeSound (Statement := Unit) (Prover := P)
         (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
-        (fun p c _ => execute p c) (fun _ => passes) QueriesSeed
+        (fun p c _ => execute p c) (fun _ => passes)
+        (UsesDecoder fun _ => recoverMaskedOpening C s least second ∘ List.map read)
         (fun p => recordedWithin C s least second d rate (strategy p)) := by
   intro cs entries
   have many : coinList ≠ [] := List.length_pos_iff.mp (by rw [coinList_length]; positivity)
@@ -103,9 +110,10 @@ theorem masked_knowledge_of_execution {P T : Type} (strategy : P → Strategy)
     numberCodec 128 digestCodec 512 D commit setup s d shaped low coinList (masked_session_ne_nil many _)
   let rep := if second then 1 else 0
   let extract := maskedExtractor sizedNode sizedLeaf 1536 Flock.Zk.PAD_C rep (decode C s least)
-  have queries : QueriesSeed (fun _ : Unit => extract) := fun _ _ => ⟨_,rfl⟩
+  have uses : UsesDecoder (fun _ : Unit => recoverMaskedOpening C s least second)
+      (fun _ => extract) := fun _ _ => rfl
   refine ⟨rate, rates, (fun _ seed => (extract seed).comap read), ?_, ?_⟩
-  · exact queries.comap read
+  · exact uses.comap read
   intro p x
   unfold Verity.Security.Sound recordedWithin
   intro u v n hu hv pos budget positive error
@@ -120,7 +128,7 @@ theorem masked_knowledge_of_execution {P T : Type} (strategy : P → Strategy)
   refine ⟨m,reply,ok,?_⟩
   change ¬ ∃ a, ((extract seed).comap read).extract (execute p) =
     some a ∧ Relation D RowOp.eval commit s.toCircuitStatement a at failed
-  rw [Extractor.extract_comap,queries.congr x seed _ (fun c => (c,responseAt (strategy p) c))
+  rw [Extractor.extract_comap,uses.queriesSeed.congr x seed _ (fun c => (c,responseAt (strategy p) c))
     (fun c h => replay p c (fit_maskedSession (((mem_seqs cs).mp hs).2 c h)))] at failed
   exact failed
 
@@ -138,6 +146,11 @@ theorem maskedBitStrategy_response {A : Type} (limit : Nat) (p : Endpoint Party 
     (maskedSessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back _)
     ((maskedSessionPhase_fits ..).mpr fit)).symm
 
+noncomputable def recoverMaskedFrames (second : Bool) :=
+  recoverMaskedOpening C s least second ∘
+    List.map (fun t : (Draw) × Option (List Message) =>
+      (t.1,t.2.bind (Replies.all (Format.maskedSession numberCodec 128 digestCodec 512 (shape)).parse)))
+
 /-- The prover can deliver any bits and interrupt at any point. The
 extractor receives only the verifier's challenges and completed replies.
 The limit is fixed across the main execution and all reruns. -/
@@ -152,7 +165,8 @@ theorem projectedMasked_knowledge_sound {A : Type} (limit : Nat) (second : Bool)
         (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
         (fun p c _ => (c,projectedMaskedReplies (shape) limit p c))
         (fun _ t => t.2.any (verifyMaskedMessages shape (maskedChallengeTape (shape) t.1)) = true)
-        QueriesSeed (fun p => recordedWithin C s least second d rate (maskedBitStrategy (shape) limit p)) := by
+        (UsesDecoder fun _ => recoverMaskedFrames C s least second)
+        (fun p => recordedWithin C s least second d rate (maskedBitStrategy (shape) limit p)) := by
   refine masked_knowledge_of_execution C s least (maskedBitStrategy (shape) limit)
     (fun p c => (c,projectedMaskedReplies (shape) limit p c))
     (fun t => t.2.any (verifyMaskedMessages shape (maskedChallengeTape (shape) t.1)) = true)

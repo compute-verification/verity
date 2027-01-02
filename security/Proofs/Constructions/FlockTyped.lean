@@ -70,8 +70,8 @@ must pay for replay and its comparison must survive replay.
   tape and the delivered prover bits. A record alone cannot establish
   the order in which the prover learned the challenges.
 * `tape_complete` bounds rejection by 2⁻¹²² for every sufficient salt tape.
-  `tape_knowledge_sound` gives an extractor against an arbitrary
-  fixed peer. `QueriesSeed.count` bounds its interaction exactly. Full offline
+  `tape_knowledge_sound` bounds failure of `recoverTape` against any
+  fixed peer. `UsesDecoder.queriesSeed` gives the exact query list. Full offline
   cost remains open. Its error includes three counted terms in addition to 2⁻²⁰⁰.
   `verifier_tapes` identifies the independent uniform samples for reruns.
 * For a fixed adaptive auditor, `compiled_bits_private_iff` reduces joint
@@ -341,7 +341,8 @@ Both remain in the package build and proof audit.
 * `PadRecovery` combines the two comparisons without independence (`pad_recovery`).
 * `PassingPads` bounds invalid pads in parsed sessions (`passing_pads`).
 * `MaskedBitHonest` transfers completeness to the live masked verifier when each honest reply fits (`projectedMasked_complete`).
-* `KnowledgeSound.fromInputs` gives both extractors only the private tape and the prover bits delivered on each rerun.
+* `KnowledgeSound.fromInputs` preserves the specified decoder through local replay.
+  It reads only the private tape and the prover bits delivered on each rerun.
 * `MaskedSessionCount` and `MaskedChallengeTape` prove that uniform bit strings give exactly the prescribed
   challenges across the main run and reruns (`masked_verifier_tapes`).
 * `masked_before_openings` bounds the bits delivered to any peer when its

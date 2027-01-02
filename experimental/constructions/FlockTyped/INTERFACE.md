@@ -523,15 +523,20 @@ expensive to implement.
 ### Extractor queries
 
 [KnowledgeSound](../../security/Definitions/Argument.lean) requires one
-extractor for all prover strategies. Both modes use Core’s `QueriesSeed`.
+extractor for all prover strategies. Both modes fix the decoder with
+`UsesDecoder`. The plain theorem uses [`recoverTape`](../../../security/Proofs/Constructions/FlockTyped/TapeSecurity.lean)
+and the masked theorem uses [`recoverMaskedTape`](../../../security/Proofs/Constructions/FlockTyped/MaskedTapeSecurity.lean).
+Both use [`recover`](Extractor.lean) to select the first satisfying table.
 For each statement and list of challenges, the extractor reruns the same
 starting prover once per entry, in order, including repetitions. It then
 computes its answer from the resulting list of transcripts. The empty
 list makes zero calls. Changing a reply outside the list has no effect.
 
-The [Core proofs](../../security/Proofs/Argument.lean) separate two claims.
+The [Core proofs](../../security/Proofs/Argument.lean) separate three claims.
 
-* `QueriesSeed.count` gives the exact number of calls.
+* `KnowledgeSound.usesDecoder_iff` states exactly which event is bounded.
+  The verifier succeeds and this decoder fails to produce a valid opening.
+* `UsesDecoder.queriesSeed` implies the query restriction. `QueriesSeed.count` gives the exact number of calls.
 * `KnowledgeSound.queriesSeed_iff_sound` gives the limit of that guarantee.
   If the error budget allows the empty event, existence of such an extractor
   is equivalent to bounding acceptance on false statements. An unrestricted
@@ -1053,7 +1058,7 @@ malformed and trailing input.
 [The knowledge soundness theorem](../../../security/Proofs/Constructions/FlockTyped/RecordedKnowledge.lean)
 fixes a circuit statement and either repetition. One extractor works for
 every bit prover. It reruns the prover on exactly the supplied list of
-verifier challenges (`QueriesSeed`).
+verifier challenges and applies the specified decoder (`UsesDecoder`).
 [The bound](../../../security/Proofs/Constructions/FlockTyped/RecordedTrials.lean)
 counts the joint event of passing and failing extraction. Draw one live session
 and $n>0$ independent reruns uniformly, using the same strategy.

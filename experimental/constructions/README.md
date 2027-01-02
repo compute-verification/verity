@@ -1020,7 +1020,8 @@ the corresponding prefix of ports. The reader can reject malformed replies. If t
 cannot produce the next reply, the conversation also records it as missing.
 Blocking a ready send externally requires separate treatment.
 
-Both modes use Core’s [`QueriesSeed`](../security/Definitions/Argument.lean).
+Both modes use Core’s [`UsesDecoder`](../security/Definitions/Argument.lean).
+The bounds apply to `recoverTape` and `recoverMaskedTape` respectively.
 The extractor queries each challenge in the supplied list once, in order,
 including duplicates. Given the verifier’s challenges, the received bits
 determine its optional replies even if delivery stops early. Both requests

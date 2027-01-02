@@ -49,9 +49,7 @@ theorem maskedWord_eq (seed : List C) (run : C → Option R) (cap : List Digest)
 The arithmetic bound for decoding excludes the rest of recovery. -/
 noncomputable def maskedExtractor {W : Type} (padding : F128) (rep : ℕ)
     (decode : Table S → W) (seed : List C) : Extractor C (C × Option R) W :=
-  Extractor.rerunAll seed fun logs =>
-    let tables := maskedTables S padding rep (maskedWord node leaf saltBits logs)
-    (tables.find? fun z => decide (Satisfies S z)).map decode
+  Extractor.rerunAll seed (recover (maskedWord node leaf saltBits) (maskedTables S padding rep) decode)
 
 /-- The verifier's decoded table yields a circuit opening. The reference
 session need not occur in the seed. Its only role is to name the root. -/
@@ -81,12 +79,9 @@ theorem masked_recovery {Op : Nat → Type} {Blind : Type} {w : Nat}
     rw [← masked_sent_reads coin bits digest width D commit constraints s σ u d r shape ok,
       ← masked_sent_reads coin bits digest width D commit constraints s σ c d m shape parsed]
     exact masked_root_fixed coin bits digest width σ d u c (fits u hu) fit
-  rw [maskedExtractor, Extractor.extract_rerunAll, maskedWord_eq node leaf saltBits seed run m.root fixed]
-  let tables := maskedTables (constraints s) padding rep word
-  change ∃ a, ((tables.find? fun t => decide (Satisfies (constraints s) t)).map (decode s)) =
-    some a ∧ _
-  cases e : tables.find? (fun t => decide (Satisfies (constraints s) t)) with
-  | none => exact absurd (decide_eq_true valid) (List.find?_eq_none.mp e z mem)
-  | some t => exact ⟨decode s t, rfl, decodes s t (by simpa using List.find?_some e)⟩
+  rw [maskedExtractor, Extractor.extract_rerunAll]
+  refine recover_correct _ _ _ _ (decodes s) ?_ valid
+  rw [maskedWord_eq node leaf saltBits seed run m.root fixed]
+  exact mem
 
 end Constructions.FlockTyped.Deployed

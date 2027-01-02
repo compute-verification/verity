@@ -124,6 +124,18 @@ theorem comap {U : Type} (h : QueriesSeed E) (read : U → T) :
 
 end QueriesSeed
 
+namespace UsesDecoder
+variable {X C T W : Type} {E : X → List C → Extractor C T W} {decode : X → List T → Option W}
+
+theorem queriesSeed (h : UsesDecoder decode E) : QueriesSeed E :=
+  fun x seed => ⟨_, h x seed⟩
+
+theorem comap {U : Type} (h : UsesDecoder decode E) (read : U → T) :
+    UsesDecoder (fun x => decode x ∘ List.map read) (fun x seed => (E x seed).comap read) :=
+  fun x seed => (congrArg (Extractor.comap read) (h x seed)).trans (Extractor.comap_rerunAll read seed _)
+
+end UsesDecoder
+
 universe u
 variable {Statement Witness Witness' Verifier Coins Seed Transcript : Type} {Prover : Type u}
 
@@ -245,6 +257,22 @@ theorem KnowledgeSound.queriesSeed_iff_sound (relation : Statement → Witness �
   intro x seed oracle
   rw [Extractor.extract_rerunAll]
 
+/-- With a specified decoder, the entire extraction claim is a bound
+on that function applied to the recorded replies, for every prover. -/
+theorem KnowledgeSound.usesDecoder_iff {relation : Statement → Witness → Prop}
+    {verifier : Coins → Verifier} {run : Prover → Verifier → Statement → Transcript}
+    {accepts : Statement → Transcript → Prop} {decode : Statement → List Transcript → Option Witness}
+    {within : Prover → Statement → (Coins × List Coins → Prop) → Prop} :
+    KnowledgeSound relation verifier run accepts (UsesDecoder decode) within ↔
+      ∀ p x, within p x fun r => accepts x (run p (verifier r.1) x) ∧
+        ¬ ∃ w, decode x (r.2.map fun c => run p (verifier c) x) = some w ∧ relation x w := by
+  constructor
+  · rintro ⟨E, uses, sound⟩ p x
+    simpa only [Sound, uses x, Extractor.extract_rerunAll] using sound p x
+  · intro sound
+    refine ⟨fun x seed => Extractor.rerunAll seed (decode x), fun _ _ => rfl, fun p x => ?_⟩
+    simpa only [Sound, Extractor.extract_rerunAll] using sound p x
+
 /-- Replaying the same transcript on supported challenges preserves the
 extractor itself. The bound may depend on the prover and change presentation,
 provided it transfers events that agree on supported trials. -/
@@ -253,15 +281,16 @@ theorem KnowledgeSound.replay {P : Type _} (valid : Coins → Prop) (strategy : 
     {relation : Statement → Witness → Prop} {accepts : Statement → Transcript → Prop}
     {within : Prover → Statement → (Coins × List Coins → Prop) → Prop}
     {bound : P → Statement → (Coins × List Coins → Prop) → Prop}
+    {decode : Statement → List Transcript → Option Witness}
     (same : ∀ p c x, valid c → record p c x = play (strategy p) c x)
     (localBound : ∀ p x bad bad', (∀ r : Coins × List Coins, valid r.1 → (∀ c ∈ r.2, valid c) →
       (bad r ↔ bad' r)) → within (strategy p) x bad → bound p x bad')
-    (h : KnowledgeSound relation id play accepts QueriesSeed within) :
-    KnowledgeSound relation id record accepts QueriesSeed bound := by
+    (h : KnowledgeSound relation id play accepts (UsesDecoder decode) within) :
+    KnowledgeSound relation id record accepts (UsesDecoder decode) bound := by
   obtain ⟨E,q,sound⟩ := h
   refine ⟨E,q,fun p x => localBound p x _ _ ?_ (sound (strategy p) x)⟩
   intro r hc hs
-  have reruns := q.congr x r.2 (fun c => record p c x) (fun c => play (strategy p) c x)
+  have reruns := q.queriesSeed.congr x r.2 (fun c => record p c x) (fun c => play (strategy p) c x)
     (fun c h => same p c x (hs c h))
   simp only [id_eq,same p r.1 x hc,reruns]
 
@@ -281,54 +310,31 @@ theorem KnowledgeSound.queriesSeed_family (relation : Statement → Witness → 
     exact ⟨fun x => (h x).choose (),fun x => (h x).choose_spec.1 (),
       fun p x => (h x).choose_spec.2 p ()⟩
 
-/-- Transport extraction through an encoding of challenges and a change
-of transcript. The new extractor reruns the supplied list verbatim.
-Only its local decoder translates challenges and replies. All three
-correspondences are needed only on the support of the experiment. -/
-theorem KnowledgeSound.encodeChallenges {B : Type} {U : Type}
-    (valid : Coins → Prop) (write : Coins → B) (read : B → Coins) (restore : U → Transcript)
+/-- The decoder changes only by reading the new transcripts. It needs
+no inverse on the challenge space, even for a lossy encoding, provided
+every supported run and every supported rerun can be read back. -/
+theorem KnowledgeSound.encodeChallenges {B U : Type}
+    (valid : Coins → Prop) (write : Coins → B) (restore : U → Transcript)
     {play : Prover → Coins → Statement → Transcript} {record : Prover → B → Statement → U}
-    {relation : Statement → Witness → Prop}
+    {relation : Statement → Witness → Prop} {decode : Statement → List Transcript → Option Witness}
     {accepts : Statement → Transcript → Prop} {check : Statement → U → Prop}
     {within : Prover → Statement → (Coins × List Coins → Prop) → Prop}
-    (back : ∀ c, valid c → read (write c) = c)
     (replay : ∀ p c x, valid c → restore (record p (write c) x) = play p c x)
     (verdict : ∀ p c x, valid c → (check x (record p (write c) x) ↔ accepts x (play p c x)))
     (localBound : ∀ p x bad bad', (∀ r : Coins × List Coins, valid r.1 → (∀ c ∈ r.2, valid c) →
       (bad r ↔ bad' r)) → within p x bad → within p x bad')
-    (h : KnowledgeSound relation id play accepts QueriesSeed within) :
-    KnowledgeSound relation id record check QueriesSeed (fun p x bad =>
-      within p x (fun r => bad (Prod.map write (List.map write) r))) := by
-  obtain ⟨E,q,sound⟩ := h
-  let answer (x : Statement) (s : List Coins) := (q x s).choose
-  refine ⟨fun x bs => Extractor.rerunAll bs (answer x (bs.map read) ∘ List.map restore),
-    fun _ _ => ⟨_,rfl⟩, fun p x => ?_⟩
-  refine localBound p x _ _ ?_ (sound p x)
+    (h : KnowledgeSound relation id play accepts (UsesDecoder decode) within) :
+    KnowledgeSound relation id record check (UsesDecoder fun x => decode x ∘ List.map restore)
+      (fun p x bad => within p x (fun r => bad (Prod.map write (List.map write) r))) := by
+  rw [usesDecoder_iff] at h ⊢
+  intro p x
+  refine localBound p x _ _ ?_ (h p x)
   intro r hc hs
-  have seed : (r.2.map write).map read = r.2 := by
-    rw [List.map_map,List.map_congr_left (f := read ∘ write) (g := id) (fun c h => back c (hs c h)),List.map_id]
   have replies : ((r.2.map write).map fun b => record p b x).map restore =
       r.2.map fun c => play p c x := by
     rw [List.map_map,List.map_map]
     exact List.map_congr_left fun c h => replay p c x (hs c h)
-  simp only [Prod.map,id_eq]
-  rw [verdict p r.1 x hc,seed,(q x r.2).choose_spec, Extractor.extract_rerunAll,
-    Extractor.extract_rerunAll,Function.comp_apply,replies]
-
-/-- Transcript recovery on the support suffices when all reruns lie there. -/
-theorem KnowledgeSound.readOn {U : Type} (valid : Coins → Prop) (read : U → Transcript)
-    {play : Prover → Coins → Statement → Transcript} {record : Prover → Coins → Statement → U}
-    {relation : Statement → Witness → Prop} {accepts : Statement → Transcript → Prop}
-    {within : Prover → Statement → (Coins × List Coins → Prop) → Prop}
-    (replay : ∀ p c x, valid c → read (record p c x) = play p c x)
-    (localBound : ∀ p x bad bad', (∀ r : Coins × List Coins, valid r.1 → (∀ c ∈ r.2, valid c) →
-      (bad r ↔ bad' r)) → within p x bad → within p x bad')
-    (h : KnowledgeSound relation id play accepts QueriesSeed within) :
-    KnowledgeSound relation id record (fun x t => accepts x (read t)) QueriesSeed within := by
-  have transfer := h.encodeChallenges (record := record) (check := fun x t => accepts x (read t))
-    valid id id read (fun _ _ => rfl) replay
-    (fun p c x hc => by rw [id_eq,replay p c x hc]) localBound
-  simpa only [Prod.map,id_eq,List.map_id] using transfer
+  simp only [Prod.map,id_eq,Function.comp_apply,verdict p r.1 x hc,replies]
 
 /-- Completeness at another execution whose acceptance reads back as the
     first one's on the honest prover's run. -/

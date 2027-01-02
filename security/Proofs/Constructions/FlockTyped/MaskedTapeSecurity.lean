@@ -106,6 +106,11 @@ theorem checkedMasked_complete {M : Type} (width : Nat) (decode : Message → Op
     (fun i => check i (receipt bs i)) (valid bs (Transfer.pairs_mem.mp mem).2)]
   exact id
 
+@[expose] noncomputable def recoverMaskedTape (second : Bool) :=
+  recoverMaskedFrames C s least second ∘ List.map (replayTape prover
+    (fun bs => ((Draws.maskedSession (Format.number numberCodec 128) (shape)).all bs).getD
+      (zeroMaskedCoins (shape))) (projectedMaskedSession (shape) limit))
+
 /-- A single message prover agrees with the frames actually read on
 every fitting challenge. The extractor itself receives only the private
 verifier tape and the incoming bits. See masked_verifier_tapes for the
@@ -126,7 +131,8 @@ theorem maskedTape_knowledge_sound {A : Type} (second : Bool)
       KnowledgeSound (Statement := Unit) (Prover := Endpoint Party Bool A)
         (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
         (recordTape verifier prover (fun _ : Unit => maskedTapeVerifier shape limit)) (fun _ t => verifyTape prover (maskedTapeVerifier shape limit) t = true)
-        QueriesSeed (fun p x bad => recordedWithin C s least second d rate (represent p) x
+        (UsesDecoder fun _ => recoverMaskedTape C s least limit second)
+        (fun p x bad => recordedWithin C s least second d rate (represent p) x
           (fun r => bad (Prod.map write (List.map write) r))) := by
   intro cs run entries write
   let strategy := maskedBitStrategy (A := A) (shape) limit
@@ -216,7 +222,7 @@ def recordCommittedMasked (issue : Slot → Bool → R → M) (write : Slot → 
 The main run has honest uniform slot randomness by rerandomize_uniform.
 The seed uses the same base draw to keep receipts fixed across queries.
 Neither finding this coupling nor decoding the replies is time bounded. -/
-theorem checkedMasked_knowledge_sound [Fintype R] [Nonempty R]
+theorem checkedMasked_knowledge_sound [Fintype R] [Nonempty R] {second : Bool}
     (issue : Slot → Bool → R → M) (write : Slot → Bool → R → Message)
     (pack : (Slot → M) → Message)
     (hide : ∀ i, (PMF.uniformOfFintype R).map (issue i false) =
@@ -225,14 +231,15 @@ theorem checkedMasked_knowledge_sound [Fintype R] [Nonempty R]
     (sound : KnowledgeSound (Statement := Unit)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
       (recordTape verifier prover (fun _ : Unit => maskedTapeVerifier shape limit)) (fun _ t => verifyTape prover (maskedTapeVerifier shape limit) t = true)
-      QueriesSeed within) :
+      (UsesDecoder fun _ => recoverMaskedTape C s least limit second) within) :
     ∃ shift : Slot → Bool → Equiv.Perm R,
       (∀ i b r, issue i b (shift i b r) = issue i false r) ∧
       KnowledgeSound (Statement := Unit) (Prover := Endpoint Party Bool A)
         (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
         (recordCommittedMasked C s least limit issue write pack)
         (fun _ t => verifyTape prover (maskedTapeVerifier shape limit) t = true)
-        QueriesSeed (fun p x bad => ∀ r : Slot → R,
+        (UsesDecoder fun _ => recoverMaskedTape C s least limit second)
+        (fun p x bad => ∀ r : Slot → R,
           let draw := fun bs => (bs,rerandomize shift bs r)
           within (unframeMasked C s least limit (online write shift r) (afterSend verifier prover (pack fun i => issue i false (r i)) p)) x
             (fun z => bad (Prod.map draw (List.map draw) z))) := by

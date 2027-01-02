@@ -438,12 +438,7 @@ theorem knowledge_sound
     _ ?_ cheap complete few fit frontSound linkSound openingSound
   intro P seed z zl sat
   rw [extractor, Extractor.extract_rerunAll]
-  let candidates := decodeList s (filled node leaf saltBits low
-    (constraints s) (seed.map fun c => (c, run P c)))
-  rcases hf : candidates.find? (fun z => decide (Satisfies (constraints s) z)) with _ | z'
-  · exact absurd (decide_eq_true sat) (List.find?_eq_none.mp hf z zl)
-  · have hs := List.find?_some hf
-    exact ⟨decode s z', rfl, decodes s z' (by simpa using hs)⟩
+  exact recover_correct _ _ _ _ (decodes s) zl sat
 end recovery
 
 end headline

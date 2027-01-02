@@ -80,6 +80,13 @@ theorem tapeBound.mono {A : Type} (reruns : Nat) (p : Endpoint Party Bool A)
   refine le_trans (Nat.cast_le.mpr (hits.mono _ ?_)) h
   exact fun r => sub _
 
+/-- The public input fixes the entire recovery function. Replay each
+request locally on the recorded input, then parse and pool its replies. -/
+noncomputable def recoverTape :=
+  recoverFrames C s least ∘ List.map (replayTape prover
+    (fun bs => ((Draws.session (Format.number numberCodec 128) shape).all bs).getD (zeroCoins shape))
+    (projectedSession shape budget))
+
 /-- For every interactive peer, extraction on fresh uniform verifier
 tapes has the same four error terms. See verifier_tapes for the exact
 finite product used by this bound. The extractor issues exactly those
@@ -91,7 +98,7 @@ theorem tape_knowledge_sound {A : Type}
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
       (recordTape (A := A) verifier prover (fun _ : Unit => tapeVerifier shape budget))
       (fun _ t => verifyTape prover (tapeVerifier shape budget) t = true)
-      QueriesSeed (fun p _ => tapeBound C s least reruns p) := by
+      (UsesDecoder fun _ => recoverTape C s least) (fun p _ => tapeBound C s least reruns p) := by
   let S := shape
   have fit (c : SessionCoins F128 S) (hc : c ∈ challenges) : c.Fit :=
     session_fit S c ((verifier_challenges C s least).mem_iff.mp hc)
@@ -130,7 +137,7 @@ theorem argument_complete {T : Type}
 
 /-- One extractor takes the public input and a list of independent
 challenge tapes. It queries precisely that list, including duplicates.
-The answer calculation is unrestricted and may depend on the statement. -/
+Recovery is fixed by the statement. Its full running time is unbounded. -/
 theorem argument_knowledge_sound {A : Type}
     (large : 22 ≤ least) (small : least ≤ 35)
     (narrow : ∀ x, blockLog C (statement x) ≤ 35)
@@ -139,10 +146,11 @@ theorem argument_knowledge_sound {A : Type}
     KnowledgeSound
       (fun x a => Relation D RowOp.eval commit (statement x).toCircuitStatement a) id
       (recordTape (A := A) verifier prover (receiver)) (fun x t => verifyTape prover ((receiver) x) t = true)
-      QueriesSeed (fun p x => tapeBound C (statement x) least reruns p) := by
-  apply (KnowledgeSound.queriesSeed_family _ _ _ _ _).mpr
-  intro x
-  exact tape_knowledge_sound C (statement x) least large small (narrow x) (ports x) reruns positive
+      (UsesDecoder fun x => recoverTape C (statement x) least) (fun p x => tapeBound C (statement x) least reruns p) := by
+  rw [KnowledgeSound.usesDecoder_iff]
+  intro p x
+  exact KnowledgeSound.usesDecoder_iff.mp
+    (tape_knowledge_sound C (statement x) least large small (narrow x) (ports x) reruns positive) p ()
 
 end
 

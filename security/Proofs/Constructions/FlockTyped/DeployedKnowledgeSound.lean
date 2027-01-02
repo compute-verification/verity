@@ -22,6 +22,11 @@ variable {D : CircuitDescription RowOp} {blindBits width : ℕ} {commit : Commit
   (digest : Codec Digest) (digestBits : Nat) (node : Digest → Digest → Digest)
   (leaf : List Word → List Bool → Digest) (saltBits : Nat)
 
+/-- List-decode the rows authenticated by the reruns and return an opening. -/
+noncomputable def recoverOpening (s : DecidedStatement D commit) (least : Nat) :=
+  recover (filled node leaf saltBits low (circuitOf C s least))
+    (decodeTables (circuitOf C s least)) (decode C s least)
+
 /-- Recover the candidates by list decoding. The extractor reruns the prover
 on its seed. Only the arithmetic in `decodeRows` has a polynomial cost bound here. -/
 theorem conversation_knowledge_sound_deployed (s : DecidedStatement D commit) (least : Nat) (large : 22 ≤ least)
@@ -30,16 +35,16 @@ theorem conversation_knowledge_sound_deployed (s : DecidedStatement D commit) (l
     ConversationKnowledgeSoundness coin numberBits digest digestBits D RowOp.eval commit (circuitOf C · least)
       lagrange skip pinned packing omega node leaf saltBits low s
       (draws (draws coinList (24 + (circuitOf C s least).blocksLog)) 2)
-      (runCoins D commit (circuitOf C · least) s coinList) seeds QueriesSeed (errors (circuitOf C s least))
+      (runCoins D commit (circuitOf C · least) s coinList) seeds (UsesDecoder fun _ => recoverOpening C node leaf saltBits s least) (errors (circuitOf C s least))
       (listAt (circuitOf C s least) 0) := by
   obtain ⟨h1, h2⟩ := m_range C s least large small narrow
   exact conversation_knowledge_sound_front coin numberBits digest digestBits D RowOp.eval commit
     (circuitOf C · least) (decode C · least) lagrange skip pinned packing omega node leaf saltBits low s
     (fun a => decodeTables (circuitOf C a least)) (radAt (circuitOf C s least) 0) _ _ coinList
-    (openingProduct coinList _ (zeroOpeningCoins (circuitOf C s least).m)) seeds QueriesSeed _
+    (openingProduct coinList _ (zeroOpeningCoins (circuitOf C s least).m)) seeds (UsesDecoder fun _ => recoverOpening C node leaf saltBits s least) _
     (decode_correct C least) (by omega) fixed pinned_independent skipPoints skipW skipO skipV
     skipPolynomials packing_facts (decodeTables_complete _ h1 h2) (decodeTables_length _ h1 h2)
-    (fun _ _ => ⟨_,rfl⟩) coinList_nodup (fit_openingProduct coinList _) (by simp [errors])
+    (fun _ _ => rfl) coinList_nodup (fit_openingProduct coinList _) (by simp [errors])
     (link_sound coinList coinList_nodup _)
     (fun σ => opening_sound_deployed C coin numberBits digest digestBits node leaf saltBits σ s least
       large small narrow)
@@ -63,7 +68,7 @@ theorem knowledge_sound_deployed (s : DecidedStatement D commit) (least : Nat) (
       (fun σ c _ => ((c, respond σ c) : RunTranscript (E := F128) (Digest := Digest) S))
       (fun _ t => t.2.any fun m => flock (lagrange := lagrange) (skip := skip) (pinned := pinned)
         (packing := packing) (ω := omega) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D)
-        (commit := commit) (constraints := (circuitOf C · least)) s m t.1) QueriesSeed
+        (commit := commit) (constraints := (circuitOf C · least)) s m t.1) (UsesDecoder fun _ => recoverOpening C node leaf saltBits s least)
       (fun σ => withinBound node leaf saltBits low S
         (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1)))
         points coins reruns (respond σ)) := by
@@ -78,7 +83,7 @@ theorem knowledge_sound_deployed (s : DecidedStatement D commit) (least : Nat) (
     exact errors_small _ h1 h2
       (by simp only [Constructions.FlockTyped.constraints, List.length_map, List.length_finRange]; exact ports) _
   exact conversation_knowledge_sound_bounded coin numberBits digest digestBits D RowOp.eval commit (circuitOf C · least)
-    lagrange skip pinned packing omega node leaf saltBits low s _ _ reruns _ QueriesSeed _
+    lagrange skip pinned packing omega node leaf saltBits low s _ _ reruns _ (UsesDecoder fun _ => recoverOpening C node leaf saltBits s least) _
     (fit_repetitionProduct _ _ _) some (by omega)
     (conversation_knowledge_sound_deployed C coin numberBits digest digestBits node leaf saltBits s least large small
       narrow _) numbers
