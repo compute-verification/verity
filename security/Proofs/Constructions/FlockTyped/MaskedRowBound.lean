@@ -27,9 +27,9 @@ variable {F Digest : Type} [DecidableEq Digest] [OfNat F 0] {S : Constraints}
 /-- The probability of finding a collision at one cap. The split is
 chosen before the prover and must reproduce the actual session draws.
 Reruns share exactly the challenges through the cap. -/
-def IsRowCollisionRate (cs : List (MaskedSessionCoins F S))
-    (entries : Strategy → MaskedSessionCoins F S → List (Entry Digest))
-    (second : Bool) (l : ℕ) (rate : Strategy → ℕ → ℝ) : Prop :=
+def IsRowCollisionRate {Peer : Type} (cs : List (MaskedSessionCoins F S))
+    (entries : Peer → MaskedSessionCoins F S → List (Entry Digest))
+    (second : Bool) (l : ℕ) (rate : Peer → ℕ → ℝ) : Prop :=
   let lv := (hiddenSchedule S.m).getD (l + 1) noLevel
   ∃ (P : Type) (Q : Type) (xs : List P) (ys : List Q) (join : P → Q → MaskedSessionCoins F S)
     (read : MaskedSessionCoins F S → P),
@@ -45,24 +45,19 @@ def IsRowCollisionRate (cs : List (MaskedSessionCoins F S))
 by its prefix. The fraction of sessions with any disagreement is at
 most the sum of the missing-position and collision rates. The rerun
 counts may vary with the sizes of the words. -/
-theorem masked_later_bound [Add F] [Mul F] [OfNat F 1]
-    {Op : Nat → Type} {Blind : Type} {w : Nat}
-    (coin : Codec F) (bits : ℕ) (digest : Codec Digest) (width : ℕ)
-    (D : CircuitDescription Op) (commit : Commitment Blind w)
-    (constraints : DecidedStatement D commit → Constraints)
-    (s : DecidedStatement D commit) (d : MaskedSessionResponse Digest F (constraints s))
-    (shape : (maskedSessionPhase coin bits digest width (constraints s)).Shaped d)
-    (low : F → ℕ) (elements : List F) (many : everyMaskedSession elements (constraints s) ≠ []) :
-    let S := constraints s
+theorem masked_later_bound [Add F] [Mul F] [OfNat F 1] {Peer : Type}
+    (run : Peer → MaskedSessionCoins F S → Option (MaskedSessionResponse Digest F S))
+    (low : F → ℕ) (fixed : ∀ p b l, l < levelsAt S.m - 1 →
+      FixedCap b l (fun c => laterEntries low b c (run p c)))
+    (elements : List F) (many : everyMaskedSession elements S ≠ []) :
     let cs := everyMaskedSession elements S
     let I := Bool × Fin (levelsAt S.m - 1)
     let caps := Transfer.pairs [false, true] (List.finRange (levelsAt S.m - 1))
     let level := fun i : I => (hiddenSchedule S.m).getD (i.2.val + 1) noLevel
-    let run := maskedRunResponse coin bits digest width D commit constraints s
     let entries := fun (i : I) σ c => laterEntries low i.1 c (run σ c)
-    ∃ rate : I → Strategy → ℕ → ℝ,
+    ∃ rate : I → Peer → ℕ → ℝ,
       (∀ i, IsRowCollisionRate node leaf saltBits cs (entries i) i.1 i.2.val (rate i)) ∧
-      ∀ (σ : Strategy) (n : I → ℕ), (∀ i, 0 < n i) →
+      ∀ (σ : Peer) (n : I → ℕ), (∀ i, 0 < n i) →
         ∃ pool : I → MaskedSessionCoins F S → List (Entry Digest),
           (∀ i a b, sameSessionPrefix i.1 i.2.val a b → pool i a = pool i b) ∧
           (hits cs (fun c => ∃ i : I, rowDisagrees node leaf saltBits (level i)
@@ -70,18 +65,18 @@ theorem masked_later_bound [Add F] [Mul F] [OfNat F 1]
             (caps.map fun i => ((2 ^ (level i).d : ℕ) : ℝ) / (Real.exp 1 * n i) +
               rate i σ (n i)).sum * cs.length := by
   classical
-  intro S cs I caps level run entries
+  intro cs I caps level entries
   have each (i : I) :
-      ∃ rate : Strategy → ℕ → ℝ,
+      ∃ rate : Peer → ℕ → ℝ,
         IsRowCollisionRate node leaf saltBits cs (entries i) i.1 i.2.val rate ∧
-        ∀ (σ : Strategy) (n : ℕ), 0 < n →
+        ∀ (σ : Peer) (n : ℕ), 0 < n →
           ∃ pool : MaskedSessionCoins F S → List (Entry Digest),
             (∀ a b, sameSessionPrefix i.1 i.2.val a b → pool a = pool b) ∧
             (hits cs (fun c => rowDisagrees node leaf saltBits (level i)
               (2 ^ (level i).lanes) (i.2.val + 1) (pool c) (entries i σ c)) : ℝ) ≤
               (((2 ^ (level i).d : ℕ) : ℝ) / (Real.exp 1 * n) + rate σ n) * cs.length := by
-    obtain ⟨P, Q, xs, ys, join, read, split, back, same, bound⟩ := masked_rows_at_cap coin bits digest width
-      D commit constraints s d shape low node leaf saltBits i.1 i.2.val i.2.isLt elements many
+    obtain ⟨P, Q, xs, ys, join, read, split, back, same, bound⟩ := masked_rows_at_cap node leaf saltBits
+      i.1 i.2.val i.2.isLt (entries i) (fun p => fixed p _ _ i.2.isLt) elements many
     let pool := fun σ x (zs : List Q) => zs.flatMap fun y => entries i σ (join x y)
     let rate := fun σ n =>
       let trials := Transfer.pairs cs (seqs ys n)

@@ -1147,10 +1147,13 @@ covers rows, columns and sealed values. For each fixed prefix, some choice
 of reruns does at least as well as the average over independent suffixes.
 Using that choice in the proof costs no factor for the number of prefixes.
 
-The collision experiments are fixed before choosing the prover strategy.
-Their probabilities can depend on that strategy. Only the root reruns
-go into the extractor. The later comparisons and the pad openings are
-used to bound its failure probability.
+The experiments are fixed before choosing the prover endpoint. For each
+draw, [`projectedMaskedExchange`](../../../security/Proofs/Constructions/FlockTyped/RecordedKnowledge.lean)
+parses the frames delivered by that endpoint. A stopped or malformed run
+that fails to parse still counts as a draw and supplies no opening. In
+particular, if the prover sends a digest and then stops, the proof can
+use the fact that the digest was fixed. It cannot use a default opening
+in any collision experiment. Only root reruns go into the extractor.
 
 Lean proves the count before division. [Fixing the reruns](../../../security/Proofs/Constructions/FlockTyped/MaskedCount.lean)
 keeps the recovered word fixed for each root. [Averaging](../../../security/Proofs/Constructions/FlockTyped/MaskedTrials.lean)

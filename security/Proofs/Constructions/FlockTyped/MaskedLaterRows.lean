@@ -29,64 +29,54 @@ def laterEntries {S : Constraints} (low : F → ℕ) (second : Bool)
   | some r => maskedRepEntries low r.root (if second then c.second else c.first)
       (if second then r.second else r.first) (if second then r.openings.2 else r.openings.1)
 
-/-- Fix the challenges up to a cap and rerun the remaining session.
-The probability of seeing any new verified row of the next word is
-bounded by its number of positions divided by e times the rerun count.
-Neither a refusal nor a parse failure contributes rows to the pool. -/
-theorem hits_masked_later [DecidableEq Digest] {Op : Nat → Type} {Blind : Type} {w : Nat}
+/-- At a common challenge prefix, every parsed entry for this level
+refers to the same cap and is in range. A failed parse supplies no entries. -/
+def FixedCap {S : Constraints} (second : Bool) (l : ℕ)
+    (entries : MaskedSessionCoins F S → List (Entry Digest)) : Prop :=
+  let lv := (hiddenSchedule S.m).getD (l + 1) noLevel
+  ∃ cap : MaskedSessionCoins F S → List Digest,
+    (∀ (a b : MaskedSessionCoins F S), a.Fit → b.Fit → sameSessionPrefix second l a b → cap a = cap b) ∧
+    ∀ c : MaskedSessionCoins F S, c.Fit → ∀ e ∈ entries c, e.level = l + 1 → e.cap = cap c ∧ e.pos < 2 ^ lv.d
+
+theorem fixedCap_of_replies {S : Constraints}
     (coin : Codec F) (bits : ℕ) (digest : Codec Digest) (width : ℕ)
-    (D : CircuitDescription Op) (commit : Commitment Blind w)
-    (constraints : DecidedStatement D commit → Constraints)
-    (s : DecidedStatement D commit) (σ : Strategy)
-    (d : MaskedSessionResponse Digest F (constraints s))
-    (shape : (maskedSessionPhase coin bits digest width (constraints s)).Shaped d)
-    (low : F → ℕ) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
-    (saltBits : ℕ) (second : Bool) (l : ℕ) (valid : l < levelsAt (constraints s).m - 1)
-    {X : Type} (draws : List X) (session : X → MaskedSessionCoins F (constraints s))
-    (fit : ∀ c ∈ draws, (session c).Fit)
-    (fixed : ∀ c ∈ draws, ∀ a ∈ draws, sameSessionPrefix second l (session c) (session a))
-    (n : ℕ) (pos : 0 < n) :
-    let lv := (hiddenSchedule (constraints s).m).getD (l + 1) noLevel
-    let size := 2 ^ lv.lanes
-    let run := maskedRunResponse coin bits digest width D commit constraints s σ
-    let answers := fun x => laterEntries low second (session x) (run (session x))
-    let trials := Transfer.pairs draws (seqs draws n)
-    (hits trials (fun x => ∃ e ∈ answers x.1, e.level = l + 1 ∧
-      opens node leaf saltBits e.cap lv.cap lv.d size e.pos e.row e.salt e.path = true ∧
-      savedRow node leaf saltBits e.cap lv size (x.2.flatMap answers) e.pos = none) : ℝ) ≤
-      ((2 ^ lv.d : ℕ) : ℝ) / (Real.exp 1 * n) * trials.length := by
-  intro lv size run answers trials
-  let k := fun x => if second then (session x).second else (session x).first
-  let u := fun r : MaskedSessionResponse Digest F (constraints s) => if second then r.second else r.first
-  let phase := maskedSessionPhase coin bits digest width (constraints s)
-  let sent := fun x => phase.sent d σ (session x)
+    (σ : Strategy) (d : MaskedSessionResponse Digest F S)
+    (shape : (maskedSessionPhase coin bits digest width S).Shaped d)
+    (run : MaskedSessionCoins F S → Option (MaskedSessionResponse Digest F S))
+    (agrees : ∀ (c : MaskedSessionCoins F S) r, c.Fit → run c = some r →
+      (maskedSessionPhase coin bits digest width S).sent d σ c = r)
+    (low : F → ℕ) (second : Bool) (l : ℕ) (valid : l < levelsAt S.m - 1) :
+    FixedCap second l (fun c => laterEntries low second c (run c)) := by
+  let k := fun x : MaskedSessionCoins F S => if second then x.second else x.first
+  let u := fun r : MaskedSessionResponse Digest F S => if second then r.second else r.first
+  let phase := maskedSessionPhase coin bits digest width S
+  let sent := phase.sent d σ
   let cap := fun c => ((u (sent c)).covered.opening.folds.map (·.cap)).getD l []
-  have fk : ∀ c ∈ draws, (k c).Fit := by
+  have fk : ∀ c : MaskedSessionCoins F S, c.Fit → (k c).Fit := by
     intro c hc
     cases second
-    · exact (fit c hc).1
-    · exact (fit c hc).2
-  have su : ∀ c, (u (sent c)).covered.opening.Shaped (constraints s).m := by
+    · exact hc.1
+    · exact hc.2
+  have su : ∀ c, (u (sent c)).covered.opening.Shaped S.m := by
     intro c
     have ok : phase.Shaped (sent c) := phase.fill_shaped d _ shape
     have both := (maskedSessionPhase_shaped coin bits digest width _ _).mp ok
     cases second
     · exact both.1
     · exact both.2
-  refine hits_at_cap node leaf saltBits lv size (l + 1) draws n pos answers cap ?_ ?_
-  · intro c hc a ha
-    obtain ⟨points, prior, front, same⟩ := fixed c hc a ha
-    have order := (masked_opening_order coin bits digest width σ d second (session c) (session a)
-      (fit c hc) (fit a ha) points prior front).2.2
+  refine ⟨cap, ?_, ?_⟩
+  · rintro c a hc ha ⟨points, prior, front, same⟩
+    have order := (masked_opening_order coin bits digest width σ d second c a
+      hc ha points prior front).2.2
     exact hidden_cap_order coin bits digest width (k c).opening (k a).opening _ _
       (fk c hc).1 (fk a ha).1 (su c) (su a) order l valid same
   · intro c hc e mem level
-    unfold answers laterEntries at mem
-    cases h : run (session c) with
+    dsimp only [laterEntries] at mem
+    cases h : run c with
     | none => rw [h] at mem; exact False.elim (List.not_mem_nil mem)
     | some r =>
       rw [h] at mem
-      have eq : sent c = r := masked_sent_reads coin bits digest width D commit constraints s σ (session c) d r shape h
+      have eq : sent c = r := agrees c r hc h
       rw [← eq] at mem
       have info := masked_rep_entry low (sent c).root (k c) (u (sent c))
         (if second then (sent c).openings.2 else (sent c).openings.1) (fk c hc) (su c) e mem

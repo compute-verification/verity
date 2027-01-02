@@ -19,9 +19,10 @@ variable {Digest : Type} [DecidableEq Digest] {S : Constraints}
 local notation "Session" => MaskedSessionCoins F128 S
 local notation "Reply" => MaskedSessionResponse Digest F128 S
 
-def padEntries (second : Bool) (sent : Session → Reply) (c : Session) :=
+/-- Failed reruns occupy their original positions but contribute no columns. -/
+def padEntries (second : Bool) (read : Session → Option Reply) (c : Session) :=
+  (read c).elim [] fun m =>
   let k := if second then c.second else c.first
-  let m := sent c
   let o := if second then m.openings.2 else m.openings.1
   (columnsAt (k := padCount S) low k.inner.columns).zip
     (o.inner.columns.zip (o.inner.salts.zip o.inner.paths))
@@ -30,10 +31,10 @@ def padEntries (second : Bool) (sent : Session → Reply) (c : Session) :=
 the sealed value may be collected after the sacrifice and batch draws. -/
 def PadsRecovered (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
     (tauLeaf : Word → List Bool → Digest) (saltBits : ℕ) (second : Bool)
-    (sent : Session → Reply)
+    (sent : Session → Reply) (read : Session → Option Reply)
     (pool : LinkPoints F128 S → MaskedCoins F128 S → List Session)
     (seals : LinkPoints F128 S → MaskedCoins F128 S → RepetitionCoins F128 S →
-      Wide F128 × Wide F128 → F128 → (Fin 10 → F128) → List (F128 × List Bool))
+      Wide F128 × Wide F128 → F128 → (Fin 10 → F128) → List (Option (F128 × List Bool)))
     (c : Session) : Prop :=
   let other := if second then c.first else c.second
   let k := if second then c.second else c.first
@@ -44,13 +45,13 @@ def PadsRecovered (node : Digest → Digest → Digest) (leaf : List Word → Li
   let o := if second then m.openings.2 else m.openings.1
   let depth := innerDepth (padCount S)
   let runs := pool c.points other
-  let entries := padEntries second sent
+  let entries := padEntries second read
   let read := savedColumn node leaf saltBits packing.bit root depth entries
   let saved := columnTable node leaf saltBits packing.bit root depth entries runs
   let js := columnsAt (k := padCount S) low k.inner.columns
   let γ := fun j : Fin 10 => k.inner.batch.getD j.val k.inner.β
   ∃ τ s, savedOpening (fun z : F128 × List Bool => tauLeaf (packing.bit z.1) z.2)
-      u.inner.sealed some (seals c.points other k.plain k.pair k.inner.sacrifice γ) = some (τ, s) ∧
+      u.inner.sealed id (seals c.points other k.plain k.pair k.inner.sacrifice γ) = some (τ, s) ∧
     HashCollision.between (fun z : Word × List Bool => tauLeaf z.1 z.2)
       (packing.bit o.inner.τ, o.inner.salt) (packing.bit τ, s) = none ∧
     (∀ j < 2 ^ depth, (read [c] j).isSome = true → read runs j ≠ none) ∧
@@ -85,9 +86,10 @@ theorem masked_pad_count [Inhabited Digest]
     (tauLeaf : Word → List Bool → Digest) (saltBits : ℕ) (point : ℕ → F128)
     (second : Bool) (σ : Strategy) (d : Reply)
     (shape : (maskedSessionPhase coin bits digest width S).Shaped d)
+    (read : Session → Option Reply)
     (pool : LinkPoints F128 S → MaskedCoins F128 S → List Session)
     (seals : LinkPoints F128 S → MaskedCoins F128 S → RepetitionCoins F128 S →
-      Wide F128 × Wide F128 → F128 → (Fin 10 → F128) → List (F128 × List Bool))
+      Wide F128 × Wide F128 → F128 → (Fin 10 → F128) → List (Option (F128 × List Bool)))
     (dom : Fin (2 ^ innerDepth (padCount S)) ↪ F128) (points : ∀ j, dom j = point j)
     (fits : padCount S + innerPadding ≤ 2 ^ innerDepth (padCount S)) (δ : ℝ≥0)
     (radius : δ ≤ relativeUniqueDecodingRadius
@@ -106,8 +108,8 @@ theorem masked_pad_count [Inhabited Digest]
       let o := if second then m.openings.2 else m.openings.1
       let test := checkMaskedRepetition lagrange skip pinned packing omega padding node leaf tauLeaf
         saltBits point low S (if second then 1 else 0) m.root (link S c.points) u k o
-      Hold test.1 ∧ test.2 = true ∧ InvalidPads second pads c m ∧
-        PadsRecovered node leaf tauLeaf saltBits second sent pool seals c) *
+      read c = some m ∧ Hold test.1 ∧ test.2 = true ∧ InvalidPads second pads c m ∧
+        PadsRecovered node leaf tauLeaf saltBits second sent read pool seals c) *
       (everyInner elements).length ≤ cs.length * padCost S elements a := by
   classical
   intro cs sent
@@ -115,16 +117,16 @@ theorem masked_pad_count [Inhabited Digest]
   have inj : Function.Injective packing.bit :=
     (show Function.LeftInverse packing.pack packing.bit from packing_facts.pack_bit).injective
   have localBound := fun p (other : MaskedCoins F128 S) (fit : other.Fit) =>
-    masked_inner_bound (Seed := F128 × List Bool) lagrange skip pinned packing omega padding
+    masked_inner_bound (Seed := Option (F128 × List Bool)) lagrange skip pinned packing omega padding
       node leaf tauLeaf saltBits inj point low coin bits digest width σ d shape p second other fit
-      (padEntries second sent) (pool p other) dom points fits δ radius a limit
+      (padEntries second read) (pool p other) dom points fits δ radius a limit
   let pads := fun p (other : MaskedCoins F128 S) =>
     if h : other.Fit then Classical.choose (localBound p other h) else fun _ => 0
   refine ⟨pads, session_inner_count elements second _ _ ?_⟩
   intro p other fit plain pair sizes
   have bound := Classical.choose_spec (localBound p other fit) elements nodup uniform
     (if second then 1 else 0) (sent ⟨p, other, other⟩).root (link S p) plain pair sizes
-    (fun _ _ => some) (seals p other plain pair)
+    (fun _ _ => id) (seals p other plain pair)
   refine (hits.mono_mem _ ?_).trans ((Nat.le_div_iff_mul_le (by positivity)).mpr bound)
   intro i hi
   let c := innerSession second p other plain pair i
@@ -133,7 +135,7 @@ theorem masked_pad_count [Inhabited Digest]
     (masked_sent_order coin bits digest width σ d c ⟨p, other, other⟩ hc ⟨fit, fit⟩
       (by cases second <;> rfl)).1
   have hp : pads p other = Classical.choose (localBound p other fit) := dite_eq_left fit
-  rintro ⟨holds, ok, invalid, τ, salt, found, distinct, saved, clean⟩
+  rintro ⟨parsed, holds, ok, invalid, τ, salt, found, distinct, saved, clean⟩
   let o := if second then (sent c).openings.2 else (sent c).openings.1
   refine ⟨c, o, τ, salt, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [← root]
@@ -144,7 +146,9 @@ theorem masked_pad_count [Inhabited Digest]
     cases second <;> simpa only [InvalidPads, innerSession, sent, Bool.false_eq_true, ↓reduceIte] using invalid
   · cases second <;> simpa only [innerSession, sent, Bool.false_eq_true, ↓reduceIte] using found
   · cases second <;> simpa only [o, c, innerSession, sent, Bool.false_eq_true, ↓reduceIte] using distinct
-  · cases second <;> exact List.Subset.refl _
+  · change read c = some (sent c) at parsed
+    rw [padEntries, parsed]
+    cases second <;> exact List.Subset.refl _
   · cases second <;> simpa only [c, innerSession, sent, Bool.false_eq_true, ↓reduceIte] using saved
   · cases second <;> simpa only [o, c, innerSession, sent, Bool.false_eq_true, ↓reduceIte] using clean
 

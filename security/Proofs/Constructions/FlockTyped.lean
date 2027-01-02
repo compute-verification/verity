@@ -278,7 +278,7 @@ under the block count and capacity conditions.
 * `OpeningFixedPool` chooses one comparison word for the continuations of each cap (`fixed_rows`).
 * `MaskedPool`: lost positions across both live repetitions (`hits_masked_lost`).
 * `MaskedCap`: the challenges fixing each later cap (`hidden_cap_order`).
-* `MaskedLaterRows`: missing rows after each cap in either repetition (`hits_masked_later`).
+* `MaskedLaterRows` proves each parsed entry agrees with a cap fixed by earlier challenges (`fixedCap_of_replies`).
 * `OpeningCapDraws`, `MaskedCapDraws`: the actual session draws split at any later cap (`masked_session_at_cap`).
 * `OpeningPrefixRows`, `MaskedPrefixRows`: agreement on the actual draws and the collision finder (`masked_rows_at_cap`, `findRowCollision_iff`).
 * `MaskedRowBound`: all later words in both repetitions (`masked_later_bound`).

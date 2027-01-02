@@ -83,13 +83,20 @@ theorem fit_maskedDraws [Add E] [Mul E] [OfNat E 0] [OfNat E 1] {S : Constraints
   obtain ⟨p, hp, q, -, i, ⟨ε, -, b, hb, β, -, cs, hc, rfl⟩, rfl⟩ := mem
   exact ⟨fit_repetitionDraws hp, ((mem_seqs _).mp hb).1, ((mem_seqs _).mp hc).1⟩
 
+theorem fit_maskedSession {F : Type} [Add F] [Mul F] [OfNat F 0] [OfNat F 1] {S : Constraints}
+    {elements : List F} {c : MaskedSessionCoins F S} (h : c ∈ everyMaskedSession elements S) : c.Fit := by
+  simp only [everyMaskedSession, List.mem_flatMap, List.mem_map] at h
+  obtain ⟨_, _, _, ha, _, hb, rfl⟩ := h
+  exact ⟨fit_maskedDraws ha, fit_maskedDraws hb⟩
+
 theorem drawn_maskedUniform [Add E] [Mul E] [OfNat E 0] [OfNat E 1] (saltBits : ℕ) {S : Constraints}
     (tapes : List (MaskedTape E S)) (held : ∀ t ∈ tapes, t.Holds saltBits) :
     ∀ d ∈ maskedUniformDraws elements tapes, MaskedDrawn saltBits S d := by
   intro d mem
-  simp only [maskedUniformDraws, Transfer.pairs, everyMaskedSession, List.mem_flatMap, List.mem_map] at mem
-  obtain ⟨t, ht, c, ⟨p, -, r₁, h₁, r₂, h₂, rfl⟩, rfl⟩ := mem
-  exact ⟨fit_maskedDraws h₁, fit_maskedDraws h₂, held t ht⟩
+  simp only [maskedUniformDraws, Transfer.pairs, List.mem_flatMap, List.mem_map] at mem
+  obtain ⟨t, ht, c, hc, rfl⟩ := mem
+  obtain ⟨first, second⟩ := fit_maskedSession hc
+  exact ⟨first, second, held t ht⟩
 
 end drawn
 

@@ -18,7 +18,6 @@ variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
     {commit : Commitment (Bits blindBits) width} (C : CommitmentCircuit commit)
     (s : DecidedStatement D commit) (least limit : Nat)
 
-local notation "setup" => (constraints C · least)
 local notation "shape" => constraints C s least
 local notation "Draw" => MaskedSessionCoins F128 (shape)
 local notation "Cap" => Bool × Fin (levelsAt (Constraints.m (shape)) - 1)
@@ -112,38 +111,34 @@ theorem checkedMasked_complete {M : Type} (width : Nat) (decode : Message → Op
     (fun bs => ((Draws.maskedSession (Format.number numberCodec 128) (shape)).all bs).getD
       (zeroMaskedCoins (shape))) (projectedMaskedSession (shape) limit))
 
-/-- A single message prover agrees with the frames actually read on
-every fitting challenge. The extractor itself receives only the private
-verifier tape and the incoming bits. See masked_verifier_tapes for the
-joint law of the main run and all reruns. -/
+/-- Collision experiments use the frames parsed from the prover endpoint.
+The extractor receives only the verifier tape and incoming bits.
+See masked_verifier_tapes for the joint distribution of the runs. -/
 theorem maskedTape_knowledge_sound {A : Type} (second : Bool)
     (large : 25 ≤ (shape).m) (small : (shape).m ≤ 35) :
     let cs := everyMaskedSession coinList (shape)
-    let run := maskedRunResponse numberCodec 128 digestCodec 512 D commit setup s
-    let entries := fun (i : (Cap)) σ c => laterEntries low i.1 c (run σ c)
+    let play := projectedMaskedExchange (A := A) (shape) limit
+    let entries := fun (i : (Cap)) p c => laterEntries low i.1 c (play p c)
     let write := maskedChallengeTape (shape)
-    ∃ d : MaskedSessionResponse (ByteDigest 64) F128 (shape),
-      (d.first.covered.opening.Shaped (shape).m ∧ d.second.covered.opening.Shaped (shape).m) ∧
-    ∃ rate : (Cap) → Strategy → ℕ → ℝ,
+    ∃ rate : (Cap) → Endpoint Party Bool A → ℕ → ℝ,
       (∀ i, IsRowCollisionRate sizedNode sizedLeaf 1536 cs (entries i) i.1 i.2.val (rate i)) ∧
       KnowledgeSound (Statement := Unit) (Prover := Endpoint Party Bool A)
         (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
         (recordTape verifier prover (fun _ : Unit => maskedTapeVerifier shape limit)) (fun _ t => verifyTape prover (maskedTapeVerifier shape limit) t = true)
         (UsesDecoder fun _ => recoverMaskedTape C s least limit second)
-        (fun p x bad => recordedWithin C s least second d rate (maskedBitStrategy (shape) limit p) x
+        (fun p x bad => recordedWithin second (play p) (fun i => rate i p) x
           (fun r => bad (Prod.map write (List.map write) r))) := by
-  intro cs run entries write
-  let strategy := maskedBitStrategy (A := A) (shape) limit
-  obtain ⟨d,shaped,rate,rates,sound⟩ :=
+  intro cs play entries write
+  obtain ⟨rate,rates,sound⟩ :=
     projectedMasked_knowledge_sound (A := A) C s least limit second large small
-  refine ⟨d,(maskedSessionPhase_shaped ..).mp shaped,rate,rates,?_⟩
+  refine ⟨rate,rates,?_⟩
   let read := fun bs =>
     ((Draws.maskedSession (Format.number numberCodec 128) (shape)).all bs).getD (zeroMaskedCoins (shape))
   refine KnowledgeSound.fromInputs verifier_ne_prover (fun c => c ∈ cs) write read ?_
     (projectedMaskedSession (shape) limit) (fun c => verifyMaskedMessages shape (write c))
     (maskedTapeVerifier shape limit) (fun c hc => maskedTapeVerifier_eq _ _ c (fit_maskedSession hc))
     (fun c _ => maskedSession_lastInput (shape) limit c)
-    (fun p => recordedWithin.onSupport C s least second d rate (strategy p)) sound
+    (fun p => recordedWithin.onSupport second (play p) (fun i => rate i p)) sound
   intro c hc
   dsimp only [read,write]
   rw [decode_maskedChallengeTape _ c (fit_maskedSession hc)]
@@ -276,11 +271,9 @@ theorem independentMasked_knowledge_sound [Fintype R] [Nonempty R]
     (regions : (shape).regions.length ≤ 2 ^ 10)
     (m k : ℕ) (hm : 0 < m) (hk : 0 < k) :
     let cs := everyMaskedSession coinList (shape)
-    let run := maskedRunResponse numberCodec 128 digestCodec 512 D commit setup s
-    let entries := fun (i : (Cap)) σ c => laterEntries low i.1 c (run σ c)
-    ∃ d : MaskedSessionResponse (ByteDigest 64) F128 (shape),
-      (d.first.covered.opening.Shaped (shape).m ∧ d.second.covered.opening.Shaped (shape).m) ∧
-    ∃ rate : (Cap) → Strategy → ℕ → ℝ,
+    let play := projectedMaskedExchange (A := Unit) (shape) limit
+    let entries := fun (i : (Cap)) p c => laterEntries low i.1 c (play p c)
+    ∃ rate : (Cap) → Endpoint Party Bool Unit → ℕ → ℝ,
       (∀ i, IsRowCollisionRate sizedNode sizedLeaf 1536 cs (entries i) i.1 i.2.val (rate i)) ∧
     ∃ shift : Slot → Bool → Equiv.Perm R,
       (∀ i b r, issue i b (shift i b r) = issue i false r) ∧
@@ -290,9 +283,9 @@ theorem independentMasked_knowledge_sound [Fintype R] [Nonempty R]
     let draw := fun r bs => (bs,rerandomize shift bs r)
     let trials := bases.flatMap fun r => batch.map (Prod.map (draw r) (List.map (draw r)))
     let draws := Transfer.pairs trials (seqs trials k)
-    let strategy := fun (p : Endpoint Party Bool A) r => maskedBitStrategy (shape) limit
-      (unframeMasked C s least limit (online write shift r)
-        (afterSend verifier prover (pack fun i => issue i false (r i)) p))
+    let peer := fun (p : Endpoint Party Bool A) r =>
+      unframeMasked C s least limit (online write shift r)
+        (afterSend verifier prover (pack fun i => issue i false (r i)) p)
     KnowledgeSound (Statement := Unit) (Prover := Endpoint Party Bool A)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
       (recordCommittedMasked C s least limit issue write pack)
@@ -300,17 +293,18 @@ theorem independentMasked_knowledge_sound [Fintype R] [Nonempty R]
       (fun E => E = fun _ => Extractor.retry (fun seed : List (Message × (Slot → R)) =>
         Extractor.rerunAll seed (recoverMaskedTape C s least limit second)))
       (fun p _ bad => ∀ (u v : ℕ), 0 < u → 0 < v → ∀ budget : (Cap) → ℕ, (∀ i, 0 < budget i) →
-        let collisions := fun r => (collisionRates C s least second d rate (strategy p r) u v m budget).sum
+        let collisions := fun r =>
+          (collisionRates second (play (peer p r)) (fun i => rate i (peer p r)) u v m budget).sum
         (hits draws (fun z => bad (z.1.1,z.2.map Prod.snd)) : ℝ) ≤
           (1 / 2 ^ 96 + missingRate (shape) u v m budget +
             (bases.map collisions).sum / bases.length + 1 / (Real.exp 1 * k)) * draws.length) := by
-  intro cs run entries
-  obtain ⟨d,shaped,rate,rates,sound⟩ :=
+  intro cs play entries
+  obtain ⟨rate,rates,sound⟩ :=
     maskedTape_knowledge_sound (A := Unit) C s least limit second large small
   obtain ⟨shift,fixed,joint⟩ :=
     checkedMasked_knowledge_sound (A := A) C s least limit issue write pack hide sound
-  refine ⟨d,shaped,rate,rates,shift,fixed,?_⟩
-  intro tapes batch bases draw trials draws strategy
+  refine ⟨rate,rates,shift,fixed,?_⟩
+  intro tapes batch bases draw trials draws peer
   obtain ⟨E,eq,h⟩ := KnowledgeSound.independent
     (fun _ => recoverMaskedTape_valid C s least limit second) trials k hk joint
   refine ⟨E,eq,fun p x u v hu hv budget positive => ?_⟩
@@ -323,8 +317,8 @@ theorem independentMasked_knowledge_sound [Fintype R] [Nonempty R]
   have many : 0 < (batch.length : ℝ) := by
     simp only [batch,tapes,Transfer.pairs_length,length_seqs,List.length_cons,List.length_nil]
     positivity
-  exact (div_le_iff₀ many).mp (recordedWithin.tape_probability C s least second d rate
-    (strategy p r) (fun z => event (Prod.map (draw r) (List.map (draw r)) z)) (allowed r)
+  exact (div_le_iff₀ many).mp (recordedWithin.tape_probability second (play (peer p r))
+    (fun i => rate i (peer p r)) (fun z => event (Prod.map (draw r) (List.map (draw r)) z)) (allowed r)
     large small regions u v m hu hv hm budget positive)
 
 end
