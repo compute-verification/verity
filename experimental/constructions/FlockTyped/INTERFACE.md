@@ -46,7 +46,7 @@ The main obligations for each execution are different.
 | Goal | Existing result | What must agree |
 |---|---|---|
 | Completeness | `Complete.atStatement` | Supported statement and witness, honest tapes, verifier draws and verdict. Use `Complete.execution`. |
-| Knowledge | [`Claims.Flock.Bits.replay`](../../../security/Proofs/Constructions/FlockTyped/ClaimTransfer.lean) | Fix one model of each peer across resets. Match acceptance on **every** challenge vector and the opened columns on accepted runs. Translate the extracted witness with `KnowledgeSound.map`. |
+| Knowledge | [`Claims.Flock.Bits.replay`](../../../security/Proofs/Constructions/FlockTyped/ClaimTransfer.lean) | Fix one model across resets. Live acceptance implies record acceptance. Recover the record decision on every rerun and the columns when the record passes. Translate the witness with `KnowledgeSound.map`. |
 | Privacy | `ZKmalR.observations` | One malicious verifier per auditor. Its prior state and message transcript determine the observation, including any partial delivery and stop. Bound the average fork error and the simulator cost. |
 
 A file verifier agreeing on completed inputs does not establish either interactive condition.
@@ -71,11 +71,17 @@ non-mask range, which rules out the range-free `stmtOut` used in file tests.
 For either mode, `recordProver` gives a writer the challenge blocks issued
 so far and exactly the bits delivered before the next challenge. It keeps
 both extra zerocheck challenges for the record and omits them from the live
-tape. `record_replay` characterizes acceptance by the typed file verdict
+tape. `readRecord_iff` characterizes acceptance by the typed file verdict
 and the old checks on the public statement, challenges and earlier messages.
-`cols_congr` shows that the final record determines the extracted columns.
-The writer must still turn every accepting exchange into such a record,
-preserve rejection, and account for its hash calls.
+
+`record_knowledge_sound` requires a writer that produces an accepting
+record whenever the live verifier passes. It may do anything on rejection.
+On every reset, [`Extractor.mapQueries`](../../security/Proofs/Argument.lean)
+keeps the chosen challenge blocks locally and queries only the live tape.
+[`recover_incoming`](../../security/Proofs/Endpoint/View.lean) recovers the
+received bits at each earlier send. Thus `readRecord` reconstructs the record
+verifier’s entire view, including decisions on malformed inputs. The number
+of resets is unchanged. Local reconstruction still costs work.
 
 For the old records, [the parameter bounds](../../../security/Proofs/Flock/Claims/NumbersDeploy.lean)
 give λ ≥ 201.98 at one table and λ ≥ 195.98 at up to 64 tables under `PlainIn` or `ZkIn`.

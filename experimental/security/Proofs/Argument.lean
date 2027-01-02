@@ -34,20 +34,36 @@ theorem reruns_mapOutput (oracle : C → T) (g : Option W → Option W') :
   | output _ => rfl
   | rerun c next => congrArg (· + 1) (reruns_mapOutput oracle g (next (oracle c)))
 
-/-- The extractor that reads each transcript through `f`. -/
-def comap {T' : Type} (f : T' → T) : Extractor C T W → Extractor C T' W
+/-- Translate an adaptive extractor's queries. The local reader still
+knows which challenge was chosen, even if different choices have the
+same encoding. The peer sees only the encoded challenge. -/
+def mapQueries {B U : Type} (send : C → B) (read : C → U → T) :
+    Extractor C T W → Extractor B U W
   | output w => output w
-  | rerun c next => rerun c fun t => (next (f t)).comap f
+  | rerun c next => rerun (send c) fun u => (next (read c u)).mapQueries send read
 
-theorem extract_comap {T' : Type} (oracle : C → T') (f : T' → T) :
-    ∀ E : Extractor C T W, (E.comap f).extract oracle = E.extract fun c => f (oracle c)
-  | output _ => rfl
-  | rerun c next => extract_comap oracle f (next (f (oracle c)))
+theorem mapQueries_run {B U : Type} (oracle : B → U) (send : C → B) (read : C → U → T)
+    (E : Extractor C T W) :
+    let play := fun c => read c (oracle (send c))
+    (E.mapQueries send read).extract oracle = E.extract play ∧
+    (E.mapQueries send read).reruns oracle = E.reruns play := by
+  induction E with
+  | output => exact ⟨rfl, rfl⟩
+  | rerun c next ih =>
+    have step := ih (read c (oracle (send c)))
+    exact ⟨step.1, congrArg (· + 1) step.2⟩
 
-theorem reruns_comap {T' : Type} (oracle : C → T') (f : T' → T) :
-    ∀ E : Extractor C T W, (E.comap f).reruns oracle = E.reruns fun c => f (oracle c)
-  | output _ => rfl
-  | rerun c next => congrArg (· + 1) (reruns_comap oracle f (next (f (oracle c))))
+/-- Read each transcript through `f`, with unchanged challenges. -/
+def comap {T' : Type} (f : T' → T) (E : Extractor C T W) : Extractor C T' W :=
+  E.mapQueries id (fun _ => f)
+
+theorem extract_comap {T' : Type} (oracle : C → T') (f : T' → T) (E : Extractor C T W) :
+    (E.comap f).extract oracle = E.extract fun c => f (oracle c) :=
+  (mapQueries_run oracle id (fun _ => f) E).1
+
+theorem reruns_comap {T' : Type} (oracle : C → T') (f : T' → T) (E : Extractor C T W) :
+    (E.comap f).reruns oracle = E.reruns fun c => f (oracle c) :=
+  (mapQueries_run oracle id (fun _ => f) E).2
 
 /-- Query order matters, even if two challenges are equal. -/
 theorem extract_rerunAll (oracle : C → T) : ∀ (seed : List C) (answer : List T → Option W),
@@ -75,7 +91,7 @@ theorem comap_rerunAll {U : Type} (read : U → T) :
       (rerunAll seed answer).comap read = rerunAll seed (answer ∘ List.map read)
   | [], _ => rfl
   | c :: cs, answer => by
-    simp only [rerunAll,comap]
+    simp only [rerunAll, comap, mapQueries, id_eq]
     exact congrArg (rerun c) (funext fun t => comap_rerunAll read cs (fun ts => answer (read t :: ts)))
 
 end Extractor

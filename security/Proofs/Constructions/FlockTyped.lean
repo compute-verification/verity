@@ -26,14 +26,14 @@ public import Proofs.Constructions.FlockTyped.ViewEquivalence
 ## Transferring an existing argument
 
 `Proofs.Core.Interaction` connects the earlier security statements to
-`Complete`, `KnowledgeSound` and `Private`. `Claims.Flock.Bits.replay` in
-`ClaimTransfer` transfers an existing bound when a peer and its resets
-agree with the earlier verifier on acceptance and, on accepting runs,
-the columns opened. `Deployed.record_replay` constructs
-the record prover for one table from a writer of record messages. The writer
-sees only the challenge blocks already issued and the bits delivered to the
-verifier so far. It remains to construct a writer preserving acceptance and
-openings, transport the challenge distribution and account for the work.
+`Complete`, `KnowledgeSound` and `Private`. For one table,
+`Deployed.record_knowledge_sound` applies the old knowledge bound to
+the bit endpoints if a writer turns each accepting run into an accepting
+record. `Deployed.record_replay` recovers the record verifier’s entire view
+on every rerun from the extractor's chosen challenges and the received bits.
+The writer sees only issued challenges and bits already delivered. The
+writer, uniformity of the transmitted bits, witness translation and work
+bounds remain separate obligations.
 
 ## Flock over a bit channel
 

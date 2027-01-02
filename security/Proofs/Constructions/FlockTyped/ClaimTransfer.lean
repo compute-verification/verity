@@ -3,6 +3,7 @@ module
 public import Proofs.Core.Interaction
 public import Proofs.Flock.Claims.Bits
 public import Proofs.Flock.Claims.ERepCost
+import Proofs.Flock.Claims.Prob
 
 /-! Transfer either Flock record's knowledge bound to an execution.
 Every reset must agree on acceptance and on what accepted runs open.
@@ -58,27 +59,31 @@ variable {Coin Col T : Type} [Fintype Coin] [Nonempty Coin] [Inhabited Coin]
 
 universe u
 
-/-- The decoded witness can be transported separately with `KnowledgeSound.map`.
-The call bound covers both parties, including any cost of representing the peer. -/
+/-- The live check need only imply acceptance of the record. The extractor,
+which knows the full challenge vector it drew, must recover the record verdict
+on every rerun and the columns on accepted reruns. Its queries to the peer
+are just the transmitted bits. The probability uses the image of the old draws.
+The call bound includes both parties and any cost of representing the peer. -/
 theorem Bits.replay (bits : Bits H D) (x : Msg) (b : ℝ)
     (enough : b ≤ lamOf (κ D x) (γ D x))
     (decoder : List (ℕ × Col) → List T) (within : ListWithin D.len D.enc D.θ decoder)
-    {Peer : Type u} {Log : Type} (model : Peer → Prover Unit)
-    (play : Peer → (Fin (D.V.k x) → Coin) → Log)
-    (read : Log → Seen)
-    (verdict : ∀ p r, (read (play p r)).out = .acc ↔ (run H (model p) D.V x () r).out = .acc)
-    (columns : ∀ p r, (read (play p r)).out = .acc →
-      D.cols (read (play p r)) = D.cols (run H (model p) D.V x () r).seen) :
+    {Peer : Type u} {Tape Log : Type} (model : Peer → Prover Unit)
+    (send : (Fin (D.V.k x) → Coin) → Tape) (play : Peer → Tape → Log) (passes : Log → Prop)
+    (read : (Fin (D.V.k x) → Coin) → Log → Seen)
+    (accept : ∀ p r, passes (play p (send r)) → (run H (model p) D.V x () r).out = .acc)
+    (verdict : ∀ p r, (read r (play p (send r))).out = .acc ↔ (run H (model p) D.V x () r).out = .acc)
+    (columns : ∀ p r, (read r (play p (send r))).out = .acc →
+      D.cols (read r (play p (send r))) = D.cols (run H (model p) D.V x () r).seen) :
     let recover := extractWaits H D.V D.waits D.k D.cap (fun v => [D.cols v])
       (assemble D.parse D.table decoder D.read) (check D.parse) x
     KnowledgeSound (Statement := Unit) (fun _ => R D.parse x) id (fun p r _ => play p r)
-      (fun _ t => (read t).out = .acc)
-      (fun E => E = fun _ ρ => (recover ρ).comap read)
+      (fun _ => passes)
+      (fun E => E = fun _ ρ => (recover ρ).mapQueries send read)
       (fun p _ bad => ∀ t : ℕ, 1 ≤ t →
         (∀ r, let tr := run H (model p) D.V x () r
               tr.pLog.length + tr.vLog.length ≤ t) →
         (∀ hk : 0 < D.V.k x, StrictBirthday H (B H D.V (model p) x hk)) →
-        Pr (fun u : Unit × _ => bad u.2) ≤ t * (2 : ℝ) ^ (-b)) := by
+        Pr (fun u : Unit × (Fin (D.V.k x) → Coin) × _ => bad (send u.2.1, u.2.2)) ≤ t * (2 : ℝ) ^ (-b)) := by
   intro extract
   refine ⟨_, rfl, fun p _ t ht calls birthday => ?_⟩
   have bound := bits decoder within x Unit (model p) t ht (fun _ => calls) birthday
@@ -86,10 +91,14 @@ theorem Bits.replay (bits : Bits H D) (x : Msg) (b : ℝ)
   rw [extractWaits_bad] at bound
   have eq (seed) := (extractWaits_congr H D.V D.waits D.k D.cap (fun v => [D.cols v])
     (assemble D.parse D.table decoder D.read) (check D.parse) x seed
-    (fun c => read (play p c)) (fun c => (run H (model p) D.V x () c).seen)
+    (fun c => read c (play p (send c))) (fun c => (run H (model p) D.V x () c).seen)
     (fun c => ⟨verdict p c, fun ok => congrArg List.singleton (columns p c ok)⟩)).1
-  simp only [Verity.Security.Extractor.extract_comap, id_eq, verdict, extract, eq]
-  exact bound.trans (mul_le_mul_of_nonneg_left
-    (Real.rpow_le_rpow_of_exponent_le (by norm_num) (neg_le_neg enough)) (Nat.cast_nonneg t))
+  refine le_trans ?_ (bound.trans (mul_le_mul_of_nonneg_left
+    (Real.rpow_le_rpow_of_exponent_le (by norm_num) (neg_le_neg enough)) (Nat.cast_nonneg t)))
+  apply Pr_mono
+  rintro ⟨⟨⟩,r,seed⟩ ⟨ok,bad⟩
+  refine ⟨accept p r ok, ?_⟩
+  have same := (Verity.Security.Extractor.mapQueries_run (play p) send read (extract seed)).1
+  exact fun ⟨w, hw, rel⟩ => bad ⟨w, same.trans ((eq seed).trans hw), rel⟩
 
 end Claims.Flock

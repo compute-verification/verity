@@ -3,9 +3,10 @@ module
 import all Init.Data.Range.Basic
 
 public import Proofs.Core.Interaction.Prefix
+public import Proofs.Constructions.FlockTyped.ClaimTransfer
 public import Proofs.Constructions.FlockTyped.ChallengeFields
 public import Proofs.Constructions.FlockTyped.RawTape
-public import security.Proofs.Transmission
+public import security.Proofs.Endpoint.View
 public import Proofs.Constructions.FlockTyped.StatementOut
 public import Proofs.Constructions.FlockTyped.VerifyEqual
 public import Proofs.Constructions.FlockTyped.MaskedVerifyEqual
@@ -97,34 +98,29 @@ theorem decision_iff (ok : setupOf zk x = some (s, spec, #[st])) (ports : s.read
       cases eq
       exact ⟨valid, live⟩
 
-/-- The same prover can be run on any prefix of the challenges. Stopping
-immediately before the next send includes exactly the replies received so far.
-At full length this gives the unmodified live record. -/
+/-- Reconstruct the prefix available to the writer from the verifier's saved
+bits. No peer access or observation of its final state is needed. -/
 theorem incoming_tape {A : Type} (zk : Bool) (S : Constraints) (limit : ℕ)
     (p : Endpoint Party Bool A) {xs tape : Message} (pre : xs <+: tape)
     (len : tape.length = if zk then maskedChallengeBits S else challengeBits S) :
     let request := if zk then projectedMaskedSession S limit (zeroMaskedCoins S)
       else projectedSession S limit (zeroCoins S)
     let live := (if zk then maskedTapeVerifier S limit else tapeVerifier S limit) tape
+    let data := (xs.length, incoming verifier prover live p)
     incoming verifier prover (supply none request xs) p =
-      incoming verifier prover (if xs = tape then live else limitSends false live xs.length) p := by
+      sentValues prover (recover prover verifier live (readDelivery prover verifier data)) := by
+  intro request live data
+  rw [show data = (xs.length, incoming verifier prover live p) from rfl,
+    recover_incoming verifier prover (by decide) false]
   cases zk
   · change tape.length = challengeBits S at len
-    simp only [Bool.false_eq_true, ↓reduceIte, tapeVerifier, len]
-    split
-    · subst xs
-      unfold incoming
-      rw [connect_return_log]
-    · exact incoming_supply_prefix verifier prover none (projectedSession S limit (zeroCoins S))
-        p (fun ms => ms.any (verifyMessages S tape)) pre
+    simp only [request, live, Bool.false_eq_true, ↓reduceIte, tapeVerifier, len]
+    exact incoming_supply_prefix verifier prover none (projectedSession S limit (zeroCoins S))
+      p (fun ms => ms.any (verifyMessages S tape)) pre
   · change tape.length = maskedChallengeBits S at len
-    simp only [↓reduceIte, maskedTapeVerifier, len]
-    split
-    · subst xs
-      unfold incoming
-      rw [connect_return_log]
-    · exact incoming_supply_prefix verifier prover none (projectedMaskedSession S limit (zeroMaskedCoins S))
-        p (fun ms => ms.any (verifyMaskedMessages S tape)) pre
+    simp only [request, live, ↓reduceIte, maskedTapeVerifier, len]
+    exact incoming_supply_prefix verifier prover none (projectedMaskedSession S limit (zeroMaskedCoins S))
+      p (fun ms => ms.any (verifyMaskedMessages S tape)) pre
 
 /-- One prover for every reset. Only issued challenges and already
 delivered bits are available to the writer. It supplies the body of each
@@ -139,36 +135,73 @@ def recordProver {A : Type} (zk : Bool) (S : Constraints) (limit n : ℕ) (p : E
     let received := incoming verifier prover (supply none request bits) p
     (write cs received).bind fun m => .ret (if cs.length < n then 0 :: m else m)⟩
 
-/-- The record verifier sees exactly the messages built from the live
-prefixes. Its last message determines every column used for extraction.
-Acceptance still requires the independent checks on the earlier messages. -/
-theorem record_replay {A : Type} (ok : setupOf zk x = some (s, spec, #[st])) (ports : s.read.publicInputs = none)
+/-- Recreate one message locally from a rerun. The writer sees the
+issued prefix, including the unused blocks, and the delivered bits. -/
+def recordMessage (zk : Bool) (S : Constraints) (limit n : ℕ)
+    (write : List Coin → Message → Claims.OC Hash.Msg)
+    (r : ℕ → Coin) (log : Message × Message) (j : ℕ) : Hash.Msg :=
+  let cs := (List.range j).map r
+  let sent := (unpackBlocks zk S cs).flatten.length
+  let live := (if zk then maskedTapeVerifier S limit else tapeVerifier S limit) log.1
+  let received := sentValues prover (recover prover verifier live (readDelivery prover verifier (sent, log.2)))
+  let m := ((write cs received).eval sha512).1
+  if j < n then 0 :: m else m
+
+/-- The old extractor's entire view, computed from its own chosen
+challenge vector and one call to the actual bit endpoints. -/
+def readRecord (zk : Bool) (x : Hash.Msg) (S : Constraints) (limit n : ℕ)
+    (write : List Coin → Message → Claims.OC Hash.Msg)
+    (r : ℕ → Coin) (log : Message × Message) : Claims.Seen :=
+  let send := recordMessage zk S limit n write r log
+  let out := ((FlockDeploy.next zk x ((List.range (n+1)).map send)
+    ((List.range (n+1)).map r)).eval sha512).1
+  ⟨(List.range n).map (fun j => (send j, .msg (r j).bytes)) ++ [(send n, out)],
+    if out = .acc then .acc else .rej⟩
+
+/-- The typed file check accounts for the last message. The independent
+checks bind the record to the peer's earlier messages and challenges. -/
+theorem readRecord_iff (ok : setupOf zk x = some (s, spec, #[st])) (ports : s.read.publicInputs = none)
     (scheme : st.merkle = MerkleScheme.hm96Sha512) (retain : st.tags.retainRounds = true)
+    (narrow : zk = true → st.wideLeaf = false) (limit : ℕ)
+    (write : List Coin → Message → Claims.OC Hash.Msg) (r : ℕ → Coin) (log : Message × Message) :
+    let wf := single_setup ok ports
+    let S := constraintsOf st wf.2.1 wf.2.2.1
+    let n := 1 + FlockDeploy.rounds zk spec #[st]
+    let send := recordMessage zk S limit n write r log
+    (readRecord zk x S limit n write r log).out = .acc ↔
+      ∃ link first rest f,
+        act zk x ((List.range (n+1)).map send) ((List.range (n+1)).map r) =
+          .decide s spec #[st] link first rest f ∧
+        checks zk s spec x link first rest f = .ok () ∧
+        (if zk then maskedVerifyBytes st wf.2.1 wf.2.2.1 else verifyBytes st wf.2.1 wf.2.2.1)
+          f.record f.proofs = true := by
+  intro wf S n send
+  have finish (out : Claims.Out) : (if out = .acc then Claims.Out.acc else .rej) = .acc ↔
+      out = .acc := by cases out <;> simp
+  exact (finish _).trans (decision_iff ok ports scheme retain narrow
+    ((List.range (n+1)).map send) ((List.range (n+1)).map r))
+
+/-- Recover all messages and the verdict on every rerun, including when
+the peer refuses. This does not depend on what the verifier checks. -/
+theorem record_replay {A : Type} {V : Claims.Verifier Coin} (protocol : V = FlockDeploy.V zk)
+    (ok : setupOf zk x = some (s, spec, #[st])) (ports : s.read.publicInputs = none)
     (narrow : zk = true → st.wideLeaf = false)
     (low : (if zk then 25 else 22) ≤ st.m) (high : st.m ≤ 35)
     (limit : ℕ) (p : Endpoint Party Bool A) (write : List Coin → Message → Claims.OC Hash.Msg)
-    (r : Fin ((FlockDeploy.V zk).k x) → Coin) :
+    (r : Fin (V.k x) → Coin) :
     let wf := single_setup ok ports
     let S := constraintsOf st wf.2.1 wf.2.2.1
     let n := 1 + FlockDeploy.rounds zk spec #[st]
     let prior := fun j => (List.range j).map (Claims.coinSeq r)
     let bits := fun cs => (unpackBlocks zk S cs).flatten
     let tape := bits (prior n)
-    let live := (if zk then maskedTapeVerifier S limit else tapeVerifier S limit) tape
-    let delivered := fun xs : Message =>
-      incoming verifier prover (if xs = tape then live else limitSends false live xs.length) p
-    let send := fun j =>
-      let m := ((write (prior j) (delivered (bits (prior j)))).eval sha512).1
-      if j < n then 0 :: m else m
-    let tr := Claims.run sha512 (recordProver zk S limit n p write) (FlockDeploy.V zk) x () r
-    FlockDeploy.lastFinal tr.seen = FlockDeploy.finalOf (send n) ∧
-    (tr.out = .acc ↔
-      ∃ link first rest f,
-        act zk x ((List.range (n+1)).map send) (prior (n+1)) = .decide s spec #[st] link first rest f ∧
-        checks zk s spec x link first rest f = .ok () ∧
-        (if zk then maskedVerifyBytes st wf.2.1 wf.2.2.1 else verifyBytes st wf.2.1 wf.2.2.1)
-          f.record f.proofs = true) := by
-  intro wf S n prior bits tape live delivered send tr
+    let v := if zk then maskedTapeVerifier S limit else tapeVerifier S limit
+    let log := recordTape verifier prover (fun _ : Unit => v) p tape ()
+    let tr := Claims.run sha512 (recordProver zk S limit n p write) V x () r
+    tr.seen = readRecord zk x S limit n write (Claims.coinSeq r) log := by
+  subst V
+  intro wf S n prior bits tape v log tr
+  let send := recordMessage zk S limit n write (Claims.coinSeq r) log
   have rounds : FlockDeploy.repRounds zk spec st = drawCount
       (if zk then maskedRepetitionTurns S 128 else repetitionTurns S 128) + 1 := by
     have two : spec.points = 2 := by rw [wf.1]; rfl
@@ -231,7 +264,9 @@ theorem record_replay {A : Type} (ok : setupOf zk x = some (s, spec, #[st])) (po
     change (((write cs (incoming verifier prover (supply none request (bits cs)) p)).bind
       fun m => .ret (if cs.length < n then 0 :: m else m)).eval sha512).1 = send j
     have received : incoming verifier prover (supply none request (bits (prior j))) p =
-        delivered (bits (prior j)) := incoming_tape zk S limit p (pre j hj) len
+        sentValues prover (recover prover verifier (v log.1)
+          (readDelivery prover verifier ((bits (prior j)).length, log.2))) :=
+      incoming_tape zk S limit p (pre j hj) len
     have size : (prior j).length = j := by simp [prior]
     rw [show cs = prior j from used j, received, size, Claims.OC.eval_bind]
     rfl
@@ -240,35 +275,58 @@ theorem record_replay {A : Type} (ok : setupOf zk x = some (s, spec, #[st])) (po
   have expand : tr = Claims.stepWith sha512 model x () ask (n + 1)
       [] [] ⟨[], [], [], .rej⟩ := by rw [← count]; rfl
   rw [expand]
-  refine ⟨?_, replay.2.trans ?_⟩
-  · have last := congrArg (fun opt => opt.bind FlockDeploy.finalOf) replay.1
-    simp only [Option.bind_map, Option.bind_some] at last
-    exact last
-  · simp only [ask, List.length_map, List.length_range]
-    exact decision_iff ok ports scheme retain narrow _ _
+  simp only [ask, List.length_map, List.length_range, List.nil_append] at replay
+  exact replay
+
+open Verity.Security (KnowledgeSound)
+open Claims.Flock (Deploy ListWithin)
+
+/-- For either mode the old bound needs just one implementation fact.
+Each positive live execution must give a positive record. On rejection
+the writer is free to produce anything. Reruns query only the bit endpoint.
+The initial challenge distribution here is the image of the old blocks. -/
+theorem record_knowledge_sound {A Col T : Type} [DecidableEq Col] [Zero Col]
+    {D : Deploy Coin Col T} (protocol : D.V = FlockDeploy.V zk)
+    (bound : Claims.Flock.Bits sha512 D) (b : ℝ)
+    (enough : b ≤ Claims.lamOf (Claims.Flock.κ D x) (Claims.Flock.γ D x))
+    (decoder : List (ℕ × Col) → List T) (within : ListWithin D.len D.enc D.θ decoder)
+    (ok : setupOf zk x = some (s, spec, #[st])) (ports : s.read.publicInputs = none)
+    (narrow : zk = true → st.wideLeaf = false)
+    (low : (if zk then 25 else 22) ≤ st.m) (high : st.m ≤ 35)
+    (limit : ℕ) (write : List Coin → Message → Claims.OC Hash.Msg) :
+    let wf := single_setup ok ports
+    let S := constraintsOf st wf.2.1 wf.2.2.1
+    let n := 1 + FlockDeploy.rounds zk spec #[st]
+    let model := fun p : Endpoint Party Bool A => recordProver zk S limit n p write
+    let send := fun r : Fin (D.V.k x) → Coin =>
+      (unpackBlocks zk S ((List.range n).map (Claims.coinSeq r))).flatten
+    let v := if zk then maskedTapeVerifier S limit else tapeVerifier S limit
+    let play := fun p : Endpoint Party Bool A => fun tape =>
+      recordTape verifier prover (fun _ : Unit => v) p tape ()
+    let read := fun r : Fin (D.V.k x) → Coin => readRecord zk x S limit n write (Claims.coinSeq r)
+    let extract := Claims.extractWaits sha512 D.V D.waits D.k D.cap (fun seen => [D.cols seen])
+      (Claims.Flock.assemble D.parse D.table decoder D.read) (Claims.Flock.check D.parse) x
+    (∀ p r, verifyTape prover v (play p (send r)) = true → (read r (play p (send r))).out = .acc) →
+    KnowledgeSound (Statement := Unit) (fun _ => Claims.Flock.R D.parse x) id (fun p tape _ => play p tape)
+      (fun _ log => verifyTape prover v log = true)
+      (fun E => E = fun _ ρ => (extract ρ).mapQueries send read)
+      (fun p _ bad => ∀ t : ℕ, 1 ≤ t →
+        (∀ r, let tr := Claims.run sha512 (model p) D.V x () r
+              tr.pLog.length + tr.vLog.length ≤ t) →
+        (∀ hk : 0 < D.V.k x, Claims.StrictBirthday sha512 (Claims.B sha512 D.V (model p) x hk)) →
+        Claims.Pr (fun u : Unit × (Fin (D.V.k x) → Coin) × _ =>
+          bad (send u.2.1, u.2.2)) ≤ t * (2 : ℝ) ^ (-b)) := by
+  intro wf S n model send v play read extract positive
+  have same (p : Endpoint Party Bool A) (r : Fin (D.V.k x) → Coin) :
+      (Claims.run sha512 (model p) D.V x () r).seen = read r (play p (send r)) :=
+    record_replay protocol ok ports narrow low high limit p write r
+  apply bound.replay x b enough decoder within model send play _ read
+  · intro p r live
+    exact (congrArg Claims.Seen.out (same p r)).trans (positive p r live)
+  · intro p r
+    rw [← same]
+    rfl
+  · intro p r _
+    rw [same]
 
 end Constructions.FlockTyped.Deployed
-
-namespace FlockDeploy
-open Flock FlockSoundness
-
-/-- The deployed readers only need the accepted final record.
-No equalities about the earlier messages are required of the extractor. -/
-theorem cols_congr (rel : Readable.Parsed → Readable.Relation) (u v : Claims.Seen) (e : lastFinal u = lastFinal v) :
-    (deployPlainTrim rel).cols u = (deployPlainTrim rel).cols v ∧
-    (deployZkTrim rel).cols u = (deployZkTrim rel).cols v := by
-  have eq (zk : Bool) (j : ℕ) : cols zk u j = cols zk v j := by
-    unfold cols runOf
-    rw [e]
-  constructor
-  · funext j
-    change ((plainTableCols u j).map fun p => (p.1, trimCol p.2)) =
-      ((plainTableCols v j).map fun p => (p.1, trimCol p.2))
-    unfold plainTableCols
-    rw [eq]
-  · funext j
-    change ((cols true u j).map fun p => (p.1, trimCol p.2)) =
-      ((cols true v j).map fun p => (p.1, trimCol p.2))
-    rw [eq]
-
-end FlockDeploy

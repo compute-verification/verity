@@ -108,7 +108,7 @@ theorem stepWith_acc {Ω : Type} (H : Hash.Msg → Hash.Msg) (P : Claims.Prover 
   have send (j : ℕ) (hj : j ≤ N) :=
     hP j hj ((List.range j).map fun i => (seq i, resp i)) (by simp [List.map_map, Function.comp_def])
   obtain ⟨d, eq⟩ : ∃ d, n = N + (d + 1) := ⟨n - (N + 1), by omega⟩
-  obtain ⟨_, run⟩ := Claims.stepWith_prefix H P x ω vnext seq resp N
+  obtain ⟨_, _, run⟩ := Claims.stepWith_prefix H P x ω vnext seq resp N
     (fun j hj => send j hj.le) hV (d + 1) t
   have more : (List.range N).map seq ++ [seq N] = (List.range (N + 1)).map seq := by
     simp [List.range_succ]

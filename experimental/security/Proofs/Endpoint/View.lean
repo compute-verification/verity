@@ -1,7 +1,7 @@
 module
 
 public import security.Proofs.Endpoint.Prefix
-public import verity.runtime.Transmission
+public import security.Proofs.Transmission
 public import verity.math.Determination
 
 @[expose] public section
@@ -121,6 +121,59 @@ theorem recover_compactLog (p : Endpoint L V X) (q : Endpoint L V Y) :
       rw [recover,input,readDelivery_cons a b h.1 a _ _ (.inl rfl)]
       exact congrArg (_ :: ·) (ih _ _)
     · rfl
+
+/-- Recover just the inputs received before the next send after n sends.
+The local endpoint and its complete input record suffice. The peer may
+have stopped at any point, even before sending its first value. This
+does not recover the number of sends the peer actually received. -/
+theorem recover_incoming (ne : a ≠ b) (stop : X) (p : Endpoint L V X) (q : Endpoint L V Y) (n : Nat) :
+    sentValues b (recover b a p (readDelivery b a (n, incoming a b p q))) =
+      incoming a b (limitSends stop p n) q := by
+  have send (l : L) (v : V) (p : Endpoint L V X) (xs : List V) (k : Nat) :
+      sentValues b (recover b a (.send l v p) (readDelivery b a (k+1,xs))) =
+        sentValues b (recover b a p (readDelivery b a (k,xs))) := by
+    have shift : (fun ss => readDelivery b a (k+1,xs) (a :: ss)) = readDelivery b a (k,xs) := by
+      funext ss y
+      cases y <;> simp [readDelivery,ne]
+    have offer : readDelivery b a (k+1,xs) [] (some v) = some v := by simp [readDelivery]
+    rw [recover, offer, shift]
+    simp [sentValues,ne]
+  have empty (p : Endpoint L V X) (n : Nat) :
+      sentValues b (recover b a p (readDelivery b a (n,[]))) = [] := by
+    induction p generalizing n with
+    | done | recv => rfl
+    | send l v p ih =>
+      cases n with
+      | zero => rfl
+      | succ n => rw [send, ih]
+  induction p generalizing q n with
+  | done => cases q <;> rfl
+  | send l v p ih =>
+    cases n with
+    | zero => cases q <;> rfl
+    | succ n =>
+      rw [limitSends]
+      cases q with
+      | done | send => exact empty _ _
+      | recv t f =>
+        by_cases e : l = b ∧ t = a
+        · simpa [incoming,connect,ne,e.1,e.2,sentValues] using
+            (send l v p (incoming a b p (f v)) n).trans (ih (f v) n)
+        · simpa [incoming,connect,ne,e,sentValues] using empty (.send l v p) (n+1)
+  | recv l f ih =>
+    rw [limitSends]
+    cases q with
+    | done | recv => rfl
+    | send t v q =>
+      by_cases e : t = a ∧ l = b
+      · have shift (xs : List V) : (fun ss => readDelivery b a (n,v :: xs) (b :: ss)) =
+            readDelivery b a (n,xs) := by
+          funext ss y
+          cases y <;> simp [readDelivery,ne.symm]
+        simp [incoming,connect,ne,e.1,e.2,sentValues,recover,
+          show ∀ xs : List V, readDelivery b a (n,v :: xs) [] none = some v from fun _ => rfl,shift]
+        exact ih v q n
+      · simp [incoming,connect,ne,e,sentValues,recover,readDelivery]
 
 /-- With the observer fixed, two runs have identical visible logs
 exactly when both the accepted offer count and incoming data agree. -/
