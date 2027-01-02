@@ -93,4 +93,21 @@ end Draws
 def readSessionCoins {E : Type} (coin : Codec E) (bits : Nat) (S : Constraints) : Draws (SessionCoins E S) :=
   Draws.session (Format.number coin bits) S
 
+variable {E : Type} [OfNat E 0]
+
+def zeroOpeningCoins (m : Nat) : OpeningCoins E :=
+  let zeros := fun n => List.replicate n (0 : E)
+  let wides := fun n => List.replicate n (⟨0, 0⟩ : Wide E)
+  let query := fun (lv : Level) => (⟨zeros lv.queries, zeros (Nat.log2 (lv.queries - 1) + 1), 0⟩ : QueryCoins E)
+  ⟨zeros (m - 7), 0, (List.range (levelsAt m - 1)).map fun l =>
+      ⟨wides (lanesAt m l), [(zeros ((levelAt m (l + 1)).cols + 4), 0), (zeros ((levelAt m (l + 1)).cols + 4), 0)],
+        query (levelAt m l)⟩,
+    wides (lanesAt m (levelsAt m - 1)), query (levelAt m (levelsAt m - 1))⟩
+
+/-- Public challenge shape for both repetitions. The live receiver supplies the actual bits. -/
+def zeroCoins (S : Constraints) : SessionCoins E S :=
+  let rep : RepetitionCoins E S := ⟨⟨fun _ => 0, 0, fun _ => 0⟩, ⟨0, 0, 0, fun _ => 0⟩, ⟨fun _ _ => 0, fun _ => 0⟩,
+    zeroOpeningCoins (E := E) S.m⟩
+  ⟨fun _ _ => 0, rep, rep⟩
+
 end Constructions.FlockTyped

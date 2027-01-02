@@ -188,11 +188,6 @@ theorem repetition_endpoint (hc : ch.opening.Fit S) :
     Phase.template_append _ _ _ _ (front_fits ..),fragment_bind]
   rfl
 
-/-- One public request serves both parties. Only the verifier supplies
-actual challenge values. The prover uses the same order and lengths. -/
-def sessionRequest (c : SessionCoins F128 S) : Endpoint Party Message Bool :=
-  Network.request numberCodec 128 S c
-
 private theorem twice_eq {R C O : Type} (p : Phase R C) (owedFormat : Format O)
     (points : LinkPoints F128 S) (a b : C) (ha : p.Fits a) (hb : p.Fits b)
     (q r : Endpoint Party Message Bool)
@@ -258,10 +253,6 @@ theorem maskedRequest_eq (c : MaskedSessionCoins F128 S) (hc : c.Fit) :
     ((maskedRepetitionPhase_fits numberCodec 128 digestCodec 512 S c.second).mpr hc.2)
     _ _ (maskedRepetition_endpoint S c.first hc.1) (maskedRepetition_endpoint S c.second hc.2)
 
-def projectedSession (limit : Nat) (c : SessionCoins F128 S) :=
-  (sessionRequest S c).readFrames (fun _ reader => reader)
-    ((plainFraming S).tests.map (Frame.receiveChecked prover limit))
-
 /-- The initial cap starts with a mandatory count delimiter. -/
 theorem projectedSession_stopped {A : Type} (limit : Nat) (c : SessionCoins F128 S) (a : A) :
     (runAgainst verifier prover (projectedSession S limit c) (.done a)).bind Prod.fst = none := by
@@ -280,10 +271,6 @@ theorem session_endpoint (c : SessionCoins F128 S) (hc : c.Fit) :
 
 /-- The verifier reads exactly the frames derived from the masked reply
 format, using the same public request that drives the masked prover. -/
-def projectedMaskedSession (limit : Nat) (c : MaskedSessionCoins F128 S) :=
-  (maskedRequest numberCodec 128 S c).readFrames (fun _ reader => reader)
-    ((maskedFraming S).tests.map (Frame.receiveChecked prover limit))
-
 theorem masked_session_endpoint (c : MaskedSessionCoins F128 S) (hc : c.Fit) :
     Phase.requestBits (masked).turns ((masked).frames limit) ((masked).draws c) = projectedMaskedSession S limit c := by
   rw [masked_session_frames,projectedMaskedSession,← readFrames_fragment,maskedRequest_eq S c hc,readFrames_fragment]

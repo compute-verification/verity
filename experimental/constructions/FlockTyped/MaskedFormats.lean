@@ -146,4 +146,17 @@ def maskedSession (S : Constraints) : Format (MaskedSessionResponse D E S) Messa
 
 end Format
 
+variable {E : Type} [OfNat E 0]
+
+/-- The first masked query and the inner check change the public challenge shape. -/
+def zeroMaskedCoins (S : Constraints) : MaskedSessionCoins E S :=
+  let plain := zeroCoins (E := E) S
+  let zeros := fun n => List.replicate n (0 : E)
+  let query₀ : QueryCoins E := ⟨zeros (hiddenQueries S.m), zeros (Nat.log2 (hiddenQueries S.m - 1) + 1), 0⟩
+  let opening := { plain.first.opening with
+    folds := plain.first.opening.folds.modifyHead fun f => { f with query := query₀ } }
+  let rep : MaskedCoins E S := ⟨{ plain.first with opening := opening }, (⟨0, 0⟩, ⟨0, 0⟩),
+    ⟨0, zeros 10, 0, zeros innerQueries⟩⟩
+  ⟨plain.points, rep, rep⟩
+
 end Constructions.FlockTyped

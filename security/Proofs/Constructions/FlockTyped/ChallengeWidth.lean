@@ -2,6 +2,7 @@ module
 
 public import Proofs.Constructions.FlockTyped.Framing
 public import Proofs.Constructions.FlockTyped.PhaseLaw
+public import constructions.FlockTyped.MaskedConversation
 
 @[expose] public section
 set_option autoImplicit false

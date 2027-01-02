@@ -2,6 +2,7 @@ module
 
 public import Proofs.Constructions.FlockTyped.PrefixRead
 public import constructions.FlockTyped.BitChannel
+public import constructions.FlockTyped.MaskedConversation
 public import Proofs.Constructions.FlockTyped.Network
 public import Proofs.Constructions.FlockTyped.PhaseLaw
 public import Mathlib.Data.List.Forall2
@@ -12,6 +13,43 @@ the readers, including the length prefixes of lists. -/
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Endpoint Rounds
+
+section
+open Format
+
+/-- Successful reads of sends ignore later traffic. Draws are supplied
+separately by the verifier and need no such assumption. -/
+def Phase.Stable {R C : Type} : Phase R C → Prop
+  | .send f => Format.Stable f.read
+  | .draw .. => True
+  | .append p q => p.Stable ∧ q.Stable
+  | .each _ p => p.Stable
+  | .list xs p => ∀ x ∈ xs, (p x).Stable
+  | .via p .. => p.Stable
+
+theorem frontPhase_stable {E : Type} (coin : Codec E) (bits : Nat) (S : Constraints) :
+    (frontPhase coin bits S).Stable := by
+  simp only [frontPhase,zerocheckPhase,lincheckPhase,ringSwitchPhase,Phase.rounds,Phase.Stable,
+    Format.number,stable_vector,stable_fixed,stable_pair,and_true]
+
+theorem sessionPhase_stable {E D : Type} (coin : Codec E) (bits : Nat) (digest : Codec D)
+    (width : Nat) (S : Constraints) : (sessionPhase coin bits digest width S).Stable := by
+  simp only [sessionPhase,twicePhase,repetitionPhase,frontPhase_stable,
+    openingPhase,lastPhase,lanesPhase,foldPhase,closePhase,samplePhase,Phase.rounds,Phase.Stable,
+    stable_said,stable_queries,Format.fixedList,Format.fields_eq,Format.number,stable_fixed,
+    stable_pair,stable_list,and_true,implies_true]
+
+theorem maskedSessionPhase_stable {E D : Type} (coin : Codec E) (bits : Nat) (digest : Codec D)
+    (width : Nat) (S : Constraints) : (maskedSessionPhase coin bits digest width S).Stable := by
+  simp only [maskedSessionPhase,Format.maskedReply_eq,twicePhase,maskedRepetitionPhase,frontPhase_stable,hiddenOpeningPhase,
+    innerPhase,lastPhase,lanesPhase,foldPhase,closePhase,samplePhase,Phase.rounds,Phase.Stable,
+    stable_said,stable_wide,stable_queries,Format.paths_eq,Format.fixedList,Format.fields_eq,Format.number,stable_maskedOpenings,stable_fixed,
+    stable_pair,stable_list,and_true,true_and,and_self,implies_true]
+  have n := stable_fixed coin bits
+  exact stable_pair (stable_list (stable_said n)) (stable_pair (stable_wide n)
+    (stable_pair (stable_list (stable_wide n)) (stable_pair (stable_said n) (stable_list (stable_fixed digest width)))))
+
+end
 
 namespace Phase
 

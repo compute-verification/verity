@@ -22,6 +22,11 @@ if [[ "${1:-}" == --receivers ]]; then
   cd ../security/Proofs
   # Lake reads the file for its imports. Lean takes the path again after --run.
   lake lean "$testFile" -- -j1 -DwarningAsError=true --run "$testFile"
+  # Both the bit receivers and the whole-message verifiers stand on their own.
+  for target in SessionChecks Verifier; do
+    lake env bash ../../experimental/audit.sh --forbid-imports "Proofs.Constructions.FlockTyped.$target" \
+      constructions.FlockTyped.Phase constructions.FlockTyped.Turns constructions.Common.Chain
+  done
   exit 0
 fi
 if [[ "${1:-}" == --channel ]]; then

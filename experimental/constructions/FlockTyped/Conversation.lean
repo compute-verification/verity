@@ -206,21 +206,6 @@ def verdictAt (s : DecidedStatement D commit) (σ : Strategy) (c : SessionCoins 
 
 /-! ## The honest prover -/
 
-/-- Coins of the schedule's lengths, every one zero: what the honest prover reads where a coin is not drawn yet. -/
-def zeroOpeningCoins (m : Nat) : OpeningCoins E :=
-  let zeros := fun n => List.replicate n (0 : E)
-  let wides := fun n => List.replicate n (⟨0, 0⟩ : Wide E)
-  let query := fun (lv : Level) => (⟨zeros lv.queries, zeros (Nat.log2 (lv.queries - 1) + 1), 0⟩ : QueryCoins E)
-  ⟨zeros (m - 7), 0, (List.range (levelsAt m - 1)).map fun l =>
-      ⟨wides (lanesAt m l), [(zeros ((levelAt m (l + 1)).cols + 4), 0), (zeros ((levelAt m (l + 1)).cols + 4), 0)],
-        query (levelAt m l)⟩,
-    wides (lanesAt m (levelsAt m - 1)), query (levelAt m (levelsAt m - 1))⟩
-
-def zeroCoins (S : Constraints) : SessionCoins E S :=
-  let rep : RepetitionCoins E S := ⟨⟨fun _ => 0, 0, fun _ => 0⟩, ⟨0, 0, 0, fun _ => 0⟩, ⟨fun _ _ => 0, fun _ => 0⟩,
-    zeroOpeningCoins (E := E) S.m⟩
-  ⟨fun _ _ => 0, rep, rep⟩
-
 /-- The coins a prefix of the draws fixes, the rest zero. -/
 def completeCoins (S : Constraints) (q : Message) : SessionCoins E S :=
   ((readSessionCoins coin numberBits S).all

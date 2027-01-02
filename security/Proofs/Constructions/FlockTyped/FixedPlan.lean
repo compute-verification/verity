@@ -338,3 +338,51 @@ theorem FieldTrace.request {E R C : Type} (c : Codec E) (bits : Nat) (pos : 0 < 
   exact (Nat.mul_pos (ne _ (List.mem_map_of_mem hxs)) pos).ne len
 
 end Constructions.FlockTyped.Network
+
+namespace Constructions.FlockTyped.Deployed
+open Verity Rounds
+
+/-- Framing the projected request gives the reference receiver at every
+budget, even when a message is malformed or never completed. -/
+private theorem fold_frames (m l limit : Nat) :
+    (foldPhase numberCodec 128 digestCodec 512 m l).frames limit =
+      (foldFrames m l).tests.map (Frame.receiveChecked prover limit) := by
+  dsimp +instances only [foldFrames,id,inferInstance,Format.Framed.map,Format.Framed.pair,Format.Framed.many,Format.Framed.one]
+  simp only [foldPhase,lanesPhase,closePhase,samplePhase,Phase.rounds,Phase.frames,Phase.readers,
+    List.map_append,List.map_flatten,List.map_replicate,List.map_cons,List.map_nil,
+    List.nil_append,List.append_nil,List.append_assoc,Phase.receiveFrame,Format.Framing.receive_eq]
+
+theorem front_frames (S : Constraints) (limit : Nat) :
+    (frontPhase numberCodec 128 S).frames limit =
+      (frontFrames S).tests.map (Frame.receiveChecked prover limit) := by
+  dsimp +instances only [frontFrames,id,inferInstance,Format.Framed.map,Format.Framed.pair,Format.Framed.many,Format.Framed.one]
+  simp only [frontPhase,zerocheckPhase,lincheckPhase,ringSwitchPhase,Phase.rounds,Phase.frames,Phase.readers,
+    List.map_append,List.map_flatten,List.map_replicate,List.map_cons,List.map_nil,
+    List.nil_append,List.append_nil,Phase.receiveFrame,Format.Framing.receive_eq]
+
+theorem session_frames (S : Constraints) (limit : Nat) :
+    (sessionPhase numberCodec 128 digestCodec 512 S).frames limit =
+      (plainFraming S).tests.map (Frame.receiveChecked prover limit) := by
+  have front := front_frames S limit
+  have fold := fun l => fold_frames S.m l limit
+  unfold Phase.frames Phase.receiveFrame at front fold
+  dsimp +instances only [plainFraming,levelFrames,id,inferInstance,Format.Framed.map,Format.Framed.pair,
+    Format.Framed.many,Format.Framed.one,Format.Framed.indexed]
+  simp only [sessionPhase,twicePhase,repetitionPhase,openingPhase,lastPhase,lanesPhase,Phase.rounds,
+    Phase.frames,Phase.readers,List.map_append,List.map_flatten,List.map_replicate,List.map_cons,List.map_nil,
+    List.map_flatMap,List.nil_append,List.append_nil,List.append_assoc,Phase.receiveFrame,Format.Framing.receive_eq,front,fold]
+
+theorem masked_session_frames (S : Constraints) (limit : Nat) :
+    (maskedSessionPhase numberCodec 128 digestCodec 512 S).frames limit =
+      (maskedFraming S).tests.map (Frame.receiveChecked prover limit) := by
+  have front := front_frames S limit
+  have fold := fun l => fold_frames S.m l limit
+  unfold Phase.frames Phase.receiveFrame at front fold
+  dsimp +instances only [maskedFraming,maskedRepFrames,hiddenFrames,levelFrames,id,inferInstance,
+    Format.Framed.map,Format.Framed.pair,Format.Framed.many,Format.Framed.one,Format.Framed.indexed]
+  simp only [maskedSessionPhase,twicePhase,maskedRepetitionPhase,innerPhase,hiddenOpeningPhase,
+    closePhase,samplePhase,lastPhase,lanesPhase,Phase.rounds,Phase.frames,Phase.readers,
+    List.map_append,List.map_flatten,List.map_replicate,List.map_cons,List.map_nil,
+    List.map_flatMap,List.nil_append,List.append_nil,List.append_assoc,Phase.receiveFrame,Format.Framing.receive_eq,front,fold]
+
+end Constructions.FlockTyped.Deployed

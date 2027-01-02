@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.Framing
-public import constructions.FlockTyped.BitChannel
+public import constructions.FlockTyped.Request
 public import constructions.FlockTyped.FrameSizes
 
 @[expose] public section
@@ -89,55 +89,6 @@ local instance maskedRepFrames (S : Constraints) : Format.Framed (Format.maskedR
   dsimp only [Format.session,Format.twice,Format.repetition,Format.opening]
   infer_instance
 
-/-- One proof per field format gives exactly the same receiver at every
-budget, including on prefixes of messages that will never be completed. -/
-private theorem field {R : Type} (f : Format R) [x : Format.Framing f] (limit : Nat) :
-    Phase.receiveFrame (fun m => (f.read m).map Prod.snd) limit [] =
-      Frame.receiveChecked prover limit x.test :=
-  (x.receive_eq prover limit).symm
-
-private theorem fold_frames (m l limit : Nat) :
-    (foldPhase numberCodec 128 digestCodec 512 m l).frames limit =
-      (foldFrames m l).tests.map (Frame.receiveChecked prover limit) := by
-  dsimp +instances only [foldFrames,id,inferInstance,Format.Framed.map,Format.Framed.pair,Format.Framed.many,Format.Framed.one]
-  simp only [foldPhase,lanesPhase,closePhase,samplePhase,Phase.rounds,Phase.frames,Phase.readers,
-    List.map_append,List.map_flatten,List.map_replicate,List.map_cons,List.map_nil,
-    List.nil_append,List.append_nil,List.append_assoc,field]
-
-theorem front_frames (S : Constraints) (limit : Nat) :
-    (frontPhase numberCodec 128 S).frames limit =
-      (frontFrames S).tests.map (Frame.receiveChecked prover limit) := by
-  dsimp +instances only [frontFrames,id,inferInstance,Format.Framed.map,Format.Framed.pair,Format.Framed.many,Format.Framed.one]
-  simp only [frontPhase,zerocheckPhase,lincheckPhase,ringSwitchPhase,Phase.rounds,Phase.frames,Phase.readers,
-    List.map_append,List.map_flatten,List.map_replicate,List.map_cons,List.map_nil,
-    List.nil_append,List.append_nil,field]
-
-theorem session_frames (S : Constraints) (limit : Nat) :
-    (sessionPhase numberCodec 128 digestCodec 512 S).frames limit =
-      (plainFraming S).tests.map (Frame.receiveChecked prover limit) := by
-  have front := front_frames S limit
-  have fold := fun l => fold_frames S.m l limit
-  unfold Phase.frames at front fold
-  dsimp +instances only [plainFraming,levelFrames,id,inferInstance,Format.Framed.map,Format.Framed.pair,
-    Format.Framed.many,Format.Framed.one,Format.Framed.indexed]
-  simp only [sessionPhase,twicePhase,repetitionPhase,openingPhase,lastPhase,lanesPhase,Phase.rounds,
-    Phase.frames,Phase.readers,List.map_append,List.map_flatten,List.map_replicate,List.map_cons,List.map_nil,
-    List.map_flatMap,List.nil_append,List.append_nil,List.append_assoc,field,front,fold]
-
-theorem masked_session_frames (S : Constraints) (limit : Nat) :
-    (maskedSessionPhase numberCodec 128 digestCodec 512 S).frames limit =
-      (maskedFraming S).tests.map (Frame.receiveChecked prover limit) := by
-  have front := front_frames S limit
-  have fold := fun l => fold_frames S.m l limit
-  unfold Phase.frames at front fold
-  dsimp +instances only [maskedFraming,maskedRepFrames,hiddenFrames,levelFrames,id,inferInstance,
-    Format.Framed.map,Format.Framed.pair,Format.Framed.many,Format.Framed.one,Format.Framed.indexed]
-  simp only [maskedSessionPhase,twicePhase,maskedRepetitionPhase,innerPhase,hiddenOpeningPhase,
-    closePhase,samplePhase,lastPhase,lanesPhase,Phase.rounds,Phase.frames,Phase.readers,
-    List.map_append,List.map_flatten,List.map_replicate,List.map_cons,List.map_nil,
-    List.map_flatMap,List.nil_append,List.append_nil,List.append_assoc,field,front,fold]
-
-
 theorem front_tests (S : Constraints) :
     (frontFrames S).tests = (Network.frontLengths S).map fun n => Frame.checkWidth (n * 128) := by
   let row := Frame.checkWidth (128*128)
@@ -146,6 +97,26 @@ theorem front_tests (S : Constraints) :
     (((List.replicate (S.kLog-6) [pair]).flatten ++ [Frame.checkWidth (64*128)]) ++
     (List.replicate S.claims [row]).flatten) = _
   simp [Network.frontLengths,pair,row]
+
+open _root_.Flock (F128)
+open Verity.Endpoint
+
+variable (S : Constraints)
+
+/-- One public request serves both parties. Only the verifier supplies
+actual challenge values. The prover uses the same order and lengths. -/
+def sessionRequest (c : SessionCoins F128 S) : Endpoint Party Message Bool :=
+  Network.request numberCodec 128 S c
+
+/-- The verifier reads the projected request with one checked reader per
+reply. The same request supplies the prover's order and challenge widths. -/
+def projectedSession (limit : Nat) (c : SessionCoins F128 S) :=
+  (sessionRequest S c).readFrames (fun _ reader => reader)
+    ((plainFraming S).tests.map (Frame.receiveChecked prover limit))
+
+def projectedMaskedSession (limit : Nat) (c : MaskedSessionCoins F128 S) :=
+  (Network.maskedRequest numberCodec 128 S c).readFrames (fun _ reader => reader)
+    ((maskedFraming S).tests.map (Frame.receiveChecked prover limit))
 
 end Deployed
 end Constructions.FlockTyped
