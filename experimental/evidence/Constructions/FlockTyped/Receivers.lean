@@ -1,14 +1,14 @@
 module
 
 import constructions.FlockTyped.Example.Toy
-import Proofs.Constructions.FlockTyped.Traffic
+import security.Proofs.Endpoint.Framing
 import Proofs.Constructions.FlockTyped.RawTape
-import Proofs.Constructions.FlockTyped.RecoverMessages
+import security.Proofs.Endpoint.View
 import Proofs.Constructions.FlockTyped.Example.Draws
 meta import constructions.FlockTyped.Example.Toy
-meta import Proofs.Constructions.FlockTyped.Traffic
+meta import security.Proofs.Endpoint.Framing
 meta import Proofs.Constructions.FlockTyped.RawTape
-meta import Proofs.Constructions.FlockTyped.RecoverMessages
+meta import security.Proofs.Endpoint.View
 meta import Proofs.Constructions.FlockTyped.Example.Draws
 
 /-! Exercise the public endpoint equalities on small inputs without
@@ -101,41 +101,34 @@ private def bufferedTest : IO Unit := do
   for x in [false,true] do
     for y in [false,true] do
       let reply := fun (i : Nat) (_ : Message) => [[x,y],[],[!x]][i]?
-      let p := Phase.serve (fun i _ => reply i []) ts 0 [[]]
-      let bits := sendFrames p (drawWidths ts)
+      let request := Phase.request ts [[false,false],[]]
+      let bits := answerTo verifier reply request 0 []
       for n in [:6] do
         let q : Endpoint Party Bool Unit := if n == 0 then .done () else .recv prover fun a =>
           if n == 1 then .done () else .recv prover fun b =>
           if n == 2 then .done () else .send prover (!b) <|
           if n == 3 then .done () else .send prover a <|
           if n == 4 then .done () else .recv prover fun _ => .done ()
-        let audit := Phase.messageAuditor ts q
-        let ms := (connect prover verifier p audit).1
-        let log := (connect prover verifier bits (sendFrames audit widths)).1
-        unless Phase.rebuild audit widths (sentValues prover log) == ms do
-          throw (.userError "the incoming bits failed to reconstruct the message view")
         let actual := (connect prover verifier bits q).1
+        let expected := if n < 4 then [[x,y]] else [[x,y],[],[!x]]
+        for r in [request,fragment request] do
+          let answers := offered prover verifier reply r q 0 []
+          unless answers == expected do
+            throw (.userError "wrong complete replies at the interruption")
+          let audit := buffer prover verifier widths r q 0
+          let net := Endpoint.peers verifier_ne_prover.symm bits audit
+          let log := recoverView prover verifier audit (interruptions verifier net)
+          unless localResult verifier prover audit log == some answers do
+            throw (.userError "buffering did not recover the complete replies")
+          let replay := answerTo verifier (fun i _ => answers[i]?) r 0 []
+          unless (connect prover verifier replay q).1 == actual do
+            throw (.userError "replaying only prover replies changed the interrupted exchange")
         for tape in [[!y,x],[y,!x]] do
-          let full := (connect prover verifier p (Phase.request ts [tape,[]])).1
           let peer := supply () q tape
           let observed := (connect prover verifier bits peer).1
-          unless Phase.bitView ts peer full == observed do
+          unless observed == ([(prover,x),(prover,y)] ++ tape.map (Prod.mk verifier) ++
+              [(prover,!x)]).take n do
             throw (.userError "an unread suffix changed the interrupted bit view")
-          unless (sentValues verifier observed).isPrefixOf tape do
-            throw (.userError "a delivered challenge changed the supplied tape")
-        let fixed := (connect prover verifier p (Phase.request ts [[!y,x],[]])).1
-        unless Phase.bitView ts q fixed == actual do
-          throw (.userError "fixed challenges changed the adaptive bit view")
-        let answers := sentValues prover ms
-        let request := Phase.request ts [[false,false],[]]
-        for r in [request,fragment request] do
-          unless offered prover verifier reply r q 0 [] == answers do
-            throw (.userError "splitting a challenge changed a complete reply")
-        let replay := answerTo verifier (fun i _ => answers[i]?) request 0 []
-        unless (connect prover verifier replay q).1 == actual do
-          throw (.userError "replaying only prover replies changed the interrupted exchange")
-        unless Phase.bitView ts q ms == actual do
-          throw (.userError "the message view failed to reconstruct the interrupted bit view")
         count := count + 1
   IO.println s!"{count} bidirectional auditor checks passed"
 
@@ -217,11 +210,11 @@ private def directionTest : IO Unit := do
       let frames := [1,3].map fun w => Endpoint.receiveUntil prover (fun m => m.length == w) k []
       let q := (request ds).readFrames (fun _ reader => reader) frames
       let expected := if 3 ≤ k then some [[true],bs] else none
-      let log := Phase.frameLog k (Network.grouped ts [[true],bs] ds)
+      let log := framedLog verifier prover k (request ds) [[true],bs]
       unless (connect verifier prover q p).1 == log do
         throw (.userError "the oversized reply exposed a different prefix")
-      unless ((connect verifier prover q p).1.map Phase.publicBit) ==
-          (traffic k (request ds) [1,3]).map Phase.publicBit do
+      unless ((connect verifier prover q p).1.map (hidePayload prover)) ==
+          (framedLog verifier prover k (request ds) [[false],[false,false,false]]).map (hidePayload prover) do
         throw (.userError "public lengths predicted different traffic")
       unless (runAgainst verifier prover q p).bind Prod.fst == expected do
         throw (.userError "shared projected request changed the replies")
@@ -246,8 +239,8 @@ private def budgetTest : IO Unit := do
       let q := Phase.requestBits ts frames [[true]]
       let some (answer,peer) := runAgainst verifier prover q p
         | throw (.userError "unexpected stall")
-      unless (connect verifier prover q p).1.map Phase.publicBit ==
-          (traffic k (Phase.request ts [[true]]) [n,1]).map Phase.publicBit do
+      unless (connect verifier prover q p).1.map (hidePayload prover) ==
+          (framedLog verifier prover k (Phase.request ts [[true]]) [List.replicate n false,[false]]).map (hidePayload prover) do
         throw (.userError "the public prediction exposed a trailing bit")
       if max n 1 ≤ k then
         unless answer == some [xs,[true]] && sameNext peer (.send verifier false (.done ())) do

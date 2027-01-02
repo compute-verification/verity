@@ -13,7 +13,7 @@ not cover deployed wide-leaf statements with different level-0 lanes at m = 32â€
 
 | Mode | Prover | Verifier | Replay |
 |---|---|---|---|
-| Plain | [`compiledProver`](../../../security/Proofs/Constructions/FlockTyped/ProjectedSession.lean) | [`tapeVerifier`](../../../security/Proofs/Constructions/FlockTyped/RawTape.lean) | `verifyTape` |
+| Plain | [`compiledProver`](../../../security/Proofs/Constructions/FlockTyped/BitHonest.lean) | [`tapeVerifier`](../../../security/Proofs/Constructions/FlockTyped/RawTape.lean) | `verifyTape` |
 | Masked | [`maskedBits`](../../../security/Proofs/Constructions/FlockTyped/SessionPrivacy.lean) | [`maskedTapeVerifier`](../../../security/Proofs/Constructions/FlockTyped/MaskedTapeVerifier.lean) | `verifyMaskedTape` |
 
 Fix the commitment circuit, statement and size setting. For plain replay,

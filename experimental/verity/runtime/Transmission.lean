@@ -116,16 +116,6 @@ def fragment : Endpoint L (List B) α → Endpoint L (List B) α
   | .recv l k => .recv l fun m => fragment (k m)
   | .send l bs q => bs.foldr (fun b => .send l [b]) (fragment q)
 
-/-- Lower a peer that sends self-delimiting messages and receives a
-public sequence of fixed-width challenges. -/
-def sendFrames : Endpoint L (List B) α → List Nat → Endpoint L B (Option α)
-  | .done a, _ => .done (some a)
-  | .send l m q, ns => sendAll l m >>= fun _ => sendFrames q ns
-  | .recv _ _, [] => .done none
-  | .recv l k, n :: ns => receiveFixed l some n >>= fun
-    | none => .done none
-    | some d => sendFrames (k d) ns
-
 /-- Replace successive sends by the supplied values. A missing value
 stops the endpoint before delivery. Keep every receive continuation. -/
 def supply (stop : α) : Endpoint L V α → List V → Endpoint L V α

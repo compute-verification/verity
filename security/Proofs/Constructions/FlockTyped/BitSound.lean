@@ -75,13 +75,6 @@ def projectedReplies {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 shape) :=
   (Endpoint.runAgainst verifier prover (projectedSession shape limit c) p).bind Prod.fst
 
-theorem projectedReplies_eq {A : Type} (limit : Nat)
-    (p : Endpoint Party Bool A) (c : SessionCoins F128 shape) (fit : c.Fit) :
-    projectedReplies C s least limit p c =
-      Phase.bitReplies (phase).turns ((phase).frames limit) p ((phase).draws c) := by
-  rw [projectedReplies,← session_endpoint _ _ c fit]
-  rfl
-
 theorem projectedVerifier_record {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 shape) :
     (Endpoint.runAgainst verifier prover (projectedVerifier C s least limit c) p).any Prod.fst =
@@ -110,7 +103,7 @@ theorem bitStrategy_response {A : Type} (limit : Nat) (p : Endpoint Party Bool A
     (c : SessionCoins F128 shape) (fit : c.Fit) :
     response numberCodec 128 digestCodec 512 D commit setup s (bitStrategy shape limit p) c =
       projectedExchange C s least limit p c := by
-  rw [projectedExchange,projectedReplies_eq C s least limit p c fit,← Replies.session_eq]
+  rw [projectedExchange,projectedReplies,← session_endpoint _ _ c fit,← Replies.session_eq]
   exact (phase).bitStrategy_exchange limit p c (.inr (session_last shape 128))
     (sessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back False nofun shape)
     ((sessionPhase_fits ..).mpr fit)

@@ -39,17 +39,9 @@ All readers here already name the prover as the source. -/
 def requestBits (ts : List Move) (fs : List (Endpoint Party Bool (Option Message))) (ds : List Message) :=
   (request ts ds).readFrames (fun _ f => f) fs
 
-def bitReplies {A : Type} (ts : List Move) (fs : List (Endpoint Party Bool (Option Message)))
-    (p : Endpoint Party Bool A) (ds : List Message) : Option (List Message) :=
-  (runAgainst verifier prover (requestBits ts fs ds) p).bind Prod.fst
-
 /-- One public budget applies to every frame. Its only effect on an
 oversized message is to stop this verifier without issuing more challenges. -/
 def frames {R C : Type} (phase : Phase R C) (limit : Nat) :=
   phase.readers.map fun f => receiveFrame f limit []
-
-def exchangeBits {R C A : Type} (phase : Phase R C) (limit : Nat)
-    (p : Endpoint Party Bool A) (c : C) : Option R :=
-  (bitReplies phase.turns (phase.frames limit) p (phase.draws c)).bind phase.reply.all
 
 end Constructions.FlockTyped.Phase

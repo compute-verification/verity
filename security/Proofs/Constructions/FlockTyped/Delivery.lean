@@ -63,9 +63,8 @@ theorem projected_traffic (lo : 22 ≤ (shape).m) (hi : (shape).m ≤ 35)
     (compiledProver C s least a tape)).1 = _
   split
   · rename_i long
-    rw [compiledProver_eq C s least a tape long]
     apply publicPrefix_eq verifier_ne_prover blind ss
-    rw [honest_bit_log C s least limit a tape c fit]
+    rw [honest_bit_log C s least limit a tape long c fit]
     have fixed : (sessionRequest shape c).Nonadaptive := Network.request_nonadaptive _ _ _ _
     apply fixed.framedLog_map verifier prover limit _ (by simp [hidePayload])
     simp [List.map_map,Function.comp_def,honest_sizes C s least lo hi a tape long c fit]

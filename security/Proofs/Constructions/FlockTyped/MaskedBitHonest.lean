@@ -24,9 +24,6 @@ local notation "Draw" => MaskedSessionCoins F128 (shape)
 local notation "Witness" => Opening D (Blind := Bits blindBits)
 local notation "Tape" => Window F128 shape (maskSlot C s) 1536
 local notation "phase" => maskedSessionPhase numberCodec 128 digestCodec 512 (shape)
-local notation "peer" => maskedPeer numberCodec 128 digestCodec 512 D commit setup (encode C · least)
-  (maskSlot C) lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
-  1536 innerPoint low s
 local notation "framesOf" => Format.write (Format.maskedSession numberCodec 128 digestCodec 512 (shape))
 
 open Endpoint
@@ -48,6 +45,38 @@ private theorem masked_frames (a : Witness) (t : Tape) (c : Draw) (fit : c.Fit) 
   exact ⟨((phase).readers_messages back r shaped).imp (fun _ _ h => by simpa using h []),
     (phase).length_messages r shaped⟩
 
+private theorem masked_challenges_before (S : Constraints) (c : MaskedSessionCoins F128 S)
+    (fit : c.Fit) (rs : List Message) :
+    let req := Network.maskedRequest numberCodec 128 S
+    ((req c).repliesTo rs).flatMap Prod.snd =
+      (maskedChallengeTape S c).take (((req (zeroMaskedCoins S)).repliesTo rs).flatMap Prod.snd).length := by
+  intro req
+  have pre := repliesTo_sentStream (req c) rs
+  unfold req at pre ⊢
+  rw [masked_sends] at pre
+  rw [List.prefix_iff_eq_take.mp pre,maskedRequest_length,← repliesTo_fragment,
+    maskedRequest_eq _ _ fit,repliesTo_fragment]
+  exact congrArg (fun n => (maskedChallengeTape S c).take n)
+    (request_length (maskedSessionTurns S 128) _ rs
+      (maskedSessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back _ _ fit))
+
+private theorem maskedProgramReply_honest (a : Witness) (t : Tape) (c : Draw)
+    (fit : c.Fit) (go : ¬c.stops packing pinned (maskSlot C s) = true)
+    (len : (framesOf (compiledMaskedResponse C s least a t c)).length =
+      sendCount (maskedSessionTurns (shape) 128)) :
+    let ms := framesOf (compiledMaskedResponse C s least a t c)
+    ∀ rs : List Message, rs.length < ms.length →
+      maskedProgramReply C s least a t rs.length
+        (((Network.maskedRequest numberCodec 128 (shape) c).repliesTo rs).flatMap Prod.snd) =
+        ms[rs.length]? := by
+  intro ms rs lt
+  have release : releaseReply (shape) pinned packing (maskSlot C s) c rs.length = true := by
+    rw [← releaseReply_eq,sentBefore_full pinned packing (maskSlot C s) 128 c go,← len]
+    exact lt
+  rw [masked_challenges_before _ _ fit]
+  refine (maskedProgramReply_request C s least a t ⟨c,fit⟩ rs).trans ?_
+  simp only [maskedReplyAt,release,ite_true,ms]
+
 /-- When the public stopping rule permits every reply, the live receiver
 obtains the complete compiled response. Only individual frames must fit. -/
 theorem projectedMaskedReplies_honest (limit : Nat) (a : Witness) (t : Tape) (c : Draw)
@@ -56,15 +85,16 @@ theorem projectedMaskedReplies_honest (limit : Nat) (a : Witness) (t : Tape) (c 
     projectedMaskedReplies (shape) limit (maskedBits C s least a t) c =
       some (framesOf (compiledMaskedResponse C s least a t c)) := by
   obtain ⟨ok,len⟩ := masked_frames C s least a t c fit
-  have full := masked_replies C s least a t c fit
-  rw [sentBefore_full pinned packing (maskSlot C s) 128 c go,List.take_of_length_le len.le] at full
-  change Phase.replies (phase).turns (peer a t) ((phase).draws c) = _ at full
-  rw [maskedBits_eq,projectedMaskedReplies,← masked_session_endpoint _ _ c fit]
-  have eq := (phase).bitReplies_encoded limit (peer a t) c (.inr (twicePhase_last ..))
+  let z := zeroMaskedCoins (E := F128) (shape)
+  let req := Network.maskedRequest numberCodec 128 (shape)
+  rw [maskedBits,projectedMaskedReplies,← masked_session_endpoint _ _ c fit]
+  refine (phase).bitReplies_honest limit (req c) (req z) c z _ _
+    (maskedRequest_eq (shape) c fit) (maskedRequest_eq (shape) z (zeroMaskedCoins_fit _))
     (maskedSessionPhase_stable ..)
     (maskedSessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back False nofun _)
-    ((maskedSessionPhase_fits ..).mpr fit) (full.symm ▸ ok) (full.symm ▸ fits)
-  exact eq.trans (congrArg some full)
+    ((maskedSessionPhase_fits ..).mpr fit) ((maskedSessionPhase_fits ..).mpr (zeroMaskedCoins_fit _))
+    ok fits ?_
+  exact maskedProgramReply_honest C s least a t c fit go len
 
 private theorem last_opening (S : Constraints) (r : MaskedSessionResponse (ByteDigest 64) F128 S) :
     ∃ xs m, (Format.maskedSession numberCodec 128 digestCodec 512 S).write r = xs ++ [m] ∧

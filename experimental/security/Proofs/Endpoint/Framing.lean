@@ -122,66 +122,64 @@ theorem messagePeer_replay (ab : a ≠ b) (p : Endpoint L (List B) Bool)
           rw [List.length_cons]
           omega
 
-/-- Streaming an honest message peer preserves every complete reply.
-Each reader need only consume its own message, leaving the peer at the
-start of its continuation. No condition is imposed on other strings. -/
-theorem readFrames_sendFrames (ab : a ≠ b) (p : Endpoint L (List B) Bool)
-    (fs : List F) (q : Endpoint L (List B) A) (n : Nat)
-    (total : ∀ xs, xs.length = n → fromInputs b p xs = some true)
-    (last : LastInput b (p >>= fun x => .done (some x))) (ds : List (List B)) :
-    let v := supply false p ds
-    let ms := incoming a b v q
-    ms.length = n →
-    n ≤ fs.length →
-    (∀ {f m}, (f,m) ∈ fs.zip ms → ∀ r : Endpoint L B (Option A),
-      runAgainst a b (read b f) (sendAll a m >>= fun _ => r) = some (some m,r)) →
-    (runAgainst a b (v.readFrames read fs) (sendFrames q (ds.map List.length))).bind Prod.fst =
+/-- If the request succeeds on a list of messages, framing and streaming
+give exactly that list. The prover must supply the next message on its
+actual challenge prefix. Each reader need only consume that message and
+leave its continuation untouched. The request may branch on replies. -/
+theorem readFrames_answerTo (ab : a ≠ b) (p : Endpoint L (List B) Bool)
+    (fs : List F) (ms : List (List B)) (reply : Nat → List B → Option (List B))
+    (ok : fromInputs b p ms = some true)
+    (enough : ms.length ≤ fs.length)
+    (reads : ∀ {f m}, (f,m) ∈ fs.zip ms → ∀ r : Endpoint L B (Option Unit),
+      runAgainst a b (read b f) (sendAll a m >>= fun _ => r) = some (some m,r))
+    (answers : ∀ rs, rs <+: ms → rs.length < ms.length →
+      reply rs.length ((p.repliesTo rs).flatMap Prod.snd) = ms[rs.length]?) :
+    (runAgainst a b (p.readFrames read fs) (answerTo a reply p 0 [])).bind Prod.fst =
       some ms := by
-  induction p generalizing fs q n ds with
-  | done ok =>
-    obtain ⟨rfl,rfl⟩ := total_done b n ok total
-    cases q <;> exact fun _ _ _ => rfl
+  suffices ∀ (i : Nat) (xs : List B), (∀ rs, rs <+: ms → rs.length < ms.length →
+      reply (i+rs.length) (xs ++ (p.repliesTo rs).flatMap Prod.snd) = ms[rs.length]?) →
+      (runAgainst a b (p.readFrames read fs) (answerTo a reply p i xs)).bind Prod.fst =
+        some ms by
+    exact this 0 [] (by simpa using answers)
+  clear answers
+  induction p generalizing ms fs with
+  | done v =>
+    cases ms with
+    | nil => cases ok; exact fun _ _ _ => rfl
+    | cons => contradiction
   | send l d p ih =>
-    obtain ⟨peer,pos,rest,tail⟩ := total_send b total last
-    subst l
-    intro v ms full enough ok
-    dsimp only [ms,v] at full ok ⊢
-    cases ds with
-    | nil => cases q <;> exact absurd full (Nat.ne_of_gt pos).symm
-    | cons m ds =>
-      cases q with
-      | done | send => exact absurd full (Nat.ne_of_gt pos).symm
-      | recv j k =>
-        by_cases e : j = a
-        · subst j
-          rw [supply,incoming_send _ _ ab] at full ok
-          rw [supply,incoming_send _ _ ab,readFrames,runAgainst_bind,List.map_cons,
-            sendFrames,sendAll_receiveFixed ab]
-          exact ih fs (k m) n rest tail ds full enough ok
-        · simp [incoming,supply,connect,sentValues,e,(Nat.ne_of_gt pos).symm] at full
+    by_cases e : l = b
+    · subst l
+      rw [fromInputs,ite_eq_left rfl] at ok
+      intro i xs next
+      rw [readFrames,answerTo,runAgainst_bind,sendAll_receiveFixed ab]
+      refine ih fs ms ok enough reads i (xs ++ d) ?_
+      intro rs pre lt
+      simpa only [repliesTo,List.flatMap_cons,List.append_assoc] using next rs pre lt
+    · simp [fromInputs,e] at ok
   | recv l k ih =>
-    obtain ⟨peer,pos,rest⟩ := total_recv b total
-    subst l
-    intro v ms full enough ok
-    dsimp only [ms,v] at full ok ⊢
-    cases q with
-    | done | recv => exact absurd full (Nat.ne_of_gt pos).symm
-    | send j m q =>
-      by_cases e : j = a
-      · subst j
-        rw [supply,incoming_recv _ _ ab] at full ok
-        cases fs with
-        | nil => exact absurd enough (Nat.not_le.mpr pos)
-        | cons f fs =>
-          rw [List.zip_cons_cons] at ok
-          have one := ok (List.mem_cons_self ..)
-          rw [supply,incoming_recv _ _ ab,sendFrames,runAgainst_readFrames_recv,one]
-          rw [List.length_cons] at full enough
-          refine congrArg (Option.map (m :: ·)) (ih m fs q _ (rest m) (last rfl m) ds (by omega)
-            (by omega) ?_)
-          intro x y mem
-          exact ok (List.mem_cons_of_mem _ mem)
-      · simp [incoming,supply,connect,sentValues,e,(Nat.ne_of_gt pos).symm] at full
+    cases ms with
+    | nil => contradiction
+    | cons m ms =>
+      cases fs with
+      | nil => simp at enough
+      | cons f fs =>
+        rw [fromInputs] at ok
+        split at ok
+        · rename_i e
+          subst l
+          rw [List.zip_cons_cons] at reads
+          intro i xs next
+          have now := next [] List.nil_prefix (by simp)
+          simp only [List.length_nil,Nat.add_zero,repliesTo,List.flatMap_nil,List.append_nil,
+            List.getElem?_cons_zero] at now
+          rw [answerTo,now,runAgainst_readFrames_recv,reads (List.mem_cons_self ..)]
+          refine congrArg (Option.map (m :: ·)) (ih m fs ms ok (Nat.le_of_succ_le_succ enough)
+            (fun {_ _} h => reads (List.mem_cons_of_mem _ h)) (i+1) xs ?_)
+          intro rs pre lt
+          simpa only [repliesTo,List.length_cons,List.getElem?_cons_succ,Nat.add_assoc,Nat.add_comm 1]
+            using next (m :: rs) (List.cons_prefix_cons.mpr ⟨rfl,pre⟩) (Nat.succ_lt_succ lt)
+        · contradiction
 
 /-- Replay a successful request with a per-message limit. The receiver
 chooses its continuation on the actual message. An oversized reply

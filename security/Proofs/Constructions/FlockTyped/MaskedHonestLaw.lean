@@ -1,6 +1,5 @@
 module
 
-import constructions.Common.Count
 public import Proofs.Constructions.FlockTyped.ChannelView
 public import Proofs.Constructions.FlockTyped.MaskedStops
 public import Proofs.Constructions.FlockTyped.MaskedConversationLaw
@@ -22,7 +21,7 @@ variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec D
   (constraints : DecidedStatement D commit → Constraints)
   (encode : (s : DecidedStatement D commit) → Opening D (Blind := Blind) → Table (constraints s))
   (slot : DecidedStatement D commit → MaskSlot)
-  [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] [DecidableEq Digest] [Inhabited Digest]
+  [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] [Inhabited Digest]
   (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E) (ω : Nat → E)
   (padding : E) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
   (tauLeaf : Word → List Bool → Digest) (saltBits : Nat) (point : Nat → E) (low : E → Nat)
@@ -34,7 +33,6 @@ local notation "deliveredReplies" => fun s a tape (c : MaskedSessionCoins E (con
       (Prod.fst (maskedResponse D commit constraints encode slot lagrange skip pinned packing ω padding node leaf
         tauLeaf saltBits point low s a tape c)))
 
-omit [DecidableEq Digest] in
 theorem maskedReplies_agree (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
     (tape : MaskedTape E (constraints s)) (codecs : Codecs coin numberBits digest digestBits)
     (c d : MaskedSessionCoins E (constraints s)) (fc : c.Fit) (fd : d.Fit) :
@@ -46,7 +44,6 @@ theorem maskedReplies_agree (s : DecidedStatement D commit) (a : Opening D (Blin
     (sentBefore_agrees _ (fun t h => MaskedSessionCoins.stopsAt_fixed coin numberBits
       pinned packing (slot s) codecs.long codecs.back c d fc fd t h))
 
-omit [DecidableEq Digest] in
 /-- On two well-shaped challenge tapes the bits already delivered
 determine both the next reply and whether the prover refuses it. -/
 theorem maskedReply_prefix (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
@@ -64,7 +61,6 @@ theorem maskedReply_prefix (s : DecidedStatement D commit) (a : Opening D (Blind
     (maskedReplies_agree coin numberBits digest digestBits D commit constraints encode slot lagrange skip
       pinned packing ω padding node leaf tauLeaf saltBits point low s a tape codecs c d fc fd i)
 
-omit [DecidableEq Digest] in
 /-- Both the message prover and its bit implementation complete just the
 challenges preceding this reply. This also covers the first refusal. -/
 theorem maskedReply_take (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
@@ -86,7 +82,6 @@ theorem maskedReply_take (s : DecidedStatement D commit) (a : Opening D (Blind :
   rw [eq]
   exact List.take_left' (List.length_take_of_le ((drawsBeforeSend_le ts i).trans_eq size))
 
-omit [DecidableEq Digest] in
 private theorem masked_turn (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
     (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s))
     (codecs : Codecs coin numberBits digest digestBits) (fit : c.Fit) :
@@ -116,7 +111,6 @@ private theorem masked_turn (s : DecidedStatement D commit) (a : Opening D (Blin
   exact maskedReply_take coin numberBits digest digestBits D commit constraints encode slot lagrange skip
     pinned packing ω padding node leaf tauLeaf saltBits point low s a tape codecs c fit (sendCount u)
 
-omit [DecidableEq Digest] in
 /-- The verifier sees the exact prefix through the last delivered challenge,
 including on tapes where parsing the entire response would return none. -/
 theorem masked_transcript (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
@@ -145,7 +139,6 @@ theorem masked_transcript (s : DecidedStatement D commit) (a : Opening D (Blind 
     masked_turn coin numberBits digest digestBits D commit constraints encode slot
     lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s a tape c codecs fit u v e
 
-omit [DecidableEq Digest] in
 /-- The honest prover stops exactly on the designated challenges. Otherwise the
 parser recovers its response, even when the verifier will reject that response. -/
 theorem maskedRunResponse_honest (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
@@ -218,54 +211,6 @@ theorem maskedRunResponse_honest (s : DecidedStatement D commit) (a : Opening D 
     exact readMaskedSession_back coin numberBits digest digestBits long back codecs.longDigest codecs.backDigest _ _
       (maskedResponse_shaped _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ s a tape c fit).1
       (maskedResponse_shaped _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ s a tape c fit).2
-
-omit [DecidableEq Digest] in
-/-- A masked peer refuses at the prescribed challenge stops. Whether the
-returned equations hold remains a separate verifier check. -/
-theorem exchange_masked (s : DecidedStatement D commit) (a : Opening D (Blind := Blind))
-    (tape : MaskedTape E (constraints s)) (c : MaskedSessionCoins E (constraints s))
-    (codecs : Codecs coin numberBits digest digestBits) (fit : c.Fit) :
-    let phase := maskedSessionPhase coin numberBits digest digestBits (constraints s)
-    let reply := maskedHonestReply coin numberBits digest digestBits D commit constraints encode slot
-      lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s a tape
-    phase.exchange (phase.peer reply) c =
-      if c.stops packing pinned (slot s) then none
-      else some (maskedResponse D commit constraints encode slot lagrange skip pinned packing ω padding
-        node leaf tauLeaf saltBits point low s a tape c).1 := by
-  intro phase reply
-  exact (phase.exchange_peer reply c
-    (maskedSessionPhase_backs coin numberBits digest digestBits codecs.long codecs.back False nofun _)
-    ((maskedSessionPhase_fits ..).mpr fit)).trans
-      (maskedRunResponse_honest coin numberBits digest digestBits D commit constraints encode slot lagrange
-        skip pinned packing ω padding node leaf tauLeaf saltBits point low s a tape c codecs fit)
-
-/-- The masked endpoints preserve exactly the completeness of the
-conversation. A verifier counts a refusal as a failed trial in both runs. -/
-theorem exchange_masked_complete_iff (eval : ∀ {n}, Op n → Bits n → Bool)
-    (s : DecidedStatement D commit) (codecs : Codecs coin numberBits digest digestBits)
-    (draws : List (MaskedTape E (constraints s) × MaskedSessionCoins E (constraints s)))
-    (fits : ∀ d ∈ draws, d.2.Fit) (ε : Nat) :
-    let phase := maskedSessionPhase coin numberBits digest digestBits (constraints s)
-    Complete (Statement := Unit) (fun _ a => Relation D eval commit s.toCircuitStatement a)
-      (fun _ a t => phase.peer (maskedHonestReply coin numberBits digest digestBits D commit constraints
-        encode slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s a t)) id
-      (fun p c _ => (phase.exchange p c).any fun m => maskedFlock D commit constraints lagrange skip
-        pinned packing ω padding node leaf tauLeaf saltBits point low s m c)
-      (fun _ accepted => accepted = true) (fun _ _ event => hits draws event ≤ ε) ↔
-    MaskedConversationCompleteness coin numberBits digest digestBits D eval commit constraints encode slot
-      lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s draws ε := by
-  intro phase
-  unfold MaskedConversationCompleteness Complete
-  refine forall_congr' fun x => forall_congr' fun a => imp_congr_right fun _ => ?_
-  apply iff_of_eq
-  apply congrArg (fun n : Nat => n ≤ ε)
-  refine hits_congr draws fun d mem => not_congr ?_
-  dsimp only [id]
-  rw [phase.exchange_peer _ d.2
-    (maskedSessionPhase_backs coin numberBits digest digestBits codecs.long codecs.back False nofun _)
-    ((maskedSessionPhase_fits ..).mpr (fits d mem))]
-  exact (maskedVerdictAt_iff coin numberBits digest digestBits D commit constraints lagrange skip pinned packing
-    ω padding node leaf tauLeaf saltBits point low s _ d.2 codecs (fits d mem)).symm
 
 end run
 

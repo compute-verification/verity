@@ -38,9 +38,9 @@ private def checkSessionFormat (S : Constraints) (bit : Codec Nat) : IO Unit := 
 
 private def checkPhase {R C : Type} (name : String) (phase : Phase R C) (c : C) : IO Unit := do
   let ms := fixtures phase
-  let reply := fun (k : Nat) (_ : List Message) => ms[k]?
-  let p := phase.peer reply
-  let wire := Endpoint.connect prover verifier p (Phase.request phase.turns (phase.draws c))
+  let request := Phase.request phase.turns (phase.draws c)
+  let p := Phase.serve (fun k _ => ms[k]?) phase.turns 0 [[]]
+  let wire := Endpoint.connect prover verifier p request
   unless wire.1.length == phase.turns.length && wire.2.isSome do
     throw (IO.userError s!"{name} incomplete log")
   let some r := phase.exchange p c | throw (IO.userError s!"{name} failed to parse")
@@ -49,18 +49,22 @@ private def checkPhase {R C : Type} (name : String) (phase : Phase R C) (c : C) 
     | throw (.userError s!"{name} failed to recover message boundaries")
   unless phase.messages decodedStream == ms && (phase.readStream (ms.flatten ++ [true])).isNone do
     throw (.userError s!"{name} stream consumption")
-  let bits := Endpoint.sendFrames p ((phase.draws c).map List.length)
+  let read := fun budget (answers : Nat → Option Message) =>
+    let bits := Endpoint.answerTo verifier (fun i _ => answers i) request 0 []
+    let q := request.readFrames (fun _ r => r) (phase.frames budget)
+    ((Endpoint.runAgainst verifier prover q bits).bind Prod.fst).bind phase.reply.all
   let limit := (ms.map List.length).foldl max 0
-  let some decoded := phase.exchangeBits limit bits c
+  let some decoded := read limit (fun i => ms[i]?)
     | throw (.userError s!"{name} bit peer failed at exact budget")
   unless phase.messages decoded == ms do throw (.userError s!"{name} bit replies changed")
-  if limit > 0 && (phase.exchangeBits (limit - 1) bits c).isSome then
+  if limit > 0 && (read (limit - 1) (fun i => ms[i]?)).isSome then
     throw (.userError s!"{name} oversized reply")
   for k in List.range ms.length do
-    let stopped := phase.peer fun j xs => if j == k then none else reply j xs
-    unless (phase.exchange stopped c).isNone do throw (IO.userError s!"{name} missed stop {k}")
-    let malformed := phase.peer fun j xs => if j == k then some [] else reply j xs
-    unless (phase.exchange malformed c).isNone do throw (IO.userError s!"{name} missed empty reply {k}")
+    for bad in [none, some []] do
+      let answers := fun j => if j == k then bad else ms[j]?
+      let p := Phase.serve (fun j _ => answers j) phase.turns 0 [[]]
+      unless (phase.exchange p c).isNone && (read limit answers).isNone do
+        throw (IO.userError s!"{name} missed missing or empty reply {k}")
   IO.println s!"{name} {wire.1.length} deliveries, {ms.length} stops and {ms.length} malformed replies"
 
 
@@ -395,9 +399,11 @@ private def checkBitPeer : IO Unit := do
     let receiver := echo.readFrames (fun _ => read) [m.length]
     unless (Endpoint.connect prover verifier sender receiver).2 == some (xs == m, some [xs]) do
       throw (.userError "adaptive frame response")
-  unless (Phase.bitReplies [.draw 1] [] (.recv verifier fun _ => .done ()) []).isNone do
+  let receive := fun ts fs ds (p : Endpoint Party Bool Unit) =>
+    (Endpoint.runAgainst verifier prover (Phase.requestBits ts fs ds) p).bind Prod.fst
+  unless (receive [.draw 1] [] [] (.recv verifier fun _ => .done ())).isNone do
     throw (.userError "missing challenge")
-  unless (Phase.bitReplies [.send] [] (.send verifier true (.done ())) []).isNone do
+  unless (receive [.send] [] [] (.send verifier true (.done ()))).isNone do
     throw (.userError "missing reader")
   -- Projected values stand in for coefficients. The final frame can
   -- contain any legal list, independently of the two projected values.
@@ -411,23 +417,26 @@ private def checkBitPeer : IO Unit := do
         Endpoint.sendAll verifier xs >>= fun _ => Endpoint.done (b,d)
     unless (Endpoint.connect prover verifier sender q).2 == some ((false,true),some [m,xs]) do
       throw (.userError "projected reply runs")
-  let record := fun limit xs => Phase.bitReplies t.turns [read limit] (peer xs) [[true]]
+  let record := fun limit xs => receive t.turns [read limit] [[true]] (peer xs)
   for limit in [m.length - 1, m.length, m.length + 1] do
     for k in List.range (m.length + 2) do
       let got := record limit ((m ++ [false]).take k)
       let expected := if m.length ≤ min limit k then some [m] else none
       unless got == expected do throw (.userError s!"circuit reader at bit {k}, budget {limit}")
+  let decode := fun c p =>
+    (receive t.turns (t.frames m.length) (t.draws (c,())) p).bind t.reply.all
   for k in List.range m.length do
-    unless (t.exchangeBits m.length (peer (m.take k)) (true,())).isNone do
+    unless (decode true (peer (m.take k))).isNone do
       throw (.userError s!"accepted a truncated reply at bit {k}")
-  let complete := t.exchangeBits m.length (peer (m ++ [false])) (true,())
+  let complete := decode true (peer (m ++ [false]))
   unless complete.map Prod.snd == some [true,false,true] do throw (.userError "trailing send")
   let wrong : Endpoint Party Bool Unit := .recv verifier fun _ => .send prover true (.done ())
   let early : Endpoint Party Bool Unit := .send verifier true (.done ())
   for p in [wrong,early] do
-    unless (t.exchangeBits m.length p (false,())).isNone do throw (.userError "invalid bit peer")
+    unless (decode false p).isNone do throw (.userError "invalid bit peer")
   let empty := Phase.append (.draw 0 (Format.vector Format.bit 0)) (.send Format.bit)
-  unless (empty.exchangeBits 1 (.send verifier true (.done ())) (Fin.elim0,())).map Prod.snd == some true do
+  let got := receive empty.turns (empty.frames 1) (empty.draws (Fin.elim0,())) (.send verifier true (.done ()))
+  unless (got.bind empty.reply.all).map Prod.snd == some true do
     throw (.userError "zero-bit challenge blocked delivery")
 
 def main : IO Unit := do
@@ -442,7 +451,7 @@ def main : IO Unit := do
   checkLengths (Format.list Format.bit)
   checkLengths Format.bits
   let t := Phase.append (.draw 1 Format.bit) (.send Format.bit)
-  let echo := t.peer fun _ xs => xs.getLast?
+  let echo := Phase.serve (fun _ xs => xs.getLast?) t.turns 0 [[]]
   for b in [true,false] do
     unless (t.exchange echo (b,())).map Prod.snd == some b do throw (IO.userError "echo")
   let early : Endpoint Party Message Unit := .send verifier [true] (.done ())

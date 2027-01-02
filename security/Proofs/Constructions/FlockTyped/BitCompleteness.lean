@@ -1,86 +1,61 @@
 module
-public import security.Proofs.Transmission
-
 public import Proofs.Constructions.FlockTyped.BitChannel
 public import Proofs.Constructions.FlockTyped.PhaseDelivery
+public import Proofs.Constructions.FlockTyped.FixedPlan
 
-@[expose] public section
+public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped.Phase
 open Verity Endpoint Rounds
-variable {A : Type}
 
-/-- Streaming each complete response and buffering the challenge bits
-recovers exactly the original list, even at adjacent sends. Only
-prefixes of the actual replies matter. Other inputs are unrestricted. -/
-theorem bitReplies_exact (ts : List Move) (p : Endpoint Party Message A)
-    (ds : List Message) (fs : List (Message → Option Message)) (limit : Nat)
-    (last : ts = [] ∨ ∃ pre, ts = pre ++ [.send])
-    (full : (replies ts p ds).length = sendCount ts)
-    (ok : List.Forall₂ (fun f m => ∀ i, i ≤ m.length →
-      (f (m.take i) = some [] ↔ i = m.length)) fs (replies ts p ds))
-    (fits : ∀ m ∈ replies ts p ds, m.length ≤ limit) :
-    bitReplies ts (fs.map fun f => receiveFrame f limit [])
-      (sendFrames p (ds.map List.length)) ds = some (replies ts p ds) := by
-  have h := readFrames_sendFrames verifier prover (fun _ r => r) verifier_ne_prover
-    (blankRequest ts) (fs.map fun f => receiveFrame f limit []) p (sendCount ts)
-    (fun xs => request_total _ _ xs (List.length_replicate ..)) (blankRequest_last _ last) ds
-  simp only [supply_blankRequest,incoming_request] at h
-  refine h full (by rw [List.length_map,ok.length_eq,full]) ?_
-  intro reader m mem r
-  rw [List.zip_map_left] at mem
-  obtain ⟨⟨f,msg⟩,inPair,eq⟩ := List.mem_map.mp mem
-  obtain ⟨rfl,rfl⟩ := Prod.mk.inj eq
-  refine (receiveUntil_iff verifier_ne_prover _ _ _ _ _).mpr
-    ⟨rfl,fits _ (List.of_mem_zip inPair).2,?_⟩
-  simpa only [decide_eq_true_eq,id_eq] using (List.forall₂_iff_zip.mp ok).2 inPair
+private theorem answerTo_widths (ts : List Move) (ds es : List Message)
+    (same : ds.map List.length = es.map List.length)
+    (reply : Nat → Message → Option Message) (i : Nat) (bs : Message) :
+    answerTo verifier reply (request ts ds) i bs =
+      answerTo verifier reply (request ts es) i bs := by
+  induction ts generalizing ds es i bs with
+  | nil => rfl
+  | cons t ts ih =>
+    cases t with
+    | send =>
+      rw [request,request,answerTo,answerTo]
+      cases reply i bs <;> simp only [ih ds es same]
+    | draw =>
+      cases ds <;> cases es <;> simp at same
+      · rfl
+      · rename_i d ds e es
+        simp only [request,answerTo,same.1,ih ds es same.2]
 
-/-- All challenge widths are public and fixed independently of their values. -/
-theorem bitReplies_encoded {R C : Type} (phase : Phase R C) (limit : Nat)
-    (p : Endpoint Party Message A) (c : C)
-    (last : phase.turns = [] ∨ ∃ pre, phase.turns = pre ++ [.send])
-    (stable : phase.Stable) (back : phase.Backs False) (fit : phase.Fits c)
-    (ok : List.Forall₂ (fun f m => f m = some []) phase.readers (replies phase.turns p (phase.draws c)))
-    (fits : ∀ m ∈ replies phase.turns p (phase.draws c), m.length ≤ limit) :
-    bitReplies phase.turns (phase.frames limit) (sendFrames p (drawWidths phase.turns)) (phase.draws c) =
-      some (replies phase.turns p (phase.draws c)) := by
-  unfold frames
-  rw [← phase.widths back c fit]
-  refine bitReplies_exact _ _ _ _ _ last (ok.length_eq.symm.trans phase.length_readers) ?_ fits
-  refine List.forall₂_of_length_eq_of_get ok.length_eq ?_
-  intro j hj hj'
-  exact first_complete (stable.closed _ (List.get_mem _ ⟨j,hj⟩)) (ok.get hj hj')
-
-theorem exchangeBits_exact {R C : Type} (phase : Phase R C) (limit : Nat)
-    (p : Endpoint Party Message A) (c : C)
-    (last : phase.turns = [] ∨ ∃ pre, phase.turns = pre ++ [.send])
-    (stable : phase.Stable) (back : phase.Backs False) (fit : phase.Fits c)
-    (ok : List.Forall₂ (fun f m => f m = some []) phase.readers (replies phase.turns p (phase.draws c)))
-    (fits : ∀ m ∈ replies phase.turns p (phase.draws c), m.length ≤ limit) :
-    phase.exchangeBits limit (sendFrames p (drawWidths phase.turns)) c = phase.exchange p c := by
-  rw [exchangeBits,phase.bitReplies_encoded limit p c last stable back fit ok fits]
-  rfl
-
-open Rounds.Execution
-
-/-- The same response is recovered from the encoded peer as from its
-turn function. All framing conditions refer to the typed response. -/
-theorem bitReplies_peer {R C : Type} (phase : Phase R C) (limit : Nat)
-    (f : Nat → List Message → Option Message) (c : C) (r : R)
-    (last : phase.turns = [] ∨ ∃ pre, phase.turns = pre ++ [.send])
-    (stable : phase.Stable) (b : phase.Backs False) (back : phase.Backs True)
-    (fit : phase.Fits c) (shaped : phase.Shaped r)
-    {xs : List Message}
-    (run : chainMessages phase.turns (Strategy.turns f) (phase.draws c) = xs.map some)
-    (parts : split phase.turns xs = (phase.messages r,phase.draws c))
-    (fits : ∀ m ∈ phase.messages r, m.length ≤ limit) :
-    bitReplies phase.turns (phase.frames limit) (sendFrames (phase.peer f) (drawWidths phase.turns))
-      (phase.draws c) = some (phase.messages r) := by
-  have msgs := phase.peer_messages f c b fit run (by rw [parts]; exact phase.length_messages r shaped)
-  rw [parts] at msgs
-  have ok := (phase.readers_messages back r shaped).imp
-    (S := fun g m => g m = some []) (fun _ _ h => by simpa using h [])
-  rw [phase.bitReplies_encoded limit _ c last stable b fit (by rw [msgs]; exact ok)
-    (by rw [msgs]; exact fits),msgs]
+/-- The public template fixes widths. The live reply is tested only
+on prefixes of the verifier's actual request. -/
+theorem bitReplies_honest {R C : Type} (phase : Phase R C) (limit : Nat)
+    (p q : Endpoint Party Message Bool) (c z : C)
+    (reply : Nat → Message → Option Message) (ms : List Message)
+    (actual : p.fragment = (phase.template c).fragment)
+    (publicReq : q.fragment = (phase.template z).fragment)
+    (stable : phase.Stable) (back : phase.Backs False) (fit : phase.Fits c) (zero : phase.Fits z)
+    (ok : List.Forall₂ (fun f m => f m = some []) phase.readers ms)
+    (fits : ∀ m ∈ ms, m.length ≤ limit)
+    (answers : ∀ rs : List Message, rs.length < ms.length →
+      reply rs.length ((p.repliesTo rs).flatMap Prod.snd) = ms[rs.length]?) :
+    (runAgainst verifier prover (requestBits phase.turns (phase.frames limit) (phase.draws c))
+      (answerTo verifier reply q 0 [])).bind Prod.fst = some ms := by
+  rw [← answerTo_fragment,publicReq,answerTo_fragment,template,
+    answerTo_widths _ _ _ ((phase.widths back z zero).trans (phase.widths back c fit).symm)]
+  have count := ok.length_eq.symm.trans phase.length_readers
+  refine readFrames_answerTo verifier prover (fun _ r => r) verifier_ne_prover
+    (phase.template c) (phase.frames limit) ms reply
+    (request_total _ _ ms (phase.length_draws c fit) count)
+    (by rw [frames,List.length_map,ok.length_eq]) ?_ ?_
+  · intro reader m mem r
+    rw [frames,List.zip_map_left] at mem
+    obtain ⟨⟨f,msg⟩,inPair,eq⟩ := List.mem_map.mp mem
+    obtain ⟨rfl,rfl⟩ := Prod.mk.inj eq
+    refine (receiveUntil_iff verifier_ne_prover _ _ _ _ _).mpr ⟨rfl,fits _ (List.of_mem_zip inPair).2,?_⟩
+    simp only [decide_eq_true_eq,id_eq]
+    exact first_complete (stable.closed _ (List.of_mem_zip inPair).1) ((List.forall₂_iff_zip.mp ok).2 inPair)
+  · intro rs _ lt
+    rw [← repliesTo_fragment,← actual,repliesTo_fragment]
+    exact answers rs lt
 
 end Constructions.FlockTyped.Phase

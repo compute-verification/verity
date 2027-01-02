@@ -160,27 +160,6 @@ supplies all the challenge bits actually used by the prover. -/
 def maskedBits (a : Witness) (r : Tape) :=
   answerTo verifier (maskedProgramReply C s least a r) (request) 0 []
 
-/-- Equality of endpoints, including early refusals, before selecting
-the peer, the delivery schedule or any interruptions. -/
-theorem maskedBits_eq (a : Witness) (r : Tape) :
-    maskedBits C s least a r =
-      sendFrames (maskedPeer numberCodec 128 digestCodec 512 D commit setup (encode C · least)
-        (maskSlot C) lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau
-        1536 innerPoint low s a r) (drawWidths (scheduleM)) := by
-  let z := zeroMaskedCoins (E := F128) (shape)
-  let reply := fun k bs => (referenceReply) a r k (completeMaskedCoins numberCodec 128 (shape) bs)
-  unfold maskedBits
-  refine Eq.trans (answerTo_congr (n := (maskedChallengeTape (shape) z).length)
-    (g := reply) _ _ _ _ ?_ ?_) ?_
-  · intro answers
-    rw [masked_sends (shape) z,List.length_nil,Nat.zero_add]
-  · exact maskedProgramReply_eq C s least a r
-  have fit : z.Fit := zeroMaskedCoins_fit (shape)
-  rw [← answerTo_fragment,maskedRequest_eq (shape) z fit,answerTo_fragment]
-  exact Phase.answerTo_request reply (scheduleM) _ _ [] [] 0
-    (maskedSessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back (shape) z fit)
-    (fun _ => rfl)
-
 private theorem transcript_replies (c : Draw) (ms : List Message) :
     let n := sentBefore (scheduleM) (c.1.stopsAt pinned packing (maskSlot C s) 128)
     sentValues prover (Phase.transcript (scheduleM) (ms.take n)

@@ -36,8 +36,7 @@ theorem projected_iff_direct (limit : Nat) (a : Opening D (Blind := Bits blindBi
     (session D commit setup (encode C · least) lagrange skip pinned packing omega sizedNode sizedLeaf
       1536 low s a tape c))
   rw [projected_budget C s least limit n le _ c fit, and_iff_right long,
-    compiledProver_eq C s least a tape long,
-    projectedVerifier_replay,projectedExchange_honest C s least n a tape c fit fits,Option.any_some,
+    projectedVerifier_replay,projectedExchange_honest C s least n a tape long c fit fits,Option.any_some,
     ← IOP.compile_prove (constraints := setup) (tableOf := (encode C · least)),
     IOP.replay_prove sizedNode sizedLeaf 1536 lagrange skip pinned packing omega low shape tape long
       (encode C s least a) c fit.1.2.1 fit.2.2.1, and_comm]

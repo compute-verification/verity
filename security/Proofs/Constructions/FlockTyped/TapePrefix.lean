@@ -68,64 +68,6 @@ variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
     (s : DecidedStatement D commit) (least : Nat)
 local notation "shape" => constraints C s least
 
-/-- Any tape of the public length can supply the unrevealed challenges. -/
-theorem programReply_padding (a : Opening D (Blind := Bits blindBits)) (tape : Message)
-    (enough : tapeBits 1536 shape ≤ tape.length) (i : Nat) :
-    let n := challengeBitsBefore shape i
-    ∀ bs pad : Message, bs.length = challengeBits shape → pad.length = challengeBits shape →
-      programReply C s least a tape i (bs.take n ++ pad.drop n) = programReply C s least a tape i bs := by
-  rw [challengeBitsBefore_eq]
-  let ts := sessionTurns shape 128
-  intro n
-  apply (ChallengePrefix.padding_iff _ _ _).mpr
-  intro xs ys hx hy same
-  rw [programReply_eq C s least a tape enough i xs hx.le,
-      programReply_eq C s least a tape enough i ys hy.le]
-  let read := completeCoins numberCodec 128 shape
-  have widths := sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back shape
-  have fx := completeCoins_fit numberCodec 128 shape xs
-  have fy := completeCoins_fit numberCodec 128 shape ys
-  refine ChallengePrefix.reply_prefix (sessionDraws numberCodec 128) (fun c =>
-    (sessionMessages numberCodec 128 digestCodec 512 shape
-      (session D commit (constraints C · least) (encode C · least) lagrange skip pinned packing omega
-        sizedNode sizedLeaf 1536 low s a tape c))[i]?) (drawsBeforeSend ts i)
-    (widths _ fx) (widths _ fy) ?_ ?_
-  · rw [← challengeTape_eq shape _ fx,← challengeTape_eq shape _ fy,
-        (challengeTape_complete shape xs hx).2.1,(challengeTape_complete shape ys hy).2.1]
-    exact same
-  · exact session_causal numberCodec 128 digestCodec 512 D commit (constraints C · least) (encode C · least)
-      lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s a tape
-      deployed_codecs.long deployed_codecs.back (read xs) (read ys) i fx fy
-
-/-- For every completion of the incoming challenges, evaluating this
-reply on the public prefix gives the same result as on the complete tape.
-In particular the choice of padding cannot affect the reply. -/
-theorem programReply_prefix (a : Opening D (Blind := Bits blindBits)) (tape : Message)
-    (enough : tapeBits 1536 shape ≤ tape.length) (i : Nat) (bs : Message)
-    (len : bs.length = challengeBits shape) :
-    let n := challengeBitsBefore shape i
-    programReply C s least a tape i (bs.take n) = programReply C s least a tape i bs := by
-  intro n
-  let pad := challengeTape shape (zeroCoins shape)
-  refine Eq.trans ?_ (programReply_padding C s least a tape enough i bs pad len rfl)
-  unfold programReply readPrefix
-  rw [ChallengePrefix.read_take _ (pad := pad) len n]
-
-/-- After any i replies, the request exposes exactly enough challenges
-to compute reply i. The earlier reply values may be arbitrary. -/
-theorem programReply_request (a : Opening D (Blind := Bits blindBits)) (tape : Message)
-    (enough : tapeBits 1536 shape ≤ tape.length)
-    (c : SessionCoins _root_.Flock.F128 shape) (fit : c.Fit) (xs : List Message) :
-    let challenges := ((sessionRequest shape c).repliesTo xs).flatMap Prod.snd
-    programReply C s least a tape xs.length challenges =
-      (compileResponse C s least a tape c).bind fun out =>
-        ((Format.session numberCodec 128 digestCodec 512 shape).write out)[xs.length]? := by
-  have len := challengeTape_length shape c fit
-  dsimp only
-  rw [challenges_before shape c fit,programReply_prefix C s least a tape enough _ _ len,
-    programReply,readPrefix_eq shape _ len.le,completeCoins_tape shape c fit]
-  rfl
-
 theorem tapeVerifier_eq (limit : Nat) (bs : Message) (len : bs.length = challengeBits shape) :
     tapeVerifier C s least limit bs =
       projectedVerifier C s least limit (completeCoins numberCodec 128 shape bs) := by

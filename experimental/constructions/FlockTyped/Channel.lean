@@ -30,10 +30,6 @@ def serve (f : Nat → List Message → Option Message) :
     | some m => .send verifier m (serve f ts (k+1) (xs ++ [m]))
   | .draw _ :: ts, k, xs => .recv verifier fun d => serve f ts k (xs ++ [d])
 
-/-- Start at the public empty input, before the first reply. -/
-def peer {R C : Type} (phase : Phase R C) (f : Nat → List Message → Option Message) :=
-  serve f phase.turns 0 [[]]
-
 /-- Core stops at the first failed rendezvous. A later challenge cannot
 cross an unanswered request. -/
 def replies {A : Type} (ts : List Move) (p : Endpoint Party Message A) (ds : List Message) : List Message :=

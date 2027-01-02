@@ -548,9 +548,8 @@ the masked variant, and the separate deployed byte format.
 * `CausalTurns`, `OpeningLevelsAgree`, `OpeningCausal`, `FrontCausal`, `SessionCausal`: each honest message reads only the
   coins before it (`front_causal`, `opening_causal`, `session_causal`); any prover's response, filled from its moves'
   messages (`send_shape`), likewise (`Phase.fill_follows`, `Phase.fill_reads`).
-* `Channel` runs the phase over whole messages. Every fixed peer has one prover across
-  challenge streams, and installing a turn function preserves the parsed response
-  (`Phase.strategy_exchange`, `Phase.exchange_peer`).
+* `Channel` uses one prover across all challenge streams of a fixed
+  endpoint (`Phase.strategy_exchange`).
 * `Network` relates a completed endpoint trace to one prover for every challenge stream.
   `messages` allows several deliveries per turn. For one delivery per message,
   `Records.grouped_run` discharges framing. `Records.replay` also covers a
@@ -564,7 +563,7 @@ the masked variant, and the separate deployed byte format.
   `FrontDelivery` (`Network.frontPlan_framed`) derives these lists from the three circuit programs,
   using `ZeroDelivery`, `LincheckProgram` and `SwitchDelivery`. `Network.frontPlan_bits`
   proves that the bit reader recovers the same replies at the same challenge boundaries.
-* `HonestRun`, `HonestCoins`, `HonestLaw`: the honest prover's run is the honest session (`response_honest`, `exchange_honest`); a
+* `HonestRun`, `HonestCoins`, `HonestLaw`: the honest prover's run is the honest session (`response_honest`); a
   run replayed from its messages is the run (`replay_run`).
 * `MaskedDrawsBack`, `MaskedConversationLaw`: the masked session's phase, at the deployed lengths, and the same for masked
   Flock's run against any prover (`masked_draws_back`, `maskedVerdictAt_iff`, `masked_session_order`).
@@ -583,7 +582,7 @@ the masked variant, and the separate deployed byte format.
   `trySuffixes_stops` characterizes failure for any list. With exhaustive references, `trySuffixes_exact`
   tests whether a live completion exists for this prefix argument.
 * `MaskedHonestLaw`: the masked honest prover's run is the masked session's answer, or refused where the coins stop it
-  (`maskedRunResponse_honest`, `exchange_masked`).
+  (`maskedRunResponse_honest`).
 
 ## The deployed verifiers
 * `DeployedField`, `DeployedPacking`, `DeployedOpeningHashes`: the deployed field, packing and hashes, and the facts the
