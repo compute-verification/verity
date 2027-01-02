@@ -67,12 +67,8 @@ theorem checkedMasked_verdict {A : Type} (p : Endpoint Party Bool A) (bs : Messa
   dsimp only
   unfold maskedTapeVerifier
   split
-  · rename_i len
-    obtain ⟨h,eq,_⟩ := maskedChallengeTape_complete (shape) bs len
-    have fit := fit_maskedSession h
-    apply openChallenges_verdict prover verifier cert verifier_ne_prover.symm size test p _ bs valid
-    rw [← eq,supply_masked _ _ _ fit]
-    exact maskedSession_lastInput _ _ _
+  · exact openChallenges_verdict prover verifier cert verifier_ne_prover.symm size test p _ bs valid
+      ((maskedSession_lastInput (shape) limit (zeroMaskedCoins (shape))).supply bs) _
   · rfl
 
 /-- The same uniform challenges and prover windows suffice after framing.
@@ -161,14 +157,13 @@ theorem verifyCheckedMasked_run (cert : Message → Nat → Message)
     verifyMaskedTape C s least limit (recordCheckedMasked C s least limit cert p bs ()) =
       (runAgainst verifier prover (openChallenges (cert bs) (maskedTapeVerifier C s least limit bs)) p).any
         Prod.fst := by
-  by_cases len : bs.length = maskedChallengeBits (shape)
-  · obtain ⟨h,eq,_⟩ := maskedChallengeTape_complete (shape) bs len
-    have fit := fit_maskedSession h
-    rw [← eq,recordCheckedMasked,verifyMaskedTape_eq _ _ _ _ _ fit,maskedTapeVerifier_eq _ _ _ _ _ fit]
-    exact (openChallenges_replay prover verifier verifier_ne_prover.symm _ (maskedSession_lastInput _ _ _)
-      (verifyMaskedMessages setup s _) 0 p).symm
-  · cases p <;> simp [verifyMaskedTape,recordCheckedMasked,maskedTapeVerifier,len,openChallenges,
-      incoming,connect,sentValues,runAgainst,fromInputs]
+  unfold recordCheckedMasked verifyMaskedTape maskedTapeVerifier
+  dsimp only
+  split
+  · rw [← fromInputs_openChallenges prover (cert bs) _ 0,openChallenges_return]
+    have last := (maskedSession_lastInput (shape) limit (zeroMaskedCoins (shape))).supply bs
+    exact LastInput.verdict verifier_ne_prover (last.openChallenges prover (cert bs) 0) _ p
+  · cases p <;> rfl
 
 /-- Fix one prover before the tape is drawn. Simulate its opening data
 from each delivered prefix. The same endpoint works on all reruns. -/

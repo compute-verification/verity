@@ -341,17 +341,4 @@ theorem LastInput.openChallenges (cert : Nat → List Bool) {q : Endpoint L Bool
       (fun _ => ⟨ih tail _,by rw [fromInputs_openChallenges,stop]⟩)
     exact ⟨by rw [fromInputs,ite_eq_left rfl]; exact k.2,fun _ => ⟨k.2,k.1⟩⟩
 
-/-- The verdict can be read from the wire prover’s actual replies.
-In particular an incomplete transfer cannot be replayed as a success. -/
-theorem openChallenges_replay (ne : a ≠ b) (cert : Nat → List Bool)
-    {q : Endpoint L Bool (Option Y)} (last : LastInput a q) (judge : Y → Bool)
-    (n : Nat) (p : Endpoint L Bool X) :
-    let peer := openChallenges cert (q >>= fun y => .done (y.any judge)) n
-    (runAgainst b a peer p).any Prod.fst =
-      (fromInputs a q (incoming b a peer p)).join.any judge := by
-  dsimp only
-  rw [openChallenges_return,← fromInputs_openChallenges a cert q n,LastInput.read ne.symm (last.openChallenges a cert n),
-    runAgainst_bind]
-  cases runAgainst b a (openChallenges cert q n) p <;> rfl
-
 end Verity.Endpoint

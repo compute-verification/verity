@@ -73,13 +73,12 @@ def recordMaskedTape {A : Type} (p : Endpoint Party Bool A) (bs : Message) (_ : 
 theorem verifyMaskedTape_run {A : Type} (p : Endpoint Party Bool A) (bs : Message) :
     verifyMaskedTape C s least limit (recordMaskedTape C s least limit p bs ()) =
       (runAgainst verifier prover (maskedTapeVerifier C s least limit bs) p).any Prod.fst := by
-  by_cases len : bs.length = widthV
-  · obtain ⟨h,eq,_⟩ := maskedChallengeTape_complete (shape) bs len
-    have fit := fit_maskedSession h
-    rw [← eq,recordMaskedTape,verifyMaskedTape_eq _ _ _ _ _ fit,maskedTapeVerifier_eq _ _ _ _ _ fit]
-    exact checkMaskedProverBits_eq C s least limit p _
-  · cases p <;> simp [recordMaskedTape,verifyMaskedTape,maskedTapeVerifier,len,incoming,connect,
-      sentValues,runAgainst,fromInputs]
+  unfold recordMaskedTape verifyMaskedTape maskedTapeVerifier
+  dsimp only
+  split
+  · exact LastInput.verdict verifier_ne_prover
+      ((maskedSession_lastInput (shape) limit (zeroMaskedCoins (shape))).supply bs) _ p
+  · cases p <;> rfl
 
 theorem maskedTapeVerifier_delivers {A : Type} (bs : Message) (p : Endpoint Party Bool A) :
     let v := maskedTapeVerifier C s least limit bs

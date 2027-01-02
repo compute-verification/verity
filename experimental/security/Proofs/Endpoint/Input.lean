@@ -190,6 +190,40 @@ theorem fromInputs_return (b : L) (p : Endpoint L V X) (f : X → Y) (xs : List 
       · simpa [fromInputs,e] using ih v vs
       · simp [fromInputs,e]
 
+include ab in
+/-- When success requires a final input, replaying just the delivered inputs
+recovers the verdict. Both refusal and a failed check count as false. -/
+theorem LastInput.verdict {p : Endpoint L V (Option X)} (last : LastInput b p)
+    (check : X → Bool) (q : Endpoint L V Y) :
+    let v := p >>= fun x => .done (x.any check)
+    (fromInputs b v (incoming a b v q)).getD false = (runAgainst a b v q).any Prod.fst := by
+  have any (r : Option (Option X)) :
+      (r.map fun x => x.any check).getD false = r.join.any check := by cases r <;> rfl
+  dsimp only
+  rw [fromInputs_return,any,LastInput.read ab last,runAgainst_bind]
+  cases runAgainst a b p q <;> rfl
+
+/-- Replacing outgoing values preserves the final input condition, even
+when the supplied stream runs out. Exhaustion must report failure. -/
+theorem LastInput.supply {p : Endpoint L V (Option X)} (last : LastInput b p) (xs : List V) :
+    LastInput b (Endpoint.supply none p xs) := by
+  suffices LastInput b (Endpoint.supply none p xs) ∧
+      ((fromInputs b p []).join = none → (fromInputs b (Endpoint.supply none p xs) []).join = none)
+    from this.1
+  induction p generalizing xs with
+  | done => exact ⟨trivial,id⟩
+  | recv l k ih => exact ⟨fun e v => (ih v (last e v) xs).1,fun _ => rfl⟩
+  | send l v p ih =>
+    cases xs with
+    | nil => exact ⟨trivial,fun _ => rfl⟩
+    | cons x xs =>
+      by_cases e : l = b
+      · subst l
+        obtain ⟨empty,tail⟩ := last rfl
+        obtain ⟨ok,still⟩ := ih tail xs
+        exact ⟨fun _ => ⟨still empty,ok⟩,by simpa [Endpoint.supply,fromInputs] using still⟩
+      · exact ⟨fun h => (e h).elim,by simp [Endpoint.supply,fromInputs,e]⟩
+
 private theorem fromInputs_map_none {p : Endpoint L V (Option X)}
     (empty : (fromInputs b p []).join = none) (f : X → Y) :
     (fromInputs b (p >>= fun x => .done (x.map f)) []).join = none := by
