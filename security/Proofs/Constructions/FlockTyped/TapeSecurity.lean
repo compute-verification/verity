@@ -2,6 +2,8 @@ module
 public import security.Proofs.Counting
 public import Proofs.Constructions.ChallengeBits
 public import Proofs.Constructions.FlockTyped.TapePrefix
+public import Proofs.Constructions.FlockTyped.ProverBits
+public import Proofs.Constructions.FlockTyped.DirectRun
 public import Proofs.Constructions.FlockTyped.SeedDistribution
 
 @[expose] public section
@@ -31,24 +33,34 @@ theorem recordTape_eq {A : Type} (p : Endpoint Party Bool A) (bs : Message) (x :
   rw [recordTape,tapeVerifier_eq C s least budget bs len]
   rfl
 
-theorem verifyTape_iff (bs xs : Message) :
-    verifyTape C s least (bs,xs) = true ↔ bs.length = challengeBits shape ∧
-      verifyStream C s least (completeCoins numberCodec 128 shape bs) xs = true := by
-  by_cases h : bs.length = challengeBits shape
-  · simp [verifyTape,h,(challengeTape_complete shape bs h).2.2]
-  · simp [verifyTape,h]
+/-- Even on malformed buffers, the live receiver and the fixed cuts
+agree on passing replies. Only the live receiver enforces the frame limit. -/
+theorem verifyTape_iff (limit : Nat) (c : SessionCoins F128 shape) (fit : c.Fit) (xs : Message) :
+    checkBits C s least (c,readProverBits C s least limit c xs) = true ↔
+      verifyTape C s least (challengeTape shape c,xs) = true ∧ budget ≤ limit := by
+  simp only [verifyTape,challengeTape_length shape c fit,decide_true,Bool.true_and]
+  rw [← checkBits_wire C s least c fit]
+  refine List.any_splitExact xs (Frame.replyBits 128 512 1536 shape)
+    (readProverBits C s least limit c xs) (fun ms => checkBits C s least (c,some ms)) _ ?_
+  intro ms pass
+  obtain ⟨sizes,frames⟩ := checkBits_frames C s least c fit ms pass
+  refine ⟨sizes,?_⟩
+  rw [readProverBits,Option.join_eq_some_iff,← session_endpoint shape limit c fit,
+    Frame.budget_iff 128 512 1536 shape ms sizes]
+  exact Phase.fromInputs_frames (sessionPhase_stable ..) ((sessionPhase_fits ..).mpr fit) frames limit xs
 
 /-- Replay agrees with the online endpoint for every tape and peer.
 A malformed tape rejects before the first transfer. -/
 theorem verifyTape_run {A : Type} (p : Endpoint Party Bool A) (bs : Message) :
     verifyTape C s least (recordTape C s least p bs ()) =
       (runAgainst verifier prover (tapeVerifier C s least budget bs) p).any Prod.fst := by
-  by_cases h : bs.length = challengeBits shape
-  · rw [recordTape_eq C s least p bs () h,tapeVerifier_eq C s least budget bs h]
+  by_cases len : bs.length = challengeBits shape
+  · obtain ⟨hc,eq,_⟩ := challengeTape_complete shape bs len
+    rw [recordTape_eq C s least p bs () len,tapeVerifier_eq C s least budget bs len,
+      ← checkProverBits_eq C s least budget p]
     apply Bool.eq_iff_iff.mpr
-    rw [verifyTape_iff,and_iff_right h,verifyStream_run C s least budget
-      le_rfl p _ (session_fit shape _ (challengeTape_complete shape bs h).1)]
-  · simp [verifyTape,recordTape,tapeVerifier,h,runAgainst]
+    rw [verifyTape_iff _ _ _ _ _ (session_fit shape _ hc),eq,and_iff_left le_rfl]
+  · simp [verifyTape,recordTape,tapeVerifier,len,runAgainst]
 
 /-- Pointwise agreement from raw verifier randomness all the way back
 to the uncommitted IOP. This requires neither a valid witness nor a
@@ -77,25 +89,26 @@ theorem tape_complete (large : 22 ≤ least) (small : least ≤ 35)
       (recordTape C s least) (fun _ t => verifyTape C s least t = true)
       (fun _ _ event => hits tapes (fun b => event ((),b)) ≤ tapes.length / 2 ^ 122) := by
   intro tapes x a rel
-  have perm : (tapes.map (completeCoins numberCodec 128 shape)).Perm challenges :=
-    (decoded_tapes shape).trans (verifier_challenges C s least).symm
-  have bound := stream_complete_fixed C s least large small space tape long x a rel
-  have len := perm.length_eq
-  rw [List.length_map] at len
+  let missed := fun c : SessionCoins F128 shape =>
+    ¬ IOP.accepts lagrange skip pinned packing omega low shape
+      (IOP.prove lagrange skip pinned packing omega low shape (encode C s least a) c) c = true
+  have perm := decoded_tapes shape
+  have len : tapes.length = (everySession everyNumber shape).length := by
+    simpa using perm.length_eq
+  have bound : hits (everySession everyNumber shape) missed ≤ (everySession everyNumber shape).length / 2^122 :=
+    iop_complete C s least large small space x a rel
   rw [len]
   refine le_trans (le_of_eq ?_) bound
-  have same (ev : SessionCoins F128 shape → Prop) :
-      hits challenges ev = hits tapes (fun b => ev (completeCoins numberCodec 128 shape b)) := by
-    rw [← hits_map (completeCoins numberCodec 128 shape) tapes ev]
-    unfold hits
-    exact (perm.symm.countP_eq _)
+  have same : hits (everySession everyNumber shape) missed =
+      hits tapes (fun b => missed (completeCoins numberCodec 128 shape b)) := by
+    rw [← hits_map (completeCoins numberCodec 128 shape) tapes missed]
+    exact perm.symm.countP_eq _
   rw [same]
   apply hits_congr
-  intro b hb
-  have exactWidth := ((mem_seqs _).mp hb).1
-  dsimp only [recordStream,id]
-  rw [recordTape_eq C s least _ b _ exactWidth]
-  rw [verifyTape_iff,and_iff_right exactWidth]
+  intro bs mem
+  have width := ((mem_seqs _).mp mem).1
+  dsimp only [id,missed]
+  rw [verifyTape_run,tapeVerifier_iff_direct,and_iff_right width,and_iff_right long,and_iff_right le_rfl]
 
 /-- The four terms of withinBound evaluated on the verifier tape
 and the extractor's list of rerun tapes. See verifier_tapes for their law. -/
@@ -129,15 +142,15 @@ theorem tape_knowledge_sound {A : Type}
   refine KnowledgeSound.encodeChallenges (fun c => c ∈ challenges) (challengeTape S)
     (completeCoins numberCodec 128 S) (Prod.map (completeCoins numberCodec 128 S) id)
     (fun c hc => completeCoins_tape S c (fit c hc)) ?_ ?_ ?_
-    (stream_knowledge_sound (A := A) C s least large small narrow ports reruns positive)
+    (proverBits_knowledge_sound (A := A) C s least budget large small narrow ports reruns positive)
   · intro p c x hc
     rw [recordTape_eq C s least _ _ _ (challengeTape_length S c (fit c hc))]
-    dsimp only [recordStream,Prod.map,id_eq]
+    dsimp only [Prod.map,id_eq]
     rw [completeCoins_tape S c (fit c hc)]
   · intro p c x hc
     have len := challengeTape_length S c (fit c hc)
-    rw [recordTape_eq C s least _ _ _ len,verifyTape_iff,completeCoins_tape S c (fit c hc),and_iff_right len]
-    rfl
+    rw [recordTape_eq C s least _ _ _ len,completeCoins_tape S c (fit c hc)]
+    exact ((verifyTape_iff C s least budget c (fit c hc) _).trans (and_iff_left le_rfl)).symm
   · intro p x bad bad' events
     exact projectedBound.onSupport C s least budget reruns p x bad bad' events
 

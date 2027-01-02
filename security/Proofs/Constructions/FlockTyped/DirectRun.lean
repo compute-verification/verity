@@ -1,5 +1,4 @@
 module
-public import Proofs.Constructions.FlockTyped.StreamVerifier
 public import Proofs.Constructions.FlockTyped.DirectComplete
 public import Proofs.Constructions.FlockTyped.Budget
 import security.Proofs.Transfer.Finite
@@ -40,16 +39,6 @@ theorem projected_iff_direct (limit : Nat) (a : Opening D (Blind := Bits blindBi
     ← IOP.compile_prove (constraints := setup) (tableOf := (encode C · least)),
     IOP.replay_prove sizedNode sizedLeaf 1536 lagrange skip pinned packing omega low shape tape long
       (encode C s least a) c fit.1.2.1 fit.2.2.1, and_comm]
-
-/-- With the public budget the sole extra condition is the salt supply. -/
-theorem stream_iff_direct (a : Opening D (Blind := Bits blindBits))
-    (tape : List Bool) (c : SessionCoins F128 shape) (fit : c.Fit) :
-    verifyStream C s least c (proverBits C s least (Frame.budget 128 512 1536 shape)
-      (compiledProver C s least a tape) c) = true ↔
-      tapeBits 1536 shape ≤ tape.length ∧ IOP.accepts lagrange skip pinned packing omega low shape
-        (IOP.prove lagrange skip pinned packing omega low shape (encode C s least a) c) c = true := by
-  rw [verifyStream_run C s least _ le_rfl _ c fit,projected_iff_direct C s least _ a tape c fit,
-    and_iff_right (le_refl _)]
 
 /-- The verifier can choose its frame limit before any witness, tape or challenge is known. -/
 theorem projected_complete_at_budget (large : 22 ≤ least) (small : least ≤ 35)

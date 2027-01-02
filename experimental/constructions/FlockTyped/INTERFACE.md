@@ -14,7 +14,7 @@ not cover deployed wide-leaf statements with different level-0 lanes at m = 32�
 | Mode | Prover | Verifier | Replay |
 |---|---|---|---|
 | Plain | [`compiledProver`](../../../security/Proofs/Constructions/FlockTyped/BitHonest.lean) | [`tapeVerifier`](../../../security/Proofs/Constructions/FlockTyped/RawTape.lean) | `verifyTape` |
-| Masked | [`maskedBits`](../../../security/Proofs/Constructions/FlockTyped/SessionPrivacy.lean) | [`maskedTapeVerifier`](../../../security/Proofs/Constructions/FlockTyped/MaskedTapeVerifier.lean) | `verifyMaskedTape` |
+| Masked | [`maskedBits`](../../../security/Proofs/Constructions/FlockTyped/SessionPrivacy.lean) | [`maskedTapeVerifier`](../../../security/Proofs/Constructions/FlockTyped/RawTape.lean) | `verifyMaskedTape` |
 
 Fix the commitment circuit, statement and size setting. For plain replay,
 use the public limit `Frame.budget 128 512 1536 S`. For masked replay,
@@ -65,7 +65,7 @@ for the same endpoint. This holds even when the sender chose arbitrary bits.
 
 ## Plain verifier guarantees
 
-[Completeness](../../../security/Proofs/Constructions/FlockTyped/Budget.lean)
+[Completeness](../../../security/Proofs/Constructions/FlockTyped/DirectRun.lean)
 holds with the original 2⁻¹²² error bound at any limit at least
 `Frame.budget 128 512 1536 S` under the deployed size hypotheses.
 Compute this maximum from the public shape before drawing challenges.
@@ -73,7 +73,7 @@ For any fixed peer and fitted challenges, a run that passes at some
 limit passes exactly at limits covering this budget. This describes
 the final verdict. A smaller limit can interrupt a different prefix.
 
-[Knowledge soundness](../../../security/Proofs/Constructions/FlockTyped/StreamSecurity.lean)
+[Knowledge soundness](../../../security/Proofs/Constructions/FlockTyped/TapeSecurity.lean)
 holds for the same verifier on the delivered prover bitstream and the
 verifier’s challenges, with no additional record of reply boundaries or refusal.
 Reruns use the same starting peer. The extractor can recover the frames by

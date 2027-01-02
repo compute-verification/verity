@@ -19,20 +19,15 @@ theorem supply_masked (limit : Nat) (c : MaskedSessionCoins F128 S) (fit : c.Fit
       projectedMaskedSession S limit c := by
   have widths := maskedSessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S
   rw [projectedMaskedSession,projectedMaskedSession,maskedChallengeTape_eq S c fit,
-    supply_readFrames _ _ _ (Frame.checked_input limit _),maskedRequest_eq S _ (zeroMaskedCoins_fit S),
+    supply_readFrames _ _ _ (Frame.checked_input prover limit _),maskedRequest_eq S _ (zeroMaskedCoins_fit S),
     ← readFrames_fragment _ (Network.maskedRequest _ _ _ _),maskedRequest_eq S _ fit]
   congr 1
   exact Phase.supply_request (maskedSessionTurns S 128) _ _
       ((widths _ (zeroMaskedCoins_fit S)).trans (widths _ fit).symm)
 
-theorem projectedMaskedSession_sends (limit : Nat) :
-    Sends (fun x => x.isSome) (projectedMaskedSession S limit (zeroMaskedCoins S)) (maskedChallengeBits S) := by
-  apply sends_readFrames (fun _ reader => reader) (p := Network.maskedRequest numberCodec 128 S (zeroMaskedCoins S))
-    (fs := (maskedFraming S).tests.map (Frame.receiveChecked prover limit))
-  · exact Frame.checked_input limit _
-  · intro answer
-    rw [masked_sends]
-    rfl
+theorem projectedMaskedSession_sends (limit : Nat) (c : MaskedSessionCoins F128 S) :
+    Sends (fun x => x.isSome) (projectedMaskedSession S limit c) (maskedChallengeTape S c).length :=
+  Frame.checked_sends prover limit (maskedFraming S).tests (Network.maskedRequest_nonadaptive numberCodec 128 S c)
 
 variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
     {commit : Commitment (Bits blindBits) width} (C : CommitmentCircuit commit)
@@ -42,16 +37,6 @@ local notation "setup" => (constraints C · least)
 local notation "shape" => constraints C s least
 local notation "widthV" => maskedChallengeBits (shape)
 local notation "request" => projectedMaskedSession (shape) limit (zeroMaskedCoins (shape))
-
-/-- Reject a malformed random tape before any transfer. -/
-def maskedTapeVerifier (bs : Message) : Endpoint Party Bool Bool :=
-  if bs.length = widthV then
-    supply none (request) bs >>= fun ms => .done (ms.any (verifyMaskedMessages setup s bs))
-  else .done false
-
-/-- Replay the same endpoint, supplying only the actual received bits. -/
-def verifyMaskedTape (t : Message × Message) : Bool :=
-  (fromInputs prover (maskedTapeVerifier C s least limit t.1) t.2).getD false
 
 theorem maskedTapeVerifier_eq (c : MaskedSessionCoins F128 (shape)) (fit : c.Fit) :
     maskedTapeVerifier C s least limit (maskedChallengeTape (shape) c) =
@@ -85,10 +70,10 @@ theorem maskedTapeVerifier_delivers {A : Type} (bs : Message) (p : Endpoint Part
     let seen := incoming prover verifier p v
     seen <+: bs ∧ (∀ rest, runAgainst verifier prover v p = some (true,rest) → seen = bs) := by
   by_cases len : bs.length = widthV
-  · have sends := projectedMaskedSession_sends (shape) limit
-    rw [← len] at sends
-    rw [maskedTapeVerifier,ite_eq_left len]
-    exact sends.verdict_delivers verifier_ne_prover p bs (fun ms => ms.any (verifyMaskedMessages setup s bs)) rfl
+  · rw [maskedTapeVerifier,ite_eq_left len]
+    refine Sends.verdict_delivers verifier_ne_prover p bs ?_ (fun ms => ms.any (verifyMaskedMessages setup s bs)) rfl
+    rw [len]
+    exact projectedMaskedSession_sends (shape) limit (zeroMaskedCoins (shape))
   · cases p <;> simp [maskedTapeVerifier,len,incoming,connect,sentValues,runAgainst]
 
 theorem maskedTapeVerifier_prefix (bs : Message) (len : bs.length = widthV)
@@ -96,7 +81,7 @@ theorem maskedTapeVerifier_prefix (bs : Message) (len : bs.length = widthV)
     limitSends false (maskedTapeVerifier C s least limit bs) n =
       (supply none (request) (bs.take n) >>= fun _ => .done false) := by
   rw [maskedTapeVerifier,ite_eq_left len]
-  exact (projectedMaskedSession_sends (shape) limit).verdict_prefix
+  exact (projectedMaskedSession_sends (shape) limit (zeroMaskedCoins (shape))).verdict_prefix
     (fun ms => ms.any (verifyMaskedMessages setup s bs)) rfl bs n few
 
 /-- Even conditioning on the endpoint through its first n sends, the

@@ -3,11 +3,13 @@ module
 import constructions.FlockTyped.Example.Toy
 import security.Proofs.Endpoint.Framing
 import Proofs.Constructions.FlockTyped.RawTape
+import Proofs.Constructions.FlockTyped.BitHonest
 import security.Proofs.Endpoint.View
 import Proofs.Constructions.FlockTyped.Example.Draws
 meta import constructions.FlockTyped.Example.Toy
 meta import security.Proofs.Endpoint.Framing
 meta import Proofs.Constructions.FlockTyped.RawTape
+meta import Proofs.Constructions.FlockTyped.BitHonest
 meta import security.Proofs.Endpoint.View
 meta import Proofs.Constructions.FlockTyped.Example.Draws
 
@@ -335,7 +337,8 @@ private def capTest (S : Constraints) : IO Unit := do
   let some d := readMaskedPrefix S [true] | throw (.userError "masked challenge missing")
   checkCap (fun limit => projectedMaskedSession S limit d) true
   for bit in [false,true] do
-    for one in [tapeSession S 1 [bit], supply none (projectedMaskedSession S 1 (zeroMaskedCoins S)) [bit]] do
+    for request in [projectedSession S 1 (zeroCoins S), projectedMaskedSession S 1 (zeroMaskedCoins S)] do
+      let one := supply none request [bit]
       let some (_,more) := Endpoint.replay verifier one [some false]
         | throw (.userError "cap rejected at one-bit cut")
       let .send target seen := more.head | throw (.userError "tape did not supply a challenge")
@@ -411,16 +414,11 @@ private def streamTest : IO Unit := do
 -- Supply challenges to the actual verifier. The peer chooses what to
 -- do after the first bit. A one-bit cap can start the exchange, but
 -- an incomplete record never authenticates.
-private def verifierTest : IO Unit := do
-  let S := constraints Example.toy Example.statement 22
-  let n := challengeBits S
-  let start := tapeVerifier Example.toy Example.statement 22 1
-  let check := verifyTape Example.toy Example.statement 22
+private def checkTape (n : Nat) (start : Message → Endpoint Party Bool Bool)
+    (check : Message × Message → Bool) : IO Unit := do
   for bs in [List.replicate (n-1) false,List.replicate (n+1) true] do
     let .done false := (start bs).head | throw (.userError "invalid tape did not reject immediately")
     if check (bs,[]) then throw (.userError "invalid tape replayed")
-  let .done none := (compiledProver Example.toy Example.statement 22 Example.opening []).head
-    | throw (.userError "short salt tape admitted")
   for b in [true,false] do
     let bs := b :: (!b) :: List.replicate (n-2) true
     let peer : Endpoint Party Bool Unit :=
@@ -430,7 +428,16 @@ private def verifierTest : IO Unit := do
     let expected := [(prover,false),(verifier,b)] ++ if b then [] else [(verifier,!b)]
     unless log == expected do throw (.userError "unexpected challenge delivery before the peer stopped")
     if check (bs,[false]) then throw (.userError "incomplete proof replayed")
-  IO.println s!"m={S.m}, raw verifier checked with malformed tapes, refusals and adaptive stops"
+
+private def verifierTest : IO Unit := do
+  let S := constraints Example.toy Example.statement 22
+  let .done none := (compiledProver Example.toy Example.statement 22 Example.opening []).head
+    | throw (.userError "short salt tape admitted")
+  checkTape (challengeBits S) (tapeVerifier Example.toy Example.statement 22 1)
+    (verifyTape Example.toy Example.statement 22)
+  checkTape (maskedChallengeBits S) (maskedTapeVerifier Example.toy Example.statement 22 1)
+    (verifyMaskedTape Example.toy Example.statement 22 1)
+  IO.println s!"m={S.m}, plain and masked verifiers checked with malformed tapes, refusals and adaptive stops"
 
 public def main : IO Unit := do
   streamTest

@@ -27,6 +27,9 @@ if [[ "${1:-}" == --receivers ]]; then
     lake env bash ../../experimental/audit.sh --forbid-imports "Proofs.Constructions.FlockTyped.$target" \
       constructions.FlockTyped.Phase constructions.FlockTyped.Turns constructions.Common.Chain
   done
+  # The tape verifiers must compile without the prover or the security reductions.
+  lake env bash ../../experimental/audit.sh --forbid-imports Proofs.Constructions.FlockTyped.RawTape \
+    Proofs.Constructions.FlockTyped.{BitHonest,BitSound,MaskedProverBits,TapeSecurity,MaskedTapeSecurity}
   exit 0
 fi
 if [[ "${1:-}" == --channel ]]; then

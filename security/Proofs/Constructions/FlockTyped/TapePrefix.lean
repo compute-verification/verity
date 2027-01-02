@@ -1,6 +1,6 @@
 module
 public import Proofs.Constructions.FlockTyped.RawTape
-public import Proofs.Constructions.FlockTyped.ChallengeTape
+public import Proofs.Constructions.FlockTyped.BitSound
 public import security.Proofs.Endpoint.Input
 
 public section
@@ -26,64 +26,67 @@ theorem Phase.supply_request (ts : List Move) (xs ys : List Message)
         rw [request,request,fragment_send,fragment_send,List.flatten_cons,List.map_append,
           supply_sendAll _ _ _ _ _ (by simpa using widths.1),ih _ _ widths.2]
 
-theorem Frame.checked_input (limit : Nat) (checks : List Frame.Check) :
-    ∀ _ : Party, ∀ r ∈ checks.map (Frame.receiveChecked prover limit),
+theorem Frame.checked_input {L : Type} (peer : L) (limit : Nat) (checks : List Frame.Check) :
+    ∀ _ : L, ∀ r ∈ checks.map (Frame.receiveChecked peer limit),
       Sends (fun _ => True) r 0 := by
   intro _ reader h
   obtain ⟨check,_,rfl⟩ := List.mem_map.mp h
-  exact sends_receiveUntil prover _ _ _
+  exact sends_receiveUntil peer _ _ _
+
+/-- Input-only frame checks preserve the outgoing length of a fixed request. -/
+theorem Frame.checked_sends {L : Type} (peer : L) (limit : Nat) (checks : List Frame.Check)
+    {p : Endpoint L Message Bool} (fixed : p.Nonadaptive) :
+    Sends (fun x => x.isSome) (p.readFrames (fun _ r => r) (checks.map (Frame.receiveChecked peer limit)))
+      (p.sentStream (fun _ => [])).length :=
+  sends_readFrames _ _ _ _ (checked_input peer limit checks)
+    (fun answer => congrArg List.length (fixed.sentStream_eq answer))
 
 namespace Deployed
+open _root_.Flock (F128)
 variable (S : Constraints)
 
-theorem tapeSession_eq (limit : Nat) (bs : Message) (len : bs.length = challengeBits S) :
-    tapeSession S limit bs = projectedSession S limit (completeCoins numberCodec 128 S bs) := by
-  obtain ⟨hc,eq,_⟩ := challengeTape_complete S bs len
-  have fit := session_fit S _ hc
+theorem supply_plain (limit : Nat) (c : SessionCoins F128 S) (fit : c.Fit) :
+    supply none (projectedSession S limit (zeroCoins S)) (challengeTape S c) = projectedSession S limit c := by
   have widths := sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S
-  rw [tapeSession,projectedSession,projectedSession]
-  conv_lhs => rw [← eq,challengeTape_eq S _ fit]
-  rw [supply_readFrames _ _ _ (Frame.checked_input limit _),sessionRequest_eq S _ (zeroCoins_fit S),
+  rw [projectedSession,projectedSession,challengeTape_eq S c fit,
+    supply_readFrames _ _ _ (Frame.checked_input prover limit _),sessionRequest_eq S _ (zeroCoins_fit S),
     ← readFrames_fragment _ (sessionRequest S _),sessionRequest_eq S _ fit]
   congr 1
   exact Phase.supply_request (sessionTurns S 128) _ _
       ((widths _ (zeroCoins_fit S)).trans (widths _ fit).symm)
 
-theorem tapeSession_prefix (limit : Nat) (bs : Message) (n : Nat) :
-    limitSends none (tapeSession S limit bs) n = tapeSession S limit (bs.take n) :=
-  limitSends_supply ..
-
 /-- Against any peer, at most this many sends. A complete response
 requires every challenge bit to have been delivered. -/
-theorem projectedSession_sends (limit : Nat) (c : SessionCoins _root_.Flock.F128 S) (fit : c.Fit) :
-    Sends (fun x => x.isSome) (projectedSession S limit c) (challengeBits S) := by
-  apply sends_readFrames (fun _ reader => reader) (p := sessionRequest S c)
-    (fs := (plainFraming S).tests.map (Frame.receiveChecked prover limit))
-  · exact Frame.checked_input limit _
-  · intro answer
-    rw [session_sends S c,challengeTape_length S c fit]
+theorem projectedSession_sends (limit : Nat) (c : SessionCoins F128 S) :
+    Sends (fun x => x.isSome) (projectedSession S limit c) (challengeTape S c).length :=
+  Frame.checked_sends prover limit (plainFraming S).tests (Network.request_nonadaptive numberCodec 128 S c)
 
 variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
     {commit : Commitment (Bits blindBits) width} (C : CommitmentCircuit commit)
     (s : DecidedStatement D commit) (least : Nat)
+local notation "setup" => (constraints C · least)
 local notation "shape" => constraints C s least
 
 theorem tapeVerifier_eq (limit : Nat) (bs : Message) (len : bs.length = challengeBits shape) :
     tapeVerifier C s least limit bs =
       projectedVerifier C s least limit (completeCoins numberCodec 128 shape bs) := by
-  simp only [tapeVerifier,ite_eq_left len,tapeSession_eq shape limit bs len,
-    (challengeTape_complete shape bs len).2.2,Option.any_some,projectedVerifier]
+  obtain ⟨hc,eq,_⟩ := challengeTape_complete shape bs len
+  have supplied := supply_plain shape limit _ (session_fit shape _ hc)
+  rw [eq] at supplied
+  rw [tapeVerifier,ite_eq_left len,supplied,projectedVerifier]
+  congr 1
+  funext ms
+  rw [checkBits_wire _ _ _ _ (session_fit shape _ hc),eq]
 
 /-- Interrupt before the next challenge bit. Even the final verdict
 on early termination is independent of the unread suffix. -/
 theorem tapeVerifier_prefix (limit : Nat) (bs : Message) (len : bs.length = challengeBits shape)
     (n : Nat) (few : n < challengeBits shape) :
     limitSends false (tapeVerifier C s least limit bs) n =
-      (tapeSession shape limit (bs.take n) >>= fun _ => .done false) := by
-  let c := completeCoins numberCodec 128 shape bs
-  let f := fun ms => checkBits C s least (c,ms)
-  rw [tapeVerifier_eq C s least limit bs len,projectedVerifier,← tapeSession_eq shape limit bs len]
-  exact (projectedSession_sends shape limit _ (zeroCoins_fit shape)).verdict_prefix f rfl bs n few
+      (supply none (projectedSession shape limit (zeroCoins shape)) (bs.take n) >>= fun _ => .done false) := by
+  rw [tapeVerifier,ite_eq_left len]
+  exact (projectedSession_sends shape limit (zeroCoins shape)).verdict_prefix
+    (fun ms => ms.any (verifyMessages setup s bs)) rfl bs n few
 
 theorem tapeVerifier_causal (limit : Nat) (bs cs : Message) (hb : bs.length = challengeBits shape)
     (hc : cs.length = challengeBits shape) (n : Nat) (same : bs.take n = cs.take n) :
@@ -101,12 +104,10 @@ theorem tapeVerifier_delivers {A : Type} (limit : Nat) (bs : Message) (peer : En
     let seen := incoming prover verifier peer v
     seen <+: bs ∧ (∀ rest, runAgainst verifier prover v peer = some (true,rest) → seen = bs) := by
   by_cases len : bs.length = challengeBits shape
-  · let c := completeCoins numberCodec 128 shape bs
-    let f := fun ms => checkBits C s least (c,ms)
-    rw [tapeVerifier_eq C s least limit bs len,projectedVerifier,← tapeSession_eq shape limit bs len]
-    have sends := projectedSession_sends shape limit _ (zeroCoins_fit shape)
-    rw [← len] at sends
-    exact sends.verdict_delivers verifier_ne_prover peer bs f rfl
+  · rw [tapeVerifier,ite_eq_left len]
+    refine Sends.verdict_delivers verifier_ne_prover peer bs ?_ (fun ms => ms.any (verifyMessages setup s bs)) rfl
+    rw [len]
+    exact projectedSession_sends shape limit (zeroCoins shape)
   · cases peer <;> simp [tapeVerifier,len,incoming,connect,sentValues,runAgainst]
 
 end Deployed

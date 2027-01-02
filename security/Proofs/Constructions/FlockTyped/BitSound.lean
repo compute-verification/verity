@@ -53,8 +53,8 @@ theorem checkBits_eq (c : SessionCoins F128 shape) (ms : Option (List Message)) 
 well-shaped challenges its verdict agrees on arbitrary reply bytes. -/
 theorem checkBits_wire (c : SessionCoins F128 shape) (fit : c.Fit) (ms : Option (List Message)) :
     checkBits C s least (c,ms) =
-      ms.any (verifyMessages setup s (sessionDraws wireNumber 128 c).flatten) := by
-  rw [checkBits_eq,wireNumber_eq,messages_decision]
+      ms.any (verifyMessages setup s (challengeTape shape c)) := by
+  rw [checkBits_eq,challengeTape_eq shape c fit,messages_decision]
   cases ms with
   | none => rfl
   | some xs =>
