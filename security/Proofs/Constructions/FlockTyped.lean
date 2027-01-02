@@ -3,8 +3,7 @@ module
 public import Proofs.Constructions.FlockTyped.BytesKnowledgeSound
 public import Proofs.Constructions.FlockTyped.ChallengeCapacity
 public import Proofs.Constructions.FlockTyped.ChallengeHistory
-public import Proofs.Constructions.FlockTyped.Example.Converse
-public import Proofs.Constructions.FlockTyped.Example.Masked
+public import Proofs.Constructions.FlockTyped.Example.Replay
 public import Proofs.Constructions.FlockTyped.FoldedSides
 public import Proofs.Constructions.FlockTyped.LearnChallenges
 public import Proofs.Constructions.FlockTyped.LincheckBits
@@ -154,8 +153,8 @@ the masked variant, and the separate deployed byte format.
   `FrontDelivery` (`Network.frontPlan_framed`) derives these lists from the three circuit programs,
   using `ZeroDelivery`, `LincheckProgram` and `SwitchDelivery`. `Network.frontPlan_bits`
   proves that the bit reader recovers the same replies at the same challenge boundaries.
-* `HonestRun`, `HonestCoins`, `HonestLaw`: the honest prover's run is the honest session (`response_honest`); a
-  run replayed from its messages is the run (`replay_run`).
+* `HonestRun`, `HonestCoins`, `HonestLaw` identify the reference honest prover's replies with the session
+  (`response_honest`).
 * `MaskedDrawsBack`, `MaskedConversationLaw`: the masked session's phase, at the deployed lengths, and the same for masked
   Flock's run against any prover (`masked_draws_back`, `maskedVerdictAt_iff`, `masked_session_order`).
 * `StopRun`: a prover that stops: its messages before the stop are fixed by the draws before each (`sentBefore_agrees`).
@@ -386,11 +385,13 @@ Both remain in the package build and proof audit.
 ## Circuit statements
 * `StatementRows`, `StatementLayout`, `StatementLaw`, `StatementMask`: the constraints of a statement are the statement
   (`encode_correct`, `decode_correct`, `regions_whole`, `maskSlot_unread`).
-* `Example/Run`: a seven-gate statement run through `session` and `flock` (`Example.run`, `Example.session_block`).
-* `Example/Converse`: its honest session's messages replayed through `conversation`, which is the honest prover's run
-  (`Example.replay_honest`).
-* `Example/Masked`: the statement run through `maskedSession` and `maskedFlock` (`Example.runMasked`,
-  `Example.maskedSession_block`), at a tape that holds the salts (`Example.maskedTape_salted`).
+* `Example/Run` and `Example/MaskedRun` replay a seven-gate statement through `verifyPlain` and `verifyMasked`.
+  Both reject malformed challenges and replies. The replay theorems `projectedVerifier_native` and
+  `projectedMaskedVerifier_native` cover any peer and frame limit, with fitted challenges in plain mode.
+* `Example/Replay` proves both test inputs have the required challenge widths. At every frame limit that
+  fits, the live verifier gives the replay verdict (`Example.replay_honest`, `Example.masked_replay_honest`).
+  The masked statement assumes the IOP returned tables. The fixture uses a `Window`, so `window_holds`
+  supplies its salt bound.
 
 ## Completeness
 * `Completeness`: how many uniform draws reject the honest session (`completeness`).

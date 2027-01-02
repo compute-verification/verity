@@ -513,7 +513,7 @@ def main (args : List String) : IO Unit := do
   if args.contains "--interpolation" then return ← FlockTest.checkInterpolation
   FlockTest.checkSharing
   if args.contains "--full" then
-    let ok ← Constructions.FlockTyped.Example.run 22 FlockTest.saltWidth
+    let ok ← Constructions.FlockTyped.Example.run 22
     unless ok do throw (.userError "full plain session failed")
     return ← IO.println "Full plain session and replay accepted."
   if args.contains "--plain" || args.contains "--opening" || args.contains "--hash" || args.contains "--lanes" then

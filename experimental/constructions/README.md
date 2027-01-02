@@ -1171,15 +1171,19 @@ From `experimental/`, run `bash evidence/flock/lincheck.sh` with one option.
 | `--masked-circuit` | Use the same messages as `--masked` and interpret each reloaded Merkle path program. This is a slow diagnostic. |
 | `--masked-large` | Run the same masked example at 2²⁵ bits with 1,536-bit salts. |
 
-The masked examples use the deployed field and hash functions, a toy port commitment
-and deterministic test inputs. They encode the [session messages](FlockTyped/INTERFACE.md),
-reject two malformed first replies and decode the complete transcript. The phases run locally.
+Both modes use the deployed field and hashes, a toy port commitment and
+deterministic inputs. They encode the [replies](FlockTyped/INTERFACE.md),
+check malformed challenges and replies, then verify the complete transcript.
+The native tests have all the challenges in advance. [The replay proofs](../../security/Proofs/Constructions/FlockTyped/Example/Replay.lean)
+show that the live verifier reaches the same verdict when the frames fit.
+For masked Flock this requires that both repetitions produced tables.
+An interrupted session can expose a prefix even when no complete reply exists.
 
-[The decision theorems](../../security/Proofs/Constructions/FlockTyped/PathProgram.lean)
-cover all challenge bits and all lists of reply messages. `masked_decision`
-uses the circuit check for every Merkle path. `native_decision` uses the
-deployed hash implementation. Both agree with the mathematical verifier,
-including on decoding failure. [The leaf proof](../../security/Proofs/Constructions/FlockTyped/MerkleHash.lean)
+[`verifyMessages_eq`](../../security/Proofs/Constructions/FlockTyped/WireReplay.lean)
+and [`verifyMaskedMessages_eq`](../../security/Proofs/Constructions/FlockTyped/WireMaskedReplay.lean)
+identify the circuit checks with message replay for arbitrary challenge bits and
+reply lists, including decoding failures. [`pathProgram_eq` and `tauProgram_eq`](../../security/Proofs/Constructions/FlockTyped/PathProgram.lean)
+justify using the native hash implementations. [The leaf proof](../../security/Proofs/Constructions/FlockTyped/MerkleHash.lean)
 relates HM96's matrix calculation to the deployed lookup tables. No hash
 security assumption is required for functional agreement.
 

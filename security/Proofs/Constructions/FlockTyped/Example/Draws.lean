@@ -1,7 +1,7 @@
 module
 
 public import Base.Field
-public import constructions.FlockTyped.Inner
+public import constructions.FlockTyped.MaskedSession
 public import constructions.FlockTyped.OpeningSchedule
 
 /-! Deterministic test inputs shared by plain and masked sessions and the standalone column checks. -/
@@ -53,16 +53,13 @@ def repetitionCoins (S : Constraints) (tag : Nat) (levels : List Level := schedu
 def sessionCoins (S : Constraints) (levels : List Level := schedule S.m) : SessionCoins F128 S :=
   ⟨fun p j => coin 0 (100 * p + j), repetitionCoins S 1000 levels, repetitionCoins S 2000 levels⟩
 
-/-- `count` bits of the fixed stream from its word `start`. -/
-def streamBits (start count : Nat) : List Bool := (List.range count).map fun i => stream (start + i) &&& 1 == 1
-
-/-- A repetition's pads, every salt of `saltBits` bits. -/
-def pads (k saltBits tag : Nat) : Pads F128 k where
+/-- The prover can draw only the salts and padding in the finite window. -/
+def pads (k saltBits tag : Nat) : PadsWindow F128 k saltBits where
   h i := coin tag i
   hPad i := coin (tag + 1) i
   μ i := coin (tag + 2) i
   μPad i := coin (tag + 3) i
-  salts j := streamBits ((tag + 4) * 2 ^ 32 + j * saltBits) saltBits
-  tauSalt := streamBits ((tag + 5) * 2 ^ 32) saltBits
+  salts j i := stream ((tag + 4) * 2 ^ 32 + j.val * saltBits + i.val) &&& 1 == 1
+  tauSalt i := stream ((tag + 5) * 2 ^ 32 + i.val) &&& 1 == 1
 
 end Constructions.FlockTyped.Example

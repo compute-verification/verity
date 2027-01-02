@@ -29,7 +29,7 @@ private def checkColumnUpdates : IO Unit := do
 def main : IO Unit := do
   checkColumnUpdates
   let x := Example.coin 901 0
-  let p := Example.pads 8 0 902
+  let p := (Example.pads 8 0 902).pads
   for cs in [[],[x],Example.coins 903 5,withPadding p.h p.hPad,withPadding p.μ p.μPad] do
     let coeffs := cs.reverse
     FlockTest.persisted (E := F128) (Polynomial.evaluate coeffs.length) [] fun _ execute => do

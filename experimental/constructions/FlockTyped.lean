@@ -201,10 +201,12 @@ The deployed check: `Flock.verify`, which `verifyBytes` equals (`verifyBytes_iff
 
 Parameter point: tables of 2^22 to 2^35 bits; two repetitions; a field of 2^128 elements; leaves with 1536 salt bits
 under SHA-512. `Example/Toy.lean` is a seven-gate statement; `security/Proofs/Constructions/FlockTyped/Example/run.sh`
-runs `session` and `flock` on it at 2^22 bits, and `security/Proofs/Constructions/FlockTyped/Example/converse.sh`
-replays that session's messages turn by turn through the reference conversation, which is the honest prover's run of it
-(`Example.replay_honest`). `security/Proofs/Constructions/FlockTyped/Example/masked.sh` runs `maskedSession` and
-`maskedFlock` on it at 2^25 bits, the smallest table masked completeness covers; it takes hours.
+checks the plain IOP, compiled response and encoded replay at 2^22 bits.
+`security/Proofs/Constructions/FlockTyped/Example/masked.sh` runs masked Flock at 2^25 bits, the
+smallest table masked completeness covers. Both examples use the verifier's request to obtain the
+challenge tape and check rejection of truncated and excessive inputs. The proofs
+`projectedVerifier_native` and `projectedMaskedVerifier_native` relate native replay to the
+projected endpoint on the frames it obtains from any peer.
 
 Do not conclude: that masked Flock hides its opening from a verifier that chooses its coins, which no theorem here
 says; that the example's commitment binds, since it is a toy; or that this prover is fast: it is the definition of the

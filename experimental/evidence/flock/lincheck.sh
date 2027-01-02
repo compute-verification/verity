@@ -9,7 +9,7 @@ cd "$(dirname "$0")/../.."
 masked=false
 if [[ "${1:-}" == --masked* || "${1:-}" == --pad-paths ]]; then masked=true; fi
 base=$(realpath ../verity/circuits/base)
-proofs=(Proofs/Constructions/MerkleExchange Proofs/Constructions/Sha512 Proofs/Constructions/Hm96 Proofs/Constructions/FlockTyped/{TurnsLaw,HonestRun,Reruns,Network,LincheckProgram,FrontProjection,ZeroDelivery,SwitchDelivery,FieldDelivery,OpeningDelivery,Replay})
+proofs=(Proofs/Constructions/MerkleExchange Proofs/Constructions/Sha512 Proofs/Constructions/Hm96 Proofs/Constructions/FlockTyped/{TurnsLaw,HonestRun,Network,LincheckProgram,FrontProjection,ZeroDelivery,SwitchDelivery,FieldDelivery,OpeningDelivery,Replay})
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 programs=evidence/Constructions/FlockTyped/Programs
@@ -53,7 +53,7 @@ if [[ "${1:-}" == --inner ]]; then
   exit 0
 fi
 if [[ "${1:-}" == --columns ]]; then
-  lake build +constructions.FlockTyped.MaskedCompile +constructions.FlockTyped.InnerProgram +verity.circuits.Traversal
+  lake build +constructions.FlockTyped.{MaskedCompile,InnerProgram,MaskedSession} +verity.circuits.Traversal
   (cd "$base" && lake build +Base.Field | tail -1)
   export LEAN_PATH="$work:$PWD/.lake/build/lib/lean:$base/.lake/build/lib/lean"
   build_program_checks
@@ -69,7 +69,7 @@ if $masked; then
   lake build +constructions.Common.{Hm96,MerkleCorrect} +verity.runtime.Circuit +constructions.FlockTyped.{Digests,RingSwitchTables,Frame}
   lake build +constructions.FlockTyped.{MaskedIOP,Polynomial,Example.Toy} +verity.circuits.Traversal
 else
-  lake build +constructions.FlockTyped.{ZerocheckResult,RingSwitchChecked,LinkProgram} \
+  lake build +constructions.FlockTyped.{ZerocheckResult,RingSwitchChecked,LinkProgram,Conversation,FrameSizes} \
     +constructions.FlockTyped.{Compile,MaskedIOP,Polynomial,Authentication,Read,Replies,Digests,FieldMessages,OpeningProgram,EncodingProgram,Example.Toy} +constructions.FlockTyped.LincheckChecked +verity.circuits.Traversal \
     +constructions.Common.{Commit,MerkleExchange,Hm96} +verity.runtime.Circuit +security.Proofs.Structured +security.Proofs.Rendezvous
   (cd "$base" && lake build +Base.Hash | tail -1)
@@ -89,12 +89,11 @@ else
 fi
 commitments=$(realpath ../verity/commitments/lean)
 flock=$(realpath ../verity/protocols/proof/flock/verifier)
-(cd "$flock" && lake build +Flock.Merkle:dynlib +Flock.Piop:dynlib | tail -1)
-files=(WordPacking RowHash Parameters Example/Draws Example/Run)
-if $masked; then
-  (cd "$flock" && lake build +Flock.Zk:dynlib | tail -1)
-  files+=(MessageCodecs MaskedParameters Verifier Example/MaskedRun)
-fi
+lake build +security.Proofs.Endpoint.Framing +constructions.FlockTyped.{Request,FrameSizes,PlainSession,MaskedFormats,RingSwitchTables}
+(cd "$flock" && lake build +Flock.Merkle:dynlib +Flock.Piop:dynlib +Flock.Zk:dynlib | tail -1)
+files=(WordPacking RowHash Parameters MessageCodecs MaskedParameters OpeningFormat PrefixRead Framing SessionChecks
+  Verifier Example/Draws Example/Run)
+if $masked; then files+=(Example/MaskedRun); fi
 ref=$(realpath ..)
 native_package=$PWD
 . evidence/native.sh
@@ -106,6 +105,11 @@ export LEAN_PATH="$work:$PWD/.lake/build/lib/lean:$base/.lake/build/lib/lean:$co
     compile "Proofs/Constructions/FlockTyped/$file" -Dbackward.proofsInPublic=true
   done
 )
+# Keep the runnable examples independent of the reference conversation.
+example=Run
+if $masked; then example=MaskedRun; fi
+./audit.sh --forbid-imports "Proofs.Constructions.FlockTyped.Example.$example" \
+  constructions.FlockTyped.{Phase,Turns,Channel,Conversation,MaskedConversation} constructions.Common.Chain
 compile "$programs"
 if $masked; then
   ./audit.sh constructions.Common.Oracle constructions.FlockTyped.{IOP,Compile,MaskedCompile,MaskedIOP,BatchProgram,Inner,InnerProgram,Polynomial} \

@@ -102,25 +102,17 @@ theorem plain_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : Cir
   simp only [verifyPlain, ← Replies.session_eq, same, Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low constraints s,
     decideSession]
 
-theorem native_plain_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
-    (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
-    (s : DecidedStatement D commit) :
-    verifyPlain constraints s =
-    decideSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
-      sizedNode sizedLeaf 1536 low s := by
-  simpa only [pathProgram_eq] using plain_decision D commit constraints s
-
-theorem messages_decision :
-    verifyMessages (constraints s) =
-      decideSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing
-        omega sizedNode sizedLeaf 1536 low s := by
+/-- Running the framing circuits and both table checks on the delivered bits
+agrees with ordinary message replay, even for malformed tapes or replies. -/
+theorem verifyMessages_eq :
+    verifyMessages (constraints s) = verifyPlain constraints s pathProgram := by
   funext drawn ms
-  unfold verifyMessages decideSession
-  rw [wireNumber_eq,wireDigest_eq,Replies.session_eq]
+  unfold verifyMessages verifyPlain
+  rw [wireNumber_eq,wireDigest_eq]
   apply decideFramed_eq (plain_width _) (plainFraming _).correct
   intro m h c
-  rw [replayMessages_eq h, Plain.flock_eq lagrange skip pinned packing omega sizedNode
-    sizedLeaf 1536 low constraints s]
+  rw [replayMessages_eq h, Plain.replay_authenticate lagrange skip pinned packing omega sizedNode sizedLeaf
+    1536 low (constraints s) m c (schedule (constraints s).m) pathProgram_agrees]
 
 section
 variable (S : Constraints)
@@ -156,6 +148,15 @@ theorem projectedVerifier_record {A : Type} (limit : Nat) (p : Endpoint Party Bo
       checkBits S (c,projectedReplies S limit p c) := by
   rw [projectedVerifier,Endpoint.runAgainst_bind,projectedReplies]
   cases Endpoint.runAgainst verifier prover (projectedSession S limit c) p <;> rfl
+
+/-- Replay the delivered messages with the native verifier. The peer may
+stop at any bit or produce malformed replies. -/
+theorem projectedVerifier_native {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
+    (c : SessionCoins F128 (constraints s)) (fit : c.Fit) :
+    (Endpoint.runAgainst verifier prover (projectedVerifier (constraints s) limit c) p).any Prod.fst =
+      (projectedReplies (constraints s) limit p c).any
+        (verifyPlain constraints s nativePath (challengeTape (constraints s) c)) := by
+  rw [projectedVerifier_record,checkBits_wire _ c fit,verifyMessages_eq constraints s,pathProgram_eq]
 
 /-- Parse the frames delivered by projection, consuming the full list. -/
 def projectedExchange {A : Type} (limit : Nat) (p : Endpoint Party Bool A)

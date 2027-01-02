@@ -46,10 +46,8 @@ theorem number_back : ∀ x, numberCodec.decode (numberCodec.encode x) = some x 
   roundtrip numberCodec (Format.word.map packing.pack packing.bit) rfl
     (fun x => reads_map packing.pack packing.bit (packing_facts.pack_bit x) (reads_word _))
 
-/-- **The deployed codecs** write 128 and 512 bits and read back what they write; the laws that take `Codecs`
-(`verdictAt_iff`, `response_honest`, `maskedVerdictAt_iff`) apply here. The digest is `ByteDigest 64`, the byte strings of size 64, and
-not the deployed verifier's `ByteArray`, and `node` and `leaf` below are arbitrary functions into it: nothing here is
-stated of the deployed hash. `Example/Converse.lean` runs at the deployed hash, its 64 bytes in this type. -/
+/-- Field elements occupy 128 bits and digests occupy 512 bits.
+Both round trips are independent of the choice of hash. -/
 theorem deployed_codecs : Codecs numberCodec 128 digestCodec 512 :=
   ⟨number_length,number_back,bytes_length 64,roundtrip digestCodec (Format.bytes 64) rfl (reads_bytes 64)⟩
 

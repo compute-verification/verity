@@ -13,7 +13,7 @@ def main : IO Unit := do
   let k := innerDepth (padCount S)
   let some check := FlockTest.reload (Merkle.checkProgram (Hm96.leaf Hm96.parameters 4) FlockTest.Hash.node
     (Word64.equal 8) 0 k) | throw (.userError "cannot reload the pad verifier")
-  let p := Example.pads (padCount S) 1536 4000
+  let p := (Example.pads (padCount S) 1536 4000).pads
   let some scalar := FlockTest.reload (Hm96.shortLeaf Hm96.parameters) | throw (.userError "cannot reload the scalar verifier")
   let tau := Example.coin 4000 0
   let x := Flock.Zk.TAU_TAG ++ tau.toBytes

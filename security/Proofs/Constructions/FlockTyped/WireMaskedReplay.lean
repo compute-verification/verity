@@ -69,25 +69,30 @@ theorem masked_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : Ci
   exact decideMaskedSession_tables lagrange skip pinned packing packing_facts omega sizedNode sizedLeaf 1536 low
     D commit constraints Flock.Zk.PAD_C sizedTau innerPoint s pathProgram_agrees numberCodec 128 digestCodec 512
 
-theorem native_decision {Op : Nat → Type} {Blind : Type} {width : Nat} (D : CircuitDescription Op)
-    (commit : Commitment Blind width) (constraints : DecidedStatement D commit → Constraints)
-    (s : DecidedStatement D commit) :
-    verifyMasked constraints s =
-    decideMaskedSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing omega
-      Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s := by
-  simpa only [pathProgram_eq,tauProgram_eq] using masked_decision D commit constraints s
-
-theorem masked_messages_decision :
-    verifyMaskedMessages (constraints s) =
-      decideMaskedSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing
-        omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s := by
-  rw [← masked_decision]
+/-- This equality also covers malformed challenge tapes and replies. -/
+theorem verifyMaskedMessages_eq :
+    verifyMaskedMessages (constraints s) = verifyMasked constraints s pathProgram tauProgram := by
   funext drawn ms
   unfold verifyMaskedMessages verifyMasked
   rw [wireNumber_eq,wireDigest_eq]
   apply decideFramed_eq (masked_width _) (maskedFraming _).correct
   intro m h c
   exact replayMaskedMessages_eq constraints s h c
+
+theorem masked_messages_decision :
+    verifyMaskedMessages (constraints s) =
+      decideMaskedSession numberCodec 128 digestCodec 512 D commit constraints lagrange skip pinned packing
+        omega _root_.Flock.Zk.PAD_C sizedNode sizedLeaf sizedTau 1536 innerPoint low s :=
+  (verifyMaskedMessages_eq constraints s).trans (masked_decision D commit constraints s)
+
+/-- The masked verifier already re-reads the challenge tape, so native
+replay agrees for arbitrary challenges as well as arbitrary peers. -/
+theorem projectedMaskedVerifier_native {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
+    (c : MaskedSessionCoins F128 (constraints s)) :
+    (Endpoint.runAgainst verifier prover (projectedMaskedVerifier (constraints s) limit c) p).any Prod.fst =
+      (projectedMaskedReplies (constraints s) limit p c).any
+        (verifyMasked constraints s nativePath sizedTau (maskedChallengeTape (constraints s) c)) := by
+  rw [projectedMaskedVerifier_record,verifyMaskedMessages_eq constraints s,pathProgram_eq,tauProgram_eq]
 
 /-- A fitting challenge vector fixes the final check on any collection of
 replies. An interrupted receive and a failed parse both reject. -/
