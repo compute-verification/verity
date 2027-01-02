@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.InnerColumns
-public import Proofs.Constructions.FlockTyped.Counts.Reruns
+public import Proofs.Constructions.Reruns
 
 /-! Recover a partial table by rerunning a prover from a fixed pad root.
 The current run never participates in choosing the table. -/

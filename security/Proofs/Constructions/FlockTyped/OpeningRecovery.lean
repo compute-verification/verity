@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.MerkleBinding
-public import Proofs.Constructions.FlockTyped.Counts.Reruns
+public import Proofs.Constructions.Reruns
 
 /-! Recovering rows after the prover has sent a Merkle cap. -/
 @[expose] public section

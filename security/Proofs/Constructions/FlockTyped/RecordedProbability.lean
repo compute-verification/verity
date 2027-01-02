@@ -124,6 +124,33 @@ theorem recordedWithin.probability (second : Bool)
     apply le_of_eq
     apply separate_rates
 
+/-- Charge the actual sum of the collision rates on uniform verifier tapes. -/
+theorem recordedWithin.tape_probability (second : Bool)
+    (d : MaskedSessionResponse (ByteDigest 64) F128 (shape))
+    (rate : (Cap) → Strategy → ℕ → ℝ) (σ : Strategy)
+    (event : Message × List Message → Prop)
+    (sound : recordedWithin C s least second d rate σ () (fun z =>
+      event (Prod.map (maskedChallengeTape (shape)) (List.map (maskedChallengeTape (shape))) z)))
+    (large : 25 ≤ (shape).m) (small : (shape).m ≤ 35) (regions : (shape).regions.length ≤ 2 ^ 10)
+    (u v n : ℕ) (hu : 0 < u) (hv : 0 < v) (hn : 0 < n)
+    (budget : (Cap) → ℕ) (positive : ∀ i, 0 < budget i) :
+    let S := shape
+    let tapes := seqs [false,true] (maskedChallengeBits S)
+    let trials := Transfer.pairs tapes (seqs tapes n)
+    (hits trials event : ℝ) / trials.length ≤ 1 / 2 ^ 96 + missingRate S u v n budget +
+      (collisionRates C s least second d rate σ u v n budget).sum := by
+  intro S tapes trials
+  have perm := masked_verifier_tapes S n
+  rw [← perm.length_eq,List.length_map]
+  let encode := Prod.map (maskedChallengeTape S) (List.map (maskedChallengeTape S))
+  let cs := everyMaskedSession coinList S
+  have same : hits trials event = hits ((Transfer.pairs cs (seqs cs n)).map encode) event := by
+    unfold hits
+    exact perm.symm.countP_eq _
+  rw [same,hits_map]
+  exact recordedWithin.probability C s least second d rate σ _ sound large small regions
+    u v n hu hv hn budget positive
+
 /-- The knowledge error for uniform verifier bits and n independent
 reruns. Each collision experiment has success at most κ. This assumption
 concerns the particular prover and the specified comparison budgets. -/
@@ -142,15 +169,6 @@ theorem recordedWithin.of_collision_bound (second : Bool)
     let trials := Transfer.pairs tapes (seqs tapes n)
     (hits trials event : ℝ) / trials.length ≤ 1 / 2 ^ 96 + missingRate S u v n budget +
       ↑(3 + 2 * (levelsAt S.m - 1) : ℕ) * κ := by
-  intro S tapes trials
-  have perm := masked_verifier_tapes S n
-  rw [← perm.length_eq,List.length_map]
-  let encode := Prod.map (maskedChallengeTape S) (List.map (maskedChallengeTape S))
-  let cs := everyMaskedSession coinList S
-  have same : hits trials event = hits ((Transfer.pairs cs (seqs cs n)).map encode) event := by
-    unfold hits
-    exact perm.symm.countP_eq _
-  rw [same,hits_map]
   have h := List.sum_le_length_nsmul _ _ bounded
   rw [nsmul_eq_mul] at h
   have len : (collisionRates C s least second d rate σ u v n budget).length =
@@ -159,7 +177,7 @@ theorem recordedWithin.of_collision_bound (second : Bool)
       List.length_finRange,List.length_nil]
     omega
   rw [len] at h
-  exact (recordedWithin.probability C s least second d rate σ _ sound large small regions
+  exact (recordedWithin.tape_probability C s least second d rate σ _ sound large small regions
     u v n hu hv hn budget positive).trans (add_le_add le_rfl h)
 
 end Constructions.FlockTyped.Deployed

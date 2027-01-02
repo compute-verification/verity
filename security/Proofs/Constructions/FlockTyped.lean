@@ -74,6 +74,12 @@ must pay for replay and its comparison must survive replay.
   fixed peer. `UsesDecoder.queriesSeed` gives the exact query list. Full offline
   cost remains open. Its error includes three counted terms in addition to 2⁻²⁰⁰.
   `verifier_tapes` identifies the independent uniform samples for reruns.
+* `independentMasked_knowledge_sound` removes the shared randomness between
+  the live verifier and the extractor in `checkedMasked_knowledge_sound`.
+  With perfectly hiding challenge commitments, k independent batches add
+  at most 1/(e k) to the knowledge error, averaging the collision rates over
+  the receipt randomness. Local runtime and the cost of sampling openings
+  with a fixed receipt are open.
 * For a fixed adaptive auditor, `compiled_bits_private_iff` reduces joint
   statistical simulation of all interruptions to its prior state and the
   delivered reply bits, at the same error. This uses 22 ≤ m ≤ 35. Without
@@ -123,7 +129,7 @@ the masked variant, and the separate deployed byte format.
 * `Algebra/*`: folds as sums, the library's sums, the equality weights (`eqAt_sum`).
 * `Counts/*`: the draws of coins and how many of them an event takes (`hits_coin`, `hits_block`, `hits_linear`,
   `hits_dependent`); a false claim turned true over rounds (`rounds_sound`); a form of two blocks of coordinates
-  (`hits_eqAt_apart`); a fresh draw alone in an event among reruns (`fresh_alone_any`); a block of coins beside the
+  (`hits_eqAt_apart`); a block of coins beside the
   rest (`hits_splits`); a map whose every value the draws take equally often (`Spread`, `spread_draws`,
   `card_restricted`).
 

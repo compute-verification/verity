@@ -94,6 +94,46 @@ theorem comap_rerunAll {U : Type} (read : U → T) :
     simp only [rerunAll, comap, mapQueries, id_eq]
     exact congrArg (rerun c) (funext fun t => comap_rerunAll read cs (fun ts => answer (read t :: ts)))
 
+/-- Run the fallback only if the first extractor returned no witness. -/
+def orElse : Extractor C T W → Extractor C T W → Extractor C T W
+  | .output none, fallback => fallback
+  | .output (some w), _ => .output (some w)
+  | .rerun c next, fallback => .rerun c fun t => (next t).orElse fallback
+
+theorem orElse_run (oracle : C → T) (first fallback : Extractor C T W) :
+    let e := first.orElse fallback
+    e.extract oracle = (first.extract oracle).or (fallback.extract oracle) ∧
+    e.reruns oracle = first.reruns oracle +
+      if first.extract oracle = none then fallback.reruns oracle else 0 := by
+  induction first with
+  | output w => cases w <;> simp [orElse,extract,reruns]
+  | rerun c next ih =>
+    dsimp only [orElse,extract,reruns]
+    rw [(ih (oracle c)).1,(ih (oracle c)).2,Nat.add_right_comm]
+    exact ⟨rfl,rfl⟩
+
+/-- Try independent or correlated seeds in order until one returns a witness. -/
+def retry {S : Type} (attempt : S → Extractor C T W) (seeds : List S) : Extractor C T W :=
+  seeds.foldr (fun s rest => (attempt s).orElse rest) (.output none)
+
+theorem extract_retry {S : Type} (attempt : S → Extractor C T W) (oracle : C → T) (seeds : List S) :
+    (retry attempt seeds).extract oracle = seeds.findSome? fun s => (attempt s).extract oracle := by
+  induction seeds with
+  | nil => rfl
+  | cons s seeds ih =>
+    change ((attempt s).orElse (retry attempt seeds)).extract oracle = _
+    rw [(orElse_run oracle _ _).1,ih,List.findSome?_cons]
+    cases (attempt s).extract oracle <;> rfl
+
+theorem reruns_retry_le {S : Type} (attempt : S → Extractor C T W) (oracle : C → T) (seeds : List S) :
+    (retry attempt seeds).reruns oracle ≤ (seeds.map fun s => (attempt s).reruns oracle).sum := by
+  induction seeds with
+  | nil => exact Nat.le_refl _
+  | cons s seeds ih =>
+    change ((attempt s).orElse (retry attempt seeds)).reruns oracle ≤ _
+    rw [(orElse_run oracle _ _).2,List.map_cons,List.sum_cons]
+    exact Nat.add_le_add_left (by split <;> first | exact ih | exact Nat.zero_le _) _
+
 end Extractor
 
 namespace QueriesSeed

@@ -557,6 +557,33 @@ security proof. The extractor can choose either repetition. The decoder
 bound uses `zkPoly` and has the same exclusions. Both modes use
 [the same column agreement proof](../../../security/Proofs/Constructions/FlockTyped/DecodeColumns.lean).
 
+### Independent extraction with committed challenges
+
+[The committed endpoint](../../../security/Proofs/Constructions/FlockTyped/MaskedTapeSecurity.lean)
+sends receipts before the first challenge. Perfect hiding permits a change of
+randomness that keeps each receipt fixed as the challenges vary.
+`checkedMasked_knowledge_sound` uses this coupling across the live run and
+its reruns. `independentMasked_knowledge_sound` uses fresh randomness for
+the live run and for each of $k$ independent batches. Within a batch the
+$n$ reruns keep the same receipt vector. The decoder stops at the first
+valid opening and makes at most $kn$ queries.
+
+For $25 \le m \le 35$ and at most 1,024 regions, the resulting error is at most
+$$
+2^{-96} + \operatorname{missingRate}
++ \mathbb E_r\!\left[\sum_i \operatorname{collisionRate}_i(r)\right]
++ \frac{1}{ek}.
+$$
+
+[The general argument](../../../security/Proofs/Constructions/Reruns.lean)
+uses one extra batch paired with the live run only in the proof. If that
+batch fails too, the original bound applies. Otherwise it was the only
+successful batch among $k+1$, an event of probability $p(1-p)^k$ for a
+batch success probability $p$. The decoder always checks its answer.
+A small total error still requires bounds on the collision experiments,
+sufficiently many reruns, and a large enough $k$. Perfect hiding supplies
+no cost bound for sampling the coupled openings.
+
 ### Reducing a masked repetition
 
 [The repetition proof](../../../security/Proofs/Constructions/FlockTyped/MaskedRepetitionSound.lean)

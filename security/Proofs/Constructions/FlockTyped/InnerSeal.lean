@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.FlockTyped.Counts.Reruns
+public import Proofs.Constructions.Reruns
 public import constructions.Common.Break
 public import constructions.FlockTyped.Inner
 

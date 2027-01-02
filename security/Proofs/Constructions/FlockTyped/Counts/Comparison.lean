@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.Counts.Blocks
-public import Proofs.Constructions.FlockTyped.Counts.Reruns
+public import Proofs.Constructions.Reruns
 import Mathlib.Data.Finset.Max
 import security.Proofs.Transfer.Finite
 

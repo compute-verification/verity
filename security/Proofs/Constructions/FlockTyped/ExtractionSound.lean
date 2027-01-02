@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.SoundBounds
-public import Proofs.Constructions.FlockTyped.Counts.Reruns
+public import Proofs.Constructions.Reruns
 public import Proofs.Constructions.FlockTyped.OpeningAsk
 
 /-! **Extraction**, for any prover: a lost draw is one where the fresh run opens a level-0 position that none of the
@@ -28,6 +28,7 @@ theorem checked_positions {Digest E : Type} (low : E → Nat) (sch : List Level)
   have requested := (List.of_mem_zip (List.of_mem_zip mem).2).2
   have bound : ∀ l qs, x ∈ positions low (sch.getD l noLevel) qs → x < 2 ^ D :=
     fun l qs h => Nat.lt_of_lt_of_le (positions_lt low _ qs _ h) (Nat.pow_le_pow_right (by omega) (le l))
+  rw [IOP.requests,List.map_append,List.map_map,List.map_singleton] at requested
   rcases List.mem_append.mp requested with fold | last
   · obtain ⟨z, _, rfl⟩ := List.mem_map.mp fold
     exact bound _ _ hp
