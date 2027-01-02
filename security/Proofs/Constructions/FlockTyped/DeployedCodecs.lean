@@ -34,15 +34,24 @@ open _root_.Flock (F128)
 -- Use the codec's zero bytes consistently, regardless of import order.
 attribute [scoped instance high] instInhabitedByteDigest
 
+private theorem roundtrip {α : Type} (c : Codec α) (f : Format α) (eq : c = f.codec)
+    (h : ∀ x, Reads (Draws.next f) (f.write x) x) : ∀ x, c.decode (c.encode x) = some x := by
+  subst c
+  exact fun x => codec_back (h x)
+
+theorem number_length (x : F128) : (numberCodec.encode x).length = 128 :=
+  bits_length 128 (packing.bit x)
+
+theorem number_back : ∀ x, numberCodec.decode (numberCodec.encode x) = some x :=
+  roundtrip numberCodec (Format.word.map packing.pack packing.bit) rfl
+    (fun x => reads_map packing.pack packing.bit (packing_facts.pack_bit x) (reads_word _))
+
 /-- **The deployed codecs** write 128 and 512 bits and read back what they write; the laws that take `Codecs`
 (`verdictAt_iff`, `response_honest`, `maskedVerdictAt_iff`) apply here. The digest is `ByteDigest 64`, the byte strings of size 64, and
 not the deployed verifier's `ByteArray`, and `node` and `leaf` below are arbitrary functions into it: nothing here is
 stated of the deployed hash. `Example/Converse.lean` runs at the deployed hash, its 64 bytes in this type. -/
 theorem deployed_codecs : Codecs numberCodec 128 digestCodec 512 :=
-  Codecs.of_formats (Format.word.map packing.pack packing.bit) (Format.bytes 64) 128 (8 * 64)
-    (fun e => bits_length 128 (packing.bit e))
-    (fun e => reads_map packing.pack packing.bit (packing_facts.pack_bit e) (reads_word _))
-    (bytes_length 64) (reads_bytes 64)
+  ⟨number_length,number_back,bytes_length 64,roundtrip digestCodec (Format.bytes 64) rfl (reads_bytes 64)⟩
 
 variable {D : CircuitDescription RowOp} {blindBits width : ℕ} {commit : Commitment (Bits blindBits) width}
   (C : CommitmentCircuit commit) (s : DecidedStatement D commit) (ω : ℕ → F128)

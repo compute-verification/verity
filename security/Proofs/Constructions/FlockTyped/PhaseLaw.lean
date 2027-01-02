@@ -1,5 +1,6 @@
 module
 
+public import constructions.FlockTyped.Conversation
 public import Proofs.Constructions.FlockTyped.FormatLaw
 public import Proofs.Constructions.FlockTyped.PhaseLists
 public import Proofs.Constructions.FlockTyped.TurnsLaw

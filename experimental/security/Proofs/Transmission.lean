@@ -223,6 +223,17 @@ end Verity.Endpoint
 namespace Verity.Endpoint
 variable {L B A C : Type}
 
+/-- With the same reply at every receive, sequential composition
+concatenates the outgoing streams. -/
+theorem sentStream_then (p : Endpoint L (List B) A) (q : Endpoint L (List B) C) (reply : List B) :
+    (p >>= fun _ => q).sentStream (fun _ => reply) =
+      p.sentStream (fun _ => reply) ++ q.sentStream (fun _ => reply) := by
+  change sentStream (p.bind _) _ = _
+  induction p with
+  | done => rfl
+  | recv l k ih => exact ih reply
+  | send l bs p ih => simp only [bind,sentStream,ih,List.append_assoc]
+
 theorem sentStream_fragment (p : Endpoint L (List B) A) (answer : Nat → List B) :
     (fragment p).sentStream answer = p.sentStream answer := by
   induction p generalizing answer with
@@ -714,6 +725,18 @@ end Verity.Endpoint
 namespace Verity.Endpoint
 variable {I L B V A : Type} [DecidableEq I] {sender s d : I} {peer : L}
   {next : Endpoint L (List B) A}
+
+/-- Grouping incoming deliveries never changes the outgoing payloads. -/
+theorem sentStream_receiveRuns (sender : I) (peer : L) (encode : V → List B)
+    (es : List (Delivery I V)) (inside : Bool) (answer : Nat → List B) (a : A) :
+    (receiveRuns sender peer encode (.done a) es inside).sentStream answer =
+      es.flatMap fun e => if e.src = sender then [] else encode e.value := by
+  induction es generalizing inside answer with
+  | nil => rfl
+  | cons e es ih =>
+    by_cases h : e.src = sender <;> cases inside <;>
+      simp only [receiveRuns,h,ite_true,ite_false,Bool.false_eq_true,sentStream,
+        ih,List.flatMap_cons,List.nil_append]
 
 /-- Requests depend on the order and outgoing values of the plan.
 All incoming values are supplied by the peer, including on resumption. -/

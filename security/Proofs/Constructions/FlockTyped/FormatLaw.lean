@@ -1,6 +1,6 @@
 module
 
-public import constructions.FlockTyped.Conversation
+public import constructions.FlockTyped.Challenges
 
 /-! The formats read back what they write, in front of anything (`Reads`), and the widths of what they write. -/
 
@@ -18,14 +18,6 @@ theorem codec_back {V : Type} {f : Format V} {x : V} (reads : Reads (Draws.next 
   have h := reads []
   simp only [Draws.next, StateT.run, List.append_nil] at h
   simp [Format.codec, h]
-
-theorem Codecs.of_formats {E D : Type} (number : Format E) (digest : Format D) (w n : Nat)
-    (long : ∀ e, (number.write e).length = w)
-    (back : ∀ e, Reads (Draws.next number) (number.write e) e)
-    (longDigest : ∀ d, (digest.write d).length = n)
-    (backDigest : ∀ d, Reads (Draws.next digest) (digest.write d) d) :
-    Codecs number.codec w digest.codec n :=
-  ⟨long, fun e => codec_back (back e), longDigest, fun d => codec_back (backDigest d)⟩
 
 theorem prepend_succ {X : Type} {n : Nat} (v : Fin (n + 1) → X) : prepend (v 0) (fun i => v i.succ) = v :=
   funext fun ⟨i, _⟩ => by cases i <;> rfl

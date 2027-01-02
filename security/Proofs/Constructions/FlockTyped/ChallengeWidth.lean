@@ -117,6 +117,15 @@ theorem decideFramed_eq (h : draws.Exact bits) (x : replies.Checks tests)
   split at hr <;> simp_all only [Option.some.injEq, reduceCtorEq]
   split at hc <;> simp_all
 
+/-- When the challenges are already known, only the replies need to be parsed. -/
+theorem decideFramed_of_read (h : draws.Exact bits) (x : replies.Checks tests)
+    {drawn : Message} {c : C} (read : draws.all drawn = some c) (ms : List Message) (f : R → C → Bool) :
+    decideFramed bits tests draws replies f drawn ms = (replies.all ms).any fun r => f r c := by
+  rw [decideFramed_eq h x (g := f) (fun _ _ _ => rfl)]
+  unfold decideBy
+  rw [read]
+  cases replies.all ms <;> rfl
+
 end
 
 end Constructions.FlockTyped

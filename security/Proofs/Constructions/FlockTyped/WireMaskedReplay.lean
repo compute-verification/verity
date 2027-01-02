@@ -94,13 +94,13 @@ theorem verifyMaskedMessages_replay (c : MaskedSessionCoins F128 (constraints s)
       ((ms.bind (readMaskedSession numberCodec 128 digestCodec 512 (constraints s)).all).any fun r =>
         maskedFlock D commit constraints lagrange skip pinned packing omega _root_.Flock.Zk.PAD_C
           sizedNode sizedLeaf sizedTau 1536 innerPoint low s r c) := by
-  rw [maskedChallengeTape_eq _ _ fit,masked_messages_decision]
+  rw [masked_messages_decision]
   cases ms with
   | none => rfl
   | some xs =>
     unfold decideMaskedSession decideBy
     dsimp only [Option.any,Option.bind_some]
-    rw [Draws.maskedSession_back numberCodec 128 deployed_codecs.long deployed_codecs.back _ _ fit]
+    rw [decode_maskedChallengeTape _ _ fit]
     cases (readMaskedSession numberCodec 128 digestCodec 512 (constraints s)).all xs <;> rfl
 
 end Constructions.FlockTyped.Deployed

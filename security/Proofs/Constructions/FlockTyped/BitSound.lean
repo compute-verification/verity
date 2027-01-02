@@ -54,17 +54,12 @@ well-shaped challenges its verdict agrees on arbitrary reply bytes. -/
 theorem checkBits_wire (c : SessionCoins F128 shape) (fit : c.Fit) (ms : Option (List Message)) :
     checkBits C s least (c,ms) =
       ms.any (verifyMessages setup s (challengeTape shape c)) := by
-  rw [checkBits_eq,challengeTape_eq shape c fit,messages_decision]
   cases ms with
   | none => rfl
   | some xs =>
-    have h := Draws.session_back numberCodec 128 deployed_codecs.long deployed_codecs.back shape c fit
-    unfold decideSession decideBy
-    dsimp only [Option.any,Option.bind_some]
-    rw [h]
-    cases (readSession numberCodec 128 digestCodec 512 shape).all xs with
-    | none => rfl
-    | some m => exact Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low setup s m c
+    simp only [checkBits,Option.any_some,verifyMessages,wireNumber_eq,wireDigest_eq]
+    exact (decideFramed_of_read (plain_width _) (plainFraming _).correct
+      (decode_challengeTape shape c fit) xs (replayMessages shape xs)).symm
 
 /-- Projection determines the front and lane traffic. The framing
 circuits still decide where each variable-length reply ends. -/

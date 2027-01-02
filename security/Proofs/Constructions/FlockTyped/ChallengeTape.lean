@@ -1,5 +1,6 @@
 module
 public import Proofs.Constructions.FlockTyped.FrontEndpoint
+public import Proofs.Constructions.FlockTyped.Request
 public import Proofs.Constructions.FlockTyped.MaskedCoins
 public import Proofs.Constructions.FlockTyped.MaskedSessionCount
 public import Proofs.Constructions.FlockTyped.CompletenessAt
@@ -24,17 +25,29 @@ theorem FullSize.of_read {A : Type} {xs : List A} {r : Draws A} {bs : Message} {
 /-- A fixed-length injection with the correct number of inputs uses
 every bit string once. -/
 theorem FullSize.encode {A : Type} {xs : List A} {n : Nat}
-    (full : FullSize xs n) (write : A → List Bool) (read : List Bool → Option A)
-    (width : ∀ x ∈ xs, (write x).length = n) (back : ∀ x ∈ xs, read (write x) = some x) :
+    {r : Draws A} (space : FullSize xs n ∧ r.Exact n) (write : A → Message)
+    (back : ∀ x ∈ xs, r.all (write x) = some x) :
     (xs.map write).Perm (seqs [false,true] n) := by
-  have unique : (xs.map write).Nodup := full.1.map_on fun x hx y hy eq =>
-    Option.some.inj ((back x hx).symm.trans ((congrArg read eq).trans (back y hy)))
+  have unique : (xs.map write).Nodup := space.1.1.map_on fun x hx y hy eq =>
+    Option.some.inj ((back x hx).symm.trans ((congrArg r.all eq).trans (back y hy)))
   apply List.Subperm.perm_of_length_le
   · refine List.subperm_of_subset unique ?_
     intro w hw
     obtain ⟨x,hx,rfl⟩ := List.mem_map.mp hw
-    exact (mem_seqs _).mpr ⟨width x hx,by simp⟩
-  · simp [length_seqs,full.2]
+    exact (mem_seqs _).mpr ⟨space.2.length_of_read (back x hx),by simp⟩
+  · simp [length_seqs,space.1.2]
+
+/-- Every completion of a prefix occurs in the sample space, even if a peer
+supplies the prefix one bit at a time. No distribution on that peer is required. -/
+theorem Draws.read_prefix {A : Type} {xs : List A} {write : A → Message} {r : Draws A}
+    {pad : Message} (perm : (xs.map write).Perm (seqs [false,true] pad.length))
+    (back : ∀ x ∈ xs, r.all (write x) = some x) (bs : Message) :
+    (ChallengePrefix.read r.all pad bs).map write =
+      if bs.length ≤ pad.length then some (bs ++ pad.drop bs.length) else none := by
+  apply ChallengePrefix.read_spec
+  intro bits len
+  obtain ⟨x,hx,rfl⟩ := List.mem_map.mp (perm.mem_iff.mpr ((mem_seqs _).mpr ⟨len,by simp⟩))
+  rw [back x hx,Option.map_some]
 
 namespace Deployed
 open _root_.Flock (F128)
@@ -84,9 +97,8 @@ theorem maskedChallengeBits_eq :
     maskedSessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S _ (zeroMaskedCoins_fit S)]
 
 theorem decode_maskedChallengeTape (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
-    (Draws.maskedSession (Format.number numberCodec 128) S).all (maskedChallengeTape S c) = some c := by
-  rw [maskedChallengeTape_eq S c fit]
-  exact Draws.maskedSession_back numberCodec 128 deployed_codecs.long deployed_codecs.back S c fit
+    (Draws.maskedSession (Format.number numberCodec 128) S).all (maskedChallengeTape S c) = some c :=
+  Network.read_maskedRequest numberCodec 128 number_length number_back S c fit
 
 theorem masked_sample_space {xs : List F128} (full : FullSize xs 128) :
     FullSize (everyMaskedSession xs S) (maskedChallengeBits S) ∧
@@ -155,9 +167,8 @@ theorem challenges_before (c : SessionCoins F128 S) (fit : c.Fit) (xs : List Mes
   rwa [challenge_length S c fit,← challengeBitsBefore_eq] at eq
 
 theorem decode_challengeTape (c : SessionCoins F128 S) (fit : c.Fit) :
-    (Draws.session (Format.number numberCodec 128) S).all (challengeTape S c) = some c := by
-  rw [challengeTape_eq S c fit]
-  exact Draws.session_back numberCodec 128 deployed_codecs.long deployed_codecs.back S c fit
+    (Draws.session (Format.number numberCodec 128) S).all (challengeTape S c) = some c :=
+  Network.read_request numberCodec 128 number_length number_back S c fit
 
 theorem sample_space :
     FullSize (everySession everyNumber S) (challengeBits S) ∧
@@ -182,9 +193,8 @@ theorem session_fit (c : SessionCoins F128 S) (hc : c ∈ everySession everyNumb
 /-- A uniformly random Boolean tape supplies exactly the verifier's
 challenge distribution. There is no rejection sampling. -/
 theorem challengeTape_perm :
-    ((everySession everyNumber S).map (challengeTape S)).Perm (seqs [false,true] (challengeBits S)) := by
-  exact FullSize.encode (sample_space S).1 (challengeTape S) (Draws.session (Format.number numberCodec 128) S).all
-    (fun c h => challengeTape_length S c (session_fit S c h)) (fun c h => decode_challengeTape S c (session_fit S c h))
+    ((everySession everyNumber S).map (challengeTape S)).Perm (seqs [false,true] (challengeBits S)) :=
+  FullSize.encode (sample_space S) (challengeTape S) fun c h => decode_challengeTape S c (session_fit S c h)
 
 theorem completeCoins_tape (c : SessionCoins F128 S) (fit : c.Fit) :
     completeCoins numberCodec 128 S (challengeTape S c) = c := by
@@ -219,11 +229,8 @@ theorem readPrefix_spec (bs : Message) :
     (readPrefix S bs).map (challengeTape S) =
       if bs.length ≤ challengeBits S then
         some (bs ++ (challengeTape S (zeroCoins S)).drop bs.length)
-      else none := by
-  apply ChallengePrefix.read_spec
-  intro xs len
-  obtain ⟨_,eq,read⟩ := challengeTape_complete S xs len
-  rw [read,Option.map_some,eq]
+      else none :=
+  Draws.read_prefix (challengeTape_perm S) (fun c h => decode_challengeTape S c (session_fit S c h)) bs
 
 end Deployed
 end Constructions.FlockTyped

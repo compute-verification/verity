@@ -24,9 +24,9 @@ theorem completeMaskedCoins_tape (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
 /-- Both field enumerations, for completeness and for extraction, give
 exactly one occurrence of each bit string of the public length. -/
 theorem maskedChallengeTape_perm {xs : List F128} (full : FullSize xs 128) :
-    ((everyMaskedSession xs S).map (maskedChallengeTape S)).Perm (seqs [false,true] (maskedChallengeBits S)) := by
-  exact FullSize.encode (masked_sample_space S full).1 (maskedChallengeTape S) (Draws.maskedSession (Format.number numberCodec 128) S).all
-    (fun c h => maskedChallengeTape_length S c (fit_maskedSession h)) (fun c h => decode_maskedChallengeTape S c (fit_maskedSession h))
+    ((everyMaskedSession xs S).map (maskedChallengeTape S)).Perm (seqs [false,true] (maskedChallengeBits S)) :=
+  FullSize.encode (masked_sample_space S full) (maskedChallengeTape S) fun c h =>
+    decode_maskedChallengeTape S c (fit_maskedSession h)
 
 theorem maskedChallengeTape_complete (bs : Message) (len : bs.length = maskedChallengeBits S) :
     let c := completeMaskedCoins numberCodec 128 S bs
@@ -45,12 +45,9 @@ theorem readMaskedPrefix_spec (bs : Message) :
     (readMaskedPrefix S bs).map (maskedChallengeTape S) =
       if bs.length ≤ maskedChallengeBits S then
         some (bs ++ (maskedChallengeTape S (zeroMaskedCoins S)).drop bs.length)
-      else none := by
-  dsimp only [readMaskedPrefix,maskedChallengeBits]
-  apply ChallengePrefix.read_spec
-  intro xs len
-  obtain ⟨_,eq,read⟩ := maskedChallengeTape_complete S xs len
-  rw [read,Option.map_some,eq]
+      else none :=
+  Draws.read_prefix (maskedChallengeTape_perm S everyNumber_full)
+    (fun c h => decode_maskedChallengeTape S c (fit_maskedSession h)) bs
 
 /-- The main verifier tape and all rerun tapes are independent and uniform. -/
 theorem masked_verifier_tapes (n : Nat) :
