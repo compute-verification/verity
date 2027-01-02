@@ -1083,6 +1083,46 @@ theorem Nonadaptive.bind {p : Endpoint L V A} (h : Nonadaptive p)
     refine ⟨fun x y => ?_,fun x => ih x (h.2 x)⟩
     exact congrArg (· >>= f) (h.1 x y)
 
+/-- Number of receives on the path obtained by supplying the same input
+each time. For nonadaptive endpoints this counts every path. -/
+def inputCount (v : V) : Endpoint L V A → Nat
+  | .done _ => 0
+  | .send _ _ p => inputCount v p
+  | .recv _ k => (inputCount v (k v)).succ
+
+theorem inputCount_fragment (v : List B) (p : Endpoint L (List B) A) :
+    (fragment p).inputCount v = p.inputCount v := by
+  induction p with
+  | done => rfl
+  | recv l k ih => exact congrArg Nat.succ (ih v)
+  | send l xs p ih =>
+    rw [fragment,inputCount]
+    induction xs with
+    | nil => exact ih
+    | cons x xs step => exact step
+
+/-- If the continuation has sent everything after n more inputs,
+prepend a nonadaptive endpoint by adding its receive count. -/
+theorem Nonadaptive.sentStream_bind {p : Endpoint L (List B) A} (fixed : p.Nonadaptive)
+    {k : A → Endpoint L (List B) V} {n : Nat}
+    (rest : ∀ x ys, List.length ys = n → ∀ ans,
+      (k x).sentStream ans = ((k x).repliesTo ys).flatMap Prod.snd)
+    (ys : List (List B)) (len : ys.length = p.inputCount [] + n) (ans : Nat → List B) :
+    (p >>= k).sentStream ans = ((p >>= k).repliesTo ys).flatMap Prod.snd := by
+  induction p generalizing ys ans with
+  | done x => exact rest x ys (by simpa only [inputCount,Nat.zero_add] using len) ans
+  | send l xs p ih =>
+    exact congrArg (xs ++ ·) (ih fixed ys len ans)
+  | recv l f ih =>
+    rw [inputCount,Nat.succ_add] at len
+    cases ys with
+    | nil => contradiction
+    | cons y ys =>
+      change (f (ans 0) >>= k).sentStream (fun i => ans (i+1)) =
+        ((f y >>= k).repliesTo ys).flatMap Prod.snd
+      rw [fixed.1 (ans 0) [],fixed.1 y []]
+      exact ih [] (fixed.2 []) ys (Nat.succ.inj len) _
+
 /-- On every common input history the endpoints agree on the next peer,
 direction, outgoing width and eventual return value. The payloads and
 the choice of what to do after different inputs can vary. -/

@@ -58,23 +58,46 @@ theorem request_nonadaptive (c : SessionCoins E S) :
     exact fun _ => ⟨fun _ _ => rfl,fun _ => ⟨fun _ _ => rfl,fun _ => levels_fixed coin bits _ _⟩⟩
   exact twice_fixed coin bits S _ (rep c.first) (rep c.second)
 
+theorem maskedRepetition_nonadaptive (ch : MaskedCoins E S) :
+    (maskedRepetitionRequest coin bits S ch).Nonadaptive := by
+  refine ⟨fun _ _ => rfl,fun _ => ?_⟩
+  apply (front_fixed coin S ch.plain).bind
+  intro _
+  apply Nonadaptive.bind
+  · unfold Lanes.hiddenRequest
+    refine ⟨fun _ _ => rfl,fun _ => ⟨fun _ _ => rfl,fun _ => level_fixed coin bits _ ?_⟩⟩
+    exact ⟨fun _ _ => rfl,fun _ => close_fixed coin bits _ (levels_fixed coin bits _ _)⟩
+  intro _
+  unfold innerRequest
+  exact List.foldrRecOn (motive := Nonadaptive) _ _ (by trivial) fun _ tail _ _ =>
+    ⟨fun _ _ => rfl,fun _ => tail⟩
+
 /-- The masked request is also independent of all replies, even
 when a challenge list has the wrong length. -/
 theorem maskedRequest_nonadaptive (c : MaskedSessionCoins E S) :
     (maskedRequest coin bits S c).Nonadaptive := by
-  have rep (ch : MaskedCoins E S) : (maskedRepetitionRequest coin bits S ch).Nonadaptive := by
-    refine ⟨fun _ _ => rfl,fun _ => ?_⟩
-    apply (front_fixed coin S ch.plain).bind
-    intro _
-    apply Nonadaptive.bind
-    · unfold Lanes.hiddenRequest
-      refine ⟨fun _ _ => rfl,fun _ => ⟨fun _ _ => rfl,fun _ => level_fixed coin bits _ ?_⟩⟩
-      exact ⟨fun _ _ => rfl,fun _ => close_fixed coin bits _ (levels_fixed coin bits _ _)⟩
-    intro _
-    unfold innerRequest
-    exact List.foldrRecOn (motive := Nonadaptive) _ _ (by trivial) fun _ tail _ _ =>
-      ⟨fun _ _ => rfl,fun _ => tail⟩
-  exact twice_fixed coin bits S _ (rep c.first) (rep c.second)
+  exact twice_fixed coin bits S _ (maskedRepetition_nonadaptive coin bits S c.first)
+    (maskedRepetition_nonadaptive coin bits S c.second)
+
+omit [Zero E] in
+/-- The cap and both repetitions suffice for every challenge. The two
+deferred openings are never needed, regardless of the received values. -/
+theorem twice_challenges (points : LinkPoints E S) {p q : Peer} (hp : p.Nonadaptive) (hq : q.Nonadaptive)
+    (ys : List Message) (len : ys.length = 1 + p.inputCount [] + q.inputCount []) (ans : Nat → Message) :
+    (twice coin bits S points p q).sentStream ans =
+      ((twice coin bits S points p q).repliesTo ys).flatMap Prod.snd := by
+  cases ys with
+  | nil => simp at len; omega
+  | cons y ys =>
+    rw [twice,sentStream,sentStream,repliesTo,repliesTo,List.flatMap_cons]
+    apply congrArg (_ ++ ·)
+    apply hp.sentStream_bind (n := q.inputCount []) _ ys (by simp only [List.length_cons] at len; omega)
+    intro _ zs hz a
+    apply hq.sentStream_bind (n := 0) _ zs (by rw [Nat.add_zero,hz])
+    intro _ ws hw _
+    rw [List.length_eq_zero_iff.mp hw]
+    rfl
+
 end Network
 
 variable {E : Type} (coin : Codec E) (bits : Nat)

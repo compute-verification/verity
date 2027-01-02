@@ -177,6 +177,27 @@ private theorem maskedRepetition_endpoint (c : MaskedCoins F128 S) (hc : c.Fit) 
     innerRequest_eq c.inner hc.2.1 hc.2.2]
   rfl
 
+private theorem request_count (ts : List Move) (ds : List Message)
+    (count : ds.length = drawCount ts) : (Phase.request ts ds).inputCount [] = sendCount ts := by
+  induction ts generalizing ds with
+  | nil => rfl
+  | cons t ts ih =>
+    cases t with
+    | send => rw [Phase.request,inputCount,sendCount_send,ih ds count]
+    | draw w =>
+      rw [drawCount_draw] at count
+      cases ds with
+      | nil => simp at count
+      | cons d ds => rw [Phase.request,inputCount,sendCount_draw,ih ds (Nat.succ.inj count)]
+
+theorem maskedRepetition_inputCount (c : MaskedCoins F128 S) (hc : c.Fit) :
+    (maskedRepetitionRequest numberCodec 128 S c).inputCount [] = sendCount (maskedRepetitionTurns S 128) := by
+  let p := maskedRepetitionPhase numberCodec 128 digestCodec 512 S
+  have fit := (maskedRepetitionPhase_fits numberCodec 128 digestCodec 512 S c).mpr hc
+  rw [← inputCount_fragment,maskedRepetition_endpoint S c hc,inputCount_fragment,Phase.template,
+    request_count _ _ (p.length_draws c fit)]
+  rfl
+
 /-- Both modes use the same public request for the cap, link points,
 repetitions and openings. Splitting sends into bits preserves refusals. -/
 theorem maskedRequest_eq (c : MaskedSessionCoins F128 S) (hc : c.Fit) :

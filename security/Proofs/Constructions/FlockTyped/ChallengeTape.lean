@@ -100,11 +100,6 @@ theorem maskedChallengeTape_eq (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
 
 def maskedChallengeBits : Nat := (maskedChallengeTape S (zeroMaskedCoins S)).length
 
-theorem maskedChallengeBits_eq :
-    maskedChallengeBits S = (drawWidths (maskedSessionTurns S 128)).sum := by
-  rw [maskedChallengeBits,maskedChallengeTape_eq S _ (zeroMaskedCoins_fit S),List.length_flatten,
-    maskedSessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S _ (zeroMaskedCoins_fit S)]
-
 theorem decode_maskedChallengeTape (c : MaskedSessionCoins F128 S) (fit : c.Fit) :
     (Draws.maskedSession (Format.number numberCodec 128) S).all (maskedChallengeTape S c) = some c :=
   Network.read_maskedRequest numberCodec 128 number_length number_back S c fit

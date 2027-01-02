@@ -23,17 +23,6 @@ local notation "Tape" => Window F128 shape (maskSlot C s) 1536
 local notation "request" => Network.maskedRequest numberCodec 128 (shape) (zeroMaskedCoins (shape))
 local notation "setup" => (constraints C · least)
 
-/-- All challenge bits precede the two deferred opening replies. -/
-theorem masked_request_cut (ys : List Message)
-    (len : ys.length = 1 + 2 * sendCount (maskedRepetitionTurns (shape) 128)) (ans : Nat → Message) :
-    ((request).sentStream ans).length = (((request).repliesTo ys).flatMap Prod.snd).length := by
-  obtain ⟨ts,turns,count,_⟩ := masked_session_split (shape) 128
-  rw [masked_sends,maskedChallengeTape_length _ _ (zeroMaskedCoins_fit _),maskedChallengeBits_eq,
-    Phase.request_length (maskedSessionTurns (shape) 128) _ _ (maskedRequest_eq (shape) _ (zeroMaskedCoins_fit _))
-      (maskedSessionDraws_widths numberCodec 128 number_length number_back (shape) _ (zeroMaskedCoins_fit _)),
-    len,← count,turns,drawsBeforeSend_at,drawWidths_append]
-  simp only [drawWidths,List.append_nil,← length_drawWidths,List.take_length]
-
 /-- The verifier's delivered challenges against this particular prover tape. -/
 def maskedChallenges (a : Witness) (q : Endpoint Party Bool A) (r : Tape) :=
   sentValues verifier (connect prover verifier (maskedBits C s least a r) q).1
@@ -68,8 +57,16 @@ private theorem challenges_before_openings (a : Witness) (q : Endpoint Party Boo
   suffices sentValues verifier (connect prover verifier replay q).1 =
       sentValues verifier (connect prover verifier
         (answerTo verifier (fun i _ => (preReplies C s least a c r)[i]?) (request) 0 []) q).1 by rw [this]
-  apply sentValues_answerTo_congr prover verifier verifier_ne_prover.symm _ _ _ _ _ _ _
-    (masked_request_cut C s least)
+  refine sentValues_answerTo_congr prover verifier verifier_ne_prover.symm _ _ _ _ _ _
+    (1 + 2 * sendCount (maskedRepetitionTurns (shape) 128)) ?_ ?_
+  · intro ys len ans
+    let z := zeroMaskedCoins (E := F128) (shape)
+    have fit : z.Fit := zeroMaskedCoins_fit _
+    refine congrArg List.length (Network.twice_challenges numberCodec 128 (shape) z.points
+      (Network.maskedRepetition_nonadaptive _ _ _ z.first)
+      (Network.maskedRepetition_nonadaptive _ _ _ z.second) ys ?_ ans)
+    rw [maskedRepetition_inputCount _ _ fit.1,maskedRepetition_inputCount _ _ fit.2,len]
+    omega
   intro j hj bs
   rw [Nat.zero_add] at hj
   unfold ms preReplies beforeOpenings
