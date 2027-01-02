@@ -39,7 +39,7 @@ theorem replay_knowledge_sound {P : Type} (strategy : P → Strategy)
       (fun a c _ => ((c,play a c) : RunTranscript (E := F128) (Digest := Digest) S))
       (fun _ t => t.2.any fun m =>
         Plain.replay lagrange skip pinned packing omega node leaf saltBits low S m t.1)
-      QueriesSeed (fun a => withinBound lagrange skip pinned packing omega node leaf saltBits low S
+      QueriesSeed (fun a => withinBound node leaf saltBits low S
         (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1)))
         points coins reruns (play a)) := by
   intro S points coins recorded
@@ -53,7 +53,7 @@ theorem replay_knowledge_sound {P : Type} (strategy : P → Strategy)
       large small narrow ports reruns positive)
   · exact fun p c _ hc => congrArg (c,·) (same p c hc).symm
   · intro p x bad bad' events
-    exact withinBound_onSupport lagrange skip pinned packing omega node leaf saltBits low S
+    exact withinBound_onSupport node leaf saltBits low S
       (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1)))
       points coins reruns _ _ x bad bad' (same p) events
 
@@ -73,7 +73,7 @@ theorem endpoint_knowledge_sound {A : Type}
       (fun a c _ => ((c,play a c) : RunTranscript (E := F128) (Digest := Digest) S))
       (fun _ t => t.2.any fun m =>
         Plain.replay lagrange skip pinned packing omega node leaf saltBits low S m t.1)
-      QueriesSeed (fun a => withinBound lagrange skip pinned packing omega node leaf saltBits low S
+      QueriesSeed (fun a => withinBound node leaf saltBits low S
         (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1)))
         points coins reruns (play a)) := by
   intro S points coins play

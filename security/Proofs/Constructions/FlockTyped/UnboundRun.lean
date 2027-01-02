@@ -34,21 +34,16 @@ theorem positions_le_queries (lv : Level) (coins : List E) : (positions low lv c
 end entries
 
 section transcript
-variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E]
-  (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E)
-  (ω : Nat → E) {Digest : Type} (low : E → Nat)
-local notation "repOf" => repEntries lagrange skip pinned packing ω low
+variable {E Digest : Type} (low : E → Nat)
+local notation "repOf" => repEntries low
 
 /-- **A transcript's entry**: of a level of the schedule, with its parameters, and above level 0 under the cap of the
     fold below it. -/
-theorem rep_entry {S : Constraints} {c : SessionCoins E S} {m : SessionResponse Digest E E S} {w : Fin 2}
+theorem rep_entry [OfNat E 0] {S : Constraints} {c : SessionCoins E S} {m : SessionResponse Digest E E S} {w : Fin 2}
     {e : Entry Digest} (he : e ∈ repOf S (c, some m) w) :
     e.level < (schedule S.m).length ∧ e.lv = (schedule S.m).getD e.level noLevel ∧
       (e.level ≠ 0 → e.cap = ((m.rep w).opening.folds.getD (e.level - 1) ⟨[], [], [], (0, 0)⟩).cap) := by
-  change e ∈ entries (levelsOf packing ω low S m.root
-    (front lagrange skip pinned packing S (fun i => (link S c.points i).lift) (m.rep w) (c.rep w)).1
-    (m.rep w).opening (c.rep w).opening (m.opened w)) (m.opened w) at he
-  rw [levelsOf, checkFrom_levels] at he
+  simp only [repEntries] at he
   obtain ⟨lt, shape, eq⟩ := checked_entry low _ _ _ _ _ he
   refine ⟨lt, shape, fun ne => ?_⟩
   obtain ⟨j, hj⟩ : ∃ j, e.level = j + 1 := ⟨e.level - 1, by omega⟩
@@ -58,7 +53,7 @@ theorem rep_entry {S : Constraints} {c : SessionCoins E S} {m : SessionResponse 
 
 /-- **A transcript's positions at a level**: where its folds and its fold coins number the schedule's levels below the
     last, every entry of level l is at a position of one list of at most level l's queries, each below 2^d. -/
-theorem rep_placed {S : Constraints} (c : SessionCoins E S) (m : SessionResponse Digest E E S) (w : Fin 2) (l : Nat)
+theorem rep_placed [OfNat E 0] {S : Constraints} (c : SessionCoins E S) (m : SessionResponse Digest E E S) (w : Fin 2) (l : Nat)
     (fc : (c.rep w).opening.folds.length = (schedule S.m).length - 1)
     (fm : (m.rep w).opening.folds.length = (schedule S.m).length - 1) :
     ∃ P : List Nat, P.length ≤ ((schedule S.m).getD l noLevel).queries ∧
@@ -68,12 +63,9 @@ theorem rep_placed {S : Constraints} (c : SessionCoins E S) (m : SessionResponse
   let q := if l < sch.length - 1 then (foldCoinsAt k l).query else k.query
   refine ⟨positions low (sch.getD l noLevel) q.queries, positions_le_queries low _ _, positions_lt low _ _,
     fun e he hl => ?_⟩
-  change e ∈ entries (levelsOf packing ω low S m.root
-    (front lagrange skip pinned packing S (fun i => (link S c.points i).lift) (m.rep w) (c.rep w)).1
-    (m.rep w).opening (c.rep w).opening (m.opened w)) (m.opened w) at he
-  rw [levelsOf, checkFrom_levels] at he
+  simp only [repEntries] at he
   subst l
-  exact checked_position low sch m.root (m.rep w).opening.folds k (m.opened w) fm fc he
+  exact checked_position low _ _ _ _ _ fm fc he
 
 end transcript
 
@@ -85,7 +77,7 @@ variable {E Digest : Type} (coin : Codec E) (numberBits : Nat) (digest : Codec D
   (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E)
   (ω : Nat → E) (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest) (saltBits : Nat)
   (low : E → Nat) (s : DecidedStatement D commit)
-local notation "repOf" => repEntries lagrange skip pinned packing ω low (constraints s)
+local notation "repOf" => repEntries low (constraints s)
 local notation "respond" => response coin numberBits digest digestBits D commit constraints s
 local notation "beforeCap" => fun (w : Fin 2) (l : Nat) (c : SessionCoins E (constraints s)) =>
   coinsBefore coin numberBits c (closeMove (constraints s) numberBits w (l - 1))
@@ -110,7 +102,7 @@ theorem sessions_rep {S : Constraints} {points : List (LinkPoints E S)} {coins :
   · simpa [SessionCoins.rep] using h₁
   · simpa [SessionCoins.rep] using h₂
 
-omit [DecidableEq E] in
+omit [Add E] [Mul E] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
 /-- **Unbound, at the conversation**: for any prover's run of the conversation, on coins of the schedule's lengths
     (`fit`), at the plurality words of the coins before each cap, the unbound draws are at most the seeds' number times
     `unboundBound`. Its caps are fixed by the coins before them (`cap_fixed`), by the conversation's order law; no
@@ -118,18 +110,18 @@ omit [DecidableEq E] in
 theorem conversation_unbound_share (points : List (LinkPoints E (constraints s)))
     (coins : List (RepetitionCoins E (constraints s))) (seeds : List (List (SessionCoins E (constraints s))))
     (fit : ∀ rc ∈ coins, rc.opening.Fit (constraints s)) :
-    UnboundShare lagrange skip pinned packing ω node leaf saltBits low (constraints s) (Prover := Strategy) respond
-      beforeCap points coins seeds (fun σ => pluralityWords lagrange skip pinned packing ω node leaf saltBits low
+    UnboundShare node leaf saltBits low (constraints s) (Prover := Strategy) respond
+      beforeCap points coins seeds (fun σ => pluralityWords node leaf saltBits low
         (constraints s) (respond σ) beforeCap (sessions points coins)) := by
   intro σ
   rw [seededDraws_pairs]
-  refine unbound_share lagrange skip pinned packing ω node leaf saltBits low (constraints s) (respond σ) beforeCap
+  refine unbound_share node leaf saltBits low (constraints s) (respond σ) beforeCap
     (sessions points coins) seeds ?_ ?_ ?_
   · intro w l _ c hc
     cases hm : respond σ c with
     | none => exact ⟨[], by simp, by simp, fun e he => by simp [repEntries] at he⟩
     | some m =>
-      exact rep_placed lagrange skip pinned packing ω low c m w l ((fit _ (sessions_rep hc w)).2.1)
+      exact rep_placed low c m w l ((fit _ (sessions_rep hc w)).2.1)
         (response_folds coin numberBits digest digestBits D commit constraints s σ c m hm w)
   · intro w l above c _ c' _ same e he e' he' hl hl'
     cases hm : respond σ c with
@@ -139,8 +131,8 @@ theorem conversation_unbound_share (points : List (LinkPoints E (constraints s))
     | none => simp [repEntries, hm'] at he'
     | some m' =>
     rw [hm] at he; rw [hm'] at he'
-    obtain ⟨lt, lv, cap⟩ := rep_entry lagrange skip pinned packing ω low he
-    obtain ⟨-, lv', cap'⟩ := rep_entry lagrange skip pinned packing ω low he'
+    obtain ⟨lt, lv, cap⟩ := rep_entry low he
+    obtain ⟨-, lv', cap'⟩ := rep_entry low he'
     refine ⟨?_, by rw [lv, lv', hl, hl']⟩
     rw [cap (hl ▸ above), cap' (hl' ▸ above), hl, hl']
     refine cap_fixed coin numberBits digest digestBits D commit constraints s σ w (l - 1) ?_ c c' same m m' hm hm'
@@ -149,7 +141,7 @@ theorem conversation_unbound_share (points : List (LinkPoints E (constraints s))
   · intro c _ w e he
     cases hm : respond σ c with
     | none => simp [repEntries, hm] at he
-    | some m => rw [hm] at he; exact (rep_entry lagrange skip pinned packing ω low he).1
+    | some m => rw [hm] at he; exact (rep_entry low he).1
 
 /-- **Flock's knowledge soundness in shares at the conversation**: `knowledge_sound_bounded` at any prover's run of the
     conversation, its words the plurality words, with Merkle binding (`broken_pairs`), extraction (`extraction`) and the
@@ -172,17 +164,17 @@ theorem conversation_knowledge_sound_bounded (points : List (LinkPoints E (const
       (fun _ t => t.2.any fun m => flock (lagrange := lagrange) (skip := skip) (pinned := pinned) (packing := packing)
         (ω := ω) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit)
         (constraints := constraints) s m t.1) efficient
-      (fun σ => withinBound lagrange skip pinned packing ω node leaf saltBits low S beforeCap
+      (fun σ => withinBound node leaf saltBits low S beforeCap
         points coins reruns (respond σ)) :=
   knowledge_sound_bounded lagrange skip pinned packing ω node leaf saltBits low D eval commit constraints s respond
     beforeCap points coins reruns list efficient e
-    (fun σ => pluralityWords lagrange skip pinned packing ω node leaf saltBits low (constraints s) (respond σ) beforeCap
+    (fun σ => pluralityWords node leaf saltBits low (constraints s) (respond σ) beforeCap
       (sessions points coins))
     (fun σ c c' m m' => response_rooted coin numberBits digest digestBits D commit constraints s σ c c' m m') counts
-    (broken_pairs lagrange skip pinned packing ω node leaf saltBits low (constraints s) respond points coins reruns)
-    (extraction lagrange skip pinned packing ω node leaf saltBits low (constraints s) respond points coins reruns some
+    (broken_pairs node leaf saltBits low (constraints s) respond points coins reruns)
+    (extraction node leaf saltBits low (constraints s) respond points coins reruns some
       from15)
-    (conversation_unbound_share coin numberBits digest digestBits D commit constraints lagrange skip pinned packing ω
+    (conversation_unbound_share coin numberBits digest digestBits D commit constraints
       node leaf saltBits low s points coins _ fit) numbers
 
 end conversation

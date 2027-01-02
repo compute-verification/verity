@@ -16,45 +16,24 @@ open Constructions.Common (seqs)
 
 /-! ## Every opened position is below 2^d of the largest level -/
 
-theorem foldl_third {σ α β γ : Type} (f : σ × β × List γ → α → σ × β × List γ) (P : γ → Prop)
-    (step : ∀ acc a, (∀ g ∈ acc.2.2, P g) → ∀ g ∈ (f acc a).2.2, P g) :
-    ∀ (l : List α) (init : σ × β × List γ), (∀ g ∈ init.2.2, P g) → ∀ g ∈ (l.foldl f init).2.2, P g
-  | [], _, h => h
-  | a :: l, init, h => foldl_third f P step l (f init a) (step init a h)
-
-section check
-variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] {A : Type} [Sent E A]
-  (ω : Nat → E) (pack : Word → E) (low : E → Nat) {Digest : Type}
-
-/-- Every level's positions in `checkFrom` are below 2^D, D at least every level's d in the schedule. -/
-theorem checkFrom_positions (sch : List Level) (S : Constraints) (cap : List Digest) (basis : BasisSums E)
-    (folds : List (Fold Digest A)) (last : List (Said A)) (word : List A) (c : OpeningCoins E) (o : Openings Digest) (start : Carried E A) (D : Nat)
-    (le : ∀ l, (sch.getD l noLevel).d ≤ D) :
-    ∀ L ∈ (checkFrom ω pack low sch S cap basis folds last word c o start).2.2, ∀ x ∈ L.2.2, x < 2 ^ D := by
-  have lt : ∀ l coins, ∀ x ∈ positions low (sch.getD l noLevel) coins, x < 2 ^ D := fun l coins x hx =>
-    Nat.lt_of_lt_of_le (positions_lt low _ coins x hx) (Nat.pow_le_pow_right (by omega) (le l))
-  intro L hL x hx
-  simp only [checkFrom] at hL
-  have mem := (List.of_mem_zip (List.of_mem_zip hL).2).2
-  rcases List.mem_append.mp mem with inFold | last
-  · refine foldl_third _ (fun ps => ∀ x ∈ ps, x < 2 ^ D) ?_ _ _ (by simp) _ inFold x hx
-    intro acc a h g hg
-    simp only [List.mem_append, List.mem_singleton] at hg
-    rcases hg with hg | rfl
-    · exact h g hg
-    · exact lt _ _
-  · rw [List.mem_singleton.mp last] at hx
-    exact lt _ _ x hx
-
-end check
-
-/-- An entry's position is one of its level's. -/
-theorem entries_pos {Digest : Type} (levels : List (Level × List Digest × List Nat)) (o : Openings Digest) :
-    ∀ e ∈ entries levels o, ∃ L ∈ levels, e.pos ∈ L.2.2 := by
-  intro e he
-  simp only [entries, List.mem_flatMap, List.mem_map] at he
-  obtain ⟨⟨⟨lv, cap, pos⟩, l⟩, hl, ⟨p, row, salt, path⟩, hp, rfl⟩ := he
-  exact ⟨(lv, cap, pos), by obtain ⟨lt, eq⟩ := List.mem_zipIdx' hl; rw [eq]; exact List.getElem_mem _, (List.of_mem_zip hp).1⟩
+/-- A malformed reply can shorten the fold list. Its final query still uses
+the last scheduled level, so a bound on all scheduled widths suffices. -/
+theorem checked_positions {Digest E : Type} (low : E → Nat) (sch : List Level)
+    (root : List Digest) (caps : List (List Digest)) (c : OpeningCoins E)
+    (D : Nat) (le : ∀ l, (sch.getD l noLevel).d ≤ D)
+    {L : Level × List Digest × List Nat} (mem : L ∈ checkedLevels low sch root caps c) :
+    ∀ x ∈ L.2.2, x < 2 ^ D := by
+  obtain ⟨lv, cp, pos⟩ := L
+  intro x hp
+  have requested := (List.of_mem_zip (List.of_mem_zip mem).2).2
+  have bound : ∀ l qs, x ∈ positions low (sch.getD l noLevel) qs → x < 2 ^ D :=
+    fun l qs h => Nat.lt_of_lt_of_le (positions_lt low _ qs _ h) (Nat.pow_le_pow_right (by omega) (le l))
+  rcases List.mem_append.mp requested with fold | last
+  · obtain ⟨z, _, rfl⟩ := List.mem_map.mp fold
+    exact bound _ _ hp
+  · rw [List.mem_singleton] at last
+    rw [last] at hp
+    exact bound _ _ hp
 
 /-- From m = 15 on, no level of the schedule has more positions than level 0. -/
 theorem schedule_le (m : Nat) (from15 : 15 ≤ m) (l : Nat) :
@@ -71,23 +50,21 @@ theorem schedule_le (m : Nat) (from15 : 15 ≤ m) (l : Nat) :
     simp [Level.d]
 
 section extraction
-variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E]
-  (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E)
-  (ω : Nat → E) {Digest : Type} (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
+variable {E Digest : Type} (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
   (saltBits : Nat) (low : E → Nat)
 
 /-- From m = 15 on, every entry of a transcript is at a position below 2^d₀. -/
 theorem sessionEntries_pos (S : Constraints) (from15 : 15 ≤ S.m) (t : RunTranscript (E := E) (Digest := Digest) S) :
-    ∀ e ∈ sessionEntries lagrange skip pinned packing ω low S t, e.pos < 2 ^ ((schedule S.m).getD 0 noLevel).d := by
+    ∀ e ∈ sessionEntries low S t, e.pos < 2 ^ ((schedule S.m).getD 0 noLevel).d := by
   intro e he
-  have rep : ∀ w, e ∈ repEntries lagrange skip pinned packing ω low S t w →
+  have rep : ∀ w, e ∈ repEntries low S t w →
       e.pos < 2 ^ ((schedule S.m).getD 0 noLevel).d := by
     intro w hw
     unfold repEntries at hw
     split at hw
     · simp at hw
-    · obtain ⟨L, hL, hp⟩ := entries_pos _ _ e hw
-      exact checkFrom_positions ω packing.pack low _ S _ _ _ _ _ _ _ _ _ (schedule_le S.m from15) L hL e.pos hp
+    · obtain ⟨pos, hl, hp⟩ := mem_entries_pos hw
+      exact checked_positions low _ _ _ _ _ (schedule_le S.m from15) (List.mem_of_getElem? hl) e.pos hp
   rcases List.mem_append.mp he with h | h
   · exact rep 0 h
   · exact rep 1 h
@@ -95,9 +72,9 @@ theorem sessionEntries_pos (S : Constraints) (from15 : 15 ≤ S.m) (t : RunTrans
 /-- A lost transcript opens a level-0 position that no rerun opens. -/
 theorem lost_alone [DecidableEq Digest] (S : Constraints) (ts : List (RunTranscript (E := E) (Digest := Digest) S))
     (t : RunTranscript (E := E) (Digest := Digest) S)
-    (lost : Lost lagrange skip pinned packing ω node leaf saltBits low S ts t) :
-    ∃ e ∈ sessionEntries lagrange skip pinned packing ω low S t, e.level = 0 ∧ e.opens node leaf saltBits = true ∧
-      ∀ t' ∈ ts, ¬∃ e' ∈ sessionEntries lagrange skip pinned packing ω low S t', e'.level = 0 ∧
+    (lost : Lost node leaf saltBits low S ts t) :
+    ∃ e ∈ sessionEntries low S t, e.level = 0 ∧ e.opens node leaf saltBits = true ∧
+      ∀ t' ∈ ts, ¬∃ e' ∈ sessionEntries low S t', e'.level = 0 ∧
         e'.opens node leaf saltBits = true ∧ e'.pos = e.pos := by
   obtain ⟨e, he, l0, op, none⟩ := lost
   refine ⟨e, he, l0, op, fun t' ht' ⟨e', he', l0', op', pos'⟩ => ?_⟩
@@ -109,17 +86,17 @@ theorem lost_alone [DecidableEq Digest] (S : Constraints) (ts : List (RunTranscr
 theorem extraction [DecidableEq Digest] (S : Constraints) {Prover : Type}
     (run : Prover → Run (E := E) (Digest := Digest) S) (points : List (LinkPoints E S))
     (coins : List (RepetitionCoins E S)) (reruns : Nat) (some : 0 < reruns) (from15 : 15 ≤ S.m) :
-    Extraction lagrange skip pinned packing ω node leaf saltBits low S run points coins reruns := by
+    Extraction node leaf saltBits low S run points coins reruns := by
   intro P
   rw [seededDraws_pairs]
   have := fresh_alone_any (sessions points coins) reruns (2 ^ ((schedule S.m).getD 0 noLevel).d) some
-    (fun q c => ∃ e ∈ sessionEntries lagrange skip pinned packing ω low S (c, run P c), e.level = 0 ∧
+    (fun q c => ∃ e ∈ sessionEntries low S (c, run P c), e.level = 0 ∧
       e.opens node leaf saltBits = true ∧ e.pos = q)
-    (fun d => Lost lagrange skip pinned packing ω node leaf saltBits low S (d.2.map fun c => (c, run P c))
+    (fun d => Lost node leaf saltBits low S (d.2.map fun c => (c, run P c))
       (d.1, run P d.1))
     (fun d _ lost => by
-      obtain ⟨e, he, l0, op, alone⟩ := lost_alone lagrange skip pinned packing ω node leaf saltBits low S _ _ lost
-      exact ⟨e.pos, sessionEntries_pos lagrange skip pinned packing ω low S from15 _ e he, ⟨e, he, l0, op, rfl⟩,
+      obtain ⟨e, he, l0, op, alone⟩ := lost_alone node leaf saltBits low S _ _ lost
+      exact ⟨e.pos, sessionEntries_pos low S from15 _ e he, ⟨e, he, l0, op, rfl⟩,
         fun c hc => alone _ (List.mem_map_of_mem hc)⟩)
   push_cast at this
   exact this

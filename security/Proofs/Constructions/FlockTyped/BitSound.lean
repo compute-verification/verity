@@ -40,7 +40,7 @@ theorem bitStrategy_response {A : Type} (limit : Nat) (p : Endpoint Party Bool A
 /-- The same four error terms for all representations of a projected exchange. -/
 def projectedBound {A : Type} (limit reruns : Nat) (p : Endpoint Party Bool A) :=
   let S := shape
-  withinBound lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
+  withinBound sizedNode sizedLeaf 1536 low S
     (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1)))
     (draws (draws coinList (24 + S.blocksLog)) 2) (runCoins D commit setup s coinList)
     reruns (projectedExchange shape limit p)
@@ -52,7 +52,7 @@ theorem projectedBound.onSupport {A : Type} (limit reruns : Nat) (p : Endpoint P
     (∀ r : SessionCoins F128 S × List (SessionCoins F128 S), r.1 ∈ runs → (∀ c ∈ r.2, c ∈ runs) → (bad r ↔ bad' r)) →
     projectedBound C s least limit reruns p x bad → projectedBound C s least limit reruns p x bad' := by
   intro S runs events
-  exact withinBound_onSupport lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low S
+  exact withinBound_onSupport sizedNode sizedLeaf 1536 low S
     (fun w l c => coinsBefore numberCodec 128 c (closeMove S 128 w (l - 1)))
     (draws (draws coinList (24 + S.blocksLog)) 2) (runCoins D commit setup s coinList)
     reruns (projectedExchange shape limit p) _ x bad bad' (fun _ _ => rfl) events

@@ -769,8 +769,11 @@ Level zero uses the initial cap. Each later level uses the preceding
 fold's cap. `checkFrom_levels` covers malformed lists, including the
 verifier's truncation at the shortest list. With the prescribed number
 of folds and challenges, `IOP.checked_requests` identifies the exact
-sequence of ideal queries. Plain and masked extraction can therefore
-locate a reply before checking its authentication path.
+sequence of ideal queries. Both extractors use
+[`checkedLevels`](Extractor.lean) to locate entries before checking
+their paths. This operation reads no arithmetic messages from
+zerocheck, lincheck or ring switch. The algebra is still required to
+decide whether the whole session passes.
 
 [The masked verifier](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenRows.lean)
 therefore reads exactly the recovered rows, in query order, whenever

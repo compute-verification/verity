@@ -1,8 +1,7 @@
 module
 
-public import constructions.FlockTyped.Front
 public import constructions.FlockTyped.OpeningProver
-public import constructions.FlockTyped.Link
+public import constructions.FlockTyped.RingSwitch
 public import constructions.Common.Response
 public import security.Definitions.Argument
 public import security.Definitions.Finite
@@ -16,11 +15,20 @@ namespace Constructions.FlockTyped
 open Verity Verity.Security Common
 
 variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E]
-  (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E)
+  (packing : Packing E)
   (ω : Nat → E) {Digest : Type} (node : Digest → Digest → Digest) (leaf : List Word → List Bool → Digest)
   (saltBits : Nat) (low : E → Nat)
 
 /-! ## An opening's levels -/
+
+/-- The verifier uses the initial cap and the caps of the folds it actually
+visits. Keep the truncating zip even for malformed messages and challenges. -/
+def checkedLevels (low : E → Nat) (sch : List Level) (cap : List Digest)
+    (caps : List (List Digest)) (c : OpeningCoins E) : List (Level × List Digest × List Nat) :=
+  let steps := (List.range (sch.length - 1)).zip (caps.zip c.folds)
+  let queries := steps.map fun z => positions low (sch.getD z.1 noLevel) z.2.2.query.queries
+  let last := positions low (sch.getD (sch.length - 1) noLevel) c.query.queries
+  sch.zip ((cap :: steps.map (·.2.1)).zip (queries ++ [last]))
 
 /-- Each level of an opening with its cap and its queries' positions, level 0 first, as the check reads them. -/
 def levelsOf (S : Constraints) (cap : List Digest) (b : Batched E E S) (r : OpeningResponse Digest E)
@@ -69,13 +77,13 @@ def repEntries (S : Constraints) (t : RunTranscript (E := E) (Digest := Digest) 
   match t.2 with
   | none => []
   | some m =>
-    let b := (front lagrange skip pinned packing S (fun i => (link S t.1.points i).lift) (m.rep w) (t.1.rep w)).1
-    entries (levelsOf packing ω low S m.root b (m.rep w).opening (t.1.rep w).opening (m.opened w)) (m.opened w)
+    let caps := (m.rep w).opening.folds.map (·.cap)
+    entries (checkedLevels low (schedule S.m) m.root caps (t.1.rep w).opening) (m.opened w)
 
 /-- Both repetitions' entries in a transcript. -/
 def sessionEntries (S : Constraints) (t : RunTranscript (E := E) (Digest := Digest) S) : List (Entry Digest) :=
-  repEntries lagrange skip pinned packing ω low S t 0 ++ repEntries lagrange skip pinned packing ω low S t 1
-local notation "entriesOf" => sessionEntries lagrange skip pinned packing ω low
+  repEntries low S t 0 ++ repEntries low S t 1
+local notation "entriesOf" => sessionEntries low
 
 /-! ## The extractor -/
 
@@ -92,9 +100,9 @@ def fill [DecidableEq Digest] (S : Constraints) (ts : List (RunTranscript (E := 
 /-- The filled word, empty rows where no rerun opened. -/
 def filled [DecidableEq Digest] (S : Constraints) (ts : List (RunTranscript (E := E) (Digest := Digest) S)) :
     Nat → List Word :=
-  fun q => (fill lagrange skip pinned packing ω node leaf saltBits low S ts q).getD []
-local notation "fillOf" => fill lagrange skip pinned packing ω node leaf saltBits low
-local notation "filledOf" => filled lagrange skip pinned packing ω node leaf saltBits low
+  fun q => (fill node leaf saltBits low S ts q).getD []
+local notation "fillOf" => fill node leaf saltBits low
+local notation "filledOf" => filled node leaf saltBits low
 
 /-- **The extractor**: rerun the prover on the seed's coins, fill level 0's word, list-decode it (`decodeList`, the
     tables whose level-0 codewords are within the radius), and decode the first listed table that satisfies the
@@ -132,7 +140,7 @@ def Broken [DecidableEq Digest] (S : Constraints) (ts : List (RunTranscript (E :
     opens, path verifying, a position of a level above 0 to a row off that level's word. Not a collision. -/
 def Unbound [DecidableEq Digest] (S : Constraints) (words : Fin 2 → Nat → Nat → List Word)
     (t : RunTranscript (E := E) (Digest := Digest) S) : Prop :=
-  ∃ w, ∃ e ∈ repEntries lagrange skip pinned packing ω low S t w, e.level ≠ 0 ∧ e.opens node leaf saltBits = true ∧
+  ∃ w, ∃ e ∈ repEntries low S t w, e.level ≠ 0 ∧ e.opens node leaf saltBits = true ∧
     e.row ≠ words w e.level e.pos
 
 end Constructions.FlockTyped

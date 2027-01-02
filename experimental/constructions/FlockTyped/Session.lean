@@ -1,6 +1,8 @@
 module
 
 public import constructions.FlockTyped.Extractor
+public import constructions.FlockTyped.Front
+public import constructions.FlockTyped.Link
 public import constructions.Common.Response
 public import security.Definitions.Argument
 public import security.Definitions.Finite
@@ -194,11 +196,11 @@ def KnowledgeSoundness [DecidableEq E] [DecidableEq Digest] (s : DecidedStatemen
       (constraints := constraints) s m t.1) efficient
     (fun P _ event => ∀ words : Fin 2 → Nat → X → Nat → List Word,
       hits draws event ≤ e.bound points.length coins.length seeds.length list +
-      hits draws (fun d => Broken lagrange skip pinned packing ω node leaf saltBits low S (d.2.map (fresh P))
+      hits draws (fun d => Broken node leaf saltBits low S (d.2.map (fresh P))
         (fresh P d.1)) +
-      hits draws (fun d => Unbound lagrange skip pinned packing ω node leaf saltBits low S
+      hits draws (fun d => Unbound node leaf saltBits low S
         (fun w l => words w l (before w l d.1)) (fresh P d.1)) +
-      hits draws (fun d => Lost lagrange skip pinned packing ω node leaf saltBits low S (d.2.map (fresh P))
+      hits draws (fun d => Lost node leaf saltBits low S (d.2.map (fresh P))
         (fresh P d.1)))
 
 /-! ## Each phase's law, in the form of `noisyMatmul_correct`: the check of the computation's own response

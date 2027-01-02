@@ -28,15 +28,6 @@ theorem mem_entries_pos {Digest : Type} {levels : List (Level × List Digest × 
 
 variable {E : Type} {Digest : Type}
 
-/-- The verifier uses the initial cap and the caps of the folds it actually
-visits. Keep the truncating zip even for malformed messages and challenges. -/
-def checkedLevels (low : E → Nat) (sch : List Level) (cap : List Digest)
-    (caps : List (List Digest)) (c : OpeningCoins E) : List (Level × List Digest × List Nat) :=
-  let steps := (List.range (sch.length - 1)).zip (caps.zip c.folds)
-  let queries := steps.map fun z => positions low (sch.getD z.1 noLevel) z.2.2.query.queries
-  let last := positions low (sch.getD (sch.length - 1) noLevel) c.query.queries
-  sch.zip ((cap :: steps.map (·.2.1)).zip (queries ++ [last]))
-
 section
 variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] {A : Type} [Sent E A]
   (ω : Nat → E) (pack : Word → E) (low : E → Nat) {Digest : Type}
@@ -56,29 +47,6 @@ theorem checkFrom_levels (sch : List Level) (S : Constraints) (cap : List Digest
   simp only [checkedLevels, List.zip_map_left, List.zip_map_right, List.map_map, Function.comp_def, Prod.map, id_eq]
   rfl
 end
-
-/-- Entry zero uses the initial cap. Every later level uses the cap
-of the preceding fold, even when the answer lists have wrong lengths. -/
-theorem checked_entry (low : E → Nat) (sch : List Level) (cap : List Digest)
-    (caps : List (List Digest)) (c : OpeningCoins E) (o : Openings Digest) {e : Entry Digest}
-    (he : e ∈ entries (checkedLevels low sch cap caps c) o) :
-    e.level < sch.length ∧ e.lv = sch.getD e.level noLevel ∧
-      e.cap = (cap :: caps).getD e.level [] := by
-  obtain ⟨pos, hl, -⟩ := mem_entries_pos he
-  simp only [checkedLevels] at hl
-  obtain ⟨hs, hc⟩ := List.getElem?_zip_eq_some.mp hl
-  obtain ⟨hcap, -⟩ := List.getElem?_zip_eq_some.mp hc
-  refine ⟨(List.getElem?_eq_some_iff.mp hs).1, by simp [List.getD_eq_getElem?_getD, hs], ?_⟩
-  cases hj : e.level with
-  | zero =>
-    rw [hj, List.getElem?_cons_zero] at hcap
-    exact (Option.some.inj hcap).symm
-  | succ j =>
-    rw [hj, List.getElem?_cons_succ, List.getElem?_map] at hcap
-    obtain ⟨z, hz, hzc⟩ := Option.map_eq_some_iff.mp hcap
-    obtain ⟨-, hf⟩ := List.getElem?_zip_eq_some.mp hz
-    obtain ⟨hf1, -⟩ := List.getElem?_zip_eq_some.mp hf
-    simp [List.getD_eq_getElem?_getD, hf1, hzc]
 
 private theorem zip_positions {I C L D P : Type} (pos : I × D × C → P)
     (last : P) (is : List I) (fs : List D) (cs : List C) (sch : List L) (root : D) :
@@ -110,6 +78,27 @@ theorem checkedLevels_positions {E D : Type} (low : E → Nat) (sch : List Level
   exact zip_positions (fun z : Nat × List D × FoldCoins E => positions low (sch.getD z.1 noLevel) z.2.2.query.queries)
       (positions low (sch.getD (sch.length - 1) noLevel) c.query.queries)
       (List.range (sch.length - 1)) caps c.folds sch root
+
+/-- Even an incomplete list of checks uses the original level and cap at each index. -/
+theorem checked_at (low : E → Nat) (sch : List Level) (cap : List Digest)
+    (caps : List (List Digest)) (c : OpeningCoins E) {l : Nat} {lv : Level} {cp : List Digest} {pos : List Nat}
+    (h : (checkedLevels low sch cap caps c)[l]? = some (lv, cp, pos)) :
+    sch[l]? = some lv ∧ (cap :: caps)[l]? = some cp := by
+  rw [← checkedLevels_positions] at h
+  obtain ⟨hs, hp⟩ := List.getElem?_zip_eq_some.mp h
+  exact ⟨hs, (List.getElem?_zip_eq_some.mp hp).1⟩
+
+/-- Entry zero uses the initial cap. Every later level uses the cap
+of the preceding fold, even when the answer lists have wrong lengths. -/
+theorem checked_entry (low : E → Nat) (sch : List Level) (cap : List Digest)
+    (caps : List (List Digest)) (c : OpeningCoins E) (o : Openings Digest) {e : Entry Digest}
+    (he : e ∈ entries (checkedLevels low sch cap caps c) o) :
+    e.level < sch.length ∧ e.lv = sch.getD e.level noLevel ∧
+      e.cap = (cap :: caps).getD e.level [] := by
+  obtain ⟨pos, hl, -⟩ := mem_entries_pos he
+  obtain ⟨hs, hc⟩ := checked_at low sch cap caps c hl
+  exact ⟨(List.getElem?_eq_some_iff.mp hs).1, by simp [List.getD_eq_getElem?_getD, hs],
+    by simp [List.getD_eq_getElem?_getD, hc]⟩
 
 namespace IOP
 variable {D : Type} (low : E → Nat)

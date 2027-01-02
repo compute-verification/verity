@@ -1,7 +1,7 @@
 module
 
 public import constructions.FlockTyped.Session
-public import constructions.FlockTyped.Extractor
+public import Proofs.Constructions.FlockTyped.OpeningLayout
 public import security.Proofs.Argument
 public import constructions.Common.Count
 public import Proofs.Constructions.FlockTyped.Counts.Rounds
@@ -215,29 +215,31 @@ theorem rep_cover [DecidableEq Digest] (S : Constraints) (cap : List Digest) (li
       exact .inr ⟨z, zl, fun reg => none z zl ⟨t.1, t.2.1, reg⟩, t.2.2⟩
   · exact .inl (.inl ⟨o, bit, oeqs, rows, fun z zl hb => hz ⟨z, zl, hb⟩⟩)
 
+omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] in
 theorem mem_session (S : Constraints) (t : RunTranscript (E := E) (Digest := Digest) S) (w : Fin 2) (e : Entry Digest)
-    (he : e ∈ repEntries lagrange skip pinned packing ω low S t w) :
-    e ∈ sessionEntries lagrange skip pinned packing ω low S t := by
+    (he : e ∈ repEntries low S t w) :
+    e ∈ sessionEntries low S t := by
   unfold sessionEntries
   rw [List.mem_append]
   fin_cases w
   · exact .inl he
   · exact .inr he
 
+omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] in
 /-- Off the three events, every verifying entry of repetition w of the fresh run is on the filled word and the words. -/
 theorem rows_on [DecidableEq Digest] (S : Constraints) (ts : List (RunTranscript (E := E) (Digest := Digest) S))
     (words : Fin 2 → Nat → Nat → List Word) (t : RunTranscript (E := E) (Digest := Digest) S) (w : Fin 2)
-    (es : List (Entry Digest)) (sub : ∀ e ∈ es, e ∈ repEntries lagrange skip pinned packing ω low S t w)
+    (es : List (Entry Digest)) (sub : ∀ e ∈ es, e ∈ repEntries low S t w)
     (opens : ∀ e ∈ es, e.opens node leaf saltBits = true)
-    (nb : ¬ Broken lagrange skip pinned packing ω node leaf saltBits low S ts t)
-    (nu : ¬ Unbound lagrange skip pinned packing ω node leaf saltBits low S words t)
-    (nl : ¬ Lost lagrange skip pinned packing ω node leaf saltBits low S ts t) :
-    RowsOn (filled lagrange skip pinned packing ω node leaf saltBits low S ts) (words w) es := by
+    (nb : ¬ Broken node leaf saltBits low S ts t)
+    (nu : ¬ Unbound node leaf saltBits low S words t)
+    (nl : ¬ Lost node leaf saltBits low S ts t) :
+    RowsOn (filled node leaf saltBits low S ts) (words w) es := by
   intro e he
-  have hs := mem_session lagrange skip pinned packing ω low S t w e (sub e he)
+  have hs := mem_session low S t w e (sub e he)
   by_cases l0 : e.level = 0
   · simp only [l0, ↓reduceIte]
-    rcases hf : fill lagrange skip pinned packing ω node leaf saltBits low S ts e.pos with _ | r
+    rcases hf : fill node leaf saltBits low S ts e.pos with _ | r
     · exact absurd ⟨e, hs, l0, opens e he, hf⟩ nl
     · by_cases hr : r = e.row
       · simp only [filled, hf, hr, Option.getD_some]
@@ -264,26 +266,26 @@ theorem session_cover [DecidableEq E] [DecidableEq Digest] (s : DecidedStatement
       m.root (link _ c.points) (m.rep w) (c.rep w) (m.opened w))
     (none : ∀ z ∈ list, ¬ Satisfies (constraints s) z) :
     let t : RunTranscript (E := E) (Digest := Digest) (constraints s) := (c, some m)
-    let w₀ := filled lagrange skip pinned packing ω node leaf saltBits low (constraints s) ts
+    let w₀ := filled node leaf saltBits low (constraints s) ts
     let links := link (constraints s) c.points
-    Broken lagrange skip pinned packing ω node leaf saltBits low (constraints s) ts t ∨
-      Unbound lagrange skip pinned packing ω node leaf saltBits low (constraints s) words t ∨
-      Lost lagrange skip pinned packing ω node leaf saltBits low (constraints s) ts t ∨
+    Broken node leaf saltBits low (constraints s) ts t ∨
+      Unbound node leaf saltBits low (constraints s) words t ∨
+      Lost node leaf saltBits low (constraints s) ts t ∨
       LinkAny (constraints s) list links ∨
       ∀ w : Fin 2, Bad lagrange skip pinned packing ω node leaf saltBits low (constraints s) m.root list w₀ (words w)
         links (m.rep w) (c.rep w) := by
   intro t w₀ links
-  by_cases nb : Broken lagrange skip pinned packing ω node leaf saltBits low (constraints s) ts t
+  by_cases nb : Broken node leaf saltBits low (constraints s) ts t
   · exact .inl nb
-  by_cases nu : Unbound lagrange skip pinned packing ω node leaf saltBits low (constraints s) words t
+  by_cases nu : Unbound node leaf saltBits low (constraints s) words t
   · exact .inr (.inl nu)
-  by_cases nl : Lost lagrange skip pinned packing ω node leaf saltBits low (constraints s) ts t
+  by_cases nl : Lost node leaf saltBits low (constraints s) ts t
   · exact .inr (.inr (.inl nl))
   by_cases la : LinkAny (constraints s) list links
   · exact .inr (.inr (.inr (.inl la)))
   refine .inr (.inr (.inr (.inr fun w => ?_)))
   refine (rep_cover lagrange skip pinned packing ω node leaf saltBits low _ _ list w₀ (words w) links _ _ _ (acc w)
-    (rows_on lagrange skip pinned packing ω node leaf saltBits low _ ts words t w _ (fun e he => he)
+    (rows_on node leaf saltBits low _ ts words t w _ (fun e he => by rw [levelsOf, checkFrom_levels] at he; exact he)
       (opening_opens packing ω node leaf saltBits low _ _ _ _ _ _ (acc w).2.2.2) nb nu nl) none).resolve_right la
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] in
@@ -306,7 +308,7 @@ return an opening of the same table. Its cost is a separate premise. -/
 theorem knowledge_sound_of_recovery
     (recover : List (SessionCoins E (constraints s)) → Extractor (SessionCoins E (constraints s))
       (RunTranscript (E := E) (Digest := Digest) (constraints s)) (Opening D (Blind := Blind)))
-    (recovers : ∀ P (seed : List (SessionCoins E (constraints s))), ∀ z ∈ decodeList s (filled lagrange skip pinned packing ω node leaf saltBits low
+    (recovers : ∀ P (seed : List (SessionCoins E (constraints s))), ∀ z ∈ decodeList s (filled node leaf saltBits low
         (constraints s) (seed.map fun c => (c, run P c))), Satisfies (constraints s) z →
       ∃ a, (recover seed).extract (fun c => (c, run P c)) = some a ∧ Relation D eval commit s.toCircuitStatement a)
     (cheap : efficient fun _ => recover)
@@ -324,7 +326,7 @@ theorem knowledge_sound_of_recovery
   intro words
   dsimp only
   let w₀ := fun k : List (SessionCoins E (constraints s)) =>
-    filled lagrange skip pinned packing ω node leaf saltBits low (constraints s) (k.map fun c => (c, run P c))
+    filled node leaf saltBits low (constraints s) (k.map fun c => (c, run P c))
   let L := fun k => decodeList s (w₀ k)
   let bad := fun (k : List (SessionCoins E (constraints s))) (w : Fin 2) (p : LinkPoints E (constraints s)) (c : SessionCoins E (constraints s))
     (m : SessionResponse Digest E E (constraints s)) =>
@@ -336,10 +338,10 @@ theorem knowledge_sound_of_recovery
   let eRep := list * (e.zerocheck + e.lincheck + e.ringSwitch) + e.opening
   -- The cover, draw by draw.
   refine (hits.mono _ (b := fun d =>
-      Broken lagrange skip pinned packing ω node leaf saltBits low (constraints s) (d.2.map fun c => (c, run P c)) (d.1, run P d.1) ∨
-      Unbound lagrange skip pinned packing ω node leaf saltBits low (constraints s) (fun w l => words w l (before w l d.1))
+      Broken node leaf saltBits low (constraints s) (d.2.map fun c => (c, run P c)) (d.1, run P d.1) ∨
+      Unbound node leaf saltBits low (constraints s) (fun w l => words w l (before w l d.1))
         (d.1, run P d.1) ∨
-      Lost lagrange skip pinned packing ω node leaf saltBits low (constraints s) (d.2.map fun c => (c, run P c)) (d.1, run P d.1) ∨ rest d) ?cov).trans ?_
+      Lost node leaf saltBits low (constraints s) (d.2.map fun c => (c, run P c)) (d.1, run P d.1) ∨ rest d) ?cov).trans ?_
   case cov =>
       intro d ⟨acc, fails⟩
       obtain ⟨m, hm, accs⟩ := flock_accepts lagrange skip pinned packing ω node leaf saltBits low D commit constraints s
@@ -422,7 +424,7 @@ theorem knowledge_sound
     (decodes : DecodeCorrect D eval commit constraints decode)
     (complete : ListComplete packing ω (constraints s) radius (decodeList s))
     (few : ∀ w, (decodeList s w).length ≤ list)
-    (cheap : efficient fun _ => extractor lagrange skip pinned packing ω node leaf saltBits low (constraints s)
+    (cheap : efficient fun _ => extractor node leaf saltBits low (constraints s)
       (decodeList s) (decode s))
     (fit : ∀ rc ∈ coins, rc.opening.Fit (constraints s))
     (frontSound : ∀ P, FrontSound lagrange skip pinned packing (constraints s) (run P) coins
@@ -437,7 +439,7 @@ theorem knowledge_sound
     _ ?_ cheap complete few fit frontSound linkSound openingSound
   intro P seed z zl sat
   rw [extractor, Extractor.extract_rerunAll]
-  let candidates := decodeList s (filled lagrange skip pinned packing ω node leaf saltBits low
+  let candidates := decodeList s (filled node leaf saltBits low
     (constraints s) (seed.map fun c => (c, run P c)))
   rcases hf : candidates.find? (fun z => decide (Satisfies (constraints s) z)) with _ | z'
   · exact absurd (decide_eq_true sat) (List.find?_eq_none.mp hf z zl)

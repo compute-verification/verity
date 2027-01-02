@@ -64,7 +64,7 @@ theorem knowledge_sound_deployed (s : DecidedStatement D commit) (least : Nat) (
       (fun _ t => t.2.any fun m => flock (lagrange := lagrange) (skip := skip) (pinned := pinned)
         (packing := packing) (ω := omega) (node := node) (leaf := leaf) (saltBits := saltBits) (low := low) (D := D)
         (commit := commit) (constraints := (circuitOf C · least)) s m t.1) QueriesSeed
-      (fun σ => withinBound lagrange skip pinned packing omega node leaf saltBits low S
+      (fun σ => withinBound node leaf saltBits low S
         (fun w l c => coinsBefore coin numberBits c (closeMove S numberBits w (l - 1)))
         points coins reruns (respond σ)) := by
   obtain ⟨h1, h2⟩ := m_range C s least large small narrow

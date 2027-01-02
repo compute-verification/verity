@@ -78,30 +78,9 @@ theorem hits_seqs_any {A : Type} (xs : List A) (Q : A → Prop) : ∀ n : Nat,
     | succ n => exact le_of_eq (by rw [Nat.add_sub_cancel]; ring)
 
 section broken
-variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E]
-  (lagrange : E → Fin 64 → E) (skip : SkipDomain E) (pinned : Fin 7 → E) (packing : Packing E)
-  (ω : Nat → E) {Digest : Type} [DecidableEq Digest] (node : Digest → Digest → Digest)
+variable {E Digest : Type} [DecidableEq Digest] (node : Digest → Digest → Digest)
   (leaf : List Word → List Bool → Digest) (saltBits : Nat) (low : E → Nat)
 
-/-- A fold whose every step appends to the middle list keeps the list it starts from as a prefix. -/
-theorem foldl_appends {α β γ δ : Type} (F : α × List δ × β → γ → α × List δ × β)
-    (step : ∀ acc z, ∃ y, (F acc z).2.1 = acc.2.1 ++ y) :
-    ∀ (l : List γ) (acc : α × List δ × β), ∃ y, (l.foldl F acc).2.1 = acc.2.1 ++ y
-  | [], _ => ⟨[], (List.append_nil _).symm⟩
-  | z :: l, acc => by
-    obtain ⟨y, hy⟩ := step acc z
-    obtain ⟨y', hy'⟩ := foldl_appends F step l (F acc z)
-    exact ⟨y ++ y', by rw [List.foldl_cons, hy', hy, List.append_assoc]⟩
-
-/-- Such a fold keeps the middle list's first entry. -/
-theorem foldl_head {α β γ δ : Type} (F : α × List δ × β → γ → α × List δ × β)
-    (step : ∀ acc z, ∃ y, (F acc z).2.1 = acc.2.1 ++ y) (l : List γ) (a : α) (d : δ) (rest : List δ) (b : β) :
-    (l.foldl F (a, d :: rest, b)).2.1[0]? = some d := by
-  obtain ⟨y, hy⟩ := foldl_appends F step l (a, d :: rest, b)
-  rw [hy]; rfl
-
-omit [DecidableEq Digest] in
-/-- Pairs with their first entries mapped are the pairs of the mapped list. -/
 theorem pairs_map {X X' Y : Type} (f : X → X') (xs : List X) (ys : List Y) :
     (Transfer.pairs xs ys).map (fun w => (f w.1, w.2)) = Transfer.pairs (xs.map f) ys := by
   induction xs with
@@ -111,42 +90,20 @@ theorem pairs_map {X X' Y : Type} (f : X → X') (xs : List X) (ys : List Y) :
     rw [ih]; rfl
 
 omit [DecidableEq Digest] in
-/-- An entry is of the level its index names, with that level's parameters and cap. -/
-theorem mem_entries {levels : List (Level × List Digest × List Nat)} {o : Openings Digest} {e : Entry Digest}
-    (h : e ∈ entries levels o) : ∃ pos, levels[e.level]? = some (e.lv, e.cap, pos) := by
-  unfold entries at h
-  obtain ⟨⟨⟨lv, cap, pos⟩, l⟩, hz, he⟩ := List.mem_flatMap.mp h
-  obtain ⟨⟨p, row, salt, path⟩, _, rfl⟩ := List.mem_map.mp he
-  exact ⟨pos, List.mem_zipIdx_iff_getElem?.mp hz⟩
-
-omit [DecidableEq Digest] in
-/-- Level 0 of the opening's check is the schedule's first level under the cap it was given. -/
-theorem checkFrom_zero {A : Type} [Sent E A] {pack : Word → E} {sch : List Level} {S : Constraints}
-    {cap : List Digest} {basis : BasisSums E} {folds : List (Fold Digest A)} {last : List (Said A)} {word : List A} {c : OpeningCoins E} {o : Openings Digest}
-    {start : Carried E A} {x : Level × List Digest × List Nat}
-    (h : (checkFrom ω pack low sch S cap basis folds last word c o start).2.2[0]? = some x) : sch[0]? = some x.1 ∧ x.2.1 = cap := by
-  unfold checkFrom at h
-  dsimp only at h
-  obtain ⟨hs, hc⟩ := List.getElem?_zip_eq_some.mp h
-  obtain ⟨hc, -⟩ := List.getElem?_zip_eq_some.mp hc
-  rw [foldl_head _ fun acc z => ⟨_, rfl⟩] at hc
-  exact ⟨hs, (Option.some.inj hc).symm⟩
-
-omit [DecidableEq Digest] in
 /-- A level-0 entry of a transcript is under the response's root, at the schedule's first level. -/
 theorem level_zero_entry {S : Constraints} {t : RunTranscript (E := E) (Digest := Digest) S} {e : Entry Digest}
-    (he : e ∈ sessionEntries lagrange skip pinned packing ω low S t) (h0 : e.level = 0) :
+    (he : e ∈ sessionEntries low S t) (h0 : e.level = 0) :
     ∃ m, t.2 = some m ∧ e.cap = m.root ∧ (schedule S.m)[0]? = some e.lv := by
   obtain ⟨c, _ | m⟩ := t
   · simp [sessionEntries, repEntries] at he
   · refine ⟨m, rfl, ?_⟩
-    have : ∀ w, e ∈ repEntries lagrange skip pinned packing ω low S (c, some m) w →
+    have : ∀ w, e ∈ repEntries low S (c, some m) w →
         e.cap = m.root ∧ (schedule S.m)[0]? = some e.lv := by
       intro w hw
-      obtain ⟨pos, hl⟩ := mem_entries hw
+      obtain ⟨pos, hl, _⟩ := mem_entries_pos hw
       rw [h0] at hl
-      have := checkFrom_zero ω low hl
-      exact ⟨this.2, this.1⟩
+      obtain ⟨hs, hc⟩ := checked_at low _ _ _ _ hl
+      exact ⟨(Option.some.inj hc).symm, hs⟩
     rcases List.mem_append.mp he with h | h
     · exact this 0 h
     · exact this 1 h
@@ -156,8 +113,8 @@ theorem level_zero_entry {S : Constraints} {t : RunTranscript (E := E) (Digest :
 theorem broken_collide {S : Constraints} (run : Run (E := E) (Digest := Digest) S)
     (rooted : ∀ c c' m m', run c = some m → run c' = some m' → m.root = m'.root) (c : SessionCoins E S)
     (k : List (SessionCoins E S))
-    (h : Broken lagrange skip pinned packing ω node leaf saltBits low S (k.map fun c => (c, run c)) (c, run c)) :
-    ∃ a ∈ k, (collide lagrange skip pinned packing ω node leaf saltBits low S false (c, run c) (a, run a)).isSome := by
+    (h : Broken node leaf saltBits low S (k.map fun c => (c, run c)) (c, run c)) :
+    ∃ a ∈ k, (collide node leaf saltBits low S false (c, run c) (a, run a)).isSome := by
   obtain ⟨e, he, h0, hop, r, hfill, hne⟩ := h
   unfold fill at hfill
   obtain ⟨e', hfind, rfl⟩ := Option.map_eq_some_iff.mp hfill
@@ -167,8 +124,8 @@ theorem broken_collide {S : Constraints} (run : Run (E := E) (Digest := Digest) 
   obtain ⟨a, ha, rfl⟩ := List.mem_map.mp ht
   refine ⟨a, ha, ?_⟩
   simp only [Bool.and_eq_true, beq_iff_eq] at hsel hpos
-  obtain ⟨m, hm, hcap, hlv⟩ := level_zero_entry lagrange skip pinned packing ω low he h0
-  obtain ⟨m', hm', hcap', hlv'⟩ := level_zero_entry lagrange skip pinned packing ω low he' hsel.1
+  obtain ⟨m, hm, hcap, hlv⟩ := level_zero_entry low he h0
+  obtain ⟨m', hm', hcap', hlv'⟩ := level_zero_entry low he' hsel.1
   have cond : decide (e.level ≠ 0) = false ∧ e.level = e'.level ∧ e.cap = e'.cap ∧ e.lv = e'.lv ∧ e.pos = e'.pos :=
     ⟨by simp [h0], h0.trans hsel.1.symm, hcap.trans ((rooted _ _ _ _ hm hm').trans hcap'.symm),
       Option.some.inj (hlv.symm.trans hlv'), hpos.symm⟩
@@ -186,19 +143,19 @@ theorem broken_collide {S : Constraints} (run : Run (E := E) (Digest := Digest) 
     reruns. -/
 theorem broken_pairs (S : Constraints) {Prover : Type} (run : Prover → Run (E := E) (Digest := Digest) S)
     (points : List (LinkPoints E S)) (coins : List (RepetitionCoins E S)) (reruns : Nat) :
-    BrokenPairs lagrange skip pinned packing ω node leaf saltBits low S run points coins reruns := by
+    BrokenPairs node leaf saltBits low S run points coins reruns := by
   intro P rooted
   have draws : seededDraws points coins (seqs (sessions points coins) reruns) =
       Transfer.pairs (sessions points coins) (seqs (sessions points coins) reruns) := by
     unfold seededDraws sessions
     rw [← pairs_map]
   rw [draws]
-  refine (hits.mono _ fun d h => broken_collide lagrange skip pinned packing ω node leaf saltBits low (run P)
+  refine (hits.mono _ fun d h => broken_collide node leaf saltBits low (run P)
     rooted d.1 d.2 h).trans ?_
   unfold Transfer.pairs
   rw [hits.rows, hits.rows, ← sum_mul]
   exact sum_le _ fun x _ => hits_seqs_any (sessions points coins)
-    (fun a => (collide lagrange skip pinned packing ω node leaf saltBits low S false (x, run P x) (a, run P a)).isSome)
+    (fun a => (collide node leaf saltBits low S false (x, run P x) (a, run P a)).isSome)
     reruns
 
 end broken
