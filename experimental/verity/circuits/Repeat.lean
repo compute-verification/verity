@@ -53,7 +53,7 @@ theorem addresses {m : Nat} {arity : Fin count → Nat}
     simp only [ofOperations, result, Nat.not_lt.mpr (Nat.le_add_right u j.val), ↓reduceDIte]
     exact same _ _ (idx _)
   exact ⟨CircuitDescription.query_one _
-    (by simp [CircuitDescription.locate, Subcircuits.find, ofOperations, j.isLt]) gate, gate⟩
+    (by simp [CircuitDescription.locate, SelectionTree.find, ofOperations, j.isLt]) gate, gate⟩
 
 /-- Group results by iteration. External inputs lie outside the partition. -/
 def grouped (u groups width : Nat) : SPOT.Partition (Fin (u + groups * width)) (Fin groups) where

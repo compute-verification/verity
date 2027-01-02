@@ -31,7 +31,7 @@ An annotation wraps one region. **Name** it for a query or **place** it for proj
 | Operation | Takes | Returns |
 | --- | --- | --- |
 | [`scanIndexed`](Program.lean) | A program for each index | One program that runs the steps in order |
-| [`unroll`](circuits/README.md#executing-and-unrolling-a-program) | A program and branch advice | The realized circuit and a partial trace, if the advice is consistent |
+| [`unroll`](circuits/README.md#executing-and-unrolling-a-program) | A program and a complete sequence of decisions | The circuit along that path, including its decision gates |
 | [`chain`](circuits/Growth.lean) | A circuit and the links between copies | A circuit and a map locating the final copy |
 
 ### Named wiring
@@ -103,7 +103,7 @@ A [bit program](circuits/Program.lean) specializes `Program` to explicit input, 
 2. **Link.** `Description.link` checks wire indices, branch results, arities and scan ranges, then returns a graph. The main body starts with the constants zero and one and emits its outputs explicitly. `U F.encode x` takes the binary description of $F$ and the input $x$ separately. `U_encode` proves that encoding a description and passing it to `U` gives exactly `Description.run`, including failures.
 3. **Run.** `start` folds the graph, pausing at each input or output. An interactive run resumes on a matching event. A closed run supplies only external input and consumes it exactly. Both record the same kind of history. [Earlier gates, tests and messages survive resumption](../security/Proofs/Program.lean).
 
-A closed description has two ways to obtain the circuit of a run. `F.execute x` returns the circuit and trace on input `x`. `F.unroll a` returns the circuit and a partial trace assigning the tested wires. Missing, trailing or contradictory answers fail. [Unrolling the decisions read from a successful trace recovers the exact circuit](../security/Proofs/Unroll.lean), including repeated tests, every output wire and the nested calls actually reached.
+`F.execute x` returns the circuit and trace on input `x`. `F.unroll d` returns the circuit along the path specified by the decisions `d`. [Unrolling the decisions of a successful execution recovers its exact circuit](../security/Proofs/Unroll.lean), including repeated tests, every output gate and the nested calls reached. A complete path can exist even when no input follows it.
 
 For a finite circuit program, [`Program.deserialize p.serialize = some p`](circuits/README.md#saving-a-program) recovers its wiring, branches, scans and annotations. The [execution theorem](../security/Proofs/Structured.lean) applies directly to the restored program.
 
@@ -124,7 +124,7 @@ The security model quantifies over [prover graphs](circuits/Program.lean) for a 
 
 ## Where values are available
 
-A [placement](Projection.lean) assigns a location to a subgraph. The input and output maps assign a location to each boundary wire.
+The author specifies where each placed call runs. [Projection](Projection.lean) arranges one transfer per remote argument position on entry, in interface order, even if the body ignores the argument. Using one argument twice shares its local copy. Passing the same remote source in two positions requests two transfers. Naming a local calculation has no effect. The input and output maps specify where initial values originate and where results are required.
 
 ```lean
 def placed {L B C R T : Type} (p v : L)
@@ -143,11 +143,15 @@ keeps the useful output on the prover and delivers the response to the verifier.
 | --- | --- | --- |
 | [Projection](Projection.lean) | `project? inputs outputs g` | Compile one program per location. Keep every declared crossing, including repeated and ignored inputs. |
 | [Communication](runtime/Endpoint.lean) | `Endpoint.step?` | One matching pair advances together. The receiver gets the offered value. All other endpoints stay put. Silence takes no step. |
-| [Execution](runtime/Endpoint.lean) | `Endpoint.executePrefix` | Start each program on its local inputs and record each successful step. Return the deliveries so far and the remaining programs. |
+| [Execution](runtime/Endpoint.lean) | `Endpoint.executePrefix` | Record each successful transfer. Return the completed prefix and the remaining endpoints. |
 
 Start each endpoint with `Projection.startAt`. To supply a late input, place its producer elsewhere and make the request a dependency. The [adaptive example](../evidence/Examples/Rounds/Dataflow.lean) shows that the service waits even if the worker is replaced.
 
-For a delivery prefix `t`, `Endpoint.traffic p t` keeps the sends and receives of `p` in order. Its compact form `Endpoint.history p t` records each received value and each completed send. Given the initial endpoint, [`local_fixed`](../security/Proofs/Rendezvous.lean) recovers all its traffic and remaining computation from this history. Whether its next send completes also depends on the receiver.
+For a global prefix `t`, `Endpoint.traffic l t` is the ordered local transcript at `l`. Given its initial endpoint and this transcript, `Endpoint.next?` returns the next offer, wait or result. An inconsistent transcript fails. The [prefix theorem](../security/Proofs/Rendezvous.lean) identifies this answer with the head of the actual continuation, even after a refusal. A running endpoint can keep that continuation directly.
+
+The compact history `Endpoint.history l t` records incoming values and one marker per completed send. Dropping the markers loses progress. A verifier has received the same commitment just before and just after releasing its challenge.
+
+A protocol specifies the exchanges at the party boundary. For hardware bounds, quantify over [all admissible implementations](../security/Proofs/HARDWARE.md) of the required behavior. For example, a party may serve two reads from one cached copy or make two internal transfers.
 
 ### Who knows the choice?
 

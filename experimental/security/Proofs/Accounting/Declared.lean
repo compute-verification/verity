@@ -71,7 +71,7 @@ theorem exfiltration {E : W → Prop} (io : W → D.PartialTrace)
     rintro i ⟨l,hl⟩ hi
     rw [apart j l.val i hi hl,l.property] at f
     contradiction
-  have sound (w) (hw : E w) (mw : M w = m) : LocallyCorrect D eval (io w) keep := by
+  have sound (w) (hw : E w) (mw : M w = m) : D.LocallyCorrect eval (io w) keep := by
     apply (refinement_iff D eval (io w) keep good (fun _ => Iff.rfl)
       (fun i j g hi hj => Subtype.ext (apart _ _ g hi hj))).mpr
     refine ⟨io w,fun _ _ => rfl,?_⟩
@@ -92,7 +92,7 @@ theorem exfiltration {E : W → Prop} (io : W → D.PartialTrace)
     by_cases h : keep (D.output i)
     · have edge : D.exits keep (D.output i) := ⟨h,.inl ⟨i,rfl⟩⟩
       simp only [value,ea _ (.inr edge),eb _ (.inr edge),Option.getD_some]
-      exact (agree_inside D eval keep a b input (fun g hg => .inl (va g hg)) vb _ h).1
+      exact D.agree_on eval keep va vb input _ h
     obtain ⟨j,bad,hj,_⟩ := removed _ h
     exact same _ ⟨j,bad,hj,.inl ⟨i,rfl⟩⟩
   simpa [value,read u hu i,read v hv i] using agree

@@ -34,7 +34,7 @@ def Holds.collision {u : s.Witness} {w : s'.Witness} (hu : s.Holds eval u) (hw :
 theorem Holds.locally_correct {w : s.Witness} (h : s.Holds eval w) {reference : D.Trace}
     (follows : s.Reads w reference)
     (ported : ∀ g, D.boundary s.inside g → ∃ i : Fin s.ports.length, g ∈ (s.ports.get i).1.gates) :
-    LocallyCorrect D eval (fun g => some (reference g)) s.inside := by
+    D.LocallyCorrect eval (fun g => some (reference g)) s.inside := by
   refine ⟨w.trace, fun g edge => ?_, h.1⟩
   obtain ⟨i, mem⟩ := ported g edge
   obtain ⟨k, rfl⟩ := List.get_of_mem mem

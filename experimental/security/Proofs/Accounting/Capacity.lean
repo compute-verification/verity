@@ -60,14 +60,13 @@ theorem wiring_of_advice (F : Description) (C : W → Computation BitOp)
     (covers : ∀ w, E w → ∃ a, decode a = some (C w).decisions) :
     possibilities E (fun w => (C w).circuit) (2^s) := by
   apply (recovery_iff ..).mp
-  refine ⟨fun a => ((decode a).bind F.unroll).map Sigma.fst, ?_⟩
+  refine ⟨fun a => (decode a).bind F.unroll, ?_⟩
   intro w hw
   obtain ⟨_,ok⟩ := ran w hw
   obtain ⟨a,eq⟩ := covers w hw
   refine ⟨a, ?_⟩
-  change ((decode a).bind F.unroll).map Sigma.fst = _
+  change (decode a).bind F.unroll = _
   rw [eq,Option.bind,Description.unroll_execute ok]
-  rfl
 
 open Program in
 /-- Even if the number of tests varies, at most s decisions select at

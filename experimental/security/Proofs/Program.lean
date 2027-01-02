@@ -114,16 +114,6 @@ theorem Extends.trans {k} {h : History Op V n} {t : History Op V m} {z : History
   ⟨Nat.le_trans a.size b.size,fun i => (b.gates (i.castLE a.size)).trans (a.gates i),
     fun i => (b.values (i.castLE a.size)).trans (a.values i),a.messages.trans b.messages,a.tests.trans b.tests⟩
 
-def isOperation : {i : Nat} → Gate Op i → Bool
-  | _, .input => false
-  | _, .apply .. => true
-
-theorem computed_eq (h : History Op V n) :
-    h.circuit.computed = fun i => isOperation (h.gate i) := by
-  funext i
-  simp only [CircuitDescription.computed,circuit]
-  cases h.gate i <;> rfl
-
 theorem count (h : History Op V n) :
     ((List.finRange n).filter h.circuit.computed).length = h.operations := by
   have step (k : Nat) (f : Fin (k+1) → Bool) :
@@ -131,22 +121,19 @@ theorem count (h : History Op V n) :
       ((List.finRange k).filter (f ∘ Fin.castSucc)).length + if f (Fin.last k) then 1 else 0 := by
     rw [List.finRange_succ_last,List.filter_append,List.length_append,List.filter_map]
     cases e : f (Fin.last k) <;> simp [e]
-  rw [computed_eq]
-  change ((List.finRange n).filter (fun i : Fin n => isOperation (h.gate i))).length = h.operations
+  change ((List.finRange n).filter (fun i : Fin n => Gate.isOperation (h.gate i))).length = h.operations
   induction h with
-  | start => simp [gate,operations,isOperation,List.filter_eq_nil_iff]
+  | start => simp [gate,operations,Gate.isOperation,List.filter_eq_nil_iff]
   | test h _ ih | emit h _ ih | mark h _ _ ih => simpa only [gate,operations] using ih
   | input h _ _ ih | apply h _ _ _ ih =>
     rw [step]
     simp only [gate,Function.comp_def,snoc_old,
       snoc_last,operations] at *
-    simpa [isOperation] using ih
+    simpa [Gate.isOperation] using ih
 
 theorem work_eq (h : History Op V n) : h.work = h.circuit.unitWork := by
-  have eq := congrArg List.length h.sends
-  simp only [List.length_map] at eq
   unfold work CircuitDescription.unitWork
-  rw [← h.count, ← eq]
+  rw [← h.count]
   rfl
 
 theorem input_extends (h : History Op V n) (s : Source) (b : V) :

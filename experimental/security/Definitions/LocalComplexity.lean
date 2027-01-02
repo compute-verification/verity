@@ -1,7 +1,6 @@
 module
 
 public import verity.circuits.ProgramCode
-public import verity.circuits.ProgramCode
 
 @[expose] public section
 
@@ -35,7 +34,7 @@ def valid (τ : List Bool) (part : List Span) : Prop :=
     addresses needed to locate the values in the trace. -/
 def K_le (F : Description) (c : Nat) (y : List Bool) (k : Nat) : Prop :=
   ∃ x : List Bool, x.length ≤ k ∧ ∃ t, F.run x = some t ∧
-    t.2.work ≤ c ∧ t.2.sent = y
+    t.2.workWithOutputs ≤ c ∧ t.2.sent = y
 
 abbrev Cover := List (List Span × Nat)
 

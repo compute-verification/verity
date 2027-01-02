@@ -98,6 +98,23 @@ theorem delivered_add {a b c : Nat} (ab : a ≤ b) (bc : b ≤ c) :
     List.flatten_append,List.length_append]
   simp only [Fin.val_castLE, Fin.val_natAdd, ← Nat.add_assoc, Nat.add_sub_of_le ab]
 
+/-- Reading the same external sources in two successive intervals costs
+    one transfer each, plus another for every source that cannot fit at
+    the cut. The first interval starts at zero to include all prefetches. -/
+theorem two_reads {b c slots : Nat} (bc : b ≤ c) (legal : q.Legal)
+    (space : (q.resident devices b).length ≤ slots) {gs : List C.Gate}
+    (distinct : gs.Nodup) (early : ∀ g ∈ gs, p.ingress devices ⟨0,b⟩ g)
+    (late : ∀ g ∈ gs, p.ingress devices ⟨b,c⟩ g) :
+    gs.length + (gs.length - slots) ≤ q.delivered devices ⟨0,c⟩ := by
+  rw [q.delivered_add devices (Nat.zero_le _) bc]
+  have first := q.ingress_bound devices _ legal distinct early
+  have second := q.ingress_bound devices _ legal distinct late
+  have empty : q.resident devices 0 = [] := by simp [resident,legal.initial]
+  change gs.length ≤ (q.resident devices 0).length + q.delivered devices ⟨0,b⟩ at first
+  change gs.length ≤ (q.resident devices b).length + q.delivered devices ⟨b,c⟩ at second
+  rw [empty,List.length_nil] at first
+  omega
+
 /-- An aggregate limit per tick implies a limit over the half-open
     window, including repeated copies. This also applies to shared buses. -/
 theorem delivered_le (b : Nat)

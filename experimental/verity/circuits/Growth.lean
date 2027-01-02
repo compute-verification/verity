@@ -66,7 +66,7 @@ private def reindex (j : e.Gate) (k : Nat) (atK : k = d.size + (j.val - m)) :
         · simp; omega⟩
 
 private def rewire {G H : Type} (f : G → H) (keep : G → Bool) :
-    Subcircuits G → Subcircuits H
+    SelectionTree G → SelectionTree H
   | .empty => .empty
   | .leaf ops outs =>
     if ops.all keep then .leaf (ops.map f) (outs.map f) else .empty

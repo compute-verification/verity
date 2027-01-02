@@ -2,10 +2,12 @@ module
 
 public import verity.math.Blocks
 public import verity.math.Sums
+public import verity.math.Determination
 public import verity.Layout
 public import verity.Named
 public import verity.circuits.Combinators
 public import verity.circuits.Index
+public import verity.circuits.Subcircuit
 public import verity.circuits.Wiring
 public import verity.circuits.Serialization
 public import verity.circuits.Traversal

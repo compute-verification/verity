@@ -12,9 +12,6 @@ open Security
 namespace CircuitDescription
 variable {Op : Nat → Type} (C : CircuitDescription Op) {W K V : Type} (S : C.Gate → Prop)
 
-/-- Restrict a gate assignment to the selected gates. -/
-def values (τ : C.Gate → V) (g : {g // S g}) := τ g.val
-
 /-- Hardware obligation on the runs E. The record must determine each
     outside value used inside. It may encode them jointly. -/
 def covers (τ : W → C.Gate → V) (E : W → Prop) (record : W → K) :=

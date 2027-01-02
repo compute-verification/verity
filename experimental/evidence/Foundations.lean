@@ -121,7 +121,7 @@ private def checkCalls (n : Nat) : Bool := Id.run do
   let body := Verity.Program.recordAnnotations tag (network n)
   let p : Verity.Program Verity.Program.BitOp 2 := .let body input (.ret Fin.elim0)
   let some c := p.execute Verity.Program.BitOp.eval (fun i => i == 1) | return false
-  let some ⟨d,_⟩ := p.unroll [] | return false
+  let some d := p.unroll [] | return false
   return c.circuit.calls == expected && d.calls == expected && d.unitWork == index.gates.count
 
 #guard [0,1,2,3,96].all checkCalls
@@ -140,7 +140,7 @@ private def cache : Bool := Id.run do
   let q : Verity.Program Verity.Program.BitOp n :=
     .let body order.index (.ret Fin.elim0)
   let some ran := q.execute Verity.Program.BitOp.eval (fun _ => false) | return false
-  let some ⟨d,_⟩ := q.unroll [] | return false
+  let some d := q.unroll [] | return false
   let wire : Wire (Fin 256 × Fin 80 × Fin 131072) → Nat :=
     Sum.elim (Fin.val ∘ order.index) (n + ·)
   for circuit in [ran.circuit, d] do

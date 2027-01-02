@@ -14,17 +14,21 @@ inductive Gate (Op : Nat → Type) (index : Nat) where
   | input
   | apply {arity : Nat} (op : Op arity) (source : Fin arity → Fin index)
 
-structure SubcircuitDescription (G : Type) where
+@[simp] def Gate.isOperation {Op : Nat → Type} {i : Nat} : Gate Op i → Bool
+  | .input => false
+  | .apply .. => true
+
+structure GateSelection (G : Type) where
   contains : G → Bool
   inputs : List G
   outputs : List G
 
 /-- Paths walk a finite tree. A leaf selects operations and their outputs.
     The circuit supplies all input wires, including repeated uses. -/
-inductive Subcircuits (G : Type) where
+inductive SelectionTree (G : Type) where
   | empty
   | leaf (ops outputs : List G)
-  | group {n : Nat} (child : Fin n → Subcircuits G)
+  | group {n : Nat} (child : Fin n → SelectionTree G)
 
 /-- One reached annotation. The path counts siblings from zero, including
     scan and iteration scopes. Positions delimit a half-open interval in
@@ -51,7 +55,7 @@ structure CircuitDescription (Op : Nat → Type) where
   gate : (i : Fin size) → Gate Op i.val
   outputCount : Nat
   output : Fin outputCount → Fin size
-  parts : Subcircuits (Fin size) := .empty
+  parts : SelectionTree (Fin size) := .empty
   /-- One wire per reached branch, in order and with repetitions. -/
   tests : List (Fin size) := []
   calls : List Call := []
@@ -88,15 +92,15 @@ def tested {V : Type} [BooleanValue V] (τ : d.Trace V) : d.PartialTrace :=
   fun i => if i ∈ d.tests then BooleanValue.read? (τ i) else none
 
 def computed (g : d.Gate) : Bool :=
-  match d.gate g with | .input => false | .apply .. => true
+  (d.gate g).isOperation
 
 /-- Gates that perform operations, in circuit order. Input gates are free. -/
 def computedGates : List d.Gate := (List.finRange d.size).filter d.computed
 
 abbrev InputGate := {g : d.Gate // d.computed g = false}
 
-/-- Unit cost of each operation, reached conditional and emitted bit. -/
-def unitWork : Nat := d.computedGates.length + d.tests.length + d.outputCount
+/-- Each computation gate (including a constant) and each reached test costs one. -/
+def unitWork : Nat := d.computedGates.length + d.tests.length
 
 def sources (g : d.Gate) : List d.Gate :=
   match d.gate g with
@@ -163,7 +167,7 @@ def decisions := C.circuit.decisions C.trace
 
 /-- Read the branch decisions from a candidate trace in order.
     Invalid candidates may have a data value in a flag position. -/
-def advice? [BooleanValue V] : Option (List Bool) :=
+def decisionBits? [BooleanValue V] : Option (List Bool) :=
   C.decisions.mapM BooleanValue.read?
 
 def Valid (eval : ∀ {k}, Op k → (Fin k → V) → V) : Prop :=

@@ -79,12 +79,12 @@ def main (args : List String) : IO UInt32 := do
     let missed := (c.ports.getD #[]).filter fun (place, ins, outs) =>
       !(named[place]?.any fun call => holds call.inputs ins && holds call.outputs outs)
     let here (f : Family Nat) := (Array.range f.count).filterMap fun i => at' (f.get? i)
-    -- The decoder is given no weights. Core's unrolling checks the word it makes.
+    -- The decoder is given no weights. Compare its decisions against execution below.
     let word := lengthened (walkCircuit p ports Arith.known fromBits
       (fun i => if i.val < c.unknown then none else some (input i.val)) (c.advice.toList.map (· == '1')))
     -- The word must be the decisions this execution made, so that it unrolls to this circuit.
-    let decided := word.isSome && run.advice? == word
-    let unrolled := decided && (word.bind (p.unroll ports)).any fun ⟨d, _⟩ => alike d run.circuit
+    let decided := word.isSome && run.decisionBits? == word
+    let unrolled := decided && (word.bind (p.unroll ports)).any fun d => alike d run.circuit
     ok := ok && wrong == 0 && inside && missed.isEmpty && x.size == first.inputs.size && c.outputs.size == first.outputs.size && unrolled
     IO.println <| Json.compress <| Json.mkObj [("outputs", toJson out.length), ("wrong", toJson wrong), ("calls agree", toJson inside),
       ("kernels", toJson (c.ports.getD #[]).size), ("kernels that differ", toJson (missed.map fun (place, _) =>

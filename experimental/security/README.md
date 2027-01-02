@@ -55,7 +55,7 @@ Fix the party's code and include its available inputs and coins. Restrict the ex
 * **Direct wires.** [`Endpoint.traffic`](../verity/runtime/Endpoint.lean) keeps exactly the completed sends and receives involving the party. [`local_fixed`](Proofs/Rendezvous.lean) shows that the starting endpoint, received values and send completions determine that traffic and the remaining program, even when other parties and the schedule change.
 * **Logical messages.** [`Execution.view`](../verity/runtime/Runtime.lean) restricts the reference log to the party's turns and the choices delivered to it. [`replay_view`](Proofs/Computation.lean) proves that using only these events preserves the prover replay, including the check on its outgoing bits. [Strategies](Proofs/Protocols/Strategy.lean) use the arguments of reached turns only. [`run_eq_view`](Proofs/Protocols/Scripts.lean) proves that the adaptive auditor's stack contains exactly the restricted log, newest first.
 
-**When can we use a shorter view?** [`FixedBy.iff_decisions`](Proofs/Causality.lean) proves that a summary suffices for every deterministic decision exactly when equal summaries imply equal views. A particular decision can require less. A logical skip loses information if one wire arrived before another went missing. An incoming-only record loses send completions. [Both counterexamples](../evidence/Proofs/Examples/Placement.lean) are checked. A privacy claim about logical turns needs a separate argument before it applies to a wire implementation.
+**When can we use a shorter view?** [`Determines.iff_decisions`](../verity/math/Determination.lean) proves that a summary suffices for every deterministic decision exactly when equal summaries imply equal views. A particular decision can require less. A logical skip loses information if one wire arrived before another went missing. An incoming-only record loses send completions. [Both counterexamples](../evidence/Proofs/Examples/Placement.lean) are checked. A privacy claim about logical turns needs a separate argument before it applies to a wire implementation.
 
 ### One period
 
@@ -899,13 +899,13 @@ $$
 
 **Does each sampled block compute its claimed outputs from its claimed inputs?** Fix a partition of the declared circuit $\hat C$. For block $S$, let $x_S$ and $y_S$ be the values of its [inputs and outputs](../verity/circuits/Description.lean) in $\hat\tau$. Write $\hat C_S$ for the subcircuit on $S$. An input is a primary input in $S$ or a value read from outside $S$. An output is a value in $S$ used outside it or returned by the circuit. A shared wire has one value.
 
-A block is [locally correct](Definitions/Protocols/SPOT.lean) when both tuples are fully specified and
+A block is [locally correct](../verity/circuits/Subcircuit.lean) when both tuples are fully specified and
 
 $$
 \hat C_S(x_S) = y_S.
 $$
 
-Only these two tuples enter the test. The [derivation](Proofs/Protocols/SPOT.lean) shows that this equation is equivalent to satisfying the block's gate equations with those inputs and outputs. One assignment works for all locally correct blocks of a partition. [Overlapping blocks](Proofs/Examples/SPOT.lean) can disagree on a value internal to one of them.
+Only these two tuples enter the test. The [block theorem](../verity/circuits/Subcircuit.lean) shows that this equation is equivalent to satisfying the block's gate equations with those inputs and outputs. One assignment works for all locally correct blocks of a partition. [Overlapping blocks](Proofs/Examples/SPOT.lean) can disagree on a value internal to one of them.
 
 **The proof for one block.** With commitments $c_x,c_y$ to those tuples, the public outputs of the [composed circuit](../verity/circuits/Composition.lean) must satisfy
 

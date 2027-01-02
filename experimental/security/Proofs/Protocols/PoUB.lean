@@ -7,7 +7,6 @@ public import verity.circuits.Query
 @[expose] public section
 
 namespace Verity.PoUB
-open Security
 variable {W Side Target : Type} {n b : Nat}
   {A : W → Side} {R : W → Bits n} {Z : W → Target}
 

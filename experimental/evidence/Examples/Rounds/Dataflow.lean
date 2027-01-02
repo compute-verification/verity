@@ -118,7 +118,7 @@ private def agrees : Bool := Id.run do
           Dataflow.Program.seq (Program.recordAnnotations Empty.elim pick) (Program.output 0 Program.done)
         let some h := Program.executeEvents BitOp.eval true p (fun j => (.privateInput,input j)) [.transmit]
           | return false
-        if h.1 != 4 || h.2.work != 3 || h.2.sent != [z] ||
+        if h.1 != 4 || h.2.work != 2 || h.2.sent != [z] ||
             run (some [b]) (some [x]) (some [y]) != (some [z],[.decision ["P"] (some b),.request]) then
           return false
   return true

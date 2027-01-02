@@ -151,7 +151,7 @@ theorem Executes.conservation (ok : Executes F pending r) :
     have paid := payload msgs
     rw [deliver_bits] at ih
     change _ ≤ _ + (x.length + payloadBits xs)
-    simp only [List.length_append,Result.prepend,Cost.prepend,History.work,sent,emission,frame] at ⊢
+    simp only [List.length_append,Result.prepend,Cost.prepend,History.workWithOutputs,History.work,sent,emission,frame] at ⊢
     omega
 
 /-- Each port pays the length of its own advice frame and input. -/
@@ -208,7 +208,7 @@ private theorem Executes.limits {c : Nat} (ok : Executes F pending r)
   induction ok with
   | done => simp [Result.empty]
   | @step gap x xs h out msgs rest ran sent _ ih =>
-    obtain ⟨small,cap⟩ := Nat.max_le.mp (show max h.2.work rest.cost.cLoc ≤ c from cap)
+    obtain ⟨small,cap⟩ := Nat.max_le.mp (show max h.2.workWithOutputs rest.cost.cLoc ≤ c from cap)
     obtain ⟨k,bound⟩ := ih cap
     have pos : 1 ≤ x.length := by
       cases x with

@@ -5,9 +5,9 @@ public import security.Proofs.Unroll
 /-! Shorter advice for Core's `unroll`, which takes one bit per reached test.
 
     `walk` follows a program while evaluating what it can from known values. A test on a known flag
-    costs nothing. A `Source` answers the rest. The result is the full word for `Program.unroll`.
+    requires no advice. A `Source` answers the rest. The result is the full word for `Program.unroll`.
 
-    Nothing here has to be trusted. Core checks the word: see `walk_sound`. -/
+    Core checks the decisions against the trace in `Program.execute_of_unroll`. -/
 @[expose] public section
 set_option autoImplicit false
 namespace Verity.Serving
@@ -83,13 +83,5 @@ def lengthen (p : Program A n) (pub : Fin n → Option V) (a : Word) : Option Wo
 def shorten (p : Program A n) (pub : Fin n → Option V) (full : Word) : Option Word :=
   shortened (walk known toBits p pub (full, []))
 
-/-- Whatever source supplies the word, and whether or not `known` is right: if Core unrolls the word to
-    a circuit, then any agreeing trace that satisfies its gates on the given inputs is the execution. -/
-theorem walk_sound {eval : ∀ {k}, A k → (Fin k → V) → V} {next : Source A V σ} {p : Program A n}
-    {pub : Fin n → Option V} {s t : σ} {full : Word} {x : Fin n → V} {c : Computation A V} {f : c.circuit.PartialTrace}
-    (_walked : walk known next p pub s = some (full, t)) (built : unroll p full = some ⟨c.circuit, f⟩)
-    (inputs : c.inputs = List.ofFn x) (valid : c.Valid eval) (agree : c.circuit.agrees f c.trace) :
-    execute eval p x = some c :=
-  execute_of_unroll built (by simpa using inputs) valid agree
 end
 end Verity.Serving
