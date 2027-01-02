@@ -25,8 +25,8 @@ variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
 include large small narrow ports positive
 
 /-- Same relation, exact reruns and four error terms as
-`knowledge_sound_deployed`. A packet trace can supply the replay
-hypothesis with `Network.Records.replay`. -/
+`knowledge_sound_deployed`. For a packet trace use `Network.replay` on
+completed turns and `Network.stopped` for an unavailable reply. -/
 theorem replay_knowledge_sound {P : Type} (strategy : P → Strategy)
     (play : P → Run (E := F128) (Digest := Digest) (circuitOf C s least)) :
     let S := circuitOf C s least

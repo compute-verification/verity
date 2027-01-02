@@ -11,11 +11,10 @@ public import Proofs.Constructions.FlockTyped.LincheckBits
 public import Proofs.Constructions.FlockTyped.MaskedTapeSecurity
 public import Proofs.Constructions.FlockTyped.MaskedVerifyEqual
 public import Proofs.Constructions.FlockTyped.MaskedVerifyReport
+public import Proofs.Constructions.FlockTyped.PhaseDelivery
 public import Proofs.Constructions.FlockTyped.ProjectedBound
-public import Proofs.Constructions.FlockTyped.ProjectedDelivery
 public import Proofs.Constructions.FlockTyped.RecordReplay
 public import Proofs.Constructions.FlockTyped.RecordedProbability
-public import Proofs.Constructions.FlockTyped.SessionDelivery
 public import Proofs.Constructions.FlockTyped.StraightLinePrivacy
 public import Proofs.Constructions.FlockTyped.TapeSecurity
 public import Proofs.Constructions.FlockTyped.ViewEquivalence
@@ -187,15 +186,13 @@ the masked variant, and the separate deployed byte format.
   messages (`send_shape`), likewise (`Phase.fill_follows`, `Phase.fill_reads`).
 * `Channel` uses one prover across all challenge streams of a fixed
   endpoint (`Phase.strategy_exchange`).
-* `Network` relates a completed endpoint trace to one prover for every challenge stream.
-  `messages` allows several deliveries per turn. For one delivery per message,
-  `Records.grouped_run` discharges framing. `Records.replay` also covers a
-  failed parse or missing reply. Core’s `KnowledgeSound.replay` transfers the
+* `Network.replay` recovers the exact parser result from a completed execution.
+  `Network.stopped` detects a missing message including pending sends. Both
+  use one endpoint across challenges. `KnowledgeSound.replay` transfers the
   extractor when the transcripts agree on the supported challenges.
-* `PhaseDelivery` (`Network.Records.phase`) recovers a well-shaped response from
-  a stream of bits using the phase's own readers, including length-prefixed lists.
-* `ProjectedDelivery` derives the complete or unfinished reply from a projected circuit's
-  delivery plan with fixed prover inputs (`Records.projected`, `Records.projectedStopped`).
+* For a projected program, `Circuit.Program.delivered_all` supplies the
+  execution and final local outputs. For variable-length replies,
+  `packets_closed` and `unreadable_frame` handle complete and partial frames.
 * `FieldDelivery` (`Network.front_trace`) connects the three field phases to their delivery lists.
   `FrontDelivery` (`Network.frontPlan_framed`) derives these lists from the three circuit programs,
   using `ZeroDelivery`, `LincheckProgram` and `SwitchDelivery`. `Network.frontPlan_bits`

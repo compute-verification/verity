@@ -1005,20 +1005,21 @@ every prefix is expensive for large limits.
 
 ### Messages split across deliveries
 
-Core’s [`KnowledgeSound.replay`](../security/Proofs/Argument.lean)
-transfers the extractor from a conversation to a fixed endpoint when the
-transcripts agree on the challenges used in the experiment. This includes
-every rerun. The proof of agreement can use
-[`Records.replay`](../../security/Proofs/Constructions/FlockTyped/Network.lean)
-even when a turn spans several deliveries.
+Core’s [`KnowledgeSound.replay`](../security/Proofs/Argument.lean) transfers
+extraction when the transcripts agree on every supported challenge, including
+the reruns. Fix the endpoint and its local inputs before the challenges.
+For a run of the projected program, [`Program.delivered_all`](../security/Proofs/Structured.lean)
+gives the full delivery log and each endpoint’s final output.
 
-Every completed reply must be readable before the next challenge,
-independently of any later sends. `Records.grouped_run` proves this for one
-delivery per message. For a message split into a variable number of ports,
-`packets_framed` reduces the proof to decoding each complete reply from
-the corresponding prefix of ports. The reader can reject malformed replies. If the prover
-cannot produce the next reply, the conversation also records it as missing.
-Blocking a ready send externally requires separate treatment.
+* On completion, [`Network.replay`](../../security/Proofs/Constructions/FlockTyped/Network.lean)
+  recovers the exact parser result, including rejection. Every reply must be
+  readable before the next challenge, independently of later sends.
+  `grouped_framed` handles one delivery per message. `packets_framed` allows
+  several deliveries per message.
+* On interruption, `Network.stopped` checks the delivered prefix together
+  with all sends still possible without another challenge. If that leaves
+  the next reply unreadable, replay fails. Blocking a ready send does
+  not imply failure. At the end of a projected program no sends remain.
 
 Both modes use Core’s [`UsesDecoder`](../security/Definitions/Argument.lean).
 The bounds apply to `recoverTape` and `recoverMaskedTape` respectively.
@@ -1042,7 +1043,7 @@ proves that all four error terms survive replay.
 `Deployed.replay_knowledge_sound` exposes this more general result for
 the reloaded verifier. For a circuit that sends a reply over several
 ports, the remaining implementation obligation is to prove the replay
-equality, for instance with `Records.replay` on each supported session.
+equality on each supported session.
 The whole-message theorem alone says nothing about partial deliveries.
 
 **What do files add to the typed check?**
@@ -1067,54 +1068,24 @@ error terms. The field codec must round-trip at the stated width.
 The theorem does not construct files for an honest run or establish
 that a particular network transport records such an exchange.
 
-For a stream of bits, [`Records.bits`](../../security/Proofs/Constructions/FlockTyped/FieldDelivery.lean)
-uses one public list of reply lengths across all reruns. Consecutive replies
-may have different widths or be empty. The bits can encode fields, digests,
-paths or malformed values. The usual parser determines the result.
-`Records.short` covers a missing reply. Take the execution prefix ending just
-before that reply. If all bits the prover can still send without another
-challenge fall short of the required width, replay returns `none`. This test
-distinguishes missing bits from a temporary delivery pause. Both results
-assume the indicated order of deliveries and correctly sized challenges.
+For public lengths, [`bits_framed` and `short_frame`](../../security/Proofs/Constructions/FlockTyped/FieldDelivery.lean)
+cover arbitrary contents and incomplete replies. Lengths may differ between
+messages and may be zero.
 
-For variable lengths, [the live reply formats](../../security/Proofs/Constructions/FlockTyped/ReplyFormats.lean)
+For variable lengths, [`packets_closed`](../../security/Proofs/Constructions/FlockTyped/PhaseDelivery.lean)
+uses readers that leave an arbitrary suffix untouched. This holds for
+well-shaped encodings by `Phase.readers_messages`. For arbitrary raw messages
+that parse exactly, use `Phase.Stable.closed_prefix` with `sessionPhase_stable`
+or `maskedSessionPhase_stable`. The encoding of delivery units must preserve
+concatenation and recover the observed reply bits. Each unit remains atomic.
+`unreadable_frame` applies the interruption test to the unfinished fragment.
+It needs no assumption on the widths of later challenges.
+
+[The live reply formats](../../security/Proofs/Constructions/FlockTyped/ReplyFormats.lean)
 recover both repetitions in each mode and leave any unread suffix untouched.
 The number and digest codecs must round-trip at their declared widths.
 The openings must have the dimensions fixed by the public statement.
 The proof uses the same fold and final-level formats for both modes.
-
-In the reference conversation, [`Records.phase`](../../security/Proofs/Constructions/FlockTyped/PhaseDelivery.lean)
-recovers a well-shaped response from its encoding given round trips at
-every send and draw. This assumes delivery in order with fitting challenges.
-`Records.encoded` also covers a message delivered in larger units.
-The parser sees the concatenation of their encodings. The execution
-still delivers each unit atomically. The encoding must preserve
-concatenation and recover the reply bits on this run.
-
-For arbitrary raw replies, `Records.parsed` checks only that each reader
-consumes its entire message. [PrefixRead](../../security/Proofs/Constructions/FlockTyped/PrefixRead.lean)
-proves that appending bits cannot change a successful read, for every
-reply format in both sessions. This includes encodings the honest prover
-never emits. The challenge widths still have to match the schedule.
-
-[Records.session and Records.sessionStopped](../../security/Proofs/Constructions/FlockTyped/SessionDelivery.lean)
-give the two cases for a whole plain session. Only the challenge codec
-has to round-trip on every field element. For each complete reply the
-reader must consume the observed bits exactly, and encoding the delivered
-values must recover those bits. In the stopped case the next reader must
-fail on the delivered fragment followed by every value the prover can
-still send without a new challenge. A partial delivery alone is insufficient.
-Both cases require the actual execution log to follow the schedule.
-
-For a projected `Circuit.Program`, [`Records.projected` and
-`Records.projectedStopped`](../../security/Proofs/Constructions/FlockTyped/ProjectedDelivery.lean)
-derive the execution log from the circuit's delivery plan. Fix the prover's
-local inputs across challenges. Show that the plan matches the phase's
-packets for each challenge, with each completed reply parsed exactly.
-If the circuit finishes during a reply, the reader need only fail on the
-delivered fragment. Core proves that the endpoint has finished, so it has
-no pending sends. A temporary interruption still needs the residual check
-above.
 
 [`front_trace`](../../security/Proofs/Constructions/FlockTyped/FieldDelivery.lean)
 proves that the [field deliveries](FlockTyped/FieldMessages.lean) of zerocheck,

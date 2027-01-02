@@ -223,94 +223,29 @@ theorem packets_closed {V : Type} (reply challenge : Message → List V) (encode
   simp only [List.map_append,List.map_map,Function.comp_def,append]
   simpa [h,split] using readBits_prefix closed later i hi (encode (more.map Prod.snd))
 
-/-- The log consists of values. Encoding them to find message
-boundaries does not introduce intermediate delivery steps. -/
-theorem Records.encoded {V R C : Type} {sends : Prop} {A : L → Type}
+/-- No challenge width, future frame or successful parser is needed to
+detect a missing reply. Include pending sends at the point of interruption. -/
+theorem unreadable_frame {V : Type} {A : L → Type}
     {net rest : ∀ l, Endpoint L V (A l)} {senders : List L} {allow : Delivery L V → Bool}
     (reply challenge : Message → List V) (encode : List V → Message)
     (append : ∀ x y, encode (x ++ y) = encode x ++ encode y) (empty : encode [] = [])
-    (phase : Phase R C) (b : phase.Backs sends) (c : C) (fit : phase.Fits c)
-    {ms : List Message} (hm : ms.length = sendCount phase.turns)
-    (closed : List.Forall₂ Phase.Closed phase.readers ms) (back : ∀ m ∈ ms, encode (reply m) = m)
-    (ran : executePrefix net senders allow =
-      (Network.packets p v reply challenge phase.turns ms (phase.draws c),rest)) :
-    Records (A := A) p phase.turns (List.flatMap challenge)
-      (fun i ys => readBits phase.readers i (encode (ys.map Prod.snd))) phase.reply (net p) (phase.draws c)
-      (phase.reply.all ms) :=
-  ⟨net,rest,senders,allow,_,_,_,rfl,ran,
-    packets_closed p v ne reply challenge encode append empty phase.readers [] (List.append_nil _).symm
-      hm (phase.length_draws c fit) closed back,
-    hm,widths_at (phase.widths b c fit),.inl ⟨rfl,phase.length_draws c fit,rfl⟩⟩
-
-/-- The raw messages may be noncanonical. Test each one with its own
-reader and use the ordinary parser for the final result. -/
-theorem Records.parsed {V R C : Type} {sends : Prop} {A : L → Type}
-    {net rest : ∀ l, Endpoint L V (A l)} {senders : List L} {allow : Delivery L V → Bool}
-    (reply challenge : Message → List V) (encode : List V → Message)
-    (append : ∀ x y, encode (x ++ y) = encode x ++ encode y) (empty : encode [] = [])
-    (phase : Phase R C) (b : phase.Backs sends) (stable : phase.Stable) (c : C) (fit : phase.Fits c)
-    {ms : List Message} (ok : List.Forall₂ (fun f m => f m = some []) phase.readers ms)
-    (back : ∀ m ∈ ms, encode (reply m) = m)
-    (ran : executePrefix net senders allow =
-      (packets p v reply challenge phase.turns ms (phase.draws c),rest)) :
-    Records (A := A) p phase.turns (List.flatMap challenge)
-      (fun i ys => readBits phase.readers i (encode (ys.map Prod.snd))) phase.reply (net p) (phase.draws c)
-      (phase.reply.all ms) :=
-  Records.encoded p v ne reply challenge encode append empty phase b c fit
-    (ok.length_eq.symm.trans phase.length_readers) (stable.closed_prefix (List.append_nil _).symm ok) back ran
-
-/-- Any well-shaped response, sent bit by bit. This uses no honesty
-hypothesis on the endpoint. The reader depends only on the phase. -/
-theorem Records.phase {R C : Type} {A : L → Type} {net rest : ∀ l, Endpoint L Bool (A l)}
-    {senders : List L} {allow : Delivery L Bool → Bool}
-    (phase : Phase R C) (b : phase.Backs True) (r : R) (s : phase.Shaped r) (c : C) (fit : phase.Fits c)
-    (ran : executePrefix net senders allow =
-      (packets p v id id phase.turns (phase.messages r) (phase.draws c),rest)) :
-    Records (A := A) p phase.turns (List.flatMap id)
-      (fun i ys => readBits phase.readers i (ys.map Prod.snd)) phase.reply (net p) (phase.draws c) (some r) := by
-    rw [← (phase.replied b r s).all]
-    exact Records.encoded p v ne id id id (fun _ _ => rfl) rfl phase b c fit (phase.length_messages r s) (phase.readers_messages b r s) (fun _ _ => rfl) ran
-
-/-- A log can end partway through a reply. Include both the delivered
-fragment and every value still available without a new challenge.
-Temporary pauses while a complete reply is ready cannot count as failures. -/
-theorem Records.unreadable {V R C : Type} {sends : Prop} {A : L → Type}
-    {net rest : ∀ l, Endpoint L V (A l)} {senders : List L} {allow : Delivery L V → Bool}
-    (reply challenge : Message → List V) (encode : List V → Message)
-    (append : ∀ x y, encode (x ++ y) = encode x ++ encode y) (empty : encode [] = [])
-    (phase : Phase R C) (b : phase.Backs sends) (c : C) (fit : phase.Fits c)
-    (pre post : List Move) (turn : phase.turns = pre ++ .send :: post)
-    (fs : List (Message → Option Message)) (next : Message → Option Message)
-    (later : List (Message → Option Message)) (split : phase.readers = fs ++ next :: later)
-    {ms : List Message} (hm : ms.length = sendCount pre)
+    {pre : List Move} (post : List Move) {ds ms : List Message}
+    {fs : List (Message → Option Message)} (next : Message → Option Message)
+    (later : List (Message → Option Message))
+    (hm : ms.length = sendCount pre) (hd : drawCount pre ≤ ds.length)
     (closed : List.Forall₂ Phase.Closed fs ms) (back : ∀ m ∈ ms, encode (reply m) = m)
     (fragment : List (Delivery L V)) (quiet : receivedBy p fragment = [])
     (ran : executePrefix net senders allow =
-      (packets p v reply challenge pre ms ((phase.draws c).take (drawCount pre)) ++ fragment,rest))
+      (packets p v reply challenge pre ms (ds.take (drawCount pre)) ++ fragment,rest))
     (fail : next (encode ((sentBy p fragment ++ repliesTo (rest p) []).map Prod.snd)) = none) :
-    Records (A := A) p phase.turns (List.flatMap challenge)
-      (fun i ys => readBits phase.readers i (encode (ys.map Prod.snd))) phase.reply (net p) (phase.draws c) none := by
-  have le : drawCount pre ≤ (phase.draws c).length := by
-    rw [phase.length_draws c fit,turn,drawCount_append]
-    omega
-  have count : ((phase.draws c).take (drawCount pre)).length = drawCount pre := by simp [le]
-  obtain ⟨ins,out⟩ := packets_io p v ne reply challenge pre ms _ hm count
-  have frame := packets_closed p v ne reply challenge encode append empty phase.readers (next :: later)
-    split hm count closed back
-  refine ⟨net,rest,senders,allow,_,ms,pre,rfl,ran,?_,hm,?_,.inr ⟨post,turn,le,?_,?_,rfl⟩⟩
-  · intro a d eq
-    have ha : drawCount a ≤ drawCount pre := by rw [eq,drawCount_append]; omega
-    obtain ⟨t,u,h,seen,parsed⟩ := frame a d eq
-    refine ⟨t,u ++ fragment,by rw [h,List.append_assoc],?_,parsed⟩
-    simpa only [List.take_take,Nat.min_eq_left ha] using seen
-  · intro a d n e
-    apply widths_at (phase.widths b c fit) a (d ++ .send :: post) n
-    simp [turn,e]
+    (recordTurns (pre ++ .send :: post) (asProver (net p) (List.flatMap challenge)
+      (fun i ys => readBits (fs ++ next :: later) i (encode (ys.map Prod.snd)))) ds).mapM id = none := by
+  obtain ⟨ins,out⟩ := packets_io p v ne reply challenge pre ms (ds.take (drawCount pre)) hm (by simp [hd])
+  refine stopped ran ?_ ?_ post
   · unfold receivedBy at ins quiet ⊢
     rw [List.filterMap_append,quiet,List.append_nil,ins]
-  · dsimp only
-    unfold sentBy at out ⊢
-    rw [List.filterMap_append,out,List.append_assoc,← hm,split,List.map_append,List.map_map,append]
+  · unfold sentBy at out ⊢
+    rw [List.filterMap_append,out,List.append_assoc,← hm,List.map_append,List.map_map,append]
     have h := encode_packets reply encode append empty ms back
     simpa [sentBy,Function.comp_def,h] using readBits_none closed next later _ fail
 

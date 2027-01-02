@@ -1,6 +1,6 @@
 module
 public import Proofs.Constructions.FlockTyped.Network
-public import constructions.FlockTyped.Conversation
+public import Proofs.Constructions.FlockTyped.PhaseLaw
 public import constructions.FlockTyped.FieldMessages
 public import constructions.FlockTyped.FrameSizes
 
@@ -79,34 +79,21 @@ theorem bits_framed (ts : List Move) (ms ds : List Message) (future : List Nat)
   have le : drawCount a ≤ drawCount ts := by rw [h,drawCount_append]; omega
   simpa only [List.take_take,Nat.min_eq_left le] using frame a b h
 
-variable {R : Type} {A : L → Type} {net rest : ∀ l, Endpoint L Bool (A l)}
+variable {A : L → Type} {net rest : ∀ l, Endpoint L Bool (A l)}
   {senders : List L} {allow : Delivery L Bool → Bool} {ms ds : List Message}
-
-/-- The reader consumes the same bit lengths across all invocations.
-Malformed message contents are left to the ordinary response parser. -/
-theorem Records.bits {ts : List Move} (sizes : List Nat) (shape : ms.map List.length = sizes)
-    (ran : executePrefix net senders allow = (packets p v id id ts ms ds,rest))
-    (hm : ms.length = sendCount ts) (hd : ds.length = drawCount ts)
-    (sized : ∀ a b bits, ts = a ++ .draw bits :: b → (ds[drawCount a]?).map List.length = some bits)
-    (reader : Replies R) :
-    Records (A := A) p ts (List.flatMap id) (readFields id sizes) reader (net p) ds (reader.all ms) := by
-  refine ⟨net,rest,senders,allow,_,ms,ts,rfl,ran,?_,hm,sized,.inl ⟨rfl,hd,rfl⟩⟩
-  simpa only [shape,List.append_nil,← hd,List.take_length] using bits_framed p v ne ts ms ds [] hm (Nat.le_of_eq hd.symm)
 
 /-- Stop just before the incomplete reply. Count even the bits the prover
 can still send without another challenge. No later challenge is supplied. -/
-theorem Records.short {pre : List Move} (suffix : List Move) (sizes : List Nat)
+theorem short_frame {pre : List Move} (suffix : List Move) (sizes : List Nat)
     (n : Nat) (ns : List Nat) (shape : ms.map List.length ++ n :: ns = sizes)
     (ran : executePrefix net senders allow = (packets p v id id pre ms (ds.take (drawCount pre)),rest))
     (hm : ms.length = sendCount pre) (hd : drawCount pre ≤ ds.length)
-    (sized : ∀ a b bits, pre = a ++ .draw bits :: b → (ds[drawCount a]?).map List.length = some bits)
-    (short : (repliesTo (rest p) []).length < n) (reader : Replies R) :
-    Records (A := A) p (pre ++ .send :: suffix) (List.flatMap id) (readFields id sizes)
-      reader (net p) ds none := by
+    (short : (repliesTo (rest p) []).length < n) :
+    (recordTurns (pre ++ .send :: suffix)
+      (asProver (net p) (List.flatMap id) (readFields id sizes)) ds).mapM id = none := by
   subst sizes
   obtain ⟨ins,out⟩ := packets_io p v ne id id pre ms (ds.take (drawCount pre)) hm (by simp [hd])
-  refine ⟨net,rest,senders,allow,_,ms,pre,rfl,ran,bits_framed p v ne pre ms ds _ hm hd,hm,sized,
-    .inr ⟨suffix,rfl,hd,ins,?_,rfl⟩⟩
+  refine stopped ran ins ?_ suffix
   rw [out,← hm,List.flatMap_id]
   rw [← List.length_map (f := List.length), readFields_missing,
     List.length_append, List.length_map, List.length_flatten]
@@ -259,7 +246,6 @@ theorem lincheck_trace (S : Constraints) (r : LincheckResponse E S) (ch : Linche
     simp only [rs,List.length_cons,List.length_append,List.length_ofFn,List.length_nil]
     rfl
   · simp [qs,List.map_ofFn,Function.comp_def]
-    apply List.ext_getElem <;> simp
   · have h := (phase_rounds n (f.pair f) bits f r.rounds ch.rounds).1
     change _ = (Phase.rounds n (f.pair f) bits f).messages r.rounds ++ [(Format.vector f 64).write r.row]
     rw [h,List.map_append,List.map_singleton,pack_vector]
@@ -295,7 +281,6 @@ theorem zero_trace (S : Constraints) (r : ZerocheckResponse E S) (ch : Zerocheck
     simp only [rs,List.length_cons,List.length_append,List.length_ofFn,List.length_nil]
     rfl
   · simp [qs,List.map_ofFn,Function.comp_def]
-    apply List.ext_getElem <;> simp
   · have h := (phase_rounds n (f.pair f) bits f r.rounds ch.ρ).1
     change _ = ((Format.vector f 64).write r.rowAB ++ (Format.vector f 64).write r.rowC) ::
       ((Phase.rounds n (f.pair f) bits f).messages r.rounds ++ [c.encode r.a ++ c.encode r.b])

@@ -59,6 +59,21 @@ theorem messages [DecidableEq L] {A : L → Type} {net rest : ∀ l, Endpoint L 
   exact recordTurns_weave (fun k challenges => read k (repliesTo (net l) (inputs challenges)))
     ts ms ds (Nat.le_of_eq hm.symm) (Nat.le_of_eq hd.symm) (answer ran frame) sized
 
+/-- The execution determines the parsed response, including rejection.
+One endpoint with the same local inputs works for every challenge stream. -/
+theorem replay [DecidableEq L] {A : L → Type} {net rest : ∀ l, Endpoint L V (A l)}
+    {senders : List L} {allow : Delivery L V → Bool} {log : List (Delivery L V)}
+    {l : L} {ts : List Move} {ms ds : List Message}
+    {inputs : List Message → List V} {read : Nat → List (L × V) → Option Message}
+    (ran : executePrefix net senders allow = (log,rest))
+    (frame : Framed l ts ms ds inputs read log)
+    (hm : ms.length = sendCount ts) (hd : ds.length = drawCount ts)
+    (sized : ∀ a b bits, ts = a ++ .draw bits :: b → (ds[drawCount a]?).map List.length = some bits)
+    {R : Type} (reader : Replies R) :
+    ((recordTurns ts (asProver (net l) inputs read) ds).mapM id).bind
+      (fun xs => reader.all (split ts xs).1) = reader.all ms := by
+  rw [messages ran frame hm hd sized,mapM_map_some,Option.bind_some,split_weave _ _ _ hm hd]
+
 /-- At message granularity each successful rendezvous carries one entire
 reply or challenge. Only its direction is supplied by the schedule. -/
 def grouped (ts : List Move) (ms ds : List Message) : List (Delivery Party Message) :=
@@ -229,46 +244,6 @@ theorem stopped [DecidableEq L] {A : L → Type} {net rest : ∀ l, Endpoint L V
   have h := repliesTo_prefix ran l []
   rw [List.append_nil] at h
   rw [← seen,h,missing]
-
-/-- Evidence for one invocation, including an extractor rerun. The same
-endpoint p must start each invocation. Peers, schedules and permissions may
-vary. A failed parse and a missing reply both return none. -/
-def Records [DecidableEq L] {R : Type} {A : L → Type} (l : L) (ts : List Move)
-    (inputs : List Message → List V) (read : Nat → List (L × V) → Option Message)
-    (reader : Replies R) (p : Endpoint L V (A l)) (ds : List Message) (result : Option R) : Prop :=
-  ∃ (net rest : ∀ i, Endpoint L V (A i)) (senders : List L) (allow : Delivery L V → Bool)
-      (log : List (Delivery L V)) (ms : List Message) (pre : List Move),
-    net l = p ∧ executePrefix net senders allow = (log,rest) ∧
-    Framed l pre ms ds inputs read log ∧ ms.length = sendCount pre ∧
-    (∀ a b bits, pre = a ++ .draw bits :: b → (ds[drawCount a]?).map List.length = some bits) ∧
-    ((ts = pre ∧ ds.length = drawCount pre ∧ reader.all ms = result) ∨
-     (∃ suffix, ts = pre ++ .send :: suffix ∧ drawCount pre ≤ ds.length ∧
-       receivedBy l log = inputs (ds.take (drawCount pre)) ∧
-       read (sendCount pre) (sentBy l log ++ repliesTo (rest l) []) = none ∧ result = none))
-
-theorem Records.replay [DecidableEq L] {R : Type} {A : L → Type} {l : L} {ts : List Move}
-    {inputs : List Message → List V} {read : Nat → List (L × V) → Option Message}
-    {reader : Replies R} {p : Endpoint L V (A l)} {ds : List Message} {result : Option R}
-    (run : Records (A := A) l ts inputs read reader p ds result) :
-    ((recordTurns ts (asProver p inputs read) ds).mapM id).bind
-      (fun xs => reader.all (split ts xs).1) = result := by
-  obtain ⟨net,rest,senders,allow,log,ms,pre,rfl,ran,fr,hm,sized,finish⟩ := run
-  rcases finish with ⟨rfl,hd,eq⟩ | ⟨suffix,rfl,hd,seen,missing,rfl⟩
-  · rw [messages ran fr hm hd sized,mapM_map_some,Option.bind_some,split_weave _ _ _ hm hd,eq]
-  · rw [stopped (ds := ds) (ts := pre) ran seen missing suffix,Option.bind_none]
-
-/-- This is the reader used by both plain and masked Flock. The equality
-also covers a malformed reply that the reader rejects. -/
-theorem Records.grouped_run {A : Party → Type} {net rest : ∀ l, Endpoint Party Message (A l)}
-    {senders : List Party} {allow : Delivery Party Message → Bool}
-    {ts : List Move} {ms ds : List Message}
-    (ran : executePrefix net senders allow = (grouped ts ms ds,rest))
-    (hm : ms.length = sendCount ts) (hd : ds.length = drawCount ts)
-    (sized : ∀ a b bits, ts = a ++ .draw bits :: b → (ds[drawCount a]?).map List.length = some bits)
-    {R : Type} (reader : Replies R) :
-    Records (A := A) prover ts id nthReply reader (net prover) ds (reader.all ms) :=
-  ⟨net,rest,senders,allow,_,ms,ts,rfl,ran,grouped_framed ts ms ds hm hd,hm,sized,
-    .inl ⟨rfl,hd,rfl⟩⟩
 
 end Network
 end Constructions.FlockTyped

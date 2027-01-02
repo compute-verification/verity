@@ -6,7 +6,7 @@ public import Proofs.Constructions.State
 public import Proofs.Constructions.FlockTyped.OpeningDelivery
 public import Proofs.Constructions.FlockTyped.Counts.Draws
 public import Proofs.Constructions.FlockTyped.OpeningPhaseLaw
-public import Proofs.Constructions.FlockTyped.PhaseDelivery
+public import constructions.FlockTyped.Channel
 
 /-! The projected lane rounds determine the order of delivered values.
 The opening format groups those values into frames. -/

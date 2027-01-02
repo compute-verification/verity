@@ -252,6 +252,20 @@ theorem delivered_prefix {p : Program Op I O}
   unfold project? at built
   exact Dataflow.project_delivered (interpret @eval) test built x allow
 
+/-- Running the whole plan leaves every endpoint finished with its own
+outputs. In particular no further sends are pending after the last delivery. -/
+theorem delivered_all {p : Program Op I O}
+    {src : I.Pos → L} {dst : O.Pos → L} {net : Network (Instruction Op GatesOnly) src dst}
+    (built : p.project? location src dst = some net) (x : I.Pos → V) :
+    let t := p.deliveryPlan location @eval test src dst x
+    executePrefix (Dataflow.Projection.start net (interpret @eval) test x) (t.map Delivery.src) =
+      (t,fun l => .done (localValues dst (p.run @eval test x) l)) := by
+  letI := O.order
+  unfold project? at built
+  refine executePrefix_iff.mpr ⟨⟨[],by simp,by simp⟩,fun _ _ => rfl,?_⟩
+  refine (Dataflow.project_execute_iff (interpret @eval) test built x _ _).mpr ⟨fun _ => rfl,?_⟩
+  rw [Dataflow.Program.run_filterMapAnnotations,run_graph]
+
 end
 
 /-- Projection uses only the placement annotations. Its delivery plan and
