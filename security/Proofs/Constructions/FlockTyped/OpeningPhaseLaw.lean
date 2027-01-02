@@ -2,6 +2,7 @@ module
 
 public import Proofs.Constructions.FlockTyped.FrontOrder
 public import Proofs.Constructions.FlockTyped.ReplyFormats
+public import Proofs.Constructions.FlockTyped.RequestLayout
 public import Proofs.Constructions.FlockTyped.OpeningResidual
 
 /-! **The opening's laws**, `Phase`'s at `openingPhase`: the responses and coins it reads back are those of the
@@ -78,13 +79,6 @@ end lists
 section
 variable {E Digest : Type}
 
-/-- Level l's coins have the schedule's lengths. -/
-def FoldFits (m l : Nat) (fc : FoldCoins E) : Prop :=
-  fc.rounds.length = lanesAt m l ∧ fc.samples.length = 2 ∧
-    (∀ zb ∈ fc.samples, zb.1.length = (levelAt m (l + 1)).cols + 4) ∧
-    fc.query.queries.length = (levelAt m l).queries ∧
-    fc.query.alpha.length = Nat.log2 ((levelAt m l).queries - 1) + 1
-
 /-- Level coins of the lengths k, zcols + 4, q and a are lists of those many. -/
 theorem foldFits_ofFn {k zcols q a : Nat} (pos : 1 ≤ k) {fc : FoldCoins E} (fit : fc.rounds.length = k ∧
     fc.samples.length = 2 ∧
@@ -104,19 +98,6 @@ theorem foldFits_ofFn {k zcols q a : Nat} (pos : 1 ≤ k) {fc : FoldCoins E} (fi
   obtain ⟨qs, rfl⟩ := exists_ofFn fq
   obtain ⟨al, rfl⟩ := exists_ofFn fa
   exact ⟨r, rs, z₀, z₁, β₀, β₁, qs, al, qb, rfl⟩
-
-/-- The opening's coins have the schedule's lengths, level by level. -/
-theorem OpeningCoins.fit_iff (S : Constraints) (c : OpeningCoins E) : c.Fit S ↔
-    c.point.length = S.m - 7 ∧ (c.folds.length = levelsAt S.m - 1 ∧
-      ∀ l (h : l < c.folds.length), FoldFits S.m l c.folds[l]) ∧ c.rounds.length = lanesAt S.m (levelsAt S.m - 1) ∧
-      c.query.queries.length = (levelAt S.m (levelsAt S.m - 1)).queries ∧
-      c.query.alpha.length = Nat.log2 ((levelAt S.m (levelsAt S.m - 1)).queries - 1) + 1 := by
-  have R3 := levelsAt_ge S.m
-  simp only [OpeningCoins.Fit, OpeningCoins.FitAt, length_schedule,
-    schedule_getD S.m _ (show levelsAt S.m - 1 < _ by omega), lanesAt_last, FoldFits, List.get_eq_getElem, and_assoc]
-  refine and_congr_right fun _ => and_congr_right fun n => and_congr_left fun _ => forall₂_congr fun l h => ?_
-  rw [schedule_getD S.m l (by omega), schedule_getD S.m (l + 1) (by omega)]
-  rfl
 
 variable (coin : Codec E) (numberBits : Nat) (digest : Codec Digest) (digestBits : Nat)
 local notation "num" => Format.number coin numberBits

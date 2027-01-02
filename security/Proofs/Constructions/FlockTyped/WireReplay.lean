@@ -3,7 +3,9 @@ module
 public import Proofs.Constructions.FlockTyped.RawTape
 public import security.Proofs.Endpoint.Prefix
 public import Proofs.Constructions.FlockTyped.SessionTablesLaw
-public import Proofs.Constructions.FlockTyped.ChallengeTape
+public import Proofs.Constructions.FlockTyped.RequestLayout
+public import Proofs.Constructions.FlockTyped.DeployedCodecs
+public import security.Proofs.Endpoint.Framing
 
 @[expose] public section
 set_option autoImplicit false
@@ -11,7 +13,7 @@ namespace Constructions.FlockTyped
 open Verity Rounds
 
 namespace Deployed
-open Verity.Security Rounds.Execution Common
+open Verity.Security Common
 open _root_.Flock (F128)
 local instance : Zero F128 := ⟨F128.zero⟩
 
@@ -49,37 +51,32 @@ theorem replayMessages_eq {S : Constraints} {ms : List Message} {m}
     Lanes.move_eq, Lanes.finish_eq, checkFrom_levels, checkPlainTables_eq h, (show (1 : Fin 2) ≠ 0 by decide),
     Fin.isValue, ↓reduceIte, guarded_tables]
 
-variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescription Op}
-  {commit : Commitment Blind width} (constraints : DecidedStatement D commit → Constraints)
-  (s : DecidedStatement D commit)
-
-/-- Running the framing circuits and both table checks on the delivered bits
-agrees with ordinary message replay, even for malformed tapes or replies. -/
-theorem verifyMessages_eq :
-    verifyMessages (constraints s) = verifyPlain constraints s pathProgram := by
-  funext drawn ms
-  unfold verifyMessages verifyPlain
-  rw [wireNumber_eq,wireDigest_eq]
-  apply decideFramed_eq (plain_width _) (plainFraming _).correct
-  intro m h c
-  rw [replayMessages_eq h, Plain.replay_authenticate lagrange skip pinned packing omega sizedNode sizedLeaf
-    1536 low (constraints s) m c (schedule (constraints s).m) pathProgram_agrees]
-
-/-- Both repetitions are tested on exactly the messages that decode,
-including on malformed input and interrupted deliveries. -/
-theorem plain_decision :
-    verifyMessages (constraints s) =
-      decideBy (Draws.session (Format.number numberCodec 128) (constraints s))
-        (Format.session numberCodec 128 digestCodec 512 (constraints s)).parse fun m c =>
-          flock D commit constraints lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s m c := by
-  have same (m c) := Plain.replay_authenticate lagrange skip pinned packing omega sizedNode sizedLeaf
-    1536 low (constraints s) m c (schedule (constraints s).m) pathProgram_agrees
-  rw [verifyMessages_eq constraints s]
-  simp only [verifyPlain, same,
-    Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low constraints s]
-
 section
 variable (S : Constraints)
+
+/-- The public request determines the challenge budget of reply i.
+The contents of the i preceding replies are irrelevant. -/
+def challengeBitsBefore (i : Nat) : Nat :=
+  (((sessionRequest S (zeroCoins S)).repliesTo (List.replicate i [])).flatMap Prod.snd).length
+
+/-- Exactly the available challenge bits after any given replies,
+including when those replies are malformed. -/
+theorem challenges_before (c : SessionCoins F128 S) (fit : c.Fit) (xs : List Message) :
+    ((sessionRequest S c).repliesTo xs).flatMap Prod.snd =
+      (challengeTape S c).take (challengeBitsBefore S xs.length) := by
+  exact (Network.request_layout numberCodec 128 number_length S (zeroCoins_fit S) fit).repliesTo_take
+    (Network.request_nonadaptive _ _ _ _) (xs := List.replicate xs.length []) (List.length_replicate ..)
+
+/-- The initial table is fixed before any challenge. Later tables can
+depend on exactly the bits released before their commitment frame. -/
+def capHistory (S : Constraints) (w : Fin 2) : Nat → SessionCoins F128 S → Message
+  | 0, _ => []
+  | i+1, c => (challengeTape S c).take (challengeBitsBefore S (capFrame S w i))
+
+theorem capHistory_released {S : Constraints} (w : Fin 2) (i : Nat) (c : SessionCoins F128 S)
+    (fit : c.Fit) {xs : List Message} (len : xs.length = capFrame S w i) :
+    ((sessionRequest S c).repliesTo xs).flatMap Prod.snd = capHistory S w (i+1) c := by
+  rw [challenges_before _ _ fit,len,capHistory]
 
 theorem checkBits_eq (c : SessionCoins F128 S) (ms : Option (List Message)) :
     checkBits S (c,ms) =
@@ -94,33 +91,12 @@ theorem checkBits_eq (c : SessionCoins F128 S) (ms : Option (List Message)) :
     refine any_parsed _ _ _ fun m h => ?_
     exact replayMessages_eq h c
 
-/-- The standalone reader receives a separate challenge string. On
-well-shaped challenges its verdict agrees on arbitrary reply bytes. -/
-theorem checkBits_wire (c : SessionCoins F128 S) (fit : c.Fit) (ms : Option (List Message)) :
-    checkBits S (c,ms) =
-      ms.any (verifyMessages S (challengeTape S c)) := by
-  cases ms with
-  | none => rfl
-  | some xs =>
-    simp only [checkBits,Option.any_some,verifyMessages,wireNumber_eq,wireDigest_eq]
-    exact (decideFramed_of_read (plain_width _) (plainFraming _).correct
-      (decode_challengeTape S c fit) xs (replayMessages S xs)).symm
-
 theorem projectedVerifier_record {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 S) :
     (Endpoint.runAgainst verifier prover (projectedVerifier S limit c) p).any Prod.fst =
       checkBits S (c,projectedReplies S limit p c) := by
   rw [projectedVerifier,Endpoint.runAgainst_bind,projectedReplies]
   cases Endpoint.runAgainst verifier prover (projectedSession S limit c) p <;> rfl
-
-/-- Replay the delivered messages with the native verifier. The peer may
-stop at any bit or produce malformed replies. -/
-theorem projectedVerifier_native {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
-    (c : SessionCoins F128 (constraints s)) (fit : c.Fit) :
-    (Endpoint.runAgainst verifier prover (projectedVerifier (constraints s) limit c) p).any Prod.fst =
-      (projectedReplies (constraints s) limit p c).any
-        (verifyPlain constraints s nativePath (challengeTape (constraints s) c)) := by
-  rw [projectedVerifier_record,checkBits_wire _ c fit,verifyMessages_eq constraints s,pathProgram_eq]
 
 /-- Parse the frames delivered by projection, consuming the full list. -/
 def projectedExchange {A : Type} (limit : Nat) (p : Endpoint Party Bool A)

@@ -171,7 +171,10 @@ under the block count and capacity conditions.
   (`Format.session_reads`, `Format.maskedSession_reads`). They do not import the reference conversation.
 * `Turns`, `DrawsBack` and `ConversationLaw` recover the challenges and prove causal order in the message experiment
   (`Draws.session_back`, `recordTurns_prefix`, `session_order`).
-* `WireReplay` and `WireMaskedReplay` identify both live decisions with decoding followed by the
+* `WireReplay` proves the projected verifier's decision on every framed exchange (`projectedVerifier_replay`).
+* `ProjectedOracle` fixes the commitments from the observed challenge prefixes (`projected_cap_fixed`).
+  `ProjectedBound` counts the runs that one choice of tables cannot explain (`projected_oracles_bound`).
+* `ChallengeTape` and `WireMaskedReplay` identify both decisions with decoding followed by the
   mathematical checks on arbitrary inputs (`plain_decision`, `masked_decision`).
 * `PhaseLists`, `PhaseLaw` and `FrontOrder` count messages and challenges in the reference conversation.
   `front_backs` needs only the number codec to recover the challenges.

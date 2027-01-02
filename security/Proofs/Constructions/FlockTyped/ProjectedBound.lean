@@ -39,24 +39,21 @@ theorem binding_except (d : R)
 end Constructions.FlockTyped
 
 namespace Constructions.FlockTyped.Deployed
-open Verity Verity.Security Rounds Rounds.Execution Common
+open Verity Verity.Security Rounds Common
 open _root_.Flock (F128)
-variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
-    {commit : Commitment (Bits blindBits) width} (C : CommitmentCircuit commit)
-    (s : DecidedStatement D commit) (least limit : Nat) {A : Type} (p : Endpoint Party Bool A)
-local notation "shape" => constraints C s least
-local notation "Coins" => SessionCoins F128 shape
+variable (S : Constraints) {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
+local notation "Coins" => SessionCoins F128 S
 local notation "Address" => Option (Fin 2 × Nat × Message) × Nat
 
 /-- Tag each authenticated row by its address and the history at which
 its cap is fixed. Both repetitions use the same key for the root. -/
 noncomputable def projectedRows (c : Coins) : List (Address × IOP.Row) := by
   classical
-  exact match projectedExchange shape limit p c with
+  exact match projectedExchange S limit p c with
   | none => []
-  | some m => if accepted C s least limit p c m then
+  | some m => if accepted S limit p c m then
       (List.finRange 2).flatMap fun w =>
-        (checkedLevels low (schedule (shape).m) m.root
+        (checkedLevels low (schedule S.m) m.root
           ((m.rep w).opening.folds.map (·.cap)) (c.rep w).opening).zipIdx.flatMap fun ((lv,cap,is),i) =>
           let o := (m.opened w).getD i ⟨[],[],[]⟩
           if paths sizedNode sizedLeaf 1536 lv cap is o then
@@ -64,13 +61,13 @@ noncomputable def projectedRows (c : Coins) : List (Address × IOP.Row) := by
           else []
     else []
 
-local notation "rows" => projectedRows C s least limit p
+local notation "rows" => projectedRows S limit p
 
 noncomputable def rowsAt (c : Coins) (k : Address) : List IOP.Row :=
   ((rows c).filter (fun e => e.1 == k)).map Prod.snd
 
 private theorem row_mem {k : Address} {c : Coins} {x : IOP.Row} :
-    x ∈ rowsAt C s least limit p c k ↔ (k,x) ∈ rows c := by
+    x ∈ rowsAt S limit p c k ↔ (k,x) ∈ rows c := by
   simp only [rowsAt,List.mem_map,List.mem_filter,beq_iff_eq]
   constructor
   · rintro ⟨⟨a,b⟩,⟨h,rfl⟩,rfl⟩
@@ -79,11 +76,11 @@ private theorem row_mem {k : Address} {c : Coins} {x : IOP.Row} :
     exact ⟨_,⟨h,rfl⟩,rfl⟩
 
 private theorem reported {keep : Coins → Prop} {h lv cap j x}
-    (read : Oracle.Reads (fun is xs => ∃ o, projectedBatches C s least limit p keep h lv cap is o ∧
+    (read : Oracle.Reads (fun is xs => ∃ o, projectedBatches S limit p keep h lv cap is o ∧
       paths sizedNode sizedLeaf 1536 lv cap is o = true ∧ o.rows = xs) j x) :
-    ∃ c, keep c ∧ x ∈ rowsAt C s least limit p c (h,j) := by
+    ∃ c, keep c ∧ x ∈ rowsAt S limit p c (h,j) := by
   obtain ⟨is,_,⟨o,⟨c,m,w,i,hc,ok,mem,rfl,rfl⟩,valid,rfl⟩,here⟩ := read
-  refine ⟨c,hc,(row_mem C s least limit p).mpr ?_⟩
+  refine ⟨c,hc,(row_mem S limit p).mpr ?_⟩
   unfold projectedRows
   rw [ok.2.1]
   simp only [ite_eq_left ok]
@@ -99,18 +96,18 @@ The bound counts conflicting pairs, without claiming that they are rare. -/
 theorem projected_consistent_except (draws : List Coins) :
     let keys := (draws.flatMap fun c => (rows c).map Prod.fst).dedup
     ∃ keep : Coins → Prop,
-      hits draws (fun c => ¬keep c) ≤ conflictBound draws keys (rowsAt C s least limit p) ∧
-      IOP.Consistent sizedNode sizedLeaf 1536 (projectedBatches C s least limit p keep) := by
+      hits draws (fun c => ¬keep c) ≤ conflictBound draws keys (rowsAt S limit p) ∧
+      IOP.Consistent sizedNode sizedLeaf 1536 (projectedBatches S limit p keep) := by
   intro keys
-  obtain ⟨keep,bound,fixed⟩ := binding_except draws keys (rowsAt C s least limit p) [] (by
+  obtain ⟨keep,bound,fixed⟩ := binding_except draws keys (rowsAt S limit p) [] (by
     intro c hc k ne
     obtain ⟨x,hx⟩ := List.exists_mem_of_ne_nil _ ne
     apply List.mem_dedup.mpr
     refine List.mem_flatMap.mpr ⟨c,hc,?_⟩
-    exact List.mem_map.mpr ⟨_,(row_mem C s least limit p).mp hx,rfl⟩)
+    exact List.mem_map.mpr ⟨_,(row_mem S limit p).mp hx,rfl⟩)
   refine ⟨keep,bound,?_⟩
   intro h lv cap j x y hx hy
-  exact fixed (h,j) x y (reported C s least limit p hx) (reported C s least limit p hy)
+  exact fixed (h,j) x y (reported S limit p hx) (reported S limit p hy)
 
 /-- Fix all the tables at once. Count only successful, well-shaped runs
 which those tables fail to explain. A conflict may be inside one batch,
@@ -119,12 +116,12 @@ theorem projected_oracles_bound (draws : List Coins) :
     let keys := (draws.flatMap fun c => (rows c).map Prod.fst).dedup
     ∃ (initial : IOP.Codeword) (next : Fin 2 → Nat → Message → IOP.Codeword),
       hits draws (fun c => c.Fit ∧
-        (Endpoint.runAgainst verifier prover (projectedVerifier shape limit c) p).any Prod.fst = true ∧
-        ¬ oracleReplay C s least limit p initial next c) ≤
-        conflictBound draws keys (rowsAt C s least limit p) := by
+        (Endpoint.runAgainst verifier prover (projectedVerifier S limit c) p).any Prod.fst = true ∧
+        ¬ oracleReplay S limit p initial next c) ≤
+        conflictBound draws keys (rowsAt S limit p) := by
   intro keys
-  obtain ⟨keep,bound,agree⟩ := projected_consistent_except C s least limit p draws
-  obtain ⟨initial,next,works⟩ := projected_oracles C s least limit p keep agree
+  obtain ⟨keep,bound,agree⟩ := projected_consistent_except S limit p draws
+  obtain ⟨initial,next,works⟩ := projected_oracles S limit p keep agree
   exact ⟨initial,next,(hits.mono_mem draws fun c _ ⟨fit,ok,bad⟩ hc =>
     bad (works c hc fit ok)).trans bound⟩
 

@@ -2,7 +2,7 @@ module
 
 public import Proofs.Constructions.FlockTyped.MessageCodecs
 public import Proofs.Constructions.FlockTyped.DeployedPacking
-public import Proofs.Constructions.FlockTyped.DrawsBack
+public import Proofs.Constructions.FlockTyped.FormatLaw
 
 /-! Round trips and widths for the deployed field and digest codecs. -/
 @[expose] public section

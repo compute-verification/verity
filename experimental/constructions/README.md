@@ -499,9 +499,16 @@ schedule. It requires a single initial table shared by both repetitions.
 characterizes when a family of authenticated batches admits shared tables.
 For each history, level and cap, Core’s `Commitment.Binding` must hold at
 each queried address. [Deployed.projected_oracles](../../security/Proofs/Constructions/FlockTyped/ProjectedOracle.lean)
-applies this to any chosen set of accepting runs of a fixed bit prover. One
-initial table works for both repetitions across that set. Each later table
-depends only on the challenges received before its commitment.
+applies this to any chosen set of accepting runs of a fixed bit prover.
+One initial table works for both repetitions. Each later table depends
+only on its repetition, level and the challenges received before its commitment.
+
+The timing argument works for any constraint system. Core’s
+[`SameLayout.readFrames_get`](../security/Proofs/Endpoint/Framing.lean)
+compares successful reads when the peer has seen the same bits.
+[`projected_cap_fixed`](../../security/Proofs/Constructions/FlockTyped/ProjectedOracle.lean)
+applies it to the frames used by the table checker. The replies only
+need to parse. They may fail verification.
 
 [Deployed.projected_oracles_bound](../../security/Proofs/Constructions/FlockTyped/ProjectedBound.lean)
 chooses the tables for any finite list of challenges. For each address
@@ -932,7 +939,7 @@ leaves at least one reply missing because the session ends with a prover send.
 
 * [Knowledge soundness](../../security/Proofs/Constructions/FlockTyped/BitSound.lean).
   The live verifier uses its own challenges directly.
-  [`checkBits_wire`](../../security/Proofs/Constructions/FlockTyped/WireReplay.lean)
+  [`checkBits_wire`](../../security/Proofs/Constructions/FlockTyped/ChallengeTape.lean)
   proves agreement with the standalone reader on supported challenges
   for arbitrary replies. `projected_knowledge_sound` applies Core’s
   [execution theorem](../security/Proofs/Argument.lean) to those replies
@@ -1148,7 +1155,7 @@ show that the live verifier reaches the same verdict when the frames fit.
 For masked Flock this requires that both repetitions produced tables.
 An interrupted session can expose a prefix even when no complete reply exists.
 
-[`verifyMessages_eq`](../../security/Proofs/Constructions/FlockTyped/WireReplay.lean)
+[`verifyMessages_eq`](../../security/Proofs/Constructions/FlockTyped/ChallengeTape.lean)
 and [`verifyMaskedMessages_eq`](../../security/Proofs/Constructions/FlockTyped/WireMaskedReplay.lean)
 identify the circuit checks with message replay for arbitrary challenge bits and
 reply lists, including decoding failures. [`pathProgram_eq` and `tauProgram_eq`](../../security/Proofs/Constructions/FlockTyped/PathProgram.lean)

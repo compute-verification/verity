@@ -151,13 +151,9 @@ theorem plainFolds_eq {S : Constraints} {ms rest : List Message} {r}
   obtain ⟨_,e,-⟩ := Format.parsed_pair c
   exact foldMessages_eq S.m e
 
-theorem plainCaps_eq {S : Constraints} {ms rest : List Message} {r} {msg : Message} {root}
-    (initial : (digests).codec.decode msg = some root)
-    (h : (Format.repetition numberCodec 128 digestCodec 512 S).parse ms = some (r, rest)) :
-    capValues false msg (plainFolds S ms) = some (root :: r.opening.folds.map (·.cap)) := by
-  have e := plainFolds_eq h
-  generalize plainFolds S ms = xs at e ⊢
-  suffices capValues false msg xs = (xs.mapM decodeFold).map (root :: ·) by rw [this, e]; rfl
+private theorem plainCaps_eq {msg : Message} {root}
+    (initial : (digests).codec.decode msg = some root) (xs : List Message) :
+    capValues false msg xs = (xs.mapM decodeFold).map (root :: ·) := by
   unfold decodeFold
   cases xs <;> simp [capValues, readCaps, initial, List.mapM_cons, Option.map_eq_bind, Option.bind_assoc]
 
@@ -166,11 +162,14 @@ variable {R O : Type}
 def repetitionMessages {δ : Type} (count : Nat) (ms : List δ) (w : Fin 2) :=
   if w = 0 then ms.tail else ms.tail.drop count
 
-/-- Index the same routed commitment frames that the table check reads.
-Number frames from zero, so the index counts the replies already sent. -/
+/-- The table check reserves slot zero for the empty message. -/
+def capSlots (S : Constraints) (w : Fin 2) : List Nat :=
+  let frames := List.range' 1 (plainFraming S).tests.length
+  plainFolds S (repetitionMessages (repetitionCount S) frames w)
+
+/-- The number of replies before the corresponding commitment. -/
 def capFrame (S : Constraints) (w : Fin 2) (i : Nat) : Nat :=
-  let frames := List.range (plainFraming S).tests.length
-  (plainFolds S (repetitionMessages (repetitionCount S) frames w)).getD i 0
+  (capSlots S w).getD i 0 - 1
 
 private theorem selectMessages_at {α δ : Type} (count : α → Nat) (pick : α → List δ → δ)
     (is : List α) (xs : List δ) {i : Nat} {a : α} (h : is[i]? = some a) :
@@ -196,13 +195,14 @@ theorem capFrame_eq (S : Constraints) (w : Fin 2) (i n : Nat) (hi : i < levelsAt
       repetitionMessages (repetitionCount S) xs w = xs.drop (1 + w.val * repetitionCount S) := by
     fin_cases w <;> simp [repetitionMessages,← List.drop_one,List.drop_drop]
   have valid : (List.range (levelsAt S.m - 1))[i]? = some i := by simp [hi]
-  unfold capFrame plainFolds
+  unfold capFrame capSlots plainFolds
   simp only [rep,List.getD_eq_getElem?_getD,selectMessages_at _ _ _ _ valid,Option.getD_some,
     List.take_range,Nat.min_eq_left hi.le,foldMessage,List.drop_drop,List.headD_eq_head?_getD,List.head?_drop]
   rw [List.length_flatMap] at offset
   rw [show 1 + w.val * repetitionCount S + (Network.frontLengths S).length + 1 + 1 +
       ((List.range i).map fun j => (foldFrames S.m j).tests.length).sum + (lanesAt S.m i - 1) = n by omega,
-    List.getElem?_eq_getElem (by rw [List.length_range]; exact hn),List.getElem_range,Option.getD_some]
+    List.getElem?_eq_getElem (by rw [List.length_range']; exact hn),List.getElem_range',Option.getD_some]
+  omega
 
 def deferredMessage {δ : Type} [Inhabited δ] (count : Nat) (ms : List δ) (w : Fin 2) :=
   let xs := (ms.tail.drop count).drop count
@@ -326,6 +326,34 @@ theorem checkMessages_eq (masked : Bool) (sch : List Level) (challenges : Openin
 def plainIndices (S : Constraints) (ms : List Message) (w : Fin 2) :=
   (plainFolds S (repetitionMessages (repetitionCount S) (slots ms) w), deferredMessage (repetitionCount S) (slots ms) w)
 
+/-- The table checker reads exactly the initial commitment, the fold
+commitments and the final opening selected by the parser. -/
+theorem plainIndices_spec {S : Constraints} {ms : List Message} {r}
+    (h : Replies.all (Format.session numberCodec 128 digestCodec 512 S).parse ms = some r)
+    (w : Fin 2) :
+    ms.length = (plainFraming S).tests.length ∧
+    (digests).codec.decode (ms.headD []) = some r.root ∧
+    ((capSlots S w).map (messageAt ms)).mapM decodeFold =
+      some ((if w = 0 then r.first else r.second).opening.folds.map (·.cap)) ∧
+    (Format.queries digestCodec 512).codec.decode (deferredMessage (repetitionCount S) ms w) =
+      some (if w = 0 then r.openings.1 else r.openings.2) := by
+  unfold Replies.all at h
+  split at h
+  · rename_i y e
+    cases h
+    obtain ⟨le, rest⟩ := (plainFraming S).correct.takes _ _ _ e
+    have len := Nat.le_antisymm (List.drop_eq_nil_iff.mp rest.symm) le
+    dsimp only [Format.session] at e
+    obtain ⟨_,read,rfl⟩ := Format.parsed_map e
+    obtain ⟨a, ⟨_, b⟩, c⟩ := twiceMessages (count := repetitionCount S) (plainRepFrames S).correct.takes read w
+    refine ⟨len, a, ?_, c⟩
+    unfold capSlots
+    rw [← len, plainSlots]
+    change (plainFolds S ((repetitionMessages _ (slots ms) w).map (messageAt ms))).mapM _ = _
+    rw [repetitionSlots]
+    exact plainFolds_eq b
+  · cases h
+
 theorem checkPlainTables_eq {S : Constraints} {ms : List Message} {r}
     (h : Replies.all (Format.session numberCodec 128 digestCodec 512 S).parse ms = some r)
     (w : Fin 2) (sch : List Level) (challenges : OpeningCoins _root_.Flock.F128) :
@@ -333,18 +361,12 @@ theorem checkPlainTables_eq {S : Constraints} {ms : List Message} {r}
       opened sizedNode sizedLeaf 1536 (fun _ lv => 2^lv.lanes)
         (sch.zip ((r.root :: (if w = 0 then r.first else r.second).opening.folds.map (·.cap)).zip ((requests (levelChallenges sch challenges)).map Prod.snd)))
         (if w = 0 then r.openings.1 else r.openings.2) := by
-  unfold Replies.all at h
-  split at h
-  · rename_i y e
-    cases h
-    dsimp only [Format.session] at e
-    obtain ⟨_,read,rfl⟩ := Format.parsed_map e
-    obtain ⟨a, ⟨_, b⟩, c⟩ := twiceMessages (count := repetitionCount S) (plainRepFrames S).correct.takes read w
-    rw [plainIndices, checkMessages_eq, plainSlots, repetitionSlots, deferredSlot, plainCaps_eq a b]
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [c]
-    rfl
-  · cases h
+  obtain ⟨len,root,folds,last⟩ := plainIndices_spec h w
+  have slots_eq : (plainIndices S ms w).1 = capSlots S w := by
+    simp only [plainIndices, capSlots, slots, len]
+  rw [checkMessages_eq,slots_eq,plainCaps_eq root,folds]
+  simp only [plainIndices, deferredSlot, Bool.false_eq_true, ↓reduceIte, last]
+  rfl
 
 end Deployed
 end Constructions.FlockTyped

@@ -132,7 +132,8 @@ far. A partial challenge never triggers another reply.
 recover the original response and leave any trailing messages untouched.
 This requires number and digest codecs that round-trip at the given widths,
 and the two openings must have the public dimensions. The proof composes
-the formats directly. The causality and extraction proofs still use
+the formats directly. [Plain commitment timing](../../../security/Proofs/Constructions/FlockTyped/ProjectedOracle.lean)
+follows from the request and its framed reads. The extraction proofs still use
 [`sessionPhase`](Conversation.lean) and [`maskedSessionPhase`](MaskedConversation.lean).
 For a fixed public statement and starting state, one prover can supply
 a family of replies across the supported streams exactly when equal

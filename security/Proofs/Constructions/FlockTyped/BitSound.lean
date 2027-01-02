@@ -1,14 +1,10 @@
 module
 public import Proofs.Constructions.FlockTyped.CapOrder
 public import Proofs.Constructions.FlockTyped.ChallengeTape
-public import Proofs.Constructions.FlockTyped.RequestLayout
 public import Proofs.Constructions.FlockTyped.HonestCoins
 
 public import Proofs.Constructions.FlockTyped.BitChannel
-public import Proofs.Constructions.FlockTyped.FrontEndpoint
 public import Proofs.Constructions.FlockTyped.DeployedEndpoint
-public import Proofs.Constructions.FlockTyped.WireReplay
-public import Proofs.Constructions.FlockTyped.DeployedCodecs
 
 @[expose] public section
 set_option autoImplicit false
@@ -37,17 +33,6 @@ theorem bitStrategy_response {A : Type} (limit : Nat) (p : Endpoint Party Bool A
     (sessionRequest_eq shape c fit) (.inr (session_last shape 128))
     (sessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back shape)
     ((sessionPhase_fits ..).mpr fit)
-
-/-- The initial table is fixed before any challenge. Later tables can
-depend on exactly the bits released before their commitment frame. -/
-def capHistory (S : Constraints) (w : Fin 2) : Nat → SessionCoins F128 S → Message
-  | 0, _ => []
-  | i+1, c => (challengeTape S c).take (challengeBitsBefore S (capFrame S w i))
-
-theorem capHistory_released {S : Constraints} (w : Fin 2) (i : Nat) (c : SessionCoins F128 S)
-    (fit : c.Fit) {xs : List Message} (len : xs.length = capFrame S w i) :
-    ((sessionRequest S c).repliesTo xs).flatMap Prod.snd = capHistory S w (i+1) c := by
-  rw [challenges_before _ _ fit,len,capHistory]
 
 private theorem capFrame_draws (S : Constraints) (w : Fin 2) (i : Nat) (hi : i < levelsAt S.m - 1) :
     drawsBeforeSend (sessionTurns S 128) (capFrame S w i) =

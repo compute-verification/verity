@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.FlockTyped.WireReplay
+public import Proofs.Constructions.FlockTyped.ChallengeTape
 
 @[expose] public section
 set_option autoImplicit false

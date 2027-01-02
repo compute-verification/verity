@@ -1,5 +1,5 @@
 module
-public import Proofs.Constructions.FlockTyped.RequestLayout
+public import Proofs.Constructions.FlockTyped.WireReplay
 public import Proofs.Constructions.FlockTyped.FrontEndpoint
 public import Proofs.Constructions.FlockTyped.Request
 public import Proofs.Constructions.FlockTyped.MaskedCoins
@@ -123,11 +123,6 @@ theorem readMaskedPrefix_eq (bs : Message) (short : bs.length ≤ maskedChalleng
   rw [readMaskedPrefix,completeMaskedCoins,← maskedChallengeTape_eq S _ (zeroMaskedCoins_fit S)]
   exact read_padded (pad := maskedChallengeTape S (zeroMaskedCoins S)) (masked_width S) short _
 
-/-- The public request determines the challenge budget of reply i.
-The contents of the i preceding replies are irrelevant. -/
-def challengeBitsBefore (i : Nat) : Nat :=
-  (((sessionRequest S (zeroCoins S)).repliesTo (List.replicate i [])).flatMap Prod.snd).length
-
 theorem challengeBitsBefore_eq (i : Nat) :
     challengeBitsBefore S i =
       ((drawWidths (sessionTurns S 128)).take (drawsBeforeSend (sessionTurns S 128) i)).sum := by
@@ -135,14 +130,6 @@ theorem challengeBitsBefore_eq (i : Nat) :
   have fit := zeroCoins_fit (E := F128) S
   rw [Phase.request_length (sessionTurns S 128) _ _ (sessionRequest_eq S _ fit)
     (sessionDraws_widths numberCodec 128 number_length number_back S _ fit),List.length_replicate]
-
-/-- Exactly the available challenge bits after any given replies,
-including when those replies are malformed. -/
-theorem challenges_before (c : SessionCoins F128 S) (fit : c.Fit) (xs : List Message) :
-    ((sessionRequest S c).repliesTo xs).flatMap Prod.snd =
-      (challengeTape S c).take (challengeBitsBefore S xs.length) := by
-  exact (Network.request_layout numberCodec 128 number_length S (zeroCoins_fit S) fit).repliesTo_take
-    (Network.request_nonadaptive _ _ _ _) (xs := List.replicate xs.length []) (List.length_replicate ..)
 
 theorem decode_challengeTape (c : SessionCoins F128 S) (fit : c.Fit) :
     (Draws.session (Format.number numberCodec 128) S).all (challengeTape S c) = some c :=
@@ -203,6 +190,61 @@ theorem readPrefix_spec (bs : Message) :
         some (bs ++ (challengeTape S (zeroCoins S)).drop bs.length)
       else none :=
   Draws.read_prefix (challengeTape_perm S) (fun c h => decode_challengeTape S c (session_fit S c h)) bs
+
+section
+local instance : Zero F128 := ⟨F128.zero⟩
+
+variable {Op : Nat → Type} {Blind : Type} {width : Nat} {D : CircuitDescription Op}
+  {commit : Commitment Blind width} (constraints : DecidedStatement D commit → Constraints)
+  (s : DecidedStatement D commit)
+
+/-- Running the framing circuits and both table checks on the delivered bits
+agrees with ordinary message replay, even for malformed tapes or replies. -/
+theorem verifyMessages_eq :
+    verifyMessages (constraints s) = verifyPlain constraints s pathProgram := by
+  funext drawn ms
+  unfold verifyMessages verifyPlain
+  rw [wireNumber_eq,wireDigest_eq]
+  apply decideFramed_eq (plain_width _) (plainFraming _).correct
+  intro m h c
+  rw [replayMessages_eq h, Plain.replay_authenticate lagrange skip pinned packing omega sizedNode sizedLeaf
+    1536 low (constraints s) m c (schedule (constraints s).m) pathProgram_agrees]
+
+/-- Both repetitions are tested on exactly the messages that decode,
+including on malformed input and interrupted deliveries. -/
+theorem plain_decision :
+    verifyMessages (constraints s) =
+      decideBy (Draws.session (Format.number numberCodec 128) (constraints s))
+        (Format.session numberCodec 128 digestCodec 512 (constraints s)).parse fun m c =>
+          flock D commit constraints lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low s m c := by
+  have same (m c) := Plain.replay_authenticate lagrange skip pinned packing omega sizedNode sizedLeaf
+    1536 low (constraints s) m c (schedule (constraints s).m) pathProgram_agrees
+  rw [verifyMessages_eq constraints s]
+  simp only [verifyPlain, same,
+    Plain.flock_eq lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low constraints s]
+
+/-- The standalone reader receives a separate challenge string. On
+well-shaped challenges its verdict agrees on arbitrary reply bytes. -/
+theorem checkBits_wire (c : SessionCoins F128 S) (fit : c.Fit) (ms : Option (List Message)) :
+    checkBits S (c,ms) =
+      ms.any (verifyMessages S (challengeTape S c)) := by
+  cases ms with
+  | none => rfl
+  | some xs =>
+    simp only [checkBits,Option.any_some,verifyMessages,wireNumber_eq,wireDigest_eq]
+    exact (decideFramed_of_read (plain_width _) (plainFraming _).correct
+      (decode_challengeTape S c fit) xs (replayMessages S xs)).symm
+
+/-- Replay the delivered messages with the native verifier. The peer may
+stop at any bit or produce malformed replies. -/
+theorem projectedVerifier_native {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
+    (c : SessionCoins F128 (constraints s)) (fit : c.Fit) :
+    (Endpoint.runAgainst verifier prover (projectedVerifier (constraints s) limit c) p).any Prod.fst =
+      (projectedReplies (constraints s) limit p c).any
+        (verifyPlain constraints s nativePath (challengeTape (constraints s) c)) := by
+  rw [projectedVerifier_record,checkBits_wire _ c fit,verifyMessages_eq constraints s,pathProgram_eq]
+
+end
 
 end Deployed
 end Constructions.FlockTyped

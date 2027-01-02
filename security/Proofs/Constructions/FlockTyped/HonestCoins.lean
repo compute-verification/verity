@@ -18,15 +18,6 @@ open Verity Rounds
 section complete
 variable {E : Type} [OfNat E 0] (coin : Codec E) (numberBits : Nat)
 
-theorem zeroOpeningCoins_fit (S : Constraints) : (zeroOpeningCoins (E := E) S.m).Fit S := by
-  refine (OpeningCoins.fit_iff S _).mpr ⟨by simp [zeroOpeningCoins], ⟨by simp [zeroOpeningCoins], fun i h => ?_⟩,
-    by simp [zeroOpeningCoins, lanesAt_last], by simp [zeroOpeningCoins], by simp [zeroOpeningCoins]⟩
-  simp only [zeroOpeningCoins, List.length_map, List.length_range] at h
-  simp [zeroOpeningCoins, FoldFits]
-
-theorem zeroCoins_fit (S : Constraints) : (zeroCoins (E := E) S).Fit :=
-  ⟨zeroOpeningCoins_fit S, zeroOpeningCoins_fit S⟩
-
 variable (long : ∀ e, (coin.encode e).length = numberBits) (back : ∀ e, coin.decode (coin.encode e) = some e)
 include long back
 

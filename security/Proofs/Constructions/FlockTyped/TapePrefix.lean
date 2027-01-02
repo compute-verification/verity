@@ -3,6 +3,7 @@ public import Proofs.Constructions.FlockTyped.LastReply
 public import Proofs.Constructions.ChallengeBits
 public import Proofs.Constructions.SplitLengths
 public import Proofs.Constructions.FlockTyped.Budget
+public import Proofs.Constructions.FlockTyped.ChallengeTape
 public import Proofs.Constructions.FlockTyped.RequestFrames
 
 public section

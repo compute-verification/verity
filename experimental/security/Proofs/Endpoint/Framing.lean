@@ -61,6 +61,49 @@ end
 variable {L B A F : Type} [DecidableEq L] (a b : L)
     (read : L → F → Endpoint L B (Option (List B)))
 
+/-- A fixed peer gives the same reply at index i whenever the requests
+have the same layout and the peer has seen the same outgoing bits up to
+that reply. Later transfers may differ. Both frame reads must succeed. -/
+theorem SameLayout.readFrames_get {v w : Endpoint L (List B) Bool}
+    (same : SameLayout v w) (fs : List F) (p : Endpoint L B A)
+    {ms ns : List (List B)}
+    (left : (runAgainst a b (v.readFrames read fs) p).bind Prod.fst = some ms)
+    (right : (runAgainst a b (w.readFrames read fs) p).bind Prod.fst = some ns)
+    (i : Nat)
+    (sent : ((v.repliesTo (ms.take i)).flatMap Prod.snd) =
+      ((w.repliesTo (ns.take i)).flatMap Prod.snd)) : ms[i]? = ns[i]? := by
+  induction same generalizing fs p ms ns i with
+  | @done ok =>
+    cases ok <;> simp [readFrames,runAgainst] at left right
+    rw [left, right]
+  | @send l xs ys v w width _ ih =>
+    simp only [repliesTo,List.flatMap_cons] at sent
+    obtain ⟨rfl,rest⟩ := List.append_inj sent width
+    rw [readFrames,runAgainst_bind] at left right
+    cases h : runAgainst a b (sendAll l xs) p with
+    | none => rw [h] at left; contradiction
+    | some r =>
+      rw [h] at left right
+      exact ih fs r.2 left right i rest
+  | @recv l f g _ ih =>
+    cases fs with
+    | nil => simp [readFrames,runAgainst] at left
+    | cons t ts =>
+      rw [runAgainst_readFrames_recv] at left right
+      cases h : runAgainst a b (read l t) p with
+      | none => rw [h] at left; contradiction
+      | some r =>
+        obtain ⟨_|m,q⟩ := r
+        · rw [h] at left; contradiction
+        rw [h] at left right
+        obtain ⟨xs,hx,rfl⟩ := Option.map_eq_some_iff.mp left
+        obtain ⟨ys,hy,rfl⟩ := Option.map_eq_some_iff.mp right
+        cases i with
+        | zero => rfl
+        | succ i =>
+          simp only [List.take_succ_cons,repliesTo] at sent
+          exact ih m ts q hx hy i sent
+
 /-- Simulate a stream peer on the message channel. The public receiver
 determines when to run a reader. At an output, wait for the actual
 message before feeding any of it to the peer. -/

@@ -1,5 +1,6 @@
 module
 import Mathlib.Data.List.Forall2
+public import Proofs.Constructions.FlockTyped.OpeningSchedule
 public import security.Proofs.Transmission
 public import constructions.FlockTyped.Request
 public import Proofs.Constructions.FlockTyped.FormatLaw
@@ -11,6 +12,42 @@ public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Endpoint Rounds
+section
+variable {E : Type}
+
+/-- Public challenge lengths at level l. -/
+@[expose] def FoldFits (m l : Nat) (fc : FoldCoins E) : Prop :=
+  fc.rounds.length = lanesAt m l ∧ fc.samples.length = 2 ∧
+    (∀ zb ∈ fc.samples, zb.1.length = (levelAt m (l + 1)).cols + 4) ∧
+    fc.query.queries.length = (levelAt m l).queries ∧
+    fc.query.alpha.length = Nat.log2 ((levelAt m l).queries - 1) + 1
+
+/-- The opening challenges have the prescribed lengths at every level. -/
+theorem OpeningCoins.fit_iff (S : Constraints) (c : OpeningCoins E) : c.Fit S ↔
+    c.point.length = S.m - 7 ∧ (c.folds.length = levelsAt S.m - 1 ∧
+      ∀ l (h : l < c.folds.length), FoldFits S.m l c.folds[l]) ∧ c.rounds.length = lanesAt S.m (levelsAt S.m - 1) ∧
+      c.query.queries.length = (levelAt S.m (levelsAt S.m - 1)).queries ∧
+      c.query.alpha.length = Nat.log2 ((levelAt S.m (levelsAt S.m - 1)).queries - 1) + 1 := by
+  have R3 := levelsAt_ge S.m
+  simp only [OpeningCoins.Fit, OpeningCoins.FitAt, length_schedule,
+    schedule_getD S.m _ (show levelsAt S.m - 1 < _ by omega), lanesAt_last, FoldFits, List.get_eq_getElem, and_assoc]
+  refine and_congr_right fun _ => and_congr_right fun n => and_congr_left fun _ => forall₂_congr fun l h => ?_
+  rw [schedule_getD S.m l (by omega), schedule_getD S.m (l + 1) (by omega)]
+  rfl
+
+variable [OfNat E 0]
+
+theorem zeroOpeningCoins_fit (S : Constraints) : (zeroOpeningCoins (E := E) S.m).Fit S := by
+  refine (OpeningCoins.fit_iff S _).mpr ⟨by simp [zeroOpeningCoins], ⟨by simp [zeroOpeningCoins], fun i h => ?_⟩,
+    by simp [zeroOpeningCoins, lanesAt_last], by simp [zeroOpeningCoins], by simp [zeroOpeningCoins]⟩
+  simp only [zeroOpeningCoins, List.length_map, List.length_range] at h
+  simp [zeroOpeningCoins, FoldFits]
+
+theorem zeroCoins_fit (S : Constraints) : (zeroCoins (E := E) S).Fit :=
+  ⟨zeroOpeningCoins_fit S, zeroOpeningCoins_fit S⟩
+
+end
+
 namespace Network
 variable {E : Type} (coin : Codec E) (bits : Nat)
 local notation "Peer" => Endpoint Party Message Bool
