@@ -37,7 +37,7 @@ theorem hidden_terminal_pool {ι F Digest : Type} [Field F] [CharP F 2] [Extensi
     let lv := fun j => sch.getD j noLevel
     let size := fun j => 2 ^ (lv j).lanes + if j = 0 then extraLanes else 0
     let levels := fun x => checkedLevels low sch cap
-      ((r x).folds.modifyHead fun f => { f with rounds := [] }) (c x).opening
+      ((r x).folds.map (·.cap)) (c x).opening
     let word := fun x => recoveredWord node leaf saltBits
       ((cap :: (r x).folds.map (·.cap)).getD R []) (lv R) (size R) (pool R)
     let W := fun x => weightAt ω low S b (c x).opening R lv

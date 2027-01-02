@@ -10,34 +10,6 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Rounds
 
-private theorem zip_positions {I F C L D P : Type} (cap : F → D) (pos : I × F × C → P)
-    (last : P) (is : List I) (fs : List F) (cs : List C) (sch : List L) (root : D) :
-    let steps := is.zip (fs.zip cs)
-    let levels := sch.zip ((root :: steps.map (fun x => cap x.2.1)).zip (steps.map pos ++ [last]))
-    sch.zip ((root :: fs.map cap).zip (levels.map (·.2.2))) = levels := by
-  induction is generalizing fs cs sch root with
-  | nil => cases sch <;> simp
-  | cons i is ih =>
-    cases sch with
-    | nil => simp
-    | cons l sch =>
-      cases fs with
-      | nil => simp
-      | cons f fs =>
-        cases cs with
-        | nil => simp
-        | cons c cs =>
-          simpa only [List.zip_cons_cons, List.map_cons, List.cons_append, List.cons.injEq, true_and]
-            using congrArg (List.cons (l, root, pos (i,f,c))) (ih fs cs sch (cap f))
-
-theorem checkedLevels_positions {E A D : Type} (low : E → Nat) (sch : List Level)
-    (root : List D) (fs : List (Fold D A)) (c : OpeningCoins E) :
-    sch.zip ((root :: fs.map (·.cap)).zip ((checkedLevels low sch root fs c).map (·.2.2))) =
-      checkedLevels low sch root fs c :=
-  zip_positions (fun f => f.cap) (fun z => positions low (sch.getD z.1 noLevel) z.2.2.query.queries)
-    (positions low (sch.getD (sch.length - 1) noLevel) c.query.queries)
-    (List.range (sch.length - 1)) fs c.folds sch root
-
 namespace Deployed
 open Verity.Security Rounds.Execution Common
 open _root_.Flock (F128)
@@ -54,7 +26,7 @@ theorem scheduled_levels (sch : List Level) (cap : List (ByteDigest 64))
     (fs : List (Fold (ByteDigest 64) F128)) (c : OpeningCoins F128)
     (rf : fs.length = sch.length - 1) (cf : c.folds.length = sch.length - 1) :
     sch.zip ((cap :: fs.map (·.cap)).zip ((requests (levelChallenges sch c)).map Prod.snd)) =
-      checkedLevels low sch cap fs c := by
+      checkedLevels low sch cap (fs.map (·.cap)) c := by
   rw [requests_positions sch cap fs c rf cf, checkedLevels_positions]
 
 theorem guarded_tables (sch : List Level) (S : Constraints) (cap : List (ByteDigest 64))
@@ -65,7 +37,7 @@ theorem guarded_tables (sch : List Level) (S : Constraints) (cap : List (ByteDig
     let ok := (checkFrom omega packing.pack low sch S cap basis fs last word c o start).2.1
     (ok && sent && opened sizedNode sizedLeaf 1536 width
       (sch.zip ((cap :: fs.map (·.cap)).zip ((requests (levelChallenges sch c)).map Prod.snd))) o) =
-    (ok && opened sizedNode sizedLeaf 1536 width (checkedLevels low sch cap fs c) o && sent) := by
+    (ok && opened sizedNode sizedLeaf 1536 width (checkedLevels low sch cap (fs.map (·.cap)) c) o && sent) := by
   dsimp only
   cases h : (checkFrom omega packing.pack low sch S cap basis fs last word c o start).2.1 with
   | false => rfl

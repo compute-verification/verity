@@ -275,7 +275,9 @@ Both remain in the package build and proof audit.
 * `OpeningTerminalOrder` fixes the opening response, weight and claim from earlier rows (`hidden_terminal_fixed`).
 * `OpeningTerminalPool` applies the final query bound to successful masked verifier runs (`hidden_terminal_pool`).
 * `OpeningHiddenRows`: authenticated rows in query order, including the extra words at level zero.
-* `OpeningLayout`: one list of checked caps and query positions for both modes (`checkedLevels`).
+* `OpeningLayout` derives the authenticated positions from caps and challenges alone, including malformed
+  runs (`checkFrom_levels`). On complete schedules both modes request the ideal table positions
+  (`IOP.checked_requests`). The extraction argument uses `checked_position` before testing a path.
 * `OpeningRecovery`: lost positions and a collision finder for any verified row width (`rowsOn_recovered`).
 * `Counts.Shares` transfers fractional bounds between finite draw counts with rounding down (`scaled_count`).
 * `Counts.Comparison` fixes one set of reruns per prefix and counts conflicts on independent suffixes (`comparison_at_split`).

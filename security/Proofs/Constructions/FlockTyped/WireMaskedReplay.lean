@@ -30,7 +30,7 @@ private theorem guarded_masked (sch : List Level) (S : Constraints) (cap : List 
       (sch.zip ((cap :: fs.map (·.cap)).zip ((requests (levelChallenges sch c)).map Prod.snd))) o) =
     (ok && rep && lanes && rounds && padding && independent &&
       opened sizedNode sizedLeaf 1536 width
-      (checkedLevels low sch cap folds c) o && proved) := by
+      (checkedLevels low sch cap (folds.map (·.cap)) c) o && proved) := by
   intro folds ok
   by_cases h : ok = true
   · obtain ⟨rf,cf,_⟩ := checkFrom_shapes omega low packing.pack sch S cap basis folds last word c cut start h

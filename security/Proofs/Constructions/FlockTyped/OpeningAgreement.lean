@@ -51,8 +51,8 @@ theorem verified_rows_iff {E A : Type} (low : E → ℕ)
     (sch : List Level) (root : List Digest) (folds : List (Fold Digest A))
     (c : OpeningCoins E) (o : Openings Digest) (pool : ℕ → List (Entry Digest))
     (width : ℕ → Level → ℕ) (positive : ∀ l lv, 0 < width l lv)
-    (ok : opened node leaf saltBits width (checkedLevels low sch root folds c) o = true) :
-    let es := entries (checkedLevels low sch root folds c) o
+    (ok : opened node leaf saltBits width (checkedLevels low sch root (folds.map (·.cap)) c) o = true) :
+    let es := entries (checkedLevels low sch root (folds.map (·.cap)) c) o
     (∀ l < sch.length, ¬ rowDisagrees node leaf saltBits (sch.getD l noLevel)
       (width l (sch.getD l noLevel)) l (pool l) es) ↔
     ∀ e ∈ es, savedRow node leaf saltBits e.cap e.lv (width e.level e.lv) (pool e.level) e.pos ≠ none ∧
@@ -60,7 +60,7 @@ theorem verified_rows_iff {E A : Type} (low : E → ℕ)
   intro es
   constructor
   · intro agree e mem
-    obtain ⟨lt, lv, _⟩ := checked_entry low sch root folds c o mem
+    obtain ⟨lt, lv, _⟩ := checked_entry low sch root (folds.map (·.cap)) c o mem
     have valid := entries_open node leaf saltBits width _ o ok e mem
     apply (recoveredWord_iff node leaf saltBits e.lv _ (positive _ _) _ e valid).mp
     by_contra ne
@@ -68,7 +68,7 @@ theorem verified_rows_iff {E A : Type} (low : E → ℕ)
     rw [← lv] at good
     exact good ⟨e, mem, rfl, valid, ne⟩
   · rintro good l _ ⟨e, mem, rfl, valid, ne⟩
-    obtain ⟨_, lv, _⟩ := checked_entry low sch root folds c o mem
+    obtain ⟨_, lv, _⟩ := checked_entry low sch root (folds.map (·.cap)) c o mem
     rw [← lv] at valid ne
     exact ne ((recoveredWord_iff node leaf saltBits e.lv _ (positive _ _) _ e valid).mpr (good e mem))
 

@@ -26,7 +26,7 @@ theorem hidden_terminal {F Digest : Type} [Field F] [CharP F 2] [Extension F] [D
     let lv := sch.getD R noLevel
     let W := weightAt ω low S b k.opening R (fun l => sch.getD l noLevel)
     let width := fun l (v : Level) => 2 ^ v.lanes + if l = 0 then extraLanes else 0
-    let levels := checkedLevels low sch cap (r.folds.modifyHead fun f => { f with rounds := [] }) k.opening
+    let levels := checkedLevels low sch cap (r.folds.map (·.cap)) k.opening
     let shape := fun l => sch.getD l noLevel
     let cp := (cap :: r.folds.map (·.cap)).getD R []
     let word := recoveredWord node leaf saltBits cp lv (width R lv) (pool R)

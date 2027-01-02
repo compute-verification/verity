@@ -27,7 +27,7 @@ def TerminalError (rep : ℕ) (cap : List Digest) (b : Batched F F S)
   let R := sch.length - 1
   let lv := fun l => sch.getD l noLevel
   let size := fun l => 2 ^ (lv l).lanes + if l = 0 then extraLanes else 0
-  let levels := checkedLevels low sch cap (r.folds.modifyHead fun f => { f with rounds := [] }) k.opening
+  let levels := checkedLevels low sch cap (r.folds.map (·.cap)) k.opening
   let word := recoveredWord node leaf saltBits ((cap :: r.folds.map (·.cap)).getD R []) (lv R) (size R) (pool R)
   let W := weightAt ω low S b k.opening R lv
   let A := (lanes (hiddenBefore packing ω low padding S rep r k o R).claim r.last k.opening.rounds).1

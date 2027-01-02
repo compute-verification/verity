@@ -27,7 +27,7 @@ def HiddenLevelError (event : (ℕ → Prop) → (ℕ → Prop) → Prop)
   let sch := hiddenSchedule S.m
   let lv := fun j => sch.getD j noLevel
   let size := fun j => 2 ^ (lv j).lanes + if j = 0 then extraLanes else 0
-  let levels := checkedLevels low sch cap (r.folds.modifyHead fun f => {f with rounds := []}) k.opening
+  let levels := checkedLevels low sch cap (r.folds.map (·.cap)) k.opening
   let word := hiddenWord node leaf saltBits S cap r pool
   (checkHidden ω packing.pack low padding node leaf saltBits S rep cap b r k o).2.2 = true ∧
     (∀ j < sch.length, ¬ rowDisagrees node leaf saltBits (lv j) (size j) j (pool j) (entries levels o)) ∧

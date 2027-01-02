@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.FlockTyped.OpeningLayout
+public import Proofs.Constructions.FlockTyped.OpeningCarried
 public import Proofs.Constructions.FlockTyped.UnboundCount
 public import Proofs.Constructions.FlockTyped.CapOrder
 public import Proofs.Constructions.FlockTyped.DeployedOpeningPaths
@@ -63,43 +63,17 @@ theorem rep_placed {S : Constraints} (c : SessionCoins E S) (m : SessionResponse
     (fm : (m.rep w).opening.folds.length = (schedule S.m).length - 1) :
     ∃ P : List Nat, P.length ≤ ((schedule S.m).getD l noLevel).queries ∧
       (∀ q ∈ P, q < 2 ^ ((schedule S.m).getD l noLevel).d) ∧ ∀ e ∈ repOf S (c, some m) w, e.level = l → e.pos ∈ P := by
-  set levels := levelsOf packing ω low S m.root
+  let sch := schedule S.m
+  let k := (c.rep w).opening
+  let q := if l < sch.length - 1 then (foldCoinsAt k l).query else k.query
+  refine ⟨positions low (sch.getD l noLevel) q.queries, positions_le_queries low _ _, positions_lt low _ _,
+    fun e he hl => ?_⟩
+  change e ∈ entries (levelsOf packing ω low S m.root
     (front lagrange skip pinned packing S (fun i => (link S c.points i).lift) (m.rep w) (c.rep w)).1
-    (m.rep w).opening (c.rep w).opening (m.opened w)
-  have mem : ∀ e ∈ repOf S (c, some m) w, ∃ pos, levels[e.level]? = some (e.lv, e.cap, pos) ∧ e.pos ∈ pos :=
-    fun e he => mem_entries_pos he
-  cases h : levels[l]? with
-  | none =>
-    refine ⟨[], by simp, by simp, fun e he hl => ?_⟩
-    obtain ⟨pos, hp, -⟩ := mem e he
-    rw [hl, h] at hp; cases hp
-  | some x =>
-    have hx := h
-    simp only [levels, levelsOf] at hx
-    rw [checkFrom_levels, checkedLevels] at hx
-    obtain ⟨hs, hc⟩ := List.getElem?_zip_eq_some.mp hx
-    obtain ⟨-, hp⟩ := List.getElem?_zip_eq_some.mp hc
-    have lt : l < (schedule S.m).length := (List.getElem?_eq_some_iff.mp hs).1
-    obtain ⟨qs, hq⟩ : ∃ qs, x.2.2 = positions low ((schedule S.m).getD l noLevel) qs := by
-      set R := (schedule S.m).length - 1
-      have xslen : ((List.range R).zip ((m.rep w).opening.folds.zip (c.rep w).opening.folds)).length = R := by
-        simp [fm, fc, R]
-      by_cases hl : l < R
-      · rw [List.getElem?_append_left (by simpa [xslen] using hl), List.getElem?_map] at hp
-        obtain ⟨z, hz, hzp⟩ := Option.map_eq_some_iff.mp hp
-        obtain ⟨hr, -⟩ := List.getElem?_zip_eq_some.mp hz
-        rw [List.getElem?_range hl] at hr
-        exact ⟨z.2.2.query.queries, by rw [← hzp, ← Option.some.inj hr]⟩
-      · have hR : l = R := by omega
-        rw [List.getElem?_append_right (by simp [xslen]; omega)] at hp
-        simp only [List.length_map, xslen, hR, Nat.sub_self, List.getElem?_singleton, ite_true,
-          Option.some.injEq] at hp
-        exact ⟨(c.rep w).opening.query.queries, by rw [← hp, hR]⟩
-    refine ⟨x.2.2, hq ▸ positions_le_queries low _ _, fun q hm => positions_lt low _ qs q (hq ▸ hm), fun e he hl => ?_⟩
-    obtain ⟨pos, hp, hmem⟩ := mem e he
-    rw [hl, h] at hp
-    obtain rfl := Option.some.inj hp
-    exact hmem
+    (m.rep w).opening (c.rep w).opening (m.opened w)) (m.opened w) at he
+  rw [levelsOf, checkFrom_levels] at he
+  subst l
+  exact checked_position low sch m.root (m.rep w).opening.folds k (m.opened w) fm fc he
 
 end transcript
 

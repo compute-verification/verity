@@ -51,7 +51,7 @@ theorem hidden_pool_fixed {ι : Type}
     let lv := fun j => sch.getD j noLevel
     let size := fun j => 2 ^ (lv j).lanes + if j = 0 then extraLanes else 0
     let levels := fun x => checkedLevels low sch cap
-      ((r x).folds.modifyHead fun f => { f with rounds := [] }) (c x).opening
+      ((r x).folds.map (·.cap)) (c x).opening
     let word := fun x => hiddenWord node leaf saltBits S cap (r x) (pool x)
     let W := fun x => weightAt ω low S b (c x).opening l lv
     let state := fun x => hiddenBefore packing ω low padding S rep (r x) (c x) (o x) l

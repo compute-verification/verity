@@ -98,31 +98,41 @@ theorem checkFrom_sends (sch : List Level) (S : Constraints) (cap : List Digest)
   simpa [Fold.Sends] using all_zipIdx_drop folds (fun f l => f.Sends sch l) 1 h.2 l hl0 hl
 
 omit [Add E] [Mul E] [Inv E] [OfNat E 1] [Extension E] in
-/-- Every checked level has the scheduled shape, a cap and the positions of its queries. -/
+theorem query_at (c : OpeningCoins E) (n j : Nat) (cf : c.folds.length = n) :
+    (c.folds.map (·.query)).getD j c.query = if j < n then (foldCoinsAt c j).query else c.query := by
+  by_cases h : j < c.folds.length <;> simp [foldCoinsAt,List.getD_eq_getElem?_getD,← cf,h]
+
+omit [Add E] [Mul E] [Inv E] [OfNat E 1] [Extension E] in
+/-- At each level the verifier authenticates the ideal query under the initial cap
+or the cap sent by the preceding fold. -/
 theorem checked_level (sch : List Level) (cap : List Digest)
     (folds : List (Fold Digest E)) (c : OpeningCoins E)
     (j : Nat) (hj : j < sch.length) (rf : folds.length = sch.length - 1)
     (cf : c.folds.length = sch.length - 1) :
-    ∃ cp, (checkedLevels low sch cap folds c)[j]? =
-      some (sch.getD j noLevel, cp, positions low (sch.getD j noLevel)
+    (checkedLevels low sch cap (folds.map (·.cap)) c)[j]? =
+      some (sch.getD j noLevel, (cap :: folds.map (·.cap)).getD j [], positions low (sch.getD j noLevel)
         (if j < sch.length - 1 then (foldCoinsAt c j).query else c.query).queries) := by
-  unfold checkedLevels
-  have lz : ((List.range (sch.length - 1)).zip (folds.zip c.folds)).length = sch.length - 1 := by simp [rf, cf]
-  refine ⟨([cap] ++ ((List.range (sch.length - 1)).zip (folds.zip c.folds)).map fun x => x.2.1.cap)[j]'(by
-    simp only [List.length_append, List.length_singleton, List.length_map, lz]; omega), ?_⟩
-  rw [List.getElem?_zip_eq_some, List.getElem?_zip_eq_some]
-  refine ⟨by simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : j < sch.length)],
-    List.getElem?_eq_getElem _, ?_⟩
-  split
-  · rename_i lt
-    have hz : ((List.range (sch.length - 1)).zip (folds.zip c.folds))[j]? =
-        some (j, folds.getD j ⟨[], [], [], (0, 0)⟩, foldCoinsAt c j) := by
-      simp [foldCoinsAt, List.getD_eq_getElem?_getD, lt, rf, cf]
-    rw [List.getElem?_append_left (by simp [lz]; omega), List.getElem?_map, hz]
-    rfl
-  · have eq : j = sch.length - 1 := by omega
-    rw [List.getElem?_append_right (by simp [lz]; omega)]
-    simp only [List.length_map, lz, eq, Nat.sub_self, List.getElem?_cons_zero]
+  have pos : 0 < sch.length := by omega
+  have hc : j < (cap :: folds.map (·.cap)).length := by simp [rf]; omega
+  rw [IOP.checked_requests low sch cap folds c pos rf cf, IOP.requests_by_level low sch c pos cf,
+    ← query_at c _ j cf]
+  rw [List.getElem?_eq_getElem (by simp [hj, rf]; omega)]
+  simp [List.getD_eq_getElem?_getD, hj, List.getElem?_eq_getElem hc]
+
+omit [Add E] [Mul E] [Inv E] [OfNat E 1] [Extension E] in
+/-- Every parsed entry is at an actual query position. The path need not verify. -/
+theorem checked_position (sch : List Level) (cap : List Digest)
+    (folds : List (Fold Digest E)) (c : OpeningCoins E) (o : Openings Digest)
+    (rf : folds.length = sch.length - 1) (cf : c.folds.length = sch.length - 1)
+    {e : Entry Digest} (he : e ∈ entries (checkedLevels low sch cap (folds.map (·.cap)) c) o) :
+    let q := if e.level < sch.length - 1 then (foldCoinsAt c e.level).query else c.query
+    e.pos ∈ positions low (sch.getD e.level noLevel) q.queries := by
+  obtain ⟨pos, atPos, mem⟩ := mem_entries_pos he
+  have lt := (checked_entry low sch cap _ c o he).1
+  have level := checked_level low sch cap folds c e.level lt rf cf
+  have eq := Option.some.inj (atPos.symm.trans level)
+  rw [(Prod.mk.inj (Prod.mk.inj eq).2).2] at mem
+  exact mem
 
 /-- The rows of an authenticated level are its extracted words in
 query order, including repeated positions. The width is supplied
@@ -166,8 +176,8 @@ theorem checked_rows_iff [DecidableEq Digest] (sch : List Level) (cap : List Dig
     (folds : List (Fold Digest E)) (c : OpeningCoins E) (o : Openings Digest)
     (width : Nat → Level → Nat) (w₀ : Nat → List Word) (ws : Nat → Nat → List Word)
     (rf : folds.length = sch.length - 1) (cf : c.folds.length = sch.length - 1)
-    (ok : opened node leaf saltBits width (checkedLevels low sch cap folds c) o = true) :
-    RowsOn w₀ ws (entries (checkedLevels low sch cap folds c) o) ↔
+    (ok : opened node leaf saltBits width (checkedLevels low sch cap (folds.map (·.cap)) c) o = true) :
+    RowsOn w₀ ws (entries (checkedLevels low sch cap (folds.map (·.cap)) c) o) ↔
       ∀ l < sch.length,
         let lv := sch.getD l noLevel
         let q := if l < sch.length - 1 then (foldCoinsAt c l).query else c.query
@@ -176,14 +186,14 @@ theorem checked_rows_iff [DecidableEq Digest] (sch : List Level) (cap : List Dig
           ∀ p ∈ pos, (wordAt w₀ ws l p).length = width l lv := by
   constructor
   · intro rows l hl
-    obtain ⟨cp, h⟩ := checked_level low sch cap folds c l hl rf cf
-    exact opened_rows node leaf saltBits width _ o w₀ ws ok rows l _ cp _ h
+    have h := checked_level low sch cap folds c l hl rf cf
+    exact opened_rows node leaf saltBits width _ o w₀ ws ok rows l _ _ _ h
   intro reads e he
-  have lt := (checked_entry low sch cap folds c o he).1
+  have lt := (checked_entry low sch cap (folds.map (·.cap)) c o he).1
   obtain ⟨⟨⟨lv, cp, pos⟩, l⟩, mem, rest⟩ := List.mem_flatMap.mp he
   obtain ⟨⟨p, row, salt, path⟩, hit, rfl⟩ := List.mem_map.mp rest
   change l < sch.length at lt
-  obtain ⟨_, atLevel⟩ := checked_level low sch cap folds c l lt rf cf
+  have atLevel := checked_level low sch cap folds c l lt rf cf
   have same := Option.some.inj ((List.mem_zipIdx_iff_getElem?.mp mem).symm.trans atLevel)
   have rows : (o.getD l ⟨[], [], []⟩).rows = pos.map (wordAt w₀ ws l) := by
     rw [(Prod.mk.inj (Prod.mk.inj same).2).2]
@@ -203,7 +213,7 @@ theorem opening_layout [DecidableEq Digest] (S : Constraints) (cap : List Digest
     (bit : (checkOpening ω packing.pack low node leaf saltBits S cap b r c o).2 = true) :
     r.folds.length = lastIndex S.m ∧ c.folds.length = lastIndex S.m ∧
     opened node leaf saltBits (fun _ lv => 2 ^ lv.lanes)
-      (checkedLevels low (schedule S.m) cap r.folds c) o = true := by
+      (checkedLevels low (schedule S.m) cap (r.folds.map (·.cap)) c) o = true := by
   rw [checkOpening_levels, Bool.and_eq_true, Bool.and_eq_true] at bit
   obtain ⟨⟨sh, paths⟩, -⟩ := bit
   obtain ⟨rf, cf, -, -⟩ := checkFrom_shapes ω low packing.pack _ _ _ _ _ _ _ _ _ _ sh

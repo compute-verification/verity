@@ -27,15 +27,13 @@ theorem requests_iop (sch : List Level) (c : OpeningCoins F128)
   rw [IOP.requests_by_level low sch c pos cf,requests,levelChallenges,List.map_map]
   apply List.map_congr_left
   rintro ⟨lv,i⟩ _
-  by_cases h : i < c.folds.length
-  · simp [foldCoinsAt,List.getD_eq_getElem?_getD,← cf,h]
-  · simp [List.getD_eq_getElem?_getD,← cf,h]
+  simp only [Function.comp_apply,query_at c _ i cf]
 
 theorem requests_positions {D : Type} (sch : List Level) (cap : List D)
     (folds : List (Fold D F128)) (c : OpeningCoins F128)
     (rf : folds.length = sch.length - 1) (cf : c.folds.length = sch.length - 1) :
     (requests (levelChallenges sch c)).map Prod.snd =
-      (checkedLevels low sch cap folds c).map (·.2.2) := by
+      (checkedLevels low sch cap (folds.map (·.cap)) c).map (·.2.2) := by
   by_cases pos : 0 < sch.length
   · rw [IOP.checked_requests low sch cap folds c pos rf cf,← requests_iop sch c pos cf]
     apply List.ext_getElem

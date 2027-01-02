@@ -36,7 +36,7 @@ theorem hidden_lane_pool {ι F Digest : Type} [Field F] [CharP F 2] [Extension F
     let lv := fun j => sch.getD j noLevel
     let size := fun j => 2 ^ (lv j).lanes + if j = 0 then extraLanes else 0
     let levels := fun x => checkedLevels low sch cap
-      ((r x).folds.modifyHead fun f => { f with rounds := [] }) (c x).opening
+      ((r x).folds.map (·.cap)) (c x).opening
     let word := fun x => hiddenWord node leaf saltBits S cap (r x) (pool x)
     let n := (levelOf S.m l).lanes
     (∀ x j, j < sch.length → ¬ rowDisagrees node leaf saltBits (lv j) (size j) j

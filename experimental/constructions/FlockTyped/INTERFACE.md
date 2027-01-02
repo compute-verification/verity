@@ -764,9 +764,15 @@ agreement for every entry. Applying the bound across levels requires
 fixing each cap before drawing its corresponding continuations.
 
 [The shared layout](../../../security/Proofs/Constructions/FlockTyped/OpeningLayout.lean)
-identifies the cap for every authenticated entry, even when lists have
-the wrong length. Level zero uses the session cap. Each later level uses
-the preceding fold's cap. [The masked verifier](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenRows.lean)
+uses only the public schedule, the initial cap, later caps and challenges.
+Level zero uses the initial cap. Each later level uses the preceding
+fold's cap. `checkFrom_levels` covers malformed lists, including the
+verifier's truncation at the shortest list. With the prescribed number
+of folds and challenges, `IOP.checked_requests` identifies the exact
+sequence of ideal queries. Plain and masked extraction can therefore
+locate a reply before checking its authentication path.
+
+[The masked verifier](../../../security/Proofs/Constructions/FlockTyped/OpeningHiddenRows.lean)
 therefore reads exactly the recovered rows, in query order, whenever
 its checks pass and no queried position is missing or gives a collision
 (`hidden_rows_recovered`). This statement is conditional on the supplied

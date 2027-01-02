@@ -16,8 +16,7 @@ variable {F Digest : Type} {S : Constraints}
 /-- Rows from one repetition, using the same layout as the verifier. -/
 def maskedRepEntries (low : F → ℕ) (root : List Digest) (k : MaskedCoins F S)
     (u : MaskedResponse Digest F S) (o : MaskedOpenings Digest F) : List (Entry Digest) :=
-  let folds := u.covered.opening.folds.modifyHead fun f => { f with rounds := [] }
-  entries (checkedLevels low (hiddenSchedule S.m) root folds k.plain.opening) o.table
+  entries (checkedLevels low (hiddenSchedule S.m) root (u.covered.opening.folds.map (·.cap)) k.plain.opening) o.table
 
 /-- The entries available to extraction. This needs no pads, witness
 or computation of the front. A failed parse supplies no entries. -/
@@ -51,16 +50,10 @@ theorem masked_rep_entry [OfNat F 0] (low : F → ℕ) (root : List Digest) (k :
     let lv := (hiddenSchedule S.m).getD e.level noLevel
     e.cap = (root :: u.covered.opening.folds.map (·.cap)).getD e.level [] ∧
       e.lv = lv ∧ e.pos < 2 ^ lv.d := by
-  obtain ⟨lt, lv, cp⟩ := checked_entry low _ _ _ _ _ mem
-  obtain ⟨pos, atPos, member⟩ := mem_entries_pos mem
-  obtain ⟨_, level⟩ := checked_level low (hiddenSchedule S.m) root
-    (u.covered.opening.folds.modifyHead fun f => { f with rounds := [] }) k.plain.opening e.level
-    lt (by simp [hiddenSchedule_length, shape.2.1]) fit.1.2.1
-  have eq := Option.some.inj (atPos.symm.trans level)
-  rw [(Prod.mk.inj (Prod.mk.inj eq).2).2] at member
-  refine ⟨?_, lv, positions_lt low _ _ _ member⟩
-  rw [cp]
-  cases u.covered.opening.folds <;> rfl
+  obtain ⟨_, lv, cp⟩ := checked_entry low _ _ _ _ _ mem
+  have member := checked_position low (hiddenSchedule S.m) root u.covered.opening.folds k.plain.opening o.table
+    (by simp [hiddenSchedule_length, shape.2.1]) fit.1.2.1 mem
+  exact ⟨cp, lv, positions_lt low _ _ _ member⟩
 
 /-- Every level-zero entry in a parsed session is at a position of
 the shared first word, regardless of which repetition supplied it. -/

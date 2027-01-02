@@ -40,13 +40,13 @@ def projectedBatches (keep : Coins → Prop) : IOP.Batches (Option (Fin 2 × Nat
   fun h lv cap is o => ∃ (c : Coins) (m : Reply) (w : Fin 2) (i : Nat),
     keep c ∧ accepted C s least limit p c m ∧
     ((lv,cap,is),i) ∈ (checkedLevels low (schedule (shape).m) m.root
-      (m.rep w).opening.folds (c.rep w).opening).zipIdx ∧
+      ((m.rep w).opening.folds.map (·.cap)) (c.rep w).opening).zipIdx ∧
     h = history c w i ∧ o = (m.opened w).getD i ⟨[],[],[]⟩
 
 private theorem covered {keep : Coins → Prop} {c : Coins} (hc : keep c)
     {m : Reply} (ok : accepted C s least limit p c m) (w : Fin 2) :
     IOP.Covered (projectedBatches C s least limit p keep) (history c w)
-      (checkedLevels low (schedule (shape).m) m.root (m.rep w).opening.folds (c.rep w).opening)
+      (checkedLevels low (schedule (shape).m) m.root ((m.rep w).opening.folds.map (·.cap)) (c.rep w).opening)
       (m.opened w) := fun e he => ⟨c,m,w,e.2,hc,ok,he,rfl,rfl⟩
 
 private theorem folds_length {c : Coins} {m : Reply}

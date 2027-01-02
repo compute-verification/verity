@@ -57,7 +57,7 @@ noncomputable def projectedRows (c : Coins) : List (Address × IOP.Row) := by
   | some m => if accepted C s least limit p c m then
       (List.finRange 2).flatMap fun w =>
         (checkedLevels low (schedule (shape).m) m.root
-          (m.rep w).opening.folds (c.rep w).opening).zipIdx.flatMap fun ((lv,cap,is),i) =>
+          ((m.rep w).opening.folds.map (·.cap)) (c.rep w).opening).zipIdx.flatMap fun ((lv,cap,is),i) =>
           let o := (m.opened w).getD i ⟨[],[],[]⟩
           if paths sizedNode sizedLeaf 1536 lv cap is o then
             (is.zip o.rows).map fun (j,x) => ((history c w i,j),x)
