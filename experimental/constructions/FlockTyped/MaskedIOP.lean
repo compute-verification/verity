@@ -69,10 +69,10 @@ theorem checkInner_shared [DecidableEq D] {S : Constraints} (root : D)
   simp only [Polynomial.innerSides_eq]
   rfl
 
-def compileInner {k : Nat} (p : Pads E k) (cs : List E) (r : InnerResponse E E) :
+def compileInner {k : Nat} (p : Pads E k) (columns : List Nat) (r : InnerResponse E E) :
     D × InnerOpenings E D × InnerResponse E D :=
   let t := compilePads node leaf packing point p
-  let answers := t.2 (columnsAt (k := k) low cs)
+  let answers := t.2 columns
   (t.1.getD 0 default,
     ⟨r.sealed,p.tauSalt,answers.map Prod.fst,answers.map (·.2.1),answers.map (·.2.2)⟩,
     ⟨r.c,r.ρ,r.σ,tauLeaf (packing.bit r.sealed) p.tauSalt,r.y⟩)
@@ -80,7 +80,7 @@ def compileInner {k : Nat} (p : Pads E k) (cs : List E) (r : InnerResponse E E) 
 omit [Inv E] [Extension E] [DecidableEq E] in
 theorem compile_inner {S : Constraints} (p : Pads E (padCount S)) (c : E)
     (rows : List (Equation (Affine E (padCount S)))) (ch : InnerCoins E) :
-    compileInner node leaf tauLeaf point low packing p ch.columns (inner p c rows ch) =
+    compileInner node leaf tauLeaf point packing p (columnsAt (k := padCount S) low ch.columns) (inner p c rows ch) =
       (padsRoot node leaf packing.bit point p,innerResponse node leaf tauLeaf packing.bit point low p c rows ch) := by
   have h := compilePads_eq node leaf low packing point p ch.columns
   have hr := congrArg Prod.fst h
@@ -112,8 +112,9 @@ def maskedRound (S : Constraints) (z : Table S) (bl : Blinds E) (rep : Nat)
 def compileRound {S : Constraints} (tape : List Bool) (tree : Committed D) (c : MaskedCoins E S)
     (r : MaskedRound E S) : MaskedOpenings D E × MaskedResponse D E S :=
   let m := r.covered
-  let (o,a) := compileHidden node leaf saltBits low (hiddenSchedule S.m) tape tree c.opening m.opening
-  let (root,oi,ri) := compileInner node leaf tauLeaf point low packing r.pads c.inner.columns r.argument
+  let (o,a) := compileHidden node leaf saltBits low (hiddenSchedule S.m) tape tree c.plain.opening m.opening
+  let (root,oi,ri) := compileInner node leaf tauLeaf point packing r.pads
+    (columnsAt (k := padCount S) low c.inner.columns) r.argument
   (⟨o,oi⟩,⟨root,⟨m.zerocheck,m.lincheck,m.ringSwitch,a⟩,ri⟩)
 
 theorem compile_maskedRound (S : Constraints) (w : Witness S) (tree : Committed D) (bl : Blinds E)
@@ -125,7 +126,7 @@ theorem compile_maskedRound (S : Constraints) (w : Witness S) (tree : Committed 
     (honestFront lagrange skip pinned packing S w.table links c.plain).1.1 c.opening
   simp only [maskedRepetitionResponse,← h,compileRound,maskedRound,compile_inner]
   simp only [maskedFront, FlockTyped.read, cover, MaskedMessages.over, HiddenResponse.over,
-    compileHidden, compileOpening_eq, laneClaim]
+    compileHidden, compileOpening_eq, laneClaim, show c.opening.opening = c.plain.opening from rfl]
 
 /-- The initial table is shared by both repetitions. -/
 structure MaskedTables (E : Type) (S : Constraints) where
@@ -151,6 +152,17 @@ def proveMasked (S : Constraints) (sl : MaskSlot) (z : Table S) (t : MaskedTape 
     let tables := maskedTables low lagrange skip pinned packing ω padding S sl z t c
     if tables.failed then none else some tables
 
+/-- The last row and pad queries have no effect on the tables or on either
+reason for refusing, even for arbitrary challenge lengths. -/
+theorem proveMasked_terminal {S : Constraints} (slot : MaskSlot) (z : Table S) (t : MaskedTape E S)
+    (c : MaskedSessionCoins E S) (x y : QueryCoins E) (u v : List E) :
+    proveMasked low lagrange skip pinned packing ω padding S slot z t
+      {c with
+        first.plain.opening.query := x, second.plain.opening.query := y,
+        first.inner.columns := u, second.inner.columns := v} =
+      proveMasked low lagrange skip pinned packing ω padding S slot z t c := by
+  rfl
+
 def compileMasked {S : Constraints} (tape : List Bool) (c : MaskedSessionCoins E S) (t : MaskedTables E S) :
     MaskedSessionResponse D E S :=
   let tree := publish node leaf saltBits (hiddenSchedule S.m) tape 0 t.initial
@@ -159,6 +171,23 @@ def compileMasked {S : Constraints} (tape : List Bool) (c : MaskedSessionCoins E
   let a := play 0 c.first t.first
   let b := play 1 c.second t.second
   ⟨tree.cap,a.2,b.2,a.1,b.1⟩
+
+omit [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
+/-- Fixing the masked tables and salts leaves just two kinds of reads per
+repetition. Repeated indices and their order are part of both lists. -/
+theorem compileMasked_congr {S : Constraints} (tape : List Bool) (t : MaskedTables E S)
+    (a b : MaskedSessionCoins E S)
+    (left : requests low (hiddenSchedule S.m) a.first.plain.opening =
+      requests low (hiddenSchedule S.m) b.first.plain.opening)
+    (right : requests low (hiddenSchedule S.m) a.second.plain.opening =
+      requests low (hiddenSchedule S.m) b.second.plain.opening)
+    (pads₁ : columnsAt (k := padCount S) low a.first.inner.columns = columnsAt (k := padCount S) low b.first.inner.columns)
+    (pads₂ : columnsAt (k := padCount S) low a.second.inner.columns = columnsAt (k := padCount S) low b.second.inner.columns) :
+    compileMasked node leaf tauLeaf saltBits point low packing tape a t =
+      compileMasked node leaf tauLeaf saltBits point low packing tape b t := by
+  simp only [compileMasked,compileRound,compileHidden,compileOpening,pads₁,pads₂,
+    compileOpeningM_congr (M := Id) saltBits low (prepareTree node leaf) Common.Merkle.Tree.cap answersAt left,
+    compileOpeningM_congr (M := Id) saltBits low (prepareTree node leaf) Common.Merkle.Tree.cap answersAt right]
 
 open Verity.Security
 variable {Op : Nat → Type} {Blind : Type} {width : Nat}
@@ -209,5 +238,30 @@ theorem maskedSession_eq :
   funext s a t c
   exact (compile_proveMasked node leaf tauLeaf saltBits point low lagrange skip pinned packing ω padding
     constraints tableOf slot s a t c).symm
+
+/-- Only the final addresses matter to the honest reply, including a refusal.
+The two challenges can still be distinguished on the wire. -/
+theorem maskedSession_terminal (s : DecidedStatement C commit)
+    (a : Opening C (Blind := Blind)) (t : MaskedTape E (constraints s))
+    (c : MaskedSessionCoins E (constraints s)) (x y : QueryCoins E) (u v : List E) :
+    let sch := hiddenSchedule (constraints s).m
+    let reads := fun q cs => (requestAt low sch (sch.length-1) q,columnsAt (k := padCount (constraints s)) low cs)
+    let run := maskedSession C commit constraints tableOf slot lagrange skip pinned packing ω padding
+      node leaf tauLeaf saltBits point low s a t
+    reads x u = reads c.first.plain.opening.query c.first.inner.columns →
+    reads y v = reads c.second.plain.opening.query c.second.inner.columns →
+    run {c with
+      first.plain.opening.query := x, second.plain.opening.query := y,
+      first.inner.columns := u, second.inner.columns := v} = run c := by
+  dsimp only
+  intro l r
+  obtain ⟨left,pads₁⟩ := Prod.mk.inj l
+  obtain ⟨right,pads₂⟩ := Prod.mk.inj r
+  rewrite [← compile_proveMasked, ← compile_proveMasked,
+    proveMasked_terminal low lagrange skip pinned packing ω padding _ _ t c x y u v]
+  refine Option.map_congr fun m _ => ?_
+  refine compileMasked_congr _ _ _ _ _ _ _ _ m _ c ?_ ?_ pads₁ pads₂
+  · simp only [requests,rounds,left]
+  · simp only [requests,rounds,right]
 
 end Constructions.FlockTyped.IOP

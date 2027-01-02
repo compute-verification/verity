@@ -48,6 +48,16 @@ def compileOpeningM (sch : List Level) (tape : List Bool) (initial : H)
     (c : OpeningCoins E) (r : OpeningResponse Row E) : M (Openings D × OpeningResponse D E) :=
   compileReadsM saltBits prepare cap answer sch tape initial (requests low sch c) (by simp [requests]) r
 
+omit [Inhabited D] in
+/-- Equal ordered addresses give the same opening computation, including
+the effects of preparing and reading each tree. -/
+theorem compileOpeningM_congr {sch : List Level} {a b : OpeningCoins E}
+    (same : requests low sch a = requests low sch b)
+    (tape : List Bool) (initial : H) (r : OpeningResponse Row E) :
+    compileOpeningM saltBits low prepare cap answer sch tape initial a r =
+      compileOpeningM saltBits low prepare cap answer sch tape initial b r := by
+  simp only [compileOpeningM,same]
+
 def consumeM (sch : List Level) (tape : List Bool)
     (state : H × List (Fold D E) × Openings D) (x : Nat × FoldCoins E) :=
   consumeRequestM saltBits prepare cap answer sch tape state (requestAt low sch x.1 x.2.query,x.1)
@@ -102,7 +112,9 @@ theorem compileM_congr {S : Constraints} (sch : List Level) (tape : List Bool) (
     (right : requests low sch a.second.opening = requests low sch b.second.opening) :
     compileM saltBits low prepare cap answer tape a m sch =
       compileM saltBits low prepare cap answer tape b m sch := by
-  simp only [compileM,compileRepetitionM,compileOpeningM,left,right]
+  simp only [compileM,compileRepetitionM,
+    compileOpeningM_congr saltBits low prepare cap answer left,
+    compileOpeningM_congr saltBits low prepare cap answer right]
 
 omit [Inhabited D] in
 /-- The terminal batching challenges are verifier-local for the honest

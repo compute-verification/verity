@@ -119,7 +119,7 @@ entire reply to be consumed.
 
 In masked mode first send `P(D)`, the root of this repetition's pad columns.
 Use the covered values for the [masked front](MaskedFront.lean). Both modes have
-the following [front schedule](Conversation.lean).
+the following [front schedule](Request.lean).
 
 | Phase | Ordered messages |
 |---|---|
@@ -133,7 +133,7 @@ is ab, c, then each [region](Link.lean) at point 0 followed by point 1.
 ### Opening
 
 Start with `V(F[m−7]) P(F) V(F) P(M)` for the point, value, batch challenge and
-first message. Traverse [the levels](OpeningPhase.lean) in order. At each level
+first message. Traverse [the levels](Request.lean) in order. At each level
 let b = `lv.lanes`, q = `lv.queries`, a = ⌊log₂(q−1)⌋+1. In masked mode take q
 from `hiddenSchedule` even at level 0.
 
@@ -142,6 +142,13 @@ from `hiddenSchedule` even at level 0.
 3. At each **nonfinal** level, repeat `V(F[next.cols+4]) P(F,M) V(F)` twice.
    Then exchange `V(F[q]) V(F[a]) P(M) V(F)`.
 4. At the **final** level, skip step 3 and receive `V(F[q]) V(F[a]) V(F)`.
+
+With earlier challenges and prover randomness fixed, changing the last
+query in either repetition preserves the honest reply if the ordered row
+addresses agree. [Plain Flock](Compile.lean) proves this for any tree
+implementation. [Masked Flock](MaskedIOP.lean) also lets the pad challenges
+vary if their ordered column addresses agree, including when the prover
+refuses. The challenges still cross the wire and can affect the verdict.
 
 | Level | Close, immediately after the lanes |
 |---|---|

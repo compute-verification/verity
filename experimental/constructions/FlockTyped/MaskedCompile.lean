@@ -19,9 +19,15 @@ variable {E D : Type} [Inhabited D] (node : D → D → D) (leaf : Row → List 
 def remaining (k : HiddenCoins E) : OpeningCoins E :=
   { k.opening with folds := k.opening.folds.modifyHead fun fc => { fc with rounds := [] } }
 
+/-- Blinding consumes the first lanes, but preserves all ordered reads. -/
+theorem requests_remaining (sch : List Level) (c : HiddenCoins E) :
+    requests low sch (remaining c) = requests low sch c.opening := by
+  simp only [requests,rounds,remaining]
+  cases List.range (sch.length - 1) <;> cases c.opening.folds <;> rfl
+
 def compileHidden (sch : List Level) (tape : List Bool) (tree : Committed D)
-    (k : HiddenCoins E) (r : HiddenResponse Row E E) : Openings D × HiddenResponse D E E :=
-  let suffix := compileOpening node leaf saltBits low sch tape tree (remaining k)
+    (c : OpeningCoins E) (r : HiddenResponse Row E E) : Openings D × HiddenResponse D E E :=
+  let suffix := compileOpening node leaf saltBits low sch tape tree c
     ⟨r.value,r.after,r.folds,r.last,r.word⟩
   (suffix.1,⟨suffix.2.value,r.first,r.lanes,r.handOver,suffix.2.first,suffix.2.folds,suffix.2.last,suffix.2.word⟩)
 
@@ -51,7 +57,7 @@ def openHidden (S : Constraints) (z : Table S) (bl : Blinds E) (rep : Nat)
 
 theorem compile_openHidden (S : Constraints) (w : Witness S) (tree : Committed D) (bl : Blinds E)
     (rep : Nat) (b : Batched E E S) (k : HiddenCoins E) :
-    compileHidden node leaf saltBits low (hiddenSchedule S.m) w.tape tree k
+    compileHidden node leaf saltBits low (hiddenSchedule S.m) w.tape tree k.opening
         (openHidden low packing ω S w.table bl rep b k) =
       hiddenOpening ω node leaf low saltBits packing.pack packing.bit S w tree bl rep b k := by
   let sch := hiddenSchedule S.m
@@ -61,7 +67,9 @@ theorem compile_openHidden (S : Constraints) (w : Witness S) (tree : Committed D
   have h := fuse node leaf saltBits low packing ω sch w.tape f tree (remaining k)
   have same : packed packing.pack (S := S) ⟨w.table,[]⟩ = packed packing.pack w := rfl
   dsimp only [f,start,table,sch] at h
-  simp only [compileHidden,compileOpening_eq,openHidden,openFrom_eq,hiddenOpening,same,lastLevel,ask]
+  unfold compileHidden compileOpening
+  rw [compileOpeningM_congr _ _ _ _ _ (requests_remaining low _ k).symm]
+  simp only [← compileOpening.eq_def,compileOpening_eq,openHidden,openFrom_eq,hiddenOpening,same,lastLevel,ask]
   unfold remaining at h ⊢
   rw [← h]
 
