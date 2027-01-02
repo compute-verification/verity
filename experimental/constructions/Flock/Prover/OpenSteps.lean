@@ -17,6 +17,15 @@ open Verity.Local
 open Verifier (lvl remaining)
 export FlockComplete (foldK roundPoly splitK liftU embedF addScaled mleF consW flat)
 
+/-- The prover's messages of an opening so far, and the transcript after them. -/
+structure Sent where
+  messages : Array (F256 × F256) := #[]
+  oods : Array F128 := #[]
+  queryNonces : Array UInt64 := #[]
+  consistencyNonces : Array UInt64 := #[]
+  claimNonces : Array UInt64 := #[]
+  transcript : Transcript
+
 section Sending
 variable {C : Type} (ch : Channel C)
 
