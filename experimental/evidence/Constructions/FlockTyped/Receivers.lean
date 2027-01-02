@@ -414,29 +414,27 @@ private def streamTest : IO Unit := do
 -- Supply challenges to the actual verifier. The peer chooses what to
 -- do after the first bit. A one-bit cap can start the exchange, but
 -- an incomplete record never authenticates.
-private def checkTape (n : Nat) (start : Message → Endpoint Party Bool Bool)
-    (check : Message × Message → Bool) : IO Unit := do
+private def checkTape (n : Nat) (start : Message → Endpoint Party Bool Bool) : IO Unit := do
   for bs in [List.replicate (n-1) false,List.replicate (n+1) true] do
     let .done false := (start bs).head | throw (.userError "invalid tape did not reject immediately")
-    if check (bs,[]) then throw (.userError "invalid tape replayed")
+    if verifyTape start (bs,[]) then throw (.userError "invalid tape replayed")
   for b in [true,false] do
     let bs := b :: (!b) :: List.replicate (n-2) true
     let peer : Endpoint Party Bool Unit :=
       .send verifier false (.recv verifier fun first =>
         if first then .done () else .recv verifier fun _ => .done ())
     let log := (Endpoint.connect verifier prover (start bs) peer).1
+    unless recordTape start peer bs () == (bs,[false]) do throw (.userError "unexpected verifier record")
     let expected := [(prover,false),(verifier,b)] ++ if b then [] else [(verifier,!b)]
     unless log == expected do throw (.userError "unexpected challenge delivery before the peer stopped")
-    if check (bs,[false]) then throw (.userError "incomplete proof replayed")
+    if verifyTape start (bs,[false]) then throw (.userError "incomplete proof replayed")
 
 private def verifierTest : IO Unit := do
   let S := constraints Example.toy Example.statement 22
   let .done none := (compiledProver Example.toy Example.statement 22 Example.opening []).head
     | throw (.userError "short salt tape admitted")
   checkTape (challengeBits S) (tapeVerifier Example.toy Example.statement 22 1)
-    (verifyTape Example.toy Example.statement 22)
   checkTape (maskedChallengeBits S) (maskedTapeVerifier Example.toy Example.statement 22 1)
-    (verifyMaskedTape Example.toy Example.statement 22 1)
   IO.println s!"m={S.m}, plain and masked verifiers checked with malformed tapes, refusals and adaptive stops"
 
 public def main : IO Unit := do

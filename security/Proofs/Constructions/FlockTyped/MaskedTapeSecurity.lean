@@ -32,8 +32,8 @@ theorem maskedTape_complete (large : 25 ≤ least) (small : least ≤ 35)
       ∀ m ∈ (frames).write (compiledMaskedResponse C s least a t c), m.length ≤ limit) :
     let draws := Transfer.pairs tapes (seqs [false,true] (maskedChallengeBits (shape)))
     Complete (Statement := Unit) (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a)
-      (fun _ a t => maskedBits C s least a t) id (recordMaskedTape C s least limit)
-      (fun _ t => verifyMaskedTape C s least limit t = true)
+      (fun _ a t => maskedBits C s least a t) id (recordTape (maskedTapeVerifier C s least limit))
+      (fun _ t => verifyTape (maskedTapeVerifier C s least limit) t = true)
       (fun _ _ E => hits draws E ≤ draws.length / 2 ^ 122 + 4 * (shape).m * draws.length / 2 ^ 128) := by
   intro draws x a rel
   let cs := everyMaskedSession everyNumber (shape)
@@ -119,7 +119,7 @@ theorem maskedTape_knowledge_sound {A : Type} (second : Bool)
       (∀ i, IsRowCollisionRate sizedNode sizedLeaf 1536 cs (entries i) i.1 i.2.val (rate i)) ∧
       KnowledgeSound (Statement := Unit) (Prover := Endpoint Party Bool A)
         (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
-        (recordMaskedTape C s least limit) (fun _ t => verifyMaskedTape C s least limit t = true)
+        (recordTape (maskedTapeVerifier C s least limit)) (fun _ t => verifyTape (maskedTapeVerifier C s least limit) t = true)
         QueriesSeed (fun p x bad => recordedWithin C s least second d rate (represent p) x
           (fun r => bad (Prod.map write (List.map write) r))) := by
   intro cs run entries write
@@ -135,12 +135,12 @@ theorem maskedTape_knowledge_sound {A : Type} (second : Bool)
     (fun c h => completeMaskedCoins_tape _ c (fit_maskedSession h)) ?_ ?_ ?_ sound
   · intro p c x hc
     have fit := fit_maskedSession hc
-    dsimp only [recordMaskedTape,Prod.map,id_eq,write,read]
+    dsimp only [recordTape,Prod.map,id_eq,write,read]
     rw [completeMaskedCoins_tape _ _ fit,maskedTapeVerifier_eq _ _ _ _ _ fit]
   · intro p c x hc
     have fit := fit_maskedSession hc
-    dsimp only [write,recordMaskedTape]
-    rw [verifyMaskedTape_eq _ _ _ _ _ fit,maskedTapeVerifier_eq _ _ _ _ _ fit]
+    cases x
+    rw [verifyMaskedTape_run,maskedTapeVerifier_eq _ _ _ _ _ fit,← checkMaskedProverBits_eq]
   · intro p
     exact recordedWithin.onSupport C s least second d rate (strategy p)
 
@@ -148,21 +148,20 @@ variable {A : Type}
 
 /-- Actual inputs to the framed verifier, including every partial reply.
 Opening lengths and values need not be valid for this recording law. -/
-def recordCheckedMasked (cert : Message → Nat → Message) (p : Endpoint Party Bool A)
-    (bs : Message) (_ : Unit) :=
-  (bs,incoming verifier prover (openChallenges (cert bs) (maskedTapeVerifier C s least limit bs)) p)
+def recordCheckedMasked (cert : Nat → Message) :=
+  recordTape (A := A) (fun b => openChallenges cert (maskedTapeVerifier C s least limit b))
 
-theorem verifyCheckedMasked_run (cert : Message → Nat → Message)
+theorem verifyCheckedMasked_run (cert : Nat → Message)
     (p : Endpoint Party Bool A) (bs : Message) :
-    verifyMaskedTape C s least limit (recordCheckedMasked C s least limit cert p bs ()) =
-      (runAgainst verifier prover (openChallenges (cert bs) (maskedTapeVerifier C s least limit bs)) p).any
+    verifyTape (maskedTapeVerifier C s least limit) (recordCheckedMasked C s least limit cert p bs ()) =
+      (runAgainst verifier prover (openChallenges cert (maskedTapeVerifier C s least limit bs)) p).any
         Prod.fst := by
-  unfold recordCheckedMasked verifyMaskedTape maskedTapeVerifier
+  unfold recordCheckedMasked verifyTape recordTape maskedTapeVerifier
   dsimp only
   split
-  · rw [← fromInputs_openChallenges prover (cert bs) _ 0,openChallenges_return]
+  · rw [← fromInputs_openChallenges prover cert _ 0,openChallenges_return]
     have last := (maskedSession_lastInput (shape) limit (zeroMaskedCoins (shape))).supply bs
-    exact LastInput.verdict verifier_ne_prover (last.openChallenges prover (cert bs) 0) _ p
+    exact LastInput.verdict verifier_ne_prover (last.openChallenges prover cert 0) _ p
   · cases p <;> rfl
 
 /-- Fix one prover before the tape is drawn. Simulate its opening data
@@ -171,19 +170,19 @@ def unframeMasked (opening : Message → Message) (p : Endpoint Party Bool A) :=
   unframe prover verifier opening
     (projectedMaskedSession (shape) limit (zeroMaskedCoins (shape))) p []
 
-theorem recordCheckedMasked_eq (opening : Message → Message) (cert : Message → Nat → Message)
+theorem recordCheckedMasked_eq (opening : Message → Message) (cert : Nat → Message)
     (p : Endpoint Party Bool A) (bs : Message) (x : Unit)
-    (causal : ∀ i, i < bs.length → cert bs i = opening (bs.take (i+1))) :
+    (causal : ∀ i, i < bs.length → cert i = opening (bs.take (i+1))) :
     recordCheckedMasked C s least limit cert p bs x =
-      recordMaskedTape C s least limit (unframeMasked C s least limit opening p) bs x := by
+      recordTape (maskedTapeVerifier C s least limit) (unframeMasked C s least limit opening p) bs x := by
   let q := projectedMaskedSession (shape) limit (zeroMaskedCoins (shape))
-  unfold recordCheckedMasked recordMaskedTape maskedTapeVerifier
+  dsimp only [recordCheckedMasked,recordTape,maskedTapeVerifier]
   split
   · rw [openChallenges_return]
     unfold incoming
     rw [connect_return_log,connect_return_log]
     exact Prod.ext rfl (incoming_openChallenges prover verifier opening verifier_ne_prover.symm
-      (cert bs) q p none bs [] 0 (by simpa using causal))
+      cert q p none bs [] 0 (by simpa using causal))
   · cases p <;> cases unframeMasked C s least limit opening _ <;> rfl
 
 section
@@ -195,7 +194,7 @@ local notation "Slot" => Fin (maskedChallengeBits (shape))
 front. The verifier opens only the challenge currently being issued. -/
 def recordCommittedMasked (issue : Slot → Bool → R → M) (write : Slot → Bool → R → Message)
     (p : (Slot → M) → Endpoint Party Bool A) (z : Message × (Slot → R)) (x : Unit) :=
-  recordCheckedMasked C s least limit (fun bs => openings write bs z.2)
+  recordCheckedMasked C s least limit (openings write z.1 z.2)
     (p fun i => issue i (z.1[i.val]?.getD false) (z.2 i)) z.1 x
 
 /-- Perfect hiding gives one extractor for arbitrary wire provers.
@@ -209,14 +208,14 @@ theorem checkedMasked_knowledge_sound [Fintype R] [Nonempty R]
     {within : Endpoint Party Bool Unit → Unit → (Message × List Message → Prop) → Prop}
     (sound : KnowledgeSound (Statement := Unit)
       (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
-      (recordMaskedTape C s least limit) (fun _ t => verifyMaskedTape C s least limit t = true)
+      (recordTape (maskedTapeVerifier C s least limit)) (fun _ t => verifyTape (maskedTapeVerifier C s least limit) t = true)
       QueriesSeed within) :
     ∃ shift : Slot → Bool → Equiv.Perm R,
       (∀ i b r, issue i b (shift i b r) = issue i false r) ∧
       KnowledgeSound (Statement := Unit) (Prover := (Slot → M) → Endpoint Party Bool A)
         (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
         (recordCommittedMasked C s least limit issue write)
-        (fun _ t => verifyMaskedTape C s least limit t = true)
+        (fun _ t => verifyTape (maskedTapeVerifier C s least limit) t = true)
         QueriesSeed (fun p x bad => ∀ r : Slot → R,
           let draw := fun bs => (bs,rerandomize shift bs r)
           within (unframeMasked C s least limit (online write shift r) (p fun i => issue i false (r i))) x
@@ -232,7 +231,7 @@ theorem checkedMasked_knowledge_sound [Fintype R] [Nonempty R]
   dsimp only
   rw [receipts]
   exact recordCheckedMasked_eq C s least limit (online write shift r)
-    (fun ys => openings write ys (rerandomize shift ys r)) _ bs x (openings_online write shift r bs)
+    (openings write bs (rerandomize shift bs r)) _ bs x (openings_online write shift r bs)
 
 end
 end Constructions.FlockTyped.Deployed

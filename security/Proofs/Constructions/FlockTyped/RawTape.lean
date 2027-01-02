@@ -21,12 +21,6 @@ def tapeVerifier (limit : Nat) (bs : Message) : Endpoint Party Bool Bool :=
       .done (ms.any (verifyMessages setup s bs))
   else .done false
 
-/-- Reject incorrectly sized challenge tapes and replay the delivered
-bits at the public offsets with the same message check as the live receiver. -/
-def verifyTape (t : Message × Message) : Bool :=
-  decide (t.1.length = challengeBits shape) &&
-    ((Frame.replyBits 128 512 1536 shape).splitExact t.2).any (verifyMessages setup s t.1)
-
 /-- The masked format changes the request and check. It uses the same
 rule for releasing challenges and rejecting a malformed tape. -/
 def maskedTapeVerifier (limit : Nat) (bs : Message) : Endpoint Party Bool Bool :=
@@ -35,8 +29,14 @@ def maskedTapeVerifier (limit : Nat) (bs : Message) : Endpoint Party Bool Bool :
       .done (ms.any (verifyMaskedMessages setup s bs))
   else .done false
 
-/-- Replay the same endpoint, supplying only the actual received bits. -/
-def verifyMaskedTape (limit : Nat) (t : Message × Message) : Bool :=
-  (fromInputs prover (maskedTapeVerifier C s least limit t.1) t.2).getD false
+/-- Private verifier record for either mode. Keep the random tape, including
+its unused suffix, and just the bits received before the peer stopped. -/
+def recordTape {A : Type} (v : Message → Endpoint Party Bool Bool)
+    (p : Endpoint Party Bool A) (bs : Message) (_ : Unit) : Message × Message :=
+  (bs,incoming verifier prover (v bs) p)
+
+/-- Replay the same verifier. Missing and trailing input both reject. -/
+def verifyTape (v : Message → Endpoint Party Bool Bool) (t : Message × Message) : Bool :=
+  (fromInputs prover (v t.1) t.2).getD false
 
 end Constructions.FlockTyped.Deployed

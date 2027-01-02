@@ -43,7 +43,8 @@ must pay for replay and its comparison must survive replay.
 * `tapeVerifier_iff_direct` characterizes acceptance for every opening and
   pair of tapes by the direct IOP verdict and three public length checks.
 * `verifyTape_run` proves that replaying the verifier's private record
-  agrees with live execution. The record contains the entire verifier
+  agrees with live execution at any frame limit. `verifyTape_iff` also
+  justifies cutting plain replies at fixed offsets. The record contains the entire verifier
   tape and the delivered prover bits. A record alone cannot establish
   the order in which the prover learned the challenges.
 * `tape_complete` bounds rejection by 2⁻¹²² for every sufficient salt tape.

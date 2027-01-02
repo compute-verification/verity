@@ -891,15 +891,18 @@ characterizes when this works. A successful exchange may be empty or
 finish with a receive. Otherwise a refused final send and a silently
 received one give identical inputs. Flock ends with a nonempty reply.
 
-[The executable verifier](../../security/Proofs/Constructions/FlockTyped/RawTape.lean)
-uses an ordinary list of random bits. `tapeVerifier` checks its length before
-the first transfer and supplies one bit at each send. `verifyTape` takes
-the private record of that tape and the delivered prover bits. It cuts the
-replies once at public offsets with `List.splitExact`. Both call the same
-[`verifyMessages`](../../security/Proofs/Constructions/FlockTyped/WireReplay.lean),
-which checks internal length fields. [The proof about fixed cuts](../../security/Proofs/Constructions/SplitLengths.lean)
-requires public lengths and exact consumption only on passing replies.
+[The plain and masked verifiers](../../security/Proofs/Constructions/FlockTyped/RawTape.lean)
+check the tape length before the first transfer and supply one bit at each send.
+For either verifier `v`, `recordTape v` saves the private tape and the prover
+bits actually delivered. `verifyTape v` replays that same endpoint on the record.
 A file assembled after seeing the challenges cannot establish delivery order.
+
+For plain Flock, [`verifyTape_iff`](../../security/Proofs/Constructions/FlockTyped/TapeSecurity.lean)
+also proves a shortcut. Cut replies once at their public offsets with
+[`List.splitExact`](../../security/Proofs/Constructions/SplitLengths.lean), check the
+challenge length and frame budget, and apply the same
+[`verifyMessages`](../../security/Proofs/Constructions/FlockTyped/WireReplay.lean).
+The result agrees even on malformed records.
 [The prefix proof](../../security/Proofs/Constructions/FlockTyped/TapePrefix.lean)
 covers every peer, including a peer that stops partway through a challenge.
 [The security proofs](../../security/Proofs/Constructions/FlockTyped/TapeSecurity.lean)
@@ -907,12 +910,9 @@ give uniformity of the next challenge bits, completeness and knowledge
 soundness. The extractor makes exactly the listed reruns in order.
 Its local search is unbounded.
 
-[The masked verifier](../../security/Proofs/Constructions/FlockTyped/RawTape.lean)
-uses `maskedTapeVerifier` online. To replay, `verifyMaskedTape` supplies
-the received bits to that same endpoint. A malformed verifier tape rejects
-before any transfer. At each interruption the endpoint up to that point
-depends only on the challenge bits already released. A positive verdict
-requires delivery of the entire tape.
+[The masked verifier](../../security/Proofs/Constructions/FlockTyped/MaskedTapeVerifier.lean)
+also depends only on the challenge bits already released at each interruption.
+A positive verdict requires delivery of the entire tape.
 [`masked_verifier_tapes`](../../security/Proofs/Constructions/FlockTyped/MaskedChallengeTape.lean)
 proves that independent uniform bit strings give the specified challenges
 for the main execution and all reruns.

@@ -11,17 +11,18 @@ not cover deployed wide-leaf statements with different level-0 lanes at m = 32â€
 
 ## Core endpoints
 
-| Mode | Prover | Verifier | Replay |
-|---|---|---|---|
-| Plain | [`compiledProver`](../../../security/Proofs/Constructions/FlockTyped/BitHonest.lean) | [`tapeVerifier`](../../../security/Proofs/Constructions/FlockTyped/RawTape.lean) | `verifyTape` |
-| Masked | [`maskedBits`](../../../security/Proofs/Constructions/FlockTyped/SessionPrivacy.lean) | [`maskedTapeVerifier`](../../../security/Proofs/Constructions/FlockTyped/RawTape.lean) | `verifyMaskedTape` |
+| Mode | Prover | Verifier |
+|---|---|---|
+| Plain | [`compiledProver`](../../../security/Proofs/Constructions/FlockTyped/BitHonest.lean) | [`tapeVerifier`](../../../security/Proofs/Constructions/FlockTyped/RawTape.lean) |
+| Masked | [`maskedBits`](../../../security/Proofs/Constructions/FlockTyped/SessionPrivacy.lean) | [`maskedTapeVerifier`](../../../security/Proofs/Constructions/FlockTyped/RawTape.lean) |
 
 Fix the commitment circuit, statement and size setting. For plain replay,
 use the public limit `Frame.budget 128 512 1536 S`. For masked replay,
 use the same public per-reply limit as the live verifier.
 The verifier takes a private random bit string of the public length. It
 releases one bit at each challenge send. Save that string and the sequence
-of prover bits actually received. Replay on this pair gives the same
+of prover bits actually received. For either verifier `v`, `recordTape v`
+produces this pair and `verifyTape v` replays it. Replay gives the same
 verdict, counting an unfinished interaction as a failure. Replay needs
 no extra message boundaries or completion flag.
 

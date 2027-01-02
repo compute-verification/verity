@@ -45,20 +45,16 @@ theorem maskedTapeVerifier_eq (c : MaskedSessionCoins F128 (shape)) (fit : c.Fit
   rfl
 
 theorem verifyMaskedTape_eq (c : MaskedSessionCoins F128 (shape)) (fit : c.Fit) (xs : Message) :
-    verifyMaskedTape C s least limit (maskedChallengeTape (shape) c,xs) =
+    verifyTape (maskedTapeVerifier C s least limit) (maskedChallengeTape (shape) c,xs) =
       checkMaskedProverBits C s least limit c xs := by
-  simp only [verifyMaskedTape,maskedTapeVerifier_eq C s least limit c fit,projectedMaskedVerifier,
+  simp only [verifyTape,maskedTapeVerifier_eq C s least limit c fit,projectedMaskedVerifier,
     fromInputs_return,checkMaskedProverBits]
   cases fromInputs prover (projectedMaskedSession (shape) limit c) xs <;> rfl
 
-/-- The verifier keeps its whole tape private and logs only inputs actually delivered. -/
-def recordMaskedTape {A : Type} (p : Endpoint Party Bool A) (bs : Message) (_ : Unit) :=
-  (bs,incoming verifier prover (maskedTapeVerifier C s least limit bs) p)
-
 theorem verifyMaskedTape_run {A : Type} (p : Endpoint Party Bool A) (bs : Message) :
-    verifyMaskedTape C s least limit (recordMaskedTape C s least limit p bs ()) =
+    verifyTape (maskedTapeVerifier C s least limit) (recordTape (maskedTapeVerifier C s least limit) p bs ()) =
       (runAgainst verifier prover (maskedTapeVerifier C s least limit bs) p).any Prod.fst := by
-  unfold recordMaskedTape verifyMaskedTape maskedTapeVerifier
+  unfold recordTape verifyTape maskedTapeVerifier
   dsimp only
   split
   · exact LastInput.verdict verifier_ne_prover

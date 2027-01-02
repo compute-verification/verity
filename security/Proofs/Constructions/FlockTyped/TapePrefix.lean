@@ -67,16 +67,13 @@ variable {D : CircuitDescription RowOp} {blindBits width : ℕ}
 local notation "setup" => (constraints C · least)
 local notation "shape" => constraints C s least
 
-theorem tapeVerifier_eq (limit : Nat) (bs : Message) (len : bs.length = challengeBits shape) :
-    tapeVerifier C s least limit bs =
-      projectedVerifier C s least limit (completeCoins numberCodec 128 shape bs) := by
-  obtain ⟨hc,eq,_⟩ := challengeTape_complete shape bs len
-  have supplied := supply_plain shape limit _ (session_fit shape _ hc)
-  rw [eq] at supplied
-  rw [tapeVerifier,ite_eq_left len,supplied,projectedVerifier]
+theorem tapeVerifier_eq (limit : Nat) (c : SessionCoins F128 shape) (fit : c.Fit) :
+    tapeVerifier C s least limit (challengeTape shape c) = projectedVerifier C s least limit c := by
+  rw [tapeVerifier,ite_eq_left (challengeTape_length shape c fit),supply_plain shape limit c fit,
+    projectedVerifier]
   congr 1
   funext ms
-  rw [checkBits_wire _ _ _ _ (session_fit shape _ hc),eq]
+  rw [checkBits_wire C s least c fit]
 
 /-- Interrupt before the next challenge bit. Even the final verdict
 on early termination is independent of the unread suffix. -/
