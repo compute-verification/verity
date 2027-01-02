@@ -1,44 +1,37 @@
 module
 public import Proofs.Constructions.FlockTyped.RawTape
 public import Proofs.Constructions.FlockTyped.ChallengeTape
-public import Proofs.Constructions.EndpointInput
+public import security.Proofs.Endpoint.Input
 
 public section
 set_option autoImplicit false
 namespace Constructions.FlockTyped
 open Verity Verity.Security Endpoint Rounds Rounds.Execution Common
 
-namespace Phase
-/-- Framing consumes inputs only. It cannot use the challenge tape. -/
-theorem supply_requestBits (limit : Nat) (checks : List Frame.Check)
-    (ts : List Move) (xs ys : List Message) (widths : xs.map List.length = ys.map List.length) :
-    supply none (requestBits ts (checks.map (Frame.receiveChecked prover limit)) xs) ys.flatten =
-      requestBits ts (checks.map (Frame.receiveChecked prover limit)) ys := by
-  induction ts generalizing checks xs ys with
+/-- Changing the bits in each draw leaves all receive positions fixed.
+The comparison is on the requests, before choosing any frame readers. -/
+theorem Phase.supply_request (ts : List Move) (xs ys : List Message)
+    (widths : xs.map List.length = ys.map List.length) :
+    supply false (request ts xs).fragment (ys.flatten.map fun b => [b]) =
+      (request ts ys).fragment := by
+  induction ts generalizing xs ys with
   | nil => rfl
   | cons t ts ih =>
     cases t with
+    | send => exact congrArg (Endpoint.recv prover) (funext fun _ => ih xs ys widths)
     | draw w =>
       cases xs <;> cases ys <;> simp at widths
       · rfl
       · rename_i x xs y ys
-        rw [requestBits_draw,requestBits_draw,List.flatten_cons,
-          supply_sendAll _ _ _ _ _ widths.1,ih _ _ _ widths.2]
-    | send =>
-      cases checks with
-      | nil => rfl
-      | cons check checks =>
-        rw [List.map_cons,requestBits_send,requestBits_send,Frame.receiveChecked,supply_receiveUntil]
-        congr 1
-        funext m
-        cases m with
-        | none => rfl
-        | some m =>
-          exact (supply_return none _ (Option.map (m :: ·)) _).trans
-            (congrArg (fun p : Endpoint Party Bool (Option (List Message)) =>
-              p >>= fun ms => .done (ms.map (m :: ·))) (ih checks xs ys widths))
+        rw [request,request,fragment_send,fragment_send,List.flatten_cons,List.map_append,
+          supply_sendAll _ _ _ _ _ (by simpa using widths.1),ih _ _ widths.2]
 
-end Phase
+theorem Frame.checked_input (limit : Nat) (checks : List Frame.Check) :
+    ∀ _ : Party, ∀ r ∈ checks.map (Frame.receiveChecked prover limit),
+      Sends (fun _ => True) r 0 := by
+  intro _ reader h
+  obtain ⟨check,_,rfl⟩ := List.mem_map.mp h
+  exact sends_receiveUntil prover _ _ _
 
 namespace Deployed
 variable (S : Constraints)
@@ -48,13 +41,13 @@ theorem tapeSession_eq (limit : Nat) (bs : Message) (len : bs.length = challenge
   obtain ⟨hc,eq,_⟩ := challengeTape_complete S bs len
   have fit := session_fit S _ hc
   have widths := sessionDraws_widths numberCodec 128 deployed_codecs.long deployed_codecs.back S
-  have law := Phase.supply_requestBits limit (plainFraming S).tests (sessionTurns S 128)
-    (sessionDraws numberCodec 128 (zeroCoins S)) (sessionDraws numberCodec 128 (completeCoins numberCodec 128 S bs))
-    ((widths _ (zeroCoins_fit S)).trans (widths _ fit).symm)
-  rw [challengeTape_eq S _ fit] at eq
-  rw [eq] at law
-  rw [tapeSession,← session_endpoint S limit _ (zeroCoins_fit S),← session_endpoint S limit _ fit,session_frames]
-  exact law
+  rw [tapeSession,projectedSession,projectedSession]
+  conv_lhs => rw [← eq,challengeTape_eq S _ fit]
+  rw [supply_readFrames _ _ _ (Frame.checked_input limit _),sessionRequest_eq S _ (zeroCoins_fit S),
+    ← readFrames_fragment _ (sessionRequest S _),sessionRequest_eq S _ fit]
+  congr 1
+  exact Phase.supply_request (sessionTurns S 128) _ _
+      ((widths _ (zeroCoins_fit S)).trans (widths _ fit).symm)
 
 theorem tapeSession_prefix (limit : Nat) (bs : Message) (n : Nat) :
     limitSends none (tapeSession S limit bs) n = tapeSession S limit (bs.take n) :=
@@ -66,9 +59,7 @@ theorem projectedSession_sends (limit : Nat) (c : SessionCoins _root_.Flock.F128
     Sends (fun x => x.isSome) (projectedSession S limit c) (challengeBits S) := by
   apply sends_readFrames (fun _ reader => reader) (p := sessionRequest S c)
     (fs := (plainFraming S).tests.map (Frame.receiveChecked prover limit))
-  · intro l reader h
-    obtain ⟨check,_,rfl⟩ := List.mem_map.mp h
-    exact sends_receiveUntil prover _ _ _
+  · exact Frame.checked_input limit _
   · intro answer
     rw [session_sends S c,challengeTape_length S c fit]
 

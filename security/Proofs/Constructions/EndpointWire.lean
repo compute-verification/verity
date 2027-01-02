@@ -1,7 +1,7 @@
 module
 public import verity.protocols.proof.Challenges
 public import Proofs.Constructions.EndpointGuess
-public import Proofs.Constructions.EndpointInput
+public import security.Proofs.Endpoint.Input
 
 /-! Framing for checked challenges. The verifier requests one reply with
 a zero, or sends a one, a challenge bit and a fixed-width opening. -/
@@ -311,14 +311,6 @@ theorem incoming_openChallenges (ne : a ≠ b) (cert : Nat → List Bool)
       · cases p <;> simp [incoming,supply,openChallenges,unframe,connect,e,sentValues]
 
 end
-
-private theorem fromInputs_sendAll (xs ys : List Bool) (q : Endpoint L Bool Y) :
-    fromInputs a (sendAll a xs >>= fun _ => q) ys = fromInputs a q ys := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    change fromInputs a (.send a x (sendAll a xs >>= fun _ => q)) ys = _
-    rw [fromInputs,ite_eq_left rfl,ih]
 
 theorem fromInputs_openChallenges (cert : Nat → List Bool) (q : Endpoint L Bool Y)
     (n : Nat) (xs : List Bool) :

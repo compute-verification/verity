@@ -269,8 +269,6 @@ def SessionCausal [Inhabited Digest] : Prop := ∀ (s : DecidedStatement D commi
         (leaf := leaf) (saltBits := saltBits) (low := low) (D := D) (commit := commit) (constraints := constraints)
         (encode := encode) s a tape c)
 
-/-! ## The three laws (`ConversationLaw.lean`) -/
-
 /-- The codecs write numbers and digests of their widths and read back what they write. -/
 structure Codecs : Prop where
   (long : ∀ e, (coin.encode e).length = numberBits)
@@ -278,19 +276,7 @@ structure Codecs : Prop where
   (longDigest : ∀ d, (digest.encode d).length = digestBits)
   (backDigest : ∀ d, digest.decode (digest.encode d) = some d)
 
-/-- **The session's order**, for any prover σ and coins of the schedule's lengths: the cap, the first message, is the
-same whatever the coins; and the first 2 + |repetition| messages (the cap, the link points and every move of the first
-repetition) are the same for two coins with the same link points and first repetition. -/
-def SessionOrder : Prop := ∀ (S : Constraints) (σ : Strategy) (c c' : SessionCoins E S), c.Fit → c'.Fit →
-  (chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c)).take 1 =
-    (chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c')).take 1 ∧
-  (c.points = c'.points → c.first = c'.first →
-    (chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c)).take
-        (2 + (repetitionTurns S numberBits).length) =
-      (chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits c')).take
-        (2 + (repetitionTurns S numberBits).length))
-
-/-! ## The headlines on the conversation's run -/
+/-! ## Completeness and knowledge soundness -/
 
 /-- **Completeness on the run**: for an opening that satisfies the relation, the honest prover's run is accepted on all
 but ε of the draws of its tape and the coins. -/

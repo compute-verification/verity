@@ -370,19 +370,6 @@ def maskedHonestProver (s : DecidedStatement D commit) (a : Opening D (Blind := 
   Strategy.turns (maskedHonestReply coin numberBits digest digestBits D commit constraints encode
     slot lagrange skip pinned packing ω padding node leaf tauLeaf saltBits point low s a tape)
 
-/-! ## The laws (`MaskedConversationLaw.lean`) -/
-
-/-- **The masked session's order**: the cap is the same whatever the coins; and the first 2 + |repetition| messages are
-the same for two coins with the same link points and first repetition. -/
-def MaskedSessionOrder : Prop := ∀ (S : Constraints) (σ : Strategy) (c c' : MaskedSessionCoins E S), c.Fit → c'.Fit →
-  (chainMessages (maskedSessionTurns S numberBits) σ (maskedSessionDraws coin numberBits c)).take 1 =
-    (chainMessages (maskedSessionTurns S numberBits) σ (maskedSessionDraws coin numberBits c')).take 1 ∧
-  (c.points = c'.points → c.first = c'.first →
-    (chainMessages (maskedSessionTurns S numberBits) σ (maskedSessionDraws coin numberBits c)).take
-        (2 + (maskedRepetitionTurns S numberBits).length) =
-      (chainMessages (maskedSessionTurns S numberBits) σ (maskedSessionDraws coin numberBits c')).take
-        (2 + (maskedRepetitionTurns S numberBits).length))
-
 /-- **Completeness on the run**: for an opening that satisfies the relation, the masked honest prover's run is accepted
 on all but ε of the draws of its tape and the coins. -/
 def MaskedConversationCompleteness (s : DecidedStatement D commit)

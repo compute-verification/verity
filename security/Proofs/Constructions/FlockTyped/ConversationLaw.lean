@@ -3,9 +3,7 @@ module
 public import Proofs.Constructions.FlockTyped.TurnsLaw
 public import Proofs.Constructions.FlockTyped.DrawsBack
 
-/-! Flock's conversation, the laws of its run against any prover: the run is accepted exactly where its response
-reads and `flock` accepts it (`verdictAt_iff`), its response read from its prover's messages at their moves
-(`response_reads`), and its messages come in the order of the draws (`session_order`, from `chainMessages_prefix`). -/
+/-! The check and challenge order for Flock against an arbitrary prover. -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -111,20 +109,20 @@ theorem response_reads (s : DecidedStatement D commit) (σ : Strategy) (c : Sess
     cases ms[T]? <;> rfl
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] [DecidableEq Digest] in
-/-- **A session's order**, for any prover, of the repetition p: the cap is the same whatever the coins, and the messages
-to the end of the first repetition where the link points and its coins are. -/
+/-- In a pair of repetitions, the initial commitment is unconditional.
+The first repetition needs enough draws to fix its own prefix. -/
 theorem twicePhase_order {R C O : Type} (S : Constraints) (p : Phase R C) (owed : Format O) (σ : Strategy) (v v' : LinkPoints E S)
-    (x x' y y' : C) (fit : p.Fits x) :
+    (x x' y y' : C) :
     let q := twicePhase coin numberBits digest digestBits S p owed
     (chainMessages q.turns σ (q.draws ((), v, x, y, (), ()))).take 1 =
       (chainMessages q.turns σ (q.draws ((), v', x', y', (), ()))).take 1 ∧
-    (v = v' → x = x' → (chainMessages q.turns σ (q.draws ((), v, x, y, (), ()))).take (2 + p.turns.length) =
+    (v = v' → x = x' → p.Fits x → (chainMessages q.turns σ (q.draws ((), v, x, y, (), ()))).take (2 + p.turns.length) =
       (chainMessages q.turns σ (q.draws ((), v', x', y', (), ()))).take (2 + p.turns.length)) := by
   intro q
   have turns : q.turns = _ := twicePhase_turns ..
   rw [turns]
   refine ⟨chainMessages_prefix _ σ _ _ 0 (by simp [drawsIn, Move.isDraw]), ?_⟩
-  rintro rfl rfl
+  rintro rfl rfl fit
   rw [show 2 + p.turns.length = ([Move.send, .draw (2 * (24 + S.blocksLog) * numberBits)] ++ p.turns).length by simp; omega]
   refine prefix_order _ _ σ _ _ ?_
   have draws : ∀ y, q.draws ((), v, x, y, (), ()) =
@@ -136,10 +134,19 @@ theorem twicePhase_order {R C O : Type} (S : Constraints) (p : Phase R C) (owed 
   rw [n, draws, draws, List.take_left, List.take_left]
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
-/-- **The session's order** (`SessionOrder`). -/
-theorem session_order : SessionOrder (E := E) coin numberBits := fun S σ c c' fit _ =>
-  twicePhase_order coin numberBits .nothing 0 S (repetitionPhase coin numberBits .nothing 0 S) _ σ c.points c'.points _ _ _ _
-    ((repetitionPhase_fits ..).mpr fit.1)
+/-- The initial commitment precedes every challenge. Once the link points
+and first repetition are fixed, the rest of the challenges cannot affect
+that prefix. Only the first repetition needs its prescribed lengths. -/
+theorem session_order (S : Constraints) (σ : Strategy) (c c' : SessionCoins E S) :
+    let log := fun x : SessionCoins E S =>
+      chainMessages (sessionTurns S numberBits) σ (sessionDraws coin numberBits x)
+    let n := 2 + (repetitionTurns S numberBits).length
+    (log c).take 1 = (log c').take 1 ∧
+      (c.points = c'.points → c.first = c'.first → c.first.opening.Fit S → (log c).take n = (log c').take n) := by
+  intro log n
+  have order := twicePhase_order coin numberBits .nothing 0 S (repetitionPhase coin numberBits .nothing 0 S)
+    (.queries .nothing 0) σ c.points c'.points c.first c'.first c.second c'.second
+  exact ⟨order.1,fun points first fit => order.2 points first ((repetitionPhase_fits ..).mpr fit)⟩
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E] in
 /-- **The messages before move t are fixed by the coins before it**, for any prover. -/

@@ -115,6 +115,13 @@ theorem Delivery.length_expand {n : Nat} (width : ∀ v, (encode v).length = n)
     rw [List.flatMap_cons, List.length_append, ih, Delivery.expand, List.length_map, width,
       List.length_cons, Nat.succ_mul, Nat.add_comm]
 
+theorem fragment_send (l : L) (xs : List B) (p : Endpoint L (List B) α) :
+    fragment (.send l xs p) = (sendAll l (xs.map fun b => [b]) >>= fun _ => fragment p) := by
+  rw [fragment]
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => exact congrArg (Endpoint.send l [x]) ih
+
 theorem readFrames_fragment {F : Type} (read : L → F → Endpoint L B (Option (List B)))
     (p : Endpoint L (List B) Bool) (fs : List F) :
     (fragment p).readFrames read fs = p.readFrames read fs := by
@@ -975,6 +982,39 @@ theorem Sends.supply_input {p : Endpoint L B V} (input : Sends (fun _ => True) p
   | send => exact False.elim (Nat.lt_irrefl _ input.1)
   | recv l k ih => exact congrArg (Endpoint.recv l) (funext fun v => ih v (input v))
 
+/-- Supplying the outgoing stream commutes with reading frames. Readers
+may reject input, but must never send. Even a tape ending partway through
+a send gives the same endpoint, with the same receive continuations. -/
+theorem supply_readFrames {F : Type} (read : L → F → Endpoint L B (Option (List B)))
+    (p : Endpoint L (List B) Bool) (fs : List F)
+    (input : ∀ l, ∀ f ∈ fs, Sends (fun _ => True) (read l f) 0) (bs : List B) :
+    supply none (p.readFrames read fs) bs =
+      (supply false p.fragment (bs.map fun b => [b])).readFrames read fs := by
+  induction p generalizing fs bs with
+  | done => rfl
+  | send l xs q ih =>
+    rw [readFrames,fragment]
+    induction xs generalizing bs with
+    | nil => exact ih fs input bs
+    | cons x xs step =>
+      cases bs with
+      | nil => rfl
+      | cons b bs => exact congrArg (Endpoint.send l b) (step bs)
+  | recv l k ih =>
+    cases fs with
+    | nil => rfl
+    | cons f fs =>
+      rw [readFrames,(input l f (by simp)).supply_input,fragment,supply,readFrames]
+      congr 1
+      funext m
+      cases m with
+      | none => rfl
+      | some m =>
+        exact (supply_return none _ (Option.map (m :: ·)) _).trans
+          (congrArg (fun p : Endpoint L B (Option (List (List B))) =>
+            p >>= fun ms => .done (ms.map (m :: ·)))
+            (ih m fs (fun l x h => input l x (List.mem_cons_of_mem _ h)) bs))
+
 theorem sends_receiveFixed (l : L) (decode : List B → Option V) (n : Nat) :
     Sends (fun _ => True) (receiveFixed l decode n) 0 := by
   induction n generalizing decode with
@@ -1061,12 +1101,6 @@ theorem sends_receiveUntil (complete : List B → Bool) (n : Nat) (pre : List B)
     split
     · exact fun _ => rfl
     · exact fun _ => ih _
-
-theorem supply_receiveUntil (stop : A) (f : Option (List B) → Endpoint L B A)
-    (complete : List B → Bool) (n : Nat) (pre bs : List B) :
-    supply stop (receiveUntil peer complete n pre >>= f) bs =
-      (receiveUntil peer complete n pre >>= fun m => supply stop (f m) bs) :=
-  (sends_receiveUntil peer complete n pre).supply_input stop f bs
 
 section
 variable [Nonempty B]

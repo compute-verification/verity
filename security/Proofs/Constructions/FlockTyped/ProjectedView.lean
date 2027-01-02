@@ -1,6 +1,7 @@
 module
 public import security.Proofs.Argument
-public import Proofs.Constructions.EndpointView
+public import security.Proofs.Endpoint.View
+public import Proofs.Core.Game.StatClose
 public import Proofs.Constructions.FlockTyped.ProjectedSession
 
 @[expose] public section

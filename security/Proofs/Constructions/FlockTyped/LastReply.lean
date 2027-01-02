@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.EndpointInput
+public import security.Proofs.Endpoint.Input
 public import Proofs.Constructions.FlockTyped.ProjectedSession
 
 public section

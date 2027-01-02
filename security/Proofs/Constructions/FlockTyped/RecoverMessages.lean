@@ -1,6 +1,6 @@
 module
 public import Proofs.Constructions.FlockTyped.BitView
-public import Proofs.Constructions.EndpointPrefix
+public import security.Proofs.Endpoint.Prefix
 
 @[expose] public section
 set_option autoImplicit false

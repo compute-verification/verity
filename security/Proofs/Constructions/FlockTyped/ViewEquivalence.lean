@@ -1,4 +1,5 @@
 module
+public import Proofs.Core.Game.EndpointPrivacy
 public import Proofs.Constructions.FlockTyped.BufferedView
 public import Proofs.Constructions.FlockTyped.TapePrefix
 

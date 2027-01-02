@@ -3,7 +3,8 @@ module
 public import security.Definitions.Argument
 public import constructions.FlockTyped.MaskedIOP
 public import Proofs.Constructions.FlockTyped.ChallengeTape
-public import Proofs.Constructions.EndpointView
+public import security.Proofs.Endpoint.View
+public import Proofs.Core.Game.StatClose
 public import Proofs.Constructions.FlockTyped.BitView
 public import Proofs.Constructions.FlockTyped.CommittedChallenges
 public import Proofs.Constructions.FlockTyped.Refusal

@@ -33,7 +33,7 @@ models=(security/Definitions/Models/{Inference,Training,Enwik8})
 reference=(evidence/Reference/{Round,Schedule,Recursion,Fixed})
 comparisons=(evidence/Proofs/Reference/{Interact,Schedule,Fixed,Challenges,Padding,Conceal,Matrix})
 properties=(security/Properties/{Execution,Computation,Period,Policy,SPOT,Recursion,Schedule,Slots})
-claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Foundations,Index,Dataflow,Projection,Rendezvous,Transmission,Program,Unroll,Structured,Correspondence,Complexity,LocalComplexity,Finite,Task,Communication,InputComplexity,InputComplexity/Search,InputComplexity/Delivery,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
+claims=("${definitions[@]}" "${properties[@]}" security/Proofs/{Foundations,Index,Dataflow,Projection,Rendezvous,Transmission,Endpoint/Input,Endpoint/Prefix,Endpoint/View,Program,Unroll,Structured,Correspondence,Complexity,LocalComplexity,Finite,Task,Communication,InputComplexity,InputComplexity/Search,InputComplexity/Delivery,Composition,Computation,Protocols/Dataflow,Protocols/Execution,Protocols/Composition,Period,Causality,Models/Hardware}
   security/Proofs/Complexity/{Layer,Trace,Subtract,Prepared,Cone}
   security/Proofs/Protocols/{Commitment,Registration,Policy,SPOT,Recursion,Normalize,SPOTExecution,SPOTSoundness,Subset,Replacement,Padding,Conceal,Privacy,Sampling,Compute,PoUB,Memory,Network})
 transfer=(security/Proofs/Transfer/{Cut,Declared,Finite,Density,LocalTests,External,Imports,Whole,TwoBits}
@@ -107,7 +107,7 @@ case "${1:-}" in
   --review|--security)
     modules=("${implementation[@]}" "${claims[@]}" "${workloads[@]}")
     files=(verity/**/*.lean security/Definitions/**/*.lean security/Properties/**/*.lean
-      security/Proofs/*.lean security/Proofs/{Models,Protocols,Complexity,InputComplexity}/*.lean "${transfer[@]/%/.lean}")
+      security/Proofs/*.lean security/Proofs/{Endpoint,Models,Protocols,Complexity,InputComplexity}/*.lean "${transfer[@]/%/.lean}")
     if [[ "$1" == --security ]]; then
       modules+=("${accounting[@]}" "${training[@]}" "${examples[@]}")
       files=(verity/**/*.lean security/**/*.lean)
@@ -118,7 +118,7 @@ case "${1:-}" in
       evidence/Constructions/Subset "${measurements[@]}")
     files=(verity/**/*.lean security/Definitions/*.lean security/Definitions/Protocols/*.lean
       security/Definitions/Models/Hardware.lean security/Properties/**/*.lean security/Proofs/*.lean
-      security/Proofs/Models/Hardware.lean security/Proofs/{Protocols,Complexity,InputComplexity}/*.lean security/Proofs/Accounting/**/*.lean security/Proofs/Transfer/*.lean
+      security/Proofs/Models/Hardware.lean security/Proofs/{Endpoint,Protocols,Complexity,InputComplexity}/*.lean security/Proofs/Accounting/**/*.lean security/Proofs/Transfer/*.lean
       evidence/Constructions/*.lean evidence/Constructions/Flock/Frames.lean
       evidence/Reference/*.lean evidence/Proofs/Reference/*.lean evidence/Examples/{Agreement,Accounting}.lean evidence/Examples/{Matrix,Rounds}/*.lean evidence/Proofs/Accounting/*.lean)
     if [[ "${1:-}" != --accounting ]]; then

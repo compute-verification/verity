@@ -59,6 +59,9 @@ public import security.Proofs.Protocols.Policy
 public import security.Proofs.Protocols.Recursion
 public import security.Proofs.Rendezvous
 public import security.Proofs.Transmission
+public import security.Proofs.Endpoint.Input
+public import security.Proofs.Endpoint.Prefix
+public import security.Proofs.Endpoint.View
 public import security.Proofs.Protocols.SPOT.Layout
 public import security.Proofs.Protocols.SPOT.Sound
 public import security.Proofs.Protocols.Strategy

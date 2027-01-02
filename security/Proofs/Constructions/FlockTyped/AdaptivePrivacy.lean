@@ -1,4 +1,5 @@
 module
+public import Proofs.Core.Game.EndpointPrivacy
 public import Proofs.Constructions.EndpointGuess
 public import Proofs.Constructions.FlockTyped.SessionPrivacy
 public import Proofs.Constructions.FlockTyped.MaskedChallengeTape

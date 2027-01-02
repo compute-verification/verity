@@ -1,8 +1,6 @@
 module
 public import security.Proofs.Transmission
 
-public import Proofs.Constructions.EndpointView
-
 /-! When does a two-party endpoint's input stream determine its result?
 A refusal conveys no value. It can still prevent a final send from completing. -/
 @[expose] public section
@@ -195,44 +193,162 @@ theorem fromInputs_return (b : L) (p : Endpoint L V X) (f : X → Y) (xs : List 
 end Verity.Endpoint
 
 namespace Verity.Endpoint
+variable {L V A : Type} [DecidableEq L] {a b : L}
+
+/-- Replaying a local send consumes no input. -/
+theorem fromInputs_sendAll (b : L) (xs ys : List V) (q : Endpoint L V A) :
+    fromInputs b (sendAll b xs >>= fun _ => q) ys = fromInputs b q ys := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    change fromInputs b (.send b x (sendAll b xs >>= fun _ => q)) ys = _
+    rw [fromInputs,ite_eq_left rfl,ih]
+
+/-- For an input-only endpoint, replay means receiving all the input
+from a peer and leaving that peer finished. -/
+theorem Sends.fromInputs_iff (ab : a ≠ b) {p : Endpoint L V A}
+    (input : Sends (fun _ => True) p 0) (xs : List V) (x : A) :
+    fromInputs b p xs = some x ↔ runAgainst a b p (Endpoint.sendAll a xs) = some (x,.done ()) := by
+  induction p generalizing xs with
+  | done => cases xs <;> simp [Endpoint.sendAll,runAgainst,fromInputs]
+  | send => exact False.elim (Nat.lt_irrefl _ input.1)
+  | recv l k ih =>
+    cases xs with
+    | nil => simp [fromInputs,Endpoint.sendAll,runAgainst]
+    | cons y ys =>
+      by_cases e : l = b
+      · simpa [fromInputs,Endpoint.sendAll,runAgainst,e,ab] using ih y (input y) ys
+      · simp [fromInputs,Endpoint.sendAll,runAgainst,e]
+
+omit [DecidableEq L] in
+private theorem sendAll_eq (a : L) (xs ys : List V) :
+    sendAll a xs = (sendAll a ys >>= fun _ => .done ()) ↔ xs = ys := by
+  induction ys generalizing xs with
+  | nil =>
+    change sendAll a xs = .done () ↔ xs = []
+    cases xs <;> simp [sendAll]
+  | cons y ys ih =>
+    cases xs with
+    | nil =>
+      simp [sendAll]
+      exact fun h => by cases h
+    | cons x xs =>
+      change Endpoint.send a x (sendAll a xs) = Endpoint.send a y (sendAll a ys >>= fun _ => .done ()) ↔ _
+      rw [Endpoint.send.injEq,List.cons.injEq,ih]
+      simp
+
+/-- Replay uses the same first completed prefix as live reception. -/
+theorem fromInputs_receiveUntil (ab : a ≠ b) (test : List V → Bool) (limit : Nat)
+    (xs m : List V) :
+    fromInputs b (receiveUntil b test limit []) xs = some (some m) ↔
+      xs = m ∧ m.length ≤ limit ∧
+        ∀ i, i ≤ m.length → (test (m.take i) = true ↔ i = m.length) := by
+  rw [(sends_receiveUntil b test limit []).fromInputs_iff ab,receiveUntil_iff ab,sendAll_eq]
+
+/-- If a request always completes on one message per reader, replay of
+its bit stream succeeds exactly on concatenations of valid frames.
+Sends may depend on all preceding messages. -/
+theorem fromInputs_readFrames {F : Type} (b : L) (p : Endpoint L (List V) Bool)
+    (read : F → Endpoint L V (Option (List V))) (valid : F → List V → Prop)
+    (fs : List F) (xs : List V) (ms : List (List V))
+    (reads : ∀ f ∈ fs, ∀ u m, fromInputs b (read f) u = some (some m) ↔ u = m ∧ valid f m)
+    (total : ∀ ys, ys.length = fs.length → fromInputs b p ys = some true) :
+    fromInputs b (p.readFrames (fun _ r => r) (fs.map read)) xs = some (some ms) ↔
+      xs = ms.flatten ∧ fs.length = ms.length ∧ ∀ {f m}, (f,m) ∈ fs.zip ms → valid f m := by
+  induction p generalizing fs xs ms with
+  | done ok =>
+    have h := total (fs.map fun _ => []) (by simp)
+    cases fs with
+    | nil =>
+      cases h
+      cases xs <;> cases ms <;> simp [readFrames,fromInputs]
+    | cons => contradiction
+  | send l m q ih =>
+    have h := total (fs.map fun _ => []) (by simp)
+    have e : l = b := by
+      rw [fromInputs] at h
+      split at h
+      · assumption
+      · contradiction
+    subst l
+    rw [readFrames,fromInputs_sendAll]
+    exact ih _ _ _ reads fun ys hy => by simpa [fromInputs] using total ys hy
+  | recv l k ih =>
+    cases fs with
+    | nil => exact absurd (total [] rfl) (by simp [fromInputs])
+    | cons f fs =>
+      have rest (m : List V) (ys : List (List V)) (hy : ys.length = fs.length) :
+          fromInputs b (k m) ys = some true := by
+        have h := total (m :: ys) (by simp [hy])
+        rw [fromInputs] at h
+        split at h
+        · exact h
+        · contradiction
+      have next := fun m => ih m fs (reads := fun r hr => reads r (List.mem_cons_of_mem f hr))
+        (total := rest m)
+      rw [List.map_cons,readFrames,fromInputs_bind]
+      constructor
+      · rintro ⟨_|m,u,v,rfl,one,more⟩
+        · cases v <;> cases more
+        obtain ⟨rfl,ok⟩ := (reads f (by simp) u m).mp one
+        rw [fromInputs_return,Option.map_eq_some_iff] at more
+        obtain ⟨_|ns,run,eq⟩ := more
+        · contradiction
+        cases eq
+        obtain ⟨rfl,size,all⟩ := (next u v ns).mp run
+        refine ⟨rfl,congrArg Nat.succ size,?_⟩
+        intro g y mem
+        rcases List.mem_cons.mp mem with eq | mem
+        · cases eq; exact ok
+        · exact all mem
+      · rintro ⟨rfl,len,all⟩
+        cases ms with
+        | nil => contradiction
+        | cons m ms =>
+          refine ⟨some m,m,ms.flatten,rfl,(reads f (by simp) m m).mpr ⟨rfl,all (by simp)⟩,?_⟩
+          have run := (next m ms.flatten ms).mpr ⟨rfl,Nat.succ.inj len,
+            fun {_ _} h => all (List.mem_cons_of_mem _ h)⟩
+          rw [fromInputs_return,run]
+          rfl
+
+end Verity.Endpoint
+
+namespace Verity.Endpoint
 variable {L V A B : Type} [DecidableEq L] {a b : L}
 
-/-- The peer gets a prefix of the tape. If the sender finishes with
-a designated result, the peer got the whole tape. No condition on
-the peer's own result, inputs or willingness to receive is needed. -/
+/-- A designated result requires delivery of the full tape. The peer
+need not finish or return a successful result. -/
 theorem Sends.delivered {ok : A → Prop} (ab : a ≠ b) (p : Endpoint L V A) (q : Endpoint L V B)
-    (stop : A) (xs : List V) (h : Sends ok p xs.length) :
-    let sent := supply stop p xs
-    let seen := Endpoint.incoming b a q sent
-    seen <+: xs ∧ (∀ x rest, runAgainst a b sent q = some (x,rest) → ok x → seen = xs) := by
+    (stop : A) (xs : List V) (h : Sends ok p xs.length) {x : A} {rest : Endpoint L V B}
+    (run : runAgainst a b (supply stop p xs) q = some (x,rest)) (good : ok x) :
+    incoming b a q (supply stop p xs) = xs := by
   induction p generalizing xs q with
-  | done x =>
-    have nil : Endpoint.incoming b a q (.done x) = [] := by cases q <;> rfl
-    refine ⟨by simp [supply,nil],?_⟩
-    intro y rest run hy
+  | done y =>
     cases run
-    exact nil.trans (List.length_eq_zero_iff.mp (h hy)).symm
+    cases rest <;> exact (List.length_eq_zero_iff.mp (h good)).symm
   | send l v p ih =>
     cases xs with
     | nil => exact False.elim (Nat.lt_irrefl _ h.1)
-    | cons x xs =>
+    | cons y xs =>
       cases q with
-      | done | send => simp [supply,incoming,connect,runAgainst,sentValues]
+      | done | send => simp [supply,runAgainst] at run
       | recv j k =>
-        by_cases e : l = b ∧ j = a
-        · obtain ⟨rfl,rfl⟩ := e
-          obtain ⟨pre,last⟩ := ih (k x) xs h.2
-          simpa [supply,incoming,connect,runAgainst,ab,ab.symm,sentValues] using
-            And.intro pre last
-        · simp [supply,incoming,connect,runAgainst,ab,ab.symm,e,sentValues]
+        rw [supply,runAgainst] at run
+        split at run
+        · rename_i labels
+          obtain ⟨_,rfl,rfl⟩ := labels
+          simpa [supply,incoming,connect,ab.symm,sentValues] using ih (k y) xs h.2 run
+        · contradiction
   | recv l k ih =>
     cases q with
-    | done | recv => simp [supply,incoming,connect,runAgainst,sentValues]
-    | send j x q =>
-      by_cases e : j = a ∧ l = b
-      · obtain ⟨rfl,rfl⟩ := e
-        simpa [supply,incoming,connect,runAgainst,ab,ab.symm,sentValues] using ih x q xs (h x)
-      · simp [supply,incoming,connect,runAgainst,ab,ab.symm,e,sentValues]
+    | done | recv => simp [supply,runAgainst] at run
+    | send j y q =>
+      rw [supply,runAgainst] at run
+      split at run
+      · rename_i labels
+        obtain ⟨_,rfl,rfl⟩ := labels
+        simpa [supply,incoming,connect,ab,ab.symm,sentValues] using ih y q xs (h y) run
+      · contradiction
 
 omit [DecidableEq L] in
 /-- Before all required sends, a verdict that rejects every failed read
@@ -255,7 +371,6 @@ theorem Sends.verdict_delivers {p : Endpoint L V (Option A)} (ab : a ≠ b) (q :
     sends.return_map f (by rintro (_|x) <;> simp [reject])
   dsimp only
   rw [← supply_return]
-  obtain ⟨pre,all⟩ := h.delivered ab _ q (f none) xs
-  exact ⟨pre,fun r eq => all true r eq rfl⟩
+  exact ⟨sentValues_supply_prefix ..,fun _ run => h.delivered ab _ q (f none) xs run rfl⟩
 
 end Verity.Endpoint

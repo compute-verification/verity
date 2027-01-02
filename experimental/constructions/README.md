@@ -690,7 +690,7 @@ schedule and encoding widths. Fix challenges of the specified lengths.
   exact threshold for any run that can pass.
 
 **What must the simulator reproduce?** Fix the public statement and one
-adaptive auditor. The [joint view](../../security/Proofs/Constructions/EndpointView.lean)
+adaptive auditor. The [joint view](../../security/Proofs/Core/Game/EndpointPrivacy.lean)
 retains its prior state, all deliveries and its residual endpoint for every
 interruption of one run. Each row gives an equivalent statistical simulation
 problem with the same error and one simulator across all supported openings.
@@ -895,7 +895,7 @@ the error terms and seed restriction. Extraction time remains unbounded.
 needs only the challenges and the prover bits actually delivered, even if
 the peer stops inside a reply. There are no sender labels, lengths or
 completion flags supplied separately. The receiver replays its own sends.
-[`lastInput_iff`](../../security/Proofs/Constructions/EndpointInput.lean)
+[`lastInput_iff`](../security/Proofs/Endpoint/Input.lean)
 characterizes when this works. A successful exchange may be empty or
 finish with a receive. Otherwise a refused final send and a silently
 received one give identical inputs. Flock ends with a nonempty reply.

@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.EndpointView
+public import security.Proofs.Endpoint.View
 public import Proofs.Core.Game.Retry
 public import Proofs.Core.Game.Record
 public import security.Proofs.Transmission

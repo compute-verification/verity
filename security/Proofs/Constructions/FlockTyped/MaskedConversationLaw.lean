@@ -3,9 +3,7 @@ module
 public import Proofs.Constructions.FlockTyped.ConversationLaw
 public import Proofs.Constructions.FlockTyped.MaskedDrawsBack
 
-/-! Masked Flock's conversation, the laws of its run against any prover, from Flock's (`accepted_iff`,
-`twicePhase_order`): the run is accepted exactly where its response reads and `maskedFlock` accepts it
-(`maskedVerdictAt_iff`), and the cap and the first repetition are fixed by the coins before them (`masked_session_order`). -/
+/-! The check and challenge order for masked Flock against an arbitrary prover. -/
 
 @[expose] public section
 set_option autoImplicit false
@@ -34,10 +32,18 @@ theorem maskedVerdictAt_iff (s : DecidedStatement D commit) (σ : Strategy)
 
 omit [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [Inv E] [Extension E] [DecidableEq E]
   [Inhabited Digest] [DecidableEq Digest] in
-/-- **The masked session's order** (`MaskedSessionOrder`). -/
-theorem masked_session_order : MaskedSessionOrder (E := E) coin numberBits := fun S σ c c' fit _ =>
-  twicePhase_order coin numberBits .nothing 0 S (maskedRepetitionPhase coin numberBits .nothing 0 S)
-    (.maskedReply coin numberBits .nothing 0) σ c.points c'.points
-    c.first c'.first c.second c'.second ((maskedRepetitionPhase_fits coin numberBits .nothing 0 S c.first).mpr fit.1)
+/-- The initial commitment precedes every challenge. Once the link points
+and first repetition are fixed, the rest of the challenges cannot affect
+that prefix. Only the first repetition needs its prescribed lengths. -/
+theorem masked_session_order (S : Constraints) (σ : Strategy) (c c' : MaskedSessionCoins E S) :
+    let log := fun x : MaskedSessionCoins E S =>
+      chainMessages (maskedSessionTurns S numberBits) σ (maskedSessionDraws coin numberBits x)
+    let n := 2 + (maskedRepetitionTurns S numberBits).length
+    (log c).take 1 = (log c').take 1 ∧
+      (c.points = c'.points → c.first = c'.first → c.first.Fit → (log c).take n = (log c').take n) := by
+  intro log n
+  have order := twicePhase_order coin numberBits .nothing 0 S (maskedRepetitionPhase coin numberBits .nothing 0 S)
+    (.maskedReply coin numberBits .nothing 0) σ c.points c'.points c.first c'.first c.second c'.second
+  exact ⟨order.1,fun points first fit => order.2 points first ((maskedRepetitionPhase_fits ..).mpr fit)⟩
 
 end Constructions.FlockTyped

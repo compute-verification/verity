@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Constructions.EndpointPrefix
+public import security.Proofs.Endpoint.Prefix
 public import Proofs.Constructions.FlockTyped.BitLog
 
 @[expose] public section

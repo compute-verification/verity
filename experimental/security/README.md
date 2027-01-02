@@ -57,6 +57,11 @@ Fix the party's code and include its available inputs and coins. Restrict the ex
 
 **When can we use a shorter view?** [`Determines.iff_decisions`](../verity/math/Determination.lean) proves that a summary suffices for every deterministic decision exactly when equal summaries imply equal views. A particular decision can require less. A logical skip loses information if one wire arrived before another went missing. An incoming-only record loses send completions. [Both counterexamples](../evidence/Proofs/Examples/Placement.lean) are checked. A privacy claim about logical turns needs a separate argument before it applies to a wire implementation.
 
+For a fixed endpoint, distinguish two questions about incoming values.
+
+* **Can we recover the result?** [`lastInput_iff`](Proofs/Endpoint/Input.lean) gives the exact condition when refusal counts as failure. Every successful two-party exchange must be empty or end in a receive. [`fromInputs_readFrames`](Proofs/Endpoint/Input.lean) reduces replay to checking the individual frames when the request completes on every list of the prescribed length and each reader consumes exactly one valid frame.
+* **Can we recover every interruption?** With the observer fixed by its prior state and other parties idle, [`replies_determine_iff`](Proofs/Endpoint/View.lean) says that the prior state and delivered replies suffice exactly when they also determine how many of the observer’s sends succeeded. [`replayPair_eq`](Proofs/Endpoint/Prefix.lean) recovers the residual endpoint at each cut.
+
 ### One period
 
 Fix a [period graph](../verity/protocols/Verity.lean). The last verifier action must agree with the graph output. [Replay](Proofs/PROGRAM.md) checks all prover replies against one $P$ using its own inputs, coins, control signals and received messages. Each party advances its own input sequence when called. A private action by another party cannot advance it. Later messages preserve the [earlier prefix](Proofs/Computation.lean). Reusing a proof in a later period requires agreement on the [wiring and values](../verity/circuits/Growth.lean) it used.

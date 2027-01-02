@@ -75,7 +75,7 @@ running the public receiver on this input. Its running time remains unbounded.
 The standalone check rejects trailing bits in a supplied buffer. Sends after
 the live verifier returns were never delivered and do not belong in that buffer.
 
-[Interruption privacy](../../../security/Proofs/Constructions/EndpointView.lean)
+[Interruption privacy](../../../security/Proofs/Core/Game/EndpointPrivacy.lean)
 concerns every cut of the same execution. The unrestricted delivery log and the
 verifier’s prior state determine its pending offers and local result at each cut.
 A verifier that stops after one bit need never see the rest of the message.
