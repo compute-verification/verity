@@ -45,8 +45,8 @@ theorem maskedWord_eq (seed : List C) (run : C → Option R) (cap : List Digest)
         fixed c (by simp) m e, Option.getD_some, List.flatMap_cons, List.flatMap_map]
       rfl
 
-/-- The decoder can search the mathematical list. This makes no claim
-about the work needed to compute that list. -/
+/-- List-decode the pooled first word and return the first satisfying table.
+The arithmetic bound for decoding excludes the rest of recovery. -/
 noncomputable def maskedExtractor {W : Type} (padding : F128) (rep : ℕ)
     (decode : Table S → W) (seed : List C) : Extractor C (C × Option R) W :=
   Extractor.rerunAll seed fun logs =>

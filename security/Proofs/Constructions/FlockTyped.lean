@@ -303,6 +303,9 @@ Both remain in the package build and proof audit.
 * `MaskedCandidate` obtains an original batch candidate outside the row and opening errors (`maskedFlock_candidate`).
 * `MaskedFrontDraws` groups the front challenges in delivery order (`masked_front_blocks`).
 * `MaskedFrontCount` and `MaskedLinkCount` count front and public-region errors (`masked_front_count`, `masked_link_count`).
+* `DecodeColumns` uses one agreement test for both codes (`mem_decodeColumns`).
+  `MaskedDecoder` proves exact membership in the padded list (`decodedPads_exact`)
+  and bounds the decoder's field operations (`decodePaddedRows_complexity`).
 * `MaskedTable` gives a satisfying table on the bounded list (`maskedFlock_table`).
 * `MaskedRecovery` decodes a circuit opening using only the reruns (`masked_recovery`).
 * `MaskedExtract` reduces failed extraction on a passing session to six errors (`masked_extract`).

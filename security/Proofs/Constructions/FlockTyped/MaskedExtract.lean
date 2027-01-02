@@ -27,6 +27,7 @@ theorem masked_extract {Digest : Type} [Inhabited Digest] [DecidableEq Digest]
     (seed : List (MaskedSessionCoins F128 (constraints s))) (fits : ∀ c ∈ seed, c.Fit)
     (c : MaskedSessionCoins F128 (constraints s)) (fit : c.Fit)
     (m : MaskedSessionResponse Digest F128 (constraints s))
+    (large : 25 ≤ (constraints s).m) (small : (constraints s).m ≤ 35)
     (rad : ℕ → ℕ) (later : Bool × Fin (levelsAt (constraints s).m - 1) →
       MaskedSessionCoins F128 (constraints s) → List (Entry Digest))
     (pads : LinkPoints F128 (constraints s) → MaskedCoins F128 (constraints s) →
@@ -68,6 +69,6 @@ theorem masked_extract {Digest : Type} [Inhabited Digest] [DecidableEq Digest]
   apply masked_recovery node leaf saltBits D eval commit constraints decode decodes s padding rep
     coin bits digest width σ d shape seed fits c fit m parsed
   exact maskedFlock_table D commit constraints padding node leaf tauLeaf saltBits point s m c second
-    rad pool pads ok valid.1 valid.2 rows explained good front linked
+    large small rad pool pads ok valid.1 valid.2 rows explained good front linked
 
 end Constructions.FlockTyped.Deployed

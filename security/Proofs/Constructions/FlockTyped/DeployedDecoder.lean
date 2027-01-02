@@ -2,7 +2,7 @@ module
 
 public import Proofs.Constructions.FlockTyped.ConversationListSize
 public import Proofs.Constructions.FlockTyped.DeployedListSize
-public import Proofs.Flock.Claims.GS.Radius
+public import Proofs.Constructions.FlockTyped.DecodeColumns
 
 /-! Decode the filled first word by interleaved Reed–Solomon list decoding. A malformed
 row can agree after padding. Rechecking the original rows keeps exactly the nearby tables. -/
@@ -12,9 +12,6 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped.Deployed
 open Verity Constructions.Common FlockSoundness FlockSoundness.Model Claims.GS
 open _root_.Flock (F128)
-
-noncomputable def columns (lv : Level) (w : ℕ → List Word) :=
-  (List.finRange (2 ^ (modelLevel lv).logLen)).map fun q => (q.val, fun ℓ => wordTable lv w ℓ q)
 
 noncomputable def agreement (lv : Level) := 1 - (modelLevel lv).radius
 
@@ -42,33 +39,13 @@ theorem decodeRows_complexity :
 theorem mem_decodeRows (len : lv.d ≤ 64) (many : 10000 < 2 ^ lv.d * 2 ^ lv.cols)
     (rad : ℕ) (within : (rad : ℝ) ≤ 2 ^ lv.d * (modelLevel lv).radius)
     (w : ℕ → List Word) (g : ℕ → F128) (near : Near packing omega lv rad w g) :
-    msgOf lv g ∈ decodeRows lv hc (columns lv w) := by
-  classical
-  refine mem_gsDecode code rf128 reader ?_ _ ?_ ?_ _ ?_
-  · rw [agreement_eq]; positivity
-  · apply Claims.Flock.levelZero_points_nodup
-    · rw [columns, List.map_map]
-      exact (List.nodup_finRange _).map Fin.val_injective
-    · intro p hp
-      obtain ⟨q, _, rfl⟩ := List.mem_map.mp hp
-      exact lt_of_lt_of_le q.isLt (Nat.pow_le_pow_right (by norm_num) len)
-  · rw [columns, List.length_map, List.length_finRange, agreement_eq]
-    exact johnsonCount_le_len (Nat.two_pow_pos _) many
-  · unfold Claims.IRS.agreeCount
-    rw [Claims.Flock.levelZero_enc, columns, List.length_map, List.length_finRange,
-      List.filter_map, List.length_map]
-    let P := fun q : Fin (2 ^ (modelLevel lv).logLen) =>
-      Claims.Flock.levelZeroEnc execArith lv.lanes lv.cols (msgOf lv g) q.val =
-        fun ℓ => wordTable lv w ℓ q
-    change agreement lv * ↑(2 ^ lv.d : ℕ) ≤ ↑(((List.finRange _).filter fun q => decide (P q)).length)
-    rw [length_filter_finRange P, Nat.cast_pow, Nat.cast_ofNat]
-    apply le_trans (close_of_near lv (by omega) rad within w g near)
-    apply Nat.cast_le.mpr
-    apply Finset.card_le_card
-    intro q hq
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hq ⊢
-    exact funext fun ℓ => (hq ℓ).symm
-
+    msgOf lv g ∈ decodeRows lv hc (columns (wordTable lv w)) := by
+  refine mem_decodeColumns code reader rfl len many (modelLevel lv).radius
+    (agreement_eq lv) (wordTable lv w) _ ?_
+  rw [Claims.Flock.levelZero_enc]
+  apply le_trans (close_of_near lv (by omega) rad within w g near)
+  apply le_of_eq
+  exact_mod_cast congrArg Finset.card (Finset.filter_congr_decidable _ _ _)
 
 private theorem unpack_msg (S : Constraints) (h1 : 22 ≤ S.m) (h2 : S.m ≤ 35)
     (z : Constructions.FlockTyped.Table S) :
@@ -103,7 +80,7 @@ noncomputable def decodeTables (S : Constraints) (w : ℕ → List Word) :
     List (Constructions.FlockTyped.Table S) :=
   let l := levelOf S.m 0
   if fits : l.cols ≤ 40 then
-    let candidates := (decodeRows l fits (columns l w)).map fun M => unpackTable packing S (tableOf M)
+    let candidates := (decodeRows l fits (columns (wordTable l w))).map fun M => unpackTable packing S (tableOf M)
     (candidates.filter fun z =>
       decide (hits (List.range (2 ^ l.d)) (fun q => w q ≠ codeword packing omega S z q) ≤ radAt S 0)).dedup
   else []

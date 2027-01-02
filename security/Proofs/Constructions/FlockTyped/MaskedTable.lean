@@ -2,6 +2,7 @@ module
 
 public import Proofs.Constructions.FlockTyped.MaskedCandidate
 public import Proofs.Constructions.FlockTyped.MaskedFrontCount
+public import Proofs.Constructions.FlockTyped.MaskedDecoder
 
 /-! A list fixed by the root contains a satisfying table outside the counted errors. -/
 @[expose] public section
@@ -16,16 +17,26 @@ recovered word. Different candidates can give the same table. -/
 noncomputable def maskedTables (S : Constraints) (padding : F128) (rep : ℕ)
     (word : ℕ → List Word) : List (Table S) :=
   let lv := hiddenLevel0 S.m
-  let candidates := padList execArith (modelLevel lv) lv.tPad lv.lanes 2 rep (laneTable word)
-  candidates.toList.map fun M => unpackTable packing S (tableOf (padWit (fOf padding) M))
+  (decodedPads lv rep word).map fun M => unpackTable packing S (tableOf (padWit (fOf padding) M))
 
 theorem maskedTables_length (S : Constraints) (padding : F128) (rep : ℕ) (word : ℕ → List Word) :
     let lv := hiddenLevel0 S.m
     lv.d ≤ 40 → 2 ^ lv.cols + lv.tPad ≤ 2 ^ lv.d →
     (maskedTables S padding rep word).length ≤ (modelLevel lv).padListBound lv.tPad := by
   intro lv hd room
-  rw [maskedTables, List.length_map, Finset.length_toList]
-  exact hidden_list_bound lv hd room rep word
+  rw [maskedTables, List.length_map, ← List.toFinset_card_of_nodup (decodedPads_nodup lv rep word)]
+  exact (Finset.card_le_card (decodedPads_subset lv rep word)).trans (hidden_list_bound lv hd room rep word)
+
+private theorem decodedPads_first (m : ℕ) (large : 25 ≤ m) (small : m ≤ 35) (rep : ℕ)
+    (word : ℕ → List Word) :
+    let lv := hiddenLevel0 m
+    (decodedPads lv rep word).toFinset =
+      padList execArith (modelLevel lv) lv.tPad lv.lanes 2 rep (laneTable word) := by
+  have all : ∀ n < 36, 25 ≤ n → let lv := hiddenLevel0 n
+    lv.d ≤ 40 ∧ 2 ^ lv.cols + lv.tPad ≤ 2 ^ lv.d ∧
+      10000 < 2 ^ lv.d * (2 ^ lv.cols + lv.tPad) := by decide
+  obtain ⟨hd, room, many⟩ := all m (by omega) large
+  exact decodedPads_exact _ hd room many rep word
 
 /-- Any one repetition suffices. The candidate surviving the batch
 satisfies all products and pins outside the front error. The link
@@ -38,6 +49,7 @@ theorem maskedFlock_table {Digest : Type} [Inhabited Digest] [DecidableEq Digest
     (tauLeaf : Word → List Bool → Digest) (saltBits : ℕ) (point : ℕ → F128)
     (s : DecidedStatement D commit) (m : MaskedSessionResponse Digest F128 (constraints s))
     (c : MaskedSessionCoins F128 (constraints s)) (second : Bool)
+    (large : 25 ≤ (constraints s).m) (small : (constraints s).m ≤ 35)
     (rad : ℕ → ℕ) (pool : ℕ → List (Entry Digest))
     (pads : LinkPoints F128 (constraints s) → MaskedCoins F128 (constraints s) →
       Fin (padCount (constraints s)) → F128)
@@ -68,7 +80,11 @@ theorem maskedFlock_table {Digest : Type} [Inhabited Digest] [DecidableEq Digest
   obtain ⟨product, eqs, M, mem, claim⟩ := maskedFlock_candidate D commit constraints padding node leaf
     tauLeaf saltBits point s m c second rad pool pads ok closed fixed rows explained good
   let z := unpackTable packing S (tableOf (padWit (fOf padding) M))
-  have listed : z ∈ tables m.root := List.mem_map.mpr ⟨M, Finset.mem_toList.mpr mem, rfl⟩
+  have found : M ∈ decodedPads (hiddenLevel0 S.m) rep (word m.root) := by
+    apply List.mem_toFinset.mp
+    erw [decodedPads_first S.m large small rep (word m.root)]
+    exact mem
+  have listed : z ∈ tables m.root := List.mem_map.mpr ⟨M, found, rfl⟩
   have valid : ¬ FalseIn S z links :=
     fun failed => front ⟨z, listed, failed, eqs, product, claim⟩
   obtain ⟨products, pins, regions⟩ := Classical.not_not.mp valid

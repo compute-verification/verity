@@ -163,7 +163,7 @@ theorem projectedMasked_knowledge_sound {A : Type} (limit : Nat) (second : Bool)
   · intro p c fit
     exact congrArg (Prod.mk c) (maskedBitStrategy_response C s least limit p c fit)
   · intro p c fit ok
-    rw [← maskedBitStrategy_response C s least limit p c fit,← verifyMaskedMessages_replay setup s c fit]
-    exact ok
+    rw [← maskedBitStrategy_response C s least limit p c fit]
+    exact (verifyMaskedMessages_replay setup s c fit (projectedMaskedReplies (shape) limit p c)).symm.trans ok
 
 end Constructions.FlockTyped.Deployed

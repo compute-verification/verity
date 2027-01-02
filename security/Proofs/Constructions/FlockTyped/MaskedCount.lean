@@ -85,7 +85,7 @@ theorem masked_count {Digest : Type} [Inhabited Digest] [DecidableEq Digest]
   rintro c mem ⟨m, parsed, ok, fail⟩
   rcases masked_extract D eval commit constraints decode decodes s padding second node leaf tauLeaf
     saltBits point coin bits digest width σ d shape seed fits c (fit_maskedSession mem) m
-    (maskedRadius S) later pads parsed ok fail with pad | rows | level | rest
+    large small (maskedRadius S) later pads parsed ok fail with pad | rows | level | rest
   · exact .inl ⟨m, parsed, ok, pad⟩
   · exact .inr (.inl ⟨second, rows⟩)
   · exact .inr (.inr (.inl ⟨m, parsed, ok, level⟩))

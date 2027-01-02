@@ -471,8 +471,12 @@ Rechecking matters because padding can hide missing or excess lanes.
 `decodeRows_complexity` bounds field operations of the decoding step by
 `flockPoly` in the column bits. This excludes filling the word, rechecking,
 deduplication and final witness checks.
-The [masked extractor](../../../security/Proofs/Constructions/FlockTyped/MaskedRecovery.lean)
-still uses the mathematical list of nearby padded rows.
+The [masked decoder](../../../security/Proofs/Constructions/FlockTyped/MaskedDecoder.lean)
+includes the two extra lanes of the selected repetition and uses its padded
+rate. For 25 ≤ m ≤ 35 the resulting set equals the padded list in the
+security proof. The extractor can choose either repetition. The decoder
+bound uses `zkPoly` and has the same exclusions. Both modes use
+[the same column agreement proof](../../../security/Proofs/Constructions/FlockTyped/DecodeColumns.lean).
 
 ### Reducing a masked repetition
 
