@@ -2,6 +2,7 @@ module
 
 public import Proofs.Constructions.FlockTyped.SessionPrivacy
 public import Proofs.Constructions.FlockTyped.MaskedTapeVerifier
+public import Proofs.Constructions.FlockTyped.RecordedKnowledge
 public import Proofs.Constructions.FlockTyped.BitCompleteness
 public import Proofs.Constructions.FlockTyped.Live
 import security.Proofs.Transfer.Finite

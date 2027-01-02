@@ -1,6 +1,6 @@
 module
 public import Proofs.Constructions.FlockTyped.MaskedChallengeTape
-public import Proofs.Constructions.FlockTyped.MaskedProverBits
+public import Proofs.Constructions.FlockTyped.LastReply
 public import Proofs.Constructions.FlockTyped.TapePrefix
 public import Proofs.Constructions.ChallengeBits
 
@@ -44,22 +44,25 @@ theorem maskedTapeVerifier_eq (c : MaskedSessionCoins F128 (shape)) (fit : c.Fit
   rw [maskedTapeVerifier,ite_eq_left (maskedChallengeTape_length _ _ fit),supply_masked _ _ _ fit]
   rfl
 
-theorem verifyMaskedTape_eq (c : MaskedSessionCoins F128 (shape)) (fit : c.Fit) (xs : Message) :
-    verifyTape (maskedTapeVerifier C s least limit) (maskedChallengeTape (shape) c,xs) =
-      checkMaskedProverBits C s least limit c xs := by
-  simp only [verifyTape,maskedTapeVerifier_eq C s least limit c fit,projectedMaskedVerifier,
-    fromInputs_return,checkMaskedProverBits]
-  cases fromInputs prover (projectedMaskedSession (shape) limit c) xs <;> rfl
-
 theorem verifyMaskedTape_run {A : Type} (p : Endpoint Party Bool A) (bs : Message) :
-    verifyTape (maskedTapeVerifier C s least limit) (recordTape (maskedTapeVerifier C s least limit) p bs ()) =
-      (runAgainst verifier prover (maskedTapeVerifier C s least limit bs) p).any Prod.fst := by
-  unfold recordTape verifyTape maskedTapeVerifier
-  dsimp only
+    let v := maskedTapeVerifier C s least limit
+    verifyTape v (recordTape v p bs ()) = (runAgainst verifier prover (v bs) p).any Prod.fst := by
+  dsimp only [recordTape,verifyTape,maskedTapeVerifier]
   split
   · exact LastInput.verdict verifier_ne_prover
       ((maskedSession_lastInput (shape) limit (zeroMaskedCoins (shape))).supply bs) _ p
   · cases p <;> rfl
+
+/-- The tape and delivered bits suffice under arbitrary scheduling.
+A refusal can prevent a return, but no policy can create a new positive verdict. -/
+theorem maskedTapeVerifier_schedule {A : Type} (p : Endpoint Party Bool A) (bs : Message) :
+    let v := maskedTapeVerifier C s least limit
+    verifyTape v (recordTape v p bs ()) = true ↔
+      ∃ (ss : List Party) (guard : Delivery Party Bool → Bool),
+        (executePrefix (peers verifier_ne_prover.symm p (v bs)) ss guard).2 verifier = .done true := by
+  dsimp only
+  rw [verifyMaskedTape_run]
+  exact verifier_schedule _ _
 
 theorem maskedTapeVerifier_delivers {A : Type} (bs : Message) (p : Endpoint Party Bool A) :
     let v := maskedTapeVerifier C s least limit bs

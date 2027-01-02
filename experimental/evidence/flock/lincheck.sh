@@ -29,7 +29,7 @@ if [[ "${1:-}" == --receivers ]]; then
   done
   # The tape verifiers must compile without the prover or the security reductions.
   lake env bash ../../experimental/audit.sh --forbid-imports Proofs.Constructions.FlockTyped.RawTape \
-    Proofs.Constructions.FlockTyped.{BitHonest,BitSound,MaskedProverBits,TapeSecurity,MaskedTapeSecurity}
+    Proofs.Constructions.FlockTyped.{BitHonest,BitSound,RecordedKnowledge,TapeSecurity,MaskedTapeSecurity}
   exit 0
 fi
 if [[ "${1:-}" == --channel ]]; then

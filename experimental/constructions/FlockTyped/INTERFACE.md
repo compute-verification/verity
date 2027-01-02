@@ -871,7 +871,7 @@ of the root. It searches the padded list for a satisfying table and
 applies the statement decoder. It never receives the pads, the later
 row pools or the reference session.
 
-[On the wire](../../../security/Proofs/Constructions/FlockTyped/MaskedProverBits.lean)
+[On the wire](../../../security/Proofs/Constructions/FlockTyped/MaskedTapeSecurity.lean)
 the extractor reconstructs frames from the prover bits delivered on
 each rerun. A partial frame stays partial. The verifier rejects missing,
 malformed and trailing input.

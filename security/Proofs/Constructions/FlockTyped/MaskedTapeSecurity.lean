@@ -1,4 +1,5 @@
 module
+public import security.Proofs.Endpoint.Argument
 public import Proofs.Constructions.EndpointWire
 public import Proofs.Constructions.EndpointCommitment
 public import Proofs.Constructions.FlockTyped.MaskedBitHonest
@@ -125,24 +126,24 @@ theorem maskedTape_knowledge_sound {A : Type} (second : Bool)
   intro cs run entries write
   let strategy := (maskedSessionPhase numberCodec 128 digestCodec 512 (shape)).bitStrategy (A := A) limit
   obtain ⟨d,shaped,rate,rates,sound⟩ :=
-    maskedProverBits_knowledge_sound (A := A) C s least limit second large small
+    projectedMasked_knowledge_sound (A := A) C s least limit second large small
   refine ⟨strategy,?_,d,(maskedSessionPhase_shaped ..).mp shaped,rate,rates,?_⟩
   · intro p c fit
     rw [← Replies.maskedSession_eq]
     exact (maskedBitStrategy_response C s least limit p c fit).symm
-  let read := completeMaskedCoins numberCodec 128 (shape)
-  refine KnowledgeSound.encodeChallenges (fun c => c ∈ cs) write read (Prod.map read id)
-    (fun c h => completeMaskedCoins_tape _ c (fit_maskedSession h)) ?_ ?_ ?_ sound
-  · intro p c x hc
-    have fit := fit_maskedSession hc
-    dsimp only [recordTape,Prod.map,id_eq,write,read]
-    rw [completeMaskedCoins_tape _ _ fit,maskedTapeVerifier_eq _ _ _ _ _ fit]
-  · intro p c x hc
-    have fit := fit_maskedSession hc
-    cases x
-    rw [verifyMaskedTape_run,maskedTapeVerifier_eq _ _ _ _ _ fit,← checkMaskedProverBits_eq]
-  · intro p
-    exact recordedWithin.onSupport C s least second d rate (strategy p)
+  let read := fun bs =>
+    ((Draws.maskedSession (Format.number numberCodec 128) (shape)).all bs).getD (zeroMaskedCoins (shape))
+  refine KnowledgeSound.fromInputs verifier_ne_prover (fun c => c ∈ cs) write read ?_
+    (projectedMaskedSession (shape) limit) (fun c => verifyMaskedMessages setup s (write c))
+    (maskedTapeVerifier C s least limit) (fun c hc => maskedTapeVerifier_eq _ _ _ _ c (fit_maskedSession hc))
+    (fun c _ => maskedSession_lastInput (shape) limit c)
+    (fun p => recordedWithin.onSupport C s least second d rate (strategy p)) sound
+  intro c hc
+  have fit := fit_maskedSession hc
+  dsimp only [read,write]
+  rw [← Draws.maskedSession_eq,maskedChallengeTape_eq _ _ fit,
+    readMaskedSessionCoins_back numberCodec 128 deployed_codecs.long deployed_codecs.back _ c fit]
+  rfl
 
 variable {A : Type}
 

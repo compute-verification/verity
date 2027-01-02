@@ -882,8 +882,8 @@ gives the extractor just the challenges and the sender and value of each
 delivered bit. Core replay recovers the verifier’s frames. This preserves
 the error terms and seed restriction. Extraction time remains unbounded.
 
-[`proverBits_knowledge_sound`](../../security/Proofs/Constructions/FlockTyped/ProverBits.lean)
-needs only the challenges and the prover bits actually delivered, even if
+Both modes apply [`KnowledgeSound.fromInputs`](../security/Proofs/Endpoint/Argument.lean).
+An extractor needs only the private tape and the prover bits actually delivered, even if
 the peer stops inside a reply. There are no sender labels, lengths or
 completion flags supplied separately. The receiver replays its own sends.
 [`lastInput_iff`](../security/Proofs/Endpoint/Input.lean)
@@ -946,10 +946,10 @@ leaves at least one reply missing because the session ends with a prover send.
   `projectedMasked_knowledge_sound` applies to any bit prover at a fixed
   frame budget for 25 ≤ `m` ≤ 35. One message prover represents that
   prover for every supported challenge, including all extractor reruns.
-  [`maskedProverBits_knowledge_sound`](../../security/Proofs/Constructions/FlockTyped/MaskedProverBits.lean)
-  gives the extractor just the challenge vector and the prover bits received
+  [`maskedTape_knowledge_sound`](../../security/Proofs/Constructions/FlockTyped/MaskedTapeSecurity.lean)
+  gives the extractor just the challenge tape and the prover bits received
   on each rerun. Core replay recovers the frames even if the peer stops
-  inside a reply. `projectedMaskedVerifier_schedule` equates a positive replay
+  inside a reply. `maskedTapeVerifier_schedule` equates a positive replay
   with reaching a positive verdict under some Core delivery schedule.
   Replay rejects trailing input. Bits the peer offers after the verifier
   has stopped are never delivered.

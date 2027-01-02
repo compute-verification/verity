@@ -287,8 +287,7 @@ Both remain in the package build and proof audit.
 * `PadRecovery` combines the two comparisons without independence (`pad_recovery`).
 * `PassingPads` bounds invalid pads in parsed sessions (`passing_pads`).
 * `MaskedBitHonest` transfers completeness to the live masked verifier when each honest reply fits (`projectedMasked_complete`).
-* `MaskedProverBits` recovers masked knowledge soundness from the challenges and the prover bits delivered on each rerun
-  (`maskedProverBits_knowledge_sound`).
+* `KnowledgeSound.fromInputs` gives both extractors only the private tape and the prover bits delivered on each rerun.
 * `MaskedSessionCount` and `MaskedChallengeTape` prove that uniform bit strings give exactly the prescribed
   challenges across the main run and reruns (`masked_verifier_tapes`).
 * `MaskedTapeVerifier` supplies one bit per send and replays the same endpoint (`verifyMaskedTape_run`).

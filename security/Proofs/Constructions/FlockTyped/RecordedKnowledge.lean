@@ -55,6 +55,20 @@ noncomputable def shapedReply (c : Draw) (fit : c.Fit) :
     sizedNode sizedLeaf sizedTau 1536 innerPoint low D commit setup (encode C · least) (maskSlot C)
     s trace tape c fit
 
+theorem recordedWithin.onSupport (second : Bool) (d : MaskedSessionResponse (ByteDigest 64) F128 (shape))
+    (rate : (Cap) → Strategy → ℕ → ℝ) (σ : Strategy) (x : Unit)
+    (bad bad' : (Draw) × List (Draw) → Prop) :
+    let cs := everyMaskedSession coinList (shape)
+    (∀ r : (Draw) × List (Draw), r.1 ∈ cs → (∀ c ∈ r.2, c ∈ cs) → (bad r ↔ bad' r)) →
+    recordedWithin C s least second d rate σ x bad → recordedWithin C s least second d rate σ x bad' := by
+  intro cs events prior u v n hu hv hn budget pos error
+  refine le_trans ?_ (prior u v n hu hv hn budget pos)
+  apply Nat.cast_le.mpr
+  refine hits.mono_mem _ ?_
+  rintro ⟨c,seed⟩ mem h
+  obtain ⟨hc,hs⟩ := Transfer.pairs_mem.mp mem
+  exact (events (c,seed) hc ((mem_seqs cs).mp hs).2).mpr h
+
 local notation "Response" => MaskedSessionResponse (ByteDigest 64) F128 (shape)
 local notation "responseAt" => maskedRunResponse numberCodec 128 digestCodec 512 D commit setup s
 

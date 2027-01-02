@@ -2,7 +2,8 @@ module
 public import security.Proofs.Counting
 public import Proofs.Constructions.ChallengeBits
 public import Proofs.Constructions.FlockTyped.TapePrefix
-public import Proofs.Constructions.FlockTyped.ProverBits
+public import Proofs.Constructions.FlockTyped.LastReply
+public import security.Proofs.Endpoint.Argument
 public import Proofs.Constructions.FlockTyped.DirectRun
 public import Proofs.Constructions.FlockTyped.SeedDistribution
 
@@ -42,24 +43,22 @@ theorem verifyTape_iff (limit : Nat) (bs xs : Message) :
       budget ≤ limit := by
   by_cases len : bs.length = challengeBits shape
   case neg => cases xs <;> simp [verifyTape,tapeVerifier,len,fromInputs]
-  obtain ⟨hc,eq,_⟩ := challengeTape_complete shape bs len
-  let c := completeCoins numberCodec 128 shape bs
+  have mem : bs ∈ seqs [false,true] (challengeBits shape) := (mem_seqs _).mpr ⟨len,by simp⟩
+  obtain ⟨c,hc,rfl⟩ := List.mem_map.mp ((challengeTape_perm shape).mem_iff.mpr mem)
   have fit := session_fit shape c hc
-  have live := tapeVerifier_eq C s least limit c fit
-  have wire := checkBits_wire C s least c fit
-  rw [show challengeTape shape c = bs from eq] at live wire
-  rw [and_iff_right len,verifyTape,live,projectedVerifier,fromInputs_return,← wire]
+  rw [and_iff_right len,verifyTape,tapeVerifier_eq _ _ _ _ c fit,projectedVerifier,
+    fromInputs_return,← checkBits_wire C s least c fit]
   have result : ∀ r : Option (Option (List Message)),
       (r.map fun ms => checkBits C s least (c,ms)).getD false = checkBits C s least (c,r.join) := by
     intro r
     cases r <;> rfl
   rw [result]
   refine List.any_splitExact xs (Frame.replyBits 128 512 1536 shape)
-    (readProverBits C s least limit c xs) (fun ms => checkBits C s least (c,some ms)) _ ?_
+    (fromInputs prover (projectedSession shape limit c) xs).join (fun ms => checkBits C s least (c,some ms)) _ ?_
   intro ms pass
   obtain ⟨sizes,frames⟩ := checkBits_frames C s least c fit ms pass
   refine ⟨sizes,?_⟩
-  rw [readProverBits,Option.join_eq_some_iff,← session_endpoint shape limit c fit,
+  rw [Option.join_eq_some_iff,← session_endpoint shape limit c fit,
     Frame.budget_iff 128 512 1536 shape ms sizes]
   exact Phase.fromInputs_frames (sessionPhase_stable ..) ((sessionPhase_fits ..).mpr fit) frames limit xs
 
@@ -140,19 +139,17 @@ theorem tape_knowledge_sound {A : Type}
   let S := shape
   have fit (c : SessionCoins F128 S) (hc : c ∈ challenges) : c.Fit :=
     session_fit S c ((verifier_challenges C s least).mem_iff.mp hc)
-  refine KnowledgeSound.encodeChallenges (fun c => c ∈ challenges) (challengeTape S)
-    (completeCoins numberCodec 128 S) (Prod.map (completeCoins numberCodec 128 S) id)
-    (fun c hc => completeCoins_tape S c (fit c hc)) ?_ ?_ ?_
-    (proverBits_knowledge_sound (A := A) C s least budget large small narrow ports reruns positive)
-  · intro p c x hc
-    dsimp only [recordTape,Prod.map,id_eq]
-    rw [completeCoins_tape S c (fit c hc),tapeVerifier_eq _ _ _ _ c (fit c hc)]
-    rfl
-  · intro p c x hc
-    cases x
-    rw [verifyTape_run,tapeVerifier_eq _ _ _ _ c (fit c hc),← checkProverBits_eq]
-  · intro p x bad bad' events
-    exact projectedBound.onSupport C s least budget reruns p x bad bad' events
+  let read := fun bs => ((readSessionCoins numberCodec 128 S).all bs).getD (zeroCoins S)
+  refine KnowledgeSound.fromInputs verifier_ne_prover (fun c => c ∈ challenges) (challengeTape S)
+    read ?_ (projectedSession S budget) (fun c ms => checkBits C s least (c,some ms))
+    (tapeVerifier C s least budget) (fun c hc => tapeVerifier_eq _ _ _ _ c (fit c hc))
+    (fun c _ => session_lastInput S budget c) (projectedBound.onSupport C s least budget reruns)
+    (projected_knowledge_sound (A := A) C s least budget large small narrow ports reruns positive)
+  intro c hc
+  dsimp only [read]
+  rw [challengeTape_eq S c (fit c hc),
+    readSessionCoins_back numberCodec 128 deployed_codecs.long deployed_codecs.back S c (fit c hc)]
+  rfl
 
 section
 variable {Public : Type} (statement : Public → DecidedStatement D commit)

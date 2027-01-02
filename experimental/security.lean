@@ -8,6 +8,7 @@ public import security.Proofs.Accounting.Compute.Recovery
 public import security.Proofs.Accounting.Memory
 public import security.Proofs.Accounting.Residual
 public import security.Proofs.Argument
+public import security.Proofs.Endpoint.Argument
 public import security.Proofs.Examples.Audits
 public import security.Proofs.Examples.Changing
 public import security.Proofs.Examples.Forced
