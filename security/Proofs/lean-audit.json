@@ -88,8 +88,6 @@
   "Proofs.Constructions.Finder",
   "Proofs.Constructions.Flock",
   "Proofs.Constructions.FlockTyped",
-  "Proofs.Constructions.FlockTyped.MaskedVerifyHeadlines",
-  "Proofs.Constructions.FlockTyped.MaskedVerifyTables",
   "Proofs.Constructions.Flock.Spot.NotBinding",
   "Proofs.Constructions.Flock.Spot.Tree",
   "Proofs.Constructions.Flock.Statement.Tabled",

@@ -112,17 +112,10 @@ stops (`MaskedSessionCoins.stops`), each test on the coins drawn by then (`stops
   `verifyBytes`, accepts exactly when the deployed verifier `Flock.verify` does, at a well-formed deployed statement
   (`StmtWF`, `RegionsWF`) under hm96 with SHA-512 that retains its rounds and whose ranges fit their slots. Checks on
   the statement; no assumption.
-* `typed_sound_of_setting_play`, `typed_knowledge_sound_of_setting_play`, `typed_complete_of_fitted_play`. PROBABILITY
-  over the verifier's live coins: the headlines of `constructions/Flock` with this library's `verify` deciding, on
-  that library's graph: soundness and knowledge soundness for any prover, completeness for the honest prover. Errors,
-  hypotheses and the break returned are that entry's.
 * `maskedVerifyBytes_iff`. ONE execution: `maskedVerifyBytes` accepts exactly the bytes the deployed masked verifier
   `Flock.Zk.verify` accepts, at such a statement with narrow leaves. Checks on the statement; no assumption.
-* `masked_sound_of_setting_play`, `masked_knowledge_sound_of_setting_play`, `masked_complete_of_fitted_play`,
-  `masked_shvzk_of_fitted_play`. The masked headlines of `constructions/Flock` with this library's masked `verify`
-  deciding, on that library's graph, at profiles with narrow leaves. The first three: PROBABILITY over the verifier's
-  live coins. The last, for an honest verifier: at any fixed coins, PROBABILITY over the prover's tape; primitive
-  idealized: hm96's leaves hide (`Hm96Hiding`, error δ). Errors and other hypotheses are that entry's.
+* `verifyReport_tables` and `maskedVerifyReport_tables` preserve the exact verdict and diagnostic
+  when the verifier uses precomputed tables. Both results cover arbitrary record text and proof files.
 * `masked_flock_simulation`, `Deployed.masked_flock_simulation`, with `masked_flock_zk`. PROBABILITY over the honest
   prover's tape, uniform over its window (`Window`), at any fixed coins of the deployed lengths, for an honest
   verifier: `Simulation`, Core's `SHVZK`, holds of `maskedSession`. What the session sends, at an opening that
@@ -183,20 +176,16 @@ covers adaptive verifiers with commitments to their challenges. It assumes hidin
 restart access, a public dummy opening and the stated resource and error bounds. See the endpoint
 results in `FlockTyped/INTERFACE.md` for how the bit protocol differs from the deployed byte format.
 
-Open deployment questions include whether every prover on the deployed wire gives a prover in
-the reference conversation with the same behavior. Other open items include
-completeness on the wire's bytes at a circuit statement (codecs at the deployed verifier's own digests, and a file the
-deployed verifier accepts); a `CommitmentCircuit` for the deployed commitment (the example's is of a toy); a circuit
-file that sets up `Deployed.stmtOut`'s statement: for the deployed circuit files' own statements the join is
-`typed_knowledge_sound_of_setting_play`, with the errors of `constructions/Flock`; any bound on the prover's or the
-verifier's time.
+The file checks assume a well-formed statement. Deployment still needs a circuit file that sets up
+the statement produced by `Deployed.stmtOut`, a circuit for the deployed port commitment, and a proof
+that honest runs produce accepted files. The verifier's and prover's total running times remain open.
 
 ## (iii) How Verity uses it
 
 SPOT's base argument is still `constructions/Flock`.
 
-The deployed check: `Flock.verify`, which `verifyBytes` equals (`verifyBytes_iff`); masked, `Flock.Zk.verify`, which
-`maskedVerifyBytes` equals (`maskedVerifyBytes_iff`).
+The deployed file checks are `Flock.verify` and `Flock.Zk.verify`. The verdict equivalences above apply
+to the file check. They do not transfer security from the older protocol to these endpoints.
 
 Parameter point: tables of 2^22 to 2^35 bits; two repetitions; a field of 2^128 elements; leaves with 1536 salt bits
 under SHA-512. `Example/Toy.lean` is a seven-gate statement; `security/Proofs/Constructions/FlockTyped/Example/run.sh`

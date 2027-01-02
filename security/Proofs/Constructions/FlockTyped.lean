@@ -4,36 +4,19 @@ public import Proofs.Constructions.FlockTyped.BoundedPrivacy
 public import Proofs.Constructions.FlockTyped.BytesKnowledgeSound
 public import Proofs.Constructions.FlockTyped.ChallengeUniform
 public import Proofs.Constructions.FlockTyped.ChallengeHistory
-public import Proofs.Constructions.FlockTyped.ClaimTransfer
 public import Proofs.Constructions.FlockTyped.Example.Replay
-public import Proofs.Constructions.FlockTyped.FoldedSides
 public import Proofs.Constructions.FlockTyped.LincheckBits
 public import Proofs.Constructions.FlockTyped.MaskedTapeSecurity
-public import Proofs.Constructions.FlockTyped.MaskedVerifyEqual
-public import Proofs.Constructions.FlockTyped.MaskedVerifyReport
 public import Proofs.Constructions.FlockTyped.PhaseDelivery
 public import Proofs.Constructions.FlockTyped.ProjectedBound
 public import Proofs.Constructions.FlockTyped.RecordReplay
-public import Proofs.Constructions.FlockTyped.RecordedProbability
 public import Proofs.Constructions.FlockTyped.StraightLinePrivacy
 public import Proofs.Constructions.FlockTyped.TapeSecurity
+public import Proofs.Constructions.FlockTyped.VerifyTables
 public import Proofs.Constructions.FlockTyped.ViewEquivalence
 
 /-!
 # The proofs about Flock and masked Flock
-
-## Transferring an existing argument
-
-`Proofs.Core.Interaction` connects the earlier security statements to
-`Complete`, `KnowledgeSound` and `Private`. For one table,
-`Deployed.record_knowledge_sound` applies the old knowledge bound to
-the bit endpoints if a writer turns each accepting run into an accepting
-record. `Deployed.record_replay` recovers the record verifier’s entire view
-on every rerun from the extractor's chosen challenges and the received bits.
-The writer sees only issued challenges and bits already delivered. The writer,
-witness translation and work bounds remain separate obligations.
-`unpackBlocks_uniform` proves equality of the challenge distributions
-under the block count and capacity conditions.
 
 ## Flock over a bit channel
 
@@ -123,6 +106,19 @@ must pay for replay and its comparison must survive replay.
 
 The remaining sections cover the underlying mathematical protocol,
 the masked variant, and the separate deployed byte format.
+
+## Transferring an existing argument
+
+`Proofs.Core.Interaction` connects the earlier security statements to
+`Complete`, `KnowledgeSound` and `Private`. For one table,
+`Deployed.record_knowledge_sound` applies the old knowledge bound to
+the bit endpoints if a writer turns each accepting run into an accepting
+record. `Deployed.record_replay` recovers the record verifier’s entire view
+on every rerun from the extractor's chosen challenges and the received bits.
+The writer sees only issued challenges and bits already delivered. The writer,
+witness translation and work bounds remain separate obligations.
+`unpackBlocks_uniform` proves equality of the challenge distributions
+under the block count and capacity conditions.
 
 ## The kit
 * `Algebra/*`: folds as sums, the library's sums, the equality weights (`eqAt_sum`).
@@ -238,15 +234,9 @@ the masked variant, and the separate deployed byte format.
 * `MaskedVerify*`: at a well-formed statement of one table, not wide-leaf, `maskedVerifyBytes` accepts exactly the bytes
   the deployed masked verifier does (`maskedVerifyBytes_of_verify`, `maskedVerifyBytes_iff`).
 
-### Comparisons with the earlier construction
-
-Only these two build targets also import the earlier Flock construction.
-Both remain in the package build and proof audit.
-
-* `MaskedVerifyHeadlines` imports `VerifyHeadlines`. They replace the verifier in the earlier
-  plain and masked protocol proofs (`typed_play`, `masked_play`).
-* `MaskedVerifyTables` imports `VerifyTables`. They establish equality for the verifiers computed
-  from tables (`verifyTables_eq`, `maskedVerifyTables_eq`).
+* `VerifyTables` proves `verifyReport_tables` and `maskedVerifyReport_tables`
+  for all record texts and proof files at a well-formed statement. The table
+  optimizations preserve the first failure message as well as the verdict.
 
 ## Knowledge soundness
 * `SoundSkeleton`, `SoundBounds`: the headline from named counts, and in shares (`knowledge_sound`,

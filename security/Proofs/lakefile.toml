@@ -80,9 +80,6 @@ roots = [
   "Proofs.Constructions.Flock.Spot.Tree",
   "Proofs.Constructions.Flock.Statement.Tabled",
   "Proofs.Constructions.FlockTyped",
-  # Comparisons with the previous plain and masked verifiers.
-  "Proofs.Constructions.FlockTyped.MaskedVerifyHeadlines",
-  "Proofs.Constructions.FlockTyped.MaskedVerifyTables",
   "Proofs.Constructions.Network",
   "Proofs.Constructions.Network.Refines",
   "Proofs.Constructions.PearlPlus",
