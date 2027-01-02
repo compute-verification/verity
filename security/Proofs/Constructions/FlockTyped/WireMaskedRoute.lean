@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.WireRoute
-public import constructions.FlockTyped.MaskedFormats
+public import Proofs.Constructions.FlockTyped.Release
 
 @[expose] public section
 set_option autoImplicit false
@@ -11,13 +11,6 @@ open Verity Rounds
 local notation "num" => Format.number numberCodec 128
 local notation "digests" => Format.fixedList digestCodec 512
 local notation "maskedAt" => Format.maskedRepetition numberCodec 128 digestCodec 512
-
-def maskedRepetitionCount (S : Constraints) := (maskedRepFrames S).tests.length
-
-/-- Number of released replies through the pair of sums, before testing
-the two blinding challenges. The next reply contains the blinded cap. -/
-def beforeBlinding (S : Constraints) :=
-  1 + (Network.frontLengths S).length + 2 + (lanesAt S.m 0 - 1) + 1
 
 /-- Start at the blinded cap. The two samples and batching reply
 complete this fold, followed by the ordinary folds. -/

@@ -47,7 +47,7 @@ private theorem hidden_count (S : Constraints) :
   have count := all.map (fun t =>
       (⟨t.1,t.2.1,⟨t.2.2.1.1,t.2.2.1.2.1,t.2.2.1.2.2⟩ :: t.2.2.2.1,t.2.2.2.2.1,t.2.2.2.2.2⟩ : OpeningCoins F))
     (by rintro ⟨a,b,⟨c,d,e⟩,u,v,x⟩ ⟨a',b',⟨c',d',e'⟩,u',v',x'⟩ eq; cases eq; rfl)
-  rw [everyOpening,length_hiddenSchedule,range,List.map_cons,hiddenSchedule_zero,
+  rw [everyOpening,hiddenSchedule_length,range,List.map_cons,hiddenSchedule_zero,
     get 1 (by decide) (by omega),get (levelsAt m-1) (by omega) (by omega)]
   simp only [everyFold,vectors,Transfer.pairs,List.flatMap_assoc,List.flatMap_map,List.map_flatMap,
     List.map_map,Function.comp_def] at count ⊢

@@ -106,7 +106,7 @@ theorem hiddenOpening_follows (S : Constraints) (w : Witness S) (cm₀ : Committ
   obtain ⟨point', rfl⟩ := exists_ofFn fp'
   have R3 := levelsAt_ge S.m
   have hr : List.range ((hiddenSchedule S.m).length - 1) = 0 :: List.range' 1 (levelsAt S.m - 2) := by
-    rw [length_hiddenSchedule, List.range_eq_range', show levelsAt S.m - 1 = (levelsAt S.m - 2) + 1 by omega,
+    rw [hiddenSchedule_length, List.range_eq_range', show levelsAt S.m - 1 = (levelsAt S.m - 2) + 1 by omega,
       List.range'_succ]
   obtain ⟨F, V, hF⟩ : ∃ (F : List E → E → Front E) (V : List E → E), ∀ c, firstFront S (packed pack w) b c =
       (F c.point c.batch, V c.point) :=

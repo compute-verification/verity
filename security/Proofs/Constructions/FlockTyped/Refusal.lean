@@ -1,7 +1,9 @@
 module
 
 public import Proofs.Constructions.FlockTyped.MaskedStops
-public import Proofs.Constructions.FlockTyped.FixedPlan
+public import Proofs.Constructions.FlockTyped.FrontEndpoint
+public import Proofs.Constructions.FlockTyped.MaskedCoins
+public import Proofs.Constructions.FlockTyped.RequestFrames
 public import Proofs.Constructions.FlockTyped.WireMaskedRoute
 
 @[expose] public section
@@ -66,26 +68,26 @@ private theorem rep_layout : repTurns = .send :: (front ++ (hidden ++ inside)) :
       (innerPhase .nothing 128 .nothing 0)))).turns from rfl]
   simp only [Phase.turns_append,turns_send,List.singleton_append,frontTurns]
 
-private theorem rep_count : sendCount (repTurns) = maskedRepetitionCount S := by
-  have h := congrArg List.length (masked_session_frames S 0)
-  simp only [Phase.frames,List.length_map,Phase.length_readers] at h
-  obtain ⟨ts,turns,count,-⟩ := masked_session_split S 128
-  change sendCount (maskedSessionTurns S 128) = _ at h
-  rw [turns,sendCount_append,count] at h
-  dsimp +instances only [maskedFraming,id,inferInstance,Format.Framed.map,Format.Framed.pair,
-    Format.Framed.one] at h
-  simp only [List.length_append,List.length_cons,List.length_nil,
-    show sendCount [.send,.send] = 2 from rfl] at h
-  unfold maskedRepetitionCount
-  omega
+private theorem count_eq {R C : Type} (phase : Phase R C) (c : C) (fit : phase.Fits c)
+    {q : Endpoint Party Message Bool} {n : Nat} (reads : Endpoint.ReadsFrom prover q n true)
+    (eq : q.fragment = (phase.template c).fragment) : sendCount phase.turns = n := by
+  unfold Phase.template at eq
+  rw [← (Phase.request_total _ _ (phase.length_draws c fit)).inputCount [],
+    ← Endpoint.inputCount_fragment,← eq,Endpoint.inputCount_fragment]
+  exact reads.inputCount _
+
+theorem maskedRepetition_sendCount : sendCount (repTurns) = maskedRepetitionCount S := by
+  let c := (zeroMaskedCoins (E := F128) S).first
+  have fit : c.Fit := (zeroMaskedCoins_fit _).1
+  exact count_eq (maskedRepetitionPhase numberCodec 128 digestCodec 512 S) c
+    ((maskedRepetitionPhase_fits ..).mpr fit) (maskedRepetition_read S c fit)
+    (maskedRepetition_endpoint S c fit)
 
 private theorem front_count : sendCount (front) = (Network.frontLengths S).length := by
-  have h := congrArg List.length (front_frames S 0)
-  simp only [Phase.frames,List.length_map,Phase.length_readers,front_tests] at h
-  exact h
-
-/-- At the last lincheck challenge the ring switch has sent no slices. -/
-def beforeRank := 1 + ((Network.frontLengths S).length - S.claims)
+  let c := (zeroCoins (E := F128) S).first
+  have n := front_read S c
+  rw [front_tests,List.length_map] at n
+  exact count_eq (frontPhase numberCodec 128 S) _ (front_fits ..) n (frontRequest_eq S c)
 
 private theorem rank_count : sendCount ((repTurns).take (rankMove S 128)) = beforeRank S := by
   have last : ∃ ts, (lincheckPhase Codec.nothing 128 S).turns = ts ++ [.draw 128] := by
@@ -134,29 +136,13 @@ private theorem beta_count :
   have offset : betaMove S 128 = (.send :: front).length + ((hidden).length + 5) := by
     simp only [betaMove,List.length_cons]
     omega
-  rw [← rep_count,rep_layout,offset,← List.cons_append,List.take_length_add_append,List.take_length_add_append]
+  rw [← maskedRepetition_sendCount,rep_layout,offset,← List.cons_append,List.take_length_add_append,List.take_length_add_append]
   simp only [sendCount_append,sendCount_send,show sendCount ((inside).take 5) = 3 from rfl,
     show sendCount (inside) = 4 from rfl]
   omega
 
 variable {E : Type} [Add E] [Mul E] [OfNat E 0] [OfNat E 1] [DecidableEq E]
     (pinned : Fin 7 → E) (packing : Packing E) (sl : MaskSlot)
-
-/-- Check each challenge only when the next reply requires it.
-The index is global and base is the number of replies already sent
-when this repetition starts. -/
-def release (earlier : List (MaskedCoins E S)) (c : MaskedCoins E S) (base k : Nat) : Bool :=
-  (decide (k < base + 1) || !(List.finRange (S.m - 13)).any fun i => decide (c.plain.zerocheck.outer i = 1)) &&
-  (decide (k < base + beforeRank S) || maskRanked packing pinned S sl (earlier ++ [c])) &&
-  (decide (k < base + beforeBlinding S) || independent c.pair) &&
-  (decide (k < base + (maskedRepetitionCount S - 1)) || !decide (c.inner.β = 0))
-
-/-- The cap, two repetitions, and two openings. No reply can follow
-the second opening or the first public refusal. -/
-def releaseReply (c : MaskedSessionCoins E S) (k : Nat) : Bool :=
-  decide (k < 1 + 2 * maskedRepetitionCount S + 2) &&
-    (release S pinned packing sl [] c.first 1 k &&
-      release S pinned packing sl [c.first] c.second (1 + maskedRepetitionCount S) k)
 
 private theorem check_at (n : Nat → Nat) (j k : Nat) (bad : Bool) :
     (∀ t, n t ≤ k → ((t == j) && bad) = false) ↔
@@ -204,12 +190,12 @@ theorem releaseReply_eq (c : MaskedSessionCoins E S) (k : Nat) :
   have one := release_iff S pinned packing sl [] c.first head (repTurns ++ tail) k
   have two := release_iff S pinned packing sl [c.first] c.second (head ++ repTurns) tail k
   rw [List.append_assoc head] at two
-  rw [List.length_append,sendCount_append,rep_count] at two
+  rw [List.length_append,sendCount_append,maskedRepetition_sendCount] at two
   have count : sendCount (maskedSessionTurns S 128) = 1 + 2 * maskedRepetitionCount S + 2 := by
     obtain ⟨_,split,count,_⟩ := masked_session_split S 128
-    rw [split,sendCount_append,count,rep_count]
+    rw [split,sendCount_append,count,maskedRepetition_sendCount]
     rfl
-  rw [lt_sentBefore_iff,releaseReply,Bool.and_eq_true,decide_eq_true_eq,← count]
+  rw [lt_sentBefore_iff,releaseReply,openingIndex,Bool.and_eq_true,decide_eq_true_eq,← count]
   apply and_congr_right
   intro _
   simp only [MaskedSessionCoins.stopsAt,Bool.or_eq_false_iff,imp_and,forall_and,shifted,Bool.and_eq_true]

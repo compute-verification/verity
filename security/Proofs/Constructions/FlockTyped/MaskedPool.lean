@@ -55,7 +55,7 @@ theorem masked_rep_entry [OfNat F 0] (low : F → ℕ) (root : List Digest) (k :
   obtain ⟨pos, atPos, member⟩ := mem_entries_pos mem
   obtain ⟨_, level⟩ := checked_level low (hiddenSchedule S.m) root
     (u.covered.opening.folds.modifyHead fun f => { f with rounds := [] }) k.plain.opening e.level
-    lt (by simp [length_hiddenSchedule, shape.2.1]) fit.1.2.1
+    lt (by simp [hiddenSchedule_length, shape.2.1]) fit.1.2.1
   have eq := Option.some.inj (atPos.symm.trans level)
   rw [(Prod.mk.inj (Prod.mk.inj eq).2).2] at member
   refine ⟨?_, lv, positions_lt low _ _ _ member⟩

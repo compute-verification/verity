@@ -61,9 +61,13 @@ private theorem challenges_before_openings (a : Witness) (q : Endpoint Party Boo
     (openingIndex (shape)) ?_ ?_
   · intro ys len ans
     let z := zeroMaskedCoins (E := F128) (shape)
-    exact congrArg List.length (Network.twice_challenges numberCodec 128 (shape) z.points
+    have fit : z.Fit := zeroMaskedCoins_fit _
+    refine congrArg List.length (Network.twice_challenges numberCodec 128 (shape) z.points
       (Network.maskedRepetition_nonadaptive _ _ _ z.first)
-      (Network.maskedRepetition_nonadaptive _ _ _ z.second) ys len ans)
+      (Network.maskedRepetition_nonadaptive _ _ _ z.second) ys ?_ ans)
+    rw [len,openingIndex,(maskedRepetition_read (shape) _ fit.1).inputCount [],
+      (maskedRepetition_read (shape) _ fit.2).inputCount [],maskedRepetitionCount]
+    omega
   intro j hj bs
   rw [Nat.zero_add] at hj
   rw [preReplies_log,List.getElem?_take,ite_eq_left hj]

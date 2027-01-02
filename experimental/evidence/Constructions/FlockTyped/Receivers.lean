@@ -1,11 +1,13 @@
 module
 
+import Proofs.Constructions.SplitLengths
 import constructions.FlockTyped.Example.Toy
 import security.Proofs.Endpoint.Framing
 import Proofs.Constructions.FlockTyped.RawTape
 import Proofs.Constructions.FlockTyped.BitHonest
 import security.Proofs.Endpoint.View
 import Proofs.Constructions.FlockTyped.Example.Draws
+meta import Proofs.Constructions.SplitLengths
 meta import constructions.FlockTyped.Example.Toy
 meta import security.Proofs.Endpoint.Framing
 meta import Proofs.Constructions.FlockTyped.RawTape
@@ -26,12 +28,13 @@ private def sameNext {A : Type} [BEq A] (p q : Endpoint Party Bool A) : Bool :=
 
 -- A zero-bit challenge and an empty reply leave no delimiter.
 private def fixedFramesTest : IO Unit := do
-  let ts : List Move := [.draw 0,.send,.send,.draw 2,.send]
-  let ms := [[false,false],[],[false]]
-  let ds := [[],[true,false]]
-  let plan := packets Linear.prover Linear.verifier id id ts ms ds
-  let q := Phase.requestBits ts (fixedFrames 2 ms) ds
-  let q' := receivePlan plan (fun xs => .done (some ((ms.map List.length).splitLengths xs)))
+  let request : Endpoint Party Message Bool :=
+    .send prover [] (.recv prover fun _ => .recv prover fun _ =>
+      .send prover [true,false] (.recv prover fun _ => .done true))
+  let q := request.readFrames (fun peer => receiveFixed peer some) [2,0,1]
+  let q' : Endpoint Party Bool (Option (List Message)) :=
+    .recv prover fun x => .recv prover fun y =>
+      .send prover true (.send prover false (.recv prover fun z => .done (some [[x,y],[],[z]])))
   let mut count := 0
   for i in [:8] do
     let bits := [i.testBit 0,i.testBit 1,i.testBit 2]
@@ -97,13 +100,14 @@ private def adaptiveTest : IO Unit := do
 -- Stop before, within and after a challenge or reply. The buffering
 -- auditor is allowed to finish reading the current reply first.
 private def bufferedTest : IO Unit := do
-  let ts : List Move := [.send,.draw 2,.send,.draw 0,.send]
+  let request : Endpoint Party Message Bool :=
+    .recv prover fun _ => .send prover [false,false] (.recv prover fun _ =>
+      .send prover [] (.recv prover fun _ => .done true))
   let widths := [2,0,1]
   let mut count := 0
   for x in [false,true] do
     for y in [false,true] do
       let reply := fun (i : Nat) (_ : Message) => [[x,y],[],[!x]][i]?
-      let request := Phase.request ts [[false,false],[]]
       let bits := answerTo verifier reply request 0 []
       for n in [:6] do
         let q : Endpoint Party Bool Unit := if n == 0 then .done () else .recv prover fun a =>
@@ -173,12 +177,13 @@ private def offeredTest : IO Unit := do
 -- reply precede the first bit. The verifier chooses the second challenge
 -- after seeing the first response.
 private def answerTest : IO Unit := do
-  let ts : List Move := [.draw 0,.send,.draw 1,.send,.draw 1,.send]
   let order := [verifier,prover,verifier,prover,prover]
   let mut count := 0
   for x in [false,true] do
     for y in [false,true] do
-      let template := Phase.request ts [[],[x],[y]]
+      let template : Endpoint Party Message Bool :=
+        .send prover [] (.recv prover fun _ => .send prover [x] (.recv prover fun _ =>
+          .send prover [y] (.recv prover fun _ => .done true)))
       let p := answerTo verifier (fun i bs => if i == bs.length then some bs else none) template 0 []
       for b in [false,true] do
         let q : Endpoint Party Bool Bool := .send prover b (.recv prover fun u =>
@@ -198,39 +203,38 @@ private def answerTest : IO Unit := do
 -- Direction changes identify these two replies. Between them two
 -- consecutive challenges are fragmented into three individual bits.
 private def directionTest : IO Unit := do
-  let ts : List Move := [.draw 0,.send,.draw 2,.draw 1,.send]
-  let plan := fun ds => packets Linear.prover Linear.verifier id id ts [[false],[false,false,false]] ds
-  let request := fun ds => receiveRuns Linear.prover prover (fun b => [b])
-    (.done true) (plan ds) false
+  let packet := fun bs => Delivery.expand id (⟨Linear.prover,Linear.verifier,bs⟩ : Delivery Nat Message)
+  let request := fun bs : Message => receiveRuns Linear.prover prover (fun b => [b]) (.done true)
+    (packet [false] ++ bs.map (fun b => ⟨Linear.verifier,Linear.prover,b⟩) ++ packet [false,false,false]) false
   let p := answerTo verifier (fun i bs => some (if i == 0 then [true] else bs))
-    (request [[],[false,false],[false]]) 0 []
+    (request [false,false,false]) 0 []
   let mut count := 0
   for i in [:8] do
     let bs := [i.testBit 0,i.testBit 1,i.testBit 2]
-    let ds := [[],bs.take 2,bs.drop 2]
     for k in [:5] do
       let frames := [1,3].map fun w => Endpoint.receiveUntil prover (fun m => m.length == w) k []
-      let q := (request ds).readFrames (fun _ reader => reader) frames
+      let q := (request bs).readFrames (fun _ reader => reader) frames
       let expected := if 3 ≤ k then some [[true],bs] else none
-      let log := framedLog verifier prover k (request ds) [[true],bs]
+      let log := framedLog verifier prover k (request bs) [[true],bs]
       unless (connect verifier prover q p).1 == log do
         throw (.userError "the oversized reply exposed a different prefix")
       unless ((connect verifier prover q p).1.map (hidePayload prover)) ==
-          (framedLog verifier prover k (request ds) [[false],[false,false,false]]).map (hidePayload prover) do
+          (framedLog verifier prover k (request bs) [[false],[false,false,false]]).map (hidePayload prover) do
         throw (.userError "public lengths predicted different traffic")
       unless (runAgainst verifier prover q p).bind Prod.fst == expected do
         throw (.userError "shared projected request changed the replies")
       count := count + 1
   -- No observation distinguishes one two-bit reply from adjacent one-bit replies.
-  let log := packets Linear.prover Linear.verifier (id : Message → Message) id
-  unless log [.send] [[true,false]] [] == log [.send,.send] [[true],[false]] [] do
+  unless decide (packet [true,false] = packet [true] ++ packet [false]) do
     throw (.userError "a message boundary leaked onto the bit channel")
   IO.println s!"{count} shared request checks passed"
 
 -- One frame, one challenge and a second frame. An unused send must
 -- survive a local return, even when the budget would allow more bits.
+private def twoReplies : Endpoint Party Message Bool :=
+  .recv prover fun _ => .send prover [true] (.recv prover fun _ => .done true)
+
 private def budgetTest : IO Unit := do
-  let ts : List Move := [.send,.draw 1,.send]
   let mut count := 0
   for n in [:5] do
     let xs := List.replicate n true
@@ -238,11 +242,11 @@ private def budgetTest : IO Unit := do
       .recv verifier fun b => .send verifier b (.send verifier false (.done ()))
     for k in [:6] do
       let frames := [n,1].map fun w => Endpoint.receiveUntil prover (fun m => m.length == w) k []
-      let q := Phase.requestBits ts frames [[true]]
+      let q := twoReplies.readFrames (fun _ r => r) frames
       let some (answer,peer) := runAgainst verifier prover q p
         | throw (.userError "unexpected stall")
       unless (connect verifier prover q p).1.map (hidePayload prover) ==
-          (framedLog verifier prover k (Phase.request ts [[true]]) [List.replicate n false,[false]]).map (hidePayload prover) do
+          (framedLog verifier prover k twoReplies [List.replicate n false,[false]]).map (hidePayload prover) do
         throw (.userError "the public prediction exposed a trailing bit")
       if max n 1 ≤ k then
         unless answer == some [xs,[true]] && sameNext peer (.send verifier false (.done ())) do
@@ -388,21 +392,36 @@ private def openingTest : IO Unit := do
     let .done true := u.head | throw (.userError "reference incomplete")
     IO.println s!"m={S.m}, {l.length} transfers matched"
 
+-- Each tiny reader is tested on every short input. Share its two continuations
+-- so that we execute the circuit only once per distinct prefix.
+private def shareReads {A : Type} : (p : Endpoint Party Bool A) → {q : Endpoint Party Bool A // q = p}
+  | .recv l k =>
+    let lo := shareReads (k false)
+    let hi := shareReads (k true)
+    ⟨.recv l (fun b => if b then hi.val else lo.val),by
+      congr 1
+      funext b
+      cases b
+      · exact lo.property
+      · exact hi.property⟩
+  | p => ⟨p,rfl⟩
+
 -- Two list replies separated by a one-bit challenge. An accepted
 -- response must have a single bit in each list. Their public widths
 -- include the unary count and the delimiter. Try every short stream.
 private def streamTest : IO Unit := do
-  let p := Phase.append (.send Format.bits) (.append (.draw 1 Format.bit) (.send Format.bits))
-  let check := fun r : List Bool × Unit × List Bool => r.1.length == 1 && r.2.2.length == 1
+  let parse := Replies.all (Format.bits.frame.pair Format.bits.frame).parse
+  let check := fun r : Message × Message => r.1.length == 1 && r.2.length == 1
   let mut count := 0
   let mut valid := 0
   for limit in [0,2,3,7] do
-    let reader := Phase.requestBits p.turns (p.frames limit) (p.draws ((),true,()))
+    let frame := (shareReads (Frame.receiveChecked prover limit (fun n => Frame.complete (Frame.block n 1)))).val
+    let reader := twoReplies.readFrames (fun _ r => r) [frame,frame]
     for n in [:9] do
       for i in [:2^n] do
         let xs := (List.range n).map i.testBit
-        let online := ((fromInputs prover reader xs).join.bind p.reply.all).any check
-        let fixed := (([3,3].splitExact xs).bind p.reply.all).any check
+        let online := ((fromInputs prover reader xs).join.bind parse).any check
+        let fixed := (([3,3].splitExact xs).bind parse).any check
         let expected := n == 6 && xs.take 2 == [true,false] && (xs.drop 3).take 2 == [true,false]
         unless fixed == expected && online == (fixed && limit ≥ 3) do
           throw (.userError s!"replay mismatch {limit}, {xs}")
@@ -417,17 +436,17 @@ private def streamTest : IO Unit := do
 private def checkTape (n : Nat) (start : Message → Endpoint Party Bool Bool) : IO Unit := do
   for bs in [List.replicate (n-1) false,List.replicate (n+1) true] do
     let .done false := (start bs).head | throw (.userError "invalid tape did not reject immediately")
-    if verifyTape start (bs,[]) then throw (.userError "invalid tape replayed")
+    if verifyTape prover start (bs,[]) then throw (.userError "invalid tape replayed")
   for b in [true,false] do
     let bs := b :: (!b) :: List.replicate (n-2) true
     let peer : Endpoint Party Bool Unit :=
       .send verifier false (.recv verifier fun first =>
         if first then .done () else .recv verifier fun _ => .done ())
     let log := (Endpoint.connect verifier prover (start bs) peer).1
-    unless recordTape start peer bs () == (bs,[false]) do throw (.userError "unexpected verifier record")
+    unless recordTape verifier prover (fun _ : Unit => start) peer bs () == (bs,[false]) do throw (.userError "unexpected verifier record")
     let expected := [(prover,false),(verifier,b)] ++ if b then [] else [(verifier,!b)]
     unless log == expected do throw (.userError "unexpected challenge delivery before the peer stopped")
-    if verifyTape start (bs,[false]) then throw (.userError "incomplete proof replayed")
+    if verifyTape prover start (bs,[false]) then throw (.userError "incomplete proof replayed")
 
 private def verifierTest : IO Unit := do
   let S := constraints Example.toy Example.statement 22

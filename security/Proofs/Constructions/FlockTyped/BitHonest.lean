@@ -5,6 +5,7 @@ public import Proofs.Constructions.FlockTyped.TreeComplete
 public import Proofs.Constructions.FlockTyped.ChallengeTape
 public import security.Proofs.Endpoint.Prefix
 public import Proofs.Constructions.FlockTyped.BitCompleteness
+public import Proofs.Constructions.FlockTyped.RequestFrames
 public import Proofs.Constructions.FlockTyped.BitSound
 public import Proofs.Constructions.FlockTyped.HonestLaw
 public import Proofs.Constructions.FlockTyped.OpeningLengths
@@ -144,16 +145,6 @@ theorem programReply_request (a : Opening D (Blind := Bits blindBits)) (tape : M
     programReply,readPrefix_tape shape c fit]
   rfl
 
-theorem plain_total (S : Constraints) (c : SessionCoins F128 S) (fit : c.Fit)
-    {ms : List Message} (ok : Frame.consume (plainFraming S).tests ms = some []) :
-    Endpoint.fromInputs prover ((sessionPhase numberCodec 128 digestCodec 512 S).template c) ms =
-      some true := by
-  have h := (sessionPhase_fits numberCodec 128 digestCodec 512 S c).mpr fit
-  refine Phase.request_total _ _ _ (Phase.length_draws _ _ h) ?_
-  have len := congrArg List.length (session_frames S 0)
-  rw [Phase.frames,List.length_map,List.length_map,Phase.length_readers] at len
-  exact (Frame.consumed ok).length_eq.symm.trans len.symm
-
 private theorem honest_parse (a : Opening D (Blind := Bits blindBits)) (tape : List Bool)
     (c : SessionCoins F128 shape) (fit : c.Fit) :
     Replies.all (Format.session numberCodec 128 digestCodec 512 shape).parse
@@ -176,11 +167,9 @@ theorem projectedReplies_honest (limit : Nat) (a : Opening D (Blind := Bits blin
       some (sessionMessages numberCodec 128 digestCodec 512 shape (honest a tape c)) := by
   rw [projectedReplies,projectedSession,compiledProver,ite_eq_left enough]
   have read := honest_parse C s least a tape c fit
-  refine Frame.bitReplies_honest verifier_ne_prover limit (session_delimits shape).1 _ _ _ _
-    (sessionRequest_eq shape c fit)
+  refine Frame.bitReplies_honest verifier_ne_prover limit (session_delimits shape).1 _ _ _
     (Network.request_layout numberCodec 128 number_length shape (zeroCoins_fit shape) fit)
-    ?_ ((plainFraming shape).correct.consumed read) fits ?_
-  · exact plain_total (shape) c fit ((plainFraming shape).correct.consumed read)
+    (session_read shape c fit) ((plainFraming shape).correct.consumed read) fits ?_
   intro rs _
   rw [programReply_request C s least a tape enough c fit,compileResponse_eq C s least a tape enough c fit,
     Option.bind_some,← Messages.session_eq]

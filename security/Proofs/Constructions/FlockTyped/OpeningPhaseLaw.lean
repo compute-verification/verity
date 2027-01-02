@@ -111,18 +111,6 @@ end lists
 
 /-! ## The schedule's lengths -/
 
-theorem length_schedule (m : Nat) : (schedule m).length = levelsAt m := by simp [schedule]
-
-theorem levelsAt_ge (m : Nat) : 3 ≤ levelsAt m := by unfold levelsAt; repeat (first | omega | split)
-
-theorem lanesAt_pos (m l : Nat) : 1 ≤ lanesAt m l := by
-  simp only [lanesAt, levelAt, firstLanes]
-  repeat (first | omega | split)
-
-theorem lanesAt_last (m : Nat) : lanesAt m (levelsAt m - 1) = 4 := by
-  have := levelsAt_ge m
-  simp only [lanesAt, levelAt]; split <;> omega
-
 section
 variable {E Digest : Type}
 

@@ -51,7 +51,7 @@ theorem hiddenOpening_salts (z : Table S) (t u : List Bool) (cm cm' : Committed 
     (hiddenOpening ω node leaf low saltBits pack unpack S ⟨z,u⟩ cm' bl j b k).2 := by
   obtain ⟨fc, fs, e⟩ := hiddenFit_cons fit
   have hn : (sch).length - 1 = (levelsAt S.m - 2) + 1 := by
-    rw [length_hiddenSchedule]
+    rw [hiddenSchedule_length]
     have := levelsAt_ge S.m
     omega
   have tapes := levelsFrom_tape ω node leaf low saltBits unpack (sch) t u

@@ -93,26 +93,22 @@ theorem read_consumed (ne : a ≠ b)
 the complete list. All widths and completion tests come from the format. -/
 theorem bitReplies_honest (ne : a ≠ b) (limit : Nat)
     (ends : ∀ t ∈ ts, Frame.Delimits t)
-    (p q req : Endpoint L Message Bool) (reply : Nat → Message → Option Message)
-    (actual : p.fragment = req.fragment) (layout : SameLayout q p)
-    (total : fromInputs b req ms = some true)
+    (p q : Endpoint L Message Bool) (reply : Nat → Message → Option Message)
+    (layout : SameLayout q p) (total : ReadsFrom b p ts.length true)
     (ok : Frame.consume ts ms = some [])
     (fits : ∀ m ∈ ms, m.length ≤ limit)
     (answers : ∀ rs : List Message, rs.length < ms.length →
       reply rs.length ((p.repliesTo rs).flatMap Prod.snd) = ms[rs.length]?) :
     (runAgainst a b (p.readFrames (fun _ r => r) (ts.map (Frame.receiveChecked b limit)))
       (answerTo a reply q 0 [])).bind Prod.fst = some ms := by
-  rw [layout.answerTo_eq,← answerTo_fragment _ _ p,← readFrames_fragment,actual,
-    answerTo_fragment,readFrames_fragment]
-  refine readFrames_answerTo a b (fun _ r => r) ne req _ ms reply
-    total (by rw [List.length_map,(Frame.consumed ok).length_eq]; exact Nat.le_refl _) ?_ ?_
+  rw [layout.answerTo_eq]
+  have count := (Frame.consumed ok).length_eq
+  refine readFrames_answerTo a b (fun _ r => r) ne p _ ms reply
+    (total ms count.symm) (by rw [List.length_map,count]; exact Nat.le_refl _) ?_ (fun rs _ => answers rs)
   · intro reader m mem r
     obtain ⟨test,rfl,first⟩ := frame_complete ends ok mem
     have fit := fits _ (List.of_mem_zip mem).2
     exact (receiveUntil_iff ne _ _ _ _ _).mpr ⟨rfl,fit,first fit⟩
-  · intro rs _ lt
-    rw [← repliesTo_fragment,← actual,repliesTo_fragment]
-    exact answers rs lt
 
 end Frame
 

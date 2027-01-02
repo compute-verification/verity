@@ -1,4 +1,5 @@
 module
+public import Proofs.Constructions.FlockTyped.OpeningSchedule
 
 public import Proofs.Constructions.FlockTyped.DeployedOpeningConverseFold
 
@@ -29,11 +30,6 @@ theorem foldl_congr_mem {α β : Type} (f g : α → β → α) : ∀ (l : List 
     exact foldl_congr_mem f g l (fun a y hy => h a y (List.mem_cons_of_mem _ hy)) _
 
 theorem all_const_true {α : Type} (l : List α) : (l.all fun _ => true) = true := by simp
-
-theorem schedule_length (m : ℕ) : (schedule m).length = levelsAt m := by simp [schedule]
-
-theorem schedule_getD (m l : ℕ) (hl : l < levelsAt m) (d : Level) : (schedule m).getD l d = levelAt m l :=
-  getD_range_map _ hl d
 
 theorem headD_range_map {α : Type} (f : ℕ → α) (n : ℕ) (hn : 0 < n) (d : α) : ((List.range n).map f).headD d = f 0 := by
   obtain ⟨n, rfl⟩ : ∃ j, n = j + 1 := ⟨n - 1, by omega⟩
@@ -84,7 +80,7 @@ theorem check_typed (pack : Word → F128) (word : F128 → Word) (node : ByteAr
         ((typedAt pack word S.m cap p rs k b.total (levelsAt S.m - 1)).2.2 ++ [(lastT pack word S.m cap p rs k b.total).2]))).zipIdx.all
         fun ((lv, cp, ps), l) => paths node leaf sb lv cp ps ((openingsOf S.m word p).getD l ⟨[], [], []⟩)) := by
   unfold checkOpening checkOpeningOn checkOpeningWith checkFrom opened
-  simp only [openingResponse, openingCoins, schedule_length, foldl_zip_range]
+  simp only [openingResponse, openingCoins, length_schedule, foldl_zip_range]
   rw [foldl_congr_mem _ (stepT pack word S.m p rs k) _ (fun a l hl => by
     rw [schedule_getD _ l (by simp at hl; omega)]; rfl)]
   rw [headD_range_map _ _ (by omega), schedule_getD _ _ (by omega)]

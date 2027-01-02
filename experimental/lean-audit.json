@@ -5,7 +5,7 @@
   "security",
   "constructions.Common",
   "constructions.FlockTyped",
-  "constructions.FlockTyped.BitChannel",
+  "constructions.FlockTyped.Channel",
   "constructions.FlockTyped.MaskedConversation",
   "constructions.FlockTyped.Example.Toy",
   "constructions.ForcedReads",

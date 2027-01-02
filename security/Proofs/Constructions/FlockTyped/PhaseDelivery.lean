@@ -1,7 +1,8 @@
 module
 
 public import Proofs.Constructions.FlockTyped.PrefixRead
-public import constructions.FlockTyped.BitChannel
+public import constructions.FlockTyped.Channel
+public import constructions.FlockTyped.Framing
 public import constructions.FlockTyped.MaskedConversation
 public import Proofs.Constructions.FlockTyped.Network
 public import Proofs.Constructions.FlockTyped.PhaseLaw

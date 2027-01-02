@@ -2,7 +2,7 @@ import evidence.Constructions.FlockTyped.Arithmetic
 import evidence.Constructions.FlockTyped.Hash
 import constructions.FlockTyped.LinkProgram
 import constructions.FlockTyped.FieldMessages
-import constructions.FlockTyped.BitChannel
+import constructions.FlockTyped.Replies
 import constructions.FlockTyped.OpeningProgram
 import constructions.FlockTyped.EncodingProgram
 import constructions.Common.MerkleExchange
@@ -173,11 +173,15 @@ def duplex {E : Type} [Zero E] [Add E] [Mul E] [BEq E] [Inhabited E] {I O : Shap
     (← IO.getStdout).flush
     return ((fun i => t[ports.index i]),log)
 
-/-- Read the delivered prover fields using the phase formats. -/
-def received {R C : Type} (phase : Codec F128 → Phase R C) (log : List (Nat × F128)) : IO R := do
-  let field := (Constructions.FlockTyped.Format.word.map packing.pack packing.bit).codec
-  let bits := log.flatMap fun (src,x) => if src == prover then field.encode x else []
-  let some r := (phase field).readStream bits | throw (.userError "malformed projected reply")
+/-- Each uninterrupted run of prover fields is one frame. Keep the
+challenge boundaries from the actual log when parsing the replies. -/
+def received {R : Type} (format : Format F128 → Format R Rounds.Message)
+    (log : List (Nat × F128)) : IO R := do
+  let field := Format.word.map packing.pack packing.bit
+  let ms := (log.splitBy fun a b => a.1 == b.1).filterMap fun run => do
+    guard ((← run.head?).1 == prover)
+    return run.flatMap fun (_,x) => field.write x
+  let some r := Replies.all (format field).parse ms | throw (.userError "malformed projected reply")
   return r
 
 local notation "scale" => Flock.den6Inv
@@ -202,7 +206,7 @@ def checkLinear (S : Constraints) (z : Table S) (pe ve : Evaluations F128 F128 S
   let expected := sentFields (Linear.transcript (S.kLog-6) ch.rounds msg.rounds msg.row ch.α ch.β ch.last)
   let (y,log) ← duplex (checked S) x want ([prover,verifier] ++ calls (S.kLog-6) ++ [verifier,prover])
     (sessionSource _) sessionTarget expected
-  let reply ← received (lincheckPhase · 128 S) log
+  let reply ← received (Format.lincheck · S) log
   return (reply,claimOf S ch pe (y ∘ Sum.inl), claimOf S ch ve (y ∘ Sum.inr ∘ Sum.inl),
     Plain.sides (y ∘ Sum.inr ∘ Sum.inr))
 
@@ -234,7 +238,7 @@ def checkZero (S : Constraints) (z : Table S)
     (List.replicate n [prover,verifier,prover,prover]).flatten ++ [verifier,prover,prover]
   let expected := sentFields (Network.zeroLog S m ch)
   let (y,log) ← duplex (Zerocheck.session n) x want tags (Zerocheck.source n) (Zerocheck.target n) expected
-  let reply ← received (zerocheckPhase · 128 S) log
+  let reply ← received (Format.zerocheck · S) log
   return (reply,Zerocheck.proverResult S y,Zerocheck.verifierResult pinned S ch y)
 
 def checkSwitch (S : Constraints) (z : Table S) (pc vc : Fin S.claims → Claim F128 F128 S)
@@ -251,7 +255,7 @@ def checkSwitch (S : Constraints) (z : Table S) (pc vc : Fin S.claims → Claim 
   let issued := Switch.issued S y
   let sent : Batched F128 F128 S :=
     ⟨switchTotal packing S (Switch.sent S y) issued, switchBasis packing S pc issued⟩
-  let reply ← received (ringSwitchPhase · 128 S) log
+  let reply ← received (Format.ringSwitch · S) log
   let received := Switch.received S y
   unless Switch.equations S vc y == checks && checks.all (fun (a,b) => a == b) &&
       sent.total == out.total && sent.basis == out.basis &&

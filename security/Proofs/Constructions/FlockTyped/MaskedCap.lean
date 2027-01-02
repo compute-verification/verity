@@ -51,8 +51,8 @@ theorem hidden_cap_order [OfNat F 0] (coin : Codec F) (bits : ℕ) (digest : Cod
     (l : ℕ) (valid : l < levelsAt S.m - 1) (same : sameCapPrefix l a b) :
     (u.folds.map (·.cap)).getD l [] = (v.folds.map (·.cap)).getD l [] := by
   obtain ⟨point, batch, pair, prior, lanes⟩ := same
-  have ia : l < a.opening.folds.length := by rw [fa.2.1, length_hiddenSchedule]; exact valid
-  have ib : l < b.opening.folds.length := by rw [fb.2.1, length_hiddenSchedule]; exact valid
+  have ia : l < a.opening.folds.length := by rw [fa.2.1, hiddenSchedule_length]; exact valid
+  have ib : l < b.opening.folds.length := by rw [fb.2.1, hiddenSchedule_length]; exact valid
   have iu : l < u.folds.length := by rw [su.2.1]; exact valid
   have iv : l < v.folds.length := by rw [sv.2.1]; exact valid
   simp only [foldCoinsAt, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ia,

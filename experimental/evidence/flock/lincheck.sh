@@ -23,7 +23,7 @@ if [[ "${1:-}" == --receivers ]]; then
   # Lake reads the file for its imports. Lean takes the path again after --run.
   lake lean "$testFile" -- -j1 -DwarningAsError=true --run "$testFile"
   # Both the bit receivers and the whole-message verifiers stand on their own.
-  for target in SessionChecks Verifier; do
+  for target in SessionChecks RequestFrames Release BitCompleteness Verifier; do
     lake env bash ../../experimental/audit.sh --forbid-imports "Proofs.Constructions.FlockTyped.$target" \
       constructions.FlockTyped.Phase constructions.FlockTyped.Turns constructions.Common.Chain
   done
@@ -33,7 +33,7 @@ if [[ "${1:-}" == --receivers ]]; then
   exit 0
 fi
 if [[ "${1:-}" == --channel ]]; then
-  lake build +constructions.FlockTyped.{BitChannel,OpeningAddress,ReplyChecks,MaskedConversation} +verity.circuits.{Serialization,Traversal}
+  lake build +constructions.FlockTyped.{Request,Channel,Framing,OpeningAddress,ReplyChecks,MaskedConversation} +verity.circuits.{Serialization,Traversal}
   export LEAN_PATH="$work:$PWD/.lake/build/lib/lean"
   build_program_checks
   lean -j1 -DwarningAsError=true --run evidence/Constructions/FlockTyped/Channel.lean
@@ -68,7 +68,7 @@ if $masked; then
   lake build +constructions.FlockTyped.{MaskedIOP,Polynomial,Example.Toy} +verity.circuits.Traversal
 else
   lake build +constructions.FlockTyped.{ZerocheckResult,RingSwitchChecked,LinkProgram} \
-    +constructions.FlockTyped.{Compile,MaskedIOP,Polynomial,Authentication,Read,Conversation,BitChannel,Digests,FieldMessages,OpeningProgram,EncodingProgram,Example.Toy} +constructions.FlockTyped.LincheckChecked +verity.circuits.Traversal \
+    +constructions.FlockTyped.{Compile,MaskedIOP,Polynomial,Authentication,Read,Replies,Digests,FieldMessages,OpeningProgram,EncodingProgram,Example.Toy} +constructions.FlockTyped.LincheckChecked +verity.circuits.Traversal \
     +constructions.Common.{Commit,MerkleExchange,Hm96} +verity.runtime.Circuit +security.Proofs.Structured +security.Proofs.Rendezvous
   (cd "$base" && lake build +Base.Hash | tail -1)
   export LEAN_PATH="$work:$PWD/.lake/build/lib/lean:$base/.lake/build/lib/lean"

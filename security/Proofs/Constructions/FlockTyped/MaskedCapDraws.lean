@@ -32,7 +32,7 @@ theorem masked_at_cap (valid : l < levelsAt S.m - 1) :
   refine ⟨_, _, pre, post, fun (z, r, t, x, p) (y, i) => ⟨⟨z, r, t, joinAtCap x y⟩, p, i⟩,
     fun a => (a.plain.zerocheck, a.plain.lincheck, a.plain.ringSwitch,
       openingPrefix l a.plain.opening, a.pair), ?_, ?_, ?_⟩
-  · have cut := opening_at_cap elements sch S l (by rw [length_hiddenSchedule]; exact valid)
+  · have cut := opening_at_cap elements sch S l (by rw [hiddenSchedule_length]; exact valid)
     unfold Splits maskedDraws everyRepetition laterDraws
     rw [cut]
     simp only [pre, post, pairs, Transfer.pairs, List.map_flatMap, List.flatMap_assoc,

@@ -32,7 +32,7 @@ done
 
 if [[ " $* " == *" FlockTyped "* ]]; then
   LEAN_PATH=.lake/build/lib/lean ./audit.sh --forbid-imports constructions.FlockTyped \
-    constructions.FlockTyped.{Phase,Turns,Conversation,MaskedConversation,OpeningPhase,Channel,BitChannel} \
+    constructions.FlockTyped.{Phase,Turns,Conversation,MaskedConversation,OpeningPhase,Channel} \
     constructions.Common.Chain
 fi
 

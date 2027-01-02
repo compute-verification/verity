@@ -5,7 +5,7 @@ public import Proofs.Constructions.FlockTyped.SaltedPrivacy
 public import Proofs.Constructions.FlockTyped.DeployedLeaves
 public import Proofs.Constructions.FlockTyped.SaltUse
 public import Proofs.Constructions.FlockTyped.DeployedCodecs
-public import Proofs.Constructions.FlockTyped.FrontEndpoint
+public import Proofs.Constructions.FlockTyped.RequestFrames
 public import Proofs.Constructions.FlockTyped.MaskedCoins
 public import Proofs.Constructions.FlockTyped.Refusal
 public import constructions.FlockTyped.MaskedIOP
@@ -71,13 +71,6 @@ def maskedReplyAt {S : Constraints} (sl : MaskSlot) (c : MaskedSessionCoins F128
     ((Format.maskedSession numberCodec 128 digestCodec 512 S).write (respond ()))[k]?
   else none
 
-/-- The initial commitment and all inputs to the two public requests,
-before either deferred opening. -/
-def openingIndex (S : Constraints) : Nat :=
-  let z := zeroMaskedCoins (E := F128) S
-  let repetition := Network.maskedRepetitionRequest numberCodec 128 S
-  1 + (repetition z.first).inputCount [] + (repetition z.second).inputCount []
-
 section
 variable {S : Constraints} (sl : MaskSlot) (c : MaskedSessionCoins F128 S)
   (response : MaskedSessionResponse (ByteDigest 64) F128 S)
@@ -105,14 +98,7 @@ theorem releasedFrames_written :
       (maskedSessionMessages numberCodec 128 digestCodec 512 S response).take
         (min (sentBefore (maskedSessionTurns S 128) (c.stopsAt pinned packing sl 128))
           (1 + 2 * sendCount (maskedRepetitionTurns S 128))) := by
-  let z := zeroMaskedCoins (E := F128) S
-  have fit : z.Fit := zeroMaskedCoins_fit _
-  have count : openingIndex S = 1 + 2 * sendCount (maskedRepetitionTurns S 128) := by
-    unfold openingIndex
-    dsimp only
-    rw [maskedRepetition_inputCount _ _ fit.1,maskedRepetition_inputCount _ _ fit.2]
-    omega
-  rw [Nat.min_comm,← count,← List.take_take]
+  rw [maskedRepetition_sendCount,Nat.min_comm,← List.take_take]
   apply releasedFrames_take
   intro i
   simp only [List.getElem?_take,releaseReply_eq,maskedReplyAt,Messages.maskedSession_eq]

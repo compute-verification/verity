@@ -151,7 +151,7 @@ private theorem innerRequest_eq (c : InnerCoins F128) (batch : c.batch.length = 
   simp only [innerRequest,Phase.template,innerPhase,Phase.draws,getD_ofFn,List.length_ofFn,writeVector_eq]
   rfl
 
-private theorem maskedRepetition_endpoint (c : MaskedCoins F128 S) (hc : c.Fit) :
+theorem maskedRepetition_endpoint (c : MaskedCoins F128 S) (hc : c.Fit) :
     fragment (maskedRepetitionRequest numberCodec 128 S c) =
       fragment ((maskedRepetitionPhase numberCodec 128 digestCodec 512 S).template c) := by
   unfold maskedRepetitionRequest maskedRepetitionPhase
@@ -165,27 +165,6 @@ private theorem maskedRepetition_endpoint (c : MaskedCoins F128 S) (hc : c.Fit) 
   simp only [fragment,fragment_bind,frontRequest_eq,
     Lanes.hiddenRequest_eq numberCodec 128 digestCodec 512 S c.opening hc.1,
     innerRequest_eq c.inner hc.2.1 hc.2.2]
-  rfl
-
-private theorem request_count (ts : List Move) (ds : List Message)
-    (count : ds.length = drawCount ts) : (Phase.request ts ds).inputCount [] = sendCount ts := by
-  induction ts generalizing ds with
-  | nil => rfl
-  | cons t ts ih =>
-    cases t with
-    | send => rw [Phase.request,inputCount,sendCount_send,ih ds count]
-    | draw w =>
-      rw [drawCount_draw] at count
-      cases ds with
-      | nil => simp at count
-      | cons d ds => rw [Phase.request,inputCount,sendCount_draw,ih ds (Nat.succ.inj count)]
-
-theorem maskedRepetition_inputCount (c : MaskedCoins F128 S) (hc : c.Fit) :
-    (maskedRepetitionRequest numberCodec 128 S c).inputCount [] = sendCount (maskedRepetitionTurns S 128) := by
-  let p := maskedRepetitionPhase numberCodec 128 digestCodec 512 S
-  have fit := (maskedRepetitionPhase_fits numberCodec 128 digestCodec 512 S c).mpr hc
-  rw [← inputCount_fragment,maskedRepetition_endpoint S c hc,inputCount_fragment,Phase.template,
-    request_count _ _ (p.length_draws c fit)]
   rfl
 
 /-- Both modes use the same public request for the cap, link points,
@@ -207,21 +186,5 @@ theorem projectedSession_stopped {A : Type} (limit : Nat) (c : SessionCoins F128
   apply readFrames_stopped
   rw [Frame.runCheck_eq,capChecks.correct limit [] (by simp),Format.suffix_digestBlock.decode]
   simp [Frame.skipBlock,Frame.read_nil]
-
-local notation "plain" => sessionPhase numberCodec 128 digestCodec 512 S
-local notation "masked" => maskedSessionPhase numberCodec 128 digestCodec 512 S
-
-theorem session_endpoint (c : SessionCoins F128 S) (hc : c.Fit) :
-    Phase.requestBits (plain).turns ((plain).frames limit) ((plain).draws c) = projectedSession S limit c := by
-  have eq := sessionRequest_eq S c hc
-  rw [session_frames,projectedSession,← readFrames_fragment,eq,readFrames_fragment]
-  rfl
-
-/-- The verifier reads exactly the frames derived from the masked reply
-format, using the same public request that drives the masked prover. -/
-theorem masked_session_endpoint (c : MaskedSessionCoins F128 S) (hc : c.Fit) :
-    Phase.requestBits (masked).turns ((masked).frames limit) ((masked).draws c) = projectedMaskedSession S limit c := by
-  rw [masked_session_frames,projectedMaskedSession,← readFrames_fragment,maskedRequest_eq S c hc,readFrames_fragment]
-  rfl
 
 end Constructions.FlockTyped.Deployed

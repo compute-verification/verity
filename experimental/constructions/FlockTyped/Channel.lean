@@ -11,6 +11,16 @@ set_option autoImplicit false
 namespace Constructions.FlockTyped.Phase
 open Verity Rounds
 
+/-- For each send retain the reader's unused suffix. No widths, digest
+sizes or list lengths have to be restated here. -/
+def readers {R C : Type} : Phase R C → List (Message → Option Message)
+  | .send f => [fun xs => (f.read xs).map Prod.snd]
+  | .draw .. => []
+  | .append p q => p.readers ++ q.readers
+  | .each n p => (List.replicate n p.readers).flatten
+  | .list xs p => xs.flatMap fun x => (p x).readers
+  | .via p .. => p.readers
+
 /-- The verifier's communication, before parsing the replies. The
 result says whether there was a challenge for every draw. -/
 def request {V : Type} : List Move → List V → Endpoint Party V Bool

@@ -128,13 +128,19 @@ def projectedMaskedReplies {A : Type} (S : Constraints) (limit : Nat) (p : Endpo
     (c : MaskedSessionCoins F128 S) :=
   (Endpoint.runAgainst verifier prover (projectedMaskedSession S limit c) p).bind Prod.fst
 
+def maskedBitStrategy {A : Type} (S : Constraints) (limit : Nat) (p : Endpoint Party Bool A) :=
+  (maskedSessionPhase numberCodec 128 digestCodec 512 S).bitStrategy
+    ((maskedFraming S).tests.map (Frame.receiveChecked prover limit)) p
+
 theorem maskedBitStrategy_response {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : Draw) (fit : c.Fit) :
     (projectedMaskedReplies (shape) limit p c).bind
       (Replies.all (Format.maskedSession numberCodec 128 digestCodec 512 (shape)).parse) =
-      responseAt ((phase).bitStrategy limit p) c := by
-  rw [projectedMaskedReplies,← masked_session_endpoint _ _ c fit,← Replies.maskedSession_eq]
-  exact ((phase).bitStrategy_exchange limit p c (.inr (twicePhase_last ..))
+      responseAt (maskedBitStrategy (shape) limit p) c := by
+  rw [projectedMaskedReplies,projectedMaskedSession,← Endpoint.readFrames_fragment,
+    maskedRequest_eq (shape) c fit,Endpoint.readFrames_fragment,← Replies.maskedSession_eq]
+  exact ((phase).bitStrategy_exchange ((maskedFraming (shape)).tests.map (Frame.receiveChecked prover limit))
+    p c (.inr (twicePhase_last ..))
     (maskedSessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back False nofun _)
     ((maskedSessionPhase_fits ..).mpr fit)).symm
 
@@ -160,8 +166,8 @@ theorem projectedMasked_knowledge_sound {A : Type} (limit : Nat) (second : Bool)
         (fun _ a => Relation D RowOp.eval commit s.toCircuitStatement a) id
         (fun p c _ => (c,projectedMaskedReplies (shape) limit p c))
         (fun _ t => t.2.any (verifyMaskedMessages setup s (maskedChallengeTape (shape) t.1)) = true)
-        QueriesSeed (fun p => recordedWithin C s least second d rate ((phase).bitStrategy limit p)) := by
-  refine masked_knowledge_of_execution C s least ((phase).bitStrategy limit)
+        QueriesSeed (fun p => recordedWithin C s least second d rate (maskedBitStrategy (shape) limit p)) := by
+  refine masked_knowledge_of_execution C s least (maskedBitStrategy (shape) limit)
     (fun p c => (c,projectedMaskedReplies (shape) limit p c))
     (fun t => t.2.any (verifyMaskedMessages setup s (maskedChallengeTape (shape) t.1)) = true)
     (fun t => (t.1, t.2.bind (Replies.all (Format.maskedSession numberCodec 128 digestCodec 512 (shape)).parse)))

@@ -85,14 +85,16 @@ theorem projectedVerifier_replay {A : Type} (limit : Nat)
   rw [projectedVerifier_record,checkBits_eq,projectedExchange]
 
 def bitStrategy {A : Type} (S : Constraints) (limit : Nat) (p : Endpoint Party Bool A) :=
-  (sessionPhase numberCodec 128 digestCodec 512 S).bitStrategy limit p
+  (sessionPhase numberCodec 128 digestCodec 512 S).bitStrategy
+    ((plainFraming S).tests.map (Frame.receiveChecked prover limit)) p
 
 theorem bitStrategy_response {A : Type} (limit : Nat) (p : Endpoint Party Bool A)
     (c : SessionCoins F128 shape) (fit : c.Fit) :
     response numberCodec 128 digestCodec 512 D commit setup s (bitStrategy shape limit p) c =
       projectedExchange C s least limit p c := by
-  rw [projectedExchange,projectedReplies,← session_endpoint _ _ c fit,← Replies.session_eq]
-  exact (phase).bitStrategy_exchange limit p c (.inr (session_last shape 128))
+  rw [projectedExchange,projectedReplies,projectedSession,← Endpoint.readFrames_fragment,
+    sessionRequest_eq shape c fit,Endpoint.readFrames_fragment,← Replies.session_eq]
+  exact (phase).bitStrategy_exchange ((plainFraming shape).tests.map (Frame.receiveChecked prover limit)) p c (.inr (session_last shape 128))
     (sessionPhase_backs numberCodec 128 digestCodec 512 deployed_codecs.long deployed_codecs.back False nofun shape)
     ((sessionPhase_fits ..).mpr fit)
 

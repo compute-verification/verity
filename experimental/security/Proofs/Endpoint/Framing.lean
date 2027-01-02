@@ -6,6 +6,58 @@ encoder and an arbitrary stream peer, including refusals. -/
 @[expose] public section
 set_option autoImplicit false
 namespace Verity.Endpoint
+section
+
+variable {L V A : Type} [DecidableEq L] {b : L} {p : Endpoint L V A} {n m : Nat} {x : A}
+
+/-- Replay from a single peer returns the same value for every list of
+the given length. This concerns inputs only. A send can still be refused. -/
+def ReadsFrom (b : L) (p : Endpoint L V A) (n : Nat) (x : A) : Prop :=
+  ∀ vs, vs.length = n → fromInputs b p vs = some x
+
+theorem ReadsFrom.done : ReadsFrom b (.done x : Endpoint L V A) 0 x := by
+  rintro vs len
+  rw [List.length_eq_zero_iff.mp len]
+  rfl
+
+theorem ReadsFrom.send {v : V} (h : ReadsFrom b p n x) : ReadsFrom b (.send b v p) n x := by
+  intro vs len
+  simpa only [fromInputs,ite_true] using h vs len
+
+theorem ReadsFrom.recv {k : V → Endpoint L V A} (h : ∀ v, ReadsFrom b (k v) n x) :
+    ReadsFrom b (.recv b k) (n + 1) x := by
+  rintro (_ | ⟨v,vs⟩) len
+  · contradiction
+  simpa only [fromInputs,ite_true] using h v vs (Nat.succ.inj len)
+
+theorem ReadsFrom.bind {B : Type} {k : A → Endpoint L V B} {z : B}
+    (h : ReadsFrom b p n x) (next : ReadsFrom b (k x) m z) : ReadsFrom b (p >>= k) (n + m) z := by
+  intro vs len
+  refine (fromInputs_bind ..).mpr ⟨x,vs.take n,vs.drop n,(List.take_append_drop ..).symm,h _ ?_,next _ ?_⟩
+  · rw [List.length_take,len,Nat.min_eq_left (Nat.le_add_right ..)]
+  · rw [List.length_drop,len,Nat.add_sub_cancel_left]
+
+theorem ReadsFrom.inputCount (h : ReadsFrom b p n x) (v : V) : p.inputCount v = n := by
+  have run := h (List.replicate n v) (List.length_replicate ..)
+  clear h
+  induction p generalizing n with
+  | done => cases n <;> first | rfl | contradiction
+  | send l _ p ih =>
+    rw [fromInputs] at run
+    split at run
+    · exact ih run
+    · contradiction
+  | recv l k ih =>
+    cases n with
+    | zero => contradiction
+    | succ n =>
+      rw [List.replicate_succ,fromInputs] at run
+      split at run
+      · exact congrArg Nat.succ (ih v run)
+      · contradiction
+
+end
+
 variable {L B A F : Type} [DecidableEq L] (a b : L)
     (read : L → F → Endpoint L B (Option (List B)))
 
@@ -24,21 +76,21 @@ def messagePeer {X : Type} : Endpoint L (List B) X → List F → Endpoint L B A
     | none => .done ()
 
 private theorem total_done {V : Type} [Inhabited V] (n : Nat) (x : Bool)
-    (total : ∀ xs : List V, xs.length = n → fromInputs b (.done x) xs = some true) : x = true ∧ n = 0 := by
+    (total : ReadsFrom b (.done x : Endpoint L V Bool) n true) : x = true ∧ n = 0 := by
   have h := total (List.replicate n default) (by simp)
   cases n with
   | zero => cases h; exact ⟨rfl,rfl⟩
   | succ n => rw [List.replicate_succ] at h; contradiction
 
 private theorem total_send {V : Type} {l : L} {p : Endpoint L V Bool} {n : Nat} {d : V}
-    (total : ∀ xs, xs.length = n → fromInputs b (.send l d p) xs = some true)
+    (total : ReadsFrom b (.send l d p) n true)
     (last : LastInput b (Endpoint.send l d p >>= fun x => .done (some x))) :
-    l = b ∧ 0 < n ∧ (∀ xs, xs.length = n → fromInputs b p xs = some true) ∧
+    l = b ∧ 0 < n ∧ (ReadsFrom b p n true) ∧
       LastInput b (p >>= fun x => .done (some x)) := by
   have h := total (List.replicate n d) (by simp)
   have e : l = b := by simp [fromInputs] at h; exact h.1
   subst l
-  have rest : ∀ xs, xs.length = n → fromInputs b p xs = some true :=
+  have rest : ReadsFrom b p n true :=
     fun xs len => by simpa only [fromInputs,ite_true] using total xs len
   obtain ⟨empty,tail⟩ := last rfl
   refine ⟨rfl,?_,rest,tail⟩
@@ -50,8 +102,8 @@ private theorem total_send {V : Type} {l : L} {p : Endpoint L V Bool} {n : Nat} 
     contradiction
 
 private theorem total_recv {V : Type} [Inhabited V] {l : L} {k : V → Endpoint L V Bool} {n : Nat}
-    (total : ∀ xs, xs.length = n → fromInputs b (.recv l k) xs = some true) :
-    l = b ∧ 0 < n ∧ ∀ m xs, xs.length = n - 1 → fromInputs b (k m) xs = some true := by
+    (total : ReadsFrom b (.recv l k) n true) :
+    l = b ∧ 0 < n ∧ ∀ m, ReadsFrom b (k m) (n - 1) true := by
   cases n with
   | zero => exact absurd (total [] rfl) (by simp [fromInputs])
   | succ n =>
@@ -60,6 +112,59 @@ private theorem total_recv {V : Type} [Inhabited V] {l : L} {k : V → Endpoint 
     subst l
     exact ⟨rfl,Nat.zero_lt_succ _,fun m xs len => by
       simpa only [fromInputs,ite_true] using total (m :: xs) (congrArg Nat.succ len)⟩
+
+/-- Framing commutes with sequencing when the first request uses exactly
+its supplied readers and always finishes successfully on complete input.
+Reader failure still stops both endpoints at the same transfer. -/
+theorem readFrames_append {p : Endpoint L (List B) Bool} (q : Endpoint L (List B) Bool)
+    (fs gs : List F) (total : ReadsFrom b p fs.length true) :
+    readFrames read (p >>= fun _ => q) (fs ++ gs) =
+      appendFrames (readFrames read p fs) (readFrames read q gs) := by
+  induction p generalizing fs with
+  | done ok =>
+    obtain ⟨rfl,len⟩ := total_done b _ _ total
+    rw [List.length_eq_zero_iff.mp len]
+    change readFrames read q gs = (readFrames read q gs >>= fun ns => .done (ns.map ([] ++ ·)))
+    have eq : (fun ns : Option (List (List B)) =>
+        (Endpoint.done (ns.map ([] ++ ·)) : Endpoint L B _)) = pure := by
+      funext ns
+      cases ns <;> rfl
+    rw [eq,bind_pure]
+  | send l d p ih =>
+    have rest : ReadsFrom b p fs.length true := by
+      intro xs len
+      have h := total xs len
+      rw [fromInputs] at h
+      split at h
+      · exact h
+      · contradiction
+    change readFrames read (.send l d (p >>= fun _ => q)) _ = _
+    rw [readFrames,readFrames,ih _ rest,appendFrames,appendFrames,bind_assoc]
+  | recv l k ih =>
+    obtain ⟨_,pos,rest⟩ := total_recv b total
+    cases fs with
+    | nil => contradiction
+    | cons f fs =>
+      change readFrames read (.recv l fun v => k v >>= fun _ => q) _ = _
+      rw [List.cons_append,readFrames,readFrames,appendFrames,bind_assoc]
+      congr 1
+      funext x
+      cases x with
+      | none => rfl
+      | some m =>
+        dsimp only
+        rw [ih m fs (rest m),appendFrames,bind_assoc,bind_assoc]
+        congr 1
+        funext a
+        cases a with
+        | none => rfl
+        | some ms =>
+          dsimp only
+          rw [bind_assoc]
+          change _ = (readFrames read q gs >>= fun ns => .done (ns.map ((m :: ms) ++ ·)))
+          congr 1
+          funext t
+          cases t <;> rfl
 
 theorem incoming_send {V X Y : Type} (ab : a ≠ b) (m : V) (p : Endpoint L V X)
     (k : V → Endpoint L V Y) :
@@ -81,7 +186,7 @@ The receiver can branch on its inputs. It must be able to finish on any
 n messages and cannot finish with an output. -/
 theorem messagePeer_replay (ab : a ≠ b) (p : Endpoint L (List B) Bool)
     (fs : List F) (q : Endpoint L B A) (n : Nat)
-    (total : ∀ xs, xs.length = n → fromInputs b p xs = some true)
+    (total : ReadsFrom b p n true)
     (last : LastInput b (p >>= fun x => .done (some x))) (ds : List (List B)) :
     let v := supply false p ds
     let ms := incoming a b v (messagePeer a b read p fs q)

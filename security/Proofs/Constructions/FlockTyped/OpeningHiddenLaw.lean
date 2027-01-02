@@ -1,4 +1,5 @@
 module
+public import Proofs.Constructions.FlockTyped.HiddenSchedule
 
 public import Proofs.Constructions.FlockTyped.OpeningLevels
 public import constructions.FlockTyped.OpeningHiddenProver
@@ -13,32 +14,6 @@ namespace Constructions.FlockTyped
 open Finset
 
 variable {F : Type} [Field F] [CharP F 2] [Extension F]
-
-/-! ## The masked schedule -/
-
-omit [Field F] [CharP F 2] [Extension F] in
-theorem hiddenSchedule_length (m : ℕ) : (hiddenSchedule m).length = levelsAt m := by
-  simp [hiddenSchedule, schedule]
-
-omit [Field F] [CharP F 2] [Extension F] in
-theorem hiddenSchedule_getD (m l : ℕ) (hl : l < levelsAt m) :
-    (hiddenSchedule m).getD l noLevel =
-      if l = 0 then { levelAt m 0 with queries := hiddenQueries m } else levelAt m l := by
-  obtain ⟨n, hn⟩ : ∃ n, levelsAt m = n + 1 := ⟨levelsAt m - 1, by omega⟩
-  rcases l with _ | l
-  · simp [hiddenSchedule, schedule, hn, List.range_succ_eq_map]
-  · simp only [hiddenSchedule, schedule, hn, List.range_succ_eq_map, List.map_cons, List.modifyHead_cons,
-      List.getD_cons_succ, List.map_map]
-    simp [List.getD_eq_getElem?_getD, show l < n by omega]
-
-omit [Field F] [CharP F 2] [Extension F] in
-/-- The masked schedule has the plain one's levels but for level 0's queries. -/
-theorem hiddenSchedule_shape (m l : ℕ) (hl : l < levelsAt m) :
-    let lv := (hiddenSchedule m).getD l noLevel
-    lv.cols = (levelAt m l).cols ∧ lv.lanes = (levelAt m l).lanes ∧ lv.rate = (levelAt m l).rate ∧
-      lv.d = (levelAt m l).d := by
-  rw [hiddenSchedule_getD m l hl]
-  split_ifs with h <;> [subst h; skip] <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-! ## The hand-over -/
 

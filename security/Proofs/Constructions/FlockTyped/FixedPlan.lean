@@ -41,64 +41,10 @@ theorem template_via (p : Phase R C) (r : R → U) (s : U → R)
     (c : C → V) (d : V → C) (hr : ∀ a, s (r a) = a) (hc : ∀ a, d (c a) = a) (v : V) :
     (p.via r s c d hr hc).template v = p.template (d v) := rfl
 
-/-- Composing before or after framing gives identical endpoints.
-Only the first part must be supplied exactly its readers and challenges. -/
-theorem requestBits_append (ts us : List Move)
-    (fs gs : List (Endpoint Party Bool (Option Message))) (ds es : List Message)
-    (nf : fs.length = sendCount ts) (nd : ds.length = drawCount ts) :
-    requestBits (ts ++ us) (fs ++ gs) (ds ++ es) =
-      appendFrames (requestBits ts fs ds) (requestBits us gs es) := by
-  induction ts generalizing fs ds with
-  | nil =>
-    have e : fs = [] := List.length_eq_zero_iff.mp nf
-    have d : ds = [] := List.length_eq_zero_iff.mp nd
-    subst fs ds
-    change requestBits us gs es = (requestBits us gs es >>= fun ns => .done (ns.map ([] ++ ·)))
-    have eq : (fun ns : Option (List Message) =>
-        (Endpoint.done (ns.map ([] ++ ·)) : Endpoint Party Bool _)) = pure := by
-      funext ns; cases ns <;> rfl
-    rw [eq,bind_pure]
-  | cons t ts ih =>
-    cases t with
-    | draw n =>
-      rw [sendCount_draw] at nf
-      rw [drawCount_draw] at nd
-      cases ds with
-      | nil => simp at nd
-      | cons d ds =>
-        rw [List.cons_append,List.cons_append,requestBits_draw,requestBits_draw,
-          ih fs ds nf (Nat.succ.inj nd),appendFrames,appendFrames,bind_assoc]
-    | send =>
-      rw [sendCount_send] at nf
-      rw [drawCount_send] at nd
-      cases fs with
-      | nil => simp at nf
-      | cons f fs =>
-        rw [List.cons_append,List.cons_append,requestBits_send,requestBits_send,
-          ih fs ds (Nat.succ.inj nf) nd,appendFrames,appendFrames,bind_assoc]
-        congr 1
-        funext x
-        cases x with
-        | none => rfl
-        | some m =>
-          dsimp only
-          rw [bind_assoc,bind_assoc]
-          congr 1
-          funext a
-          cases a with
-          | none => rfl
-          | some ms =>
-            dsimp only
-            rw [bind_assoc]
-            change _ = (requestBits us gs es >>= fun ns => .done (ns.map ((m :: ms) ++ ·)))
-            congr 1
-            funext b
-            cases b <;> rfl
-
 /-- A list of fixed-width items still needs a parser. The first bit
 may terminate an empty list or begin a nonempty length. -/
 theorem block_ne_fixed (w limit n : Nat) :
-    receiveFrame (Frame.skipBlock w) limit [] ≠ receiveFixed prover some n := by
+    receiveUntil prover (fun m => decide (Frame.skipBlock w m = some [])) limit [] ≠ receiveFixed prover some n := by
   intro eq
   have all := ((receiveUntil_fixed_iff prover _ _ _).mp eq).2
   cases n with
@@ -228,51 +174,3 @@ theorem FieldTrace.request {E R C : Type} (c : Codec E) (bits : Nat) (pos : 0 < 
   exact (Nat.mul_pos (ne _ (List.mem_map_of_mem hxs)) pos).ne len
 
 end Constructions.FlockTyped.Network
-
-namespace Constructions.FlockTyped.Deployed
-open Verity Rounds
-
-/-- Framing the projected request gives the reference receiver at every
-budget, even when a message is malformed or never completed. -/
-private theorem fold_frames (m l limit : Nat) :
-    (foldPhase numberCodec 128 digestCodec 512 m l).frames limit =
-      (foldFrames m l).tests.map (Frame.receiveChecked prover limit) := by
-  dsimp +instances only [foldFrames,id,inferInstance,Format.Framed.map,Format.Framed.pair,Format.Framed.many,Format.Framed.one]
-  simp only [foldPhase,lanesPhase,closePhase,samplePhase,Phase.rounds,Phase.frames,Phase.readers,
-    List.map_append,List.map_flatten,List.map_replicate,List.map_cons,List.map_nil,
-    List.nil_append,List.append_nil,List.append_assoc,Phase.receiveFrame,Format.Framing.receive_eq]
-
-theorem front_frames (S : Constraints) (limit : Nat) :
-    (frontPhase numberCodec 128 S).frames limit =
-      (frontFrames S).tests.map (Frame.receiveChecked prover limit) := by
-  dsimp +instances only [frontFrames,id,inferInstance,Format.Framed.map,Format.Framed.pair,Format.Framed.many,Format.Framed.one]
-  simp only [frontPhase,zerocheckPhase,lincheckPhase,ringSwitchPhase,Phase.rounds,Phase.frames,Phase.readers,
-    List.map_append,List.map_flatten,List.map_replicate,List.map_cons,List.map_nil,
-    List.nil_append,List.append_nil,Phase.receiveFrame,Format.Framing.receive_eq]
-
-theorem session_frames (S : Constraints) (limit : Nat) :
-    (sessionPhase numberCodec 128 digestCodec 512 S).frames limit =
-      (plainFraming S).tests.map (Frame.receiveChecked prover limit) := by
-  have front := front_frames S limit
-  have fold := fun l => fold_frames S.m l limit
-  unfold Phase.frames Phase.receiveFrame at front fold
-  dsimp +instances only [plainFraming,plainRepFrames,levelFrames,id,inferInstance,Format.Framed.map,Format.Framed.pair,
-    Format.Framed.many,Format.Framed.one,Format.Framed.indexed]
-  simp only [sessionPhase,twicePhase,repetitionPhase,openingPhase,lastPhase,lanesPhase,Phase.rounds,
-    Phase.frames,Phase.readers,List.map_append,List.map_flatten,List.map_replicate,List.map_cons,List.map_nil,
-    List.map_flatMap,List.nil_append,List.append_nil,List.append_assoc,Phase.receiveFrame,Format.Framing.receive_eq,front,fold]
-
-theorem masked_session_frames (S : Constraints) (limit : Nat) :
-    (maskedSessionPhase numberCodec 128 digestCodec 512 S).frames limit =
-      (maskedFraming S).tests.map (Frame.receiveChecked prover limit) := by
-  have front := front_frames S limit
-  have fold := fun l => fold_frames S.m l limit
-  unfold Phase.frames Phase.receiveFrame at front fold
-  dsimp +instances only [maskedFraming,maskedRepFrames,hiddenFrames,levelFrames,id,inferInstance,
-    Format.Framed.map,Format.Framed.pair,Format.Framed.many,Format.Framed.one,Format.Framed.indexed]
-  simp only [maskedSessionPhase,twicePhase,maskedRepetitionPhase,innerPhase,hiddenOpeningPhase,
-    closePhase,samplePhase,lastPhase,lanesPhase,Phase.rounds,Phase.frames,Phase.readers,
-    List.map_append,List.map_flatten,List.map_replicate,List.map_cons,List.map_nil,
-    List.map_flatMap,List.nil_append,List.append_nil,List.append_assoc,Phase.receiveFrame,Format.Framing.receive_eq,front,fold]
-
-end Constructions.FlockTyped.Deployed

@@ -1,6 +1,7 @@
 import constructions.FlockTyped.Request
 import constructions.FlockTyped.OpeningAddress
-import constructions.FlockTyped.BitChannel
+import constructions.FlockTyped.Channel
+import constructions.FlockTyped.Framing
 import constructions.FlockTyped.ReplyChecks
 import constructions.FlockTyped.MaskedConversation
 import evidence.Constructions.FlockTyped.Programs
@@ -37,8 +38,13 @@ private def checkSessionFormat (S : Constraints) (bit : Codec Nat) : IO Unit := 
         throw (.userError s!"accepted malformed frame {i}")
   IO.println s!"{ms.length} reply frames checked in both directions"
 
+-- The independent reference decodes each complete value and checks
+-- that it has no suffix. The deployed receiver uses circuit tests.
+private def readers {R C : Type} (phase : Phase R C) (limit : Nat) :=
+  phase.readers.map fun f => Endpoint.receiveUntil prover (fun m => decide (f m = some [])) limit []
+
 private def replay {R C : Type} (phase : Phase R C) (c : C) (xs : Message) : Option R :=
-  let receiver := Phase.requestBits phase.turns (phase.frames xs.length) (phase.draws c)
+  let receiver := (Phase.request phase.turns (phase.draws c)).readFrames (fun _ r => r) (readers phase xs.length)
   (Endpoint.fromInputs prover receiver xs).join.bind phase.reply.all
 
 -- Drive the live request and parser. The reference supplies fixtures,
@@ -47,7 +53,7 @@ private def checkRequest {R C : Type} (name : String) (phase : Phase R C) (c : C
     (request : Endpoint Party Message Bool) (format : Format R Message) : IO Unit := do
   let ms := fixtures phase
   let parse := Replies.all format.parse
-  let receive := fun budget => request.readFrames (fun _ r => r) (phase.frames budget)
+  let receive := fun budget => request.readFrames (fun _ r => r) (readers phase budget)
   let recover := fun (xs : Message) => (Endpoint.fromInputs prover (receive xs.length) xs).join.bind parse
   -- A verifier can send fields separately or together. Compare challenge
   -- bits in order while retaining every individual prover reply.
@@ -419,7 +425,7 @@ private def checkBitPeer : IO Unit := do
     unless (Endpoint.connect prover verifier sender receiver).2 == some (xs == m, some [xs]) do
       throw (.userError "adaptive frame response")
   let receive := fun ts fs ds (p : Endpoint Party Bool Unit) =>
-    (Endpoint.runAgainst verifier prover (Phase.requestBits ts fs ds) p).bind Prod.fst
+    (Endpoint.runAgainst verifier prover ((Phase.request ts ds).readFrames (fun _ r => r) fs) p).bind Prod.fst
   unless (receive [.draw 1] [] [] (.recv verifier fun _ => .done ())).isNone do
     throw (.userError "missing challenge")
   unless (receive [.send] [] [] (.send verifier true (.done ()))).isNone do
@@ -443,7 +449,7 @@ private def checkBitPeer : IO Unit := do
       let expected := if m.length ≤ min limit k then some [m] else none
       unless got == expected do throw (.userError s!"circuit reader at bit {k}, budget {limit}")
   let decode := fun c p =>
-    (receive t.turns (t.frames m.length) (t.draws (c,())) p).bind t.reply.all
+    (receive t.turns (readers t m.length) (t.draws (c,())) p).bind t.reply.all
   for k in List.range m.length do
     unless (decode true (peer (m.take k))).isNone do
       throw (.userError s!"accepted a truncated reply at bit {k}")
@@ -454,7 +460,7 @@ private def checkBitPeer : IO Unit := do
   for p in [wrong,early] do
     unless (decode false p).isNone do throw (.userError "invalid bit peer")
   let empty := Phase.append (.draw 0 (Format.vector Format.bit 0)) (.send Format.bit)
-  let got := receive empty.turns (empty.frames 1) (empty.draws (Fin.elim0,())) (.send verifier true (.done ()))
+  let got := receive empty.turns (readers empty 1) (empty.draws (Fin.elim0,())) (.send verifier true (.done ()))
   unless (got.bind empty.reply.all).map Prod.snd == some true do
     throw (.userError "zero-bit challenge blocked delivery")
 

@@ -123,7 +123,7 @@ theorem maskedTape_knowledge_sound {A : Type} (second : Bool)
         QueriesSeed (fun p x bad => recordedWithin C s least second d rate (represent p) x
           (fun r => bad (Prod.map write (List.map write) r))) := by
   intro cs run entries write
-  let strategy := (maskedSessionPhase numberCodec 128 digestCodec 512 (shape)).bitStrategy (A := A) limit
+  let strategy := maskedBitStrategy (A := A) (shape) limit
   obtain ⟨d,shaped,rate,rates,sound⟩ :=
     projectedMasked_knowledge_sound (A := A) C s least limit second large small
   refine ⟨strategy,?_,d,(maskedSessionPhase_shaped ..).mp shaped,rate,rates,?_⟩

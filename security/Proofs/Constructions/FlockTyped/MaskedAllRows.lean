@@ -88,7 +88,7 @@ theorem masked_with_root [Add F] [Mul F] [OfNat F 0] [OfNat F 1] [DecidableEq Di
   rintro t ⟨second, l, hl, bad⟩
   cases l with
   | succ l =>
-    rw [show sch.length = levelsAt S.m from length_hiddenSchedule S.m] at hl
+    rw [show sch.length = levelsAt S.m from hiddenSchedule_length S.m] at hl
     change l + 1 < levelsAt (constraints s).m at hl
     have h : l < levelsAt (constraints s).m - 1 := by omega
     refine .inl (.inl ⟨(second, ⟨l, h⟩), ?_⟩)

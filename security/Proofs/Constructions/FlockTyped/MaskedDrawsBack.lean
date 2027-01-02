@@ -1,4 +1,5 @@
 module
+public import Proofs.Constructions.FlockTyped.HiddenSchedule
 
 public import Proofs.Constructions.FlockTyped.DrawsBack
 public import constructions.FlockTyped.MaskedConversation
@@ -77,27 +78,6 @@ end Messages
 
 end codecs
 
-theorem length_hiddenSchedule (m : Nat) : (hiddenSchedule m).length = levelsAt m := by
-  simp [hiddenSchedule, length_schedule]
-
-theorem hiddenSchedule_zero (m : Nat) : (hiddenSchedule m).getD 0 noLevel =
-    { levelAt m 0 with queries := hiddenQueries m } := by
-  have := levelsAt_ge m
-  simp only [hiddenSchedule, schedule]
-  obtain ⟨k, hk⟩ : ∃ k, levelsAt m = k + 1 := ⟨levelsAt m - 1, by omega⟩
-  rw [hk, List.range_succ_eq_map, List.map_cons, List.modifyHead_cons]
-  rfl
-
-theorem hiddenSchedule_succ (m l : Nat) (h : l + 1 < levelsAt m) :
-    (hiddenSchedule m).getD (l + 1) noLevel = levelAt m (l + 1) := by
-  have := levelsAt_ge m
-  obtain ⟨k, hk⟩ : ∃ k, levelsAt m = k + 1 := ⟨levelsAt m - 1, by omega⟩
-  have e := schedule_getD m (l + 1) h
-  simp only [hiddenSchedule, schedule] at e ⊢
-  rw [hk, List.range_succ_eq_map, List.map_cons] at e ⊢
-  rw [List.modifyHead_cons]
-  simpa [List.getD_eq_getElem?_getD] using e
-
 section
 variable {E Digest : Type}
 
@@ -116,7 +96,7 @@ theorem hiddenFit_iff (S : Constraints) (point : List E) (batch : E) (f₀ : Fol
   have R3 := levelsAt_ge S.m
   have last := hiddenSchedule_succ S.m (levelsAt S.m - 2) (by omega)
   rw [show levelsAt S.m - 2 + 1 = levelsAt S.m - 1 by omega] at last
-  simp only [OpeningCoins.FitAt, length_hiddenSchedule, last, lanesAt_last, List.length_cons]
+  simp only [OpeningCoins.FitAt, hiddenSchedule_length, last, lanesAt_last, List.length_cons]
   have at_ : ∀ i (h : i < levelsAt S.m - 2), _ := fun i h =>
     And.intro (hiddenSchedule_succ S.m i (by omega)) (hiddenSchedule_succ S.m (i + 1) (by omega))
   constructor
@@ -142,7 +122,7 @@ theorem hiddenFit_cons {S : Constraints} {k : OpeningCoins E} (fit : k.FitAt (hi
     ∃ f₀ fs, k.folds = f₀ :: fs := by
   have := levelsAt_ge S.m
   have n := fit.2.1
-  rw [length_hiddenSchedule] at n
+  rw [hiddenSchedule_length] at n
   exact List.exists_cons_of_length_pos (by omega)
 
 /-- A masked opening's response has the masked schedule's shape at m: level 0's lane messages but the last; a fold a

@@ -1,4 +1,5 @@
 module
+public import Proofs.Constructions.FlockTyped.OpeningSchedule
 
 public import Proofs.Constructions.FlockTyped.OpeningPieces
 
@@ -64,9 +65,6 @@ theorem schedule_shape (m : ℕ) (h1 : 22 ≤ m) (h2 : m ≤ 35) :
   have : ∀ m < 36, 22 ≤ m → 3 ≤ levelsAt m ∧ 1 ≤ firstLanes m ∧ firstLanes m + 3 * (levelsAt m - 1) ≤ m - 7 := by
     decide
   exact this m (by omega) h1
-
-theorem schedule_getD (m l : ℕ) (hl : l < levelsAt m) : (schedule m).getD l noLevel = levelAt m l := by
-  simp [schedule, List.getD_eq_getElem?_getD, hl]
 
 variable {Digest : Type} [Inhabited Digest] (node : Digest → Digest → Digest)
   (leaf : List Word → List Bool → Digest) (saltBits : ℕ) (ω : ℕ → F) (low : F → ℕ)

@@ -619,7 +619,7 @@ The synthetic replies test transport and parsing only.
 
 ### Plain Flock over bits
 
-[The verifier](FlockTyped/BitChannel.lean) reads a reply through its first
+[The verifier](../../security/Proofs/Constructions/FlockTyped/SessionChecks.lean) reads a reply through its first
 complete prefix, up to a public per-reply limit. It then releases the next
 challenge one bit at a time. An incomplete frame at the limit rejects.
 A refused transfer suspends both endpoints before the transfer. Resumption
@@ -628,7 +628,7 @@ its last required reply. Further sends by the peer are irrelevant to its decisio
 
 [One request](../../security/Proofs/Constructions/FlockTyped/FrontEndpoint.lean)
 drives both parties through [Core transmission](../verity/runtime/Transmission.lean).
-[The shared framing laws](../../security/Proofs/Constructions/Transmission.lean)
+[The framing theorems](../security/Proofs/Endpoint/Framing.lean)
 relate each reader to its intended incoming delivery.
 [Network.request_runs](../../security/Proofs/Constructions/FlockTyped/FixedPlan.lean)
 characterizes grouping by sender. It recovers one receive per reply
@@ -976,10 +976,12 @@ leaves at least one reply missing because the session ends with a prover send.
   delimiter. Even an empty list of queries takes at least one bit.
 
 The reply format determines the checks.
-[`session_frames` and `masked_session_frames`](../../security/Proofs/Constructions/FlockTyped/FixedPlan.lean)
-prove that the checks implement the reference receivers. Both verifiers
-use the checks derived from their formats. The public sizes determine
-the plain buffer budget. They do not decide where a reply ends.
+[`session_read` and `maskedSession_read`](../../security/Proofs/Constructions/FlockTyped/RequestFrames.lean)
+prove that each verifier request reads exactly as many replies as its
+format checks, for every supported challenge and arbitrary reply contents.
+The [delivery proof](../../security/Proofs/Constructions/FlockTyped/BitCompleteness.lean)
+shows that each accepted frame ends at its first complete prefix.
+The same readers drive the reduction to a whole-message peer.
 [`Format.Framed.budget`](../../security/Proofs/Constructions/FlockTyped/Framing.lean)
 applies even to adaptive requests and arbitrary peers. A completed exchange
 at a larger budget completes with the same replies at a smaller budget

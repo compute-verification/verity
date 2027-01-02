@@ -42,7 +42,7 @@ theorem hiddenOpening_shaped (S : Constraints) (w : Witness S) (cm : Committed D
   obtain ⟨⟨point, batch, folds, rounds, query⟩, pair⟩ := k
   obtain ⟨-, ff, each, fr, -⟩ := fit
   simp only at ff each fr
-  rw [length_hiddenSchedule] at ff
+  rw [hiddenSchedule_length] at ff
   have R3 := levelsAt_ge S.m
   have lanesLast : lanesAt S.m (levelsAt S.m - 1) = 4 := by
     simp only [lanesAt, levelAt]; split <;> omega
@@ -66,7 +66,7 @@ theorem hiddenOpening_shaped (S : Constraints) (w : Witness S) (cm : Committed D
   rw [e]
   have zl : ((List.range ((hiddenSchedule S.m).length - 1)).zip ({ f₀ with rounds := [] } :: fs)).length =
       levelsAt S.m - 1 := by
-    simp only [List.length_zip, List.length_range, List.length_cons, length_hiddenSchedule]; simp at ff; omega
+    simp only [List.length_zip, List.length_range, List.length_cons, hiddenSchedule_length]; simp at ff; omega
   refine ⟨by simp [Front.length_rounds, g₁, lanesAt], by rw [len, zl], fun l h => ?_, ?_⟩
   · have h' : l < ((List.range ((hiddenSchedule S.m).length - 1)).zip ({ f₀ with rounds := [] } :: fs)).length := by
       rw [← len]; exact h

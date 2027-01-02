@@ -188,11 +188,11 @@ theorem rounds_endpoint [OfNat E 1] (split : Bool) (f : Front E) (k : Nat)
     (fs : List (Endpoint Rounds.Party Bool (Option Rounds.Message))) :
     let log := (f.roundsM split (r :: List.ofFn rs) recordReceive recordSend).run []
     let p := lanesPhase c bits k
-    Phase.requestBits (p.turns ++ .send :: ts) fs (p.draws (r,rs) ++ ds) =
+    (Phase.request (p.turns ++ .send :: ts) (p.draws (r,rs) ++ ds)).readFrames (fun _ reader => reader) fs =
       (receiveRuns Linear.prover FlockTyped.prover (Format.number c bits).wide.write (Phase.request ts ds) log.2 false).readFrames
         (fun _ reader => reader) fs := by
   dsimp only
-  rw [levelRequest_projected,rounds_request ((k-1)+1) _ (by simp) (by omega),Phase.requestBits,lanesPhase_draws]
+  rw [levelRequest_projected,rounds_request ((k-1)+1) _ (by simp) (by omega),lanesPhase_draws]
   rfl
 
 end Constructions.FlockTyped.Lanes
