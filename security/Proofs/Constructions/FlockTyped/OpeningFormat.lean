@@ -1,8 +1,7 @@
 module
 
 public import Proofs.Constructions.FlockTyped.MessageCodecs
-public import constructions.FlockTyped.MaskedConversation
-public import constructions.FlockTyped.Framing
+public import constructions.FlockTyped.MaskedFormats
 
 /-! Exact parsing decisions for the two deferred replies. -/
 @[expose] public section

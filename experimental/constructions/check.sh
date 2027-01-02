@@ -22,6 +22,11 @@ for name in ${beside[@]+"${beside[@]}"}; do
     $(find "constructions/$name" -name '*.lean' | sort | sed 's|/|.|g; s|\.lean$||')
 done
 
+if [[ " $* " == *" FlockTyped "* ]]; then
+  LEAN_PATH=.lake/build/lib/lean ./audit.sh --forbid-imports constructions.FlockTyped \
+    constructions.FlockTyped.Phase constructions.FlockTyped.Turns constructions.Common.Chain
+fi
+
 if [[ " $* " == *" ForcedReads "* && " $* " == *" PearlPlus "* ]]; then
   lake build ConstructionExamples
   examples=(constructions/examples/*.lean)

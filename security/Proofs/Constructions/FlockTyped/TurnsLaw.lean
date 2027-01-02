@@ -313,12 +313,6 @@ theorem takes_vectorM {r : Replies X} {k : Nat} (h : Takes r k) : ∀ n, Takes (
     rw [vectorM, show (n + 1) * k = k + (n * k + 0) by rw [Nat.succ_mul, Nat.add_zero, Nat.add_comm]]
     exact takes_bind h fun _ => takes_bind (takes_vectorM h n) fun _ => takes_pure _
 
-theorem takes_listM {r : Replies X} {k : Nat} (h : Takes r k) : ∀ n, Takes (listM r n) (n * k)
-  | 0 => by simpa [listM] using takes_pure _
-  | n + 1 => by
-    rw [listM, show (n + 1) * k = k + (n * k + 0) by rw [Nat.succ_mul, Nat.add_zero, Nat.add_comm]]
-    exact takes_bind h fun _ => takes_bind (takes_listM h n) fun _ => takes_pure _
-
 theorem takes_mapM {A : Type} (g : A → Replies X) (h : ∀ a, ∃ k, Takes (g a) k) :
     ∀ xs : List A, ∃ k, Takes (xs.mapM g) k
   | [] => ⟨0, by simpa using takes_pure _⟩

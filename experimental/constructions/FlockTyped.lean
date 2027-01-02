@@ -1,42 +1,21 @@
 module
 
-public import constructions.FlockTyped.ReplyChecks
-public import constructions.FlockTyped.Session
-public import constructions.FlockTyped.LinkProgram
-public import constructions.FlockTyped.LincheckChecked
-public import constructions.FlockTyped.BitChannel
-public import constructions.FlockTyped.ZerocheckResult
-public import constructions.FlockTyped.RingSwitchChecked
-public import constructions.FlockTyped.Compile
-public import constructions.FlockTyped.MaskedIOP
-public import constructions.FlockTyped.Polynomial
-public import constructions.FlockTyped.Authentication
-public import constructions.FlockTyped.Read
-public import constructions.FlockTyped.OpeningProgram
-public import constructions.FlockTyped.OpeningAddress
-public import constructions.FlockTyped.EncodingProgram
-public import constructions.FlockTyped.Masked
-public import constructions.FlockTyped.OpeningProver
-public import constructions.FlockTyped.Hidden
-public import constructions.FlockTyped.OpeningHidden
-public import constructions.FlockTyped.OpeningHiddenProver
-public import constructions.FlockTyped.Pads
-public import constructions.FlockTyped.Inner
-public import constructions.FlockTyped.MaskedFront
-public import constructions.FlockTyped.MaskedRepetition
-public import constructions.FlockTyped.MaskedSession
-public import constructions.FlockTyped.Simulator
-public import constructions.FlockTyped.RingSwitchTables
-public import constructions.FlockTyped.Statement
-public import constructions.FlockTyped.Conversation
-public import constructions.FlockTyped.Channel
-public import constructions.FlockTyped.FieldMessages
-public import constructions.FlockTyped.FrameSizes
-public import constructions.FlockTyped.Request
-public import constructions.FlockTyped.OpeningPhase
 public import constructions.FlockTyped.Digests
-public import constructions.FlockTyped.MaskedConversation
-public import constructions.FlockTyped.Frame
+public import constructions.FlockTyped.EncodingProgram
+public import constructions.FlockTyped.FrameSizes
+public import constructions.FlockTyped.LincheckChecked
+public import constructions.FlockTyped.LinkProgram
+public import constructions.FlockTyped.MaskedFormats
+public import constructions.FlockTyped.MaskedIOP
+public import constructions.FlockTyped.OpeningAddress
+public import constructions.FlockTyped.OpeningProgram
+public import constructions.FlockTyped.Read
+public import constructions.FlockTyped.Request
+public import constructions.FlockTyped.RingSwitchChecked
+public import constructions.FlockTyped.RingSwitchTables
+public import constructions.FlockTyped.Simulator
+public import constructions.FlockTyped.Statement
+public import constructions.FlockTyped.ZerocheckResult
 
 /-! # Flock and masked Flock, as ordinary functions
 
@@ -68,16 +47,18 @@ In Core's design. Computation: none: a base argument about a declared circuit, w
 Construction: none of its own and no useful output; its correctness laws are `session_correct` and
 `masked_session_correct`, the check accepts the honest session. Response: the table's commitment, each phase's
 replies, the opening's with each next level's cap and samples, and after the last coin the opened rows with their
-salts and paths. Handoff: not applicable: what SPOT's interface to a base argument reads is knowledge soundness,
-stated here as `KnowledgeSoundness` and composed for any prover's run from counts, each proved
-(`conversation_knowledge_sound`), with an extractor that searches every table. Program form: every phase, `session`
-and `flock` are plain Lean functions, and where one runs from a table the table is proved equal to the function
-(`Memo.lean`; the verifiers' entries, `verifyTables_eq` and `maskedVerifyTables_eq`). The order of the turns is
-`conversation` (masked: `maskedConversation`), a chain of Common's turns on Core's execution: each message one value
-of the response, each draw one group of the coins, the verdict `flock` on what is read back. In each mode the
-session's messages and draws are one value (`sessionPhase`, `maskedSessionPhase`; `Phase`, format and order alone),
-and its turns, the messages of a response, the draws of the coins and both readers are read off it: a message is
-changed in one place.
+salts and paths. The knowledge proof (`conversation_knowledge_sound`) uses an extractor
+that searches every table.
+
+## Execution and the reference conversation
+
+`Network.request` and `Network.maskedRequest` specify the transfers. The verifier reads challenges
+from a bit tape and replies from complete messages. `Draws.session` and `Format.session` give the
+plain formats. Their masked counterparts are in `MaskedFormats.lean`.
+
+The security proofs also use the reference conversations in `Conversation.lean` and
+`MaskedConversation.lean`. Those modules derive the order and readers from `Phase` and run them
+on Common's chain. They are audited separately. Importing this library needs neither.
 
 ## (i) What the prover has to solve
 

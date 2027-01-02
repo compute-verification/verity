@@ -1,6 +1,6 @@
 module
 
-public import constructions.FlockTyped.Turns
+public import constructions.FlockTyped.Format
 public import verity.protocols.Encoding
 
 /-! Digests of a fixed number of bytes, and how one is written: its bits, each byte's least significant first. -/

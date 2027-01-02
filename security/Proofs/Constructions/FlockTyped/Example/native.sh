@@ -16,7 +16,7 @@ for m in Bytes Hash Hm96 Merkle Schedule Transcript Proof Piop; do
 done
 for l in ExperimentalDefinitions ExperimentalClaims Common; do load "$experimental/libverity__experimental_$l.so"; done
 for m in Memo Values TableRounds Lincheck Zerocheck Link RingSwitch Front OpeningSchedule OpeningPaths Opening OpeningProver \
-    Extractor Session Frame Nested Turns ReplyChecks Framing Phase Challenges Replies OpeningPhase Conversation Digests Hidden Statement Example_Toy \
+    Extractor Session Frame Nested Format Turns ReplyChecks Framing Phase Challenges Replies OpeningPhase Conversation Digests Hidden Statement Example_Toy \
     OpeningHidden OpeningHiddenProver Masked Pads MaskedFront Inner MaskedRepetition Columns MaskedSession; do
   load "$experimental/lean/verity__experimental_constructions_FlockTyped_$m.so"
 done

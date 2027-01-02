@@ -1,6 +1,6 @@
 module
 
-public import constructions.FlockTyped.Turns
+public import constructions.FlockTyped.Format
 public import constructions.FlockTyped.ReplyChecks
 public import verity.runtime.Transmission
 
