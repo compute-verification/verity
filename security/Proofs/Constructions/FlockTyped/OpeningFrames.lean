@@ -113,28 +113,6 @@ theorem rounds_close [OfNat E 1] (split : Bool) (f : Front E) (r : Wide E) (rs :
   rw [← one]
   exact h
 
-/-- A sample carries one base-field value followed by the two extension
-elements from the projected prover. Their boundaries need no extra bits. -/
-theorem sample_readStream (f : Front E) (y : E) (zcols : Nat)
-    (c : Codec E) (bits : Nat) (width : ∀ x, (c.encode x).length = bits)
-    (back : ∀ x, c.decode (c.encode x) = some x) (rest : Rounds.Message) :
-    let log := (send (f.size/2)).deliveryPlan some eval (fun _ => false)
-      (fun _ => Linear.prover) (fun _ => Linear.verifier) (inputs (S := Pair) f (coefficients (0,0)))
-    let n := Format.number c bits
-    let stream := c.encode y ++ log.flatMap (fun e => n.wide.write e.value)
-    (samplePhase c bits zcols).readStream (stream ++ rest) =
-      if rest = [] then some (y,f.message) else none := by
-  have n := reads_number c bits width back
-  have s := reads_said c bits width back
-  have b : (samplePhase c bits zcols).Backs True := by
-    simp +contextual [samplePhase,Phase.Backs,n,s,reads_next_vector _ n,reads_pair,
-      length_number c bits width,length_vector c bits width]
-  have h := Phase.readStream_eq _ b (y,f.message) (by simp [samplePhase,Phase.Shaped]) rest
-  rw [send_plan]
-  simpa only [samplePhase,Phase.messages,Format.number,Format.fixed,Format.said,Format.pair,
-    List.flatten_cons,List.flatten_nil,List.flatMap_cons,List.flatMap_nil,List.nil_append,
-    List.append_nil,List.append_assoc] using h
-
 omit [Zero E] [Add E] [Mul E] [Extension E] in
 private theorem request_zip (inside : Bool) (c : Codec E) (bits : Nat)
     (next : Endpoint Rounds.Party Rounds.Message Bool)

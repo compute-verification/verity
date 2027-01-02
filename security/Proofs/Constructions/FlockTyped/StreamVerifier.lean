@@ -1,7 +1,6 @@
 module
-public import Proofs.Constructions.FlockTyped.FixedReplay
-public import Proofs.Constructions.FlockTyped.CheckedFrames
-public import Proofs.Constructions.FlockTyped.SessionSize
+public import Proofs.Constructions.FlockTyped.InputFrames
+public import Proofs.Constructions.FlockTyped.Budget
 public import Proofs.Constructions.FlockTyped.ProverBits
 @[expose] public section
 set_option autoImplicit false
@@ -16,8 +15,6 @@ open Endpoint Game
 local notation "shape" => constraints C s least
 local notation "phase" => sessionPhase numberCodec 128 digestCodec 512 shape
 
-
-
 /-- Replay exactly the prover bits delivered in a session. Cut once at
 public offsets. The verifier checks every field, including
 lengths. Challenges must come from the interaction. A buffer alone
@@ -31,18 +28,15 @@ the online receiver excludes any send after the last requested bit. -/
 theorem verifyStream_iff (limit : Nat) (c : SessionCoins F128 shape) (fit : c.Fit) (xs : Message) :
     checkBits C s least (c,readProverBits C s least limit c xs) = true ↔
       verifyStream C s least c xs = true ∧ Frame.budget 128 512 1536 shape ≤ limit := by
-  unfold verifyStream readProverBits
-  rw [checkBits_eq,checkBits_eq,← session_endpoint shape limit c fit,
-    Frame.budget_all]
-  have sizes := sessionPhase_exact numberCodec 128 deployed_codecs.long digestCodec 512
-    deployed_codecs.longDigest shape
-  exact Phase.fixed_replay (phase) (sessionPhase_stable ..) sizes limit c
-    ((sessionPhase_fits ..).mpr fit) xs
-    (fun m => Plain.replay lagrange skip pinned packing omega sizedNode sizedLeaf 1536 low shape m c)
-    (Frame.replyBits 128 512 1536 shape) (fun m pass =>
-      Frame.checked_replay low numberCodec 128 deployed_codecs.long digestCodec 512
-        deployed_codecs.longDigest packing omega sizedNode sizedLeaf 1536 lagrange skip pinned
-        (by decide) deployed_codecs.back shape m c fit pass)
+  refine List.any_splitExact xs (Frame.replyBits 128 512 1536 shape)
+    (readProverBits C s least limit c xs) (fun ms => checkBits C s least (c,some ms)) _ ?_
+  intro ms pass
+  obtain ⟨sizes,frames⟩ := checkBits_frames C s least c fit ms pass
+  refine ⟨sizes,?_⟩
+  rw [readProverBits,Option.join_eq_some_iff,← session_endpoint shape limit c fit,Phase.frames,
+    Phase.input_frames _ _ _ _ _ _ (sessionPhase_stable ..).closed (phase).length_readers
+      ((phase).length_draws c ((sessionPhase_fits ..).mpr fit)),
+    and_iff_right frames,Frame.budget_iff 128 512 1536 shape ms sizes]
 
 /-- For any interactive peer the standalone verifier returns the online
 verdict, including on refusals and partial deliveries. -/

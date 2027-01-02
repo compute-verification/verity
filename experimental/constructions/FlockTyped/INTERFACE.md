@@ -57,12 +57,11 @@ to the auditor. The auditor can choose each challenge from the bits seen so
 far. A partial challenge never triggers another reply.
 
 The whole-message proofs use [`sessionPhase`](Conversation.lean) and
-[`maskedSessionPhase`](MaskedConversation.lean) as references. For a complete
-buffer of prover bits, `Phase.readStream` requires exact consumption.
-[The prefix proof](../../../security/Proofs/Constructions/FlockTyped/PhaseDelivery.lean)
-shows that any successfully parsed buffer fails to parse after either truncation
-or extension by a nonempty suffix. This holds for both session formats even
-when the sender chose the bits arbitrarily. It concerns parsing alone.
+[`maskedSessionPhase`](MaskedConversation.lean) as references. Both bit
+receivers replay delivered inputs through Core's `Endpoint.fromInputs`.
+[`fromInputs_prefix`](../../security/Proofs/Endpoint/Input.lean) shows that
+once a buffer yields a result, no strict prefix or extension can yield one
+for the same endpoint. This holds even when the sender chose arbitrary bits.
 
 ## Plain verifier guarantees
 

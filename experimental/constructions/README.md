@@ -894,8 +894,8 @@ received one give identical inputs. Flock ends with a nonempty reply.
 [Standalone verification](../../security/Proofs/Constructions/FlockTyped/StreamVerifier.lean)
 uses the same public sizes. `verifyStream` checks the total length, cuts
 the bits once with `List.splitExact` and checks the resulting messages,
-including their internal length fields. [The generic theorem](../../security/Proofs/Constructions/FlockTyped/FixedReplay.lean)
-requires public lengths only on passing responses. It relates final verdicts.
+including their internal length fields. [The generic theorem](../../security/Proofs/Constructions/SplitLengths.lean)
+requires public lengths and exact input consumption only on passing responses.
 The live endpoint still decides when to release each challenge.
 [Completeness and knowledge soundness](../../security/Proofs/Constructions/FlockTyped/StreamSecurity.lean)
 apply to this same check on the bits actually delivered by a peer.
@@ -1197,14 +1197,12 @@ for the live interface.
 The [small example](../evidence/Constructions/FlockTyped/Run.lean) serializes,
 loads, executes, unrolls and projects the arithmetic. Each of 1,526 F128
 deliveries and 34 extension-field deliveries is compared against the typed
-protocol, refused once and resumed. Only completed deliveries enter
-the [stream reader](FlockTyped/BitChannel.lean). It concatenates the encoded
-prover fields and recovers each boundary from the reply formats. Adjacent
-replies and zero-width challenges need no separators.
-[`frontPlan_readStream`](../../security/Proofs/Constructions/FlockTyped/FrontDelivery.lean)
-proves that the three projected plans together recover the typed response
-and that a trailing bit in the supplied buffer causes rejection. The live
-endpoint stops at the last reply, so later sends never enter this buffer.
+protocol, refused once and resumed.
+[`frontPlan_trace`](../../security/Proofs/Constructions/FlockTyped/FrontDelivery.lean)
+relates the three projected plans to the typed response.
+[`FieldTrace.stream`](../../security/Proofs/Constructions/FlockTyped/FieldBits.lean)
+shows that concatenating the delivered prover fields gives exactly the reply
+bits, even for adjacent replies. The live endpoint stops at the last reply.
 
 The opening starts from the resulting claims. Each projected fold supplies
 the next table to the matrix encoder. The same transcript goes to the direct

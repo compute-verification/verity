@@ -106,8 +106,4 @@ theorem reply_frames (p : Phase R C) (e : p.Exact) {ms : List Message} {r : R}
     exact ⟨s,z⟩
   · contradiction
 
-theorem reply_sizes (p : Phase R C) (e : p.Exact) {ms : List Message} {r : R}
-    (h : p.reply.all ms = some r) :
-    ms.map List.length = (p.messages r).map List.length := (p.reply_frames e h).1
-
 end Constructions.FlockTyped.Phase
